@@ -35,7 +35,7 @@ def test_a_file_is_found_by_its_link_and_its_id_together(server):
         s.flush()
         waiting = {
             key: LinkFile(linkId=link.id, fileId=fid, missedAt=EARLIER)
-            for key, link, fid in (("a1", a, "Rcpt_1"), ("a2", a, "Rcpt_2"), ("b1", b, "Rcpt_1"))
+            for key, link, fid in (("a1", a, "Docmt_1"), ("a2", a, "Docmt_2"), ("b1", b, "Docmt_1"))
         }
         s.add_all(waiting.values())
         a_id, b_id = a.id, b.id
@@ -44,13 +44,13 @@ def test_a_file_is_found_by_its_link_and_its_id_together(server):
         found = {
             (link, fid): getattr(receive._row(s, link, fid), "id", None)
             for link in (a_id, b_id)
-            for fid in ("Rcpt_1", "Rcpt_2")
+            for fid in ("Docmt_1", "Docmt_2")
         }
     assert found == {
-        (a_id, "Rcpt_1"): want["a1"],
-        (a_id, "Rcpt_2"): want["a2"],
-        (b_id, "Rcpt_1"): want["b1"],
-        (b_id, "Rcpt_2"): None,
+        (a_id, "Docmt_1"): want["a1"],
+        (a_id, "Docmt_2"): want["a2"],
+        (b_id, "Docmt_1"): want["b1"],
+        (b_id, "Docmt_2"): None,
     }
 
 
@@ -136,7 +136,7 @@ def _items(srv, link_id: str) -> dict[str, str]:
 
 
 def _waiting(srv, link_id: str) -> dict[str, tuple]:
-    """The link's receipts not yet arrived: each id with its tries, why, and since when."""
+    """The link's documents not yet arrived: each id with its tries, why, and since when."""
     with srv.db.read(unscoped="test") as s:
         return {
             f.fileId: (f.tries, f.error, f.missedAt and f.missedAt.replace(tzinfo=None))
@@ -191,7 +191,7 @@ def test_a_change_touches_only_its_own_links_items(server, fixed):
 
 def test_a_shared_item_is_kept_with_what_the_peer_sent_of_it_within_its_bounds(server, fixed):
     """Link protocol §4.2: of each item its kind, up to 20 characters, when it was shared (the
-    time it was taken when none came, or none that reads as a time), and whether its receipts
+    time it was taken when none came, or none that reads as a time), and whether its documents
     are shared with it (not unless it says so)."""
     link_id, src = _link(server)
     items = [
@@ -361,24 +361,24 @@ def test_a_file_taken_stops_waiting_and_one_that_cant_be_fetched_waits_once_more
     (a, src), (b, _) = _link(server, **KEYED), _link(server)
     with server.db.tx(unscoped="test") as s:
         for link_id in (a, b):
-            s.add(LinkFile(linkId=link_id, fileId="Rcpt_1", missedAt=EARLIER, tries=1))
-            s.add(LinkFile(linkId=link_id, fileId="Rcpt_2", missedAt=EARLIER, tries=2, error="x"))
+            s.add(LinkFile(linkId=link_id, fileId="Docmt_1", missedAt=EARLIER, tries=1))
+            s.add(LinkFile(linkId=link_id, fileId="Docmt_2", missedAt=EARLIER, tries=2, error="x"))
 
     def iter_file(srv, address, peer_key, file_id, digest_out, pins=None):
         raise client.LinkError("unreachable", "peer.test did not answer.")
 
     monkeypatch.setattr(client, "iter_file", iter_file)
-    kept = receive.keep_delivered(server, a, [_sealed("Rcpt_1")])
-    change = src.change(1, fetch=[_entry(f) for f in ("Rcpt_1", "Rcpt_2", "Rcpt_3")])
-    failed = receive.take(server, a, change, delivered={"Rcpt_1": kept})
-    assert failed == {"Rcpt_2", "Rcpt_3"}
+    kept = receive.keep_delivered(server, a, [_sealed("Docmt_1")])
+    change = src.change(1, fetch=[_entry(f) for f in ("Docmt_1", "Docmt_2", "Docmt_3")])
+    failed = receive.take(server, a, change, delivered={"Docmt_1": kept})
+    assert failed == {"Docmt_2", "Docmt_3"}
     early, now = EARLIER.replace(tzinfo=None), NOW.replace(tzinfo=None)
     assert _waiting(server, a) == {
-        "Rcpt_1": (0, None, None),
-        "Rcpt_2": (3, "peer.test did not answer.", early),
-        "Rcpt_3": (1, "peer.test did not answer.", now),
+        "Docmt_1": (0, None, None),
+        "Docmt_2": (3, "peer.test did not answer.", early),
+        "Docmt_3": (1, "peer.test did not answer.", now),
     }
-    assert _waiting(server, b) == {"Rcpt_1": (1, None, early), "Rcpt_2": (2, "x", early)}
+    assert _waiting(server, b) == {"Docmt_1": (1, None, early), "Docmt_2": (2, "x", early)}
 
 
 # ---------- a paused link's change: removals and narrowings alone (S11.4; §4.3.6)
@@ -478,14 +478,14 @@ def test_a_paused_links_change_deletes_the_files_it_names_removed(server, fixed)
     link_id, src = _link(server, **KEYED)
     _add_items(server, link_id, "gone")
     blobs = copy.private(server.config.data_dir, link_id, "handoff", "files")
-    (blobs / sealed.staged_name("Rcpt_1")).write_bytes(b"x")
+    (blobs / sealed.staged_name("Docmt_1")).write_bytes(b"x")
     with server.db.tx(unscoped="test") as s:
-        s.add(LinkFile(linkId=link_id, fileId="Rcpt_1"))
-        s.add(LinkFile(linkId=link_id, fileId="Rcpt_2", missedAt=EARLIER))
-    change = _paused(src, 1, removed=["gone"], filesRemoved=["Rcpt_1"])
+        s.add(LinkFile(linkId=link_id, fileId="Docmt_1"))
+        s.add(LinkFile(linkId=link_id, fileId="Docmt_2", missedAt=EARLIER))
+    change = _paused(src, 1, removed=["gone"], filesRemoved=["Docmt_1"])
     assert receive.take(server, link_id, change, registry_only=True) == set()
-    assert list(_files(server, link_id)) == ["Rcpt_2"]
-    assert not (blobs / sealed.staged_name("Rcpt_1")).exists()
+    assert list(_files(server, link_id)) == ["Docmt_2"]
+    assert not (blobs / sealed.staged_name("Docmt_1")).exists()
     with pytest.raises(changes.ChangeError):
         receive.take(
             server, link_id, _paused(src, 1, removed=[], filesRemoved=[7]), registry_only=True
@@ -670,28 +670,28 @@ def test_files_are_fetched_over_the_pinned_certificate_checked_and_moved_in_whol
     fails leaves nothing behind, and stops none of the others."""
     link_id, src = _link(server, peerCert="pin-a", peerCertNext="pin-b", **KEYED)
     cut = client.LinkError("unreachable", "peer.test did not answer.")
-    calls = _peer_files(monkeypatch, {"Rcpt_cut": cut, "Rcpt_bare": OSError()})
-    entries = [_entry(f) for f in ("Rcpt_cut", "Rcpt_ok", "Rcpt_bare")]
+    calls = _peer_files(monkeypatch, {"Docmt_cut": cut, "Docmt_bare": OSError()})
+    entries = [_entry(f) for f in ("Docmt_cut", "Docmt_ok", "Docmt_bare")]
     failed = receive.take(server, link_id, src.change(1, fetch=entries))
-    assert failed == {"Rcpt_cut", "Rcpt_bare"}
+    assert failed == {"Docmt_cut", "Docmt_bare"}
     assert [(f, sorted(p)) for f, p in calls] == [
-        (f, ["pin-a", "pin-b"]) for f in ("Rcpt_cut", "Rcpt_ok", "Rcpt_bare")
+        (f, ["pin-a", "pin-b"]) for f in ("Docmt_cut", "Docmt_ok", "Docmt_bare")
     ]
     got = _files(server, link_id)
     (blob,) = _staged(server, link_id)
-    assert blob == sealed.staged_name("Rcpt_ok") and got["Rcpt_ok"] == (blob, 0, None)
+    assert blob == sealed.staged_name("Docmt_ok") and got["Docmt_ok"] == (blob, 0, None)
     assert (copy.handoff(server.config.data_dir, link_id, "files") / blob).read_bytes() == (
-        _sealed("Rcpt_ok")
+        _sealed("Docmt_ok")
     )
-    assert got["Rcpt_cut"] == (None, 1, "peer.test did not answer.")
-    assert got["Rcpt_bare"] == (None, 1, "File Rcpt_bare.pdf could not be kept (OSError).")
+    assert got["Docmt_cut"] == (None, 1, "peer.test did not answer.")
+    assert got["Docmt_bare"] == (None, 1, "File Docmt_bare.pdf could not be kept (OSError).")
     fetching = copy.server_folder(server.config.data_dir, link_id, "fetching")
     assert list(fetching.iterdir()) == [], "nothing half fetched is left"
 
 
 @pytest.mark.parametrize(
     "answer",
-    [b"other bytes", b"sealed Rcpt_1 and more", "unsigned"],
+    [b"other bytes", b"sealed Docmt_1 and more", "unsigned"],
     ids=["damaged", "longer", "unsigned"],
 )
 def test_a_file_that_does_not_match_its_registry_is_fetched_again_by_its_name(
@@ -701,13 +701,13 @@ def test_a_file_that_does_not_match_its_registry_is_fetched_again_by_its_name(
     names, or that came unsigned, is deleted and fetched again at the next exchange, the link
     refusing by the file's name; fetched right, it is staged and the link no longer says so."""
     link_id, src = _link(server, **KEYED)
-    _peer_files(monkeypatch, {"Rcpt_1": answer})
-    receive.take(server, link_id, src.change(1, fetch=[_entry("Rcpt_1")]))
-    blob, tries, why = _files(server, link_id)["Rcpt_1"]
+    _peer_files(monkeypatch, {"Docmt_1": answer})
+    receive.take(server, link_id, src.change(1, fetch=[_entry("Docmt_1")]))
+    blob, tries, why = _files(server, link_id)["Docmt_1"]
     said = (
-        "File Rcpt_1.pdf came with no signature."
+        "File Docmt_1.pdf came with no signature."
         if answer == "unsigned"
-        else "File Rcpt_1.pdf came damaged, not as its registry names it: it is fetched again."
+        else "File Docmt_1.pdf came damaged, not as its registry names it: it is fetched again."
     )
     assert (blob, tries, why) == (None, 1, said)
     assert _staged(server, link_id) == []
@@ -715,7 +715,7 @@ def test_a_file_that_does_not_match_its_registry_is_fetched_again_by_its_name(
         assert _row(server, link_id).refusal == said
     _peer_files(monkeypatch, {})
     assert receive.fetch_missing(server, link_id) == 1
-    assert _files(server, link_id)["Rcpt_1"][1:] == (0, None)
+    assert _files(server, link_id)["Docmt_1"][1:] == (0, None)
 
 
 def test_a_file_staged_as_its_registry_names_it_is_not_fetched_again(server, fixed, monkeypatch):
@@ -724,17 +724,17 @@ def test_a_file_staged_as_its_registry_names_it_is_not_fetched_again(server, fix
     drops the old blob and fetches the new."""
     link_id, src = _link(server, **KEYED)
     calls = _peer_files(monkeypatch, {})
-    receive.take(server, link_id, src.change(1, fetch=[_entry("Rcpt_1")]))
+    receive.take(server, link_id, src.change(1, fetch=[_entry("Docmt_1")]))
     (first,) = _staged(server, link_id)
-    receive.take(server, link_id, src.change(2, fetch=[_entry("Rcpt_1")]))
+    receive.take(server, link_id, src.change(2, fetch=[_entry("Docmt_1")]))
     assert len(calls) == 1 and _staged(server, link_id) == [first]
-    again = _peer_files(monkeypatch, {"Rcpt_1": b"sealed again"})
-    receive.take(server, link_id, src.change(3, fetch=[_entry("Rcpt_1", b"sealed again")]))
+    again = _peer_files(monkeypatch, {"Docmt_1": b"sealed again"})
+    receive.take(server, link_id, src.change(3, fetch=[_entry("Docmt_1", b"sealed again")]))
     (second,) = _staged(server, link_id)
     # One file, one name (S11.9.1): the new blob is in the old one's place.
-    assert second == first and _files(server, link_id)["Rcpt_1"][0] == second
+    assert second == first and _files(server, link_id)["Docmt_1"][0] == second
     staged = copy.handoff(server.config.data_dir, link_id, "files") / second
-    assert len(again) == 1 and staged.read_bytes() != _sealed("Rcpt_1")
+    assert len(again) == 1 and staged.read_bytes() != _sealed("Docmt_1")
 
 
 def test_a_file_delivered_with_its_change_is_checked_and_moved_in_or_fetched(
@@ -745,13 +745,13 @@ def test_a_file_delivered_with_its_change_is_checked_and_moved_in_or_fetched(
     deleted and fetched instead."""
     link_id, src = _link(server, **KEYED)
     calls = _peer_files(monkeypatch, {})
-    good = receive.keep_delivered(server, link_id, [_sealed("Rcpt_1")])
+    good = receive.keep_delivered(server, link_id, [_sealed("Docmt_1")])
     bad = receive.keep_delivered(server, link_id, [b"changed on its way"])
     incoming = copy.server_folder(server.config.data_dir, link_id, "incoming")
     assert sorted(p.name for p in incoming.iterdir()) == sorted([good, bad])
-    change = src.change(1, fetch=[_entry("Rcpt_1"), _entry("Rcpt_2")])
-    assert receive.take(server, link_id, change, {"Rcpt_1": good, "Rcpt_2": bad}) == set()
-    assert [f for f, _ in calls] == ["Rcpt_2"], "the damaged one fetched instead"
+    change = src.change(1, fetch=[_entry("Docmt_1"), _entry("Docmt_2")])
+    assert receive.take(server, link_id, change, {"Docmt_1": good, "Docmt_2": bad}) == set()
+    assert [f for f, _ in calls] == ["Docmt_2"], "the damaged one fetched instead"
     assert list(incoming.iterdir()) == []
     assert len(_staged(server, link_id)) == 2
 
@@ -761,9 +761,9 @@ def test_files_the_registry_removes_go_with_their_blobs(server, fixed, monkeypat
     changes nothing."""
     link_id, src = _link(server, **KEYED)
     _peer_files(monkeypatch, {})
-    receive.take(server, link_id, src.change(1, fetch=[_entry("Rcpt_1"), _entry("Rcpt_2")]))
-    receive.take(server, link_id, src.change(2, filesRemoved=["Rcpt_1", "Rcpt_9"]))
-    assert list(_files(server, link_id)) == ["Rcpt_2"]
+    receive.take(server, link_id, src.change(1, fetch=[_entry("Docmt_1"), _entry("Docmt_2")]))
+    receive.take(server, link_id, src.change(2, filesRemoved=["Docmt_1", "Docmt_9"]))
+    assert list(_files(server, link_id)) == ["Docmt_2"]
     assert len(_staged(server, link_id)) == 1
 
 
@@ -772,13 +772,15 @@ def test_the_last_part_of_everything_drops_the_files_it_did_not_name(server, fix
     a file none of its parts named is deleted; the parts before keep them."""
     link_id, src = _link(server, **KEYED)
     _peer_files(monkeypatch, {})
-    receive.take(server, link_id, src.change(1, fetch=[_entry("Rcpt_1"), _entry("Rcpt_2")]))
+    receive.take(server, link_id, src.change(1, fetch=[_entry("Docmt_1"), _entry("Docmt_2")]))
     cursor = {"upTo": 5, "from": None, "full": True}
-    receive.take(server, link_id, src.change(5, full=True, cursor=cursor, fetch=[_entry("Rcpt_2")]))
-    assert sorted(_files(server, link_id)) == ["Rcpt_1", "Rcpt_2"], "more to come"
-    last = src.change(5, full=False, fetch=[_entry("Rcpt_3")], **{"from": None})
+    receive.take(
+        server, link_id, src.change(5, full=True, cursor=cursor, fetch=[_entry("Docmt_2")])
+    )
+    assert sorted(_files(server, link_id)) == ["Docmt_1", "Docmt_2"], "more to come"
+    last = src.change(5, full=False, fetch=[_entry("Docmt_3")], **{"from": None})
     receive.take(server, link_id, last, continuing=True)
-    assert sorted(_files(server, link_id)) == ["Rcpt_2", "Rcpt_3"]
+    assert sorted(_files(server, link_id)) == ["Docmt_2", "Docmt_3"]
     assert len(_staged(server, link_id)) == 2
 
 
@@ -788,7 +790,7 @@ def test_no_file_is_fetched_for_a_copy_without_its_access_key(server, fixed, mon
     calls = _peer_files(monkeypatch, {})
     receive.take(server, link_id, src.change(1))
     with server.db.tx(unscoped="test") as s:
-        s.add(LinkFile(linkId=link_id, fileId="Rcpt_1", missedAt=EARLIER))
+        s.add(LinkFile(linkId=link_id, fileId="Docmt_1", missedAt=EARLIER))
     assert receive.fetch_missing(server, link_id) == 0
     assert calls == []
 
@@ -808,7 +810,7 @@ def test_a_fetch_interrupted_leaves_no_file_and_raises_what_interrupted_it(
 
     monkeypatch.setattr(client, "iter_file", iter_file)
     with pytest.raises(Stop):
-        receive.fetch_one(server, link_id, _entry("Rcpt_1"))
+        receive.fetch_one(server, link_id, _entry("Docmt_1"))
     fetching = copy.server_folder(server.config.data_dir, link_id, "fetching")
     assert list(fetching.iterdir()) == []
 
@@ -841,24 +843,24 @@ def test_files_not_yet_arrived_are_asked_again_the_longest_waiting_first_a_few_a
         )
 
     with server.db.tx(unscoped="test") as s:
-        for fid, minute in (("Rcpt_c", 2), ("Rcpt_a", 1), ("Rcpt_d", 4)):
+        for fid, minute in (("Docmt_c", 2), ("Docmt_a", 1), ("Docmt_d", 4)):
             s.add(row(a, fid, minute))
-        s.add(row(a, "Rcpt_b", 3))
-        s.add(row(a, "Rcpt_tried", 0))
-        kept = row(a, "Rcpt_kept", 0)
+        s.add(row(a, "Docmt_b", 3))
+        s.add(row(a, "Docmt_tried", 0))
+        kept = row(a, "Docmt_kept", 0)
         kept.missedAt = None  # arrived
         s.add(kept)
-        s.add(row(b, "Rcpt_old", -1))
+        s.add(row(b, "Docmt_old", -1))
     staged = copy.private(server.config.data_dir, a, "handoff", "files")
-    (staged / sealed.staged_name("Rcpt_kept")).write_bytes(b"x")
+    (staged / sealed.staged_name("Docmt_kept")).write_bytes(b"x")
     cut = client.LinkError("unreachable", "peer.test did not answer.")
-    calls = _peer_files(monkeypatch, {"Rcpt_a": cut})
-    assert receive.fetch_missing(server, a, tried={"Rcpt_tried"}) == 2
-    assert [f for f, _ in calls] == ["Rcpt_a", "Rcpt_c", "Rcpt_b"]
+    calls = _peer_files(monkeypatch, {"Docmt_a": cut})
+    assert receive.fetch_missing(server, a, tried={"Docmt_tried"}) == 2
+    assert [f for f, _ in calls] == ["Docmt_a", "Docmt_c", "Docmt_b"]
     got = _files(server, a)
-    assert got["Rcpt_a"][1:] == (2, "peer.test did not answer.")
-    assert got["Rcpt_c"][1:] == (0, None) and got["Rcpt_b"][1:] == (0, None)
-    assert got["Rcpt_d"][1:] == (1, "x") and got["Rcpt_tried"][1:] == (1, "x")
+    assert got["Docmt_a"][1:] == (2, "peer.test did not answer.")
+    assert got["Docmt_c"][1:] == (0, None) and got["Docmt_b"][1:] == (0, None)
+    assert got["Docmt_d"][1:] == (1, "x") and got["Docmt_tried"][1:] == (1, "x")
 
 
 def test_a_fetch_for_a_file_its_change_has_since_removed_keeps_nothing(server):
@@ -866,9 +868,9 @@ def test_a_fetch_for_a_file_its_change_has_since_removed_keeps_nothing(server):
     meanwhile) is no one's: its blob is deleted, and a failure for one records nothing."""
     link_id, _ = _link(server, **KEYED)
     files = copy.private(server.config.data_dir, link_id, "handoff", "files")
-    blob = files / sealed.staged_name("Rcpt_gone")
+    blob = files / sealed.staged_name("Docmt_gone")
     blob.write_bytes(b"x")
-    receive._recorded(server, link_id, ["Rcpt_gone"], {"Rcpt_lost": "no answer"})
+    receive._recorded(server, link_id, ["Docmt_gone"], {"Docmt_lost": "no answer"})
     assert not blob.exists()
     assert _files(server, link_id) == {}
 
@@ -876,18 +878,18 @@ def test_a_fetch_for_a_file_its_change_has_since_removed_keeps_nothing(server):
 def test_a_file_whose_blob_is_gone_is_fetched_again(server, fixed, monkeypatch):
     """S11.4: whatever took a staged blob, its file is one not arrived, fetched again."""
     link_id, _ = _link(server, **KEYED)
-    e = _entry("Rcpt_1")
+    e = _entry("Docmt_1")
     with server.db.tx(unscoped="test") as s:
         s.add(
             LinkFile(
-                linkId=link_id, fileId="Rcpt_1", name=e["name"],
+                linkId=link_id, fileId="Docmt_1", name=e["name"],
                 sealedLength=e["sealedLength"], sealedSha256=e["sealedSha256"],
             )
         )  # fmt: skip
     calls = _peer_files(monkeypatch, {})
     assert receive.fetch_missing(server, link_id) == 1
-    assert [f for f, _ in calls] == ["Rcpt_1"]
-    blob, tries, why = _files(server, link_id)["Rcpt_1"]
+    assert [f for f, _ in calls] == ["Docmt_1"]
+    blob, tries, why = _files(server, link_id)["Docmt_1"]
     assert _staged(server, link_id) == [blob] and (tries, why) == (0, None)
 
 
@@ -900,7 +902,7 @@ def test_files_staged_wait_while_no_worker_can_run_and_a_bad_one_named_by_no_rec
 
     link_id, _ = _link(server, **KEYED)
     with server.db.tx(unscoped="test") as s:
-        s.add(LinkFile(linkId=link_id, fileId="Rcpt_1"))
+        s.add(LinkFile(linkId=link_id, fileId="Docmt_1"))
     monkeypatch.setattr(server.copies, "get", lambda lid, for_person=True: object())
 
     def cannot(srv, link):
@@ -908,15 +910,15 @@ def test_files_staged_wait_while_no_worker_can_run_and_a_bad_one_named_by_no_rec
 
     monkeypatch.setattr(workers, "opened", cannot)
     receive.place_arrived(server, link_id)
-    assert _files(server, link_id)["Rcpt_1"][0] == sealed.staged_name("Rcpt_1"), "waits"
+    assert _files(server, link_id)["Docmt_1"][0] == sealed.staged_name("Docmt_1"), "waits"
 
     class Worker:
         def job(self, op, **params):
             return {
                 "placed": 0,
-                "bad": {"Rcpt_9": "File Rcpt_9 is not the file its change signed."},
+                "bad": {"Docmt_9": "File Docmt_9 is not the file its change signed."},
             }
 
     monkeypatch.setattr(workers, "opened", lambda srv, link: Worker())
     receive.place_arrived(server, link_id)
-    assert _files(server, link_id) == {"Rcpt_1": (sealed.staged_name("Rcpt_1"), 0, None)}
+    assert _files(server, link_id) == {"Docmt_1": (sealed.staged_name("Docmt_1"), 0, None)}

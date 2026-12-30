@@ -27,6 +27,7 @@ const SHARES = /** @type {Record<string, [string, string]>} */ ({
   person: ['PnShr', 'PersonShareRecord'],
   'giving-plan': ['GvShr', 'GivingPlanShareRecord'],
   'tax-book': ['TbShr', 'TaxBookShareRecord'],
+  document: ['DcShr', 'DocumentShareRecord'],
 });
 
 /** @type {Map<string, typeof Rec>} */
@@ -37,7 +38,7 @@ const recs = new Map();
  * draft, saved as its kind's share.
  * @param {string} kind
  */
-function shareRec(kind) {
+export function shareRec(kind) {
   let cls = recs.get(kind);
   if (!cls) {
     const [prefix, fields] = SHARES[kind];
@@ -47,21 +48,38 @@ function shareRec(kind) {
       /** @override */
       static fields = FIELDS[fields];
       /** @override */
-      static defaults = { userId: null, groupId: null, includeReceipts: false };
+      static defaults = {
+        userId: null,
+        groupId: null,
+        includeReceipts: false,
+        includeDocuments: false,
+      };
     };
     recs.set(kind, cls);
   }
   return cls;
 }
 
-/** @param {{ close: (v?: any) => void, kind: string, id: string, name: string }} p */
-/** What *Include receipts* sends, for the kinds that have files to send (S11.5.1). */
-const FILES = /** @type {Record<string, string>} */ ({
-  account: 'Its receipts, their images and the text read from them,',
-  'giving-plan': 'Its donations’ receipts',
-  'tax-book': 'Its documents’ files (a W-2, a 1099) and the text read from them',
+/**
+ * What *Include receipts* and *Include documents* send, for the kinds whose screens name
+ * documents (S11.5.1): each tick its own kinds. A document's own share has neither: it is
+ * what crosses (S10.4).
+ */
+const FILES = /** @type {Record<string, [string, string]>} */ ({
+  account: [
+    'Its receipts and its transactions’, with what was read from them,',
+    'Its statements, contracts and its other documents',
+  ],
+  'giving-plan': ['Its donations’ receipts', 'Its donations’ other documents'],
+  'tax-book': ['Its receipts', 'Its tax forms’ files (a W-2, a 1099) and other documents'],
 });
+/** The two ticks, by the field each sets and how it is labeled. */
+const TICKS = /** @type {[string, string, number][]} */ ([
+  ['includeReceipts', 'Include receipts', 0],
+  ['includeDocuments', 'Include documents', 1],
+]);
 
+/** @param {{ close: (v?: any) => void, kind: string, id: string, name: string }} p */
 export function ShareDialog({ close, kind, id, name }) {
   const ShareRec = shareRec(kind);
   useDialogGuide('dialog-share');
@@ -79,6 +97,7 @@ export function ShareDialog({ close, kind, id, name }) {
           userId: u.id,
           allow: u.allow,
           includeReceipts: u.includeReceipts,
+          includeDocuments: u.includeDocuments,
         });
       }
     }
@@ -108,10 +127,10 @@ export function ShareDialog({ close, kind, id, name }) {
     view?.links.find((/** @type {any} */ l) =>
       l.users.some((/** @type {any} */ u) => u.id === uid)
     );
-  const receiptsOn = (/** @type {any} */ l) =>
+  const tickOn = (/** @type {any} */ l, /** @type {string} */ field) =>
     l.users.some((/** @type {any} */ u) => {
       const r = grant('userId', u.id);
-      return r && !r.removed && r.get('includeReceipts');
+      return r && !r.removed && r.get(field);
     });
   const setAllow = (/** @type {string} */ key, /** @type {string} */ who) =>
   (
@@ -133,13 +152,18 @@ export function ShareDialog({ close, kind, id, name }) {
       targetId: id,
       [key]: who,
       allow: v,
-      includeReceipts: !!(l && receiptsOn(l)),
+      includeReceipts: !!(l && tickOn(l, 'includeReceipts')),
+      includeDocuments: !!(l && tickOn(l, 'includeDocuments')),
     });
   };
-  const setReceipts = (/** @type {any} */ l) => (/** @type {boolean} */ on) => {
+  const setTick = (
+    /** @type {any} */ l,
+    /** @type {string} */ field,
+    /** @type {boolean} */ on,
+  ) => {
     for (const u of l.users) {
       const r = grant('userId', u.id);
-      if (r && !r.removed) r.set('includeReceipts', on);
+      if (r && !r.removed) r.set(field, on);
     }
   };
   // Share these accounts too (S5.1.2): each hidden account the owner holds, at Read, to the
@@ -170,20 +194,11 @@ export function ShareDialog({ close, kind, id, name }) {
   const groups = Object.fromEntries(
     (view?.groups || []).map((/** @type {any} */ g) => [g.id, allowed('groupId', g.id)]),
   );
-  const receipts = Object.fromEntries(
-    (view?.links || []).map((/** @type {any} */ l) => [l.linkId, receiptsOn(l)]),
-  );
   const setUsers = (/** @type {Record<string, string>} */ next) => {
     for (const [uid, v] of Object.entries(next)) if (v !== users[uid]) setAllow('userId', uid)(v);
   };
   const setGroups = (/** @type {Record<string, string>} */ next) => {
     for (const [gid, v] of Object.entries(next)) if (v !== groups[gid]) setAllow('groupId', gid)(v);
-  };
-  // Only a linked server's Include receipts calls it, drawn once the shares are read.
-  const setReceiptsFor = (/** @type {Record<string, boolean>} */ next) => {
-    for (const l of view.links) {
-      if (next[l.linkId] !== receipts[l.linkId]) setReceipts(l)(next[l.linkId]);
-    }
   };
   // A linked server's people are named too (S13.7.2).
   const everyone = [
@@ -276,16 +291,16 @@ export function ShareDialog({ close, kind, id, name }) {
                   `
                 )}
                 ${FILES[kind] && l.users.some((/** @type {any} */ u) => users[u.id] === 'read')
-                  ? html`<div class="list-item"><span class="grow">Include receipts<div
+                  ? TICKS.map(([field, label, i]) =>
+                    html`<div class="list-item"><span class="grow">${label}<div
                       class="small dim">${
-                    FILES[kind]
-                  } cross to ${l.serverName} too.</div></span><${Switch} label=${
-                    'Include receipts for ' +
-                    l.serverName
-                  } id=${l.linkId} help="include-receipts" on=${!!receipts[
-                    l.linkId
-                  ]} onChange=${(/** @type {boolean} */ v) =>
-                    setReceiptsFor({ ...receipts, [l.linkId]: v })} /></div>`
+                      FILES[kind][i]
+                    } cross to ${l.serverName} too.</div></span><${Switch}
+                      label=${label + ' for ' + l.serverName} id=${l.linkId + '-' + field}
+                      help=${field === 'includeReceipts' ? 'include-receipts' : 'include-documents'}
+                      on=${tickOn(l, field)}
+                      onChange=${(/** @type {boolean} */ v) => setTick(l, field, v)} /></div>`
+                  )
                   : null}
               `
             )}

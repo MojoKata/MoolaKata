@@ -24,7 +24,7 @@
       and what its value implies, a choice's meaning (spelled out with the choice it goes with:
       *For a split: …*), and what a dialog, a card or a section is for, in its opening
       paragraph or the heading it belongs under. A heading reads as what it names reads on the
-      screen: a field's as its label (*Keep receipts for*), a button's, a tab's or a panel's as
+      screen: a field's as its label (*Keep documents for*), a button's, a tab's or a panel's as
       the button, tab or panel (*Backup Now*, *Cash Flow*, *Price Sources*); a heading for a
       topic with nothing of its own on the screen is in Sentence case (*Restoring*).
       Finance terms (cost basis, wash sale, RMD, TWR and IRR) get a short plain-language

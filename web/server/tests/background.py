@@ -1,5 +1,5 @@
 """What the server's background work writes (docs/schema.md §2): every write of a session that a
-background task, the receipt reader, the connector or a linked server opens, each field it
+background task, the document reader, the connector or a linked server opens, each field it
 sets on a row that was there named with the counter that governs it, and each row it deletes. A
 field governed by `version` on a Locked table is one a person's draft is saved against, written
 where no person saves: each test's teardown fails on one (conftest.py), so the tables §2 counts
@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from moolakata import paths
 
 # The labels of the write sessions the server's background work opens (`db.tx(unscoped=...)`):
-# the tasks of S13.4 (test_races.py's inventory), the receipt reader (S9.8.4), the connector's
+# the tasks of S13.4 (test_races.py's inventory), the document reader (S9.8.4), the connector's
 # calls (S18) and a linked server's (S11.4). Every other label is a person's action, an admin's,
 # or the server's start: OTHER names them, and a test fails on a label in neither.
 BACKGROUND = {
@@ -88,7 +88,7 @@ BACKGROUND = {
     "mail: the outbox expired",
     "prices.quotes: refresh",
     "prices.refresh: refresh",
-    "receipts.reading: read one",
+    "documents.reading: read one",
     # A release downloaded through Courier, or uploaded by an admin, stored as its entry (S11.10.2).
     "releases.catalog: store",
     # The entries drawing copies marked so, by the alerts' evaluation and a store (S11.7.5).
@@ -131,7 +131,7 @@ OTHER = {
     "links.manage: set state",
     "mcp: call",
     "re-encryption: the secrets",
-    "receipts: every one read again, for an admin",
+    "documents: every one read again, for an admin",
     "releases.upload: recorded",
     "runtime: build",
     "runtime: check restored",

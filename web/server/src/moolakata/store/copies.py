@@ -202,11 +202,11 @@ def reencrypt_with(c: Copy, old_data_key: bytes, new_data_key: bytes, master_key
             except WrongKey:
                 aside.unlink()
                 raise
-    receipts = c.path / "receipts" if c.kind == "before-restore" else None
-    if receipts is not None and receipts.is_dir():
+    documents = c.path / "documents" if c.kind == "before-restore" else None
+    if documents is not None and documents.is_dir():
         from .reencrypt import rewrap_files
 
-        rewrap_files(receipts, old_keys.receipts, new_keys.receipts)
+        rewrap_files(documents, old_keys.documents, new_keys.documents)
     os.replace(aside, c.keyring)
     if c.kind == "backup":
         _refresh_manifest(c, ring, new_data_key)

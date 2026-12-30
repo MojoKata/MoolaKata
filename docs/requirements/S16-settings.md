@@ -95,9 +95,9 @@ tables, and Courier (20), which follows Connector; 15 is not a section:
    place of when the wallets were last read; each wallet says so too, its **Check Now** off
    (S19.10.3).
 8. **Imports** (S1.3): the size accepted for statement import (25 MB by default, 1 to 100,
-   as for a receipt, S16.10, so one file fits in the uploads a user may have in flight,
+   as for a document, S16.10, so one file fits in the uploads a user may have in flight,
    S13.7.6; the file types accepted are in its guide), and whether statements are read on the server
-   (in the receipt reader's worker, S9.8).
+   (in the document reader's worker, S9.8).
 9. **Linked servers** (S11.7): this server's **link address** (its public URL when not set,
    S11.2), the links, and each linked copy's state: changes waiting, its access key (*Create
    the access key*, made when and by whom), locked or unlocked (by whom, and when it will
@@ -106,7 +106,7 @@ tables, and Courier (20), which follows Connector; 15 is not a section:
    now* and *Reset copy*, and **Release linked keys after** (a duration unused, `1h` by
    default, `5m` to `1d`); and the Releases grid (S11.7.5), with **Upload Release…** and
    **Download the releases linked servers need** (on by default).
-10. **Receipts**: the size limit (25 MB by default, 1 to 100); **Read receipts** on or off,
+10. **Documents**: the size limit (25 MB by default, 1 to 100); **Read receipts** on or off,
     jobs at a time (1 by default, at most 4), the reading queue, and **Re-read all receipts**
     (S9.8.7). On a host without Landlock, the section says that reading runs without its file
     sandbox here, which admins are alerted to as well (S9.8.4.2).
@@ -131,7 +131,7 @@ tables, and Courier (20), which follows Connector; 15 is not a section:
     **Remove** does (S16.13): an admin's session alone deletes no backup. Each backup is
     listed with its size and the key it opens with, with **Backup Now**; the backup
     directory is set on the host. The section says what a backup is: the
-    database with its keyring, never the receipt files, which the host's own backup of the
+    database with its keyring, never the document files, which the host's own backup of the
     data directory holds (S14.6).
 13. **Key storage** (S15): the master key's fingerprint and age, when
     the phrase last opened the keyring and how (an unlock, **Verify key**, or `keys verify` on
@@ -174,10 +174,10 @@ tables, and Courier (20), which follows Connector; 15 is not a section:
 16. **Alerts** (S12.11): how long a source may fail before it raises an alert (a duration,
     `2d` by default, `1h` to `2w`), and the time of the daily summary email (07:00 by
     default, in each user's time zone).
-17. **Storage** (S14.10): the size of the database and of the receipts directory, files
-    expired against the rest and the deleted receipts' files, the files no record names with **Remove** (S14.6), what
+17. **Storage** (S14.10): the size of the database and of the documents directory, files
+    expired against the rest and the deleted documents' files, the files no record names with **Remove** (S14.6), what
     expires each coming year by category, **Keep statements for** (years, empty for ever),
-    each category's **Keep receipts for**, and **Prune**.
+    each category's **Keep documents for**, and **Prune**.
 18. **Connector** (S18): pairing with the MoolaKata Connector (**The connector reaches this
     server at**, the address a pairing code carries, the public URL when empty, S18.4.1; **Pair**, whose
     code shows while it can be used: with no connector paired, until it expires, when none

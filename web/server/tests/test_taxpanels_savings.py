@@ -22,8 +22,8 @@ from moolakata.store.entities.accounts import (
     Split,
     Transaction,
 )
+from moolakata.store.entities.documents import Document, DocumentLink
 from moolakata.store.entities.prices import Price
-from moolakata.store.entities.receipts import Receipt, ReceiptLink
 from moolakata.store.entities.taxes import (
     EstimatedPayment,
     Filing,
@@ -869,7 +869,7 @@ def test_foreign_tax_by_payer_and_coins_received_by_account_largest_first(db):
 def _deductions(db, book):
     with db.tx(unscoped="test") as s:
         tags, quarters = panels.deductions(s, s.get(TaxBook, book.id))
-    return {t.tag: (t.label, t.total, t.count, t.withReceipts) for t in tags}, tags, quarters
+    return {t.tag: (t.label, t.total, t.count, t.withDocuments) for t in tags}, tags, quarters
 
 
 def _category(s, key: str) -> str:
@@ -890,12 +890,12 @@ def _split(s, txn: Transaction, category: str | None, amount, deleted=False) -> 
     s.flush()
 
 
-def _receipt(s, owner: str, item: str, kind="transaction", deleted=False) -> None:
-    r = Receipt(id=ids.new_id("Rcpt"), ownerId=owner, fileName="r.pdf",
+def _document(s, owner: str, item: str, kind="transaction", deleted=False) -> None:
+    r = Document(id=ids.new_id("Docmt"), ownerId=owner, fileName="r.pdf",
                 mediaType="application/pdf", size=1, sha256="0" * 64, fileId="f")  # fmt: skip
     s.add(r)
     s.flush()
-    s.add(ReceiptLink(linkedById=SYSTEM, receiptId=r.id, kind=kind, itemId=item,
+    s.add(DocumentLink(linkedById=SYSTEM, documentId=r.id, kind=kind, itemId=item,
                       deletedAt=ACCEPTED if deleted else None,
                       deletedById=SYSTEM if deleted else None))  # fmt: skip
     s.flush()
@@ -903,7 +903,7 @@ def _receipt(s, owner: str, item: str, kind="transaction", deleted=False) -> Non
 
 def test_a_tagged_categorys_spending_counts_positive_over_the_years_days(db):
     """Each tax tag's total over the year, its first and last days too, spending counting
-    positive and a refund against it; how many rows, and how many with a receipt; a tag with no
+    positive and a refund against it; how many rows, and how many with a document; a tag with no
     label of its own shows as itself; largest first (S8.7)."""
     with db.tx(unscoped="test") as s:
         u = _user(s, "Ann", 1980)
@@ -929,9 +929,9 @@ def test_a_tagged_categorys_spending_counts_positive_over_the_years_days(db):
         g = _txn(s, card, d(2026, 6, 1), "withdrawal", "-300", categoryId=gifts)
         _txn(s, card, d(2026, 6, 2), "withdrawal", "-5", categoryId=odd)
         _txn(s, card, d(2026, 6, 3), "withdrawal", "-77", categoryId=plain)
-        _receipt(s, u, a.id)
-        _receipt(s, u, g.id, deleted=True)
-        _receipt(s, u, g.id, kind="account")
+        _document(s, u, a.id)
+        _document(s, u, g.id, deleted=True)
+        _document(s, u, g.id, kind="account")
         b = _book(s, u)
     got, tags, _ = _deductions(db, b)
     assert got == {
@@ -954,7 +954,7 @@ def test_a_split_counts_as_its_transaction_does_but_not_in_a_loan(db):
         _split(s, t, doctor, "-60")
         _split(s, t, None, "-40")
         _split(s, t, doctor, "-9", deleted=True)
-        _receipt(s, u, t.id)
+        _document(s, u, t.id)
         p = _txn(s, loan, d(2026, 4, 3), "transfer", "500")
         _split(s, p, doctor, "-11")
         _txn(s, loan, d(2026, 4, 4), "transfer", "-12", categoryId=doctor)
@@ -974,7 +974,7 @@ def test_a_loans_payments_count_their_tagged_parts_as_recorded_in_the_year(db, m
         u = _user(s, "Ann", 1980)
         loan = _acct(s, u, "Mortgage", "mortgage")
         paid = _txn(s, loan, d(2026, 2, 1), "transfer", "640")
-        _receipt(s, u, paid.id)
+        _document(s, u, paid.id)
         b = _book(s, u)
     pays = [
         Payment(d(2026, 2, 1), D(640), principal=D(500), interest=D(100), escrowTax=D(30),
@@ -1122,7 +1122,7 @@ def _dependents(monkeypatch, *people) -> None:
     monkeypatch.setattr(panels.dependents, "listed", lambda s, book: deps)
 
 
-def _document(s, book, form: str, direction="received") -> None:
+def _tax_document(s, book, form: str, direction="received") -> None:
     filing = None
     if direction == "filed":
         filing = Filing(id=ids.new_id("Filng"), bookId=book.id, jurisdiction="federal",
@@ -1152,10 +1152,10 @@ def test_students_take_the_1098ts_received_in_turn_and_their_529_withdrawals(db,
             _acct(s, u, name, "529")
         _acct(s, u, "Brokerage", "brokerage")
         b = _book(s, u)
-        _document(s, b, "1098-T")
-        _document(s, b, "1098-T")
-        _document(s, b, "1098-T", direction="filed")
-        _document(s, b, "1099-INT")
+        _tax_document(s, b, "1098-T")
+        _tax_document(s, b, "1098-T")
+        _tax_document(s, b, "1098-T", direction="filed")
+        _tax_document(s, b, "1099-INT")
         got = panels.students(s, b)
     assert [(x.name, x.received1098T, x.withdrawals529) for x in got] == [
         ("Kim", True, D("325")),
@@ -1185,7 +1185,7 @@ def test_a_529_and_its_student_as_stored(db):
         b = _book(s, u)
         s.add(TaxBookDependent(id=ids.new_id("TxDep"), bookId=b.id, personId=kid,
                                claimedAs="qualifying child", student=True))  # fmt: skip
-        _document(s, b, "1098-T")
+        _tax_document(s, b, "1098-T")
         [row] = panels.education_panel(s, b)
         [student] = panels.students(s, b)
         flagged, elections = panels.gifts_panel(s, b)

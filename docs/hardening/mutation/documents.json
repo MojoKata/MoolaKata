@@ -1,0 +1,210 @@
+{
+  "name": "documents",
+  "first": {
+    "killed": 3483,
+    "timeout": 3,
+    "survived": 725,
+    "no tests": 0,
+    "crashed": 4,
+    "not run": 0,
+    "files": {
+      "moolakata/documents/__init__.py": {
+        "killed": 693,
+        "timeout": 0,
+        "survived": 189,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/documents/ocr.py": {
+        "killed": 262,
+        "timeout": 1,
+        "survived": 54,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/documents/parser.py": {
+        "killed": 222,
+        "timeout": 0,
+        "survived": 57,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/documents/reading.py": {
+        "killed": 697,
+        "timeout": 2,
+        "survived": 159,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/documents/retention.py": {
+        "killed": 554,
+        "timeout": 0,
+        "survived": 121,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/documents/worker.py": {
+        "killed": 277,
+        "timeout": 0,
+        "survived": 41,
+        "no tests": 0,
+        "crashed": 4,
+        "not run": 0
+      },
+      "moolakata/ui/documents.py": {
+        "killed": 778,
+        "timeout": 0,
+        "survived": 104,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      }
+    }
+  },
+  "modules": [
+    "moolakata/documents/__init__.py",
+    "moolakata/documents/ocr.py",
+    "moolakata/documents/parser.py",
+    "moolakata/documents/reading.py",
+    "moolakata/documents/retention.py",
+    "moolakata/documents/worker.py",
+    "moolakata/ui/documents.py"
+  ],
+  "first_content": {
+    "moolakata/documents/__init__.py": "111c6a20d3ed7a5c0b524b6dc96dffb124fb7d0d",
+    "moolakata/documents/ocr.py": "ab029e70b4f60fa43bda39b20afc1d167373bcb3",
+    "moolakata/documents/parser.py": "9745f9427169dc5b330e11691bbe24211bf05274",
+    "moolakata/documents/reading.py": "5d074d23fcd23ee2c61e4ed81e50dcadb1e1d4d0",
+    "moolakata/documents/retention.py": "0a7e2440cca3be5119e2871de0d92fd5d161b9e8",
+    "moolakata/documents/worker.py": "1cda578f13de16b53bf8ba981a63988d451591bd",
+    "moolakata/ui/documents.py": "a540b4729b75952a17620fe52d3d9270b1b7eeca"
+  },
+  "dropped": [],
+  "crashed": [
+    "moolakata.documents.worker.x_selftest__mutmut_27",
+    "moolakata.documents.worker.x_selftest__mutmut_28",
+    "moolakata.documents.worker.x_selftest__mutmut_29",
+    "moolakata.documents.worker.x_selftest__mutmut_30"
+  ],
+  "last": {
+    "killed": 4130,
+    "timeout": 2,
+    "survived": 120,
+    "no tests": 0,
+    "crashed": 4,
+    "not run": 0,
+    "files": {
+      "moolakata/documents/__init__.py": {
+        "killed": 867,
+        "timeout": 0,
+        "survived": 35,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/documents/ocr.py": {
+        "killed": 300,
+        "timeout": 0,
+        "survived": 12,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/documents/parser.py": {
+        "killed": 266,
+        "timeout": 0,
+        "survived": 9,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/documents/reading.py": {
+        "killed": 827,
+        "timeout": 2,
+        "survived": 36,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/documents/retention.py": {
+        "killed": 696,
+        "timeout": 0,
+        "survived": 12,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/documents/worker.py": {
+        "killed": 310,
+        "timeout": 0,
+        "survived": 8,
+        "no tests": 0,
+        "crashed": 4,
+        "not run": 0
+      },
+      "moolakata/ui/documents.py": {
+        "killed": 864,
+        "timeout": 0,
+        "survived": 8,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      }
+    }
+  },
+  "pr": 908,
+  "found": [],
+  "equivalent": 99,
+  "content": {
+    "moolakata/documents/__init__.py": "aee69cebd9c786d2b11d43328df9fa7cc7547355",
+    "moolakata/documents/ocr.py": "be8a2861b7df000e44b8e0cc6a62d3db8b5fb0c2",
+    "moolakata/documents/parser.py": "929d8000b794cfa291e56b7a7a35a871b429beed",
+    "moolakata/documents/reading.py": "da1bbd4f04ea44b131879ff8c6dc05d537e9ac96",
+    "moolakata/documents/retention.py": "23e14cd7b17968294a6f887857fef7ab8c77b8f1",
+    "moolakata/documents/worker.py": "1cda578f13de16b53bf8ba981a63988d451591bd",
+    "moolakata/ui/documents.py": "259f51c2816cef44a72179e900061aeacfddcb80"
+  },
+  "left": [
+    {
+      "name": "moolakata.documents.x_thumbnail__mutmut_48",
+      "function": "thumbnail",
+      "line": 126,
+      "why": "no settlement: in code no lane batched (written since the round's lanes) (lines by #2)"
+    },
+    {
+      "name": "moolakata.documents.ocr.x_in_order__mutmut_25",
+      "function": "in_order",
+      "line": 136,
+      "why": "no settlement: in code no lane batched (written since the round's lanes) (lines by #2)"
+    },
+    {
+      "name": "moolakata.documents.ocr.x_in_order__mutmut_5",
+      "function": "in_order",
+      "line": 132,
+      "why": "no settlement: in code no lane batched (written since the round's lanes) (lines by #2)"
+    },
+    {
+      "name": "moolakata.documents.ocr.x_in_order__mutmut_8",
+      "function": "in_order",
+      "line": 132,
+      "why": "no settlement: in code no lane batched (written since the round's lanes) (lines by #2)"
+    },
+    {
+      "name": "moolakata.documents.ocr.x_in_order__mutmut_9",
+      "function": "in_order",
+      "line": 132,
+      "why": "no settlement: in code no lane batched (written since the round's lanes) (lines by #2)"
+    },
+    {
+      "name": "moolakata.documents.reading.xǁWorkerǁ_send__mutmut_18",
+      "function": "Worker._send",
+      "line": 146,
+      "why": "a lane queued a mark; not made, and no PR says why (lane 5 PR #761)"
+    }
+  ]
+}

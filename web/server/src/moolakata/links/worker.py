@@ -4,13 +4,13 @@ this server, drawing and integrating the copies of every link whose source runs 
 installed from its bundle with that release's packages alone on its path (`workers.command`),
 with no environment and no file descriptor but its two pipes.
 
-Before it reads a copy it gives up what it doesn't need, as the receipt reader does (S9.8.4.2):
+Before it reads a copy it gives up what it doesn't need, as the document reader does (S9.8.4.2):
 every socket (a seccomp filter: it talks only over its pipes), every file but the system's,
 its own release's, its copies' hand-off folders, which it only reads, and its copies' own
 folders, where it may do anything (Landlock, where the kernel has it: the server's own folder
 beside them is out of its reach), signals to any process but itself, and core dumps.
 
-It answers framed JSON, as the reader does (`receipts.worker`): the first frame names, by link,
+It answers framed JSON, as the reader does (`documents.worker`): the first frame names, by link,
 its copies' own folders and hand-off folders (`folders`: `worker` and `handoff`) and its
 release's pages (`pages`: their folder, read only, and its version), and each after it is one
 job with its `id`:
@@ -41,7 +41,7 @@ import sys
 from pathlib import Path
 
 from .. import exactjson
-from ..receipts.worker import read_frame, write_frame
+from ..documents.worker import read_frame, write_frame
 
 MAX_FRAME = 64 * 1024 * 1024
 # How much of an answer's body one frame carries: a tuning value no requirement names, well
@@ -434,7 +434,7 @@ def handle(copies: Copies, streams: Streams, job: dict) -> dict:
 
 def _preload() -> None:
     """The image libraries an iPhone photo is shown with, loaded while the files they need can
-    still be opened, as the receipt reader loads them (S9.8.4.2)."""
+    still be opened, as the document reader loads them (S9.8.4.2)."""
     try:
         from PIL import Image
 

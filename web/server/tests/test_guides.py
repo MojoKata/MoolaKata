@@ -209,7 +209,7 @@ ALERT_WORDS = {
     "phrase-check": ("the yearly check of the master key's recovery phrase",),
     "key-rotation": ("its rotation once due",),
     "break-glass": ("a break-glass code asked for on the host",),
-    "reader-sandbox": ("the receipt reader running without its file sandbox",),
+    "reader-sandbox": ("the document reader running without its file sandbox",),
     "statement-overdue": ("the next statement or import overdue",),
     "reconcile-mismatch": ("a balance that has disagreed with the institution's for a week",),
     "off-chain": ("a wallet transaction the chain has dropped",),

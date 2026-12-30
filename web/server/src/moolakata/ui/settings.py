@@ -205,14 +205,14 @@ def _setting_apply(ctx, row: Setting, body: SettingRecord, new: bool) -> None:
     ctx.verify("settings", lambda: _settings_after(ctx))
 
 
-# What the receipt reader does follows these from the save that changes them (R3.7, S9.8.7).
+# What the document reader does follows these from the save that changes them (R3.7, S9.8.7).
 READING = ("readReceipts", "receiptReadJobs")
 
 
 def _reading_after(ctx) -> None:
     """Read receipts on: what came in while it was off is queued; Jobs at a time: the reader
     runs that many from now on (S9.8.4.1, S9.8.7)."""
-    from ..receipts import reading
+    from ..documents import reading
     from ..store import scoping
 
     s = ctx.s
@@ -220,7 +220,7 @@ def _reading_after(ctx) -> None:
     s.flush()
     ids = []
     if settings.get(s, "readReceipts"):
-        with scoping.as_server(s, "receipts uploaded while reading was off, queued") as own:
+        with scoping.as_server(s, "documents uploaded while reading was off, queued") as own:
             ids = reading.turned_on(own)
 
     def apply() -> None:
@@ -717,7 +717,7 @@ def email_test(request: Request, c: Caller = Depends(admin)):
     return TestEmail(to=c.user.email)
 
 
-# ---------- Receipts (S16.10, S9.8.7) ----------
+# ---------- Documents (S16.10, S9.8.7) ----------
 
 
 class ReadingQueue(Model):
@@ -732,21 +732,21 @@ class ReadingQueue(Model):
 
 
 def _queue(s, srv) -> ReadingQueue:
-    """The reading queue's counts, every receipt's: the server's to count, for an admin."""
-    from ..store.entities.receipts import Receipt
+    """The reading queue's counts, every document's: the server's to count, for an admin."""
+    from ..store.entities.documents import Document
 
     counts = dict(
         s.execute(
             scoping.unscoped(
-                select(Receipt.readStatus, func.count())
-                .where(Receipt.deleted == false())
-                .group_by(Receipt.readStatus),
+                select(Document.readStatus, func.count())
+                .where(Document.deleted == false())
+                .group_by(Document.readStatus),
                 "the reading queue counted, for an admin",
             )
         ).all()
     )
     last = s.execute(
-        scoping.unscoped(select(func.max(Receipt.readAt)), "the reader's last run")
+        scoping.unscoped(select(func.max(Document.readAt)), "the reader's last run")
     ).scalar()
     return ReadingQueue(
         waiting=counts.get("waiting", 0),
@@ -757,8 +757,8 @@ def _queue(s, srv) -> ReadingQueue:
     )
 
 
-@router.get("/settings/receipts", response_model=ReadingQueue)
-def receipts_queue(request: Request, c: Caller = Depends(admin)):
+@router.get("/settings/documents", response_model=ReadingQueue)
+def documents_queue(request: Request, c: Caller = Depends(admin)):
     from .. import parsing
 
     srv = server(request)
@@ -769,15 +769,15 @@ def receipts_queue(request: Request, c: Caller = Depends(admin)):
     return out
 
 
-@router.post("/settings/receipts/reread", response_model=ReadingQueue)
+@router.post("/settings/documents/reread", response_model=ReadingQueue)
 def reread_all(request: Request, c: Caller = Depends(admin)):
-    """After a model update: every receipt read again; only empty or suggested fields are
-    replaced (S9.8.6)."""
-    from ..store.entities.receipts import Receipt
+    """After a model update: every receipt read again (S9.8.6, S9.9); only empty or suggested
+    fields are replaced."""
+    from ..store.entities.documents import Document
 
     srv = server(request)
-    # Every receipt in the household, whoever's: the server's work, for an admin.
-    with srv.db.tx(unscoped="receipts: every one read again, for an admin") as s:
+    # Every document in the household, whoever's: the server's work, for an admin.
+    with srv.db.tx(unscoped="documents: every one read again, for an admin") as s:
         if not settings.get(s, "readReceipts"):
             raise Problem(
                 409,
@@ -787,13 +787,17 @@ def reread_all(request: Request, c: Caller = Depends(admin)):
         ids = []
         for r in s.scalars(
             ordered(
-                select(Receipt).where(Receipt.deleted == false(), Receipt.filePrunedAt.is_(None)),
+                select(Document).where(
+                    Document.deleted == false(),
+                    Document.filePrunedAt.is_(None),
+                    Document.kind == "receipt",
+                ),
                 "oldest first",
             )
         ):
             r.readStatus, r.readError = "waiting", None
             ids.append(r.id)
-        activity.record(s, "receipts.reread", actor=c.id, for_admins=True)
+        activity.record(s, "documents.reread", actor=c.id, for_admins=True)
         s.flush()
         out = _queue(s, srv)
     if srv.reader is not None:
@@ -820,8 +824,8 @@ class Confirmation(Model):
 class RestoreReport(Model):
     at: dt.datetime | None
     source: str | None
-    receiptsSetAside: list[str]
-    receiptsUnopened: list[str]
+    documentsSetAside: list[str]
+    documentsUnopened: list[str]
     secretsUnopened: list[str]
 
 
@@ -835,7 +839,7 @@ class ReencryptScheduled(Model):
 class ReencryptReport(Model):
     finishedAt: dt.datetime
     why: str | None
-    receiptsSetAside: list[str]
+    documentsSetAside: list[str]
     secretsSetAside: list[str]
     copies: dict[str, str]
     # A rotation whose keyring stayed under this old key: it re-encrypted, but didn't rotate.
@@ -853,7 +857,7 @@ class KeyStorage(Model):
     confirmations: list[Confirmation]
     databaseBytes: int
     secrets: int
-    receipts: int
+    documents: int
     # A re-encryption scheduled for the next restart (S15.7.2): when, why, and its copies'
     # choices; and what the last one set aside.
     scheduled: ReencryptScheduled | None = None
@@ -928,7 +932,7 @@ def key_storage(request: Request, c: Caller = Depends(admin)):
         ]
         secrets = s.scalar(select(func.count()).select_from(Secret))
     age = (now - ring.master_created).days
-    receipts_dir = srv.config.receipts_dir
+    documents_dir = srv.config.documents_dir
     return KeyStorage(
         fingerprint=master.fingerprint(srv.store.keys.master_id),
         created=ring.master_created,
@@ -946,8 +950,8 @@ def key_storage(request: Request, c: Caller = Depends(admin)):
         confirmations=confirmations,
         databaseBytes=database_bytes,
         secrets=secrets,
-        receipts=sum(1 for _ in receipts_dir.rglob("*") if _.is_file())
-        if receipts_dir.is_dir()
+        documents=sum(1 for _ in documents_dir.rglob("*") if _.is_file())
+        if documents_dir.is_dir()
         else 0,
         scheduled=_scheduled(srv.config),
         lastReencryption=_last(srv.config),
@@ -965,8 +969,8 @@ def _restored(config) -> RestoreReport | None:
     return RestoreReport(
         at=dt.datetime.fromisoformat(at) if at else None,
         source=r.get("source"),
-        receiptsSetAside=r.get("receiptsSetAside") or [],
-        receiptsUnopened=r.get("receiptsUnopened") or [],
+        documentsSetAside=r.get("documentsSetAside") or [],
+        documentsUnopened=r.get("documentsUnopened") or [],
         secretsUnopened=r.get("secretsUnopened") or [],
     )
 
@@ -994,7 +998,7 @@ def _last(config) -> ReencryptReport | None:
     return ReencryptReport(
         finishedAt=dt.datetime.fromisoformat(r["finishedAt"]),
         why=r.get("why"),
-        receiptsSetAside=r.get("receiptsSetAside") or [],
+        documentsSetAside=r.get("documentsSetAside") or [],
         secretsSetAside=r.get("secretsSetAside") or [],
         copies=r.get("copies") or {},
         rotationUnfinished=r.get("rotationUnfinished"),
@@ -1542,7 +1546,7 @@ class YearSizes(Model):
 
 class StorageOut(Model):
     databaseBytes: int
-    receiptsBytes: int
+    documentsBytes: int
     expired: Size
     later: Size  # expiring later, or kept while what they belong to is open
     forever: Size
@@ -1551,7 +1555,7 @@ class StorageOut(Model):
     expiredBy: list[CategorySize]  # what can be pruned now, by category
     keepStatementsYears: int | None
     orphans: Size  # files no record names (S14.6)
-    deleted: Size  # files only deleted receipts name, prunable on their own (S14.10.4)
+    deleted: Size  # files only deleted documents name, prunable on their own (S14.10.4)
 
 
 def _size(g) -> Size:
@@ -1561,15 +1565,15 @@ def _size(g) -> Size:
 @router.get("/settings/storage", response_model=StorageOut)
 def storage(request: Request, c: Caller = Depends(admin)):
     """Sizes and counts only, never what the files hold (S14.10.4)."""
-    from ..receipts import retention
+    from ..documents import retention
 
     srv = server(request)
     # The household's files, by sizes and counts: the server's to count, for an admin.
     with srv.db.read(unscoped="storage: the household's files counted, for an admin") as s:
-        st = retention.storage(s, srv.config.receipts_dir)
+        st = retention.storage(s, srv.config.documents_dir)
         return StorageOut(
             databaseBytes=_database_bytes(s),
-            receiptsBytes=st.receiptsBytes,
+            documentsBytes=st.documentsBytes,
             expired=_size(st.expired),
             later=_size(st.later),
             forever=_size(st.forever),
@@ -1596,7 +1600,7 @@ def storage(request: Request, c: Caller = Depends(admin)):
 
 class PruneIn(Model):
     categories: list[str]  # those ticked in the preview
-    deleted: bool  # the deleted receipts' files ticked too (S14.10.5)
+    deleted: bool  # the deleted documents' files ticked too (S14.10.5)
     count: int  # typed by the admin, to confirm
 
 
@@ -1607,15 +1611,15 @@ class PruneOut(Model):
 
 @router.post("/settings/storage/prune", response_model=PruneOut)
 def prune_files(body: PruneIn, request: Request, c: Caller = Depends(admin)):
-    """Remove the expired files of the categories ticked, and the deleted receipts' files if
+    """Remove the expired files of the categories ticked, and the deleted documents' files if
     ticked, keeping every record; recorded in Activity with its counts (S14.10.5). No backup
     first: a backup holds no files, the host's own backups do."""
-    from ..receipts import retention
+    from ..documents import retention
     from .deps import recent_auth
 
     recent_auth(c)
     srv = server(request)
-    # Whether a file is still named is every receipt's to say, whoever's it is. The rows are
+    # Whether a file is still named is every document's to say, whoever's it is. The rows are
     # found once, in the write that marks them, so the count typed is the count pruned; the
     # files go only once that is committed (S14.10.5).
     with srv.db.tx(unscoped="storage: files pruned by an admin") as s:
@@ -1645,7 +1649,7 @@ def prune_files(body: PruneIn, request: Request, c: Caller = Depends(admin)):
 def remove_orphans(request: Request, c: Caller = Depends(admin)):
     """Remove the files no record names, left behind by a restore of an older database under
     files written later (S14.6, S16.17). The password again (S13.7.2)."""
-    from ..receipts import retention
+    from ..documents import retention
     from .deps import recent_auth
 
     recent_auth(c)

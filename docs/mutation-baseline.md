@@ -120,7 +120,7 @@ timeouts among them), 20,088 survived, 3,508 reached by no test.
 | 4 | A runner's disk full after 5½ hours | importers-1 | pytest keeps each test's folder for its last three sessions, and under mutmut each change is a session (about 1 GB a change over `imports.py`'s tests) | `tmp_path_retention_policy=failed` in mutmut's pytest arguments, #41 |
 | 5 | auth-1's clean tests failed | auth-1 | mutmut's fork mode ran the stats in the process its workers fork from, and they inherited `ui/imports.py`'s thread pool with its thread gone | mutmut's forkserver mode: each change runs in a fork of a process that only collected the tests (#41) |
 | 6 | mutmut's forced-failure check a "usage error" (pytest exit 4) | store-5, every run | The check makes every changed function raise; conftest called `mapping.map_all()` as it loaded, and store-5 changes `store/mapping.py`, so conftest failed to load | The mapping in a session-scoped autouse fixture: still before every test, and under the check each test fails as it should (#41, asked first since it changes a test file) |
-| 7 | No test file reaches `receipts/worker.py` | receipts-3 | It runs only as a subprocess, where coverage doesn't follow | Run as nothing, exported as unreached, named by `gather` for the round that settles receipts |
+| 7 | No test file reaches `documents/worker.py` | documents-3 | It runs only as a subprocess, where coverage doesn't follow | Run as nothing, exported as unreached, named by `gather` for the round that settles documents |
 | 8 | A runner shut down | bitcoin-1 | GitHub's side | Run again by name |
 | 9 | Most jobs reached the time limit with changes unrun: 9,971 in all | almost every job | mutmut runs a job's quickest changes first, so the unrun tail is the slowest; a runner gives 6 hours at most, and a smaller job size can't split a module larger than one job | The `rest` input: each job's unrun changes split into jobs of their own (`run --only-file`), round after round, each change's outcome taken from whichever job finished it (#41) |
 | 10 | Rest jobs sized by mutmut's estimates ran about twice slower than estimated | the first links rest jobs | An estimate is a change's tests' time alone, not the pytest session around them | A rest job also takes no more than half what its job's first run finished in the time (cf2f7ad, #41) |
@@ -170,8 +170,8 @@ accounts' 40 jobs halve it.
 1. **A possibly intermittent test in the store suite** (problem 14): if a stats run fails
    again, run that job with mutmut's `debug` setting, which keeps the run's output (each test's
    line, `-vv`), to name the test.
-2. **`receipts/worker.py`** has no test that reaches it under coverage: the round that settles
-   receipts decides how to test it.
+2. **`documents/worker.py`** has no test that reaches it under coverage: the round that settles
+   documents decides how to test it.
 3. **A route module's *no tests*** may be the test map missing a test that reaches it through
    HTTP rather than a real gap; each round checks those first.
 4. **476 survivors have no line**: their unchanged and removed lines are found more than once

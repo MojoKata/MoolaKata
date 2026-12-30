@@ -53,6 +53,8 @@ def admins_group(s: Db) -> Group:
 
 
 def group_ids(s: Db, user_id: str) -> list[str]:
+    """The groups a user was put in: never Everyone, which every local user is in by being one
+    (S10.1.8)."""
     return list(
         s.scalars(
             ordered(
@@ -62,6 +64,7 @@ def group_ids(s: Db, user_id: str) -> list[str]:
                     UserGroup.userId == user_id,
                     UserGroup.deleted == false(),
                     Group.deleted == false(),
+                    Group.id != ids.EVERYONE,
                 ),
                 "default",
                 model=UserGroup,
@@ -376,7 +379,8 @@ def invite(
     )
     s.add(u)
     s.flush()
-    for g in dict.fromkeys(groups):
+    # Everyone holds them by their being a local user, never by a row (S10.1.8).
+    for g in dict.fromkeys(x for x in groups if x != ids.EVERYONE):
         s.add(UserGroup(userId=u.id, groupId=g, createdAt=now()))
     if admins_group(s).id in groups:
         u.alertEmails = "each"
@@ -498,22 +502,33 @@ def reset_password(s: Db, svc: Services, token: str, password: passwords.Chosen)
 
 
 def change_password(
-    s: Db, svc: Services, user: User, checked: str | None, new: passwords.Chosen | None
+    s: Db,
+    svc: Services,
+    user: User,
+    checked: str | None,
+    new: passwords.Chosen | None,
+    keep: str | None = None,
 ) -> None:
     """`checked`: the stored hash the current password was found right against, before this
     write, or None if it was wrong; one changed since leaves it wrong. `new`: judged and
-    hashed before it too (`new_password`), so no write waits on a hash (S13.7.3)."""
+    hashed before it too (`new_password`), so no write waits on a hash (S13.7.3). `keep`: the
+    session of the browser that changed it, which goes on with a fresh one: it ends a few
+    seconds on, once no request the browser sent before it can still arrive (S13.7.1)."""
     if checked is None or new is None or checked != user.passwordHash:
         raise refuse("currentPassword", "password-wrong", "That is not your current password.")
     if new.problem:
         raise refuse("newPassword", *new.problem)
-    _set_password(s, svc, user, new.hash, "user.password-changed")
+    _set_password(s, svc, user, new.hash, "user.password-changed", keep)
 
 
-def _set_password(s: Db, svc: Services, user: User, password_hash: str, kind: str) -> None:
+def _set_password(
+    s: Db, svc: Services, user: User, password_hash: str, kind: str, keep: str | None = None
+) -> None:
     user.passwordHash = password_hash
     user.passwordChangedAt = now()
-    sessions.end_all(s, user.id)
+    sessions.end_all(s, user.id, keep)
+    if keep is not None:
+        sessions.ending_soon(s, keep)
     from .. import tokens
 
     revoked = tokens.revoke_all(s, user.id)
@@ -746,6 +761,19 @@ def update_user(
 
 
 def members(s: Db, group_id: str) -> list[str]:
+    """A group's members; Everyone's are every local user, inactive ones too (S10.1.8)."""
+    if group_id == ids.EVERYONE:
+        return list(
+            s.scalars(
+                ordered(
+                    select(User.id).where(
+                        User.deleted == false(), User.linkId.is_(None), User.id != ids.SYSTEM
+                    ),
+                    "default",
+                    model=User,
+                )
+            )
+        )
     return list(
         s.scalars(
             ordered(
@@ -872,8 +900,9 @@ def set_user_groups(s: Db, by: User, user: User, group_ids_wanted: list[str]) ->
     }
     if any(g not in groups for g in group_ids_wanted):
         raise refuse("groupIds", "group-unknown", "Must be existing groups.")
-    have = set(group_ids(s, user.id))
-    for gid in set(group_ids_wanted) ^ have:
+    # Everyone is never set: every local user is in it by being one (S10.1.8).
+    have = set(group_ids(s, user.id)) - {ids.EVERYONE}
+    for gid in (set(group_ids_wanted) - {ids.EVERYONE}) ^ have:
         g = groups[gid]
         others = [m for m in members(s, gid) if m != user.id]
         set_members(s, by, g, others + ([user.id] if gid in group_ids_wanted else []))

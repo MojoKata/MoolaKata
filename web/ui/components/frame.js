@@ -95,7 +95,7 @@ export const NAV = [
   { href: '/ui/gifts', label: 'Gifts', icon: 'gift', match: /^\/ui\/gifts/ },
   { href: '/ui/giving', label: 'Giving', icon: 'heart', match: /^\/ui\/giving/ },
   { href: '/ui/taxes', label: 'Taxes', icon: 'tax', match: /^\/ui\/taxes/ },
-  { href: '/ui/receipts', label: 'Receipts', icon: 'receipt', match: /^\/ui\/receipts/ },
+  { href: '/ui/documents', label: 'Documents', icon: 'document', match: /^\/ui\/documents/ },
   { href: '/ui/watchlist', label: 'Watchlist', icon: 'star', match: /^\/ui\/watchlist/ },
 ];
 export const FOOT_NAV = [

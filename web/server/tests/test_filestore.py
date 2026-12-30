@@ -23,9 +23,9 @@ def test_a_store_is_busy_while_an_operation_names_files_in_bulk(tmp_path):
 
 
 def test_a_sweep_of_a_folder_not_made_yet_or_of_a_file_gone_meanwhile_removes_nothing(tmp_path):
-    """No receipt yet: no folder, nothing to sweep. A file that goes as the sweep reads it (a
+    """No document yet: no folder, nothing to sweep. A file that goes as the sweep reads it (a
     link to nothing stands for it here) is passed over."""
-    assert FileStore(tmp_path / "receipts").sweep(lambda: set(), (".mkr",), grace=0) == []
+    assert FileStore(tmp_path / "documents").sweep(lambda: set(), (".mkr",), grace=0) == []
     os.symlink(tmp_path / "nowhere.mkr", tmp_path / "gone.mkr")
     (tmp_path / "old.mkr").write_bytes(b"123")
     os.utime(tmp_path / "old.mkr", (0, 0))

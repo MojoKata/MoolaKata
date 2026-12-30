@@ -1,7 +1,7 @@
 """The initial schema: every table, generated from the declarations, with each soft-deleting
 table's `deleted` a stored column that 0002 makes generated, so an upgrade rebuilds the tables a
 real one does. Then what autogenerate can't express: the unique indexes on an expression, and the
-receipts' full-text index (requirements S9.8). Then the rows every database starts with: the read
+documents' full-text index (requirements S9.8). Then the rows every database starts with: the read
 and write access classes (requirements S10.3) and System (S10.1.10). The `<Table>Effective` and
 access views, and the data version's triggers, are made by store/migrate.py after every migration.
 
@@ -23,6 +23,7 @@ depends_on = None
 READ = "AcCls_00000000000000000000000001"
 WRITE = "AcCls_00000000000000000000000002"
 SYSTEM = "User_" + "0" * 26
+EVERYONE = "Group_" + "0" * 26
 
 
 def upgrade() -> None:
@@ -393,7 +394,7 @@ def upgrade() -> None:
         sa.Column("taxTag", sa.Text(), nullable=True),
         sa.Column("builtIn", sa.Text(), nullable=True),
         sa.Column("createdById", sa.Text(), nullable=False),
-        sa.Column("keepReceiptsYears", sa.Integer(), nullable=True),
+        sa.Column("keepDocumentsYears", sa.Integer(), nullable=True),
         sa.Column("version", sa.Integer(), server_default=sa.text("1"), nullable=False),
         sa.Column("createdAt", moolakata.store.types.UtcTimestamp(), nullable=False),
         sa.Column("updatedAt", moolakata.store.types.UtcTimestamp(), nullable=False),
@@ -403,8 +404,8 @@ def upgrade() -> None:
         sa.Column("changeSeq", sa.Integer(), server_default=sa.text("0"), nullable=False),
         sa.CheckConstraint("id GLOB 'Cat_*' AND length(id) = 30", name=op.f("ck_Category_id")),
         sa.CheckConstraint(
-            '"keepReceiptsYears" IS NULL OR "keepReceiptsYears" >= 1',
-            name=op.f("ck_Category_keep_receipts_years"),
+            '"keepDocumentsYears" IS NULL OR "keepDocumentsYears" >= 1',
+            name=op.f("ck_Category_keep_documents_years"),
         ),
         sa.CheckConstraint(
             "\"kind\" IN ('expense', 'income', 'savings', 'transfer')",
@@ -655,6 +656,7 @@ def upgrade() -> None:
         sa.Column("leadDays", sa.Integer(), server_default=sa.text("14"), nullable=False),
         sa.Column("notes", sa.Text(), nullable=True),
         sa.Column("includeReceipts", sa.Boolean(), server_default=sa.text("0"), nullable=False),
+        sa.Column("includeDocuments", sa.Boolean(), server_default=sa.text("0"), nullable=False),
         sa.Column("version", sa.Integer(), server_default=sa.text("1"), nullable=False),
         sa.Column("createdAt", moolakata.store.types.UtcTimestamp(), nullable=False),
         sa.Column("updatedAt", moolakata.store.types.UtcTimestamp(), nullable=False),
@@ -753,7 +755,8 @@ def upgrade() -> None:
         sa.Column("deletedById", sa.Text(), nullable=True),
         sa.CheckConstraint("id GLOB 'Group_*' AND length(id) = 32", name=op.f("ck_Group_id")),
         sa.CheckConstraint(
-            '"builtIn" IS NULL OR "builtIn" = \'admins\'', name=op.f("ck_Group_built_in")
+            "\"builtIn\" IS NULL OR \"builtIn\" IN ('admins', 'everyone')",
+            name=op.f("ck_Group_built_in"),
         ),
         sa.CheckConstraint(
             '("deletedAt" IS NULL) = ("deletedById" IS NULL)', name=op.f("ck_Group_deleted_by")
@@ -1227,7 +1230,7 @@ def upgrade() -> None:
         batch_op.create_index("ix_Projection_ownerId", ["ownerId"], unique=False)
 
     op.create_table(
-        "Receipt",
+        "Document",
         sa.Column("id", sa.Text(), nullable=False),
         sa.Column("ownerId", sa.Text(), nullable=False),
         sa.Column("fileName", sa.Text(), nullable=False),
@@ -1235,6 +1238,8 @@ def upgrade() -> None:
         sa.Column("size", sa.Integer(), nullable=False),
         sa.Column("sha256", sa.Text(), nullable=False),
         sa.Column("fileId", sa.Text(), nullable=False),
+        sa.Column("kind", sa.Text(), server_default=sa.text("'receipt'"), nullable=False),
+        sa.Column("filed", sa.Boolean(), server_default=sa.text("0"), nullable=False),
         sa.Column("thumbnail", sa.LargeBinary(), nullable=True),
         sa.Column("date", moolakata.store.types.Day(), nullable=True),
         sa.Column("amount", moolakata.store.types.Cents(), nullable=True),
@@ -1262,42 +1267,47 @@ def upgrade() -> None:
         sa.Column("deletedAt", moolakata.store.types.UtcTimestamp(), nullable=True),
         sa.Column("deletedById", sa.Text(), nullable=True),
         sa.Column("changeSeq", sa.Integer(), server_default=sa.text("0"), nullable=False),
-        sa.CheckConstraint("id GLOB 'Rcpt_*' AND length(id) = 31", name=op.f("ck_Receipt_id")),
+        sa.CheckConstraint("id GLOB 'Docmt_*' AND length(id) = 32", name=op.f("ck_Document_id")),
+        sa.CheckConstraint(
+            "kind IN ('receipt', 'statement', 'contract', 'correspondence', 'appraisal', "
+            "'certificate', 'photo', 'tax-form', 'other')",
+            name=op.f("ck_Document_kind"),
+        ),
         sa.CheckConstraint(
             "\"mediaType\" IN ('application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/heic')",
-            name=op.f("ck_Receipt_media_type"),
+            name=op.f("ck_Document_media_type"),
         ),
         sa.CheckConstraint(
             "\"readStatus\" IN ('off', 'waiting', 'reading', 'read', 'failed')",
-            name=op.f("ck_Receipt_read_status"),
+            name=op.f("ck_Document_read_status"),
         ),
         sa.CheckConstraint(
-            '"scanTotal" IS NULL OR "totalChecked" IS NOT NULL', name=op.f("ck_Receipt_scan_total")
+            '"scanTotal" IS NULL OR "totalChecked" IS NOT NULL', name=op.f("ck_Document_scan_total")
         ),
         sa.CheckConstraint(
-            '("deletedAt" IS NULL) = ("deletedById" IS NULL)', name=op.f("ck_Receipt_deleted_by")
+            '("deletedAt" IS NULL) = ("deletedById" IS NULL)', name=op.f("ck_Document_deleted_by")
         ),
         sa.CheckConstraint(
             '("filePrunedAt" IS NULL) = ("filePrunedById" IS NULL)',
-            name=op.f("ck_Receipt_file_pruned_by"),
+            name=op.f("ck_Document_file_pruned_by"),
         ),
         sa.CheckConstraint(
-            'deleted = ("deletedAt" IS NOT NULL)', name=op.f("ck_Receipt_deleted_at")
+            'deleted = ("deletedAt" IS NOT NULL)', name=op.f("ck_Document_deleted_at")
         ),
         sa.ForeignKeyConstraint(
-            ["deletedById"], ["User.id"], name=op.f("fk_Receipt_deletedById_User")
+            ["deletedById"], ["User.id"], name=op.f("fk_Document_deletedById_User")
         ),
         sa.ForeignKeyConstraint(
-            ["filePrunedById"], ["User.id"], name=op.f("fk_Receipt_filePrunedById_User")
+            ["filePrunedById"], ["User.id"], name=op.f("fk_Document_filePrunedById_User")
         ),
-        sa.ForeignKeyConstraint(["ownerId"], ["User.id"], name=op.f("fk_Receipt_ownerId_User")),
-        sa.PrimaryKeyConstraint("id", name=op.f("pk_Receipt")),
+        sa.ForeignKeyConstraint(["ownerId"], ["User.id"], name=op.f("fk_Document_ownerId_User")),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_Document")),
         sqlite_with_rowid=False,
     )
-    with op.batch_alter_table("Receipt", schema=None) as batch_op:
-        batch_op.create_index("ix_Receipt_changeSeq", ["changeSeq"], unique=False)
-        batch_op.create_index("ix_Receipt_ownerId", ["ownerId"], unique=False)
-        batch_op.create_index("ix_Receipt_sha256", ["sha256"], unique=False)
+    with op.batch_alter_table("Document", schema=None) as batch_op:
+        batch_op.create_index("ix_Document_changeSeq", ["changeSeq"], unique=False)
+        batch_op.create_index("ix_Document_ownerId", ["ownerId"], unique=False)
+        batch_op.create_index("ix_Document_sha256", ["sha256"], unique=False)
 
     op.create_table(
         "RecoveryCode",
@@ -1723,6 +1733,7 @@ def upgrade() -> None:
         sa.Column("accessClassId", sa.Text(), nullable=False),
         sa.Column("createdById", sa.Text(), nullable=False),
         sa.Column("includeReceipts", sa.Boolean(), server_default=sa.text("0"), nullable=False),
+        sa.Column("includeDocuments", sa.Boolean(), server_default=sa.text("0"), nullable=False),
         sa.Column("version", sa.Integer(), server_default=sa.text("1"), nullable=False),
         sa.Column("createdAt", moolakata.store.types.UtcTimestamp(), nullable=False),
         sa.Column("updatedAt", moolakata.store.types.UtcTimestamp(), nullable=False),
@@ -2034,6 +2045,7 @@ def upgrade() -> None:
         sa.Column("accessClassId", sa.Text(), nullable=False),
         sa.Column("createdById", sa.Text(), nullable=False),
         sa.Column("includeReceipts", sa.Boolean(), server_default=sa.text("0"), nullable=False),
+        sa.Column("includeDocuments", sa.Boolean(), server_default=sa.text("0"), nullable=False),
         sa.Column("version", sa.Integer(), server_default=sa.text("1"), nullable=False),
         sa.Column("createdAt", moolakata.store.types.UtcTimestamp(), nullable=False),
         sa.Column("updatedAt", moolakata.store.types.UtcTimestamp(), nullable=False),
@@ -2251,6 +2263,7 @@ def upgrade() -> None:
         sa.Column("sharedAt", moolakata.store.types.UtcTimestamp(), nullable=False),
         sa.Column("viewers", sa.Text(), server_default=sa.text("'[]'"), nullable=False),
         sa.Column("includeReceipts", sa.Boolean(), server_default=sa.text("0"), nullable=False),
+        sa.Column("includeDocuments", sa.Boolean(), server_default=sa.text("0"), nullable=False),
         sa.Column("createdAt", moolakata.store.types.UtcTimestamp(), nullable=False),
         sa.Column("version", sa.Integer(), server_default=sa.text("1"), nullable=False),
         sa.Column("updatedAt", moolakata.store.types.UtcTimestamp(), nullable=False),
@@ -2333,6 +2346,7 @@ def upgrade() -> None:
         sa.Column("accessClassId", sa.Text(), nullable=False),
         sa.Column("createdById", sa.Text(), nullable=False),
         sa.Column("includeReceipts", sa.Boolean(), server_default=sa.text("0"), nullable=False),
+        sa.Column("includeDocuments", sa.Boolean(), server_default=sa.text("0"), nullable=False),
         sa.Column("version", sa.Integer(), server_default=sa.text("1"), nullable=False),
         sa.Column("createdAt", moolakata.store.types.UtcTimestamp(), nullable=False),
         sa.Column("updatedAt", moolakata.store.types.UtcTimestamp(), nullable=False),
@@ -2393,6 +2407,80 @@ def upgrade() -> None:
         )
 
     op.create_table(
+        "DocumentShare",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("targetId", sa.Text(), nullable=False),
+        sa.Column("userId", sa.Text(), nullable=True),
+        sa.Column("groupId", sa.Text(), nullable=True),
+        sa.Column("accessClassId", sa.Text(), nullable=False),
+        sa.Column("createdById", sa.Text(), nullable=False),
+        sa.Column("includeReceipts", sa.Boolean(), server_default=sa.text("0"), nullable=False),
+        sa.Column("includeDocuments", sa.Boolean(), server_default=sa.text("0"), nullable=False),
+        sa.Column("version", sa.Integer(), server_default=sa.text("1"), nullable=False),
+        sa.Column("createdAt", moolakata.store.types.UtcTimestamp(), nullable=False),
+        sa.Column("updatedAt", moolakata.store.types.UtcTimestamp(), nullable=False),
+        sa.Column("deleted", sa.Boolean(), server_default=sa.text("0"), nullable=False),
+        sa.Column("deletedAt", moolakata.store.types.UtcTimestamp(), nullable=True),
+        sa.Column("deletedById", sa.Text(), nullable=True),
+        sa.CheckConstraint(
+            "id GLOB 'DcShr_*' AND length(id) = 32", name=op.f("ck_DocumentShare_id")
+        ),
+        sa.CheckConstraint(
+            '("deletedAt" IS NULL) = ("deletedById" IS NULL)',
+            name=op.f("ck_DocumentShare_deleted_by"),
+        ),
+        sa.CheckConstraint(
+            '("userId" IS NULL) != ("groupId" IS NULL)', name=op.f("ck_DocumentShare_one_grantee")
+        ),
+        sa.CheckConstraint(
+            'deleted = ("deletedAt" IS NOT NULL)', name=op.f("ck_DocumentShare_deleted_at")
+        ),
+        sa.ForeignKeyConstraint(
+            ["accessClassId"],
+            ["AccessClass.id"],
+            name=op.f("fk_DocumentShare_accessClassId_AccessClass"),
+        ),
+        sa.ForeignKeyConstraint(
+            ["createdById"], ["User.id"], name=op.f("fk_DocumentShare_createdById_User")
+        ),
+        sa.ForeignKeyConstraint(
+            ["deletedById"], ["User.id"], name=op.f("fk_DocumentShare_deletedById_User")
+        ),
+        sa.ForeignKeyConstraint(
+            ["groupId"],
+            ["Group.id"],
+            name=op.f("fk_DocumentShare_groupId_Group"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["targetId"],
+            ["Document.id"],
+            name=op.f("fk_DocumentShare_targetId_Document"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["userId"], ["User.id"], name=op.f("fk_DocumentShare_userId_User"), ondelete="CASCADE"
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_DocumentShare")),
+        sqlite_with_rowid=False,
+    )
+    with op.batch_alter_table("DocumentShare", schema=None) as batch_op:
+        batch_op.create_index("ix_DocumentShare_groupId", ["groupId"], unique=False)
+        batch_op.create_index("ix_DocumentShare_userId", ["userId"], unique=False)
+        batch_op.create_index(
+            "ux_DocumentShare_targetId_groupId",
+            ["targetId", "groupId"],
+            unique=True,
+            sqlite_where=sa.text("NOT deleted"),
+        )
+        batch_op.create_index(
+            "ux_DocumentShare_targetId_userId",
+            ["targetId", "userId"],
+            unique=True,
+            sqlite_where=sa.text("NOT deleted"),
+        )
+
+    op.create_table(
         "PortfolioShare",
         sa.Column("id", sa.Text(), nullable=False),
         sa.Column("targetId", sa.Text(), nullable=False),
@@ -2401,6 +2489,7 @@ def upgrade() -> None:
         sa.Column("accessClassId", sa.Text(), nullable=False),
         sa.Column("createdById", sa.Text(), nullable=False),
         sa.Column("includeReceipts", sa.Boolean(), server_default=sa.text("0"), nullable=False),
+        sa.Column("includeDocuments", sa.Boolean(), server_default=sa.text("0"), nullable=False),
         sa.Column("version", sa.Integer(), server_default=sa.text("1"), nullable=False),
         sa.Column("createdAt", moolakata.store.types.UtcTimestamp(), nullable=False),
         sa.Column("updatedAt", moolakata.store.types.UtcTimestamp(), nullable=False),
@@ -2514,6 +2603,7 @@ def upgrade() -> None:
         sa.Column("accessClassId", sa.Text(), nullable=False),
         sa.Column("createdById", sa.Text(), nullable=False),
         sa.Column("includeReceipts", sa.Boolean(), server_default=sa.text("0"), nullable=False),
+        sa.Column("includeDocuments", sa.Boolean(), server_default=sa.text("0"), nullable=False),
         sa.Column("version", sa.Integer(), server_default=sa.text("1"), nullable=False),
         sa.Column("createdAt", moolakata.store.types.UtcTimestamp(), nullable=False),
         sa.Column("updatedAt", moolakata.store.types.UtcTimestamp(), nullable=False),
@@ -2599,9 +2689,9 @@ def upgrade() -> None:
         sqlite_with_rowid=False,
     )
     op.create_table(
-        "ReceiptLink",
+        "DocumentLink",
         sa.Column("id", sa.Text(), nullable=False),
-        sa.Column("receiptId", sa.Text(), nullable=False),
+        sa.Column("documentId", sa.Text(), nullable=False),
         sa.Column("kind", sa.Text(), nullable=False),
         sa.Column("itemId", sa.Text(), nullable=False),
         sa.Column("linkedById", sa.Text(), nullable=False),
@@ -2614,48 +2704,50 @@ def upgrade() -> None:
         sa.Column("deletedById", sa.Text(), nullable=True),
         sa.Column("changeSeq", sa.Integer(), server_default=sa.text("0"), nullable=False),
         sa.CheckConstraint(
-            "NOT statement OR kind = 'account'", name=op.f("ck_ReceiptLink_statement")
+            "NOT statement OR kind = 'account'", name=op.f("ck_DocumentLink_statement")
         ),
-        sa.CheckConstraint("id GLOB 'RcLnk_*' AND length(id) = 32", name=op.f("ck_ReceiptLink_id")),
         sa.CheckConstraint(
-            "kind IN ('transaction', 'account', 'item', 'expense', 'gift', 'donation')",
-            name=op.f("ck_ReceiptLink_kind"),
+            "id GLOB 'DcLnk_*' AND length(id) = 32", name=op.f("ck_DocumentLink_id")
+        ),
+        sa.CheckConstraint(
+            "kind IN ('transaction', 'account', 'person', 'item', 'expense', 'gift', 'donation')",
+            name=op.f("ck_DocumentLink_kind"),
         ),
         sa.CheckConstraint(
             '("deletedAt" IS NULL) = ("deletedById" IS NULL)',
-            name=op.f("ck_ReceiptLink_deleted_by"),
+            name=op.f("ck_DocumentLink_deleted_by"),
         ),
         sa.CheckConstraint(
-            'deleted = ("deletedAt" IS NOT NULL)', name=op.f("ck_ReceiptLink_deleted_at")
+            'deleted = ("deletedAt" IS NOT NULL)', name=op.f("ck_DocumentLink_deleted_at")
         ),
         sa.ForeignKeyConstraint(
-            ["deletedById"], ["User.id"], name=op.f("fk_ReceiptLink_deletedById_User")
+            ["deletedById"], ["User.id"], name=op.f("fk_DocumentLink_deletedById_User")
         ),
         sa.ForeignKeyConstraint(
-            ["linkedById"], ["User.id"], name=op.f("fk_ReceiptLink_linkedById_User")
+            ["linkedById"], ["User.id"], name=op.f("fk_DocumentLink_linkedById_User")
         ),
         sa.ForeignKeyConstraint(
-            ["receiptId"],
-            ["Receipt.id"],
-            name=op.f("fk_ReceiptLink_receiptId_Receipt"),
+            ["documentId"],
+            ["Document.id"],
+            name=op.f("fk_DocumentLink_documentId_Document"),
             ondelete="CASCADE",
         ),
-        sa.PrimaryKeyConstraint("id", name=op.f("pk_ReceiptLink")),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_DocumentLink")),
         sqlite_with_rowid=False,
     )
-    with op.batch_alter_table("ReceiptLink", schema=None) as batch_op:
-        batch_op.create_index("ix_ReceiptLink_changeSeq", ["changeSeq"], unique=False)
-        batch_op.create_index("ix_ReceiptLink_item", ["kind", "itemId"], unique=False)
+    with op.batch_alter_table("DocumentLink", schema=None) as batch_op:
+        batch_op.create_index("ix_DocumentLink_changeSeq", ["changeSeq"], unique=False)
+        batch_op.create_index("ix_DocumentLink_item", ["kind", "itemId"], unique=False)
         batch_op.create_index(
-            "ux_ReceiptLink_receiptId_kind_itemId",
-            ["receiptId", "kind", "itemId"],
+            "ux_DocumentLink_documentId_kind_itemId",
+            ["documentId", "kind", "itemId"],
             unique=True,
             sqlite_where=sa.text("NOT deleted"),
         )
 
     op.create_table(
-        "ReceiptTags",
-        sa.Column("receiptId", sa.Text(), nullable=False),
+        "DocumentTags",
+        sa.Column("documentId", sa.Text(), nullable=False),
         sa.Column("tagId", sa.Text(), nullable=False),
         sa.Column("deleted", sa.Boolean(), server_default=sa.text("0"), nullable=False),
         sa.Column("deletedAt", moolakata.store.types.UtcTimestamp(), nullable=True),
@@ -2664,27 +2756,27 @@ def upgrade() -> None:
         sa.Column("changeSeq", sa.Integer(), server_default=sa.text("0"), nullable=False),
         sa.CheckConstraint(
             '("deletedAt" IS NULL) = ("deletedById" IS NULL)',
-            name=op.f("ck_ReceiptTags_deleted_by"),
+            name=op.f("ck_DocumentTags_deleted_by"),
         ),
         sa.CheckConstraint(
-            'deleted = ("deletedAt" IS NOT NULL)', name=op.f("ck_ReceiptTags_deleted_at")
+            'deleted = ("deletedAt" IS NOT NULL)', name=op.f("ck_DocumentTags_deleted_at")
         ),
         sa.ForeignKeyConstraint(
-            ["deletedById"], ["User.id"], name=op.f("fk_ReceiptTags_deletedById_User")
+            ["deletedById"], ["User.id"], name=op.f("fk_DocumentTags_deletedById_User")
         ),
         sa.ForeignKeyConstraint(
-            ["receiptId"],
-            ["Receipt.id"],
-            name=op.f("fk_ReceiptTags_receiptId_Receipt"),
+            ["documentId"],
+            ["Document.id"],
+            name=op.f("fk_DocumentTags_documentId_Document"),
             ondelete="CASCADE",
         ),
         sa.ForeignKeyConstraint(
-            ["tagId"], ["Tag.id"], name=op.f("fk_ReceiptTags_tagId_Tag"), ondelete="CASCADE"
+            ["tagId"], ["Tag.id"], name=op.f("fk_DocumentTags_tagId_Tag"), ondelete="CASCADE"
         ),
-        sa.PrimaryKeyConstraint("receiptId", "tagId", name=op.f("pk_ReceiptTags")),
+        sa.PrimaryKeyConstraint("documentId", "tagId", name=op.f("pk_DocumentTags")),
     )
-    with op.batch_alter_table("ReceiptTags", schema=None) as batch_op:
-        batch_op.create_index("ix_ReceiptTags_changeSeq", ["changeSeq"], unique=False)
+    with op.batch_alter_table("DocumentTags", schema=None) as batch_op:
+        batch_op.create_index("ix_DocumentTags_changeSeq", ["changeSeq"], unique=False)
 
     op.create_table(
         "Relationship",
@@ -2892,6 +2984,7 @@ def upgrade() -> None:
         sa.Column("accessClassId", sa.Text(), nullable=False),
         sa.Column("createdById", sa.Text(), nullable=False),
         sa.Column("includeReceipts", sa.Boolean(), server_default=sa.text("0"), nullable=False),
+        sa.Column("includeDocuments", sa.Boolean(), server_default=sa.text("0"), nullable=False),
         sa.Column("version", sa.Integer(), server_default=sa.text("1"), nullable=False),
         sa.Column("createdAt", moolakata.store.types.UtcTimestamp(), nullable=False),
         sa.Column("updatedAt", moolakata.store.types.UtcTimestamp(), nullable=False),
@@ -3198,6 +3291,7 @@ def upgrade() -> None:
         sa.Column("accessClassId", sa.Text(), nullable=False),
         sa.Column("createdById", sa.Text(), nullable=False),
         sa.Column("includeReceipts", sa.Boolean(), server_default=sa.text("0"), nullable=False),
+        sa.Column("includeDocuments", sa.Boolean(), server_default=sa.text("0"), nullable=False),
         sa.Column("version", sa.Integer(), server_default=sa.text("1"), nullable=False),
         sa.Column("createdAt", moolakata.store.types.UtcTimestamp(), nullable=False),
         sa.Column("updatedAt", moolakata.store.types.UtcTimestamp(), nullable=False),
@@ -5548,9 +5642,9 @@ def upgrade() -> None:
         )
 
     op.create_table(
-        "ReceiptLine",
+        "DocumentLine",
         sa.Column("id", sa.Text(), nullable=False),
-        sa.Column("receiptId", sa.Text(), nullable=False),
+        sa.Column("documentId", sa.Text(), nullable=False),
         sa.Column("position", sa.Integer(), nullable=False),
         sa.Column("description", sa.Text(), nullable=False),
         sa.Column(
@@ -5566,36 +5660,40 @@ def upgrade() -> None:
         sa.Column("deleted", sa.Boolean(), server_default=sa.text("0"), nullable=False),
         sa.Column("deletedAt", moolakata.store.types.UtcTimestamp(), nullable=True),
         sa.Column("deletedById", sa.Text(), nullable=True),
-        sa.CheckConstraint("id GLOB 'RcLin_*' AND length(id) = 32", name=op.f("ck_ReceiptLine_id")),
+        sa.CheckConstraint(
+            "id GLOB 'DcLin_*' AND length(id) = 32", name=op.f("ck_DocumentLine_id")
+        ),
         sa.CheckConstraint(
             '("deletedAt" IS NULL) = ("deletedById" IS NULL)',
-            name=op.f("ck_ReceiptLine_deleted_by"),
+            name=op.f("ck_DocumentLine_deleted_by"),
         ),
         sa.CheckConstraint(
-            'deleted = ("deletedAt" IS NOT NULL)', name=op.f("ck_ReceiptLine_deleted_at")
+            'deleted = ("deletedAt" IS NOT NULL)', name=op.f("ck_DocumentLine_deleted_at")
         ),
-        sa.CheckConstraint("position >= 0", name=op.f("ck_ReceiptLine_position")),
+        sa.CheckConstraint("position >= 0", name=op.f("ck_DocumentLine_position")),
         sa.ForeignKeyConstraint(
-            ["deletedById"], ["User.id"], name=op.f("fk_ReceiptLine_deletedById_User")
+            ["deletedById"], ["User.id"], name=op.f("fk_DocumentLine_deletedById_User")
         ),
         sa.ForeignKeyConstraint(
-            ["receiptId"],
-            ["Receipt.id"],
-            name=op.f("fk_ReceiptLine_receiptId_Receipt"),
+            ["documentId"],
+            ["Document.id"],
+            name=op.f("fk_DocumentLine_documentId_Document"),
             ondelete="CASCADE",
         ),
         sa.ForeignKeyConstraint(
             ["splitId"],
             ["Split.id"],
-            name=op.f("fk_ReceiptLine_splitId_Split"),
+            name=op.f("fk_DocumentLine_splitId_Split"),
             ondelete="SET NULL",
         ),
-        sa.PrimaryKeyConstraint("id", name=op.f("pk_ReceiptLine")),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_DocumentLine")),
         sqlite_with_rowid=False,
     )
-    with op.batch_alter_table("ReceiptLine", schema=None) as batch_op:
-        batch_op.create_index("ix_ReceiptLine_receiptId", ["receiptId", "position"], unique=False)
-        batch_op.create_index("ix_ReceiptLine_splitId", ["splitId"], unique=False)
+    with op.batch_alter_table("DocumentLine", schema=None) as batch_op:
+        batch_op.create_index(
+            "ix_DocumentLine_documentId", ["documentId", "position"], unique=False
+        )
+        batch_op.create_index("ix_DocumentLine_splitId", ["splitId"], unique=False)
 
     op.create_table(
         "Reimbursement",
@@ -5664,7 +5762,7 @@ def upgrade() -> None:
         sa.Column("form", sa.Text(), nullable=False),
         sa.Column("issuer", sa.Text(), nullable=True),
         sa.Column("accountId", sa.Text(), nullable=True),
-        sa.Column("receiptId", sa.Text(), nullable=True),
+        sa.Column("documentId", sa.Text(), nullable=True),
         sa.Column("notes", sa.Text(), nullable=True),
         sa.Column("version", sa.Integer(), server_default=sa.text("1"), nullable=False),
         sa.Column("createdAt", moolakata.store.types.UtcTimestamp(), nullable=False),
@@ -5710,9 +5808,9 @@ def upgrade() -> None:
             ondelete="CASCADE",
         ),
         sa.ForeignKeyConstraint(
-            ["receiptId"],
-            ["Receipt.id"],
-            name=op.f("fk_TaxDocument_receiptId_Receipt"),
+            ["documentId"],
+            ["Document.id"],
+            name=op.f("fk_TaxDocument_documentId_Document"),
             ondelete="SET NULL",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_TaxDocument")),
@@ -5789,8 +5887,8 @@ def upgrade() -> None:
         ),
         sa.ForeignKeyConstraint(
             ["lineId"],
-            ["ReceiptLine.id"],
-            name=op.f("fk_GiftLine_lineId_ReceiptLine"),
+            ["DocumentLine.id"],
+            name=op.f("fk_GiftLine_lineId_DocumentLine"),
             ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_GiftLine")),
@@ -5813,7 +5911,7 @@ def upgrade() -> None:
         'CREATE UNIQUE INDEX "ux_GiftBudget_planId_person_year" ON "GiftBudget" '
         '("planId", coalesce("personId", \'\'), year) WHERE NOT deleted'
     )
-    op.execute('CREATE VIRTUAL TABLE "ReceiptSearch" USING fts5("receiptId" UNINDEXED, text)')
+    op.execute('CREATE VIRTUAL TABLE "DocumentSearch" USING fts5("documentId" UNINDEXED, text)')
 
     conn = op.get_bind()
     stamp = dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
@@ -5827,6 +5925,12 @@ def upgrade() -> None:
         'INSERT INTO "User" (id, username, "displayName", active, version, "createdAt", '
         '"updatedAt") VALUES (?, ?, ?, 1, 1, ?, ?)',
         (SYSTEM, "system", "System", stamp, stamp),
+    )
+    # Everyone, the built-in group of every local user (S10.1.8): every database has it.
+    conn.exec_driver_sql(
+        'INSERT INTO "Group" (id, name, "builtIn", active, version, "createdAt", '
+        '"updatedAt") VALUES (?, ?, ?, 1, 1, ?, ?)',
+        (EVERYONE, "Everyone", "everyone", stamp, stamp),
     )
 
 

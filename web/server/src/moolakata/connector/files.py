@@ -11,7 +11,7 @@ from email.policy import HTTP
 
 from fastapi import Request
 
-from .. import activity, clock, ids, parsing, receipts, settings
+from .. import activity, clock, documents, ids, parsing, settings
 from ..importers import csvfile, ofx, statements
 from ..importers.parsed import ReadError
 from ..store import scoping
@@ -68,13 +68,13 @@ def post(srv, c: Connection, a: Account, data: bytes, meta: dict) -> dict:
     if len(data) > limit:
         # Settings › Imports' size, the one statements are held to (S16.8, protocol §7).
         raise Refused("too-large", f"Too large: files must be at most {limit // (1024 * 1024)} MB.")
-    # Cut where it is stored: an import's name by the import (`apply_import`), a receipt's by
-    # the receipt.
+    # Cut where it is stored: an import's name by the import (`apply_import`), a document's by
+    # the document.
     name = str(meta.get("fileName") or "file")
     want = meta.get("sha256")
     if isinstance(want, str) and want != hashlib.sha256(data).hexdigest():
         raise Refused("file-refused", "The file's hash is not the one its meta names.")
-    media = receipts.sniff(data[:16])
+    media = documents.sniff(data[:16])
     if media is not None:
         return _keep(srv, c, a, data, name, media)
     try:
@@ -148,7 +148,7 @@ def _keep(srv, c: Connection, a: Account, data: bytes, name: str, media: str) ->
         if lines:
             start, end, institution = statements.period_and_institution(lines)
     with (
-        receipts.prepared(srv, c.ownerId, name, data) as ready,
+        documents.prepared(srv, c.ownerId, name, data) as ready,
         srv.db.tx(unscoped="connector.files: keep") as s,
     ):
         from sqlalchemy import false, select
@@ -160,12 +160,12 @@ def _keep(srv, c: Connection, a: Account, data: bytes, name: str, media: str) ->
         ).first()
         if twice is not None:
             return {"imported": None, "kept": True, "repeated": True}
-        stored = receipts.record(s, srv, c.ownerId, ready)
-        r = stored.receipt
+        stored = documents.record(s, srv, c.ownerId, ready, kind="statement")
+        r = stored.document
         r.date = end
         r.payee = statements.name(institution or a.institution, start, end)
-        receipts.attach_account(s, c.ownerId, r, a.id)
-        from ..receipts import reading
+        documents.attach_account(s, c.ownerId, r, a.id)
+        from ..documents import reading
 
         reading.kept_unread(s, r, lines, "text")
         s.add(

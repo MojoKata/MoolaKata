@@ -1,6 +1,6 @@
 """Physical assets (requirements S1.10): a physical-asset account's items, each valued at spot,
 from dated valuations or by depreciation; a property's improvements; photos and documents kept
-as receipts; selling an item; and precious metals summarized by metal."""
+as documents; selling an item; and precious metals summarized by metal."""
 
 import datetime as dt
 import itertools
@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import Field
 from sqlalchemy import false, select
 
-from .. import access, activity, assets, clock, loans, people, receipts, valuation
+from .. import access, activity, assets, clock, documents, loans, people, valuation
 from ..access import Perms
 from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all, text_problems
 from ..store import scoping, views
@@ -30,8 +30,8 @@ from .conventions import (
     Ratio,
 )
 from .deps import Caller, caller, server
-from .receipts import ReceiptRow
-from .receipts import row as receipt_row
+from .documents import DocumentRow
+from .documents import row as document_row
 
 router = APIRouter(prefix="/ui/api", route_class=ExactRoute, tags=["items"])
 
@@ -156,7 +156,7 @@ class ItemDetail(ItemRow):
     improvements: list[ImprovementOut]
     # A home's residence periods: each one person's span of it as their main home (S1.10.4).
     residencePeriods: list[PeriodOut]
-    documents: list[ReceiptRow]
+    documents: list[DocumentRow]
     access: Access
 
 
@@ -359,8 +359,8 @@ def detail(s, c: Caller, it: Item, a: Account, held: Perms) -> ItemDetail:
         improvements=[_improvement_out(m) for m in reversed(d.improvements)],
         residencePeriods=[_period_out(p, names) for p in periods],
         documents=[
-            receipt_row(s, r, receipts.perms_for(s, c.id, r) or access.READ, c.id)
-            for r in receipts.of_item(s, it.id)
+            document_row(s, r, documents.perms_for(s, c.id, r) or access.READ, c.id)
+            for r in documents.of_item(s, it.id)
         ],
         access=Access.of(held.child()),
     )
@@ -579,14 +579,14 @@ def securable(request: Request, c: Caller = Depends(caller)):
 
 class ItemRecord(ItemIn):
     """An item as a draft saves it, with its sale (S1.10.5) and the photos and documents kept
-    with it (`receiptIds`, a set of uploaded receipts). Its valuations and improvements are
+    with it (`documentIds`, a set of uploaded documents). Its valuations and improvements are
     records of their own."""
 
     accountId: IdOf("Acct")  # type: ignore[valid-type]
     soldOn: dt.date | None = None
     proceeds: Money | None = None
     saleFees: Money | None = None
-    receiptIds: list[IdOf("Rcpt")] = Field(  # type: ignore[valid-type]
+    documentIds: list[IdOf("Docmt")] = Field(  # type: ignore[valid-type]
         default_factory=list, json_schema_extra={"uniqueItems": True}
     )
 
@@ -640,16 +640,16 @@ def _sale_values(body: ItemRecord) -> dict:
     return {"soldOn": body.soldOn, "proceeds": proceeds, "saleFees": fees}
 
 
-def _documents(s, c: Caller, it: Item, was: list[str], now: list[str]) -> None:
-    for receipt_id in sorted(set(now) - set(was)):
-        receipts.attach_item(s, c.id, receipts.to_attach(s, c.id, receipt_id, "receiptIds"), it)
-    for receipt_id in sorted(set(was) - set(now)):
-        r, _ = receipts.get(s, c.id, receipt_id)
-        receipts.detach_item(s, c.id, r, it)
+def _attach_documents(s, c: Caller, it: Item, was: list[str], now: list[str]) -> None:
+    for document_id in sorted(set(now) - set(was)):
+        documents.attach_item(s, c.id, documents.to_attach(s, c.id, document_id, "documentIds"), it)
+    for document_id in sorted(set(was) - set(now)):
+        r, _ = documents.get(s, c.id, document_id)
+        documents.detach_item(s, c.id, r, it)
 
 
 def _attached(s, it: Item) -> list[str]:
-    return sorted(r.id for r in receipts.of_item(s, it.id))
+    return sorted(r.id for r in documents.of_item(s, it.id))
 
 
 def _item_create(ctx, record_id: str, body: ItemRecord) -> None:
@@ -662,7 +662,7 @@ def _item_create(ctx, record_id: str, body: ItemRecord) -> None:
     s.flush()
     for k, v in _sale_values(body).items():
         setattr(it, k, v)
-    _documents(s, c, it, [], body.receiptIds)
+    _attach_documents(s, c, it, [], body.documentIds)
     _record(s, "item.added", c, a)
 
 
@@ -677,7 +677,7 @@ def _item_current(ctx, it: Item) -> dict:
         "soldOn": it.soldOn,
         "proceeds": it.proceeds,
         "saleFees": it.saleFees,
-        "receiptIds": _attached(ctx.s, it),
+        "documentIds": _attached(ctx.s, it),
         **{f: getattr(it, f) for f in ITEM_FIELDS},
     }
 
@@ -699,7 +699,7 @@ def _item_update(ctx, it: Item, body: ItemRecord) -> None:
             ctx.verify(f"sold-alone:{it.id}:{who}", lambda who=who: _person_alone(ctx, who, it.id))
     if it.metal:
         assets.metal_instrument(s, it.metal)
-    _documents(s, c, it, _attached(s, it), body.receiptIds)
+    _attach_documents(s, c, it, _attached(s, it), body.documentIds)
     _record(s, "item.sold" if it.soldOn and not sold else "item.changed", c, a)
 
 

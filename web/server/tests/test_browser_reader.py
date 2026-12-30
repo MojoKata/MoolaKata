@@ -44,7 +44,7 @@ BROKERAGE_TXNS = '[role=grid][aria-label="Transactions of Brokerage"]'
 GIFTS = '[role=grid][aria-label="Gifts"]'
 ORGANIZATIONS = '[role=grid][aria-label="Organizations"]'
 CATEGORIES = "[role=grid][aria-label=Categories]"
-DOCUMENTS = '[role=grid][aria-label="Documents received and expected"]'
+TAX_DOCUMENTS = '[role=grid][aria-label="Documents received and expected"]'
 GROUPS = '[role=grid][aria-label="Groups"]'
 
 
@@ -194,7 +194,7 @@ def test_a_reader_views_a_transaction_without_what_its_row_shows(browser, househ
     wait(page, ".dialog #f-kind", problems)
     dialog = page.locator(".dialog")
     assert page.locator("#dialog-title").inner_text() == "Transaction"
-    for name in ("Delete", "Save", "Add Lot", "Attach Receipt…"):
+    for name in ("Delete", "Save", "Add Lot", "Attach Document…"):
         off(dialog, name)
     # Read, every field is its read persona: no control to type in or choose from.
     body = dialog.locator(".body")
@@ -559,7 +559,7 @@ def test_a_readers_tax_book_opens_what_holds_more_than_its_row(browser, househol
     page, problems = signed_in_as_reader(browser, h, "/ui/taxes/summary", "text=Lisa Doe")
     assert page.locator('button[aria-label="View Lisa Doe…"]').count() == 0
     page.goto(h.base + "/ui/taxes/documents")
-    drawn_row(page, DOCUMENTS, "W-2").get_by_role("button", name="View W-2").click()
+    drawn_row(page, TAX_DOCUMENTS, "W-2").get_by_role("button", name="View W-2").click()
     wait(page, ".dialog #f-notes", problems)
     dialog = page.locator(".dialog")
     assert dialog.locator("#f-notes").inner_text() == "the corrected copy"
@@ -819,33 +819,33 @@ def test_landed_moneys_actions_are_off_for_one_who_reads_the_budget(browser, hou
             made(remove(h.c, "Acct", gone, confirm=True))
 
 
-def test_a_receipt_its_owner_deletes_leaves_the_readers_receipts_with_no_404(
+def test_a_document_its_owner_deletes_leaves_the_readers_documents_with_no_404(
     browser, household, reader
 ):
-    """S12.6, S9.6: Rita reads the checking account, so its transaction's receipt shows in her
-    Receipts; the owner detaches and deletes it in one save, and her open page drops its card
+    """S12.6, S9.6: Rita reads the checking account, so its transaction's document shows in her
+    Documents; the owner detaches and deletes it in one save, and her open page drops its card
     at once, never asking for its picture once it is gone."""
     from edits import attach
-    from test_receipts import png
+    from test_documents import png
 
     h = household
     t = made(make(h.c, "Txn", accountId=h.checking["id"], date=f"{months_back(1)}-09",
-                  amount="-6.40", payee="Reader's receipt", kind="withdrawal"))  # fmt: skip
+                  amount="-6.40", payee="Reader's document", kind="withdrawal"))  # fmt: skip
     r = h.c.post(
-        "/ui/api/receipts",
+        "/ui/api/documents",
         files={"file": ("readers.png", png((40, 160, 90)), "application/octet-stream")},
     )
     assert r.status_code in (200, 201), r.text
     rid = r.json()["id"]
-    path = f"/ui/api/receipts/{rid}"
+    path = f"/ui/api/documents/{rid}"
     try:
         saved(attach(h.c, rid, t["id"]))
         eventually(
             lambda: h.c.get(path).json()["readStatus"] not in ("waiting", "reading"),
             timeout=60,
-            what="the uploaded receipt read",
+            what="the uploaded document read",
         )
-        page, problems = signed_in_as_reader(browser, h, "/ui/receipts", ".gallery .receipt")
+        page, problems = signed_in_as_reader(browser, h, "/ui/documents", ".gallery .document")
         card = page.locator(f'.gallery [data-id="{rid}"]')
         expect(card).to_have_count(1)
         pictures = []
@@ -853,8 +853,8 @@ def test_a_receipt_its_owner_deletes_leaves_the_readers_receipts_with_no_404(
         rec = h.c.get(path).json()
         (link,) = rec["links"]
         ops = [
-            {"op": "delete", "entity": "RcLnk", "id": link["id"], "version": link["version"]},
-            {"op": "delete", "entity": "Rcpt", "id": rid, "version": rec["version"]},
+            {"op": "delete", "entity": "DcLnk", "id": link["id"], "version": link["version"]},
+            {"op": "delete", "entity": "Docmt", "id": rid, "version": rec["version"]},
         ]
         assert h.c.post("/ui/api/save", json={"ops": ops}).status_code == 200
         expect(card).to_have_count(0)
@@ -864,6 +864,6 @@ def test_a_receipt_its_owner_deletes_leaves_the_readers_receipts_with_no_404(
     finally:
         if h.c.get(path).status_code == 200:
             for x in h.c.get(path).json()["links"]:
-                made(remove(h.c, "RcLnk", x))
-            made(remove(h.c, "Rcpt", h.c.get(path).json()))
+                made(remove(h.c, "DcLnk", x))
+            made(remove(h.c, "Docmt", h.c.get(path).json()))
         made(remove(h.c, "Txn", h.c.get(f"/ui/api/transactions/{t['id']}").json(), confirm=True))

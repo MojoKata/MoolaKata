@@ -12,10 +12,10 @@ from pathlib import Path
 
 import pytest
 from PIL import Image
+from test_documents import png
 from test_reading import text_pdf
-from test_receipts import png
 
-from moolakata.receipts import ocr, worker
+from moolakata.documents import ocr, worker
 
 FIXTURES = Path(__file__).parent / "fixtures" / "imports"
 
@@ -78,8 +78,8 @@ def test_a_pdf_with_a_text_layer_is_read_and_its_lines_answered():
     ("pages", "used"),
     [(None, 3), (0, 3), (1, 1), (30, 30), (31, 3), ("2", 3), (True, 3), (2.0, 3)],
 )
-def test_a_read_asks_for_whole_pages_within_a_statements_else_a_receipts(monkeypatch, pages, used):
-    """S9.8.2.2: a statement's job asks for up to 30 pages; any other count is a receipt's 3."""
+def test_a_read_asks_for_whole_pages_within_a_statements_else_a_documents(monkeypatch, pages, used):
+    """S9.8.2.2: a statement's job asks for up to 30 pages; any other count is a document's 3."""
     seen = []
 
     def read(data, media, pages, check):

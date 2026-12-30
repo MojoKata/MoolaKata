@@ -75,7 +75,7 @@ def test_a_links_copy_shows_its_key_its_items_and_who_unlocked_it_until_it_locks
     server, admin_client, fixed
 ):
     """S11.7, S11.9.4: each link's copy as its admin sees it: when its access key was made and
-    by whom, its size and receipts, the items it brought in (its own, not another link's),
+    by whom, its size and documents, the items it brought in (its own, not another link's),
     whether it is unlocked, by whom and when, and how long until it locks, unused. An admin
     looking is no use of the copy: it locks as it would have."""
     make_user(server, "jane")
@@ -91,7 +91,7 @@ def test_a_links_copy_shows_its_key_its_items_and_who_unlocked_it_until_it_locks
     assert r.status_code == 200, r.text
     now[0] = 1600.0
     copy_engine(server, keyed)  # opened, as its worker opens it
-    size, receipts, worker = copies.size(server, keyed)
+    size, documents, worker = copies.size(server, keyed)
     assert size > 0
 
     for _ in range(2):
@@ -100,7 +100,7 @@ def test_a_links_copy_shows_its_key_its_items_and_who_unlocked_it_until_it_locks
             "keyMadeAt": _iso(T0),
             "keyMadeBy": "Ada Admin",
             "sizeBytes": size,
-            "receipts": receipts,
+            "documents": documents,
             "items": 2,
             "waiting": 0,
             "unlocked": True,
@@ -114,7 +114,7 @@ def test_a_links_copy_shows_its_key_its_items_and_who_unlocked_it_until_it_locks
             "keyMadeAt": None,
             "keyMadeBy": None,
             "sizeBytes": 0,
-            "receipts": 0,
+            "documents": 0,
             "items": 1,
             "waiting": 0,
             "unlocked": False,
@@ -155,11 +155,11 @@ def test_what_a_link_brings_in_is_listed_oldest_share_first_naming_its_people(
 
     want = [
         {"kind": "account", "ownerName": "Owner 1", "sharedAt": _iso(T0 - 2 * day),
-         "names": ["Jane"], "includeReceipts": False},
+         "names": ["Jane"], "includeReceipts": False, "includeDocuments": False},
         {"kind": "account", "ownerName": "Owner 2", "sharedAt": _iso(T0 - day),
-         "names": [], "includeReceipts": False},
+         "names": [], "includeReceipts": False, "includeDocuments": False},
         {"kind": "account", "ownerName": "Owner 0", "sharedAt": _iso(T0),
-         "names": ["Jane", "John"], "includeReceipts": True},
+         "names": ["Jane", "John"], "includeReceipts": True, "includeDocuments": False},
     ]  # fmt: skip
     for reverse in ("ON", "OFF"):
         # SQLite's rows turned round where a query asks no order, then as it gives them.
@@ -239,11 +239,11 @@ def test_what_a_link_sends_is_one_entry_per_item_naming_its_live_people_there(
 
     assert _links(admin_client)[ours]["outgoing"] == [
         {"kind": "account", "ownerName": "Jane", "sharedAt": _iso(T0 - 3 * hour),
-         "names": ["Bart", "Lisa"], "includeReceipts": True},
+         "names": ["Bart", "Lisa"], "includeReceipts": True, "includeDocuments": False},
         {"kind": "account", "ownerName": "Jane", "sharedAt": _iso(T0 - hour),
-         "names": ["Bart"], "includeReceipts": False},
+         "names": ["Bart"], "includeReceipts": False, "includeDocuments": False},
         {"kind": "person", "ownerName": "System", "sharedAt": _iso(T0),
-         "names": ["Lisa"], "includeReceipts": False},
+         "names": ["Lisa"], "includeReceipts": False, "includeDocuments": False},
     ]  # fmt: skip
 
 
@@ -267,7 +267,7 @@ def test_a_share_with_a_remote_user_set_inactive_is_not_listed_as_sent(server, a
 
     assert _links(admin_client)[ours]["outgoing"] == [
         {"kind": "account", "ownerName": "Jane", "sharedAt": _iso(T0),
-         "names": ["Bart"], "includeReceipts": False},
+         "names": ["Bart"], "includeReceipts": False, "includeDocuments": False},
     ]  # fmt: skip
 
 
@@ -302,7 +302,7 @@ def test_a_gift_plan_for_the_peers_own_person_is_not_listed_as_sent(server, admi
 
     assert _links(admin_client)[ours]["outgoing"] == [
         {"kind": "gift-plan", "ownerName": "Jane", "sharedAt": _iso(T0),
-         "names": ["Bart"], "includeReceipts": False},
+         "names": ["Bart"], "includeReceipts": False, "includeDocuments": False},
     ]  # fmt: skip
 
 
@@ -392,7 +392,7 @@ def test_a_link_shows_its_peer_its_times_its_sync_and_its_people_there_by_name(
             ],
             "certificate": None, "certificateOffered": None, "brokenAt": _iso(T0 - hour / 2),
             "linkedCopy": {
-                "keyMadeAt": None, "keyMadeBy": None, "sizeBytes": 0, "receipts": 0,
+                "keyMadeAt": None, "keyMadeBy": None, "sizeBytes": 0, "documents": 0,
                 "items": 0, "waiting": 0, "unlocked": False, "unlockedBy": None,
                 "unlockedAt": None, "locksInSeconds": None,
                 # On a release not here, on its way (S11.10.3).
@@ -477,7 +477,7 @@ def test_a_change_to_a_link_answers_the_link_with_its_copy_and_what_it_sends(
     assert r.status_code == 200, r.text
     assert r.json() == _links(admin_client)[link_id]
     assert r.json()["linkedCopy"] == {
-        "keyMadeAt": None, "keyMadeBy": None, "sizeBytes": 0, "receipts": 0, "items": 0,
+        "keyMadeAt": None, "keyMadeBy": None, "sizeBytes": 0, "documents": 0, "items": 0,
         "waiting": 0, "unlocked": False, "unlockedBy": None, "unlockedAt": None,
         "locksInSeconds": None, **NO_RELEASE,
     }  # fmt: skip

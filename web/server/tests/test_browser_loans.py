@@ -23,6 +23,7 @@ from browser import (
     months_back,
     picked,
     signed_in,
+    upload_asked,
     value_of,
     wait,
 )
@@ -788,24 +789,25 @@ def test_a_loans_documents_are_uploaded_attached_and_detached_on_its_overview(
         x["fileName"] for x in h.c.get(f"/ui/api/accounts/{a['id']}/documents").json()["items"]
     ]
     pdf = {"mimeType": "application/pdf", "buffer": b"%PDF-1.4 a note"}
-    r = h.c.post("/ui/api/receipts", files={"file": ("note.pdf", b"%PDF-1.4 the note", "a/b")})
+    r = h.c.post("/ui/api/documents", files={"file": ("note.pdf", b"%PDF-1.4 the note", "a/b")})
     assert r.status_code == 201, r.text
     card = '.card:has(> h3:text-is("Documents"))'
     page, problems = signed_in(browser, h, f"/ui/accounts/{a['id']}", card)
     wait(page, f'{card} :text("No documents yet")', problems)
-    add = page.locator(f'{card} label[for="f-loan-files"]')
+    add = page.locator(f'{card} label[for="f-account-files"]')
     assert add.inner_text().strip() == "Add Document"
     assert add.get_attribute("data-tip") == "Upload and attach a loan document"
-    page.set_input_files("#f-loan-files", files=[{"name": "closing.pdf", **pdf}])
+    page.set_input_files("#f-account-files", files=[{"name": "closing.pdf", **pdf}])
+    upload_asked(page)
     wait(page, f'{card} button:has-text("closing.pdf")', problems)
     assert docs() == ["closing.pdf"]
-    choose(page, "#f-attach-document", label="note.pdf")
+    choose(page, "#f-attach-account-document", label="note.pdf")
     wait(page, f'{card} button:has-text("note.pdf")', problems)
     assert docs() == ["closing.pdf", "note.pdf"]
     page.get_by_role("button", name="Detach closing.pdf").click()
     wait(page, f'{card} button:has-text("closing.pdf")', problems, state="detached")
     assert docs() == ["note.pdf"]
-    inbox = h.c.get("/ui/api/receipts", params={"show": "inbox"}).json()["items"]
+    inbox = h.c.get("/ui/api/documents", params={"show": "inbox"}).json()["items"]
     assert "closing.pdf" in {x["fileName"] for x in inbox}
     assert problems == []
     page.close()

@@ -3,7 +3,7 @@
 MoolaKata is a self-hosted **personal finance server** for a
 household or a small group of people. It holds their accounts (bank, brokerage, crypto
 exchange, self-custody wallets, IRA, Roth IRA, 401(k)), tracks holdings and positions (options
-included), charts portfolios, projects future value, keeps budgets and receipts, and prepares
+included), charts portfolios, projects future value, keeps budgets and documents, and prepares
 the numbers a tax return needs. Several people use one server. They share accounts and
 portfolios with each other, at **read** or **write**, and share at **read** with people on
 **other MoolaKata servers** on other LANs.
@@ -11,7 +11,7 @@ portfolios with each other, at **read** or **write**, and share at **read** with
 **How the requirements are organized.** This file holds what applies everywhere: the
 decisions (R1), the terminology (R2) and the design principles (R3). Each subject has its own
 section file, S1 to S19, listed below. A reference names a part by its id and number:
-`R1.16` is item 16 of the decisions here, `S9.8.7` item 8.7 of the receipts section and `Q8`
+`R1.16` is item 16 of the decisions here, `S9.8.7` item 8.7 of the documents section and `Q8`
 an open question. Gaps and later work are GitHub issues, cited by number and linked to the
 issue: `[G#n]` a gap, `[F#n]` later work, `[NO#n]` out of scope, `[#n]` any other issue.
 
@@ -46,7 +46,7 @@ opens the dialogs.
 | **S6** | [Projections](S6-projections.md) | Goals (retirement, education, savings), assumptions, the models, scenarios, active plans and the loan payoff planner |
 | **S7** | [Budgets, gifts and giving](S7-budgets-gifts-and-giving.md) | Budgets and categories, recurring transactions, people and occasions, gifts and charitable giving |
 | **S8** | [Taxes](S8-taxes.md) | Tax books, tax documents, what a return needs, and the tax tables |
-| **S9** | [Receipts](S9-receipts.md) | Upload, encrypted storage, viewing, links, sharing, retention and reading receipts on the server |
+| **S9** | [Documents](S9-documents.md) | Upload, encrypted storage, viewing, links, sharing, retention, reading receipts on the server, kinds and filed documents |
 | **S10** | [Users, groups and sharing](S10-users-and-sharing.md) | Users, sign-in, groups, what can be shared and how, Activity and the MCP endpoint |
 | **S11** | [Linked servers](S11-linked-servers.md) | Read-only sharing between households on separate MoolaKata servers |
 | **S12** | [Web UI](S12-web-ui.md) | The frame, navigation, screens, help pane, tours, typed inputs, actions and state, live updates, linked households' windows and Alerts |
@@ -106,9 +106,9 @@ The rulings the rest of the requirements apply.
    shared with them, but cannot keep out someone who holds the recovery phrase and the host
    (S10.2).
 7. **Users own accounts.** Any user can create accounts, portfolios and the other shareable
-   kinds (seven in all, S10.3) and share them with users or groups, **read** or **write** (S10).
+   kinds (eight in all, S10.3) and share them with users or groups, **read** or **write** (S10).
 8. **Linked servers.** Two MoolaKata servers on different LANs can be linked. A link carries
-   **read-only** shares of any of the seven shareable kinds (S10.3), each to named people on
+   **read-only** shares of any of the eight shareable kinds (S10.3), each to named people on
    the other server, and the gift plans that name them as readers (S7.8.5), both ways, and is
    never **write** (S11).
 9. **Money is never a float.** Amounts and quantities are decimals end to end: `Decimal` in
@@ -119,10 +119,11 @@ The rulings the rest of the requirements apply.
 11. **Read-only by construction toward institutions.** MoolaKata never moves money, places an
     order or signs a transaction. It never stores a self-custody wallet's private key or seed
     phrase, only public addresses or extended public keys (S1.6).
-12. **Receipts are files on the server**, PDF or image, uploaded from the browser and attached
-    to transactions, tax items or nothing (S9).
+12. **Documents are files on the server**, PDF or image, uploaded from the browser, each of
+    one kind (a receipt, a statement, a contract, …), and attached to transactions, accounts,
+    people, tax items or nothing (S9).
 13. **Everything the server stores is encrypted at rest**: the database
-    (SQLCipher), the receipt files, and each secret on its own. All of it opens with one
+    (SQLCipher), the document files, and each secret on its own. All of it opens with one
     **master key**, which is a **12-word recovery phrase** that is never stored anywhere: a new
     server's welcome shows it once to its first admin, who writes it down, and after every
     start the server is locked until an admin enters the phrase, on its locked screen or on the
@@ -139,7 +140,7 @@ The rulings the rest of the requirements apply.
     only, models shipped with the app, run as a sandboxed background job. Results are
     suggestions the user confirms (S9.8).
 18. **What a link brings in is kept apart and encrypted**. Each link's shared data lives in its own **linked copy**: a SQLCipher
-    database plus one encrypted file per receipt, in a folder of its own, never in the main
+    database plus one encrypted file per document, in a folder of its own, never in the main
     database. It opens with the copy's own **access key**, 12 generated words that the
     receiving household keeps in its password manager, never with the master key. The key
     protects the copy at rest; who sees what is decided by the owner's shares. The copy
@@ -164,8 +165,8 @@ The rulings the rest of the requirements apply.
     any amendment. Another user can be given write access to help prepare it (S8.14).
     MoolaKata still prepares worksheets only and never files.
 22. **Owners choose people on other servers**. Linked servers exchange their lists of active
-    users, so an owner shares any of the seven shareable kinds (account, portfolio, budget,
-    giving plan, tax book, projection, person) with named people on another server, as they do
+    users, so an owner shares any of the eight shareable kinds (account, portfolio, budget,
+    giving plan, tax book, projection, person, document) with named people on another server, as they do
     with people on their own (S10.3), and a gift plan's givers name its readers there
     (S7.8.5). What a household shares is shown in a **window of its own**, never mixed with
     this household's data (S12.10). This suits household
@@ -213,7 +214,7 @@ The rulings the rest of the requirements apply.
    its realized and unrealized gain or loss. Options are positions (S3).
 8. **Portfolio:** a named set of accounts (S5), owned by one user and
    charted as one. *All my accounts* is everyone's implicit first portfolio.
-9. **Share:** a grant of one item, of the seven kinds of S10.3, to a user, a group or named
+9. **Share:** a grant of one item, of the eight kinds of S10.3, to a user, a group or named
    users of a linked server, at a **level**: `read` or `write` (S10). A share to a linked
    server's users is always `read`.
 10. **Linked server (peer):** another MoolaKata server this one has a **link** with (S11).
@@ -231,8 +232,10 @@ The rulings the rest of the requirements apply.
     follows one **active** budget; the others are **scenarios**. A **reserve** is a plan
     line saving toward a **target**; a **move** puts money from one category to another for
     a month (S7).
-14. **Receipt:** an uploaded file (PDF, JPEG, PNG, HEIC, WebP) with a date, an amount and
-    links to what it supports (S9).
+14. **Document:** an uploaded file (PDF, JPEG, PNG, HEIC, WebP) of one kind, with a date,
+    an amount and links to what it supports (S9). A **receipt** is a document of kind
+    receipt, the one kind read for its fields and lines (S9.8, S9.9). A **filed** document
+    is kept on its own, attached to nothing and out of the inbox (S9.10).
 15. **Tax book:** the tax records of one user, or of a married couple filing jointly, for one
     **tax year** (a calendar year): the tax documents they received (W-2s, 1099s), and a
     **filing** per return (federal, state or local) with the forms as filed and what the tax
@@ -374,18 +377,18 @@ The rulings the rest of the requirements apply.
     server set (*Due Apr 15, 2027*, *Its header shows ••4417*), the page's state (S12.19), and
     a warning of what an action will do, cut to its consequence (*No backup is made first.*).
     Words that explain a value in its situation (why it is so, here) are its field's tooltip,
-    never a line on the screen: Keep's on a receipt says how long its file is kept and what
+    never a line on the screen: Keep's on a document says how long its file is kept and what
     sets it (S14.10.3). A warning that matters as the person acts shows by its field only while
     it applies: *A written acknowledgment is needed* once a single gift is $250 or more,
     *Marked basis missing until you add it* while a lot moved in has no cost, *Expires Dec
-    2026* by a receipt's Keep within 90 days of its file's expiry.
+    2026* by a document's Keep within 90 days of its file's expiry.
 13. **Text case.** Title Case for buttons, column, panel and card headers, page headings,
     dialog titles, tabs, the navigation, Settings sections and menu items; Sentence case for
     links, field labels, switch and checkbox labels, a list's choices, placeholders, hints,
     tooltips, toasts, messages and pills. What a control looks like sets its words, whatever
     it is underneath. One that **looks like a button** (a button, a link drawn as one, a
     dialog's **Save**) presents an action: it reads as a command, a verb or a verb and its
-    noun, in Title Case and with no article (*Attach Receipt…*, *Send Test Email*, *Add
+    noun, in Title Case and with no article (*Attach Document…*, *Send Test Email*, *Add
     Donation*). One that **looks like a link** (a link, a button drawn as one) is in sentence
     case, its words freer (*Back to the dashboard*); a screen's name in it keeps its capitals
     (*Change it in Projections*). A dropdown menu's items may keep an article (*Add a

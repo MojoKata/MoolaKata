@@ -287,6 +287,7 @@ def test_a_custom_plans_fields_take_each_bound(frozen, fields):
         "leadDays": 14,
         "notes": None,
         "includeReceipts": False,
+        "includeDocuments": False,
     }
 
 

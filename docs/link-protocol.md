@@ -19,16 +19,16 @@ document is the protocol's statement; the code that speaks it is `web/server/src
    even a proxy in front of the peer reads it.
 3. Everything but `hello` is signed, and every answer to a signed call is signed back, but for
    the refusals §7 marks unsigned, which come before the answering server can sign to the call.
-4. Calls and answers are `application/json`, UTF-8, at most 20 MB, but for a receipt's
+4. Calls and answers are `application/json`, UTF-8, at most 20 MB, but for a document's
    sealed bytes, `application/octet-stream` (below). The receiver refuses a call of any other
    type, or of none, with `type-unsupported`, and the caller treats an answer of any other type
    as a failed call. A caller waits 10 seconds to connect and 20 seconds
    for each read, and cuts off an answer past 20 MB as it decodes (a caller asks for gzip or
-   deflate at most, and refuses any other content coding). A receipt's sealed bytes (a `deliver`
-   body, the receipt named in the path's `file`, a `file` answer) are read as they arrive, never whole in memory,
-   and are bounded instead by the largest receipt Settings allows (S16.10, 100 MB) sealed: its
+   deflate at most, and refuses any other content coding). A document's sealed bytes (a `deliver`
+   body, the document named in the path's `file`, a `file` answer) are read as they arrive, never whole in memory,
+   and are bounded instead by the largest document Settings allows (S16.10, 100 MB) sealed: its
    header and a 16-byte tag for each 64 KiB chunk (section 4.4). Each side bounds them so,
-   whatever its own receipt setting, so a receipt either side may keep can cross.
+   whatever its own document setting, so a document either side may keep can cross.
 
 ## 2. Keys and fingerprints
 
@@ -256,7 +256,7 @@ S10.10.1), used only for gifts.
    the pause catches up from where the last one before it stopped, and the sender sends the
    same removals and narrowings again at each paused exchange until then, so one lost on the
    way still arrives. The receiver takes nothing more from a paused link: a paused side
-   refuses data with `link-paused`, its message saying until when (`next`, a receipt's
+   refuses data with `link-paused`, its message saying until when (`next`, a document's
    `deliver`, a delivered change holding more than removals and narrowings, and `file`), and
    the caller waits and doesn't count it as a failure, so no one is alerted; the other side
    refuses such a change as it refuses one that isn't in the shape of a change. The side
@@ -275,15 +275,15 @@ the receiving server keeps in its main database while the copy is locked (S11.9.
 | `release` | registry | the sender's MoolaKata release: its `version`, its `build` digest (as `MK-Link-Build` names it, absent when it reports none) and its schema `revision`, which draw and migrate the receiver's copy (section 5.5) |
 | `asOf` | registry | when it was read |
 | `full` | registry | it replaces everything the receiver has from this link |
-| `items` | registry | items added or changed: `id`, `kind` (section 6), `ownerName`, `sharedAt`, `viewers` (the receiver's user ids it names), `includeReceipts`, `version` |
+| `items` | registry | items added or changed: `id`, `kind` (section 6), `ownerName`, `sharedAt`, `viewers` (the receiver's user ids it names), `includeReceipts`, `includeDocuments`, `version` |
 | `removed` | registry | ids of items no longer shared |
 | `whole` | registry | in a change's first part, ids of the items it sends whole (section 4.4.1), whose rows the receiver's copy clears before it applies the part |
 | `narrowed` | registry | in a paused link's change alone (section 4.3.6): each item still shared whose people some were taken off, its `id` and the `viewers` it no longer names |
 | `progress` | registry | in a large change's parts: `from`, the date of the oldest record the change holds; `through`, the newest date the parts so far reach; `records`, how many records (`rows`) they hold, and `recordsTotal`, how many the whole change holds; `fileBytes`, the bytes of the files they send (`fetch`, or the `deliver` calls before them), and `fileBytesTotal`, those of every file the whole change sends. The sender counts both totals exactly, in the read transaction of the first part, so they stay the same in every part |
 | `cursor` | registry | in a large change's parts, where the next part starts (the date and record reached); absent in the last part |
-| `fetch` | registry | the files (receipts and documents) the part sends, each its `id`, its `name` (the file's own, which the receiver keeps on one line, its tags stripped, cut at 120 characters, for its reasons), and `sealedLength` and `sealedSha256`, the length and SHA-256 of the sealed blob as it crosses, so the receiver can fetch each (or take it from the `deliver` calls before it) and check it while its copy is locked, never opening it |
-| `filesRemoved` | registry | the ids of the files the receiver had that it no longer should: unshared, a share no longer including receipts, an item removed, or pruned at the source (S14.10.6) |
-| `sealed` | sealed | the rest, sealed to the receiver's `copyKey` in the streaming format of S11.9.6 under the label `moolakata link change`, its associated data naming the link (the sender's and the receiver's fingerprints, `<sender>><receiver>`, so a change sealed for one direction opens for no other) and `upTo`, in unpadded base64url: each item's `name` (which the receiver keeps on one line, a control character in it a space, and cut at 80 characters, a local account's or plan's bound); `rows`, records added or changed (their table, and the row whole in the sender's schema, with its `changeSeq`); `totals`, a budget's monthly totals added or changed (`itemId`, `viewer`, the `key` and its `figures`, and the `stamp` they were worked out at, section 6); `totalsRemoved` (`itemId`, `viewer`, `key`); `docs`, documents added or changed (`itemId`, `path`, `viewer`, `body`, `stamp`); `docsRemoved`; and `files`, the files added, when their share includes them (their id, item, length, hash and thumbnail, and in `meta` what was read from them: a receipt's date, amount, payee and text, its public tags (never a private one, S9.6.1) and the transaction it is attached to, a tax book document's date, form and issuer (as its payee) and text, with no amount or transaction; but no type: the receiver's copy finds that from the bytes) |
+| `fetch` | registry | the files (documents and documents) the part sends, each its `id`, its `name` (the file's own, which the receiver keeps on one line, its tags stripped, cut at 120 characters, for its reasons), and `sealedLength` and `sealedSha256`, the length and SHA-256 of the sealed blob as it crosses, so the receiver can fetch each (or take it from the `deliver` calls before it) and check it while its copy is locked, never opening it |
+| `filesRemoved` | registry | the ids of the files the receiver had that it no longer should: unshared, a share no longer including their kind (S11.5.1), an item removed, or pruned at the source (S14.10.6) |
+| `sealed` | sealed | the rest, sealed to the receiver's `copyKey` in the streaming format of S11.9.6 under the label `moolakata link change`, its associated data naming the link (the sender's and the receiver's fingerprints, `<sender>><receiver>`, so a change sealed for one direction opens for no other) and `upTo`, in unpadded base64url: each item's `name` (which the receiver keeps on one line, a control character in it a space, and cut at 80 characters, a local account's or plan's bound); `rows`, records added or changed (their table, and the row whole in the sender's schema, with its `changeSeq`); `totals`, a budget's monthly totals added or changed (`itemId`, `viewer`, the `key` and its `figures`, and the `stamp` they were worked out at, section 6); `totalsRemoved` (`itemId`, `viewer`, `key`); `docs`, documents added or changed (`itemId`, `path`, `viewer`, `body`, `stamp`); `docsRemoved`; and `files`, the files added, when their share includes them (their id, item, length, hash and thumbnail, and in `meta` its kind (S9.9) and what was read from them: a document's date, amount, payee and text, its public tags (never a private one, S9.6.1) and what it is attached to (a transaction, an account, a gift, a donation), a tax book document's date, form and issuer (as its payee) and text, with no amount or transaction; but no type: the receiver's copy finds that from the bytes) |
 | `signature` | — | Ed25519 by the sender's link key over the registry and the SHA-256 of `sealed`, as canonical JSON (keys sorted, no spaces) |
 
 A file's bytes are sealed by the source the same way, under the label `moolakata link
@@ -304,7 +304,7 @@ it is placed), keeps that in `shared.db`, and never takes it from the change (S1
 
 1. **What a change holds**, by kind (section 6): the records of its shared items with a
    `changeSeq` above `from` and up to `upTo` (all of them when `full`, or for an item sent
-   whole: one newly shared, naming other people than it did, or whose share's Include receipts
+   whole: one newly shared, naming other people than it did, or whose share's Include receipts or Include documents
    changed, and every person, gift plan, budget and tax book when any item is shared, taken
    back or names other people, their rows hanging on the others; the first part names them in
    `whole`, and the receiver's copy clears their rows before it applies it, so it holds only
@@ -318,11 +318,11 @@ it is placed), keeps that in `shared.db`, and never takes it from the change (S1
    sender keeps nothing for them but what the receiver tells it in `have`; a row an item's
    own rows use (a category, an instrument, a close) crosses when it was written after `from`
    or when every row that uses it was, so a row newly used crosses with the first that uses
-   it. Receipts' files are found the same way, by the `changeSeq` of the receipt, of what
+   it. Documents' files are found the same way, by the `changeSeq` of the document, of what
    attaches it and of its tags, read a chunk at a time, so a part holds no more of them than
    it sends; an item's files go whole when the peer has none of them (the item new to it, or
    its share starting to include receipts), and a share that stops takes back, in `filesRemoved`, every file it
-   sent, as a receipt detached, deleted or pruned is. Totals and
+   sent, as a document detached, deleted or pruned is. Totals and
    documents are worked out in the same read transaction as the records, its data version
    read first, so all of a change is as of one `upTo`; each carries its `stamp`, that version
    and the day. The sender keeps, for each, the stamp and hash it sent, and works it out again
@@ -452,19 +452,20 @@ the two servers have, and the join is refused `already-linked`. The new link pul
 ## 6. Shared items
 
 Each shared item travels as its source's own release needs to draw it (S11.3.1), in the
-changes of section 4.4. Its `kind` is one of the seven of S10.3, or a gift plan sent to the
+changes of section 4.4. Its `kind` is one of the eight of S10.3, or a gift plan sent to the
 linked readers it names (S7.8.5), spelled exactly as the first column has it, in every
 release:
 
 | Kind | Records (`rows`) | Worked out at the source |
 |---|---|---|
-| `account` | the account and its type's rows, its transactions, splits, reimbursements, transfer pairs, lots, picks, corporate actions, stated holdings, holding checks, option contracts, strategies, statement balances and reconciliations; the instruments and categories they use; its transactions' public tags; its receipts' links (how many a transaction has); the closes of what it holds, has held or has options on, and its owner's typed prices for them; a wallet as its balance, transactions and holdings, never its keys or addresses; never its connection, its node wallet's name or what an import keyed it by | — |
+| `account` | the account and its type's rows, its transactions, splits, reimbursements, transfer pairs, lots, picks, corporate actions, stated holdings, holding checks, option contracts, strategies, statement balances and reconciliations; the instruments and categories they use; its transactions' public tags; its documents' links (how many a transaction has); the closes of what it holds, has held or has options on, and its owner's typed prices for them; a wallet as its balance, transactions and holdings, never its keys or addresses; never its connection, its node wallet's name or what an import keyed it by | — |
 | `person` | the person, and relationships between two people both shared with the viewer | — |
-| `gift-plan` | the plan, its receivers (each person's name and sex alone), givers, budgets and gifts; a gift's linked transaction as a small entry (date, amount, account or *an account not shared*); when the plan includes receipts for its linked readers, a gift's documents (their file names, notes and links) and their files (`files`), which otherwise stay home (S11.5.1) | — |
+| `gift-plan` | the plan, its receivers (each person's name and sex alone), givers, budgets and gifts; a gift's linked transaction as a small entry (date, amount, account or *an account not shared*); a gift's documents (their file names, notes and links) and their files (`files`), each only when the plan ticks its kind for its linked readers (Include receipts for a receipt, Include documents for any other kind), else it stays home (S11.5.1) | — |
 | `portfolio` | the portfolio and which accounts it holds, by their ids (another's shared with the owner only when it crosses as an item of its own, R3.4); the closes of its benchmark, from the earliest day of its accounts | `docs`: the portfolio as its viewer reads it, naming every account it is built from (S10.3.4), with its holdings, returns and value over time of those shared with the viewer |
 | `budget` | the budget, the accounts it counts by month, the transactions it leaves out, its plan lines, moves and reviews, and the categories they name with their parents; an account these rows name (one counted, what pays or feeds it, a reserve's, a card paid) by its id when it is the owner's own or crosses as an item of its own, another's shared with the owner never (its month row stays home, any other column crosses empty, R3.4); a move's transaction of an account not shared with the same people by a stand-in of the budget and the transaction (`~` and 12 hex digits); a transaction it leaves out only when its account is shared with the same people | `totals`, each for one `viewer` and keyed (S7.3.10): `month:YYYY-MM`, for every month from the first transaction of an account the budget counts (or its first line, move or start, and a year back at the latest) to this month, each account the budget counts that month by its id, with whether it is a card, its place among them by name, per category the signed total and the first day counted, what moved out and in with no category, how many are uncategorized, and an envelope budget's month-end balance and payments to a card from the budget's own accounts, and `moved`, what the month lists to sort in its order there: a transfer of an account shared with the viewer as its `transaction`, `account`, `other` (the other account, when the viewer sees it named; else empty) and `otherDeleted`, read whole from that account's own rows, and of any other account one `amount` each way; `plan`, the accounts the budget is built from (id, name and kind, S10.3.4), the categories the totals name with their parents, each year's Gifts and Giving amounts, and the projections of its savings lines the viewer may read, and `users`, the names of who made its moves; `recurring`, each recurring series as the Recurring tab lists it. No plan from history |
-| `tax-book` | the book, its filers, the accounts it counts, dependents and their accounts (by their ids, S10.3.4), filings, changes, estimated payments and documents; when the share includes receipts, the documents' files (`files`) and file names; otherwise the documents alone, with no file name or file (S11.5.1) | `docs`: each panel; an unticked book's document list leaves out the file names |
-| `giving-plan` | the plan, its owner's organizations and the donations of its year | `docs`: the year's giving and its donations |
+| `tax-book` | the book, its filers, the accounts it counts, dependents and their accounts (by their ids, S10.3.4), filings, changes, estimated payments and documents; a document's file (`files`) and file name when the share ticks its file's kind (Include receipts for a receipt, Include documents for a tax form or any other kind); otherwise the document alone, with no file name or file (S11.5.1) | `docs`: each panel; a document whose file's kind is not ticked is listed without its file name |
+| `giving-plan` | the plan, its owner's organizations and the donations of its year; a donation's documents and their files (`files`), each only when the share ticks its kind, as a gift's | `docs`: the year's giving and its donations |
+| `document` | a filed document (S9.10), its file (`files`) and what was read from it, with no tick; never its private tags | — |
 | `projection` | — | `docs`: the projection |
 
 Items of a kind the receiver's worker doesn't know are kept in its copy and not shown
@@ -489,8 +490,8 @@ and never when it is anything else, a tag left by the stripping among them (sect
 | `not-linked` | the key has no link here, refused on the call's headers before its body is read |
 | `link-<state>` | the link exists here but its state doesn't allow the call |
 | `limit` | (429, with `Retry-After`) the 60 calls a minute of S13.7.5.4: signed when they are the link's, unsigned when they are an address's, refused before the call is checked; the caller tries again at its next exchange |
-| `type-unsupported` | (415) the call's body isn't `application/json`, or, for a receipt's `deliver`, `application/octet-stream` |
-| `too-large` | (413) a `join` over 16 KB, signed; unsigned, a body past the hard limit (20 MB of JSON, the largest sealed receipt), refused before it is read |
+| `type-unsupported` | (415) the call's body isn't `application/json`, or, for a document's `deliver`, `application/octet-stream` |
+| `too-large` | (413) a `join` over 16 KB, signed; unsigned, a body past the hard limit (20 MB of JSON, the largest sealed document), refused before it is read |
 | `server-error` | (500) a fault in the route, logged on the answering side |
 | `busy` | (429, with `Retry-After`) the answering server is making its own exchange of this link (section 4.3); the caller tries again at its next exchange, and isn't alerted |
 | `locked` | (503, unsigned) the answering server is locked (S13.6); the caller tries again at its next exchange |

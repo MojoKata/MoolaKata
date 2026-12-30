@@ -13,7 +13,7 @@ a grown child.
 ## Received
 
 W-2s, 1099s, 1098s and the like, expected from the accounts counted and from last year's documents.
-**Attach** keeps the PDF or a photo with your receipts and marks it received.
+**Attach** keeps the PDF or a photo with your documents and marks it received.
 
 ## Filed
 

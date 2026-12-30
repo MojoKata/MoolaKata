@@ -18,16 +18,16 @@ SAVE = f"{DIALOG} footer button.primary"
 YEAR = dt.date.today().year
 
 
-def _receipt(c, color, lines, amount, tax):
-    """A receipt of a file of its own (the same file is the same receipt), its amount, tax and
+def _document(c, color, lines, amount, tax):
+    """A document of a file of its own (the same file is the same document), its amount, tax and
     lines typed as its dialog's draft types them."""
-    from test_receipts import png, upload
+    from test_documents import png, upload
 
     rid = upload(c, png(color)).json()["id"]
-    r = change(c, "Rcpt", c.get(f"/ui/api/receipts/{rid}").json(), amount=amount, tax=tax)
+    r = change(c, "Docmt", c.get(f"/ui/api/documents/{rid}").json(), amount=amount, tax=tax)
     assert r.status_code == 200, r.text
     for i, (description, quantity, line_amount) in enumerate(lines):
-        made(create(c, "RcLin", receiptId=rid, position=i, description=description,
+        made(create(c, "DcLin", documentId=rid, position=i, description=description,
                     quantity=quantity, amount=line_amount))  # fmt: skip
     return rid
 
@@ -36,7 +36,7 @@ def _gift(c, description, rid=None):
     person = made(make(c, "Persn", name=f"{description} Doe", sex="female"))["id"]
     return made(make(c, "Gift", description=description, people=[person], status="bought",
                      occasion="birthday", occasionYear=YEAR,
-                     receiptIds=[rid] if rid else []))  # fmt: skip
+                     documentIds=[rid] if rid else []))  # fmt: skip
 
 
 def _open(browser, h, description):
@@ -51,7 +51,7 @@ def test_a_gifts_cost_is_filled_from_the_lines_it_is_and_saved_with_them(browser
     h = household
     # Lines 15.00 and tax 1.20: the book with its coupon (9.00) and one of two crayon sets
     # (3.00) are 12.00, with 0.96 of the tax.
-    rid = _receipt(h.c, (77, 20, 140), [("BOOK", "1", "10.00"), ("COUPON", "1", "-1.00"),
+    rid = _document(h.c, (77, 20, 140), [("BOOK", "1", "10.00"), ("COUPON", "1", "-1.00"),
                                         ("CRAYONS", "2", "6.00")], "16.20", "1.20")  # fmt: skip
     g = _gift(h.c, "Picture book", rid)
     page, problems = _open(browser, h, "Picture book")
@@ -82,7 +82,7 @@ def test_a_gifts_cost_is_filled_from_the_lines_it_is_and_saved_with_them(browser
     [saved] = [x for x in got if x["id"] == g["id"]]
     assert str(saved["cost"]) == "12.96"
     lines = {
-        x["id"]: x["description"] for x in h.c.get(f"/ui/api/receipts/{rid}/lines").json()["items"]
+        x["id"]: x["description"] for x in h.c.get(f"/ui/api/documents/{rid}/lines").json()["items"]
     }
     used = h.c.get(f"/ui/api/gifts/{g['id']}/lines").json()["items"]
     assert sorted((lines[x["lineId"]], str(x["quantity"])) for x in used) == [
@@ -93,7 +93,7 @@ def test_a_gifts_cost_is_filled_from_the_lines_it_is_and_saved_with_them(browser
     page.close()
 
 
-def test_cost_from_lines_is_off_saying_why_without_a_receipt_with_lines(browser, household):
+def test_cost_from_lines_is_off_saying_why_without_a_document_with_lines(browser, household):
     h = household
     _gift(h.c, "Kite")
     page, problems = _open(browser, h, "Kite")
@@ -108,7 +108,7 @@ def test_a_quantity_of_none_or_more_than_is_left_is_refused_and_done_waits(brows
     """S7.8.9.1, R3.11: a line of several takes a quantity above none and no more than is left,
     and a blank is missing; until then Done keeps the dialog open, the cell saying why."""
     h = household
-    rid = _receipt(h.c, (78, 20, 140), [("MARKERS", "3", "9.00")], "9.00", None)
+    rid = _document(h.c, (78, 20, 140), [("MARKERS", "3", "9.00")], "9.00", None)
     _gift(h.c, "Markers", rid)
     page, problems = _open(browser, h, "Markers")
     page.locator(DIALOG).get_by_role("button", name="Cost from Lines…").click()
@@ -140,11 +140,11 @@ def test_a_gifts_saved_lines_come_ticked_and_lines_that_dont_add_up_are_offered_
     browser, household
 ):
     """A gift opened again has its lines in its draft, ticked in Cost from Lines with their
-    quantities; a receipt whose lines don't add up offers none, saying why."""
+    quantities; a document whose lines don't add up offers none, saying why."""
     h = household
-    rid = _receipt(h.c, (79, 20, 140), [("PUZZLE", "2", "8.00")], "8.00", None)
+    rid = _document(h.c, (79, 20, 140), [("PUZZLE", "2", "8.00")], "8.00", None)
     g = _gift(h.c, "Puzzle", rid)
-    line = h.c.get(f"/ui/api/receipts/{rid}/lines").json()["items"][0]["id"]
+    line = h.c.get(f"/ui/api/documents/{rid}/lines").json()["items"][0]["id"]
     made(create(h.c, "GfLin", giftId=g["id"], lineId=line, quantity="1"))
     page, problems = _open(browser, h, "Puzzle")
     page.locator(DIALOG).get_by_role("button", name="Cost from Lines…").click()
@@ -155,7 +155,7 @@ def test_a_gifts_saved_lines_come_ticked_and_lines_that_dont_add_up_are_offered_
     expect(top.locator("#x-cost")).to_contain_text("$4.00")
     top.get_by_role("button", name="Discard").click()
     page.close()
-    short = _receipt(h.c, (80, 20, 140), [("GLUE", "1", "2.00")], "3.00", None)
+    short = _document(h.c, (80, 20, 140), [("GLUE", "1", "2.00")], "3.00", None)
     _gift(h.c, "Glue", short)
     page, problems = _open(browser, h, "Glue")
     button = page.locator(DIALOG).get_by_role("button", name="Cost from Lines…")
@@ -169,11 +169,11 @@ def test_a_gifts_lines_ticked_again_are_changed_taken_away_and_put_back(browser,
     unticked taken away, and ticked again in a second visit, put back; a Qty cell left without
     typing keeps what it had."""
     h = household
-    rid = _receipt(h.c, (81, 20, 140), [("BEADS", "3", "6.00"), ("STRING", "1", "1.00")],
+    rid = _document(h.c, (81, 20, 140), [("BEADS", "3", "6.00"), ("STRING", "1", "1.00")],
                    "7.00", None)  # fmt: skip
     g = _gift(h.c, "Beads", rid)
     lines = {
-        x["description"]: x["id"] for x in h.c.get(f"/ui/api/receipts/{rid}/lines").json()["items"]
+        x["description"]: x["id"] for x in h.c.get(f"/ui/api/documents/{rid}/lines").json()["items"]
     }
     for what in ("BEADS", "STRING"):
         made(create(h.c, "GfLin", giftId=g["id"], lineId=lines[what], quantity="1"))

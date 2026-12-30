@@ -158,7 +158,7 @@ class TagOut(Model):
     label: str
     total: Money
     count: int
-    withReceipts: int
+    withDocuments: int
 
 
 class Quarter(Model):
@@ -569,8 +569,8 @@ def export_pdf(book_id: str, request: Request, c: Caller = Depends(caller)):
             (
                 "Deductions and credits",
                 [
-                    f"{t.label}: {grouped(t.total)} ({t.count} transactions, {t.withReceipts} with "
-                    "receipts)"
+                    f"{t.label}: {grouped(t.total)} ({t.count} transactions, "
+                    f"{t.withDocuments} with documents)"
                     for t in p.deductions
                 ]
                 + [

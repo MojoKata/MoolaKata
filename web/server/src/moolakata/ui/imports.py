@@ -21,7 +21,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import Field, StringConstraints
 from sqlalchemy import false, select
 
-from .. import access, clock, exactjson, ids, parsing, receipts, settings
+from .. import access, clock, documents, exactjson, ids, parsing, settings
 from ..errors import Problem, refuse
 from ..importers import brokerage, csvfile, ofx, statements
 from ..importers.parsed import ParsedFile, ReadError, Row, Security
@@ -313,7 +313,7 @@ async def upload(
     if not data:
         raise refuse("file", "file-empty", "Empty file: choose one with something in it.")
     # The type is checked from the content, never the name (S13.7.6).
-    media = receipts.sniff(data[:16])
+    media = documents.sniff(data[:16])
     if media is not None:
         with srv.db.read(user=c.id) as s:
             if not settings.get(s, "readStatements"):
@@ -374,10 +374,10 @@ def _institution_key(account: Account, st) -> str:
 
 
 def _read(srv, job: Job, data: bytes, media: str) -> tuple[list[str], str] | None:
-    """The statement's lines, read in a worker process as receipts are; None when it can't be
+    """The statement's lines, read in a worker process as documents are; None when it can't be
     read (the job is then failed)."""
-    from ..receipts import ocr
-    from ..receipts.reading import STATEMENT_TIME_LIMIT, Worker
+    from ..documents import ocr
+    from ..documents.reading import STATEMENT_TIME_LIMIT, Worker
 
     worker = Worker()
     try:
@@ -959,7 +959,7 @@ def save_brokerage(
             "warnings": applied.warnings,
             "leftOutLines": applied.leftOut,
             "accountId": held.accountId,
-            "receiptId": r.id,
+            "documentId": r.id,
             "snapshot": snapshot,
         },
         [held.accountId],
@@ -1084,23 +1084,23 @@ def _owners(srv, c: Caller, account_ids: list[str]) -> dict[str, list[str]]:
 
 @contextlib.contextmanager
 def _prepared(srv, held: Held, owners: dict[str, list[str]]):
-    """The file made ready as each owner's receipt, before the transaction that records it."""
+    """The file made ready as each owner's document, before the transaction that records it."""
     with contextlib.ExitStack() as stack:
         name = held.fileName or "statement.pdf"
-        yield {o: stack.enter_context(receipts.prepared(srv, o, name, held.data)) for o in owners}
+        yield {o: stack.enter_context(documents.prepared(srv, o, name, held.data)) for o in owners}
 
 
 def _keep_file(s, srv, c: Caller, ready, held: Held, owners, institution, start, end):
-    """The file kept once per owner as a receipt, named by its period, on each of their accounts
+    """The file kept once per owner as a document, named by its period, on each of their accounts
     it filled; the importer is who attached it (S9.6). The first owner's is answered."""
-    from ..receipts import reading
+    from ..documents import reading
 
     kept = []
     for owner, account_ids in owners.items():
-        r = receipts.record(s, srv, owner, ready[owner]).receipt
+        r = documents.record(s, srv, owner, ready[owner], kind="statement").document
         # Attached first: an importer who isn't its owner writes it through the account.
         for a in account_ids:
-            receipts.attach_account(s, c.id, r, a)
+            documents.attach_account(s, c.id, r, a)
         r.date = end
         r.payee = statements.name(institution, start, end)
         reading.kept_unread(s, r, held.lines, held.method)
@@ -1122,7 +1122,7 @@ def save_statement(
 ):
     """Nothing is saved until the person has checked it: the rows they keep become
     transactions (what is already there is matched, not added twice), the balances become the
-    account's anchors, the file is kept as a receipt on the account, and the layout is learned
+    account's anchors, the file is kept as a document on the account, and the layout is learned
     for the next statement from this institution. A statement of several accounts is saved
     once each part is saved or left out."""
     srv = server(request)
@@ -1162,7 +1162,7 @@ def save_statement(
             "warnings": applied.warnings,
             "leftOutLines": applied.leftOut,
             "accountId": held.accountId,
-            "receiptId": r.id,
+            "documentId": r.id,
         },
         [held.accountId],
     )
@@ -1225,7 +1225,7 @@ def _save_part(srv, c: Caller, upload_id: str, held: Held, body: StatementIn) ->
         {
             "parts": results,
             "leftOutParts": [i for i, d in sorted(held.decisions.items()) if d.leftOut],
-            "receiptId": r.id if r else None,
+            "documentId": r.id if r else None,
             "accountId": held.accountId,
         },
         accounts,
@@ -1254,7 +1254,7 @@ async def keep_upload(
         )
     if not data:
         raise refuse("file", "file-empty", "Empty file: choose one with something in it.")
-    media = receipts.sniff(data[:16])
+    media = documents.sniff(data[:16])
     if media is None:
         raise Problem(415, "unsupported-type", "Must be a statement: a PDF or a photo of one.")
     job = srv.jobs.create("import", c.id)
@@ -1297,7 +1297,7 @@ def _keep(srv, job, account_id, user_id, data, name, media, reads: bool) -> None
 
 @router.post("/imports/{upload_id}/keep", response_model=JobOut)
 def keep_statement(upload_id: str, body: KeepIn, request: Request, c: Caller = Depends(caller)):
-    """Kept on the account as a receipt named by its period, its period recorded so it counts
+    """Kept on the account as a document named by its period, its period recorded so it counts
     as the statement expected (S1.11.7), its lines never added."""
     srv = server(request)
     held = _held_for(upload_id, c)
@@ -1346,7 +1346,7 @@ def keep_statement(upload_id: str, body: KeepIn, request: Request, c: Caller = D
     return _done(
         srv,
         c,
-        {"kept": True, "importId": imp.id, "receiptId": r.id, "accountId": held.accountId},
+        {"kept": True, "importId": imp.id, "documentId": r.id, "accountId": held.accountId},
         [held.accountId],
     )
 

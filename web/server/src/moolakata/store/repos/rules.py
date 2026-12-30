@@ -1,5 +1,5 @@
 """A user's categorization and payee rules (requirements S2.7): loaded in order, applied to
-transactions on import and on demand, and to the merchant a receipt names."""
+transactions on import and on demand, and to the merchant a document names."""
 
 from sqlalchemy import false, select
 from sqlalchemy.orm import Session
@@ -71,7 +71,7 @@ class Rules:
 
     def rename(self, payee: str | None) -> str | None:
         """A payee as the rules show it: renamed by the first rule that matches it alone, on
-        its text, and that renames (a receipt's merchant, S9.8.2.5.3)."""
+        its text, and that renames (a document's merchant, S9.8.2.5.3)."""
         if not payee:
             return payee
         for rule, m in self.matched:

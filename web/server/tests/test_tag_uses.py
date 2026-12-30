@@ -188,11 +188,11 @@ def test_a_tag_name_is_its_owners_once_and_only_its_owner_changes_it(server):
     assert kinds.count("tag.renamed") == 1
 
 
-def test_a_receipt_carrying_a_tag_counts_and_a_new_tag_counts_none(server):
-    """S12.18.12: a tag's uses count the receipts carrying it as well as the transactions and
+def test_a_document_carrying_a_tag_counts_and_a_new_tag_counts_none(server):
+    """S12.18.12: a tag's uses count the documents carrying it as well as the transactions and
     rules; a tag just made is carried by nothing, in the save's answer too."""
     from edits import edit
-    from test_receipts import png, upload
+    from test_documents import png, upload
 
     make_user(server, "jane")
     jane = sign_in(server, "jane")
@@ -201,7 +201,7 @@ def test_a_receipt_carrying_a_tag_counts_and_a_new_tag_counts_none(server):
     assert r.status_code == 200, r.text
     assert r.json()["saved"][0]["record"]["uses"] == 0
     rid = upload(jane, png()).json()["id"]
-    r = edit(jane, "Rcpt", f"/ui/api/receipts/{rid}", tagIds=[op["id"]])
+    r = edit(jane, "Docmt", f"/ui/api/documents/{rid}", tagIds=[op["id"]])
     assert r.status_code == 200, r.text
     assert uses(jane) == {"work": 1}
 

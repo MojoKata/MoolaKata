@@ -6,7 +6,7 @@ What it is called.
 
 ## EIN
 
-Its employer identification number, from its receipts or the IRS's list of charities: two digits,
+Its employer identification number, from its documents or the IRS's list of charities: two digits,
 a hyphen and seven more (36-3136294). Blank, it has none recorded.
 
 ## Deductible

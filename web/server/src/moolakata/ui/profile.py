@@ -11,6 +11,7 @@ from sqlalchemy import false, select
 from .. import access, activity, clock, people, settings, timezones
 from ..auth import passwords, sessions, twostep
 from ..auth import users as accounts
+from ..auth.tokens import digest
 from ..errors import FieldError, Problem, refuse, refuse_all
 from ..people import tree
 from ..store.entities.users import OneTimeToken, User, UserTimeZone
@@ -331,15 +332,18 @@ def change_password(body: PasswordChange, request: Request, c: Caller = Depends(
         try:
             with srv.db.tx(user=c.id) as s:
                 u = s.get(User, c.id)
-                accounts.change_password(s, srv.services, u, checked, new)
+                accounts.change_password(s, srv.services, u, checked, new, c.session.tokenHash)
                 token = sessions.create(s, u.id, c.admin)
         except Problem as e:
             if e.code == "password-wrong":
                 with srv.db.tx(user=c.id) as s:
                     count_failure(s, srv.sign_in, c.user.username, address, s.get(User, c.id))
             raise
-    # This browser goes on with its fresh session: its stream is not told the old one ended.
-    srv.events.end_user(c.id, "signed-out", keep=c.session.tokenHash)
+    # This browser goes on with its fresh session: its stream follows the fresh one first, then
+    # is spared the word that the others ended, which reaches the streams later, on the loop.
+    fresh = digest(token)
+    srv.events.follow(c.session.tokenHash, fresh, token)
+    srv.events.end_user(c.id, "signed-out", keep=fresh)
     set_cookie(request, token)
     return Response(status_code=204)
 

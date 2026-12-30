@@ -176,7 +176,7 @@
         "crashed": 0,
         "not run": 0
       },
-      "moolakata/store/tables/receipts.py": {
+      "moolakata/store/tables/documents.py": {
         "killed": 5,
         "timeout": 0,
         "survived": 0,
@@ -232,7 +232,7 @@
     "moolakata/store/scoping.py",
     "moolakata/store/tables/_base.py",
     "moolakata/store/tables/accounts.py",
-    "moolakata/store/tables/receipts.py",
+    "moolakata/store/tables/documents.py",
     "moolakata/store/tables/shares.py",
     "moolakata/store/types.py",
     "moolakata/store/views.py"
@@ -259,7 +259,7 @@
     "moolakata/store/entities/links.py": "64d290127e04e27b4b5dd222fac700dcdcf440e9",
     "moolakata/store/entities/prices.py": "4b4da2828c94fe00ae5e2ad07f26ab4f8cb443dd",
     "moolakata/store/entities/projections.py": "7d77d0c45ca2cebd1f506d377932bd3fe96a09fc",
-    "moolakata/store/entities/receipts.py": "04d76586f68b72257b600f61738ddd6fe6ded369",
+    "moolakata/store/entities/documents.py": "04d76586f68b72257b600f61738ddd6fe6ded369",
     "moolakata/store/entities/sharing.py": "8c5390fd8f8fe412288c654297088fe3aa8f2d79",
     "moolakata/store/entities/taxes.py": "c53e1ce84e69c52780a52d89421a9ae0ec496e5d",
     "moolakata/store/entities/users.py": "3d3620060f99fc9f6e77cf8b074d6bc700a17a13",
@@ -291,7 +291,7 @@
     "moolakata/store/tables/people.py": "f351f3f9fde6e430c2eb850016b34e60562e4ca0",
     "moolakata/store/tables/prices.py": "de09541cae19c4899a7d392f20254ffe17904856",
     "moolakata/store/tables/projections.py": "c4a3d325818573b7cb221fe0f32f7d1a1ec29091",
-    "moolakata/store/tables/receipts.py": "bd6d7c2c34a232bff0072049bf9f613bde1e9f83",
+    "moolakata/store/tables/documents.py": "bd6d7c2c34a232bff0072049bf9f613bde1e9f83",
     "moolakata/store/tables/shares.py": "7b850fd08320688f27429b6aac86a64b496da1f5",
     "moolakata/store/tables/sharing.py": "d90200c73e9a0323df7bc831bdefbdfe5c54e0a1",
     "moolakata/store/tables/taxes.py": "e8b782952da66e4a50b254efdccfc59bff647469",

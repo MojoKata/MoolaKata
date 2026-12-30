@@ -33,7 +33,7 @@
       `deletedById` (its `deleted` is generated from `deletedAt`), and each table's view works out whether a record is
       deleted through the records it belongs to. [`schema.md`](schema.md) §4 sets the
       fields, the views and the few exceptions.
-2. **Receipts** are files beside it (S9.2), and so are the linked copies (`links/`, S11.9.1)
+2. **Documents** are files beside it (S9.2), and so are the linked copies (`links/`, S11.9.1)
    and what a link sends and receives on its way: each owned by the server's account, mode
    0600 in a 0700 directory, set when written, and a directory found looser (made by an image
    or a restore) set back at the next write into it.
@@ -57,10 +57,10 @@
    it is made, entered, protected and rotated.
 6. **Backups**: daily and verified, of the database **with its keyring, and nothing else**, to
    a directory set on the host; the time of day and the number of copies kept are Settings.
-   **The host keeps backups of the filesystem**, the data directory with its receipt files, linked
+   **The host keeps backups of the filesystem**, the data directory with its document files, linked
    copies and keyring included (by snapshots, a replication or any backup tool); a backup here
    exists so that the live database file the host picks up has a coherent, verified twin beside
-   it. Receipt files are never copied into a backup: the host's backup protects them, each
+   it. Document files are never copied into a backup: the host's backup protects them, each
    written once and rewritten only by a re-encryption (S15.7.2). The backup directory therefore
    belongs inside what the host's backups hold, not on a disk apart. The server makes and verifies
    (`PRAGMA integrity_check`) the copies itself, never while a re-encryption runs (S15.7.2),
@@ -76,7 +76,7 @@
    shows that time, and refuses a backup renamed as another), and that it opens with the phrase
    typed, which may be a previous one. Each backup carries its own keyring, so it opens with
    the phrase of its day, and a rotation re-encrypts it (S15.7.1). A restore (S15.6.8) puts the
-   database and keyring back, leaves the receipt files where they are (re-wrapped to the
+   database and keyring back, leaves the document files where they are (re-wrapped to the
    backup's key when a re-encryption came between), and sets the linked copies aside to be
    pulled again (S11.9.9); files the restored database does not name are counted in Settings ›
    Storage, with **Remove** (S16.17). The restore is documented, and tested by a check.
@@ -118,11 +118,11 @@
 10. **Retention and file pruning**: records are never removed, but for the exceptions of
     `schema.md` §4.4: not records, soft-deleted records (`schema.md` §4) or Activity, so every
     figure can be looked back on as it was (R3.10). What can be removed, by hand, is the
-    **files** of receipts and statements whose retention has run out: **file pruning**. Backups are pruned on their own, shorter
+    **files** of documents and statements whose retention has run out: **file pruning**. Backups are pruned on their own, shorter
     schedule (S14.6), and price history is kept for ever (S4.6).
     1. **Retention periods**:
-       1. **A category** has **Keep receipts for** a number of years, counted from when the
-          record a receipt is attached to ended (`schema.md` §6). Empty, the default, keeps
+       1. **A category** has **Keep documents for** a number of years, counted from when the
+          record a document is attached to ended (`schema.md` §6). Empty, the default, keeps
           them for ever. A subcategory without its own takes its parent's. Any whole number
           of years from 1 is allowed; while it is under 7 the field warns that it is shorter
           than some IRS audit windows (7 covers them all).
@@ -134,7 +134,7 @@
           once the account is closed. A loan's other documents (a closing disclosure, S9.3)
           are kept while the loan is open, and end when it is paid off (closed): they take
           the statements' period from then.
-       3. **A file** (a receipt or a statement) has a **Keep** toggle that keeps it for ever.
+       3. **A file** (a document or a statement) has a **Keep** toggle that keeps it for ever.
     2. **When a file expires**: at the latest end of the records it is attached to, plus the
        longest of their periods. A split transaction's period is the longest of its splits',
        set by that split's category: among splits kept as long, the one of the largest amount,
@@ -146,36 +146,36 @@
        physical-asset item, which has no category:
        [G#675](https://github.com/MojoKata/MoolaKata/issues/675)), or when it is attached to
        nothing. Expiry is worked out, never stored, so a changed
-       period moves every date at once. A deleted receipt keeps no file (S9.7): one that no live
-       receipt names has no expiry, and is pruned as a deleted receipt's (S14.10.4).
-    3. **Shown on each file**: the tooltip of the receipt's **Keep** says how long its file is
-       kept without Keep, and what sets it: *Kept until Oct 2029: Groceries keeps receipts 3
+       period moves every date at once. A deleted document keeps no file (S9.7): one that no live
+       document names has no expiry, and is pruned as a deleted document's (S14.10.4).
+    3. **Shown on each file**: the tooltip of the document's **Keep** says how long its file is
+       kept without Keep, and what sets it: *Kept until Oct 2029: Groceries keeps documents 3
        years*; *Kept while the lot is open* while a record it is attached to hasn't ended; a
        loan's document *Kept while the loan is open, then Statements' 7 years*, and once it is
        paid off *Kept until Jun 2036: Statements keeps a loan's documents 7 years after it is
        paid off*; *Kept for ever* with Keep on or no period. A warning pill by Keep shows only
        while it applies and Keep is off: *Expires Dec 2026* within 90 days of the expiry,
-       *Expired, prunable* once expired. The Receipts list and Settings › Storage show *Kept
+       *Expired, prunable* once expired. The Documents list and Settings › Storage show *Kept
        until Mar 2031* and *Expired Mar 2031, prunable* as they are.
     4. **Files are never pruned on their own.** An admin prunes them in **Settings ›
-       Storage**: the size of the database and of the receipts directory, a **pie** of
-       expired, expiring later, kept for ever and **deleted receipts** (the files only deleted
-       receipts name, which keep no file: S9.7), and a **bar for each coming year** of what
+       Storage**: the size of the database and of the documents directory, a **pie** of
+       expired, expiring later, kept for ever and **deleted documents** (the files only deleted
+       documents name, which keep no file: S9.7), and a **bar for each coming year** of what
        expires in it, by category. The pie's parts and the files no record names add up to
-       the receipts directory's size. Sizes are the files' sizes on disk; the section shows
+       the documents directory's size. Sizes are the files' sizes on disk; the section shows
        sizes and counts only, never what the files hold.
-    5. **Prune 1,284 files (2.1 GB)** names what has expired and the deleted receipts' files.
-       It previews them by category, the deleted receipts as one of their own, any of which
-       can be unticked (a deleted receipt's file kept so, until deleted receipts can be
+    5. **Prune 1,284 files (2.1 GB)** names what has expired and the deleted documents' files.
+       It previews them by category, the deleted documents as one of their own, any of which
+       can be unticked (a deleted document's file kept so, until deleted documents can be
        restored: [G#575](https://github.com/MojoKata/MoolaKata/issues/575)), asks the admin to
        type the count to confirm (*Type 1,284 to confirm*, the field empty until they do), and
        their password again if given over 10 minutes ago (S13.7.2), removes the files, and records
        the file pruning in Activity with its counts. No backup is made first: a backup holds no
-       files (S14.6). A file several receipts share is removed once no live receipt needs it (a
+       files (S14.6). A file several documents share is removed once no live document needs it (a
        deleted one doesn't count), nor one an upload of the same bytes is reusing as the prune
-       runs. Every receipt naming a file the prune removes, deleted ones included, is marked
-       pruned with it, so none is left counted among the deleted receipts' files. The same file
-       uploaded again after it is a new receipt with its file. Removing
+       runs. Every document naming a file the prune removes, deleted ones included, is marked
+       pruned with it, so none is left counted among the deleted documents' files. The same file
+       uploaded again after it is a new document with its file. Removing
        the files no record names (S16.17), a file half written under its temporary name when the
        server stopped among them, goes by the linked copies' rule (S11.9.6.6): never a file an
        upload is still writing, and only one half an hour old. Each record keeps its row, amounts and links, and shows *File pruned Jan

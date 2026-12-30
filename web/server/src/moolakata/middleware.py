@@ -1,7 +1,7 @@
 """What every request passes through (requirements S13.7): the client's real address, the
 response headers, the Origin check on changes, and the size of request bodies.
 
-Plain ASGI middleware, so streaming responses (the live stream, receipt files) pass straight
+Plain ASGI middleware, so streaming responses (the live stream, document files) pass straight
 through.
 """
 
@@ -14,7 +14,7 @@ from collections.abc import Callable
 from typing import ClassVar
 
 from .errors import PROBLEM, problem_body
-from .links.sealed import max_receipt
+from .links.sealed import max_document
 
 log = logging.getLogger("moolakata.access")
 
@@ -128,7 +128,7 @@ class Confirmations:
 
 class SecurityHeaders:
     """The headers of S13.7.7 on every response. A route that needs another CSP (the app's
-    page with its nonce, the demo, a receipt file) sets its own, which is kept."""
+    page with its nonce, the demo, a document file) sets its own, which is kept."""
 
     def __init__(self, app, tls: bool):
         self.app = app
@@ -239,9 +239,9 @@ class OriginCheck:
         await self.app(scope, receive, send)
 
 
-# Uploads arriving at once, per user (S13.7.6): 100 MB, and never less than one receipt of the
+# Uploads arriving at once, per user (S13.7.6): 100 MB, and never less than one document of the
 # largest size a linked server may deliver, sealed; and for the whole server, 256 MB.
-IN_FLIGHT = max(100 * 1024 * 1024, max_receipt())
+IN_FLIGHT = max(100 * 1024 * 1024, max_document())
 IN_FLIGHT_ALL = max(256 * 1024 * 1024, IN_FLIGHT)  # every caller together
 # A body past this to /ui/api is an upload's: its session is checked before it is read.
 SIGNED_IN_PAST = 64 * 1024
@@ -280,9 +280,9 @@ class BodyLimit:
             # never held in memory, so not counted in flight; up to a bundle's 1 GB.
             return RELEASE_BUNDLE_LIMIT, False
         if to_link and ctype.startswith("application/octet-stream"):
-            # A receipt a linked server delivers, sealed (link-protocol.md §1.4, §4.3): up to
-            # the largest receipt Settings allows, whatever this server's own setting.
-            return max_receipt(), True
+            # A document a linked server delivers, sealed (link-protocol.md §1.4, §4.3): up to
+            # the largest document Settings allows, whatever this server's own setting.
+            return max_document(), True
         if ctype.startswith("multipart/"):
             if path.startswith("/connector/"):
                 return self.import_limit(), True  # statements, Settings › Imports' size (S16.8)

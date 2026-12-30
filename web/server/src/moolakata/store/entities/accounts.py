@@ -15,7 +15,7 @@ class Category(Record):
     taxTag: str | None = None
     builtIn: str | None = None
     createdById: str
-    keepReceiptsYears: int | None = None
+    keepDocumentsYears: int | None = None
 
 
 @dataclass(kw_only=True, eq=False)
@@ -194,7 +194,7 @@ class Reimbursement(Record):
 
 @dataclass(kw_only=True, eq=False)
 class Tag(Record):
-    """A tag (S2.6.1), public or private: transactions, receipts and rules refer to it by its
+    """A tag (S2.6.1), public or private: transactions, documents and rules refer to it by its
     id. `ownerId` is a public tag's maker, a private one's user; `color` its key in the
     palette (S12.8.1)."""
 

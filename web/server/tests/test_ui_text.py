@@ -137,7 +137,7 @@ def names() -> set[str]:
     [
         (["Back to the Dashboard"], ["Back to the dashboard"]),  # a word past the first
         (["Change It in Projections"], ["Change it in Projections"]),  # a screen's name kept
-        (["receipts"], ["receipts"]),  # inside a sentence: its first word as it is
+        (["documents"], ["documents"]),  # inside a sentence: its first word as it is
         (["Open Schwab's Sign-In at ", None], ["Open Schwab's sign-in at ", None]),
         (["Find the OCC's Memo for ", None], ["Find the OCC's memo for ", None]),  # an acronym
         (["Ignored · Stop Ignoring"], ["Ignored · Stop ignoring"]),  # first after a dot
@@ -167,7 +167,7 @@ ARTICLE = re.compile(r"(?i)\b(?:a|an|the)\b")
 
 
 def buttons_with_an_article(src: str):
-    """Each button whose words hold an article (Attach a Receipt…, Copy the Code): (line,
+    """Each button whose words hold an article (Attach a Document…, Copy the Code): (line,
     words), each value in them as `…`."""
     for line, what, frags in uitext.texts(src):
         words = re.sub(r"\s+", " ", "".join("…" if f is None else f for f in frags)).strip()
@@ -198,7 +198,7 @@ def test_a_button_with_an_article_is_found():
 
 def test_a_button_reads_as_a_command_with_no_article():
     """A button presents an action: it reads as a verb, or a verb and its noun, with no
-    article (R3.13): Attach Receipt…, Add Donation, Send Test Email; never Attach a Receipt…
+    article (R3.13): Attach Document…, Add Donation, Send Test Email; never Attach a Document…
     or Record a Payment."""
     found = [
         f"{name}:{line} {words!r}"
@@ -286,7 +286,7 @@ AROUND_VALUES = {
     ("components/edu.js", "five-year election"),  # a year's figure worked out from an election
     ("components/links.js", "Its certificate changed to"),  # a security prompt: its fingerprint
     ("components/loan.js", "already holds this payment"),  # the save's consequence: paired
-    ("components/receipt.js", "Also kept with"),  # a state: what else holds it, unseen
+    ("components/document.js", "Also kept with"),  # a state: what else holds it, unseen
     ("components/share.js", "left out of the portfolio's figures"),  # a share's consequence
     ("components/taxpanels.js", "at the end of last year ÷"),  # an RMD worked out
     ("components/taxpanels.js", "Last year's total tax:"),  # figures worked out, each labeled
@@ -359,7 +359,7 @@ KEPT = {
     ("components/items.js", "… fine oz × spot"): "a value worked out, or why it is not yet",
     ("components/loan.js", "… · on or after the start"): "a row's state: it fits the start now",
     ("components/loan.js", "can be dropped on request"): "PMI's state, with its date",
-    ("components/receipt.js", "Read from the PDF's text layer"): "how this receipt was read",
+    ("components/document.js", "Read from the PDF's text layer"): "how this document was read",
     ("components/storage.js", "Under 7 years"): "a warning while the years are under 7",
     ("components/taxpanels.js", "… 's Form 8606 basis"): "values, each labeled",
     ("components/tokens.js", "It is shown once"): "a warning: closing loses the token",

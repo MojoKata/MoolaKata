@@ -13,7 +13,7 @@ export function ackNeeded(amount) {
 }
 
 /**
- * Whether a category's receipts are kept under 7 years, shorter than some IRS audit windows
+ * Whether a category's documents are kept under 7 years, shorter than some IRS audit windows
  * (S14.10.1.1). A blank, which takes the parent's period or keeps them for ever, is not.
  * @param {number | null | undefined} years
  */

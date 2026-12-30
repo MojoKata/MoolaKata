@@ -1,5 +1,5 @@
 """Reading receipts (requirements S9.8): the field parser on its own, then RapidOCR in its
-worker process on drawn receipts."""
+worker process on drawn documents."""
 
 import datetime as dt
 import io
@@ -11,12 +11,12 @@ import pytest
 from conftest import make_user, sign_in
 from edits import change, remove, save_settings
 from PIL import Image
-from test_receipts import png, upload
+from test_documents import png, upload
 
-from moolakata.dev.seed_receipts import draw
+from moolakata.dev.seed_documents import draw
+from moolakata.documents import ocr, parser
+from moolakata.documents.reading import Reader, Worker
 from moolakata.ids import SYSTEM
-from moolakata.receipts import ocr, parser
-from moolakata.receipts.reading import Reader, Worker
 
 TODAY = dt.date(2026, 10, 13)
 
@@ -153,7 +153,7 @@ def test_a_line_with_an_amount_or_a_phone_number_is_never_the_merchant():
 
 @pytest.mark.parametrize("phone", ["(510) 555-0142", "(510)555-0142"])
 def test_a_us_phone_number_with_its_area_code_in_brackets_is_never_the_merchant(phone):
-    """As the same number written with dashes: US receipts print both (See GH #750)."""
+    """As the same number written with dashes: US documents print both (See GH #750)."""
     lines = [f"Reservations call {phone}", "Acme Market"]
     assert fields(lines).merchant.value == "Acme Market"
 
@@ -226,19 +226,19 @@ def test_a_merchant_is_matched_to_a_payee_its_owner_has(read, payees, known):
 
 
 def test_a_word_is_the_same_word_in_capitals_whatever_its_letters():
-    """S9.8.2.5.3: the same words whatever the case; a receipt printed in capitals spells
+    """S9.8.2.5.3: the same words whatever the case; a document printed in capitals spells
     Straße STRASSE (See GH #747)."""
     assert parser.known_payee("Straße Café", ["STRASSE CAFÉ"]) == "STRASSE CAFÉ"
 
 
-def test_a_receipts_merchant_takes_the_payee_its_owner_already_has(server):
+def test_a_documents_merchant_takes_the_payee_its_owner_already_has(server):
     """S9.8.2.5.3: after the rules, the owner's own payee the merchant names replaces it, from
     their accounts only, and a payee typed by hand stays."""
     from edits import make
     from test_accounts import add, new_account
 
-    from moolakata.receipts.reading import save_reading
-    from moolakata.store.entities.receipts import Receipt
+    from moolakata.documents.reading import save_reading
+    from moolakata.store.entities.documents import Document
 
     make_user(server, "jane")
     make_user(server, "john")
@@ -251,17 +251,17 @@ def test_a_receipts_merchant_takes_the_payee_its_owner_already_has(server):
     mine = upload(jane, png((4, 5, 6))).json()["id"]
     renamed = upload(jane, png((7, 8, 9))).json()["id"]
     with server.db.tx(unscoped="test") as s:
-        save_reading(s, s.get(Receipt, mine), lines, "text", "test")
-        save_reading(s, s.get(Receipt, theirs), lines, "text", "test")
-        save_reading(s, s.get(Receipt, renamed), ["KROGER #12", "TOTAL 9.10"], "text", "test")
-    assert jane.get(f"/ui/api/receipts/{mine}").json()["payee"] == "BLUE BOTTLE COFFEE SF"
-    assert john.get(f"/ui/api/receipts/{theirs}").json()["payee"] == "Blue Bottle Coffee Oakland"
-    assert jane.get(f"/ui/api/receipts/{renamed}").json()["payee"] == "Kroger Groceries"
-    r = change(jane, "Rcpt", jane.get(f"/ui/api/receipts/{mine}").json(), payee="Blue Bottle")
+        save_reading(s, s.get(Document, mine), lines, "text", "test")
+        save_reading(s, s.get(Document, theirs), lines, "text", "test")
+        save_reading(s, s.get(Document, renamed), ["KROGER #12", "TOTAL 9.10"], "text", "test")
+    assert jane.get(f"/ui/api/documents/{mine}").json()["payee"] == "BLUE BOTTLE COFFEE SF"
+    assert john.get(f"/ui/api/documents/{theirs}").json()["payee"] == "Blue Bottle Coffee Oakland"
+    assert jane.get(f"/ui/api/documents/{renamed}").json()["payee"] == "Kroger Groceries"
+    r = change(jane, "Docmt", jane.get(f"/ui/api/documents/{mine}").json(), payee="Blue Bottle")
     assert r.status_code == 200, r.text
     with server.db.tx(unscoped="test") as s:
-        save_reading(s, s.get(Receipt, mine), lines, "text", "test")
-    assert jane.get(f"/ui/api/receipts/{mine}").json()["payee"] == "Blue Bottle", "typed stays"
+        save_reading(s, s.get(Document, mine), lines, "text", "test")
+    assert jane.get(f"/ui/api/documents/{mine}").json()["payee"] == "Blue Bottle", "typed stays"
 
 
 def test_the_shipped_models_are_the_pinned_ones():
@@ -433,7 +433,7 @@ def _png(img: Image.Image) -> bytes:
     return out.getvalue()
 
 
-def test_ocr_in_the_worker_reads_a_tilted_receipt():
+def test_ocr_in_the_worker_reads_a_tilted_document():
     img = draw(
         [
             "KROGER #0421",
@@ -536,7 +536,7 @@ def pdf(*pages: dict) -> bytes:
     return out.encode("latin-1")
 
 
-LETTER = {"text": ["Dear Jane,", "Please find your receipt for the repair attached."]}
+LETTER = {"text": ["Dear Jane,", "Please find your document for the repair attached."]}
 INVOICE = {"text": ["City Power & Water", "Invoice 2026-117", "AMOUNT DUE 153.58"]}
 SCAN = {"scan": ["CORNER STORE", "OCT 9, 2026", "TOTAL 12.34"]}
 
@@ -708,8 +708,8 @@ def test_the_quick_worker_is_fresh_for_another_users_file(no_process):
     assert pids[0] == pids[1] != pids[2]
 
 
-def test_the_reading_queue_reads_each_receipt_as_its_owners_file(server, monkeypatch, no_process):
-    # S9.8.4.2: the queue names the owner, so another owner's receipt gets a fresh worker.
+def test_the_reading_queue_reads_each_document_as_its_owners_file(server, monkeypatch, no_process):
+    # S9.8.4.2: the queue names the owner, so another owner's document gets a fresh worker.
     make_user(server, "jane")
     make_user(server, "john")
     jane, john = sign_in(server, "jane"), sign_in(server, "john")
@@ -719,10 +719,10 @@ def test_the_reading_queue_reads_each_receipt_as_its_owners_file(server, monkeyp
     ]
     owners = {}
     with server.db.read(unscoped="test") as s:
-        from moolakata.store.entities.receipts import Receipt
+        from moolakata.store.entities.documents import Document
 
         for rid in ids:
-            owners[rid] = s.get(Receipt, rid).ownerId
+            owners[rid] = s.get(Document, rid).ownerId
     seen = []
     w = Worker()
     monkeypatch.setattr(
@@ -736,7 +736,7 @@ def test_the_reading_queue_reads_each_receipt_as_its_owners_file(server, monkeyp
 def test_a_broken_file_fails_with_a_reason_and_the_worker_lives_on(caplog):
     w = Worker()
     try:
-        with caplog.at_level("WARNING", logger="moolakata.receipts"):
+        with caplog.at_level("WARNING", logger="moolakata.documents"):
             assert w.read(b"\x89PNG\r\n\x1a\nbroken", "image/png", user="User_a")[0] == "error"
         assert caplog.messages == [], "a worker that starts logs nothing of its start"
         assert w._err is None, "its error output let go once it is ready"
@@ -751,7 +751,7 @@ def _a_worker_that(monkeypatch, tmp_path, script: str) -> Worker:
     one that can't start."""
     from types import SimpleNamespace
 
-    from moolakata.receipts import reading
+    from moolakata.documents import reading
 
     path = tmp_path / "python"
     path.write_text("#!/bin/sh\nPATH=/usr/bin:/bin\n" + script)
@@ -768,7 +768,7 @@ def test_a_worker_that_cant_start_logs_why_and_the_person_is_told_it_couldnt(
     w = _a_worker_that(
         monkeypatch, tmp_path, "head -c 5000 /dev/zero | tr '\\0' x >&2\necho ' gone' >&2\nexit 3\n"
     )
-    with caplog.at_level("WARNING", logger="moolakata.receipts"):
+    with caplog.at_level("WARNING", logger="moolakata.documents"):
         assert w.call("text", b"x", user="User_a") == {"error": "the reader could not start"}
     [said] = caplog.messages
     head, tail = said.split("\n", 1)
@@ -779,11 +779,11 @@ def test_a_worker_that_cant_start_logs_why_and_the_person_is_told_it_couldnt(
 
 
 def test_a_worker_that_never_says_it_is_ready_is_stopped_and_logged(monkeypatch, tmp_path, caplog):
-    from moolakata.receipts import reading
+    from moolakata.documents import reading
 
     monkeypatch.setattr(reading, "START_LIMIT", 0.5)
     w = _a_worker_that(monkeypatch, tmp_path, "echo 'still loading' >&2\nexec sleep 60\n")
-    with caplog.at_level("WARNING", logger="moolakata.receipts"):
+    with caplog.at_level("WARNING", logger="moolakata.documents"):
         assert w.call("text", b"x", user="User_a") == {"error": "the reader could not start"}
     [said] = caplog.messages
     found = re.fullmatch(
@@ -843,7 +843,7 @@ def test_a_worker_that_stops_reading_its_job_is_stopped_at_the_jobs_deadline(mon
     import os
     import threading
 
-    from moolakata.receipts import reading
+    from moolakata.documents import reading
 
     # A Deaf is no process of its own: its memory reads as none, not the test run's, which in
     # one long session (a mutation run's) grows past the cap and stops it first.
@@ -894,49 +894,49 @@ def test_reading_fills_empty_fields_never_typed_ones(server):
     c = sign_in(server, "jane")
     img = draw(["BLUE BOTTLE COFFEE", "OCT 9, 2026", "LATTE 5.75", "TOTAL 5.75"])
     rid = upload(c, _png(img)).json()["id"]
-    v = c.get(f"/ui/api/receipts/{rid}").json()
+    v = c.get(f"/ui/api/documents/{rid}").json()
     assert v["readStatus"] == "waiting"
-    r = change(c, "Rcpt", v, payee="My café")
+    r = change(c, "Docmt", v, payee="My café")
     reader = Reader(server, workers=1)
     w = Worker()
     try:
         reader.read_one(rid, w)
     finally:
         w.stop()
-    got = c.get(f"/ui/api/receipts/{rid}").json()
+    got = c.get(f"/ui/api/documents/{rid}").json()
     assert got["readStatus"] == "read" and "TOTAL 5.75" in got["text"]
     assert got["amount"] == "5.75" and got["date"] == "2026-10-09"
     assert got["payee"] == "My café", "a typed value is never overwritten"
     assert set(got["filled"]) == {"amount", "date"}
     assert got["suggested"]["total"]["confidence"] >= 90
     # The text is searchable.
-    assert [x["id"] for x in c.get("/ui/api/receipts", params={"q": "latte"}).json()["items"]] == [
+    assert [x["id"] for x in c.get("/ui/api/documents", params={"q": "latte"}).json()["items"]] == [
         rid
     ]
     # Read again: still only empty or suggested fields.
-    assert c.post(f"/ui/api/receipts/{rid}/read").json()["readStatus"] == "waiting"
+    assert c.post(f"/ui/api/documents/{rid}/read").json()["readStatus"] == "waiting"
     assert json.loads(json.dumps(got["filled"])) == ["amount", "date"]
     assert r.status_code == 200
 
 
-def test_reading_off_leaves_receipts_unread(server, admin_client):
+def test_reading_off_leaves_documents_unread(server, admin_client):
     assert save_settings(admin_client, {"readReceipts": False}).status_code == 200
     make_user(server, "jane")
     c = sign_in(server, "jane")
     rid = upload(c, _png(draw(["TOTAL 1.00"]))).json()["id"]
-    assert c.get(f"/ui/api/receipts/{rid}").json()["readStatus"] == "off"
-    q = admin_client.get("/ui/api/settings/receipts").json()
+    assert c.get(f"/ui/api/documents/{rid}").json()["readStatus"] == "off"
+    q = admin_client.get("/ui/api/settings/documents").json()
     assert q["waiting"] == 0
 
 
 def test_text_and_scan_disagreeing_flag_the_total_until_someone_confirms_it(server):
     """S9.8.2.1.1: the scan's reading kept beside the amount and no transaction offered, until
     its amount is picked or typed and saved; then it is the person's, as a typed one is. The
-    receipt's own columns say so (`scanTotal`, `totalChecked`), nothing inside `suggested`."""
+    document's own columns say so (`scanTotal`, `totalChecked`), nothing inside `suggested`."""
     from test_accounts import add, new_account
     from test_budget_refusals import refused
 
-    from moolakata.store.entities.receipts import Receipt
+    from moolakata.store.entities.documents import Document
 
     make_user(server, "jane")
     c = sign_in(server, "jane")
@@ -951,11 +951,11 @@ def test_text_and_scan_disagreeing_flag_the_total_until_someone_confirms_it(serv
     def read_with(check):
         w.read = lambda data, media, *a, user, check=False: (*answer[:4], found if check else None)
         found = check
-        assert c.post(f"/ui/api/receipts/{rid}/read").status_code == 200
+        assert c.post(f"/ui/api/documents/{rid}/read").status_code == 200
         Reader(server, workers=1).read_one(rid, w)
         with server.db.read(unscoped="test") as s:
-            assert "totalCheck" not in json.loads(s.get(Receipt, rid).suggested)
-        return c.get(f"/ui/api/receipts/{rid}").json()
+            assert "totalCheck" not in json.loads(s.get(Document, rid).suggested)
+        return c.get(f"/ui/api/documents/{rid}").json()
 
     got = read_with(None)
     assert (got["scanTotal"], got["totalChecked"]) == (None, None), "nothing checked"
@@ -970,24 +970,24 @@ def test_text_and_scan_disagreeing_flag_the_total_until_someone_confirms_it(serv
     assert got["matches"] == [], "nothing offered meanwhile"
     assert got["suggested"]["total"]["value"] == "72.34" and got["amount"] == "72.34"
     # A save of anything else leaves it waiting.
-    assert change(c, "Rcpt", got, notes="from the shoebox").status_code == 200
-    got = c.get(f"/ui/api/receipts/{rid}").json()
+    assert change(c, "Docmt", got, notes="from the shoebox").status_code == 200
+    got = c.get(f"/ui/api/documents/{rid}").json()
     assert got["totalChecked"] is False and "amount" in got["filled"]
-    refused(change(c, "Rcpt", got, totalChecked=None), *once)
+    refused(change(c, "Docmt", got, totalChecked=None), *once)
     # Picking the text's reading confirms it, once.
-    assert change(c, "Rcpt", got, totalChecked=True).status_code == 200
-    got = c.get(f"/ui/api/receipts/{rid}").json()
+    assert change(c, "Docmt", got, totalChecked=True).status_code == 200
+    got = c.get(f"/ui/api/documents/{rid}").json()
     assert (got["scanTotal"], got["totalChecked"], got["amount"]) == ("12.34", True, "72.34")
     assert "amount" not in got["filled"], "the person's now"
     assert [m["amount"] for m in got["matches"]] == ["-72.34"]
     for wrong in (None, False):
-        refused(change(c, "Rcpt", got, totalChecked=wrong), *once)
+        refused(change(c, "Docmt", got, totalChecked=wrong), *once)
     # Read again, it disagrees again over the person's amount: theirs, nothing to confirm.
     got = read_with({"text": "72.34", "scan": "12.34", "agrees": False})
     assert (got["scanTotal"], got["totalChecked"]) == ("12.34", True)
     assert [m["amount"] for m in got["matches"]] == ["-72.34"]
     # A scan with no total at all disagrees too.
-    assert change(c, "Rcpt", got, amount=None).status_code == 200
+    assert change(c, "Docmt", got, amount=None).status_code == 200
     got = read_with({"text": "72.34", "scan": None, "agrees": False})
     assert (got["scanTotal"], got["totalChecked"]) == (None, False)
     # Clearing the amount confirms nothing; a total confirmed blank is refused.
@@ -996,49 +996,49 @@ def test_text_and_scan_disagreeing_flag_the_total_until_someone_confirms_it(serv
         "total-check-blank",
         "This field is required to confirm the receipt's total.",
     )
-    refused(change(c, "Rcpt", got, amount=None, totalChecked=True), *blank)
-    assert change(c, "Rcpt", got, amount=None).status_code == 200
-    got = c.get(f"/ui/api/receipts/{rid}").json()
+    refused(change(c, "Docmt", got, amount=None, totalChecked=True), *blank)
+    assert change(c, "Docmt", got, amount=None).status_code == 200
+    got = c.get(f"/ui/api/documents/{rid}").json()
     assert (got["amount"], got["totalChecked"]) == (None, False)
     # Typing the amount confirms it as well.
-    assert change(c, "Rcpt", got, amount="12.34").status_code == 200
-    got = c.get(f"/ui/api/receipts/{rid}").json()
+    assert change(c, "Docmt", got, amount="12.34").status_code == 200
+    got = c.get(f"/ui/api/documents/{rid}").json()
     assert (got["totalChecked"], got["amount"]) == (True, "12.34")
     # Agreeing, there is nothing to confirm.
-    assert change(c, "Rcpt", got, amount=None).status_code == 200
+    assert change(c, "Docmt", got, amount=None).status_code == 200
     got = read_with({"text": "72.34", "scan": "72.34", "agrees": True})
     assert (got["scanTotal"], got["totalChecked"]) == (None, None)
-    refused(change(c, "Rcpt", got, totalChecked=True), *once)
-    refused(change(c, "Rcpt", got, totalChecked=False), *once)
+    refused(change(c, "Docmt", got, totalChecked=True), *once)
+    refused(change(c, "Docmt", got, totalChecked=False), *once)
 
 
-def test_a_receipt_whose_file_was_pruned_is_never_left_reading(server, admin_client):
-    """S9.8.6, S14.10.5: Read again is refused on a pruned receipt, before reading being off is;
+def test_a_document_whose_file_was_pruned_is_never_left_reading(server, admin_client):
+    """S9.8.6, S14.10.5: Read again is refused on a pruned document, before reading being off is;
     and one queued already (at a start, or before the prune) fails, saying why."""
     from moolakata import clock
-    from moolakata.store.entities.receipts import Receipt
+    from moolakata.store.entities.documents import Document
 
     make_user(server, "jane")
     c = sign_in(server, "jane")
     rid = upload(c, _png(draw(["TOTAL 1.00"]))).json()["id"]
     with server.db.tx(unscoped="test") as s:
-        s.get(Receipt, rid).filePrunedAt, s.get(Receipt, rid).filePrunedById = (
+        s.get(Document, rid).filePrunedAt, s.get(Document, rid).filePrunedById = (
             dt.datetime(2026, 10, 1, 12, tzinfo=dt.UTC),
             SYSTEM,
         )
-    r = c.post(f"/ui/api/receipts/{rid}/read")
+    r = c.post(f"/ui/api/documents/{rid}/read")
     assert (r.status_code, r.json()["code"]) == (409, "file-pruned")
-    assert r.json()["detail"] == "Cannot read this receipt: its file was pruned on Oct 1, 2026."
+    assert r.json()["detail"] == "Cannot read this document: its file was pruned on Oct 1, 2026."
     assert save_settings(admin_client, {"readReceipts": False}).status_code == 200
-    assert c.post(f"/ui/api/receipts/{rid}/read").json()["code"] == "file-pruned"
+    assert c.post(f"/ui/api/documents/{rid}/read").json()["code"] == "file-pruned"
     assert save_settings(admin_client, {"readReceipts": True}).status_code == 200
-    assert c.get(f"/ui/api/receipts/{rid}").json()["readStatus"] == "waiting"
+    assert c.get(f"/ui/api/documents/{rid}").json()["readStatus"] == "waiting"
     clock.fix(dt.datetime(2026, 10, 2, 9, tzinfo=dt.UTC))
     try:
         Reader(server, workers=1).read_one(rid, None)
     finally:
         clock.fix(None)
-    got = c.get(f"/ui/api/receipts/{rid}").json()
+    got = c.get(f"/ui/api/documents/{rid}").json()
     assert (got["readStatus"], got["readError"]) == ("failed", "its file was pruned")
 
 
@@ -1056,10 +1056,10 @@ class _Queue:
 
 
 def test_turning_reading_on_reads_what_came_in_while_it_was_off(server, admin_client):
-    """S9.8.4.1, S9.8.7: every receipt uploaded while reading was off is queued once it is on
+    """S9.8.4.1, S9.8.7: every document uploaded while reading was off is queued once it is on
     again, in the order they came; one deleted or whose file was pruned stays as it is."""
     from moolakata import clock
-    from moolakata.store.entities.receipts import Receipt
+    from moolakata.store.entities.documents import Document
 
     assert save_settings(admin_client, {"readReceipts": False}).status_code == 200
     make_user(server, "jane")
@@ -1070,11 +1070,11 @@ def test_turning_reading_on_reads_what_came_in_while_it_was_off(server, admin_cl
     pruned = upload(jane, _png(draw(["TOTAL 3.00"]))).json()["id"]
     deleted = upload(jane, _png(draw(["TOTAL 4.00"]))).json()["id"]
     with server.db.tx(unscoped="test") as s:
-        s.get(Receipt, pruned).filePrunedAt, s.get(Receipt, pruned).filePrunedById = (
+        s.get(Document, pruned).filePrunedAt, s.get(Document, pruned).filePrunedById = (
             clock.now(),
             SYSTEM,
         )
-        s.get(Receipt, deleted).mark_deleted(SYSTEM)
+        s.get(Document, deleted).mark_deleted(SYSTEM)
     server.reader = _Queue()
     try:
         assert save_settings(admin_client, {"readReceipts": True}).status_code == 200
@@ -1082,7 +1082,7 @@ def test_turning_reading_on_reads_what_came_in_while_it_was_off(server, admin_cl
     finally:
         server.reader = None
     with server.db.read(unscoped="test") as s:
-        got = {rid: s.get(Receipt, rid).readStatus for rid in (first, second, pruned, deleted)}
+        got = {rid: s.get(Document, rid).readStatus for rid in (first, second, pruned, deleted)}
     assert got == {first: "waiting", second: "waiting", pruned: "off", deleted: "off"}
     # Turned on by going back to its default, likewise.
     assert save_settings(admin_client, {"readReceipts": False}).status_code == 200
@@ -1098,7 +1098,7 @@ def test_turning_reading_on_reads_what_came_in_while_it_was_off(server, admin_cl
 
 def test_jobs_at_a_time_applies_from_the_save(server, admin_client, no_process):
     """S9.8.7, R3.7: a new number of jobs starts more threads, or lets the extra ones go once
-    the receipt in hand is read; the queue is kept."""
+    the document in hand is read; the queue is kept."""
     from moolakata.dev.waits import eventually
 
     reader = Reader(server)
@@ -1121,7 +1121,7 @@ def test_jobs_at_a_time_applies_from_the_save(server, admin_client, no_process):
 
 
 def _variants(img: Image.Image):
-    """The same receipt as a phone might take it: straight, tilted, faded, soft, small."""
+    """The same document as a phone might take it: straight, tilted, faded, soft, small."""
     from PIL import ImageEnhance, ImageFilter
 
     yield img
@@ -1161,7 +1161,7 @@ FIXTURES = [
 ]
 
 
-def test_fixture_receipts_stay_above_the_accuracy_floor():
+def test_fixture_documents_stay_above_the_accuracy_floor():
     """Date, total and merchant across the variants: a change must not drop below 80%."""
     w = Worker()
     right = asked = 0

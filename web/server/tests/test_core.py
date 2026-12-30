@@ -378,6 +378,24 @@ def test_a_users_end_spares_the_session_kept():
     assert asyncio.run(scenario()) == (0, 1)
 
 
+def test_a_session_replaced_moves_its_streams_onto_the_fresh_one():
+    """S13.7.1, S12.6: the browser that changed its password goes on with its stream, which
+    follows the fresh session: its next check reads the new token, never the old one ended,
+    and a word to the old session no longer reaches it. Another session's stream stays."""
+
+    async def scenario():
+        broker = Broker()
+        broker.bind(asyncio.get_running_loop())
+        mine = broker.subscribe("User_a", "h1", "t1")
+        other = broker.subscribe("User_a", "h2", "t2")
+        broker.follow("h1", "h3", "t3")
+        broker.end_session("h1", "signed-out")
+        return (mine.session_hash, mine.token, mine.queue.qsize()), (other.session_hash,
+                                                                     other.token)  # fmt: skip
+
+    assert asyncio.run(scenario()) == (("h3", "t3", 0), ("h2", "t2"))
+
+
 def test_jobs_are_their_users_own():
     seen = []
     jobs = Jobs(announce=seen.append)

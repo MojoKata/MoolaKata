@@ -1785,17 +1785,17 @@
   "moolakata.ledger.lots.x_replay__mutmut_98": "tests/test_lot_rules.py::test_an_assignment_moves_its_share_of_the_premium_into_the_shares_bought",
   "moolakata.ledger.lots.x_replay__mutmut_99": "tests/test_lot_rules.py::test_an_assignment_moves_its_share_of_the_premium_into_the_shares_bought"
  },
- "moolakata.ledger.lots.x\u01c1Replay\u01c1positions": {
-  "moolakata.ledger.lots.x\u01c1Replay\u01c1positions__mutmut_1": "tests/test_tax_exports_rules.py::test_a_stand_in_lot_is_an_issue_crypto_first",
-  "moolakata.ledger.lots.x\u01c1Replay\u01c1positions__mutmut_2": "tests/test_repos_ledger_replay.py::test_a_day_s_replay_counts_snapshots_only_as_the_whole_account_does",
-  "moolakata.ledger.lots.x\u01c1Replay\u01c1positions__mutmut_3": "tests/test_repos_ledger_replay.py::test_a_day_s_replay_counts_snapshots_only_as_the_whole_account_does",
-  "moolakata.ledger.lots.x\u01c1Replay\u01c1positions__mutmut_4": "tests/test_valuation_edges.py::test_a_snapshot_account_holds_each_statements_positions_to_the_last_day",
-  "moolakata.ledger.lots.x\u01c1Replay\u01c1positions__mutmut_5": "tests/test_tax_exports_rules.py::test_a_stand_in_lot_is_an_issue_crypto_first",
-  "moolakata.ledger.lots.x\u01c1Replay\u01c1positions__mutmut_6": "tests/test_tax_exports_rules.py::test_a_stand_in_lot_is_an_issue_crypto_first",
-  "moolakata.ledger.lots.x\u01c1Replay\u01c1positions__mutmut_7": "tests/test_tax_exports_rules.py::test_a_stand_in_lot_is_an_issue_crypto_first"
+ "moolakata.ledger.lots.xǁReplayǁpositions": {
+  "moolakata.ledger.lots.xǁReplayǁpositions__mutmut_1": "tests/test_tax_exports_rules.py::test_a_stand_in_lot_is_an_issue_crypto_first",
+  "moolakata.ledger.lots.xǁReplayǁpositions__mutmut_2": "tests/test_repos_ledger_replay.py::test_a_day_s_replay_counts_snapshots_only_as_the_whole_account_does",
+  "moolakata.ledger.lots.xǁReplayǁpositions__mutmut_3": "tests/test_repos_ledger_replay.py::test_a_day_s_replay_counts_snapshots_only_as_the_whole_account_does",
+  "moolakata.ledger.lots.xǁReplayǁpositions__mutmut_4": "tests/test_valuation_edges.py::test_a_snapshot_account_holds_each_statements_positions_to_the_last_day",
+  "moolakata.ledger.lots.xǁReplayǁpositions__mutmut_5": "tests/test_tax_exports_rules.py::test_a_stand_in_lot_is_an_issue_crypto_first",
+  "moolakata.ledger.lots.xǁReplayǁpositions__mutmut_6": "tests/test_tax_exports_rules.py::test_a_stand_in_lot_is_an_issue_crypto_first",
+  "moolakata.ledger.lots.xǁReplayǁpositions__mutmut_7": "tests/test_tax_exports_rules.py::test_a_stand_in_lot_is_an_issue_crypto_first"
  },
- "moolakata.ledger.lots.x\u01c1Replay\u01c1quantity": {
-  "moolakata.ledger.lots.x\u01c1Replay\u01c1quantity__mutmut_1": "tests/test_lot_edges.py::test_a_snapshot_one_share_off_says_so[held0-standin0-left0]"
+ "moolakata.ledger.lots.xǁReplayǁquantity": {
+  "moolakata.ledger.lots.xǁReplayǁquantity__mutmut_1": "tests/test_lot_edges.py::test_a_snapshot_one_share_off_says_so[held0-standin0-left0]"
  },
  "moolakata.ledger.performance.x__flows_between": {
   "moolakata.ledger.performance.x__flows_between__mutmut_1": "tests/test_returns_and_payoff_edges.py::test_flows_between_two_days_are_a_decimal_even_when_there_are_none",
@@ -5067,9 +5067,9 @@
   "moolakata.ui.transactions.x__check__mutmut_219": "tests/test_accounts.py::test_a_transactions_fields_are_refused_on_their_own[brokerage-fields7-amount-amount-sign]",
   "moolakata.ui.transactions.x__check__mutmut_22": "tests/test_accounts.py::test_every_kind_in_an_account_of_every_group_is_taken_or_refused_by_its_rule",
   "moolakata.ui.transactions.x__check__mutmut_220": "tests/test_accounts.py::test_a_transactions_fields_are_refused_on_their_own[brokerage-fields7-amount-amount-sign]",
-  "moolakata.ui.transactions.x__check__mutmut_221": "tests/test_categories.py::test_who_changes_what[jane-jane's-in use-keepReceiptsYears]",
+  "moolakata.ui.transactions.x__check__mutmut_221": "tests/test_categories.py::test_who_changes_what[jane-jane's-in use-keepDocumentsYears]",
   "moolakata.ui.transactions.x__check__mutmut_222": "tests/test_accounts.py::test_a_transactions_fields_are_refused_on_their_own[checking-fields10-categoryId-category-unknown]",
-  "moolakata.ui.transactions.x__check__mutmut_223": "tests/test_categories.py::test_who_changes_what[jane-jane's-in use-keepReceiptsYears]",
+  "moolakata.ui.transactions.x__check__mutmut_223": "tests/test_categories.py::test_who_changes_what[jane-jane's-in use-keepDocumentsYears]",
   "moolakata.ui.transactions.x__check__mutmut_224": "tests/test_accounts.py::test_a_transactions_fields_are_refused_on_their_own[checking-fields10-categoryId-category-unknown]",
   "moolakata.ui.transactions.x__check__mutmut_225": "tests/test_accounts.py::test_a_transactions_fields_are_refused_on_their_own[checking-fields10-categoryId-category-unknown]",
   "moolakata.ui.transactions.x__check__mutmut_226": "tests/test_accounts.py::test_a_transactions_fields_are_refused_on_their_own[checking-fields10-categoryId-category-unknown]",
@@ -5695,7 +5695,7 @@
   "moolakata.ui.transactions.x__make__mutmut_35": "tests/test_accounts.py::test_a_transaction_is_made_with_what_its_dialog_sent_and_by_whom",
   "moolakata.ui.transactions.x__make__mutmut_36": "tests/test_accounts.py::test_a_transaction_is_made_with_what_its_dialog_sent_and_by_whom",
   "moolakata.ui.transactions.x__make__mutmut_37": "tests/test_accounts.py::test_a_transaction_is_made_with_what_its_dialog_sent_and_by_whom",
-  "moolakata.ui.transactions.x__make__mutmut_38": "tests/test_categories.py::test_who_changes_what[jane-jane's-in use-keepReceiptsYears]",
+  "moolakata.ui.transactions.x__make__mutmut_38": "tests/test_categories.py::test_who_changes_what[jane-jane's-in use-keepDocumentsYears]",
   "moolakata.ui.transactions.x__make__mutmut_39": "tests/test_portfolios.py::test_holdings_name_a_holding_without_a_price_or_a_basis_with_neither",
   "moolakata.ui.transactions.x__make__mutmut_4": "tests/test_ira_deductible.py::test_a_mark_on_anything_but_ones_own_traditional_ira_contribution_is_refused[checking-fields0]",
   "moolakata.ui.transactions.x__make__mutmut_40": "tests/test_taxpanels_sales.py::test_an_imported_option_with_no_contract_is_flagged_for_nothing",
@@ -5720,7 +5720,7 @@
   "moolakata.ui.transactions.x__make__mutmut_58": "tests/test_accounts.py::test_a_transaction_is_made_with_what_its_dialog_sent_and_by_whom",
   "moolakata.ui.transactions.x__make__mutmut_59": "tests/test_accounts.py::test_a_transaction_is_made_with_what_its_dialog_sent_and_by_whom",
   "moolakata.ui.transactions.x__make__mutmut_6": "tests/test_transactions_guards.py::test_a_transaction_is_made_only_by_one_who_writes_its_account",
-  "moolakata.ui.transactions.x__make__mutmut_60": "tests/test_categories.py::test_who_changes_what[jane-jane's-in use-keepReceiptsYears]",
+  "moolakata.ui.transactions.x__make__mutmut_60": "tests/test_categories.py::test_who_changes_what[jane-jane's-in use-keepDocumentsYears]",
   "moolakata.ui.transactions.x__make__mutmut_61": "tests/test_portfolios.py::test_holdings_name_a_holding_without_a_price_or_a_basis_with_neither",
   "moolakata.ui.transactions.x__make__mutmut_62": "tests/test_taxpanels_sales.py::test_an_imported_option_with_no_contract_is_flagged_for_nothing",
   "moolakata.ui.transactions.x__make__mutmut_63": "tests/test_accounts.py::test_coins_received_as_income_open_a_lot_at_their_value_that_day",
@@ -7583,8 +7583,8 @@
   "moolakata.ui.transactions.x_delete_txn__mutmut_119": "tests/test_bitcoin_transfers.py::test_a_side_of_a_pair_deleted_frees_the_other_to_pair_again_at_once",
   "moolakata.ui.transactions.x_delete_txn__mutmut_12": "tests/test_adjusted.py::test_deleting_either_half_of_an_adjustment_undoes_it",
   "moolakata.ui.transactions.x_delete_txn__mutmut_120": "tests/test_bitcoin_transfers.py::test_a_side_of_a_pair_deleted_frees_the_other_to_pair_again_at_once",
-  "moolakata.ui.transactions.x_delete_txn__mutmut_121": "tests/test_bitcoin_transfers.py::test_a_send_of_a_pair_deleted_frees_its_receipt_to_pair_again_at_once",
-  "moolakata.ui.transactions.x_delete_txn__mutmut_122": "tests/test_bitcoin_transfers.py::test_a_send_of_a_pair_deleted_frees_its_receipt_to_pair_again_at_once",
+  "moolakata.ui.transactions.x_delete_txn__mutmut_121": "tests/test_bitcoin_transfers.py::test_a_send_of_a_pair_deleted_frees_its_document_to_pair_again_at_once",
+  "moolakata.ui.transactions.x_delete_txn__mutmut_122": "tests/test_bitcoin_transfers.py::test_a_send_of_a_pair_deleted_frees_its_document_to_pair_again_at_once",
   "moolakata.ui.transactions.x_delete_txn__mutmut_123": "tests/test_bitcoin_transfers.py::test_a_side_of_a_pair_deleted_frees_the_other_to_pair_again_at_once",
   "moolakata.ui.transactions.x_delete_txn__mutmut_124": "tests/test_bitcoin_transfers.py::test_a_side_of_a_pair_deleted_frees_the_other_to_pair_again_at_once",
   "moolakata.ui.transactions.x_delete_txn__mutmut_125": "tests/test_bitcoin_transfers.py::test_a_side_of_a_pair_deleted_frees_the_other_to_pair_again_at_once",

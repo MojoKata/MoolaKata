@@ -187,9 +187,9 @@ def test_giving_transactions_count_and_acknowledgments_are_flagged(jane):
     )
     assert d["amount"] == "300.00"
     up = jane.post(
-        "/ui/api/receipts", files={"file": ("ack.pdf", b"%PDF-1.4 thank you", "application/pdf")}
+        "/ui/api/documents", files={"file": ("ack.pdf", b"%PDF-1.4 thank you", "application/pdf")}
     )
-    r = change(jane, "Dnatn", d, receiptIds={"add": [up.json()["id"]], "remove": []})
+    r = change(jane, "Dnatn", d, documentIds={"add": [up.json()["id"]], "remove": []})
     assert saved(r)["acknowledged"]
     assert jane.get("/ui/api/giving").json()["missingAcks"] == 0
     assert len(jane.get("/ui/api/giving/donations").json()["items"]) == 1, "counted once"
@@ -380,7 +380,7 @@ def test_a_plan_sent_across_a_link_is_the_plan_itself(server, jane):
     with server.db.read(unscoped="test: the viewer") as s:
         viewer = Caller(s.get(User, john_id), None, False)
         s.expunge(viewer.user)
-    docs = {path: serve._document(fn(viewer)) for path, fn in serve._paths(server, it)}
+    docs = {path: serve._api_doc(fn(viewer)) for path, fn in serve._paths(server, it)}
     assert docs["/giving?year=2026"]["plan"]["id"] == hers["id"]
     assert docs["/giving/donations?year=2026"]["items"] == []
 

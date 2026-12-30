@@ -59,14 +59,14 @@ def test_the_navigation_counts_sign_ups_for_admins_alone(server, admin_client):
 
 def test_a_request_may_carry_a_file_of_the_largest_size_settings_allow(server):
     """S13.7.6, S16.8, S16.10: an upload's cap holds a file of the larger of the import and
-    receipt limits, and the connector's a file of the import limit, each with the form
+    document limits, and the connector's a file of the import limit, each with the form
     around it. How much room the form gets is the code's choice, so only the file's is
     asserted."""
     from moolakata import settings
 
     with server.db.tx(unscoped="test") as s:
         settings.put(s, "importMaxMb", 3, SYSTEM)
-        settings.put(s, "receiptMaxMb", 5, SYSTEM)
+        settings.put(s, "documentMaxMb", 5, SYSTEM)
     assert server.upload_cap() > 5 * MB
     assert server.import_cap() > 3 * MB
     with server.db.tx(unscoped="test") as s:
@@ -83,7 +83,7 @@ def test_an_uploads_cap_counts_its_megabytes_of_1024_kilobytes(server):
 
     with server.db.tx(unscoped="test") as s:
         settings.put(s, "importMaxMb", 3, SYSTEM)
-        settings.put(s, "receiptMaxMb", 5, SYSTEM)
+        settings.put(s, "documentMaxMb", 5, SYSTEM)
     assert server.import_cap() == (3 + FORM_MB) * MB
     assert server.upload_cap() == (5 + FORM_MB) * MB
 
@@ -152,9 +152,9 @@ def test_the_app_serves_no_api_schema_or_docs_pages(bare_client):
     assert not served & {"/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect"}
 
 
-def test_the_connectors_upload_is_held_to_the_import_limit_not_the_receipts(server):
+def test_the_connectors_upload_is_held_to_the_import_limit_not_the_documents(server):
     """S13.7.6, S16.8: a file the connector posts is held to Settings › Imports' size, with the
-    form around it, even where the receipt limit is larger: past it, refused for its size
+    form around it, even where the document limit is larger: past it, refused for its size
     before a byte is read."""
     from conftest import new_client
 
@@ -162,7 +162,7 @@ def test_the_connectors_upload_is_held_to_the_import_limit_not_the_receipts(serv
 
     with server.db.tx(unscoped="test") as s:
         settings.put(s, "importMaxMb", 3, SYSTEM)
-        settings.put(s, "receiptMaxMb", 5, SYSTEM)
+        settings.put(s, "documentMaxMb", 5, SYSTEM)
     cap = server.import_cap()
     headers = {"Content-Type": "multipart/form-data; boundary=x"}
     with new_client(server) as c:

@@ -42,7 +42,7 @@
                          csv, statements),
                          budgets/, projections/, loans/ (schedules, payoff planner), assets/
                          (items, valuations), education/, people/, gifts/ (occasions, holiday
-                         tables), giving/, taxes/ (8949, txf, limits tables), receipts/
+                         tables), giving/, taxes/ (8949, txf, limits tables), documents/
                          (storage, thumbnails, the reader and its worker, the field parser,
                          retention), links/, dev/ (dev mode, seed data, the wheel check,
                          truenas_lab/: the TrueNAS lab, its QEMU image and its checks)

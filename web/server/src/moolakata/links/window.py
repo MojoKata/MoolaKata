@@ -4,7 +4,7 @@ it, and the pages that draw it, that release's own. The server in front checks w
 copy and that it is unlocked, and names the person (`MK-Viewer`); this app sees only the copies
 its worker opened, never the main database.
 
-The copy's own files (receipts and documents) are served here too, from the blobs the server
+The copy's own files (documents and documents) are served here too, from the blobs the server
 staged, opened with the copy's private key, which the server handed this worker at the unlock
 (S11.9.3.1)."""
 
@@ -83,7 +83,7 @@ def _budget_doc(conn, viewer: str, budget_id: str, screen: str, query: str | Non
     from ..budgets.totals import Copy, listed_transactions
     from ..ui import budgets as ui
     from . import copydb
-    from .serve import _document
+    from .serve import _api_doc
 
     item = conn.execute(
         select(copydb.Item).where(copydb.Item.c.id == budget_id, copydb.Item.c.kind == "budget")
@@ -164,7 +164,7 @@ def _budget_doc(conn, viewer: str, budget_id: str, screen: str, query: str | Non
             income=f["income"],
             spending=f["spending"],
         )
-    return exactjson.dumps(_document(out), separators=(",", ":"))
+    return exactjson.dumps(_api_doc(out), separators=(",", ":"))
 
 
 def app(pages: dict | None = None) -> FastAPI:
@@ -293,7 +293,7 @@ def app(pages: dict | None = None) -> FastAPI:
 
     @api.get("/ui/api/linked/{link_id}/files")
     def files(link_id: str, request: Request, viewer: str = Header(alias=VIEWER)):
-        """The receipts that crossed with items shared with you (S11.5.1)."""
+        """The documents that crossed with items shared with you (S11.5.1)."""
         from . import copydb
 
         engine = _engine(request, link_id)
@@ -347,17 +347,17 @@ def app(pages: dict | None = None) -> FastAPI:
 
 
 def _served(r, first: bytes, chunks):
-    """A file's answer: shown inline under its own name when its bytes are a type a receipt
+    """A file's answer: shown inline under its own name when its bytes are a type a document
     may be and the one found when it was placed (S9.4), an iPhone photo as JPEG."""
     import hashlib
     from urllib.parse import quote
 
     from fastapi.responses import StreamingResponse
 
-    from .. import receipts
+    from .. import documents
     from . import sealed
 
-    kind = receipts.sniff(first[:16])
+    kind = documents.sniff(first[:16])
     if kind is None or kind != r.contentType:
         _close(chunks)
         return JSONResponse(
@@ -371,7 +371,7 @@ def _served(r, first: bytes, chunks):
         "Content-Disposition": "inline; filename*=UTF-8''" + quote(shown),
         "Cache-Control": "private, no-store",
     }
-    # The whole file is read and its hash checked before any of it goes (a receipt is at most
+    # The whole file is read and its hash checked before any of it goes (a document is at most
     # 25 MB): a file that is not the one its source sent shows nothing (S11.9.6.5).
     try:
         data = first + b"".join(chunks)
@@ -384,7 +384,7 @@ def _served(r, first: bytes, chunks):
 
     if kind == "image/heic":
         try:
-            jpeg = receipts.as_jpeg(data)
+            jpeg = documents.as_jpeg(data)
         except Exception:
             return JSONResponse(
                 {"code": "file-type", "detail": "That photo cannot be shown."}, status_code=415
@@ -411,7 +411,7 @@ def _close(chunks) -> None:
 
 
 def _file(r) -> dict:
-    """A receipt's row, as the window lists it (S11.5.1)."""
+    """A document's row, as the window lists it (S11.5.1)."""
     return {
         "id": r.id,
         "itemId": r.itemId,

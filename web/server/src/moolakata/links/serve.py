@@ -23,7 +23,7 @@ from ..store.sortings import ordered, sort_key
 from ..store.tables.shares import CLASSES
 from . import changes, keys
 
-# The seven shareable kinds (S10.3), each of which may go to named people on a linked server,
+# The eight shareable kinds (S10.3), each of which may go to named people on a linked server,
 # and gift plans, which go to the linked readers they name (S7.8.5).
 KINDS = (
     "account",
@@ -34,6 +34,7 @@ KINDS = (
     "tax-book",
     "projection",
     "person",
+    "document",
 )
 
 
@@ -46,6 +47,29 @@ class Item:
     sharedAt: str
     viewers: set[str] = field(default_factory=set)  # the peer's user ids
     includeReceipts: bool = False
+    includeDocuments: bool = False
+
+    @property
+    def ticks(self) -> tuple[bool, bool]:
+        """What it sends of the documents its screens name, by their kind (S11.5.1): its
+        receipts, and every other kind. A filed document shared is sent file and all, with no
+        tick (S9.10)."""
+        if self.kind == "document":
+            return True, True
+        return self.includeReceipts, self.includeDocuments
+
+    @property
+    def sends_files(self) -> bool:
+        return any(self.ticks)
+
+    @property
+    def ticked(self) -> str:
+        """Its ticks as the change records them sent: `R`, `D`, both, or none."""
+        return "R" * self.ticks[0] + "D" * self.ticks[1]
+
+    def sends(self, kind: str | None) -> bool:
+        """Whether a document of this kind goes with it."""
+        return self.ticks[0] if kind == "receipt" else self.ticks[1]
 
 
 def _req(srv):
@@ -60,7 +84,7 @@ def _dump(x):
     return x.model_dump(mode="json") if hasattr(x, "model_dump") else x
 
 
-def _document(x):
+def _api_doc(x):
     """A route's answer as the linked window reads it: a list as every list answers, a page
     (S13.8.5), since the route was called directly rather than through its paging."""
     from ..ui.conventions import everything
@@ -114,13 +138,14 @@ def shared_items(srv, link_id: str) -> tuple[dict[str, Item], dict[str, User]]:
                 Item(
                     g.targetId,
                     g.kind,
-                    obj.name,
+                    obj.fileName if g.kind == "document" else obj.name,
                     owner.displayName,
                     g.createdAt.isoformat(),
                 ),
             )
             it.viewers.add(people[g.userId].remoteId)
             it.includeReceipts = it.includeReceipts or g.includeReceipts
+            it.includeDocuments = it.includeDocuments or g.includeDocuments
         _plans_read(s, people, out)
         return out, people
 
@@ -159,6 +184,7 @@ def _plans_read(s, people: dict[str, User], out: dict[str, Item]) -> None:
         )
         it.viewers.add(people[r.userId].remoteId)
         it.includeReceipts = x.plan.includeReceipts
+        it.includeDocuments = x.plan.includeDocuments
 
 
 def _paths(srv, it: Item) -> list[tuple[str, callable]]:
@@ -305,12 +331,12 @@ def doc_keys(srv, link_id: str, items: dict[str, Item]) -> dict[tuple[str, str, 
         return lists[key][it.id]
 
     def doc(it: Item, viewer: str, fn):
-        got = _document(fn(caller(viewer)))
-        if it.includeReceipts:
+        got = _api_doc(fn(caller(viewer)))
+        if all(it.ticks):
             return got
         if it.kind == "gift-plan":
-            return _without_documents(got)
-        return _without_files(got) if it.kind == "tax-book" else got
+            return _without_documents(got, it)
+        return _without_files(got, it) if it.kind == "tax-book" else got
 
     for it in items.values():
         for viewer in sorted(it.viewers):
@@ -377,13 +403,13 @@ def budget_totals(srv, it: Item, items: dict[str, Item], viewer: str) -> dict[st
 
     out: dict[str, callable] = {f"month:{m.isoformat()[:7]}": month(m) for m in months}
     out["plan"] = plan
-    out["recurring"] = lambda c: _document(budgets.budget_recurring(it.id, _req(srv), c))
+    out["recurring"] = lambda c: _api_doc(budgets.budget_recurring(it.id, _req(srv), c))
     return out
 
 
 def work_out(srv, link_id: str) -> tuple[dict[str, Item], dict[tuple[str, str, str], object]]:
     """Every item and document this link's people should have, as they would see it here, and
-    each receipt's file their shares include (path `file:<id>`)."""
+    each document's file their shares include (path `file:<id>`)."""
     items, _ = shared_items(srv, link_id)
     docs: dict[tuple[str, str, str], object] = {}
     for key, fn in doc_keys(srv, link_id, items).items():
@@ -391,42 +417,50 @@ def work_out(srv, link_id: str) -> tuple[dict[str, Item], dict[tuple[str, str, s
             docs[key] = fn()
         except Problem:
             continue  # this person can't read this part: it isn't sent
-    for it in items.values():
-        if it.kind == "account" and it.includeReceipts:
-            for f in receipt_files(srv, it.id):
-                docs[(it.id, f"file:{f['id']}", "")] = f
-        if it.kind == "tax-book" and it.includeReceipts:
-            for f in document_files(srv, it.id):
-                docs[(it.id, f"file:{f['id']}", "")] = f
+    from . import files
+
+    # Every file their shares send, each kind by its own tick (S11.5.1), as a change sends
+    # them whole.
+    with srv.db.read(unscoped="links.serve: work out files") as s:
+        for f in files.due(s, items, sorted(items), [], 0, 2**62, None):
+            f.pop(files.STORED)
+            docs[(f["itemId"], f"file:{f['id']}", "")] = f
     return items, docs
 
 
-def _without_documents(doc):
-    """A gift's documents (their names, notes and links) stay home without Include receipts
-    (S11.5.1); a row with none (a plan's year) crosses as it is."""
+def _without_documents(doc, it: Item):
+    """A gift's documents (their names, notes and links) stay home without the tick for their
+    kind (S11.5.1): Include receipts for a receipt, Include documents for any other. A row
+    with none (a plan's year) crosses as it is."""
     if isinstance(doc, dict) and isinstance(doc.get("items"), list):
         return {
             **doc,
-            "items": [{**g, "documents": []} if "documents" in g else g for g in doc["items"]],
+            "items": [
+                {**g, "documents": [d for d in g["documents"] if it.sends(d.get("kind"))]}
+                if "documents" in g
+                else g
+                for g in doc["items"]
+            ],
         }
     return doc
 
 
-def _without_files(doc):
-    """A tax book's documents without Include receipts (S11.5.1): each still listed, its file
-    and file name staying home."""
+def _without_files(doc, it: Item):
+    """A tax book's documents whose file's kind its share does not tick (S11.5.1): each still
+    listed, its file, its name and its kind staying home."""
     if isinstance(doc, list):
-        return [_without_files(x) for x in doc]
+        return [_without_files(x, it) for x in doc]
     if not isinstance(doc, dict):
         return doc
-    out = {k: _without_files(v) for k, v in doc.items()}
-    if "receiptId" in out and "fileName" in out:
-        out["receiptId"] = out["fileName"] = None
+    out = {k: _without_files(v, it) for k, v in doc.items()}
+    if "documentId" in out and "fileName" in out and not it.sends(out.get("fileKind")):
+        out["documentId"] = out["fileName"] = None
+        out["fileKind"] = None
     return out
 
 
 def _thumbnail(r) -> str | None:
-    """A receipt's thumbnail as it crosses: the WebP it is kept as (S9.5), as a data URL
+    """A document's thumbnail as it crosses: the WebP it is kept as (S9.5), as a data URL
     (S11.9.6.5)."""
     import base64
 
@@ -435,16 +469,16 @@ def _thumbnail(r) -> str | None:
     )
 
 
-def receipt_files(srv, account_id: str) -> list[dict]:
-    """An account's receipts as they cross (S11.5.1): their dates, amounts, payees and the text
+def document_files(srv, account_id: str) -> list[dict]:
+    """An account's documents as they cross (S11.5.1): their dates, amounts, payees and the text
     read from them, with the length and hash of the file, which is fetched on its own."""
 
     from sqlalchemy import or_
 
     from ..store.entities.accounts import Transaction
-    from ..store.entities.receipts import Receipt, ReceiptLink
+    from ..store.entities.documents import Document, DocumentLink
 
-    with srv.db.read(unscoped="links.serve: receipt files") as s:
+    with srv.db.read(unscoped="links.serve: document files") as s:
         txns = list(
             s.scalars(
                 ordered(
@@ -456,15 +490,15 @@ def receipt_files(srv, account_id: str) -> list[dict]:
                 )
             )
         )
-        # A receipt attached twice crosses once, named by the link made first (docs/schema.md
+        # A document attached twice crosses once, named by the link made first (docs/schema.md
         # §9).
         links = s.scalars(
             ordered(
-                select(ReceiptLink).where(
-                    ReceiptLink.deleted == false(),
+                select(DocumentLink).where(
+                    DocumentLink.deleted == false(),
                     or_(
-                        (ReceiptLink.kind == "transaction") & ReceiptLink.itemId.in_(txns),
-                        (ReceiptLink.kind == "account") & (ReceiptLink.itemId == account_id),
+                        (DocumentLink.kind == "transaction") & DocumentLink.itemId.in_(txns),
+                        (DocumentLink.kind == "account") & (DocumentLink.itemId == account_id),
                     ),
                 ),
                 "default",
@@ -472,7 +506,7 @@ def receipt_files(srv, account_id: str) -> list[dict]:
         ).all()
         out = {}
         for ln in links:
-            r = s.get(Receipt, ln.receiptId)
+            r = s.get(Document, ln.documentId)
             # A file the source prunes leaves the copy at its next pull (S14.10.6).
             if r is None or r.deleted or r.filePrunedAt is not None or r.id in out:
                 continue
@@ -493,11 +527,11 @@ def receipt_files(srv, account_id: str) -> list[dict]:
         return list(out.values())
 
 
-def document_files(srv, book_id: str) -> list[dict]:
+def tax_document_files(srv, book_id: str) -> list[dict]:
     """A tax book's document files as they cross with Include receipts (S11.5.1): each
     named by its form and issuer, with the length and hash of the file, fetched on its own."""
 
-    from ..store.entities.receipts import Receipt
+    from ..store.entities.documents import Document
     from ..store.entities.taxes import TaxDocument
 
     with srv.db.read(unscoped="links.serve: tax document files") as s:
@@ -507,12 +541,12 @@ def document_files(srv, book_id: str) -> list[dict]:
                 select(TaxDocument).where(
                     TaxDocument.bookId == book_id,
                     TaxDocument.deleted == false(),
-                    TaxDocument.receiptId.is_not(None),
+                    TaxDocument.documentId.is_not(None),
                 ),
                 "default",
             )
         ):
-            r = s.get(Receipt, d.receiptId)
+            r = s.get(Document, d.documentId)
             if r is None or r.deleted or r.filePrunedAt is not None or r.id in out:
                 continue
             out[r.id] = {
@@ -532,14 +566,14 @@ def document_files(srv, book_id: str) -> list[dict]:
         return list(out.values())
 
 
-def allowed_file(srv, link_id: str, receipt_id: str) -> bool:
-    """Whether this link's people may have this file: a receipt of an account, a document file
+def allowed_file(srv, link_id: str, document_id: str) -> bool:
+    """Whether this link's people may have this file: a document of an account, a document file
     of a tax book or a gift's document, shared with them with Include receipts ticked."""
     from . import files
 
     items, _ = shared_items(srv, link_id)
     with srv.db.read(unscoped="links.serve: allowed file") as s:
-        return files.allowed(s, items, receipt_id)
+        return files.allowed(s, items, document_id)
 
 
 # What a paused link's change marks as sent for an item it removed: no document's hash, so an
@@ -628,12 +662,12 @@ def sealing(srv, link_id: str):
 
 def _sealed_of(srv, r, copy_key: bytes, way: str, secret: bytes):
     """A file's bytes sealed to the peer's copy key, the same each time it is sealed. They are
-    read whole and their SHA-256 checked first (`receipts.whole` raises the file's error), so
+    read whole and their SHA-256 checked first (`documents.whole` raises the file's error), so
     bytes that are not the content its sealing is derived from are never sealed (S11.9.6)."""
-    from .. import receipts
+    from .. import documents
     from . import sealed
 
-    return sealed.seal_file(copy_key, way, r.id, r.sha256, secret, [receipts.whole(srv, r)])
+    return sealed.seal_file(copy_key, way, r.id, r.sha256, secret, [documents.whole(srv, r)])
 
 
 # Each file's sealed length and SHA-256 as last worked out, by the copy key, direction, the
@@ -686,19 +720,19 @@ def fetch_entry(srv, sealed_for, file: dict, stored: dict) -> dict | None:
     return {"id": file["id"], "name": name, "sealedLength": got[0], "sealedSha256": got[1]}
 
 
-def sealed_receipt(srv, link_id: str, receipt_id: str):
+def sealed_document(srv, link_id: str, document_id: str):
     """One file sealed to the peer's copy key, written aside so its sealed bytes can be hashed
     and signed before they are sent; the caller removes the file once it is sent. It is read
     through this server's own decryption and is never on disk in the clear, and sealed as it is
     whenever it is asked for, so its sealed SHA-256 is the one its change's registry names.
     Returns the path and the sealed bytes' SHA-256."""
 
-    from ..store.entities.receipts import Receipt
+    from ..store.entities.documents import Document
     from . import sealed
 
     copy_key, way, secret = sealing(srv, link_id)
-    with srv.db.read(unscoped="links.serve: sealed receipt") as s:
-        r = s.get(Receipt, receipt_id)
+    with srv.db.read(unscoped="links.serve: sealed document") as s:
+        r = s.get(Document, document_id)
     if copy_key is None:
         raise changes.ChangeError("No file is sent yet: the other server's copy has no access key.")
     if r is None:

@@ -5,7 +5,7 @@ What was taken out of a 529 each year, against the qualified expenses it paid fo
 ![A 529's Withdrawals](shots/account-withdrawals.png)
 
 When school starts, each year lists what was taken out against the qualified expenses and their
-receipts.
+documents.
 
 ## Each Year
 
@@ -49,8 +49,8 @@ What it was for: _Fall tuition, State University_.
 
 ## Qualified Expenses
 
-Each expense, with its receipts. **Receipt** keeps a bill or a statement with it.
+Each expense, with its documents. **Document** keeps a bill or a statement with it.
 
-## Receipts
+## Documents
 
-A tuition bill, a housing statement or a receipt for books, kept with the expense.
+A tuition bill, a housing statement or a document for books, kept with the expense.

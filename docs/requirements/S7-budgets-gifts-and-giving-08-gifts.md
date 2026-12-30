@@ -4,7 +4,7 @@
    1. **A gift** is for one or more people: a description, a **status** (*idea*, *planned*,
       *bought*, *given*, or *received* for a gift to the user, S7.8.3), its year (from 1900 to
       a hundred years on), its cost, where it was bought, a link (a web address, `http://` or
-      `https://` and a host, up to 2,000 characters), notes, and receipts (S9). A cost is
+      `https://` and a host, up to 2,000 characters), notes, and documents (S9). A cost is
       linked to its transaction, which needs write on its account and is recorded in
       Activity, or typed. One purchase can be split across several gifts. A gift is made one
       of two ways:
@@ -38,7 +38,7 @@
       receiver is never a giver**: a receiver's own user chosen as a giver is refused, and a
       giver group holding a receiver counts only its other members, which the Givers field
       says (*Family (not Mom, who receives)*). So no user ever sees a plan they receive in, or
-      a gift for them before it is received, nor anything kept with it (a receipt, S9.6),
+      a gift for them before it is received, nor anything kept with it (a document, S9.6),
       however a group they are in is chosen. A plan may name **people on linked servers** who
       may read it, under their own heading in its dialog, never a receiver: a linked user
       whose person is one of its receivers is refused. It is sent to their server with its
@@ -75,7 +75,7 @@
       3. **Done** puts the cost in the gift dialog's draft, and records which lines it used,
          and how many of each, with the gift; nothing is saved until that dialog's **Save**,
          and its **Discard** puts the cost back (S12.15.7). Another gift from the same
-         receipt is offered only what is left, and a line a gift uses stays through a
+         document is offered only what is left, and a line a gift uses stays through a
          re-reading (S9.8.6). Deleting the gift frees its lines, and so does detaching the
-         receipt from it: the gift's lines of that receipt go, left for other gifts and for a
+         document from it: the gift's lines of that document go, left for other gifts and for a
          re-reading, and its cost stays as it was entered.

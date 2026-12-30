@@ -441,14 +441,14 @@ def test_each_kind_the_save_takes_is_a_schema_marked_with_its_prefix_and_who_may
 def test_who_may_make_a_record_is_its_rule_as_the_browser_reads_it(kinds):
     # docs/schema.md §7.9: a parent's permission named by a key, by a kind column and a key,
     # every one of several, or who; `draft.canAdd` reads these keys.
-    creates = {p: contract.creates_json(kinds[p].entity) for p in ("Acct", "Setng", "Txn", "RcLnk")}
+    creates = {p: contract.creates_json(kinds[p].entity) for p in ("Acct", "Setng", "Txn", "DcLnk")}
     assert creates == {
         "Acct": {"who": "anyone"},
         "Setng": {"who": "admin"},
         "Txn": {"via": "accountId", "needs": "writable"},
-        "RcLnk": {
+        "DcLnk": {
             "allOf": [
-                {"via": "receiptId", "needs": "writable"},
+                {"via": "documentId", "needs": "writable"},
                 {"via": "itemId", "byKind": "kind", "needs": "writable"},
             ]
         },

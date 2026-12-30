@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import Field
 from sqlalchemy import false, select
 
-from .. import access, activity, clock, gifts, people, receipts, webaddress
+from .. import access, activity, clock, documents, gifts, people, webaddress
 from ..errors import REQUIRED, FieldError, Problem, not_of_kind, refuse, refuse_all
 from ..gifts import holidays
 from ..people import owners
@@ -36,8 +36,8 @@ from ..store.sortings import ordered
 from . import save
 from .conventions import Access, ExactRoute, IdOf, Model, Money
 from .deps import Caller, caller, server
-from .receipts import ReceiptRow
-from .receipts import row as receipt_row
+from .documents import DocumentRow
+from .documents import row as document_row
 
 router = APIRouter(prefix="/ui/api", route_class=ExactRoute, tags=["gifts"])
 
@@ -113,6 +113,7 @@ class GiftPlanRow(Model):
     leadDays: int
     notes: str | None
     includeReceipts: bool
+    includeDocuments: bool
     receivers: list[str]
     givers: list[str]
     giverGroups: list[str]
@@ -178,6 +179,7 @@ def plan_row(s, x: gifts.Plan, budgets: list[GiftBudget], spent: Decimal) -> Gif
         leadDays=gp.leadDays,
         notes=gp.notes,
         includeReceipts=gp.includeReceipts,
+        includeDocuments=gp.includeDocuments,
         receivers=x.receivers,
         givers=x.givers,
         giverGroups=x.groups,
@@ -425,7 +427,7 @@ class GiftOut(Model):
     receivers: list[str]  # a received gift's users (S7.8.3)
     madeBy: str  # its maker, who alone takes it out of its plan (S7.8.1)
     madeByName: str
-    documents: list[ReceiptRow]
+    documents: list[DocumentRow]
     access: Access
     version: int
 
@@ -494,8 +496,8 @@ def _gift_out(
         madeBy=g.ownerId,
         madeByName=owners.name(s, g.ownerId),  # inactive since too (R3.14)
         documents=[
-            receipt_row(s, r, receipts.perms_for(s, c.id, r) or access.READ, c.id)
-            for r in receipts.of_item(s, g.id, "gift")
+            document_row(s, r, documents.perms_for(s, c.id, r) or access.READ, c.id)
+            for r in documents.of_item(s, g.id, "gift")
         ],
         access=Access.of(perms or access.READ),
         version=g.version,
@@ -759,6 +761,7 @@ class PlanRecord(Model):
     leadDays: int = 14
     notes: str | None = None
     includeReceipts: bool = False
+    includeDocuments: bool = False
     receivers: list[IdOf("Persn")] = Field(  # type: ignore[valid-type]
         default_factory=list, json_schema_extra={"uniqueItems": True}
     )
@@ -774,7 +777,7 @@ class PlanRecord(Model):
 
 
 PLAN_FIELDS = ("occasion", "holiday", "name", "month", "day", "year", "leadDays", "notes",
-               "includeReceipts")  # fmt: skip
+               "includeReceipts", "includeDocuments")  # fmt: skip
 PLAN_SETS = ("receivers", "givers", "giverGroups", "readers")
 PLAN_WORDS = {
     "occasion": "the occasion",
@@ -786,6 +789,7 @@ PLAN_WORDS = {
     "leadDays": "the lead time",
     "notes": "the notes",
     "includeReceipts": "Include receipts",
+    "includeDocuments": "Include documents",
     "receivers": "the receivers",
     "givers": "the givers",
     "giverGroups": "the giver groups",
@@ -837,6 +841,7 @@ def _plan_values(body: PlanRecord) -> dict:
         "leadDays": body.leadDays,
         "notes": body.notes or None,
         "includeReceipts": body.includeReceipts,
+        "includeDocuments": body.includeDocuments,
     }
 
 
@@ -1298,7 +1303,7 @@ save.register(
 
 class GiftRecord(Model):
     """A gift as a draft saves it (S7.8): within a plan or direct, with its people as a set,
-    a received one's receivers, and the receipts kept with it (`receiptIds`)."""
+    a received one's receivers, and the documents kept with it (`documentIds`)."""
 
     planId: IdOf("GfPln") | None = None  # type: ignore[valid-type]
     people: list[IdOf("Persn")] = Field(  # type: ignore[valid-type]
@@ -1319,7 +1324,7 @@ class GiftRecord(Model):
     receivers: list[IdOf("User")] = Field(  # type: ignore[valid-type]
         default_factory=list, json_schema_extra={"uniqueItems": True}
     )
-    receiptIds: list[IdOf("Rcpt")] = Field(  # type: ignore[valid-type]
+    documentIds: list[IdOf("Docmt")] = Field(  # type: ignore[valid-type]
         default_factory=list, json_schema_extra={"uniqueItems": True}
     )
 
@@ -1341,7 +1346,7 @@ GIFT_WORDS = {
     "cash": "Given in money",
     "thankYou": "the thank-you",
     "receivers": "its receivers",
-    "receiptIds": "its receipts",
+    "documentIds": "its documents",
 }
 AMOUNTS = ("cost", "transactionId")
 
@@ -1548,7 +1553,7 @@ def _gift_create(ctx, record_id: str, body: GiftRecord) -> None:
     s.flush()
     _set_pairs(s, GiftPerson, "giftId", g, "personId", body.people, c.id)
     _set_pairs(s, GiftReceiver, "giftId", g, "userId", body.receivers, c.id)
-    receipts.keep_set(s, c.id, "gift", g.id, [], body.receiptIds)
+    documents.keep_set(s, c.id, "gift", g.id, [], body.documentIds)
     _linked(s, c, None, g.transactionId)
     plan = s.get(GiftPlan, g.planId) if g.planId else None
     _record(s, "gift.made", c, plan, _title_of(s, plan.id) if plan else None, gift=g.description)
@@ -1576,7 +1581,7 @@ def _gift_current(ctx, g: Gift) -> dict:
     return {
         "people": gifts.people_of_gifts(s, [g.id])[g.id],
         "receivers": gifts.receivers_of_gifts(s, [g.id])[g.id],
-        "receiptIds": [r.id for r in receipts.of_item(s, g.id, "gift")],
+        "documentIds": [r.id for r in documents.of_item(s, g.id, "gift")],
         **{f: getattr(g, f) for f in GIFT_FIELDS},
     }
 
@@ -1616,8 +1621,8 @@ def _gift_update(ctx, g: Gift, body: GiftRecord) -> None:
         setattr(g, k, v)
     _set_pairs(s, GiftPerson, "giftId", g, "personId", body.people, c.id)
     _set_pairs(s, GiftReceiver, "giftId", g, "userId", body.receivers, c.id)
-    receipts.keep_set(s, c.id, "gift", g.id, was["receiptIds"], body.receiptIds)
-    if set(was["receiptIds"]) - set(body.receiptIds):
+    documents.keep_set(s, c.id, "gift", g.id, was["documentIds"], body.documentIds)
+    if set(was["documentIds"]) - set(body.documentIds):
         _free_detached(ctx, g.id)
     _linked(s, c, before, g.transactionId)
     s.flush()
@@ -1678,14 +1683,14 @@ save.register(
 )
 
 
-# ---------- the receipt lines a gift's cost is made of (S7.8.9) ----------
+# ---------- the document lines a gift's cost is made of (S7.8.9) ----------
 
 
 class GiftLineRecord(Model):
-    """A line of a receipt kept with the gift, and how many of it the gift is (S7.8.9.3)."""
+    """A line of a document kept with the gift, and how many of it the gift is (S7.8.9.3)."""
 
     giftId: IdOf("Gift")  # type: ignore[valid-type]
-    lineId: IdOf("RcLin")  # type: ignore[valid-type]
+    lineId: IdOf("DcLin")  # type: ignore[valid-type]
     quantity: Decimal
 
 
@@ -1702,7 +1707,7 @@ def _gift_line_out(gl: GiftLine) -> GiftLineOut:
 
 @router.get("/gifts/{gift_id}/lines", response_model=list[GiftLineOut])
 def gift_lines(gift_id: str, request: Request, c: Caller = Depends(caller)):
-    """The receipt lines its cost is made of (S7.8.9), each a record of its own."""
+    """The document lines its cost is made of (S7.8.9), each a record of its own."""
     with server(request).db.read(user=c.id) as s:
         if access.perms(s, Gift, gift_id, c.id) is None:
             raise Problem(404, "not-found", "Not found")
@@ -1719,8 +1724,8 @@ def gift_lines(gift_id: str, request: Request, c: Caller = Depends(caller)):
 
 def _gift_line_checked(ctx, body: GiftLineRecord) -> None:
     """A quantity above none, of a line no more than what is left of it once every other
-    gift's is counted, on a receipt kept with the gift: checked once the save's ops are in,
-    so a receipt attached and lines taken in the same save are counted (S7.8.9)."""
+    gift's is counted, on a document kept with the gift: checked once the save's ops are in,
+    so a document attached and lines taken in the same save are counted (S7.8.9)."""
     if body.quantity <= 0:
         raise refuse("quantity", "quantity-invalid", "Must be more than zero.")
     _gift_editable(ctx, body.giftId)
@@ -1729,28 +1734,28 @@ def _gift_line_checked(ctx, body: GiftLineRecord) -> None:
 
 
 def _gift_line_fits(ctx, gift_id: str, line_id: str) -> None:
-    from ..receipts import lines as receipt_lines
-    from ..store.entities.receipts import ReceiptLine, ReceiptLink
+    from ..documents import lines as document_lines
+    from ..store.entities.documents import DocumentLine, DocumentLink
 
     s = ctx.s
     kept = s.scalar(
-        select(ReceiptLink.receiptId)
-        .join(ReceiptLine, ReceiptLine.receiptId == ReceiptLink.receiptId)
+        select(DocumentLink.documentId)
+        .join(DocumentLine, DocumentLine.documentId == DocumentLink.documentId)
         .where(
-            ReceiptLine.id == line_id,
-            ReceiptLine.deleted == false(),
-            ReceiptLink.kind == "gift",
-            ReceiptLink.itemId == gift_id,
-            ReceiptLink.deleted == false(),
+            DocumentLine.id == line_id,
+            DocumentLine.deleted == false(),
+            DocumentLink.kind == "gift",
+            DocumentLink.itemId == gift_id,
+            DocumentLink.deleted == false(),
         )
     )
     if kept is None:
         raise refuse(
-            "lineId", "line-not-kept-with", "Must be a line of a receipt kept with the gift."
+            "lineId", "line-not-kept-with", "Must be a line of a document kept with the gift."
         )
-    with scoping.as_server(s, "what is left of a receipt's line") as srv:
-        ln = srv.get(ReceiptLine, line_id)
-        if receipt_lines.uses(srv, [ln])[ln.id].given > ln.quantity:
+    with scoping.as_server(s, "what is left of a document's line") as srv:
+        ln = srv.get(DocumentLine, line_id)
+        if document_lines.uses(srv, [ln])[ln.id].given > ln.quantity:
             raise refuse(
                 "quantity",
                 "quantity-over",
@@ -1759,13 +1764,13 @@ def _gift_line_fits(ctx, gift_id: str, line_id: str) -> None:
 
 
 def _free_detached(ctx, gift_id: str) -> None:
-    """A receipt detached from the gift takes the gift's lines of it away, once the save's ops
+    """A document detached from the gift takes the gift's lines of it away, once the save's ops
     are in, so a line the same save took away is never taken twice (S7.8.9.3)."""
-    from ..receipts import lines as receipt_lines
+    from ..documents import lines as document_lines
 
     ctx.verify(
         f"gift-lines-detached:{gift_id}",
-        lambda: receipt_lines.free_detached(ctx.s, ctx.caller.id, gift_id),
+        lambda: document_lines.free_detached(ctx.s, ctx.caller.id, gift_id),
     )
 
 

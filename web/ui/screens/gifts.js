@@ -1,6 +1,7 @@
 // Gifts (requirements S7.7, S7.8, S12.2.8): Upcoming occasions, the gift Plans the reader gives
 // in (then Past plans), People, Gifts from idea to given (and received), and Spending; a plan's
 // page and a person's page.
+import { DocumentsCard } from '../components/documents-card.js';
 import { useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { html } from '../app/html.js';
@@ -370,13 +371,16 @@ function PlanPage({ id }) {
         html`<div class="list-item"><span class="grow">${n}</span></div>`
       )}</div>
       <div class="card"><h3>Linked Readers</h3>${x.readers.length
-        ? html`${
-          x.readers.map((/** @type {string} */ r) =>
+        ? html`
+          ${x.readers.map((/** @type {string} */ r) =>
             html`<div class="list-item"><span class="grow">${who.name(r)}</span></div>`
-          )
-        }<div class="list-item"><span class="grow small dim">Include receipts</span><${Switch}
-          on=${x.includeReceipts} label="Include receipts" readonly=${true}
-          onChange=${() => {}} /></div>`
+          )}<div class="list-item"><span class="grow small dim">Include receipts</span><${Switch}
+                    on=${x.includeReceipts} label="Include receipts" readonly=${true}
+                    onChange=${() => {}} /></div><div
+            class="list-item"><span class="grow small dim">Include documents</span><${Switch}
+                    on=${x.includeDocuments} label="Include documents" readonly=${true}
+                    onChange=${() => {}} /></div>
+        `
         : html`<${Empty}>None</${Empty}>`}</div>
     </div>
     <div class="grid g-main mt">
@@ -652,6 +656,8 @@ function PersonPage({ id }) {
         columns=${givenColumns(id)} rowKey=${(/** @type {any} */ g) => g.id}
         sort=${[{ id: 'year', desc: true }]} empty="Nothing given yet" />
     </div>
+    <${DocumentsCard} kind="person" id=${id} why=${whyRead(x)} list=${`/persons/${id}/documents`}
+      tip="Upload and attach a document of the person" />
   `;
 }
 

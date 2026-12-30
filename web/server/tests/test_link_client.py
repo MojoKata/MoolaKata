@@ -79,10 +79,10 @@ def test_a_hello_over_a_certificate_other_than_the_pinned_one_names_the_key_it_p
     )
 
 
-def test_a_receipt_crosses_a_link_up_to_the_largest_sealed_one_not_a_json_answers_20_mb(wire):
-    # link-protocol.md §1.4: a `file` answer is bounded by the largest receipt Settings allow,
+def test_a_document_crosses_a_link_up_to_the_largest_sealed_one_not_a_json_answers_20_mb(wire):
+    # link-protocol.md §1.4: a `file` answer is bounded by the largest document Settings allow,
     # sealed, not by the 20 MB ceiling on a JSON answer.
-    from moolakata.links.sealed import max_receipt
+    from moolakata.links.sealed import max_document
 
     srv, answer = wire
     srv.guard.allow(["peer.test"], {"link": ["peer.test"]})
@@ -104,16 +104,16 @@ def test_a_receipt_crosses_a_link_up_to_the_largest_sealed_one_not_a_json_answer
 
     answer(signed)
     got: list[str] = []
-    assert b"".join(client.iter_file(srv, ADDRESS, public, "Rcpt_x", got)) == sealed
+    assert b"".join(client.iter_file(srv, ADDRESS, public, "Docmt_x", got)) == sealed
     assert got == [digest]
     # One past the largest is cut off on its stated length, before a byte is read.
     answer(
         lambda r: httpx.Response(
-            200, headers={"content-length": str(max_receipt() + 1)}, content=iter([b""])
+            200, headers={"content-length": str(max_document() + 1)}, content=iter([b""])
         )
     )
     with pytest.raises(client.LinkError) as e:
-        list(client.iter_file(srv, ADDRESS, public, "Rcpt_x", []))
+        list(client.iter_file(srv, ADDRESS, public, "Docmt_x", []))
     assert (e.value.code, e.value.message) == (
         "unreachable",
         "https://peer.test did not answer (ResponseTooLarge).",
@@ -336,9 +336,9 @@ def test_a_signed_answer_with_no_body_is_one_with_no_fields(linked):
     assert client.call(srv, ADDRESS, PEER_PUBLIC, "/link/v1/ping") == {}
 
 
-# A receipt fetched with `file` (link-protocol.md §1.4, §3; its row in §4's table of calls).
+# A document fetched with `file` (link-protocol.md §1.4, §3; its row in §4's table of calls).
 
-SEALED = b"sealed receipt"
+SEALED = b"sealed document"
 SEALED_SHA256 = hashlib.sha256(SEALED).hexdigest()
 
 
@@ -377,20 +377,20 @@ def filed(wire):
     return srv, filing
 
 
-def test_a_receipts_call_carries_the_protocol_and_version_every_signed_call_names(filed):
+def test_a_documents_call_carries_the_protocol_and_version_every_signed_call_names(filed):
     # link-protocol.md §3.1, §5.1: every call names the protocol it speaks and the caller's
     # MoolaKata version, for the peer's Settings to show; a `file` call asks for the id alone.
     srv, answer = filed
     heard: list[httpx.Request] = []
     answer(heard=heard)
     got: list[str] = []
-    assert b"".join(client.iter_file(srv, ADDRESS, PEER_PUBLIC, "Rcpt_x", got)) == SEALED
+    assert b"".join(client.iter_file(srv, ADDRESS, PEER_PUBLIC, "Docmt_x", got)) == SEALED
     assert got == [SEALED_SHA256]
     (call,) = heard
     assert (call.method, call.url.path, json.loads(call.content)) == (
         "POST",
         "/link/v1/file",
-        {"id": "Rcpt_x"},
+        {"id": "Docmt_x"},
     )
     assert (call.headers["mk-link-protocol"], call.headers["mk-link-version"]) == (
         str(PROTOCOL),
@@ -398,10 +398,10 @@ def test_a_receipts_call_carries_the_protocol_and_version_every_signed_call_name
     )
 
 
-def test_a_receipts_time_is_held_to_when_it_arrived_not_to_when_its_last_byte_was_read(
+def test_a_documents_time_is_held_to_when_it_arrived_not_to_when_its_last_byte_was_read(
     filed, monkeypatch
 ):
-    # link-protocol.md §3.3: a receipt takes as long as the line needs; two minutes reading
+    # link-protocol.md §3.3: a document takes as long as the line needs; two minutes reading
     # its bytes is no clock problem.
     import time
 
@@ -414,11 +414,11 @@ def test_a_receipts_time_is_held_to_when_it_arrived_not_to_when_its_last_byte_wa
 
     answer(now=clock[0], then=slow)
     got: list[str] = []
-    assert b"".join(client.iter_file(srv, ADDRESS, PEER_PUBLIC, "Rcpt_x", got)) == SEALED
+    assert b"".join(client.iter_file(srv, ADDRESS, PEER_PUBLIC, "Docmt_x", got)) == SEALED
     assert got == [SEALED_SHA256]
 
 
-def test_a_receipts_peer_that_cant_be_reached_is_named_by_its_address(wire):
+def test_a_documents_peer_that_cant_be_reached_is_named_by_its_address(wire):
     srv, answer = wire
     srv.guard.allow(["peer.test"], {"link": ["peer.test"]})
 
@@ -427,14 +427,14 @@ def test_a_receipts_peer_that_cant_be_reached_is_named_by_its_address(wire):
 
     answer(down)
     with pytest.raises(client.LinkError) as e:
-        list(client.iter_file(srv, ADDRESS + "/mk", PEER_PUBLIC, "Rcpt_x", []))
+        list(client.iter_file(srv, ADDRESS + "/mk", PEER_PUBLIC, "Docmt_x", []))
     assert (e.value.code, e.value.message) == (
         "unreachable",
         "https://peer.test/mk did not answer (ConnectError).",
     )
 
 
-def test_a_receipt_comes_only_over_the_certificate_key_the_link_was_made_with(filed):
+def test_a_document_comes_only_over_the_certificate_key_the_link_was_made_with(filed):
     # S11.1.3: a link's pinned certificate key holds every call to it, a `file` call too.
     srv, answer = filed
     answer()
@@ -446,37 +446,37 @@ def test_a_receipt_comes_only_over_the_certificate_key_the_link_was_made_with(fi
     assert got == [SEALED_SHA256]
 
 
-# A receipt delivered ahead of the change that names it (link-protocol.md §1.4, §4.3).
+# A document delivered ahead of the change that names it (link-protocol.md §1.4, §4.3).
 
-RECEIPT_ID = "Rcpt_" + "0" * 26
+DOCUMENT_ID = "Docmt_" + "0" * 26
 
 
 @pytest.fixture
-def receipt(tmp_path):
-    """A sealed receipt on disk as `deliver` sends it: its path, bytes and SHA-256."""
+def document(tmp_path):
+    """A sealed document on disk as `deliver` sends it: its path, bytes and SHA-256."""
     data = bytes(range(256)) * 4096  # 1 MiB, many reads' worth
     path = tmp_path / "sealed.mkr"
     path.write_bytes(data)
     return path, data, hashlib.sha256(data).hexdigest()
 
 
-def test_a_delivered_receipt_is_named_in_its_path_and_carries_the_protocol_and_version(
-    linked, receipt
+def test_a_delivered_document_is_named_in_its_path_and_carries_the_protocol_and_version(
+    linked, document
 ):
-    # link-protocol.md §3.1, §4.3, §5.1: the sealed bytes as the body, the receipt named in the
+    # link-protocol.md §3.1, §4.3, §5.1: the sealed bytes as the body, the document named in the
     # path's `file`, signed over their SHA-256; like every call it names its protocol and the
     # caller's MoolaKata version.
     srv, answer = linked
-    path, data, digest = receipt
+    path, data, digest = document
     heard: list[httpx.Request] = []
     answer(200, b'{"ok":true}', heard=heard)
-    assert client.send_file(srv, ADDRESS, PEER_PUBLIC, RECEIPT_ID, path, digest) is None
+    assert client.send_file(srv, ADDRESS, PEER_PUBLIC, DOCUMENT_ID, path, digest) is None
     (call,) = heard
     h = call.headers
     assert (call.method, call.url.path, call.url.params["file"], call.content) == (
         "POST",
         "/link/v1/deliver",
-        RECEIPT_ID,
+        DOCUMENT_ID,
         data,
     )
     assert (
@@ -487,12 +487,12 @@ def test_a_delivered_receipt_is_named_in_its_path_and_carries_the_protocol_and_v
     ) == ("application/octet-stream", digest, str(PROTOCOL), srv.version)
 
 
-def test_a_delivered_receipt_is_sent_as_it_is_read_never_whole_in_memory(
-    linked, receipt, monkeypatch
+def test_a_delivered_document_is_sent_as_it_is_read_never_whole_in_memory(
+    linked, document, monkeypatch
 ):
-    # link-protocol.md §1.4: a receipt's sealed bytes go out in pieces as the file is read.
+    # link-protocol.md §1.4: a document's sealed bytes go out in pieces as the file is read.
     srv, answer = linked
-    path, data, digest = receipt
+    path, data, digest = document
     answer(200, b'{"ok":true}')
     pieces: list[int] = []
     stand_in = net.network
@@ -515,33 +515,33 @@ def test_a_delivered_receipt_is_sent_as_it_is_read_never_whole_in_memory(
         return Tapped()
 
     monkeypatch.setattr(net, "network", network)
-    client.send_file(srv, ADDRESS, PEER_PUBLIC, RECEIPT_ID, path, digest)
+    client.send_file(srv, ADDRESS, PEER_PUBLIC, DOCUMENT_ID, path, digest)
     assert sum(pieces) == len(data) and max(pieces) < len(data), pieces
 
 
-def test_a_delivered_receipt_goes_only_over_the_certificate_key_the_link_was_made_with(
-    linked, receipt
+def test_a_delivered_document_goes_only_over_the_certificate_key_the_link_was_made_with(
+    linked, document
 ):
     # S11.1.3: a link's pinned certificate key holds every call to it, a `deliver` too.
     srv, answer = linked
-    path, _data, digest = receipt
+    path, _data, digest = document
     answer(200, b'{"ok":true}')
-    client.send_file(srv, ADDRESS, PEER_PUBLIC, RECEIPT_ID, path, digest, pins=[PRESENTED])
+    client.send_file(srv, ADDRESS, PEER_PUBLIC, DOCUMENT_ID, path, digest, pins=[PRESENTED])
     with pytest.raises(client.LinkError) as e:
-        client.send_file(srv, ADDRESS, PEER_PUBLIC, RECEIPT_ID, path, digest, pins=["a" * 64])
+        client.send_file(srv, ADDRESS, PEER_PUBLIC, DOCUMENT_ID, path, digest, pins=["a" * 64])
     assert (e.value.code, e.value.offered) == ("certificate-changed", PRESENTED)
 
 
-def test_a_signed_refusal_of_a_delivered_receipt_is_read_by_its_code_not_its_status(
-    linked, receipt
+def test_a_signed_refusal_of_a_delivered_document_is_read_by_its_code_not_its_status(
+    linked, document
 ):
     # link-protocol.md §7: only an unsigned answer is read by its status alone; a signed one,
     # whatever its status, says its own code.
     srv, answer = linked
-    path, _data, digest = receipt
+    path, _data, digest = document
     answer(429, b'{"code":"busy"}')
     with pytest.raises(client.LinkError) as e:
-        client.send_file(srv, ADDRESS, PEER_PUBLIC, RECEIPT_ID, path, digest)
+        client.send_file(srv, ADDRESS, PEER_PUBLIC, DOCUMENT_ID, path, digest)
     assert (e.value.code, e.value.message) == ("busy", client.REFUSALS["busy"])
 
 
@@ -549,32 +549,32 @@ def test_a_signed_refusal_of_a_delivered_receipt_is_read_by_its_code_not_its_sta
     "status, body, told",
     [(400, b'{"code":"weird-code"}', "weird-code"), (409, b"", "refused")],
 )
-def test_a_signed_answer_to_a_delivered_receipt_from_400_up_is_a_refusal(
-    linked, receipt, status, body, told
+def test_a_signed_answer_to_a_delivered_document_from_400_up_is_a_refusal(
+    linked, document, status, body, told
 ):
     # S13.8.3: a code this server doesn't know is `refused`, its words quoting the code and
     # status; an answer with no body is refused all the same, in this server's words.
     srv, answer = linked
-    path, _data, digest = receipt
+    path, _data, digest = document
     answer(status, body)
     with pytest.raises(client.LinkError) as e:
-        client.send_file(srv, ADDRESS, PEER_PUBLIC, RECEIPT_ID, path, digest)
+        client.send_file(srv, ADDRESS, PEER_PUBLIC, DOCUMENT_ID, path, digest)
     assert (e.value.code, e.value.message) == (
         "refused",
         f"The other server refused the call ({told}, HTTP {status}).",
     )
 
 
-def test_a_signed_refusal_of_a_delivered_receipt_that_isnt_json_names_the_peers_address(
-    linked, receipt
+def test_a_signed_refusal_of_a_delivered_document_that_isnt_json_names_the_peers_address(
+    linked, document
 ):
     # link-protocol.md §1.4: a refusal's body is JSON; one that isn't is the peer not answering
     # as a MoolaKata server does, said naming the peer by its address.
     srv, answer = linked
-    path, _data, digest = receipt
+    path, _data, digest = document
     answer(409, b"oops")
     with pytest.raises(client.LinkError) as e:
-        client.send_file(srv, ADDRESS, PEER_PUBLIC, RECEIPT_ID, path, digest)
+        client.send_file(srv, ADDRESS, PEER_PUBLIC, DOCUMENT_ID, path, digest)
     assert (e.value.code, e.value.message) == (
         "not-moolakata",
         "https://peer.test answered with a body that is not JSON.",

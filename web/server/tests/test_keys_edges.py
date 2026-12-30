@@ -208,10 +208,10 @@ def test_keys_unlock_shows_each_stage_and_each_hundredth_once_asking_again_after
         monkeypatch,
         _going("database"),
         _going("secrets"),  # a new stage, no count either: said
-        _going("receipts"),  # no receipt files counted yet
-        _going("receipts", 0, 400),  # its count now known: said
-        _going("receipts", 50, 400),  # the same hundredth: nothing said
-        _going("receipts", 100, 400),  # the next hundredth: said
+        _going("documents"),  # no document files counted yet
+        _going("documents", 0, 400),  # its count now known: said
+        _going("documents", 50, 400),  # the same hundredth: nothing said
+        _going("documents", 100, 400),  # the next hundredth: said
         _Answer({"locked": False, "fingerprint": "mk-new"}),
     )
     said = []
@@ -220,9 +220,9 @@ def test_keys_unlock_shows_each_stage_and_each_hundredth_once_asking_again_after
         "the phrase opened the keyring: re-encrypting under a new data key first",
         "  database",
         "  secrets",
-        "  receipts",
-        "  receipts 0 of 400",
-        "  receipts 100 of 400",
+        "  documents",
+        "  documents 0 of 400",
+        "  documents 100 of 400",
         "unlocked: mk-new",
     ]
     again = [("sleep",), ("client", keyed_config), ("GET", "/host/unlock")]

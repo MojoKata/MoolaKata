@@ -43,7 +43,7 @@ export const SETTING_LABELS = {
   networkConnectorRanges: 'Allowed to connect',
   importMaxMb: 'Largest file (MB)',
   readStatements: 'Read statements',
-  receiptMaxMb: 'Largest file (MB)',
+  documentMaxMb: 'Largest file (MB)',
   readReceipts: 'Read receipts',
   receiptReadJobs: 'Jobs at a time',
   keepStatementsYears: 'Keep statements for',

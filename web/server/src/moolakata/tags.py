@@ -1,7 +1,7 @@
-"""Tags (requirements S2.6.1), each a record (`Tag`) its transactions, receipts and the tags
+"""Tags (requirements S2.6.1), each a record (`Tag`) its transactions, documents and the tags
 their rules set refer to by id, so a rename reaches them all. A tag is lower case. A public tag
 is the household's, seen with what carries it by everyone who sees that; a private one is its
-user's alone (S9.6.1 for receipts). What a user sees of tags is their private ones and the
+user's alone (S9.6.1 for documents). What a user sees of tags is their private ones and the
 public ones: `visible`, which the queries here spell out so the server's own sessions read as a
 user's do."""
 
@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from . import clock, ids, palette
 from .errors import refuse, refuse_all, text_problems
 from .store.entities.accounts import RuleTag, Tag, TransactionTag
-from .store.entities.receipts import ReceiptTag
+from .store.entities.documents import DocumentTag
 from .store.sortings import ordered
 
 MAX_LENGTH = 40
@@ -19,7 +19,7 @@ MAX_LENGTH = 40
 # What each kind of record holds its tags in: the link's entity and the field naming it.
 LINKS = {
     "transaction": (TransactionTag, "transactionId"),
-    "receipt": (ReceiptTag, "receiptId"),
+    "document": (DocumentTag, "documentId"),
     "rule": (RuleTag, "ruleId"),
 }
 
@@ -220,17 +220,17 @@ def dropped_with(s: Session, tag: Tag, by: str) -> None:
 
 
 def read_only(s: Session, tag: Tag, user_id: str) -> dict[str, int]:
-    """How many transactions and receipts carry the tag that the user can no longer change:
+    """How many transactions and documents carry the tag that the user can no longer change:
     made public, it would be set publicly on them (S2.6.1.1). Read from the records' access
     views, so a record the user no longer reads at all counts too."""
     from sqlalchemy import exists, inspect
 
     from .store import access_views
     from .store.entities.accounts import Transaction
-    from .store.entities.receipts import Receipt
+    from .store.entities.documents import Document
 
     out: dict[str, int] = {}
-    for kind, record in (("transaction", Transaction), ("receipt", Receipt)):
+    for kind, record in (("transaction", Transaction), ("document", Document)):
         entity, key = LINKS[kind]
         view = access_views.access_table(inspect(record).local_table)
         changeable = exists().where(
@@ -248,7 +248,7 @@ def read_only(s: Session, tag: Tag, user_id: str) -> dict[str, int]:
 
 def made_public(s: Session, tag: Tag, by: str) -> Tag:
     """A private tag made the household's, never the other way (S2.6.1.1): it keeps its color.
-    When a public tag has its name already, every transaction, receipt and rule it is on takes
+    When a public tag has its name already, every transaction, document and rule it is on takes
     that one instead, with its color, and the private one goes. The public tag it is, or
     became."""
     into = public_named(s, tag.name)

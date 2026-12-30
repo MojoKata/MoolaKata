@@ -13,6 +13,6 @@ multiple of 5; Page Up and Page Down by 50.
 
 ## Read statements
 
-Whether a statement's PDF or photo can be imported. It is read on this server by the receipt reader,
+Whether a statement's PDF or photo can be imported. It is read on this server by the document reader,
 in its own process, and checked by the person before anything is saved. Off, only OFX, QFX and CSV
 files import.

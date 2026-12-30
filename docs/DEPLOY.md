@@ -19,9 +19,9 @@ server built from the same source.
 ## 1. What you need
 
 - **A host**: amd64 or arm64 (S17.8.1), with **4 GB of memory** for MoolaKata, the limit
-  its TrueNAS app is given (S17.8): the server stays under 1 GB, the reader of receipts and
+  its TrueNAS app is given (S17.8): the server stays under 1 GB, the reader of documents and
   statements may hold 1.5 GB more (S9), and the rest is the host's room; 2 GB is enough
-  with both turned off (Settings › Receipts, Settings › Imports). About **3 GB of disk** for the image and the
+  with both turned off (Settings › Documents, Settings › Imports). About **3 GB of disk** for the image and the
   data.
 - **Internet access** from the host to `ghcr.io`, where the images are published, and to
   `github.com` and `release-assets.githubusercontent.com` for the release's example files.

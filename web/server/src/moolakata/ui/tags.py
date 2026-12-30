@@ -1,6 +1,6 @@
 """Tags (requirements S2.6.1): the user's private ones and the household's public ones, listed
 for their forms and for Transactions › Tags (S12.2.3.3), and made, renamed, given another color
-or deleted as records of the save (`Tag`), a rename reaching every transaction, receipt and rule
+or deleted as records of the save (`Tag`), a rename reaching every transaction, document and rule
 that carries it. Make Public is its own request: a private tag that takes a public one of its
 name goes, and isn't a change a save of it could answer with."""
 
@@ -13,7 +13,7 @@ from ..store import scoping, views
 from ..store.entities.accounts import Tag
 from ..store.entities.users import User
 from ..store.tables.accounts import Rule, RuleTags, Transaction, TransactionTags
-from ..store.tables.receipts import Receipt, ReceiptTags
+from ..store.tables.documents import Document, DocumentTags
 from . import save
 from .conventions import Access, ExactRoute, Model, if_match
 from .deps import Caller, caller, server
@@ -33,12 +33,12 @@ class TagOut(Model):
     ownerId: str
     ownerName: str
     access: Access
-    # How many of the records the reader sees carry it: transactions, receipts and rules
+    # How many of the records the reader sees carry it: transactions, documents and rules
     # together, a tag box listing the most used first (S12.18.12), and the first two each, as
     # the Tags page counts them (S12.2.3.3).
     uses: int = 0
     transactions: int = 0
-    receipts: int = 0
+    documents: int = 0
 
 
 class TagRecord(Model):
@@ -53,14 +53,14 @@ class TagRecord(Model):
 
 class Counts(Model):
     transactions: int = 0
-    receipts: int = 0
+    documents: int = 0
     rules: int = 0
 
 
 # What carries a tag: each record table, its pairs with tags, and the key naming the record.
 CARRIERS = (
     ("transactions", Transaction, TransactionTags, "transactionId"),
-    ("receipts", Receipt, ReceiptTags, "receiptId"),
+    ("documents", Document, DocumentTags, "documentId"),
     ("rules", Rule, RuleTags, "ruleId"),
 )
 
@@ -110,9 +110,9 @@ def tag_out(t: Tag, held, n: Counts, names: dict[str, str]) -> TagOut:
         ownerId=t.ownerId,
         ownerName=names.get(t.ownerId, ""),
         access=Access.of(held),
-        uses=n.transactions + n.receipts + n.rules,
+        uses=n.transactions + n.documents + n.rules,
         transactions=n.transactions,
-        receipts=n.receipts,
+        documents=n.documents,
     )
 
 
@@ -139,10 +139,10 @@ def _one(s, user_id: str, tag_id: str) -> TagOut:
 
 
 def _on_read_only(held: dict[str, int]) -> str:
-    """*on 3 transactions and 1 receipt you can only read*."""
+    """*on 3 transactions and 1 document you can only read*."""
     parts = [
         f"{n} {kind}{'' if n == 1 else 's'}"
-        for kind, n in (("transaction", held["transaction"]), ("receipt", held["receipt"]))
+        for kind, n in (("transaction", held["transaction"]), ("document", held["document"]))
         if n
     ]
     return f"on {' and '.join(parts)} you can only read"

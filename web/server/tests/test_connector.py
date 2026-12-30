@@ -1365,10 +1365,10 @@ def test_a_posted_statement_is_kept_without_reading_once(server, paired):
         imps = s.query(Import).filter_by(accountId=aid).all()
         assert len(imps) == 1 and imps[0].format == "kept"
     c = sign_in(server, "jane")
-    receipts = c.get("/ui/api/receipts").json()["items"]
-    assert len(receipts) == 1 and receipts[0]["payee"].endswith("statement")
+    documents = c.get("/ui/api/documents").json()["items"]
+    assert len(documents) == 1 and documents[0]["payee"].endswith("statement")
     # No text layer to keep, and nothing queued: never *Reading…* until a restart (S1.3.3.6).
-    assert receipts[0]["readStatus"] == "off"
+    assert documents[0]["readStatus"] == "off"
 
 
 def test_a_posted_statement_keeps_its_text_layer_read(server, paired):
@@ -1376,7 +1376,7 @@ def test_a_posted_statement_keeps_its_text_layer_read(server, paired):
     gave, read and found, as an import's kept statement does; nothing waits to be read."""
     from test_reading import text_pdf
 
-    from moolakata.receipts import reading
+    from moolakata.documents import reading
 
     jane = make_user(server, "jane").id
     cid = connection(server, jane, driver="ofx-direct")
@@ -1388,7 +1388,7 @@ def test_a_posted_statement_keeps_its_text_layer_read(server, paired):
     )
     assert r.status_code == 200, r.text
     c = sign_in(server, "jane")
-    (got,) = c.get("/ui/api/receipts").json()["items"]
+    (got,) = c.get("/ui/api/documents").json()["items"]
     assert got["readStatus"] == "read" and got["amount"] is None
     with server.db.read(unscoped="test") as s:
         assert reading.search(s, "quincebalance") == {got["id"]}
@@ -2379,12 +2379,12 @@ def _text_layer(monkeypatch) -> list:
 
 def test_a_kept_statement_is_named_dated_and_covered_by_its_period(server, monkeypatch):
     """S1.3.3.6, S18.8: a posted PDF statement is read for its text layer and drawn as the
-    account owner's file (S9.8.4.2); kept as a receipt dated its period's end and named by its
+    account owner's file (S9.8.4.2); kept as a document dated its period's end and named by its
     institution and period, with the text layer's lines kept as read; recorded as a kept import
     covering the period, by the Connection, and only the owner's streams are told."""
     from moolakata.connector import files
     from moolakata.store.entities.core import Activity
-    from moolakata.store.entities.receipts import Receipt
+    from moolakata.store.entities.documents import Document
 
     jane = make_user(server, "jane").id
     c, a = _posting(server, jane)
@@ -2401,7 +2401,7 @@ def test_a_kept_statement_is_named_dated_and_covered_by_its_period(server, monke
     assert sorted(set(jobs)) == [("text", jane), ("thumbnail", jane)]
     assert told == [(("import", {"accountId": a.id}), {"users": [jane]})]
     with server.db.read(unscoped="test") as s:
-        (r,) = s.query(Receipt).all()
+        (r,) = s.query(Document).all()
         (imp,) = s.query(Import).filter_by(accountId=a.id).all()
         (act,) = s.query(Activity).filter(Activity.via.is_not(None)).all()
     assert (r.date, r.payee) == (
@@ -2456,7 +2456,7 @@ def test_a_statement_is_kept_once_per_account_while_its_import_is_live(server, m
 def test_a_posted_photo_is_kept_on_the_account_unread(server, paired):
     """S18.8, S1.3.3.6: a statement as a photo is kept as it is, once, with no text layer to
     read it by."""
-    from test_receipts import png
+    from test_documents import png
 
     jane = make_user(server, "jane").id
     cid = connection(server, jane, driver="ofx-direct")
@@ -2472,7 +2472,7 @@ def test_a_posted_photo_is_kept_on_the_account_unread(server, paired):
     )
     assert r.json()["repeated"] is True
     c = sign_in(server, "jane")
-    (got,) = c.get("/ui/api/receipts").json()["items"]
+    (got,) = c.get("/ui/api/documents").json()["items"]
     assert got["mediaType"] == "image/png" and got["readStatus"] == "off"
     assert got["date"] is None and got["payee"].endswith("statement")
 

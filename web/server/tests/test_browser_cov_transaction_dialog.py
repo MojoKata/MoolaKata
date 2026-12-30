@@ -1,13 +1,13 @@
 """The transaction dialog driven in headless Chromium (requirements S2): Reimbursable offers the
-money out as the amount to be paid back; a transaction's receipts show as links, and a file
+money out as the amount to be paid back; a transaction's documents show as links, and a file
 attached already is not attached again; shares moved in take lots added and removed. Each test
 uses an account of its own, taken away after it with what it holds."""
 
 import pytest
-from browser import asked_discard, choose, made, pick_receipts, signed_in, wait
+from browser import asked_discard, choose, made, pick_documents, signed_in, wait
 from edits import attach, detach, drop, make
 from playwright.sync_api import expect
-from test_receipts import png
+from test_documents import png
 
 from moolakata.dev.waits import eventually, until
 
@@ -61,34 +61,34 @@ def test_reimbursable_offers_the_money_out_as_what_is_paid_back(browser, househo
     page.close()
 
 
-def test_a_transactions_receipts_show_and_one_attached_already_is_not_again(browser, household):
-    """S9.3: the receipts attached show as links to their files; one attached already,
+def test_a_transactions_documents_show_and_one_attached_already_is_not_again(browser, household):
+    """S9.3: the documents attached show as links to their files; one attached already,
     picked again, is attached once."""
     h = household
-    acct = account(h, "Cov with receipt")
+    acct = account(h, "Cov with document")
     txn = made(make(h.c, "Txn", accountId=acct["id"], date="2026-09-11", amount="-9.99",
                     payee="Cov stationer"))  # fmt: skip
     data = png((90, 10, 140))
-    receipt = made(h.c.post("/ui/api/receipts", files={"file": ("pens.png", data, "image/png")}))
-    made(attach(h.c, receipt["id"], txn["id"]))
+    document = made(h.c.post("/ui/api/documents", files={"file": ("pens.png", data, "image/png")}))
+    made(attach(h.c, document["id"], txn["id"]))
     page, problems = opened(browser, h, acct, "Cov stationer")
     dialog = page.locator(".dialog")
-    pill = dialog.locator("#x-receipts a.pill")
+    pill = dialog.locator("#x-documents a.pill")
     pill.first.wait_for()
     assert pill.count() == 1
-    assert pill.first.get_attribute("href") == f"/ui/api/receipts/{receipt['id']}/file"
-    dialog.get_by_role("button", name="Attach Receipt…").click()
-    pick_receipts(page, ["pens.png"], every=True)
-    assert dialog.locator("#x-receipts .pill.info").count() == 0, "not attached twice"
+    assert pill.first.get_attribute("href") == f"/ui/api/documents/{document['id']}/file"
+    dialog.get_by_role("button", name="Attach Document…").click()
+    pick_documents(page, ["pens.png"], every=True)
+    assert dialog.locator("#x-documents .pill.info").count() == 0, "not attached twice"
     page.keyboard.press("Escape")
     wait(page, ".dialog", problems, state="detached")
     assert problems == []
     page.close()
-    path = f"/ui/api/receipts/{receipt['id']}"
+    path = f"/ui/api/documents/{document['id']}"
     eventually(lambda: h.c.get(path).json()["readStatus"] not in ("waiting", "reading"),
-               timeout=60, what="the receipt read")  # fmt: skip
-    made(detach(h.c, receipt["id"], txn["id"]))
-    r = drop(h.c, "Rcpt", path, confirm=True)
+               timeout=60, what="the document read")  # fmt: skip
+    made(detach(h.c, document["id"], txn["id"]))
+    r = drop(h.c, "Docmt", path, confirm=True)
     assert r.status_code == 200, r.text
 
 

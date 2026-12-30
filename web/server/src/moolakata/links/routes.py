@@ -168,7 +168,7 @@ def next_part(call: Call):
 
 
 class Delivered:
-    """Receipts delivered ahead of the change that names them, by link: each one's id and the
+    """Documents delivered ahead of the change that names them, by link: each one's id and the
     random name it was kept under. Written and read from the thread pool."""
 
     def __init__(self):
@@ -206,11 +206,11 @@ def _paused_takes(body: dict) -> bool:
 @gate.route(link_in("deliver"), files=True)
 def deliver(call: Call):
     """The caller's change for this server, after an exchange it made (S11.4); or, before it,
-    one of the receipts that change sends, sealed by the caller to this side's copy key, as
+    one of the documents that change sends, sealed by the caller to this side's copy key, as
     `application/octet-stream` with the path's `file` naming it (link-protocol.md §4.3), inside
     what the caller signed: read as it arrives, never whole in memory, and kept as it came.
     A paused link takes a change of removals alone, or word that the caller refused this
-    side's, and no receipt (§4.3.5, §4.3.6)."""
+    side's, and no document (§4.3.5, §4.3.6)."""
 
     srv, link = call.srv, call.found
     if link.state == "paused" and (call.file is not None or not _paused_takes(call.json())):
@@ -252,17 +252,17 @@ def certificate(call: Call):
 @router.post("/file")
 @gate.route(link_in("file"))
 def file(call: Call):
-    """One receipt, for a peer whose people may have it (S11.5.1): sealed to the caller's copy
+    """One document, for a peer whose people may have it (S11.5.1): sealed to the caller's copy
     key, so only that copy opens it, and its answer signed over the sealed bytes' hash."""
     from .changes import ChangeError
-    from .serve import allowed_file, sealed_receipt, stream_file
+    from .serve import allowed_file, sealed_document, stream_file
 
     srv, link = call.srv, call.found
     rid = str(call.json().get("id") or "")
     if not allowed_file(srv, link.id, rid):
-        raise signing.Refused("not-shared", "That receipt is not shared.")
+        raise signing.Refused("not-shared", "That document is not shared.")
     try:
-        path, digest = sealed_receipt(srv, link.id, rid)
+        path, digest = sealed_document(srv, link.id, rid)
     except ChangeError as e:
         raise signing.Refused("not-shared", str(e)) from None
     # Sealed to the caller's copy key, and signed over the sealed bytes (link-protocol.md §4).

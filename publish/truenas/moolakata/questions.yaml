@@ -220,7 +220,7 @@ questions:
       attrs:
         - variable: data
           label: MoolaKata Data Storage
-          description: The path to store MoolaKata's database, its keyring and its receipts, none of which opens without the recovery phrase.
+          description: The path to store MoolaKata's database, its keyring and its documents, none of which opens without the recovery phrase.
           schema:
             type: dict
             attrs:
@@ -311,7 +311,7 @@ questions:
           label: MoolaKata Backups Storage
           description: |
             The path MoolaKata writes its daily copy of the database and its keyring to.</br>
-            Receipts stay in the data storage: have a snapshot or replication task keep both.
+            Documents stay in the data storage: have a snapshot or replication task keep both.
           schema:
             type: dict
             attrs:
@@ -551,7 +551,7 @@ questions:
               - variable: memory
                 label: Memory (in MB)
                 description: |
-                  Memory limit for MoolaKata. Reading a receipt takes about 350 MB more while
+                  Memory limit for MoolaKata. Reading a document takes about 350 MB more while
                   it runs.
                 schema:
                   type: int

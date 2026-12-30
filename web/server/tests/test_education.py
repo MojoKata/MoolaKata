@@ -170,9 +170,9 @@ def test_withdrawals_against_qualified_expenses(jane):
     bad = make(jane, "QExpn", accountId=acct["id"], date="2026-08-15", kind="car", amount="1")
     assert bad.status_code == 422
     e = jane.get(f"/ui/api/accounts/{acct['id']}/withdrawals").json()["expenses"][0]
-    # Its receipt, kept with it as a link the save makes (S1.8.3, S9.3), and taken away.
+    # Its document, kept with it as a link the save makes (S1.8.3, S9.3), and taken away.
     rid = jane.post(
-        "/ui/api/receipts", files={"file": ("bill.pdf", b"%PDF-1.4 bill", "application/pdf")}
+        "/ui/api/documents", files={"file": ("bill.pdf", b"%PDF-1.4 bill", "application/pdf")}
     ).json()["id"]
     assert saved(attach(jane, rid, e["id"], "expense"))["kind"] == "expense"
     e = jane.get(f"/ui/api/accounts/{acct['id']}/withdrawals").json()["expenses"][0]

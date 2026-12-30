@@ -6,7 +6,7 @@ from edits import change, create, make, new_id, remove, saved, share_prefix, tag
 from edits import share as shared
 from test_accounts import add, new_account
 
-from moolakata.ids import SYSTEM
+from moolakata.ids import EVERYONE, SYSTEM
 
 
 def share(c, kind, item, users=None, groups=None, too=False):
@@ -472,7 +472,8 @@ def test_the_share_dialog_lists_the_active_people_and_groups_by_name_each_with_i
 
     def person(uid, name, **kw):
         return {"id": uid, "displayName": name, "avatar": None, "allow": "none", "via": [],
-                "shareId": None, "version": 0, "includeReceipts": False, **kw}  # fmt: skip
+                "shareId": None, "version": 0, "includeReceipts": False,
+                "includeDocuments": False, **kw}  # fmt: skip
 
     via = [{"groupId": zed["id"], "groupName": "Zed", "allow": "read"}]
     assert v["users"] == [
@@ -489,15 +490,17 @@ def test_the_share_dialog_lists_the_active_people_and_groups_by_name_each_with_i
         ),
     ]
     groups = [(g["name"], g["allow"], g["members"], g["shareId"]) for g in v["groups"]]
+    # Everyone first, its members every active local user (S10.1.8).
     assert groups == [
+        ("Everyone", "none", 5, None),
         ("Alpha", "write", 0, empty["id"]),
         ("Zed", "read", 1, zed_share["id"]),
     ]
     assert v["links"] == [
         {"linkId": unnamed, "serverName": "a linked server", "householdName": None,
-         "includeReceipts": False, "users": [person(un["Una"], "Una")]},
+         "includeReceipts": False, "includeDocuments": False, "users": [person(un["Una"], "Una")]},
         {"linkId": zulu, "serverName": "Zulu", "householdName": "The Zs",
-         "includeReceipts": False,
+         "includeReceipts": False, "includeDocuments": False,
          "users": [person(zs["Xia"], "Xia"), person(zs["Yan"], "Yan")]},
     ]  # fmt: skip
 
@@ -742,6 +745,7 @@ def test_each_share_kinds_record_is_in_the_contract_with_its_items_prefix():
     assert got == {
         "AccountShareRecord": ("AcShr", "Acct", d),
         "BudgetShareRecord": ("BdShr", "Bdgt", d),
+        "DocumentShareRecord": ("DcShr", "Docmt", d),
         "GivingPlanShareRecord": ("GvShr", "GvPln", d),
         "PersonShareRecord": ("PnShr", "Persn", d),
         "PortfolioShareRecord": ("PfShr", "Portf", d),
@@ -761,7 +765,8 @@ def test_each_share_kinds_save_kind_works_on_its_own_kind_and_table():
     prefixes = {"account": ("AcShr", "Acct"), "budget": ("BdShr", "Bdgt"),
                 "giving-plan": ("GvShr", "GvPln"),
                 "person": ("PnShr", "Persn"), "portfolio": ("PfShr", "Portf"),
-                "projection": ("PjShr", "Prjct"), "tax-book": ("TbShr", "TaxBk")}  # fmt: skip
+                "projection": ("PjShr", "Prjct"), "tax-book": ("TbShr", "TaxBk"),
+                "document": ("DcShr", "Docmt")}  # fmt: skip
     assert set(SHARE_ENTITIES) == set(prefixes)
     for kind, entity in SHARE_ENTITIES.items():
         k = ui._share_kind(kind, entity)
@@ -902,7 +907,7 @@ def test_the_share_dialog_offers_no_one_removed_though_left_active(server, admin
     for v in (admin_client.get(f"/ui/api/shares/account/{a['id']}").json(), unscoped):
         # Read as the server, the System user is there too, never offered by the API.
         assert [x["id"] for x in v["users"] if x["id"] != SYSTEM] == [liv.id]
-        assert [g["id"] for g in v["groups"]] == [kept["id"]]
+        assert [g["id"] for g in v["groups"]] == [EVERYONE, kept["id"]]
         assert [(x["linkId"], [p["displayName"] for p in x["users"]]) for x in v["links"]] == [
             (live, ["Lea"])
         ]

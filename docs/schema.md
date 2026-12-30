@@ -64,12 +64,12 @@ answers keep the API's camelCase fields.
   - **Counted** are the tables the server writes in the background, outside a person's save
     (a scheduled task, a sync, a worker, a refresh), whatever else writes them too:
     `Account`, `AccountShare`, `Activity`, `Alert`, `AlertState`, `Anchor`, `BudgetShare`,
-    `Connection`, `Connector`, `Courier`, `CourierCredential`, `GivingPlanShare`, `Holding`,
-    `HoldingCheck`,
+    `Connection`, `Connector`, `Courier`, `CourierCredential`, `Document`, `DocumentLine`,
+    `DocumentLink`, `DocumentShare`, `GivingPlanShare`, `Holding`, `HoldingCheck`,
     `Import`, `ImportLeftOut`, `Instrument`, `Link`, `LinkFile`, `LinkSent`,
     `LinkedItem`, `Lot`, `OneTimeToken`, `OptionContract`, `Person`, `PersonShare`,
     `PortfolioShare`, `Price`, `PriceSource`, `ProjectionShare`, `QueuedEmail`, `Quote`,
-    `Receipt`, `ReceiptLine`, `ReceiptLink`, `RecoveryCode`, `Release`, `Secret`, `Session`, `Setting`,
+    `RecoveryCode`, `Release`, `Secret`, `Session`, `Setting`,
     `SignupRequest`, `TaxBookChange`, `TaxBookShare`, `Transaction`, `TransferMatch`,
     `User`, `WalletAddress`, `WashSale`. The version
     only counts their saves, each one adding 1 in the database, and locks nothing: a write is
@@ -78,7 +78,7 @@ answers keep the API's camelCase fields.
     counter column of its own table or none. The counters are the columns named with the
     `version` prefix: `version`, the row's own, which a person's draft is saved against, and any
     other a table keeps for fields its people's drafts don't hold, named for what it counts: a
-    receipt's `versionBackEnd` counts the writes of its reading (its status, text, suggestions
+    document's `versionBackEnd` counts the writes of its reading (its status, text, suggestions
     and scan's total, requirements S9.8.4), and its API returns it, read only, so a screen sees
     a reading come without the draft being made stale. A field that declares nothing is governed
     by `version`; a counter is never itself governed. A field nothing watches declares none
@@ -107,7 +107,7 @@ answers keep the API's camelCase fields.
   exactly when the event's time is (`deletedAt`, `confirmedAt`, `endedAt`), by a `CHECK`. No
   reader treats one as empty.
 - **IDs reveal when a row was created.** File names and anything else visible on disk,
-  such as receipt files, a linked copy's files (requirements S11.9) and a wallet account's
+  such as document files, a linked copy's files (requirements S11.9) and a wallet account's
   Bitcoin node wallet (`Account.bitcoinNodeWallet`, S1.6.2.3), use separate random names and never
   an ID.
 
@@ -152,7 +152,11 @@ and any id names its table and the database it is in.
 | Cour   | Courier          | The MoolaKata Courier paired with this server: its public keys, certificate pin and status (S19.5).   |
 | CrCrd  | CourierCredential | A credential for Courier: its setting, bound host, and its sealed box until Courier takes it (S19.6). |
 | Crdnl  | Credential       | In Courier's store: a credential by its setting, the host it is bound to, who set it and when (S19.6). |
+| DcLin  | DocumentLine     | One line of a receipt: what it is, how many, at what price, its amount; read or a person's.             |
+| DcLnk  | DocumentLink     | What a document is attached to: a transaction, an account, a person, an item, a gift, a donation.     |
+| DcShr  | DocumentShare    | A grant of a document to a user or a group, at an access class.                                       |
 | Dnatn  | Donation         | One charitable gift to an organization, into a donor-advised fund, or a grant from one.               |
+| Docmt  | Document         | An uploaded file of a kind, encrypted on disk, with a date, an amount and what it is attached to.     |
 | EdPln  | EducationPlan    | A 529 account's plan: its state, name, beneficiary and opening date.                                  |
 | Email  | QueuedEmail      | An email in the outbox (S16.2), as Courier's template and its values (S19.7.3): waiting, with its tries, until Courier sends it (sent) or it is refused or its link expires, or, with no link, a day passes (failed); sent and failed ones are kept a week, without their values. |
 | EstPy  | EstimatedPayment | A filing's estimated tax payment for a quarter, matched to its transaction.                           |
@@ -200,9 +204,6 @@ and any id names its table and the database it is in.
 | QExpn  | QualifiedExpense | A qualified education expense a 529's withdrawals are matched with.                                   |
 | Quote  | Quote            | A watched instrument's latest intraday quote, with its time and delay: replaced by the next.          |
 | RCode  | RecoveryCode     | A two-step recovery code, as its hash, usable once.                                                   |
-| RcLin  | ReceiptLine      | One line of a receipt: what it is, how many, at what price, its amount; read or a person's.             |
-| RcLnk  | ReceiptLink      | What a receipt is attached to: a transaction, an account, an item, a gift, a donation.                |
-| Rcpt   | Receipt          | An uploaded file, encrypted on disk, with a date, an amount and what it is attached to.               |
 | Recon  | Reconciliation   | A statement's closing date and balance, ticked off against the transactions.                          |
 | Rels   | Release          | A release a linked copy's worker runs: its version and build id (one entry per pair), the architecture it was built for, whether attested, and its upload or download. |
 | Rltn   | Relationship     | A dated link between two people: spouse, couple, child, friend, colleague, family.                    |
@@ -218,7 +219,7 @@ and any id names its table and the database it is in.
 | Src    | PriceSource      | A source of daily prices: its name, whether it is on, and its order per class.                        |
 | StLeg  | StrategyLeg      | An instrument held as part of a strategy: an option leg, or shares with their quantity.               |
 | Strat  | Strategy         | Option legs and shares held together as one, or a proposal turned down (S3.5).                       |
-| Tag    | Tag              | A tag, public or private, by name, with its `color`: on transactions, receipts and what rules set.    |
+| Tag    | Tag              | A tag, public or private, by name, with its `color`: on transactions, documents and what rules set.    |
 | TaxBk  | TaxBook          | One user's, or a married couple's, tax records for one tax year.                                      |
 | TaxFg  | TaxFigure        | An admin's correction of a shipped tax-table figure for one year.                                     |
 | TbShr  | TaxBookShare     | A grant of a tax book to a user or a group, at an access class.                                       |
@@ -283,7 +284,7 @@ Records are never removed from the database: they are marked deleted. The except
       by, at **Reset copy**, an inbox change once it is applied (requirements S11.9), and
       this server's record of a file of the copy, its fetch bookkeeping, with the file or the
       full change that no longer names it (`LinkFile`, S11.9.5.2);
-   4. **work queues and counters**: receipt-reading jobs, an outbox email's values and kept
+   4. **work queues and counters**: document-reading jobs, an outbox email's values and kept
       message (the fields, not the record: `QueuedEmail.templateValues` and `eml`), once it is
       sent, fails or its link expires, the email itself soft-deleted a week after it was sent or
       failed, or when a kept one's link expires (requirements S16.2, S19.7.3.4), a credential's
@@ -342,14 +343,14 @@ A test fails when:
 ## 6. Ended records
 
 Records are never removed, but for the exceptions of §4.4 (requirements S14.10). When a
-record ended decides when the files attached to it (receipts, statements) expire under their
+record ended decides when the files attached to it (documents, statements) expire under their
 retention, and so when file pruning may remove them. When a record ended is worked out, never stored, so it follows the records
 as they change.
 
 1. **`endedAt`**: for each table a file can be attached to (`Transaction`, `Account`,
    `Item`, `QualifiedExpense`, `Gift`, `Donation`), when the record stopped being needed for
    anything ongoing, or none while it still is. It is worked out by the server's retention
-   rules (`receipts/retention.py`) from the rules below, and only file pruning and a file's
+   rules (`documents/retention.py`) from the rules below, and only file pruning and a file's
    *Kept until* ask for it, so its cost never falls on everyday queries.
    *Ended* covers both closing and deletion: a record no longer needed for anything ongoing,
    either way. It serves retention only; no figure reads it (R3.10's *closed* and *deleted*
@@ -362,10 +363,10 @@ as they change.
    | Its own end | Tables |
    |---|---|
    | never | `Instrument`, `Price` (requirements S4.6), `TypedPrice`, `TaxFigure`, `ModelFigure`, `Setting` while set; `TaxBook` and with it `Filing`, `EstimatedPayment`, `TaxDocument`, `TaxBookDependent`, `TaxBookFiler`, `TaxBookAccount`, `TaxDependentAccounts`; `User` (users are made inactive, not deleted, S10.2) |
-   | its date | `Transaction`, `Anchor`, `Holding` (as of), `HoldingCheck` (as of), `Reconciliation` (the statement's), `Donation`, `QualifiedExpense`; `Receipt` (its own date, or when it was uploaded) |
+   | its date | `Transaction`, `Anchor`, `Holding` (as of), `HoldingCheck` (as of), `Reconciliation` (the statement's), `Donation`, `QualifiedExpense`; `Document` (its own date, or when it was uploaded) |
    | an event | `Account`: deleted, or closed (`closedOn`) with nothing in it still open; `Lot`: the sale of its last share; `Import`: its latest transaction's end; `BudgetLine`: the month before a later line for its category starts; `Gift`, given or received: the later of its year's end and its purchase; `GivingPlan`: the end of its year; `Item`: its sale; `AccessToken`: expiry or revoking; `SignupRequest`: decided, or expired unconfirmed; `Link`: unlinked; `Connector`: unpaired or replaced; `Courier`: unpaired or replaced; `Connection`: removed; `Relationship`: its `to` date; `Strategy`: its last option leg closed |
    | when deleted | `TransferMatch`, `Budget`, `Portfolio`, `Projection`, `AssumptionSet`, `UserTimeZone`, `Person`, `GiftPlan`, a `Gift` still an idea or planned, `Organization`, `PayoffPlan`, `Group`, the share tables (`AccountShare`, …), `PriceSource`, `ImportMapping`, `StatementLayout`, `Rule`; a remote `User` with its link |
-   | its parent's | `CourierCredential`, `BudgetMove`, `BudgetReview`, `BudgetReviewViewer`, `BudgetLeaveOuts`, `Reimbursement`, `Split`, `LotPick`, `StrategyLeg`, `TransactionTags`, `RuleTags`, `ReceiptTags`, `WalletKey`, `TransactionWalletKeys`, `OptionContract`, `BudgetAccount`, `PortfolioAccounts`, `CountedAccount`, `ShownProjections`, `GiftPersons`, `GiftReceivers`, `GiftBudget`, `GiftPlanGivers`, `GiftPlanGroups`, `GiftPlanReceivers`, `GiftPlanReaders`, `GiftLine`, `ReceiptLine`, `ReceiptLink`, `EducationPlan`, `Contribution`, `Loan`, `ItemValuation`, `Improvement`, `UserGroups`, `LinkColor`, `WatchedInstrument` |
+   | its parent's | `CourierCredential`, `BudgetMove`, `BudgetReview`, `BudgetReviewViewer`, `BudgetLeaveOuts`, `Reimbursement`, `Split`, `LotPick`, `StrategyLeg`, `TransactionTags`, `RuleTags`, `DocumentTags`, `WalletKey`, `TransactionWalletKeys`, `OptionContract`, `BudgetAccount`, `PortfolioAccounts`, `CountedAccount`, `ShownProjections`, `GiftPersons`, `GiftReceivers`, `GiftBudget`, `GiftPlanGivers`, `GiftPlanGroups`, `GiftPlanReceivers`, `GiftPlanReaders`, `GiftLine`, `DocumentLine`, `DocumentLink`, `EducationPlan`, `Contribution`, `Loan`, `ItemValuation`, `Improvement`, `UserGroups`, `LinkColor`, `WatchedInstrument` |
    | `Activity` | when it was written |
 
 3. **What a foreign key does**: each foreign key is declared with one of these, for when
@@ -393,10 +394,10 @@ as they change.
 
    | Ruling | Keys |
    |---|---|
-   | **deleted with** | `accountId` of `Transaction`, `Anchor`, `Holding`, `HoldingCheck`, `Lot`, `Import`, `Reconciliation`, `WalletKey`, `EducationPlan`, `QualifiedExpense`, `Loan`, `PayoffPlan`, `Item`, `Rule`; `Split.transactionId`; `Lot.transactionId` (also keeps ref); `LotPick.lotId`, `LotPick.saleId` (also keeps ref); `TransactionTags`, `RuleTags`, `ReceiptTags`, `TransactionWalletKeys` both keys; `Strategy.accountId`, `StrategyLeg.strategyId`; `CorporateAction.accountId`; `TransferMatch.outId`, `TransferMatch.inId`; `OptionContract.instrumentId`; `Price.instrumentId`, `TypedPrice.instrumentId`; `BudgetLine.budgetId`; `BudgetAccount.budgetId`; `BudgetMove.budgetId`, `BudgetMove.transactionId` (the landed money it gives); `BudgetReview.budgetId`; `BudgetReviewViewer.reviewId`; `BudgetLeaveOuts` both keys; `Reimbursement.spendingId`, `splitId` and `paybackId`; `PortfolioAccounts.portfolioId`; `CountedAccount`, `ShownProjections`, `UserGroups`, `LinkColor`, `WatchedInstrument` both keys; `Gift.planId` (deleting a gift plan deletes its gifts, after asking: requirements S7.7.5); `GiftBudget.planId`; `GiftPlanGivers`, `GiftPlanGroups`, `GiftPlanReaders` and `GiftPlanReceivers` both keys, and `GiftBudget.personId` (a deleted person leaves every plan's receivers, S7.8.6); `GiftPersons.giftId`, `GiftReceivers.giftId`; `GiftLine.giftId` and `GiftLine.lineId`; `ReceiptLink.receiptId`, `ReceiptLine.receiptId`; `TaxBookFiler.bookId`, `TaxBookAccount.bookId`, `Filing.bookId`, `EstimatedPayment.filingId`, `TaxDocument.bookId`, `TaxDocument.filingId`, `TaxBookDependent.bookId`; `TaxDependentAccounts` both keys; `Contribution.transactionId`; `ItemValuation.itemId`, `Improvement.itemId`, `ResidencePeriod.itemId`, `ResidencePeriod.personId`; each share table's `targetId`, `userId` and `groupId`; `AccessToken.userId`; `User.linkId`; `Connection.ownerId` (a user's sign-ins go with them); `CourierCredential.courierId` (a pairing's credentials end with it) |
-   | **keeps ref** | `Transaction.importId`, `instrumentId`, `reconciliationId`; `Transaction.transferId` and `optionTransactionId`, both ways; `Transaction.corporateActionId` (deleting the action deletes its transactions); `Transaction.reinvestmentId` (a typed reinvestment and its income row, deleted together); `CorporateAction.instrumentId`; `Lot.transactionId`, `Lot.instrumentId`; `LotPick.saleId`; `Holding.instrumentId`; `HoldingCheck.importId`, `HoldingCheck.instrumentId`; `OptionContract.underlyingId`; `Strategy.underlyingId`, `StrategyLeg.instrumentId`; `Gift.transactionId`; `Donation.transactionId`, `Donation.instrumentId`; `ReceiptLink.itemId` (the receipt ends no earlier than what it is linked to); `TaxDocument.receiptId`; `QualifiedExpense.transactionId`; `Loan.securedById`; `User.personId`; `Connection.connectorId` (a Connection outlives a replaced pairing only as history) |
+   | **deleted with** | `accountId` of `Transaction`, `Anchor`, `Holding`, `HoldingCheck`, `Lot`, `Import`, `Reconciliation`, `WalletKey`, `EducationPlan`, `QualifiedExpense`, `Loan`, `PayoffPlan`, `Item`, `Rule`; `Split.transactionId`; `Lot.transactionId` (also keeps ref); `LotPick.lotId`, `LotPick.saleId` (also keeps ref); `TransactionTags`, `RuleTags`, `DocumentTags`, `TransactionWalletKeys` both keys; `Strategy.accountId`, `StrategyLeg.strategyId`; `CorporateAction.accountId`; `TransferMatch.outId`, `TransferMatch.inId`; `OptionContract.instrumentId`; `Price.instrumentId`, `TypedPrice.instrumentId`; `BudgetLine.budgetId`; `BudgetAccount.budgetId`; `BudgetMove.budgetId`, `BudgetMove.transactionId` (the landed money it gives); `BudgetReview.budgetId`; `BudgetReviewViewer.reviewId`; `BudgetLeaveOuts` both keys; `Reimbursement.spendingId`, `splitId` and `paybackId`; `PortfolioAccounts.portfolioId`; `CountedAccount`, `ShownProjections`, `UserGroups`, `LinkColor`, `WatchedInstrument` both keys; `Gift.planId` (deleting a gift plan deletes its gifts, after asking: requirements S7.7.5); `GiftBudget.planId`; `GiftPlanGivers`, `GiftPlanGroups`, `GiftPlanReaders` and `GiftPlanReceivers` both keys, and `GiftBudget.personId` (a deleted person leaves every plan's receivers, S7.8.6); `GiftPersons.giftId`, `GiftReceivers.giftId`; `GiftLine.giftId` and `GiftLine.lineId`; `DocumentLink.documentId`, `DocumentLine.documentId`; `TaxBookFiler.bookId`, `TaxBookAccount.bookId`, `Filing.bookId`, `EstimatedPayment.filingId`, `TaxDocument.bookId`, `TaxDocument.filingId`, `TaxBookDependent.bookId`; `TaxDependentAccounts` both keys; `Contribution.transactionId`; `ItemValuation.itemId`, `Improvement.itemId`, `ResidencePeriod.itemId`, `ResidencePeriod.personId`; each share table's `targetId`, `userId` and `groupId`; `AccessToken.userId`; `User.linkId`; `Connection.ownerId` (a user's sign-ins go with them); `CourierCredential.courierId` (a pairing's credentials end with it) |
+   | **keeps ref** | `Transaction.importId`, `instrumentId`, `reconciliationId`; `Transaction.transferId` and `optionTransactionId`, both ways; `Transaction.corporateActionId` (deleting the action deletes its transactions); `Transaction.reinvestmentId` (a typed reinvestment and its income row, deleted together); `CorporateAction.instrumentId`; `Lot.transactionId`, `Lot.instrumentId`; `LotPick.saleId`; `Holding.instrumentId`; `HoldingCheck.importId`, `HoldingCheck.instrumentId`; `OptionContract.underlyingId`; `Strategy.underlyingId`, `StrategyLeg.instrumentId`; `Gift.transactionId`; `Donation.transactionId`, `Donation.instrumentId`; `DocumentLink.itemId` (the document ends no earlier than what it is linked to); `TaxDocument.documentId`; `QualifiedExpense.transactionId`; `Loan.securedById`; `User.personId`; `Connection.connectorId` (a Connection outlives a replaced pairing only as history) |
    | **keeps name** | `categoryId` of `Transaction`, `Split`, `BudgetLine`, `Rule`; `BudgetMove.fromCategoryId`, `toCategoryId`, `cardId`; a `Loan`'s budget categories; `BudgetAccount.movedFromId`, `paidFromId`; `BudgetLine.heldInId`, `BudgetLine.projectionId`; `BudgetAccount.accountId`, `PortfolioAccounts.accountId`; what a `Projection` is built on (it waits for its owner to choose again before recomputing); the people a retirement `Projection` names (`inputs.people[].personId`, each read live for their name and birth year; one deleted waits for its owner to choose again); `GiftPersons.personId`; `Donation.organizationId`, `fromAccountId`, `dafAccountId`; `TaxBookAccount.accountId`, `TaxDocument.accountId`, `TaxBookDependent.personId`; `Filing.resultTransactionId`, `EstimatedPayment.transactionId`; `EducationPlan.beneficiaryId`; `Contribution.fromPersonId`; `Relationship.person1Id`, `person2Id`; every key to a user or person not listed elsewhere |
-   | **nullifies** | `Anchor.importId`, `Holding.importId`; `ReceiptLine.splitId` (a deleted part leaves its lines free again, requirements S9.8.9); `User.activeBudgetId` (the user then follows none until they choose); an account's `connectionId` (its sync turns off, requirements S18.6.4) |
+   | **nullifies** | `Anchor.importId`, `Holding.importId`; `DocumentLine.splitId` (a deleted part leaves its lines free again, requirements S9.8.9); `User.activeBudgetId` (the user then follows none until they choose); an account's `connectionId` (its sync turns off, requirements S18.6.4) |
    | **prevents delete** | `Category.parentId`; `Filing.amendsId` |
 
    **One exception**: deleting a person deletes the gifts still ideas or planned for that
@@ -418,9 +419,9 @@ ever read for them.
    | Declared | Tables | Its view |
    |---|---|---|
    | root (its share kind, its share table's prefix) | `Account`, `Portfolio`, `Budget`, `GivingPlan`, `Projection` | generated: its owner holds everything; a share (S10.3) gives what its access class allows, directly or through an active group |
-   | child (its key) | the records of one record: `Transaction` (`accountId`), `Split` (`transactionId`), `ReceiptLine` (`receiptId`), `GiftLine` (`giftId`), `BudgetLine` (`budgetId`), `Filing` (`bookId`), `GiftBudget` (`planId`), `ImportLeftOut` (`importId`), … | generated: seen as the record its `NOT NULL` key names is; `writable` and `deletable` are that record's `writable`, `configurable` its `configurable`, never `shareable` |
+   | child (its key) | the records of one record: `Transaction` (`accountId`), `Split` (`transactionId`), `DocumentLine` (`documentId`), `GiftLine` (`giftId`), `BudgetLine` (`budgetId`), `Filing` (`bookId`), `GiftBudget` (`planId`), `ImportLeftOut` (`importId`), … | generated: seen as the record its `NOT NULL` key names is; `writable` and `deletable` are that record's `writable`, `configurable` its `configurable`, never `shareable` |
    | share (its share kind) | each shareable kind's share table, `<Table>Share` (`AccountShare`, …), made from its root's declaration | generated: whoever holds `shareable` on its item reads and changes it; its grantee reads it, directly or through a group |
-   | rule (its share kind, for a root) | `TaxBook`, `Person` (roots with rules of their own); `GiftPlan`, `Receipt`, `ReceiptLink`, `Tag`, `Gift`, `Donation`, `Organization`, `Reimbursement`, `TransferMatch`, `Relationship`, `WashSale`, `Alert`, `ImportMapping`, `StatementLayout`, `TaxBookFiler`, `Activity`, `User`, `Group`, `LinkedItem` | written by hand in `store/access_views.py`, one function each, citing its requirement |
+   | rule (its share kind, for a root) | `TaxBook`, `Person`, `Document` (roots with rules of their own); `GiftPlan`, `DocumentLink`, `Tag`, `Gift`, `Donation`, `Organization`, `Reimbursement`, `TransferMatch`, `Relationship`, `WashSale`, `Alert`, `ImportMapping`, `StatementLayout`, `TaxBookFiler`, `Activity`, `User`, `Group`, `LinkedItem` | written by hand in `store/access_views.py`, one function each, citing its requirement |
    | per-user (its user column) | `AccessToken`, `AlertState`, `BudgetReviewViewer`, `CountedAccount`, `LinkColor`, `TypedPrice`, `WatchedInstrument`, `Rule`, `AssumptionSet`, `UserTimeZone`, `Connection` | generated: its user's alone, `writable` and `deletable`; `Connection` also `configurable` (its credentials) |
    | admin | `Setting`, `PriceSource`, `Connector`, `Courier`, `CourierCredential`, `Link`, `LinkFile`, `LinkSent`, `QueuedEmail`, `Release`, `SignupRequest` | generated: every admin holds everything; no one else reads it |
    | relation | the many-to-many tables (§1.2) | none: a query asks for one side's records and joins that side's view, and the other side's when it returns both |
@@ -501,8 +502,8 @@ ever read for them.
    - *through a key*: that permission on the record a key of the new one names, by default a
      child's key and what changing it asks (`writes`); a share asks `shareable` on its item;
    - *all of* several: a reimbursement, both its transactions `writable`;
-   - *by kind*: a kind column picks the table its key names (a receipt's link);
-   - *anyone* signed in (roots, receipts, categories), *own* (per-user tables: the row is the
+   - *by kind*: a kind column picks the table its key names (a document's link);
+   - *anyone* signed in (roots, documents, categories), *own* (per-user tables: the row is the
      caller's), *admin*, *never* (the server's own), or *code*: a rule of its own, in the
      kind's code (a relationship, a person, a user).
 
@@ -613,6 +614,11 @@ Each table's default, by the table's name:
 | Courier               | `-createdAt`, `-id`                         |
 | CourierCredential     | `setting`, `id`                             |
 | DataVersion           | `name`                                      |
+| Document               | `-createdAt`, `-id`                         |
+| DocumentLine           | `position`, `createdAt`, `id`               |
+| DocumentLink           | `createdAt`, `id`                           |
+| DocumentShare          | `createdAt`, `id`                           |
+| DocumentTags           | `createdAt`, `documentId`, `tagId`           |
 | Donation              | `-date`, `-createdAt`, `-id`                |
 | EducationPlan         | `createdAt`, `id`                           |
 | EstimatedPayment      | `quarter`, `id`                             |
@@ -664,10 +670,6 @@ Each table's default, by the table's name:
 | QualifiedExpense      | `-date`, `-createdAt`, `-id`                |
 | QueuedEmail           | `queuedAt`, `id`                            |
 | Quote                 | `quotedAt`, `id`                            |
-| Receipt               | `-createdAt`, `-id`                         |
-| ReceiptLine           | `position`, `createdAt`, `id`               |
-| ReceiptLink           | `createdAt`, `id`                           |
-| ReceiptTags           | `createdAt`, `receiptId`, `tagId`           |
 | Reconciliation        | `statementDate`, `id`                       |
 | RecoveryCode          | `createdAt`, `id`                           |
 | Reimbursement         | `createdAt`, `id`                           |

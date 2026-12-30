@@ -144,6 +144,7 @@
  * @property {(string | null)} [groupId]
  * @property {("read" | "write")} allow
  * @property {boolean} [includeReceipts]
+ * @property {boolean} [includeDocuments]
  */
 
 /**
@@ -292,11 +293,11 @@
  */
 
 /**
- * Receipts already uploaded, attached to the rows ticked (S12.2.3, S9.3).
+ * Documents already uploaded, attached to the rows ticked (S12.2.3, S9.3).
  * @typedef {Object} Attach
  * @property {Array<string>} [ids]
  * @property {(TxnResult | null)} [result]
- * @property {Array<string>} receiptIds
+ * @property {Array<string>} documentIds
  */
 
 /**
@@ -398,8 +399,24 @@
  */
 
 /**
- * @typedef {Object} Body_upload_ui_api_receipts_post
+ * @typedef {Object} Body_upload_ui_api_documents_post
  * @property {string} file
+ * @property {boolean} [receipt]
+ * @property {(
+ *   | (
+ *       | "receipt"
+ *       | "statement"
+ *       | "contract"
+ *       | "correspondence"
+ *       | "appraisal"
+ *       | "certificate"
+ *       | "photo"
+ *       | "tax-form"
+ *       | "other"
+ *     )
+ *   | null
+ * )} [kind]
+ * @property {boolean} [filed]
  */
 
 /**
@@ -579,6 +596,7 @@
  * @property {(string | null)} [groupId]
  * @property {("read" | "write")} allow
  * @property {boolean} [includeReceipts]
+ * @property {boolean} [includeDocuments]
  */
 
 /**
@@ -680,7 +698,7 @@
  * @property {(string | null)} parentId
  * @property {(string | null)} taxTag
  * @property {string} path
- * @property {(number | null)} keepReceiptsYears
+ * @property {(number | null)} keepDocumentsYears
  * @property {boolean} shipped
  * @property {(string | null)} builtIn
  * @property {boolean} serverNamed
@@ -693,14 +711,14 @@
 
 /**
  * A category as a draft saves it (S2.5): its name, kind, parent and tax tag, and how long
- * receipts in it are kept, an admin's, since it decides what file pruning may remove
+ * documents in it are kept, an admin's, since it decides what file pruning may remove
  * (S14.10.1.1).
  * @typedef {Object} CategoryRecord
  * @property {string} name
  * @property {string} kind
  * @property {(string | null)} [parentId]
  * @property {(string | null)} [taxTag]
- * @property {(number | null)} [keepReceiptsYears]
+ * @property {(number | null)} [keepDocumentsYears]
  */
 
 /**
@@ -1140,6 +1158,111 @@
  */
 
 /**
+ * @typedef {Object} DocumentDetail
+ * @property {string} id
+ * @property {(
+ *   | "receipt"
+ *   | "statement"
+ *   | "contract"
+ *   | "correspondence"
+ *   | "appraisal"
+ *   | "certificate"
+ *   | "photo"
+ *   | "tax-form"
+ *   | "other"
+ * )} kind
+ * @property {boolean} filed
+ * @property {string} fileName
+ * @property {string} mediaType
+ * @property {number} size
+ * @property {string} uploadedAt
+ * @property {string} ownerId
+ * @property {string} ownerName
+ * @property {Access} access
+ * @property {(string | null)} date
+ * @property {(import('../kit/dec.js').Dec | null)} amount
+ * @property {(import('../kit/dec.js').Dec | null)} tax
+ * @property {(string | null)} payee
+ * @property {(string | null)} notes
+ * @property {(boolean | null)} linesAddUp
+ * @property {Array<string>} tags
+ * @property {Array<string>} tagIds
+ * @property {Array<moolakata__ui__documents__LinkOut>} links
+ * @property {number} alsoKeptWith
+ * @property {boolean} hasThumbnail
+ * @property {string} readStatus
+ * @property {(string | null)} readError
+ * @property {Array<string>} filled
+ * @property {boolean} keep
+ * @property {(string | null)} filePrunedAt
+ * @property {number} version
+ * @property {number} versionBackEnd
+ * @property {Array<Suggestion>} matches
+ * @property {(string | null)} text
+ * @property {Object<string, Suggested>} suggested
+ * @property {(import('../kit/dec.js').Dec | null)} scanTotal
+ * @property {(boolean | null)} totalChecked
+ * @property {(string | null)} readMethod
+ * @property {(string | null)} readEngine
+ * @property {(string | null)} readAt
+ * @property {string} kept
+ * @property {string} keptState
+ * @property {(string | null)} keptUntil
+ * @property {boolean} keptSoon
+ * @property {(string | null)} keptWhy
+ * @property {(string | null)} keptWarn
+ */
+
+/**
+ * @typedef {Object} DocumentLineOut
+ * @property {string} documentId
+ * @property {number} position
+ * @property {string} description
+ * @property {string} [quantity]
+ * @property {(import('../kit/dec.js').Dec | null)} [unitPrice]
+ * @property {import('../kit/dec.js').Dec} amount
+ * @property {(string | null)} [splitId]
+ * @property {string} id
+ * @property {number} version
+ * @property {Access} access
+ * @property {boolean} fromReading
+ * @property {(string | null)} usedBy
+ * @property {string} given
+ * @property {(string | null)} usualCategoryId
+ */
+
+/**
+ * One line of a document (S9.8.9.1), as a draft saves it: typed or corrected in the
+ * document's dialog, or the part of a split it goes into, set by Split by Lines…
+ * (S9.8.9.4).
+ * @typedef {Object} DocumentLineRecord
+ * @property {string} documentId
+ * @property {number} position
+ * @property {string} description
+ * @property {(number | string)} [quantity]
+ * @property {(import('../kit/dec.js').Dec | null)} [unitPrice]
+ * @property {import('../kit/dec.js').Dec} amount
+ * @property {(string | null)} [splitId]
+ */
+
+/**
+ * What a document is attached to, as a draft makes or takes it away (S9.3): a record of
+ * its own, never changed. `itemId` names a record of the kind's table.
+ * @typedef {Object} DocumentLinkRecord
+ * @property {string} documentId
+ * @property {(
+ *   | "transaction"
+ *   | "account"
+ *   | "person"
+ *   | "item"
+ *   | "expense"
+ *   | "gift"
+ *   | "donation"
+ * )} kind
+ * @property {string} itemId
+ */
+
+/**
  * @typedef {Object} DocumentOut
  * @property {string} id
  * @property {string} direction
@@ -1148,23 +1271,94 @@
  * @property {(string | null)} accountId
  * @property {(string | null)} accountName
  * @property {(string | null)} filingId
- * @property {(string | null)} receiptId
+ * @property {(string | null)} documentId
  * @property {(string | null)} fileName
+ * @property {(string | null)} fileKind
  * @property {(string | null)} notes
  * @property {number} version
  */
 
 /**
- * A tax document of a book (S8.16), received or filed, with its file.
+ * A document as a draft saves it (S9.8): what was read from it, or typed, and whether it is
+ * kept for ever. It is made by uploading its file; what it is attached to are pairs of their
+ * own (S13.8.6).
  * @typedef {Object} DocumentRecord
- * @property {string} [direction]
- * @property {string} form
- * @property {(string | null)} [issuer]
- * @property {(string | null)} [accountId]
- * @property {(string | null)} [filingId]
- * @property {(string | null)} [receiptId]
+ * @property {(
+ *   | "receipt"
+ *   | "statement"
+ *   | "contract"
+ *   | "correspondence"
+ *   | "appraisal"
+ *   | "certificate"
+ *   | "photo"
+ *   | "tax-form"
+ *   | "other"
+ * )} [kind]
+ * @property {boolean} [filed]
+ * @property {(string | null)} [date]
+ * @property {(import('../kit/dec.js').Dec | null)} [amount]
+ * @property {(import('../kit/dec.js').Dec | null)} [tax]
+ * @property {(string | null)} [payee]
  * @property {(string | null)} [notes]
- * @property {string} bookId
+ * @property {Array<string>} [tagIds]
+ * @property {boolean} [keep]
+ * @property {(boolean | null)} [totalChecked]
+ */
+
+/**
+ * @typedef {Object} DocumentRow
+ * @property {string} id
+ * @property {(
+ *   | "receipt"
+ *   | "statement"
+ *   | "contract"
+ *   | "correspondence"
+ *   | "appraisal"
+ *   | "certificate"
+ *   | "photo"
+ *   | "tax-form"
+ *   | "other"
+ * )} kind
+ * @property {boolean} filed
+ * @property {string} fileName
+ * @property {string} mediaType
+ * @property {number} size
+ * @property {string} uploadedAt
+ * @property {string} ownerId
+ * @property {string} ownerName
+ * @property {Access} access
+ * @property {(string | null)} date
+ * @property {(import('../kit/dec.js').Dec | null)} amount
+ * @property {(import('../kit/dec.js').Dec | null)} tax
+ * @property {(string | null)} payee
+ * @property {(string | null)} notes
+ * @property {(boolean | null)} linesAddUp
+ * @property {Array<string>} tags
+ * @property {Array<string>} tagIds
+ * @property {Array<moolakata__ui__documents__LinkOut>} links
+ * @property {number} alsoKeptWith
+ * @property {boolean} hasThumbnail
+ * @property {string} readStatus
+ * @property {(string | null)} readError
+ * @property {Array<string>} filled
+ * @property {boolean} keep
+ * @property {(string | null)} filePrunedAt
+ * @property {number} version
+ * @property {number} versionBackEnd
+ */
+
+/**
+ * A grant as the share dialog's draft saves it (S10.4): an item shared with one user or
+ * one group, at Read or Write; with a linked server's person, at Read, with Include receipts
+ * their images and text cross too (S11.5.1). It stays with its item and its grantee. Each
+ * shareable kind saves its own (`AccountShareRecord`, …), its item a `targetId` of that kind.
+ * @typedef {Object} DocumentShareRecord
+ * @property {string} targetId
+ * @property {(string | null)} [userId]
+ * @property {(string | null)} [groupId]
+ * @property {("read" | "write")} allow
+ * @property {boolean} [includeReceipts]
+ * @property {boolean} [includeDocuments]
  */
 
 /**
@@ -1194,7 +1388,7 @@
 
 /**
  * A donation as a draft saves it (S7.9.2): recorded whole; afterwards only what changes
- * after the fact does, the acknowledgment arriving (its file among `receiptIds`), a grant
+ * after the fact does, the acknowledgment arriving (its file among `documentIds`), a grant
  * paid, the organization, notes.
  * @typedef {Object} DonationRecord
  * @property {string} date
@@ -1210,7 +1404,7 @@
  * @property {boolean} [acknowledged]
  * @property {(boolean | null)} [granted]
  * @property {(string | null)} [notes]
- * @property {Array<string>} [receiptIds]
+ * @property {Array<string>} [documentIds]
  * @property {(string | null)} [planId]
  */
 
@@ -1298,7 +1492,7 @@
  * @property {string} kindLabel
  * @property {(string | null)} description
  * @property {import('../kit/dec.js').Dec} amount
- * @property {Array<ReceiptRow>} documents
+ * @property {Array<DocumentRow>} documents
  * @property {number} version
  */
 
@@ -1494,7 +1688,7 @@
  */
 
 /**
- * A line of a receipt kept with the gift, and how many of it the gift is (S7.8.9.3).
+ * A line of a document kept with the gift, and how many of it the gift is (S7.8.9.3).
  * @typedef {Object} GiftLineRecord
  * @property {string} giftId
  * @property {string} lineId
@@ -1523,7 +1717,7 @@
  * @property {Array<string>} receivers
  * @property {string} madeBy
  * @property {string} madeByName
- * @property {Array<ReceiptRow>} documents
+ * @property {Array<DocumentRow>} documents
  * @property {Access} access
  * @property {number} version
  */
@@ -1542,6 +1736,7 @@
  * @property {number} leadDays
  * @property {(string | null)} notes
  * @property {boolean} includeReceipts
+ * @property {boolean} includeDocuments
  * @property {Array<string>} receivers
  * @property {Array<string>} givers
  * @property {Array<string>} giverGroups
@@ -1562,7 +1757,7 @@
 
 /**
  * A gift as a draft saves it (S7.8): within a plan or direct, with its people as a set,
- * a received one's receivers, and the receipts kept with it (`receiptIds`).
+ * a received one's receivers, and the documents kept with it (`documentIds`).
  * @typedef {Object} GiftRecord
  * @property {(string | null)} [planId]
  * @property {Array<string>} [people]
@@ -1579,7 +1774,7 @@
  * @property {boolean} [cash]
  * @property {boolean} [thankYou]
  * @property {Array<string>} [receivers]
- * @property {Array<string>} [receiptIds]
+ * @property {Array<string>} [documentIds]
  */
 
 /**
@@ -1647,6 +1842,7 @@
  * @property {(string | null)} [groupId]
  * @property {("read" | "write")} allow
  * @property {boolean} [includeReceipts]
+ * @property {boolean} [includeDocuments]
  */
 
 /**
@@ -1684,6 +1880,12 @@
  * @property {string} id
  * @property {(string | null)} [deletedAt]
  * @property {(number | null)} [version]
+ */
+
+/**
+ * @typedef {Object} Grantees
+ * @property {Array<UserGrant>} users
+ * @property {Array<GroupGrant>} groups
  */
 
 /**
@@ -1910,6 +2112,7 @@
  * @property {string} sharedAt
  * @property {Array<string>} names
  * @property {boolean} includeReceipts
+ * @property {boolean} includeDocuments
  */
 
 /**
@@ -1992,7 +2195,7 @@
  * @property {Array<ValuationOut>} valuations
  * @property {Array<ImprovementOut>} improvements
  * @property {Array<PeriodOut>} residencePeriods
- * @property {Array<ReceiptRow>} documents
+ * @property {Array<DocumentRow>} documents
  * @property {Access} access
  */
 
@@ -2004,7 +2207,7 @@
 
 /**
  * An item as a draft saves it, with its sale (S1.10.5) and the photos and documents kept
- * with it (`receiptIds`, a set of uploaded receipts). Its valuations and improvements are
+ * with it (`documentIds`, a set of uploaded documents). Its valuations and improvements are
  * records of their own.
  * @typedef {Object} ItemRecord
  * @property {string} name
@@ -2035,7 +2238,7 @@
  * @property {(string | null)} [soldOn]
  * @property {(import('../kit/dec.js').Dec | null)} [proceeds]
  * @property {(import('../kit/dec.js').Dec | null)} [saleFees]
- * @property {Array<string>} [receiptIds]
+ * @property {Array<string>} [documentIds]
  */
 
 /**
@@ -2099,7 +2302,7 @@
  * @property {Array<Confirmation>} confirmations
  * @property {number} databaseBytes
  * @property {number} secrets
- * @property {number} receipts
+ * @property {number} documents
  * @property {(ReencryptScheduled | null)} [scheduled]
  * @property {(ReencryptReport | null)} [lastReencryption]
  * @property {(RestoreReport | null)} [lastRestore]
@@ -2242,6 +2445,7 @@
  * @property {string} serverName
  * @property {(string | null)} householdName
  * @property {boolean} includeReceipts
+ * @property {boolean} includeDocuments
  * @property {Array<UserGrant>} users
  */
 
@@ -2947,6 +3151,24 @@
  */
 
 /**
+ * @typedef {Object} Page_DocumentLineOut_
+ * @property {Array<DocumentLineOut>} items
+ * @property {number} total
+ * @property {number} offset
+ * @property {number} limit
+ * @property {(string | null)} [cursorToken]
+ */
+
+/**
+ * @typedef {Object} Page_DocumentRow_
+ * @property {Array<DocumentRow>} items
+ * @property {number} total
+ * @property {number} offset
+ * @property {number} limit
+ * @property {(string | null)} [cursorToken]
+ */
+
+/**
  * @typedef {Object} Page_DonationOut_
  * @property {Array<DonationOut>} items
  * @property {number} total
@@ -3165,24 +3387,6 @@
 /**
  * @typedef {Object} Page_Purchase_
  * @property {Array<Purchase>} items
- * @property {number} total
- * @property {number} offset
- * @property {number} limit
- * @property {(string | null)} [cursorToken]
- */
-
-/**
- * @typedef {Object} Page_ReceiptLineOut_
- * @property {Array<ReceiptLineOut>} items
- * @property {number} total
- * @property {number} offset
- * @property {number} limit
- * @property {(string | null)} [cursorToken]
- */
-
-/**
- * @typedef {Object} Page_ReceiptRow_
- * @property {Array<ReceiptRow>} items
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
@@ -3557,6 +3761,7 @@
  * @property {(string | null)} [groupId]
  * @property {("read" | "write")} allow
  * @property {boolean} [includeReceipts]
+ * @property {boolean} [includeDocuments]
  */
 
 /**
@@ -3633,6 +3838,7 @@
  * @property {number} [leadDays]
  * @property {(string | null)} [notes]
  * @property {boolean} [includeReceipts]
+ * @property {boolean} [includeDocuments]
  * @property {Array<string>} [receivers]
  * @property {Array<string>} [givers]
  * @property {Array<string>} [giverGroups]
@@ -3748,6 +3954,7 @@
  * @property {(string | null)} [groupId]
  * @property {("read" | "write")} allow
  * @property {boolean} [includeReceipts]
+ * @property {boolean} [includeDocuments]
  */
 
 /**
@@ -3937,6 +4144,11 @@
  *   | "died-on-invalid"
  *   | "direction-invalid"
  *   | "document-fixed"
+ *   | "document-linked"
+ *   | "document-read-only"
+ *   | "document-unreadable"
+ *   | "document-unshowable"
+ *   | "document-uploaded"
  *   | "donation-fixed"
  *   | "draw-invalid"
  *   | "driver-fixed"
@@ -4255,11 +4467,6 @@
  *   | "reader-receives"
  *   | "reading-off"
  *   | "reauth-required"
- *   | "receipt-linked"
- *   | "receipt-read-only"
- *   | "receipt-unreadable"
- *   | "receipt-unshowable"
- *   | "receipt-uploaded"
  *   | "received-direct"
  *   | "receiver-has-gifts"
  *   | "receiver-invalid"
@@ -4591,6 +4798,11 @@
  *       | "died-on-invalid"
  *       | "direction-invalid"
  *       | "document-fixed"
+ *       | "document-linked"
+ *       | "document-read-only"
+ *       | "document-unreadable"
+ *       | "document-unshowable"
+ *       | "document-uploaded"
  *       | "donation-fixed"
  *       | "draw-invalid"
  *       | "driver-fixed"
@@ -4909,11 +5121,6 @@
  *       | "reader-receives"
  *       | "reading-off"
  *       | "reauth-required"
- *       | "receipt-linked"
- *       | "receipt-read-only"
- *       | "receipt-unreadable"
- *       | "receipt-unshowable"
- *       | "receipt-uploaded"
  *       | "received-direct"
  *       | "receiver-has-gifts"
  *       | "receiver-invalid"
@@ -5184,6 +5391,7 @@
  * @property {(string | null)} [groupId]
  * @property {("read" | "write")} allow
  * @property {boolean} [includeReceipts]
+ * @property {boolean} [includeDocuments]
  */
 
 /**
@@ -5267,136 +5475,6 @@
  * @typedef {Object} RecastView
  * @property {string} date
  * @property {import('../kit/dec.js').Dec} fee
- */
-
-/**
- * @typedef {Object} ReceiptDetail
- * @property {string} id
- * @property {string} fileName
- * @property {string} mediaType
- * @property {number} size
- * @property {string} uploadedAt
- * @property {string} ownerId
- * @property {string} ownerName
- * @property {Access} access
- * @property {(string | null)} date
- * @property {(import('../kit/dec.js').Dec | null)} amount
- * @property {(import('../kit/dec.js').Dec | null)} tax
- * @property {(string | null)} payee
- * @property {(string | null)} notes
- * @property {(boolean | null)} linesAddUp
- * @property {Array<string>} tags
- * @property {Array<string>} tagIds
- * @property {Array<moolakata__ui__receipts__LinkOut>} links
- * @property {number} alsoKeptWith
- * @property {boolean} hasThumbnail
- * @property {string} readStatus
- * @property {(string | null)} readError
- * @property {Array<string>} filled
- * @property {boolean} keep
- * @property {(string | null)} filePrunedAt
- * @property {number} version
- * @property {number} versionBackEnd
- * @property {Array<Suggestion>} matches
- * @property {(string | null)} text
- * @property {Object<string, Suggested>} suggested
- * @property {(import('../kit/dec.js').Dec | null)} scanTotal
- * @property {(boolean | null)} totalChecked
- * @property {(string | null)} readMethod
- * @property {(string | null)} readEngine
- * @property {(string | null)} readAt
- * @property {string} kept
- * @property {string} keptState
- * @property {(string | null)} keptUntil
- * @property {boolean} keptSoon
- * @property {(string | null)} keptWhy
- * @property {(string | null)} keptWarn
- */
-
-/**
- * @typedef {Object} ReceiptLineOut
- * @property {string} receiptId
- * @property {number} position
- * @property {string} description
- * @property {string} [quantity]
- * @property {(import('../kit/dec.js').Dec | null)} [unitPrice]
- * @property {import('../kit/dec.js').Dec} amount
- * @property {(string | null)} [splitId]
- * @property {string} id
- * @property {number} version
- * @property {Access} access
- * @property {boolean} fromReading
- * @property {(string | null)} usedBy
- * @property {string} given
- * @property {(string | null)} usualCategoryId
- */
-
-/**
- * One line of a receipt (S9.8.9.1), as a draft saves it: typed or corrected in the
- * receipt's dialog, or the part of a split it goes into, set by Split by Lines…
- * (S9.8.9.4).
- * @typedef {Object} ReceiptLineRecord
- * @property {string} receiptId
- * @property {number} position
- * @property {string} description
- * @property {(number | string)} [quantity]
- * @property {(import('../kit/dec.js').Dec | null)} [unitPrice]
- * @property {import('../kit/dec.js').Dec} amount
- * @property {(string | null)} [splitId]
- */
-
-/**
- * What a receipt is attached to, as a draft makes or takes it away (S9.3): a record of
- * its own, never changed. `itemId` names a record of the kind's table.
- * @typedef {Object} ReceiptLinkRecord
- * @property {string} receiptId
- * @property {("transaction" | "account" | "item" | "expense" | "gift" | "donation")} kind
- * @property {string} itemId
- */
-
-/**
- * A receipt as a draft saves it (S9.8): what was read from it, or typed, and whether it is
- * kept for ever. It is made by uploading its file; what it is attached to are pairs of their
- * own (S13.8.6).
- * @typedef {Object} ReceiptRecord
- * @property {(string | null)} [date]
- * @property {(import('../kit/dec.js').Dec | null)} [amount]
- * @property {(import('../kit/dec.js').Dec | null)} [tax]
- * @property {(string | null)} [payee]
- * @property {(string | null)} [notes]
- * @property {Array<string>} [tagIds]
- * @property {boolean} [keep]
- * @property {(boolean | null)} [totalChecked]
- */
-
-/**
- * @typedef {Object} ReceiptRow
- * @property {string} id
- * @property {string} fileName
- * @property {string} mediaType
- * @property {number} size
- * @property {string} uploadedAt
- * @property {string} ownerId
- * @property {string} ownerName
- * @property {Access} access
- * @property {(string | null)} date
- * @property {(import('../kit/dec.js').Dec | null)} amount
- * @property {(import('../kit/dec.js').Dec | null)} tax
- * @property {(string | null)} payee
- * @property {(string | null)} notes
- * @property {(boolean | null)} linesAddUp
- * @property {Array<string>} tags
- * @property {Array<string>} tagIds
- * @property {Array<moolakata__ui__receipts__LinkOut>} links
- * @property {number} alsoKeptWith
- * @property {boolean} hasThumbnail
- * @property {string} readStatus
- * @property {(string | null)} readError
- * @property {Array<string>} filled
- * @property {boolean} keep
- * @property {(string | null)} filePrunedAt
- * @property {number} version
- * @property {number} versionBackEnd
  */
 
 /**
@@ -5489,7 +5567,7 @@
  * @typedef {Object} ReencryptReport
  * @property {string} finishedAt
  * @property {(string | null)} why
- * @property {Array<string>} receiptsSetAside
+ * @property {Array<string>} documentsSetAside
  * @property {Array<string>} secretsSetAside
  * @property {Object<string, string>} copies
  * @property {(string | null)} [rotationUnfinished]
@@ -5680,8 +5758,8 @@
  * @typedef {Object} RestoreReport
  * @property {(string | null)} at
  * @property {(string | null)} source
- * @property {Array<string>} receiptsSetAside
- * @property {Array<string>} receiptsUnopened
+ * @property {Array<string>} documentsSetAside
+ * @property {Array<string>} documentsUnopened
  * @property {Array<string>} secretsUnopened
  */
 
@@ -6185,7 +6263,7 @@
 /**
  * @typedef {Object} StorageOut
  * @property {number} databaseBytes
- * @property {number} receiptsBytes
+ * @property {number} documentsBytes
  * @property {Size} expired
  * @property {Size} later
  * @property {Size} forever
@@ -6321,6 +6399,20 @@
  * @property {(string | null)} [groupId]
  * @property {("read" | "write")} allow
  * @property {boolean} [includeReceipts]
+ * @property {boolean} [includeDocuments]
+ */
+
+/**
+ * A tax document of a book (S8.16), received or filed, with its file.
+ * @typedef {Object} TaxDocumentRecord
+ * @property {string} [direction]
+ * @property {string} form
+ * @property {(string | null)} [issuer]
+ * @property {(string | null)} [accountId]
+ * @property {(string | null)} [filingId]
+ * @property {(string | null)} [documentId]
+ * @property {(string | null)} [notes]
+ * @property {string} bookId
  */
 
 /**
@@ -6584,7 +6676,7 @@
  * @property {Array<PickOut>} [picks]
  * @property {Array<string>} tags
  * @property {Array<string>} tagIds
- * @property {number} receipts
+ * @property {number} documents
  * @property {Access} access
  * @property {(string | null)} [figuresFixed]
  * @property {(string | null)} [reinvestmentId]
@@ -6731,6 +6823,7 @@
  * @property {(string | null)} [shareId]
  * @property {number} [version]
  * @property {boolean} [includeReceipts]
+ * @property {boolean} [includeDocuments]
  */
 
 /**
@@ -6988,6 +7081,26 @@
  */
 
 /**
+ * A transaction it supports, the account it is kept on (a statement), or what else it is
+ * kept with: a person, an item, a qualified expense, a gift, a donation, a tax document. `id`
+ * and `version` are the link's own (`DocumentLink`); a tax document's file has none.
+ * @typedef {Object} moolakata__ui__documents__LinkOut
+ * @property {(string | null)} id
+ * @property {(number | null)} version
+ * @property {string} kind
+ * @property {string} itemId
+ * @property {(string | null)} transactionId
+ * @property {(string | null)} accountId
+ * @property {(string | null)} accountName
+ * @property {(string | null)} date
+ * @property {(import('../kit/dec.js').Dec | null)} amount
+ * @property {(string | null)} payee
+ * @property {string} label
+ * @property {boolean} [statement]
+ * @property {(Access | null)} [access]
+ */
+
+/**
  * @typedef {Object} moolakata__ui__education__ContributionOut
  * @property {(string | null)} [id]
  * @property {string} transactionId
@@ -7058,7 +7171,7 @@
  * @property {(string | null)} keyMadeAt
  * @property {(string | null)} keyMadeBy
  * @property {number} sizeBytes
- * @property {number} receipts
+ * @property {number} documents
  * @property {number} [workerBytes]
  * @property {boolean} [workerLarge]
  * @property {number} items
@@ -7171,26 +7284,6 @@
  */
 
 /**
- * A transaction it supports, the account it is kept on (a statement), or what else it is
- * kept with: an item, a qualified expense, a gift, a donation, a tax document. `id` and
- * `version` are the link's own (`ReceiptLink`); a tax document's file has none.
- * @typedef {Object} moolakata__ui__receipts__LinkOut
- * @property {(string | null)} id
- * @property {(number | null)} version
- * @property {string} kind
- * @property {string} itemId
- * @property {(string | null)} transactionId
- * @property {(string | null)} accountId
- * @property {(string | null)} accountName
- * @property {(string | null)} date
- * @property {(import('../kit/dec.js').Dec | null)} amount
- * @property {(string | null)} payee
- * @property {string} label
- * @property {boolean} [statement]
- * @property {(Access | null)} [access]
- */
-
-/**
  * @typedef {Object} moolakata__ui__session__Household
  * @property {string} name
  * @property {Object<string, unknown>} avatar
@@ -7219,7 +7312,7 @@
  * @property {Access} access
  * @property {number} [uses]
  * @property {number} [transactions]
- * @property {number} [receipts]
+ * @property {number} [documents]
  */
 
 /**
@@ -7262,7 +7355,7 @@
  * @property {string} label
  * @property {import('../kit/dec.js').Dec} total
  * @property {number} count
- * @property {number} withReceipts
+ * @property {number} withDocuments
  */
 
 /**

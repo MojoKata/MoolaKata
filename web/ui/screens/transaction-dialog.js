@@ -3,9 +3,9 @@
 // retirement account, the contribution year and who contributed.
 import { useState } from 'preact/hooks';
 import { useApi, useList } from '../app/hooks.js';
-import { linesIn, loadLines, ReceiptLinkRec } from '../components/receipt.js';
-import { followed, splitParts } from '../components/receipt-lines.js';
-import { ReceiptPicker } from '../components/receipt-picker.js';
+import { DocumentLinkRec, linesIn, loadLines } from '../components/document.js';
+import { followed, splitParts } from '../components/document-lines.js';
+import { DocumentPicker } from '../components/document-picker.js';
 import { html } from '../app/html.js';
 import { Amt, said } from '../kit/amount.js';
 import { api } from '../api/client.js';
@@ -403,8 +403,8 @@ export function TransactionDialog({ close, txn, start, accounts, accountId, from
         ? html`
           <${Beyond} t=${t} parts=${parts} type=${type} />
           <${InBudgets} txn=${txn} rec=${t} />
-          ${txn.receipts && draft
-            ? html`<${TxnReceipts} txn=${txn} draft=${draft} canWrite=${false} />`
+          ${txn.documents && draft
+            ? html`<${TxnDocuments} txn=${txn} draft=${draft} canWrite=${false} />`
             : null}
         `
         : t
@@ -563,7 +563,7 @@ export function TransactionDialog({ close, txn, start, accounts, accountId, from
           </${Reads}>
           ${editing ? html`<${InBudgets} txn=${txn} rec=${t} />` : null}
           ${editing && draft
-            ? html`<${TxnReceipts} txn=${txn} draft=${draft} canWrite=${!readOnly} />`
+            ? html`<${TxnDocuments} txn=${txn} draft=${draft} canWrite=${!readOnly} />`
             : null}
         `
         : null}
@@ -609,49 +609,49 @@ function InBudgets({ txn, rec }) {
 }
 
 /**
- * The receipts attached to a transaction (S9.3), each opening its file, and a way to add one:
+ * The documents attached to a transaction (S9.3), each opening its file, and a way to add one:
  * picked from those already uploaded (S12.2.3), never uploaded here, and attached by the
  * transaction's draft when it is saved.
  * @param {{ txn: any, draft: any, canWrite: boolean }} p
  */
-function TxnReceipts({ txn, draft, canWrite }) {
-  const res = useList(`/transactions/${txn.id}/receipts`);
+function TxnDocuments({ txn, draft, canWrite }) {
+  const res = useList(`/transactions/${txn.id}/documents`);
   const rows = /** @type {any[]} */ (res.data) || [];
   const [names, setNames] = useState(/** @type {{ [id: string]: string }} */ ({}));
-  const adding = /** @type {ReceiptLinkRec[]} */ (
-    draft.records.filter((/** @type {any} */ x) => x instanceof ReceiptLinkRec && !x.removed)
+  const adding = /** @type {DocumentLinkRec[]} */ (
+    draft.records.filter((/** @type {any} */ x) => x instanceof DocumentLinkRec && !x.removed)
   );
   const add = async () => {
-    const got = await openDialog(ReceiptPicker, { count: 1 });
+    const got = await openDialog(DocumentPicker, { count: 1 });
     if (!got?.length) return;
     setNames((was) => ({ ...was, ...Object.fromEntries(got.map((r) => [r.id, r.name])) }));
     for (const r of got) {
       // Attached already, or already in the draft: once is enough.
       if (rows.some((x) => x.id === r.id)) continue;
-      if (adding.some((x) => x.get('receiptId') === r.id)) continue;
-      draft.add(ReceiptLinkRec, { receiptId: r.id, kind: 'transaction', itemId: txn.id });
+      if (adding.some((x) => x.get('documentId') === r.id)) continue;
+      draft.add(DocumentLinkRec, { documentId: r.id, kind: 'transaction', itemId: txn.id });
     }
   };
   return html`
-    <div class="field" data-help="receipts" id="x-receipts">
-      <div class="small" style=${{ color: 'var(--fg-dim)', marginBottom: '6px' }}>Receipts</div>
+    <div class="field" data-help="documents" id="x-documents">
+      <div class="small" style=${{ color: 'var(--fg-dim)', marginBottom: '6px' }}>Documents</div>
       <div class="toolbar" style=${{ flexWrap: 'wrap', margin: 0 }}>
         ${rows.map((r) =>
           html`
-            <a class="pill" href=${`/ui/api/receipts/${r.id}/file`} target="_blank"
+            <a class="pill" href=${`/ui/api/documents/${r.id}/file`} target="_blank"
               rel="noopener">${r.payee || r.fileName}</a>
           `
         )}
         ${adding.map((x) =>
           html`
-            <span class="pill info" title="Attached when you save">${names[x.get('receiptId')] ||
-              'Receipt'}</span><button type="button"
+            <span class="pill info" title="Attached when you save">${names[x.get('documentId')] ||
+              'Document'}</span><button type="button"
               class="icon-btn" aria-label="Do not attach it"
               onClick=${() => draft.remove(x)}><${Icon} name="x" /></button>
           `
         )}
         <${Action} class="btn sm" why=${canWrite ? null : READ_ONLY} onClick=${add}>
-          <${Icon} name="clip" /> Attach Receipt…</${Action}>
+          <${Icon} name="clip" /> Attach Document…</${Action}>
       </div>
     </div>
   `;
@@ -710,11 +710,11 @@ function TransferLots({ t, btc }) {
  * The receipt a transaction is split by (S9.8.9.4): of those attached to it, or being attached by
  * its draft, the first whose lines add up and whose amount is the transaction's, its sign aside;
  * else why none is.
- * @param {any[]} receipts @param {any} amount the transaction's
+ * @param {any[]} documents @param {any} amount the transaction's
  * @returns {{ receipt: any, why: null } | { receipt: null, why: string }}
  */
-export function receiptToSplitBy(receipts, amount) {
-  const lined = receipts.filter((r) => r.linesAddUp !== null && r.linesAddUp !== undefined);
+export function documentToSplitBy(documents, amount) {
+  const lined = documents.filter((r) => r.linesAddUp !== null && r.linesAddUp !== undefined);
   if (!lined.length) return { receipt: null, why: 'No receipt with lines is attached' };
   const adding = lined.filter((r) => r.linesAddUp);
   if (!adding.length) {
@@ -734,13 +734,13 @@ export function receiptToSplitBy(receipts, amount) {
  * @param {{ txn: any, t: Txn, draft: any, parts: Part[], readOnly: boolean }} p
  */
 function SplitByLines({ txn, t, draft, parts, readOnly }) {
-  const kept = useList(`/transactions/${txn.id}/receipts`, {}, ['receipt']);
+  const kept = useList(`/transactions/${txn.id}/documents`, {}, ['document']);
   const adding = draft.records.filter((/** @type {any} */ x) =>
-    x instanceof ReceiptLinkRec && !x.removed && x.state === 'new'
-  ).map((/** @type {any} */ x) => x.get('receiptId')).join();
-  const more = useApi(adding ? `/receipts/${adding.split(',')[0]}` : null);
+    x instanceof DocumentLinkRec && !x.removed && x.state === 'new'
+  ).map((/** @type {any} */ x) => x.get('documentId')).join();
+  const more = useApi(adding ? `/documents/${adding.split(',')[0]}` : null);
   const all = [...(kept.data || []), ...(more.data ? [more.data] : [])];
-  const { receipt, why } = receiptToSplitBy(all, t.get('amount'));
+  const { receipt, why } = documentToSplitBy(all, t.get('amount'));
   return html`
     <${Action} class="btn sm" why=${readOnly ? READ_ONLY : why}
       onClick=${() =>
@@ -767,7 +767,7 @@ class LineCategory extends Record {
 function SplitByLinesDialog({ close, t, draft, parts, receipt }) {
   useDialogGuide('dialog-split-by-lines');
   const cats = useCategories();
-  const res = useList(`/receipts/${receipt.id}/lines`);
+  const res = useList(`/documents/${receipt.id}/lines`);
   const [mine] = useState(() => new Draft());
   const lines = /** @type {any[]} */ (res.data) || [];
   // Each line's category is a record of this dialog's own draft, made as its line is first

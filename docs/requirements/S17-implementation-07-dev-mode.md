@@ -6,9 +6,9 @@
    dev server makes its key on first run and keeps the phrase in `web/.dev/phrase`, so it
    unlocks itself at every start; its data is throwaway, and an installed server never does
    this (S15.4). `https://localhost:37373` with a self-signed certificate, `web/.dev/` for
-   data and receipts, seed users (`admin`, `jane`, `john`, a *Household* group), a year
+   data and documents, seed users (`admin`, `jane`, `john`, a *Household* group), a year
    of seeded transactions across every account type, open and closed option positions with an
-   assignment and a wash sale, budgets, two projections, receipts, a **stub price source**
+   assignment and a wash sale, budgets, two projections, documents, a **stub price source**
    (deterministic random walks, `--stubs`), and a **stub wallet source** (a made-up history,
    the same for an address every time, dated from the server's clock), which nothing outside
    answers: dev mode's Courier answers it, read as any source is (S19.10.2). The stub is a

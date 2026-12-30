@@ -115,19 +115,19 @@ def test_db_restore_under_an_earlier_phrase_asks_on_the_terminal_and_says_what_n
 ):
     """S15.6.8: a backup made before a rotation and its re-encryption restores under the phrase
     typed, its own. The question naming both phrases is asked y or N, and yes in any case goes
-    on; the receipts, under the data key it replaced, are re-wrapped once that keyring's phrase
+    on; the documents, under the data key it replaced, are re-wrapped once that keyring's phrase
     is typed when asked for. It says where the replaced files went and what to do next."""
-    keyed_config.receipts_dir.mkdir(parents=True)
-    public = store.keys.keys.receipts.public_key()
-    files.write(keyed_config.receipts_dir / "r1.mkr", [b"one"], public, "r1")
+    keyed_config.documents_dir.mkdir(parents=True)
+    public = store.keys.keys.documents.public_key()
+    files.write(keyed_config.documents_dir / "r1.mkr", [b"one"], public, "r1")
     made = maintenance.backup(keyed_config, store)
-    old_receipts = store.keys.keys.receipts
+    old_documents = store.keys.keys.documents
     new_key = os.urandom(16)
     rotated, _ = maintenance.rotate_running(keyed_config, store, new_key, {made.name: "leave"})
     rotated.db.dispose()
     store.db.dispose()
     maintenance.open_store(keyed_config, new_key).db.dispose()  # the unlock re-encrypts
-    assert not journaled.opens(keyed_config.receipts_dir / "r1.mkr", old_receipts, "r1")
+    assert not journaled.opens(keyed_config.documents_dir / "r1.mkr", old_documents, "r1")
 
     prompts = _typed(monkeypatch, master_key, other=new_key)
     asked: list = []
@@ -146,5 +146,5 @@ def test_db_restore_under_an_earlier_phrase_asks_on_the_terminal_and_says_what_n
         "start the server and unlock it: it opens the restored database, migrating it if needed",
     ]
     assert master.read_keyring(keyed_config.keyring_path).master_id == master.key_id(master_key)
-    assert journaled.opens(keyed_config.receipts_dir / "r1.mkr", old_receipts, "r1")
+    assert journaled.opens(keyed_config.documents_dir / "r1.mkr", old_documents, "r1")
     assert _queued(keyed_config) == [("db.restore", {"name": made.name, "aside": aside.name})]

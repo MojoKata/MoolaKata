@@ -549,14 +549,14 @@ class LinkedFile(Model):
 
 @router.get("/linked/{link_id}/files", response_model=list[LinkedFile])
 def files(link_id: str, request: Request, c: Caller = Depends(caller)):
-    """The receipts that crossed with items shared with you (S11.5.1), as the copy's worker
+    """The documents that crossed with items shared with you (S11.5.1), as the copy's worker
     lists them."""
     return _listed(_window(request, c, link_id))
 
 
 @router.get("/linked/{link_id}/files/{file_id}")
 def file(link_id: str, file_id: str, request: Request, c: Caller = Depends(caller)):
-    """One of the copy's files (a receipt, a document), served by the copy's worker through
+    """One of the copy's files (a document, a document), served by the copy's worker through
     this server's guard (S11.10.1, S12.10.3): the worker opens it, checks its type and its hash
     and streams it; this server opens nothing of it, and adds its own rules for a file on the
     way out (`workers.guarded`): a sandbox, `nosniff`, and only an image or a PDF shown in the

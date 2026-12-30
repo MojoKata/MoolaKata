@@ -28,7 +28,7 @@ from browser import (
     made,
     months_back,
     pass_on,
-    pick_receipts,
+    pick_documents,
     press_in_dialog,
     row_by_id,
     signed_in,
@@ -54,8 +54,8 @@ from moolakata.dev.waits import until
 
 pytestmark = pytest.mark.browser
 # Lists of the household's that its tests add to: a row is scrolled to before it is used.
-RECEIPTS = '[aria-label="Receipts"]:is([role=grid], [role=list])'
-DOCUMENTS = '[role=grid][aria-label="Documents received and expected"]'
+DOCUMENTS = '[aria-label="Documents"]:is([role=grid], [role=list])'
+TAX_DOCUMENTS = '[role=grid][aria-label="Documents received and expected"]'
 DONATIONS = '[role=grid][aria-label="Donations"]'
 # A row's last action opens it (S12.19.5), after any others it holds (S12.20.19).
 OPENS = "button.row-tool:last-of-type"
@@ -63,10 +63,10 @@ OPEN_POSITIONS = '[role=grid][aria-label="Open positions"]'
 
 
 def blue_bottle(page, h: Household):
-    """The receipt the household was seeded with, its card scrolled to: the receipts its tests
+    """The document the household was seeded with, its card scrolled to: the documents its tests
     upload since may come before it."""
-    return row_by_id(page, RECEIPTS, h.extra["receipt"]["id"]).get_by_role(
-        "button", name="Receipt Blue Bottle"
+    return row_by_id(page, DOCUMENTS, h.extra["document"]["id"]).get_by_role(
+        "button", name="Document Blue Bottle"
     )
 
 
@@ -165,9 +165,9 @@ def budget_of(h: Household) -> dict:
     return h.c.get(f"/ui/api/budgets/{h.budget['id']}").json()
 
 
-def receipt_of(h: Household) -> dict:
-    """The receipt's fields as read; what reading it adds is the server's, not the form's."""
-    r = h.c.get(f"/ui/api/receipts/{h.extra['receipt']['id']}").json()
+def document_of(h: Household) -> dict:
+    """The document's fields as read; what reading it adds is the server's, not the form's."""
+    r = h.c.get(f"/ui/api/documents/{h.extra['document']['id']}").json()
     return {k: r[k] for k in ("date", "amount", "payee", "notes", "tags", "keep", "links")}
 
 
@@ -242,12 +242,12 @@ FORMS = [
         lambda h: h.c.get(f"/ui/api/portfolios/{h.extra['portfolio']['id']}").json(),
     ),
     row_form(
-        "a receipt kept for ever, with its notes and tags",
-        lambda h: "/ui/receipts",
-        "Receipts",
+        "a document kept for ever, with its notes and tags",
+        lambda h: "/ui/documents",
+        "Documents",
         "Blue Bottle",
-        receipt_of,
-        'button[aria-label="Receipt Blue Bottle"]',
+        document_of,
+        'button[aria-label="Document Blue Bottle"]',
     ),
     Form(
         "an active retirement projection's inputs, a fixed withdrawal among them",
@@ -1066,17 +1066,17 @@ def test_a_homes_residence_period_is_saved_with_it_for_each_person_chosen(browse
     page.close()
 
 
-# ---------- what the receipts' dialog alone does ----------
+# ---------- what the documents' dialog alone does ----------
 
 
-def test_a_receipt_is_attached_and_detached_with_save(browser, household):
+def test_a_document_is_attached_and_detached_with_save(browser, household):
     """Attach and Detach change its draft; the link is made, or taken away, on Save."""
     h = household
-    r = h.extra["receipt"]
+    r = h.extra["document"]
     t = made(make(h.c, "Txn", accountId=h.checking["id"], date=r["date"], amount="-6.40",
                   payee="Blue Bottle Coffee"))  # fmt: skip
-    links = lambda: h.c.get(f"/ui/api/receipts/{r['id']}").json()["links"]  # noqa: E731
-    page, problems = signed_in(browser, h, "/ui/receipts", RECEIPTS)
+    links = lambda: h.c.get(f"/ui/api/documents/{r['id']}").json()["links"]  # noqa: E731
+    page, problems = signed_in(browser, h, "/ui/documents", DOCUMENTS)
     blue_bottle(page, h).click()
     wait(page, '.dialog button:has-text("Attach")', problems)
     page.click('.dialog button:has-text("Attach")')
@@ -1103,22 +1103,22 @@ def test_keep_says_how_long_the_file_is_kept_and_warns_only_while_it_expires(bro
     import json
 
     h = household
-    r = h.extra["receipt"]
-    why = "Kept until Dec 2026: Dining keeps receipts 2 years"
+    r = h.extra["document"]
+    why = "Kept until Dec 2026: Dining keeps documents 2 years"
 
     def soon(route):
         out = pass_on(route)
         body = {**out.json(), "keptWhy": why, "keptWarn": "Expires Dec 2026", "keep": False}
         route.fulfill(response=out, body=json.dumps(body))
 
-    page, problems = signed_in(browser, h, "/ui/receipts", RECEIPTS)
-    page.route(f"**/ui/api/receipts/{r['id']}", soon)
+    page, problems = signed_in(browser, h, "/ui/documents", DOCUMENTS)
+    page.route(f"**/ui/api/documents/{r['id']}", soon)
     blue_bottle(page, h).click()
     keep = page.locator('.dialog span[tabindex="0"]:text-is("Keep")')
     wait(page, '.dialog .pill.warn:has-text("Expires Dec 2026")', problems)
     assert keep.get_attribute("data-tip") == why
     assert page.locator(".dialog .pill.warn").get_attribute("data-tip") == why
-    assert page.locator(".dialog :text('keeps receipts')").count() == 0, "no hint line"
+    assert page.locator(".dialog :text('keeps documents')").count() == 0, "no hint line"
     page.click("#f-keep")
     wait(page, ".dialog .pill.warn", problems, state="detached")
     assert keep.get_attribute("data-tip") == "Kept for ever"
@@ -1126,15 +1126,15 @@ def test_keep_says_how_long_the_file_is_kept_and_warns_only_while_it_expires(bro
     page.close()
 
 
-def test_a_receipt_whose_file_was_pruned_has_no_read_again(browser, household):
-    """S14.10.5, S9.8.6: a pruned file never comes back, so its receipt has nothing to read
+def test_a_document_whose_file_was_pruned_has_no_read_again(browser, household):
+    """S14.10.5, S9.8.6: a pruned file never comes back, so its document has nothing to read
     again; the button is left out, not shown off (the file's note says why)."""
     import json
 
     h = household
-    r = h.extra["receipt"]
+    r = h.extra["document"]
     again = '.dialog button:has-text("Read Again")'
-    page, problems = signed_in(browser, h, "/ui/receipts", RECEIPTS)
+    page, problems = signed_in(browser, h, "/ui/documents", DOCUMENTS)
     blue_bottle(page, h).click()
     wait(page, again, problems)
     press_in_dialog(page, "Escape")
@@ -1149,7 +1149,7 @@ def test_a_receipt_whose_file_was_pruned_has_no_read_again(browser, household):
         }
         route.fulfill(response=out, body=json.dumps(body))
 
-    page.route(f"**/ui/api/receipts/{r['id']}", pruned)
+    page.route(f"**/ui/api/documents/{r['id']}", pruned)
     blue_bottle(page, h).click()
     wait(page, ".dialog :text('File pruned Oct 1, 2026')", problems)
     assert page.locator(again).count() == 0
@@ -1162,9 +1162,9 @@ def test_a_total_the_text_and_the_scan_disagree_on_is_confirmed_by_picking_one(b
     import json
 
     h = household
-    r = h.extra["receipt"]
+    r = h.extra["document"]
     flag = ".dialog .notice:has-text('The text and the scan disagree')"
-    page, problems = signed_in(browser, h, "/ui/receipts", RECEIPTS)
+    page, problems = signed_in(browser, h, "/ui/documents", DOCUMENTS)
 
     def disagreeing(route):
         out = pass_on(route)
@@ -1177,14 +1177,14 @@ def test_a_total_the_text_and_the_scan_disagree_on_is_confirmed_by_picking_one(b
     sent = []
 
     def confirmed(route):
-        # What the dialog sends is the test's; the server, whose receipt was never read so,
+        # What the dialog sends is the test's; the server, whose document was never read so,
         # gets the save without it.
         body = json.loads(route.request.post_data)
         sent.append(body["ops"][0]["fields"])
         body["ops"][0]["fields"] = {}
         route.continue_(post_data=json.dumps(body))
 
-    page.route(f"**/ui/api/receipts/{r['id']}", disagreeing)
+    page.route(f"**/ui/api/documents/{r['id']}", disagreeing)
     page.route("**/ui/api/save", confirmed)
     blue_bottle(page, h).click()
     wait(page, flag, problems)
@@ -1198,7 +1198,7 @@ def test_a_total_the_text_and_the_scan_disagree_on_is_confirmed_by_picking_one(b
     page.close()
 
 
-def test_a_receipt_added_to_a_transaction_is_attached_on_save(browser, household):
+def test_a_document_added_to_a_transaction_is_attached_on_save(browser, household):
     """Picked from those uploaded (S12.2.3); attached by the transaction's draft on Save."""
     h = household
     t = made(make(h.c, "Txn", accountId=h.checking["id"], date=f"{months_back(1)}-03",
@@ -1207,28 +1207,28 @@ def test_a_receipt_added_to_a_transaction_is_attached_on_save(browser, household
     page, problems = signed_in(browser, h, path, CHECKING_TXNS)
     row_by_id(page, CHECKING_TXNS, t["id"]).locator(".row-tool").click()
     wait(page, ".dialog footer button.primary:enabled", problems)
-    made(h.c.post("/ui/api/receipts", files={
+    made(h.c.post("/ui/api/documents", files={
         "file": ("bakery.pdf", b"%PDF-1.4 bakery", "application/pdf")
     }))  # fmt: skip
-    add = page.locator(".dialog #x-receipts").get_by_role("button", name="Attach Receipt…")
+    add = page.locator(".dialog #x-documents").get_by_role("button", name="Attach Document…")
     # Closed without a choice: nothing added.
     add.click()
-    picker = page.get_by_role("dialog", name="Attach Receipt", exact=True)
+    picker = page.get_by_role("dialog", name="Attach Document", exact=True)
     picker.get_by_role("button", name="Cancel", exact=True).click()
     picker.wait_for(state="detached")
-    assert page.locator(".dialog #x-receipts .pill.info").count() == 0
+    assert page.locator(".dialog #x-documents .pill.info").count() == 0
     add.click()
-    pick_receipts(page, ["bakery.pdf"])
+    pick_documents(page, ["bakery.pdf"])
     wait(page, '.dialog .pill:has-text("bakery.pdf")', problems)
     # Picked again while in the draft: added once.
     add.click()
-    pick_receipts(page, ["bakery.pdf"])
-    assert page.locator(".dialog #x-receipts .pill.info").count() == 1
-    receipts = lambda: h.c.get(f"/ui/api/transactions/{t['id']}/receipts").json()["items"]  # noqa: E731
-    assert receipts() == [], "uploaded, not yet attached"
+    pick_documents(page, ["bakery.pdf"])
+    assert page.locator(".dialog #x-documents .pill.info").count() == 1
+    documents = lambda: h.c.get(f"/ui/api/transactions/{t['id']}/documents").json()["items"]  # noqa: E731
+    assert documents() == [], "uploaded, not yet attached"
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
-    assert [x["fileName"] for x in receipts()] == ["bakery.pdf"]
+    assert [x["fileName"] for x in documents()] == ["bakery.pdf"]
     assert problems == []
     page.close()
 
@@ -1380,15 +1380,15 @@ def test_a_kept_document_opens_to_change_it_and_to_remove_it(browser, household)
     h = household
     b = h.extra["book"]["id"]
     rocket = made(make(h.c, "TxDoc", bookId=b, form="1098", issuer="Rocket"))
-    page, problems = signed_in(browser, h, "/ui/taxes/documents", DOCUMENTS)
-    row_by_id(page, DOCUMENTS, rocket["id"]).locator(OPENS).click()
+    page, problems = signed_in(browser, h, "/ui/taxes/documents", TAX_DOCUMENTS)
+    row_by_id(page, TAX_DOCUMENTS, rocket["id"]).locator(OPENS).click()
     wait(page, ".dialog footer button.primary:enabled", problems)
     page.fill("#f-notes", "for the home in Utah")
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
     got = next(x for x in book_of(h)["received"] if x["issuer"] == "Rocket")
     assert got["notes"] == "for the home in Utah"
-    row_by_id(page, DOCUMENTS, rocket["id"]).locator(OPENS).click()
+    row_by_id(page, TAX_DOCUMENTS, rocket["id"]).locator(OPENS).click()
     wait(page, ".dialog footer button.primary:enabled", problems)
     page.click('.dialog footer button:has-text("Remove")')
     page.click('[role=alertdialog] button:text-is("Yes")')

@@ -155,14 +155,19 @@ def _access_user() -> str:
 
 
 def _access_member() -> str:
-    """Live memberships of active, live groups, for active users (S10.5)."""
+    """Live memberships of active, live groups, for active users (S10.5); every local user is
+    a member of the built-in Everyone group, by being one (S10.1.8)."""
     return (
         'SELECT m."userId" AS "userId", m."groupId" AS "groupId", g."builtIn" AS "builtIn"\n'
         'FROM "UserGroupsEffective" AS m\n'
         'JOIN "GroupEffective" AS g ON g.id = m."groupId" AND NOT g."effectiveDeleted" '
-        "AND g.active\n"
+        "AND g.active AND g.\"builtIn\" IS NOT 'everyone'\n"
         'JOIN "AccessUser" AS u ON u."userId" = m."userId" AND u.local\n'
-        'WHERE NOT m."effectiveDeleted"'
+        'WHERE NOT m."effectiveDeleted"\n'
+        "UNION ALL\n"
+        'SELECT u."userId", g.id, g."builtIn"\n'
+        'FROM "GroupEffective" AS g\nJOIN "AccessUser" AS u ON u.local\n'
+        'WHERE NOT g."effectiveDeleted" AND g.active AND g."builtIn" = \'everyone\''
     )
 
 
@@ -384,8 +389,17 @@ def _organization() -> str:
     return f"{owner}\nUNION ALL\n{readers}"
 
 
-# What a receipt's link of each kind names, and the share that carries receipts across a link
-# with it (S11.5): the account it is in, or the gift's or donation's plan.
+# What a document's link of each kind names, and the share that carries documents across a link
+# with it (S11.5): the account it is in, or the gift's or donation's plan. A share carries a
+# document by its kind: a receipt with Include receipts, any other with Include documents
+# (S11.5.1).
+def _ticked(share: str, doc: str) -> str:
+    return (
+        f"(({doc}.kind = 'receipt' AND {share}.\"includeReceipts\") "
+        f"OR ({doc}.kind <> 'receipt' AND {share}.\"includeDocuments\"))"
+    )
+
+
 _TARGETS = {
     "transaction": ("Transaction", '"TransactionEffective"', "accountId"),
     "account": ("Account", None, None),
@@ -394,89 +408,110 @@ _TARGETS = {
 }
 
 
-def _receipt_target() -> str:
-    """Each live link of a receipt, with each user who reads what it names, whether they may
-    change that, and whether it carries receipts to them (always here; across a link only
-    with *Include receipts*, S11.5)."""
+def _document_target() -> str:
+    """Each live link of a document, with each user who reads what it names, whether they may
+    change that, and whether it carries documents to them (always here; across a link only
+    with the share's tick for the document's kind, S11.5.1; a person's documents never cross,
+    S9.6)."""
     parts = []
     for kind, (table, src, key) in _TARGETS.items():
         account = 'ln."itemId"' if key is None else f'x."{key}"'
         join = "" if key is None else f'JOIN {src} AS x ON x.id = ln."itemId"\n'
         parts.append(
-            'SELECT ln.id AS "linkId", ln."receiptId" AS "receiptId", t."userId" AS "userId", '
+            'SELECT ln.id AS "linkId", ln."documentId" AS "documentId", t."userId" AS "userId", '
             "t.writable AS writable,\n"
             '  u.local OR EXISTS (SELECT 1 FROM "AccountShareEffective" AS s '
-            f'WHERE s."targetId" = {account} AND s."userId" = t."userId" AND s."includeReceipts" '
+            f'WHERE s."targetId" = {account} AND s."userId" = t."userId" AND {_ticked("s", "doc")} '
             'AND NOT s."effectiveDeleted") AS carried\n'
-            'FROM "ReceiptLinkEffective" AS ln\n'
+            'FROM "DocumentLinkEffective" AS ln\n'
+            'JOIN "Document" AS doc ON doc.id = ln."documentId"\n'
             f"{join}"
             f'JOIN "{access_name(table)}" AS t ON t."targetId" = ln."itemId"\n'
             'JOIN "AccessUser" AS u ON u."userId" = t."userId"\n'
             f"WHERE NOT ln.\"effectiveDeleted\" AND ln.kind = '{kind}'"
         )
     parts.append(
-        'SELECT ln.id, ln."receiptId", t."userId", t.writable,\n'
+        'SELECT ln.id, ln."documentId", t."userId", t.writable,\n'
         '  u.local OR EXISTS (SELECT 1 FROM "GiftPlanEffective" AS pl\n'
-        '    WHERE pl.id = g."planId" AND pl."includeReceipts" AND NOT pl."effectiveDeleted")\n'
-        'FROM "ReceiptLinkEffective" AS ln\nJOIN "GiftEffective" AS g ON g.id = ln."itemId"\n'
+        f'    WHERE pl.id = g."planId" AND {_ticked("pl", "doc")} AND NOT pl."effectiveDeleted")\n'
+        'FROM "DocumentLinkEffective" AS ln\nJOIN "GiftEffective" AS g ON g.id = ln."itemId"\n'
+        'JOIN "Document" AS doc ON doc.id = ln."documentId"\n'
         'JOIN "GiftAccess" AS t ON t."targetId" = ln."itemId"\n'
         'JOIN "AccessUser" AS u ON u."userId" = t."userId"\n'
         "WHERE NOT ln.\"effectiveDeleted\" AND ln.kind = 'gift'"
     )
     parts.append(
-        'SELECT ln.id, ln."receiptId", t."userId", t.writable,\n'
+        'SELECT ln.id, ln."documentId", t."userId", t.writable,\n'
         '  u.local OR EXISTS (SELECT 1 FROM "GivingPlanEffective" AS pl\n'
         '    JOIN "GivingPlanShareEffective" AS s ON s."targetId" = pl.id '
-        'AND s."userId" = t."userId" AND s."includeReceipts" AND NOT s."effectiveDeleted"\n'
+        f'AND s."userId" = t."userId" AND {_ticked("s", "doc")} AND NOT s."effectiveDeleted"\n'
         '    WHERE pl."ownerId" = d."ownerId" '
         "AND pl.year = CAST(substr(d.date, 1, 4) AS INTEGER))\n"
-        'FROM "ReceiptLinkEffective" AS ln\nJOIN "DonationEffective" AS d ON d.id = ln."itemId"\n'
+        'FROM "DocumentLinkEffective" AS ln\nJOIN "DonationEffective" AS d ON d.id = ln."itemId"\n'
+        'JOIN "Document" AS doc ON doc.id = ln."documentId"\n'
         'JOIN "DonationAccess" AS t ON t."targetId" = ln."itemId"\n'
         'JOIN "AccessUser" AS u ON u."userId" = t."userId"\n'
         "WHERE NOT ln.\"effectiveDeleted\" AND ln.kind = 'donation'"
     )
+    parts.append(
+        'SELECT ln.id, ln."documentId", t."userId", t.writable, u.local\n'
+        'FROM "DocumentLinkEffective" AS ln\n'
+        'JOIN "PersonAccess" AS t ON t."targetId" = ln."itemId"\n'
+        'JOIN "AccessUser" AS u ON u."userId" = t."userId"\n'
+        "WHERE NOT ln.\"effectiveDeleted\" AND ln.kind = 'person'"
+    )
     return "\nUNION ALL\n".join(parts)
 
 
-def _receipt() -> str:
+def _document() -> str:
     """S9.6: its owner's; read by whoever reads what it is kept with, and changed (attached,
     filled in) by whoever may change that; a tax document's file likewise, by whoever reads or
-    may change its document. Only its owner deletes it."""
+    may change its document; and shared as any item is, with users, groups and a linked
+    server's people (S10.3), its file and all, with no tick. Only its owner deletes it or
+    changes its sharing."""
     owner = (
-        f"SELECT {_cols('r.id', 'r."ownerId"', '1', '1', '0', '0', '1')}\n"
-        'FROM "ReceiptEffective" AS r\n'
+        f"SELECT {_cols('r.id', 'r."ownerId"', '1', '1', '1', '0', '1')}\n"
+        'FROM "DocumentEffective" AS r\n'
         'JOIN "AccessUser" AS u ON u."userId" = r."ownerId" AND u.local\n'
         'WHERE NOT r."effectiveDeleted"'
     )
     kept = (
         f"SELECT {_cols('r.id', 't."userId"', 't.writable', '0', '0', '0', '0')}\n"
-        'FROM "ReceiptEffective" AS r\n'
-        'JOIN "ReceiptTarget" AS t ON t."receiptId" = r.id AND t.carried\n'
+        'FROM "DocumentEffective" AS r\n'
+        'JOIN "DocumentTarget" AS t ON t."documentId" = r.id AND t.carried\n'
         'WHERE NOT r."effectiveDeleted"'
     )
     # A tax document's file goes with its book: read by whoever reads the
     # document (filers, helpers, read shares), changed by whoever may change it; across a link
-    # only with the book's *Include receipts* (S11.5.1).
+    # only with the book's tick for the file's kind (S11.5.1).
     documents = (
         f"SELECT {_cols('r.id', 'a."userId"', 'a.writable', '0', '0', '0', '0')}\n"
-        'FROM "ReceiptEffective" AS r\n'
-        'JOIN "TaxDocumentEffective" AS d ON d."receiptId" = r.id AND NOT d."effectiveDeleted"\n'
+        'FROM "DocumentEffective" AS r\n'
+        'JOIN "TaxDocumentEffective" AS d ON d."documentId" = r.id AND NOT d."effectiveDeleted"\n'
         'JOIN "TaxDocumentAccess" AS a ON a."targetId" = d.id\n'
         'JOIN "AccessUser" AS u ON u."userId" = a."userId"\n'
         'WHERE NOT r."effectiveDeleted" AND (u.local OR EXISTS (SELECT 1 FROM '
         '"TaxBookShareEffective" AS s WHERE s."targetId" = d."bookId" AND s."userId" = a."userId" '
-        'AND s."includeReceipts" AND NOT s."effectiveDeleted"))'
+        f'AND {_ticked("s", "r")} AND NOT s."effectiveDeleted"))'
     )
-    return _collapse("\nUNION ALL\n".join((owner, kept, documents)))
+    # Its own shares (S9.6): never more than reading and changing what it holds; only its
+    # owner deletes it or shares it.
+    shared = (
+        f"SELECT {_cols('r.id', 'g."userId"', 'g.writable', '0', '0', '0', '0')}\n"
+        'FROM "DocumentEffective" AS r\n'
+        f'JOIN (\n{_grants("Document")}\n) AS g ON g."targetId" = r.id\n'
+        'WHERE NOT r."effectiveDeleted"'
+    )
+    return _collapse("\nUNION ALL\n".join((owner, kept, documents, shared)))
 
 
-def _receipt_link() -> str:
-    """S9.3: a link is seen with the receipt by whoever reads what it names; whoever may
+def _document_link() -> str:
+    """S9.3: a link is seen with the document by whoever reads what it names; whoever may
     change that detaches it."""
     return _collapse(
         f"SELECT {_cols('t."linkId"', 't."userId"', 't.writable', 't.writable', '0', '0', '0')}\n"
-        'FROM "ReceiptTarget" AS t\n'
-        'JOIN "ReceiptAccess" AS r ON r."targetId" = t."receiptId" AND r."userId" = t."userId"'
+        'FROM "DocumentTarget" AS t\n'
+        'JOIN "DocumentAccess" AS r ON r."targetId" = t."documentId" AND r."userId" = t."userId"'
     )
 
 
@@ -646,6 +681,7 @@ SUBJECTS = {
     "giving-plan": "GivingPlan",
     "tax-book": "TaxBook",
     "projection": "Projection",
+    "document": "Document",
 }
 
 
@@ -815,7 +851,7 @@ BASES: dict[str, Callable[[], str]] = {
     "AccessUser": _access_user,
     "AccessMember": _access_member,
     "AccessAdmin": _access_admin,
-    "ReceiptTarget": _receipt_target,
+    "DocumentTarget": _document_target,
 }
 
 WRITTEN: dict[str, Callable[[], str]] = {
@@ -825,8 +861,8 @@ WRITTEN: dict[str, Callable[[], str]] = {
     "Gift": _gift,
     "Donation": _donation,
     "Organization": _organization,
-    "Receipt": _receipt,
-    "ReceiptLink": _receipt_link,
+    "Document": _document,
+    "DocumentLink": _document_link,
     "Tag": _tag,
     "Reimbursement": _reimbursement,
     "TransferMatch": _transfer_match,

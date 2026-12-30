@@ -71,6 +71,19 @@ def find(s: Db, token: str | None) -> Found | None:
     return Found(row, None)
 
 
+# How long a session replaced by a fresh one still answers: a request its browser sent
+# before the fresh cookie reached it (a list read again at a stream's word) is still its own,
+# never refused as signed out; nothing sent after needs it (S13.7.1).
+REPLACED_SECONDS = 10
+
+
+def ending_soon(s: Db, token_hash: str) -> None:
+    """A session replaced by a fresh one ends on its own a few seconds from now."""
+    row = by_hash(s, token_hash)
+    if row is not None:
+        row.expiresAt = min(row.expiresAt, now() + dt.timedelta(seconds=REPLACED_SECONDS))
+
+
 def rotate(s: Db, old: Session, admin: bool) -> str:
     """A new token for a change of privilege: the old one stops working."""
     token = create(s, old.userId, admin, auth_at=old.authAt)
@@ -82,15 +95,13 @@ def end(s: Db, token_hash: str) -> None:
     s.execute(delete(Session).where(Session.tokenHash == token_hash))
 
 
-def end_all(s: Db, user_id: str) -> list[str]:
+def end_all(s: Db, user_id: str, keep: str | None = None) -> list[str]:
+    """Every session of the user ended but `keep`'s, which its caller ends itself."""
+    mine = (Session.userId == user_id) & (Session.tokenHash != (keep or ""))
     hashes = list(
-        s.scalars(
-            ordered(
-                select(Session.tokenHash).where(Session.userId == user_id), "default", model=Session
-            )
-        )
+        s.scalars(ordered(select(Session.tokenHash).where(mine), "default", model=Session))
     )
-    s.execute(delete(Session).where(Session.userId == user_id))
+    s.execute(delete(Session).where(mine))
     return hashes
 
 

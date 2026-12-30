@@ -181,7 +181,7 @@ def test_files_no_row_names_are_swept_once_old_enough(server, setup):
         (d / name).write_bytes(b"x")
         if name != "new.mkr":
             os.utime(d / name, (old, old))
-    DELIVERED.put(link_id, "Rcpt_1", "waiting.mkr")
+    DELIVERED.put(link_id, "Docmt_1", "waiting.mkr")
     try:
         assert copies.orphans(server, link_id) == 3
     finally:
@@ -358,7 +358,7 @@ def test_a_households_color_is_one_of_the_palette_one_per_person_and_stays_with_
     assert homes[0]["color"] == "c12"
 
 
-def _receipt_in_copy(
+def _document_in_copy(
     server, link_id, words, jane, data: bytes, *, viewers=None, sha=None, in_copy=None, name=None
 ):
     """A file that crossed, staged as a fetch stages it (sealed by its source to the copy's
@@ -383,7 +383,7 @@ def _receipt_in_copy(
             keys.fingerprint(keys.unb64(row.peerKey)),
             keys.fingerprint(keys.public_of(s, server.keys.secrets)),
         )
-    fid, item = ids.new_id("Rcpt"), ids.new_id("Acct")
+    fid, item = ids.new_id("Docmt"), ids.new_id("Acct")
     blob = sealed.staged_name(fid)
     path = lcopy.handoff(server.config.data_dir, link_id, "files") / blob
     sha = sha or hashlib.sha256(data).hexdigest()
@@ -391,7 +391,7 @@ def _receipt_in_copy(
     # for a file changed since): `seal_file` itself refuses to seal other bytes.
     seed = sealed.seed_of(b"s" * 32, public, way, fid, sha)
     sealed.write(path, sealed.seal(public, sealed.FILE, way, fid, [data], seed))
-    from moolakata.receipts import sniff
+    from moolakata.documents import sniff
 
     people = [jane_id] if viewers is None else viewers
     kind = sniff(data[:16]) or "application/octet-stream"
@@ -441,20 +441,20 @@ def test_a_linked_file_is_served_whole_only_to_its_people_and_only_as_its_source
     # S11.9.6.4, S11.9.6.5, S11.10.1: a file of more than one sealed piece streams whole from
     # its worker; one of an item not shared with the caller, one whose blob can't be opened,
     # and one that isn't what its source sent are refused.
-    from test_receipts import png
+    from test_documents import png
 
     from moolakata.links import sealed
 
     link_id, admin, jane, _ = setup
     words = admin.post(f"/ui/api/settings/links/{link_id}/copy-key").json()["words"]
     big = png() + bytes(3 * sealed.CHUNK)  # a PNG's bytes run past one sealed piece
-    fid, _, item = _receipt_in_copy(server, link_id, words, jane, big, name="lunch.png")
+    fid, _, item = _document_in_copy(server, link_id, words, jane, big, name="lunch.png")
     got = jane.get(f"/ui/api/linked/{link_id}/files/{fid}")
     assert got.status_code == 200 and got.content == big
     # Shown under its source's own name, which only the copy holds.
     assert got.headers["content-disposition"] == "inline; filename*=UTF-8''lunch.png"
     assert got.headers["content-security-policy"] == "sandbox"
-    other, _, _ = _receipt_in_copy(server, link_id, words, jane, png(), viewers=[])
+    other, _, _ = _document_in_copy(server, link_id, words, jane, png(), viewers=[])
     r = jane.get(f"/ui/api/linked/{link_id}/files/{other}")
     assert (r.status_code, r.json()["code"], r.json()["detail"]) == (
         404,
@@ -465,14 +465,14 @@ def test_a_linked_file_is_served_whole_only_to_its_people_and_only_as_its_source
     assert listed == [item], "an item of the copy that names someone else is not listed"
     # Who it is shared with is this server's record, never what the copy says (S11.9.7).
     jane_id = jane.get("/ui/api/session").json()["user"]["id"]
-    copied, _, held = _receipt_in_copy(
+    copied, _, held = _document_in_copy(
         server, link_id, words, jane, png(), viewers=[], in_copy=[jane_id]
     )
     r = jane.get(f"/ui/api/linked/{link_id}/files/{copied}")
     assert (r.status_code, r.json()["code"]) == (404, "not-shared")
     listed = [x["id"] for x in jane.get(f"/ui/api/linked/{link_id}/items").json()["items"]]
     assert held not in listed, "nor listed, though the copy names her"
-    broken, path, _ = _receipt_in_copy(server, link_id, words, jane, png())
+    broken, path, _ = _document_in_copy(server, link_id, words, jane, png())
     path.write_bytes(b"not sealed")
     r = jane.get(f"/ui/api/linked/{link_id}/files/{broken}")
     assert (r.status_code, r.json()["code"], r.json()["detail"]) == (
@@ -480,7 +480,7 @@ def test_a_linked_file_is_served_whole_only_to_its_people_and_only_as_its_source
         "file-unreadable",
         "This file cannot be opened.",
     )
-    changed, _, _ = _receipt_in_copy(server, link_id, words, jane, big, sha="0" * 64)
+    changed, _, _ = _document_in_copy(server, link_id, words, jane, big, sha="0" * 64)
     r = jane.get(f"/ui/api/linked/{link_id}/files/{changed}")
     # Checked whole before any of it goes (S11.9.6.5): nothing of it reaches the browser.
     assert (r.status_code, r.json()["code"]) == (500, "file-unreadable")
@@ -489,11 +489,11 @@ def test_a_linked_file_is_served_whole_only_to_its_people_and_only_as_its_source
 
 def test_a_linked_file_the_copy_names_no_name_for_is_a_file(server, setup):
     # S11.9.6.5: the name a file is shown under is the copy's; one it has none for is a *file*.
-    from test_receipts import png
+    from test_documents import png
 
     link_id, admin, jane, _ = setup
     words = admin.post(f"/ui/api/settings/links/{link_id}/copy-key").json()["words"]
-    fid, _, _ = _receipt_in_copy(server, link_id, words, jane, png())
+    fid, _, _ = _document_in_copy(server, link_id, words, jane, png())
     got = jane.get(f"/ui/api/linked/{link_id}/files/{fid}")
     assert got.status_code == 200
     assert got.headers["content-disposition"] == "inline; filename*=UTF-8''file"
@@ -599,7 +599,7 @@ def test_a_copys_sweep_keeps_a_blob_its_own_links_records_name(server, setup):
         )
         s.add(other)
         s.flush()
-        kept, elsewhere = ids.new_id("Rcpt"), ids.new_id("Rcpt")
+        kept, elsewhere = ids.new_id("Docmt"), ids.new_id("Docmt")
         for on, fid in ((link_id, kept), (other.id, elsewhere)):
             s.add(LinkFile(linkId=on, fileId=fid))
     d = lcopy.handoff(server.config.data_dir, link_id, "files")
@@ -632,7 +632,7 @@ def test_a_pull_holds_the_copys_files_from_the_sweep(server, setup):
 
 
 def test_a_sealed_file_a_stopped_server_left_on_its_way_in_or_out_is_swept_once_old(server):
-    # S11.9.6.6, S14.10.5: a receipt streaming in (links-in/, under its temporary name) or
+    # S11.9.6.6, S14.10.5: a document streaming in (links-in/, under its temporary name) or
     # sealed to go out (links-out/) is never named by a row; one a stopped server left there is
     # swept by the folders' rule once half an hour old, and nothing else.
     import os
@@ -700,7 +700,7 @@ def test_a_copys_size_counts_every_file_its_files_staged_and_its_workers_folder(
     def shown():
         [out] = admin.get("/ui/api/settings/links").json()["links"]
         c = out["linkedCopy"]
-        return c["sizeBytes"], c["receipts"], c["workerBytes"], c["workerLarge"]
+        return c["sizeBytes"], c["documents"], c["workerBytes"], c["workerLarge"]
 
     assert shown() == (0, 0, 0, False), "no folder yet"
     path = lcopy.folder(server.config.data_dir, link_id)
@@ -750,7 +750,7 @@ def test_a_file_gone_between_the_listing_and_its_size_counts_as_none(server, set
     r = admin.get("/ui/api/settings/links")
     assert r.status_code == 200, r.text
     [out] = r.json()["links"]
-    assert (out["linkedCopy"]["sizeBytes"], out["linkedCopy"]["receipts"]) == (5, 0)
+    assert (out["linkedCopy"]["sizeBytes"], out["linkedCopy"]["documents"]) == (5, 0)
 
 
 def test_a_copys_keys_are_derived_apart_and_the_same_in_every_release():

@@ -5,7 +5,7 @@ import pytest
 from conftest import sign_in
 from edits import option_trade, saved
 from sqlalchemy import select
-from test_receipts import png
+from test_documents import png
 
 from moolakata import contract
 from moolakata.app import Server
@@ -118,7 +118,7 @@ def calls(i: dict[str, str]):
             lambda made: {"account_id": brk, "instrument_id": made["option"]},
             {"how": "expired", "date": "2026-12-18", "contracts": "1"},
         ),
-        "/ui/api/receipts": ("jane", None, "receipt"),
+        "/ui/api/documents": ("jane", None, "document"),
         "/ui/api/accounts/{account_id}/goal": ("jane", {"account_id": edu}, None),
     }
 
@@ -147,7 +147,7 @@ def test_every_201_answers_a_location_that_reads_what_it_made(seeded):
         body = body(made) if callable(body) else body
         c = clients[who]
         url = path.format(**params)
-        if body == "receipt":
+        if body == "document":
             r = c.post(url, files={"file": ("lunch.png", png(), "image/png")})
         elif body is None:
             r = c.post(url)

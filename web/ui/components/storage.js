@@ -133,9 +133,10 @@ export function StorageSection() {
         <div class="list-item"><span class="grow">Database</span><b>${size(
           v.databaseBytes,
         )}</b></div>
-        <div class="list-item"><span class="grow">Receipts and statements</span><b>${size(
-          v.receiptsBytes,
-        )}</b></div>
+        <div
+          class="list-item"><span class="grow">Documents and statements</span><b>${size(
+            v.documentsBytes,
+          )}</b></div>
         <${Field} label="Keep statements for" id="keep-statements-years"
           error=${rec.error('keepStatementsYears')}>
           <${SpinInput} value=${years ?? ''} min=${1} max=${100} onInput=${(
@@ -145,7 +146,7 @@ export function StorageSection() {
           </${Field}>
           </${DraftForm}>
           <div
-            class="card"><h3 data-help="files">Receipt and Statement Files</h3><${Ring} parts=${[
+            class="card"><h3 data-help="files">Document and Statement Files</h3><${Ring} parts=${[
               {
                 name: 'Expired, can be pruned',
                 value: v.expired.bytes,
@@ -165,7 +166,7 @@ export function StorageSection() {
                 note: `${count(v.forever.files)} · ${size(v.forever.bytes)}`,
               },
               {
-                name: 'Deleted receipts, can be pruned',
+                name: 'Deleted documents, can be pruned',
                 value: v.deleted.bytes,
                 color: 'var(--c6)',
                 note: `${count(v.deleted.files)} · ${size(v.deleted.bytes)}`,
@@ -196,7 +197,7 @@ export function StorageSection() {
   `;
 }
 
-/** Each category's *Keep receipts for* (S14.10.1.1). @param {{ reload: () => void }} p */
+/** Each category's *Keep documents for* (S14.10.1.1). @param {{ reload: () => void }} p */
 function CategoryPeriods({ reload }) {
   const cats = useList('/categories');
   const list = /** @type {any[] | null} */ (cats.data);
@@ -212,13 +213,13 @@ function CategoryPeriods({ reload }) {
   const rows = list.filter((c) => c.kind !== 'transfer');
   /** Its own period, or its parent's when it has none (S14.10.1.1). @param {any} c */
   const kept = (c) => {
-    const own = c.keepReceiptsYears;
-    return { own, from: own == null && c.parentId ? parent(c)?.keepReceiptsYears ?? null : null };
+    const own = c.keepDocumentsYears;
+    return { own, from: own == null && c.parentId ? parent(c)?.keepDocumentsYears ?? null : null };
   };
   return html`
     <div class="card">
-      <h3 data-help="keep-receipts-for">Keep Receipts For</h3>
-      <${ListGrid} label="Keep receipts for" name="keep-receipts" rows=${rows}
+      <h3 data-help="keep-documents-for">Keep Documents For</h3>
+      <${ListGrid} label="Keep documents for" name="keep-documents" rows=${rows}
         rowKey=${(/** @type {any} */ c) => c.id} empty="No categories"
         columns=${periodColumns(kept, open)} />
     </div>
@@ -226,7 +227,7 @@ function CategoryPeriods({ reload }) {
 }
 
 /**
- * Each category's *Keep receipts for* (S14.10.1.1), on the grid (S12.20, #932): its own years,
+ * Each category's *Keep documents for* (S14.10.1.1), on the grid (S12.20, #932): its own years,
  * its parent's, or for ever.
  * @param {(c: any) => { own: number | null, from: number | null }} kept
  * @param {(c: any) => void} open
@@ -244,7 +245,7 @@ const periodColumns = (kept, open) => [
   },
   {
     id: 'years',
-    header: 'Keep Receipts For',
+    header: 'Keep Documents For',
     width: 200,
     num: true,
     sortable: true,
@@ -269,7 +270,7 @@ const periodColumns = (kept, open) => [
   }]),
 ];
 
-/** A category (S2.5), as its dialog's draft edits how long its receipts are kept. */
+/** A category (S2.5), as its dialog's draft edits how long its documents are kept. */
 class CategoryRec extends Record {
   /** @override */
   static prefix = 'Cat';
@@ -284,15 +285,15 @@ function CategoryDialog({ close, c, cats }) {
     draft.load(CategoryRec, c);
   }, [c.id]);
   const rec = /** @type {CategoryRec | undefined} */ (f.draft?.records[0]);
-  const years = rec?.get('keepReceiptsYears');
+  const years = rec?.get('keepDocumentsYears');
   // A blank takes the parent's period, when the parent has one (S14.10.1.1).
-  const from = c.parentId ? cats.find((x) => x.id === c.parentId)?.keepReceiptsYears : null;
+  const from = c.parentId ? cats.find((x) => x.id === c.parentId)?.keepDocumentsYears : null;
   return html`
     <${DraftDialog} f=${f} title=${c.path} close=${close} what="This category" done="Saved">
       ${rec
         ? html`
-          <${RecField} rec=${rec} name="keepReceiptsYears" label="Keep receipts for"
-            id="keep-receipts-years" placeholder=${from != null
+          <${RecField} rec=${rec} name="keepDocumentsYears" label="Keep documents for"
+            id="keep-documents-years" placeholder=${from != null
               ? `its parent's (${from} years)`
               : 'for ever'} spin=${true} min=${1}
             hint=${keptUnderSeven(years)
@@ -305,7 +306,7 @@ function CategoryDialog({ close, c, cats }) {
 }
 
 /**
- * Prune the expired files, by category, and those only deleted receipts name (S14.10.5).
+ * Prune the expired files, by category, and those only deleted documents name (S14.10.5).
  * @param {{ close: (v?: any) => void, v: any }} p
  */
 function PruneDialog({ close, v }) {
@@ -354,7 +355,7 @@ function PruneDialog({ close, v }) {
       )}${v.deleted.files
         ? html`<label class="list-item" style=${{ cursor: 'pointer' }}><input type="checkbox"
           checked=${deleted} onChange=${() => setDeleted(!deleted)} /> <span
-          class="grow">Deleted receipts</span>${count(v.deleted.files)} files · ${
+          class="grow">Deleted documents</span>${count(v.deleted.files)} files · ${
           size(v.deleted.bytes)
         }</label>`
         : null}

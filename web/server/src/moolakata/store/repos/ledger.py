@@ -121,7 +121,7 @@ def _load(s: Session, account: Account, raw: bool, _depth: int) -> Ledger:
     if account.deletedAt is None:
         lot_rows = s.scalars(live(Lot, t.Lot).where(Lot.accountId == aid)).all()
     else:
-        # A deleted account's ledger as it stood when it was deleted (how long its receipts
+        # A deleted account's ledger as it stood when it was deleted (how long its documents
         # are kept, schema.md §6.2): the lots deleted with it, of the transactions it kept.
         kept = {x.id for x in txns}
         lot_rows = [

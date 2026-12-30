@@ -13,7 +13,7 @@ import { openDialog } from '../kit/dialog.js';
 import { Field, Seg, Select } from '../kit/fields.js';
 import { Icon } from '../kit/icon.js';
 import { ShareDialog } from '../components/share.js';
-import { ACCEPT, uploadAll } from '../components/receipt.js';
+import { ACCEPT, uploadAll } from '../components/document.js';
 import { TimeChart } from '../charts/chart.js';
 import { Dec, dec, num } from '../kit/dec.js';
 import { canAdd, Record as Rec, whyRead } from '../app/draft.js';
@@ -651,7 +651,7 @@ class DonationRec extends Rec {
     acknowledged: false,
     granted: null,
     notes: null,
-    receiptIds: [],
+    documentIds: [],
     planId: null,
   };
   /** @override */
@@ -804,7 +804,7 @@ function DonationView({ close, d }) {
   // (S12.18.6.5).
   const onRow = !d.access.writable;
   const f = useDraft((draft) => {
-    draft.load(DonationRec, { ...d, receiptIds: [] });
+    draft.load(DonationRec, { ...d, documentIds: [] });
   }, [d.id]);
   const rec = /** @type {DonationRec | undefined} */ (f.draft?.records[0]);
   const [busy, setBusy] = useState(false);
@@ -814,8 +814,8 @@ function DonationView({ close, d }) {
     setBusy(true);
     try {
       const made = await uploadAll(files);
-      rec.set('receiptIds', [...(rec.get('receiptIds') || []), ...made.map((r) => r.id)]);
-      if (made.length) rec.set('acknowledged', true, 'receiptIds');
+      rec.set('documentIds', [...(rec.get('documentIds') || []), ...made.map((r) => r.id)]);
+      if (made.length) rec.set('acknowledged', true, 'documentIds');
       setKept(kept + made.length);
     } finally {
       setBusy(false);

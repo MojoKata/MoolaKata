@@ -126,7 +126,7 @@ class CopyOut(Model):
     keyMadeAt: dt.datetime | None
     keyMadeBy: str | None
     sizeBytes: int
-    receipts: int  # the files staged for the copy: receipts and documents
+    documents: int  # the files staged for the copy: documents and documents
     # Its worker's own folder, which this server measures but never reads (S11.7.3), and
     # whether it is past the size admins are alerted at.
     workerBytes: int = 0
@@ -163,6 +163,7 @@ class Incoming(Model):
     sharedAt: dt.datetime
     names: list[str]
     includeReceipts: bool
+    includeDocuments: bool
 
 
 class LinkOut(Model):
@@ -237,7 +238,7 @@ def _copy(s, srv, link: Link) -> CopyOut | None:
     from ..links.changes import waiting
     from ..store.entities.links import LinkedItem
 
-    size, receipts, worker = copies.size(srv, link.id)
+    size, documents, worker = copies.size(srv, link.id)
     o = srv.copies.get(link.id, for_person=False)
     r = workers.release(srv, link)
     by = owners.name(s, link.copyKeyById) if link.copyKeyById else None
@@ -249,7 +250,7 @@ def _copy(s, srv, link: Link) -> CopyOut | None:
         sizeBytes=size,
         workerBytes=worker,
         workerLarge=worker >= workers.WORKER_ALERT_BYTES,
-        receipts=receipts,
+        documents=documents,
         items=s.scalar(
             select(func.count()).select_from(LinkedItem).where(LinkedItem.linkId == link.id)
         ),
@@ -284,6 +285,7 @@ def _incoming(s, link: Link) -> list[Incoming]:
                 sharedAt=it.sharedAt,
                 names=sorted(names),
                 includeReceipts=it.includeReceipts,
+                includeDocuments=it.includeDocuments,
             )
         )
     return out
@@ -305,6 +307,7 @@ def _outgoing(srv, link: Link) -> list[Incoming]:
             sharedAt=dt.datetime.fromisoformat(it.sharedAt),
             names=sorted(names[v] for v in it.viewers),
             includeReceipts=it.includeReceipts,
+            includeDocuments=it.includeDocuments,
         )
         for it in items.values()
     ]

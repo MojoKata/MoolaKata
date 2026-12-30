@@ -243,6 +243,16 @@ def open_page(browser, url):
 SAVED_TOAST = '.toast:not(:has-text("New alert"))'
 
 
+def upload_asked(page, receipts: bool = True) -> None:
+    """The upload dialog's answer (S9.1.1): Receipt(s)? as given, then Upload."""
+    box = page.locator(".dialog:has(#f-upload-receipt)")
+    box.wait_for()
+    switch = box.locator("#f-upload-receipt")
+    if (switch.get_attribute("aria-checked") == "true") != receipts:
+        switch.click()
+    box.locator("footer .btn.primary").click()
+
+
 def wait(page, selector: str, problems: list, **kw) -> None:
     """Wait for a selector, then for the page to settle (jscoverage.SETTLED), so the test moves
     on from the same state every run (S17.5.8); a timeout names what the page reported on the
@@ -524,7 +534,7 @@ def tax_book(h: Household) -> dict:
     made(make(h.c, "TxDep", bookId=b["id"], personId=lisa, claimedAs="qualifying child", months=12))
     w2 = made(
         h.c.post(
-            "/ui/api/receipts",
+            "/ui/api/documents",
             files={"file": ("w2.pdf", b"%PDF-1.4 w2", "application/pdf")},
         )
     )
@@ -535,7 +545,7 @@ def tax_book(h: Household) -> dict:
             bookId=b["id"],
             form="W-2",
             issuer="Acme Corp",
-            receiptId=w2["id"],
+            documentId=w2["id"],
             notes="the corrected copy",
         )
     )
@@ -675,22 +685,22 @@ def transactions(h: Household) -> dict:
     portfolio = made(
         make(c, "Portf", name="Retirement", accountIds=[brokerage["id"]], benchmark="60-40")
     )
-    from test_receipts import png
+    from test_documents import png
 
-    receipt = made(c.post("/ui/api/receipts", files={"file": ("coffee.png", png(), "image/png")}))
-    # Its reading saves the receipt, and a change made meanwhile is refused as stale (as a
+    document = made(c.post("/ui/api/documents", files={"file": ("coffee.png", png(), "image/png")}))
+    # Its reading saves the document, and a change made meanwhile is refused as stale (as a
     # user's is, S12.15): the edit waits for the read to finish.
     eventually(
         lambda: (
-            c.get(f"/ui/api/receipts/{receipt['id']}").json()["readStatus"]
+            c.get(f"/ui/api/documents/{document['id']}").json()["readStatus"]
             not in ("waiting", "reading")
         ),
         timeout=60,
-        what="the receipt read",
+        what="the document read",
     )
     coffee = {"add": [tag(c, "coffee")], "remove": []}
-    receipt = saved(
-        edit(c, "Rcpt", f"/ui/api/receipts/{receipt['id']}", date=f"{months_back(1)}-12",
+    document = saved(
+        edit(c, "Docmt", f"/ui/api/documents/{document['id']}", date=f"{months_back(1)}-12",
              amount="6.40", payee="Blue Bottle", notes="with Lisa", tagIds=coffee, keep=True)
     )  # fmt: skip
     # The admin's own person, born in 1979, retires: their birth year read from them (S10.10).
@@ -723,7 +733,7 @@ def transactions(h: Household) -> dict:
     )
     made(c.post(f"/ui/api/projections/{retire['id']}/activate"))
     return {"bill": bill, "brokerage": brokerage, "moved": moved, "portfolio": portfolio,
-            "receipt": receipt, "retire": retire}  # fmt: skip
+            "document": document, "retire": retire}  # fmt: skip
 
 
 @pytest.fixture(scope="session")
@@ -1044,18 +1054,18 @@ def changed_cell(grid, row, header: str, text: str) -> None:
     field.press("Enter")
 
 
-# The receipt picker's list, in its dialog.
-PICKER = '[role=grid][aria-label="Receipts to attach"]'
+# The document picker's list, in its dialog.
+PICKER = '[role=grid][aria-label="Documents to attach"]'
 
 
-def pick_receipts(page, names: list[str], every: bool = False) -> None:
-    """The receipt picker (S12.2.3): the receipts named ticked, from All when `every`, and
+def pick_documents(page, names: list[str], every: bool = False) -> None:
+    """The document picker (S12.2.3): the documents named ticked, from All when `every`, and
     attached; the picker gone."""
-    picker = page.get_by_role("dialog", name="Attach Receipt", exact=True)
+    picker = page.get_by_role("dialog", name="Attach Document", exact=True)
     picker.wait_for()
     if every:
         picker.get_by_role("radio", name="All", exact=True).click()
-    # The household's receipts, which its tests add to: each row is scrolled to in the picker.
+    # The household's documents, which its tests add to: each row is scrolled to in the picker.
     for name in names:
         drawn_row(page, PICKER, name).locator(".grid-tick").click()
     picker.get_by_role("button", name="Attach", exact=True).click()

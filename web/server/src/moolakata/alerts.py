@@ -503,8 +503,8 @@ def reader_sandbox(s: Session, server) -> Iterable[Cause]:
             title="Reading runs without its file sandbox",
             about="this host does not offer Landlock (Linux 5.13 or later, and a container "
             "that allows it), so a file that exploits a reader could reach the data directory",
-            link="/ui/settings/receipts",
-            fix="Receipts Settings",
+            link="/ui/settings/documents",
+            fix="Documents Settings",
             icon="lock",
         )
 

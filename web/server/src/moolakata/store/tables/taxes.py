@@ -190,7 +190,7 @@ EstimatedPayment = record(
 )
 
 # A tax document: received (a W-2, a 1099) in the book, or filed (the return as filed, a
-# notice) in a filing; its file is kept as a receipt.
+# notice) in a filing; its file is kept as a document.
 TaxDocument = record(
     "TaxDocument",
     "TxDoc",
@@ -200,7 +200,7 @@ TaxDocument = record(
     Column("form", Text, nullable=False),
     Column("issuer", Text),
     Column("accountId", Text, ForeignKey("Account.id", ondelete="SET NULL")),
-    Column("receiptId", Text, ForeignKey("Receipt.id", ondelete="SET NULL")),
+    Column("documentId", Text, ForeignKey("Document.id", ondelete="SET NULL")),
     Column("notes", Text),
     CheckConstraint("direction IN ('received', 'filed')", name="direction"),
     CheckConstraint("direction = 'received' OR \"filingId\" IS NOT NULL", name="filed_in"),

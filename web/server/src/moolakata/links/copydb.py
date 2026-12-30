@@ -52,7 +52,7 @@ Totals = Table(
     info={"sortings": declare({"default": ("itemId", "viewer", "key")})},
 )
 
-# A receipt or a tax book's document file that crossed (S11.9.6): its staged blob's name, as the
+# A document or a tax book's document file that crossed (S11.9.6): its staged blob's name, as the
 # server in front placed it under the hand-off's files/ ("" while it hasn't arrived), the type
 # found from its bytes, and the length and hash of its plain bytes, as signed at the source.
 File = Table(

@@ -116,5 +116,5 @@ class TaxDocument(Record):
     filingId: str | None = None
     issuer: str | None = None
     accountId: str | None = None
-    receiptId: str | None = None
+    documentId: str | None = None
     notes: str | None = None

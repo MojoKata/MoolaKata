@@ -42,7 +42,7 @@ class CategoryOut(Model):
     parentId: str | None
     taxTag: str | None
     path: str
-    keepReceiptsYears: int | None  # its own; none: its parent's, or for ever (S14.10.1.1)
+    keepDocumentsYears: int | None  # its own; none: its parent's, or for ever (S14.10.1.1)
     shipped: bool
     builtIn: str | None  # a shipped one's key: what a new loan's split parts start in (S1.9.7.1)
     serverNamed: bool  # a shipped one the server counts in by its own rules: it stays
@@ -62,10 +62,10 @@ class NewCategory(Model):
 
 class CategoryRecord(NewCategory):
     """A category as a draft saves it (S2.5): its name, kind, parent and tax tag, and how long
-    receipts in it are kept, an admin's, since it decides what file pruning may remove
+    documents in it are kept, an admin's, since it decides what file pruning may remove
     (S14.10.1.1)."""
 
-    keepReceiptsYears: int | None = None
+    keepDocumentsYears: int | None = None
 
 
 def _used(s, ids) -> set[str]:
@@ -107,7 +107,7 @@ def _out(
         parentId=cat.parentId,
         taxTag=cat.taxTag,
         path=paths[cat.id],
-        keepReceiptsYears=cat.keepReceiptsYears,
+        keepDocumentsYears=cat.keepDocumentsYears,
         shipped=cat.builtIn is not None,
         builtIn=cat.builtIn,
         serverNamed=cats.server_named(cat),
@@ -202,8 +202,8 @@ def _category_create(ctx, record_id: str, body: CategoryRecord) -> None:
     _kind_and_tag(body.kind, body.taxTag)
     _parent(s, body.parentId)
     name = _name(s, body.name, body.parentId)
-    if body.keepReceiptsYears is not None:
-        _retention(ctx, body.keepReceiptsYears)
+    if body.keepDocumentsYears is not None:
+        _retention(ctx, body.keepDocumentsYears)
     cat = Category(
         id=record_id,
         name=name,
@@ -211,7 +211,7 @@ def _category_create(ctx, record_id: str, body: CategoryRecord) -> None:
         parentId=body.parentId,
         taxTag=body.taxTag,
         createdById=ctx.caller.id,
-        keepReceiptsYears=body.keepReceiptsYears,
+        keepDocumentsYears=body.keepDocumentsYears,
     )
     s.add(cat)
     s.flush()
@@ -231,10 +231,10 @@ def _category_current(ctx, cat: Category) -> dict:
 
 def _retention(ctx, years: int | None) -> None:
     if not ctx.caller.admin:
-        raise refuse("keepReceiptsYears", "admins-only", "Only admins can do this.", 403)
+        raise refuse("keepDocumentsYears", "admins-only", "Only admins can do this.", 403)
     if years is not None and not 1 <= years <= 100:
         raise refuse(
-            "keepReceiptsYears", "years-invalid", "Must be a whole number of years, from 1."
+            "keepDocumentsYears", "years-invalid", "Must be a whole number of years, from 1."
         )
 
 
@@ -273,14 +273,14 @@ def _category_update(ctx, cat: Category, body: CategoryRecord) -> None:
         _kind_and_tag(body.kind, body.taxTag)
         if "parentId" in structure:
             _parent(s, body.parentId, cat)
-    if "keepReceiptsYears" in changed:
-        _retention(ctx, body.keepReceiptsYears)
+    if "keepDocumentsYears" in changed:
+        _retention(ctx, body.keepDocumentsYears)
     if "name" in changed or "parentId" in changed:
         name = _name(s, body.name, body.parentId, cat.id)
     else:
         name = cat.name
     cat.name, cat.parentId, cat.kind = name, body.parentId, body.kind
-    cat.taxTag, cat.keepReceiptsYears = body.taxTag, body.keepReceiptsYears
+    cat.taxTag, cat.keepDocumentsYears = body.taxTag, body.keepDocumentsYears
     s.flush()
     now = cats.paths(cats.live(s))[cat.id]
     if name != before["name"]:
@@ -307,13 +307,13 @@ def _category_update(ctx, cat: Category, body: CategoryRecord) -> None:
             name=now,
             **{"from": before["taxTag"] or "none", "to": body.taxTag or "none"},
         )
-    if "keepReceiptsYears" in changed:
+    if "keepDocumentsYears" in changed:
         _record(
             ctx,
             "retention",
             cat,
             name=now,
-            **{"from": _years(before["keepReceiptsYears"]), "to": _years(body.keepReceiptsYears)},
+            **{"from": _years(before["keepDocumentsYears"]), "to": _years(body.keepDocumentsYears)},
         )
 
 

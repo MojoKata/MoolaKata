@@ -305,7 +305,7 @@ def _public_tag(items, item):
 
 
 def _tagged_public(table: str):
-    """A row tagging something with a public tag (a transaction's, a receipt's)."""
+    """A row tagging something with a public tag (a transaction's, a document's)."""
 
     def keep(items, item):
         tag = T("Tag")
@@ -327,17 +327,45 @@ def _shared_together(items, item):
     return tuple_(r.c.person1Id, r.c.person2Id).in_(pairs)
 
 
-def _receipts(it) -> bool:
-    return it.includeReceipts
+def _documents(it) -> bool:
+    """Whether an item sends any of its documents: a tick for either kind (S11.5.1)."""
+    return it.sends_files
+
+
+def _ticked_kind(document_id: Callable):
+    """A document's row, or a row naming one, crosses with an item only when the item's share
+    ticks the document's kind: Include receipts for a receipt, Include documents for any other
+    (S11.5.1)."""
+
+    def keep(items, item):
+        d = T("Document")
+        kind = select(d.c.kind).where(d.c.id == document_id()).scalar_subquery()
+        receipts = [i for i, it in items.items() if it.ticks[0]]
+        others = [i for i, it in items.items() if it.ticks[1]]
+        return or_(
+            and_(kind == "receipt", item.in_(receipts)),
+            and_(kind != "receipt", item.in_(others)),
+        )
+
+    return keep
+
+
+def _both(*keeps: Callable) -> Callable:
+    return lambda items, item: and_(*(k(items, item) for k in keeps))
+
+
+def _file_kind():
+    d, td = T("Document"), T("TaxDocument")
+    return [select(d.c.kind).where(d.c.id == td.c.documentId).scalar_subquery().label("_fileKind")]
 
 
 def _file_unless_ticked(row: dict, items, m) -> dict:
-    """A tax book's document names its file only while the share includes receipts: without
+    """A tax book's document names its file only while the share ticks the file's kind: without
     the tick the file stays home, and the document crosses alone (S11.5.1)."""
     it = items.get(m["_i"])
-    if it is not None and it.includeReceipts:
+    if it is not None and it.sends(m["_fileKind"]):
         return row
-    return {**row, "receiptId": None}
+    return {**row, "documentId": None}
 
 
 def _account_not_shared(row: dict, items, m) -> dict:
@@ -599,17 +627,17 @@ SOURCES: tuple[Source, ...] = (
         "fromDate",
         via=(("Item", _on("ResidencePeriod", "itemId", "Item")),),
     ),
-    # How many receipts each transaction has, and the account's own (S11.5.1); the receipts
+    # How many documents each transaction has, and the account's own (S11.5.1); the documents
     # themselves cross as files, with Include receipts.
     Source(
         "account",
-        "ReceiptLink",
+        "DocumentLink",
         "accountId",
         "date",
-        via=(("Transaction", _on("ReceiptLink", "itemId", "Transaction")),),
-        keep=_kind_is("ReceiptLink", "transaction"),
+        via=(("Transaction", _on("DocumentLink", "itemId", "Transaction")),),
+        keep=_kind_is("DocumentLink", "transaction"),
     ),
-    Source("account", "ReceiptLink", "itemId", keep=_kind_is("ReceiptLink", "account")),
+    Source("account", "DocumentLink", "itemId", keep=_kind_is("DocumentLink", "account")),
     Source(
         "account",
         "TransactionTags",
@@ -669,30 +697,34 @@ SOURCES: tuple[Source, ...] = (
     ),
     Source(
         "gift-plan",
-        "ReceiptLink",
+        "DocumentLink",
         "planId",
-        via=(("Gift", _on("ReceiptLink", "itemId", "Gift")),),
-        keep=_kind_is("ReceiptLink", "gift"),
-        needs=_receipts,
+        via=(("Gift", _on("DocumentLink", "itemId", "Gift")),),
+        keep=_both(
+            _kind_is("DocumentLink", "gift"),
+            _ticked_kind(lambda: T("DocumentLink").c.documentId),
+        ),
+        needs=_documents,
     ),
     Source(
         "gift-plan",
-        "Receipt",
+        "Document",
         reach=(
             _path(
-                lambda: T("ReceiptLink").c.receiptId,
+                lambda: T("DocumentLink").c.documentId,
                 lambda: T("Gift").c.planId,
-                lambda: T("ReceiptLink").c[STAMP],
-                frm=lambda: T("ReceiptLink").join(
+                lambda: T("DocumentLink").c[STAMP],
+                frm=lambda: T("DocumentLink").join(
                     T("Gift"),
-                    (T("ReceiptLink").c.itemId == T("Gift").c.id)
-                    & (T("ReceiptLink").c.kind == "gift"),
+                    (T("DocumentLink").c.itemId == T("Gift").c.id)
+                    & (T("DocumentLink").c.kind == "gift"),
                 ),
-                where=lambda: (_live("ReceiptLink", "Gift"),),
+                where=lambda: (_live("DocumentLink", "Gift"),),
             ),
         ),
-        columns=("id", "fileName", "size", "date", "amount", "payee", "notes", "deleted"),
-        needs=_receipts,
+        columns=("id", "kind", "fileName", "size", "date", "amount", "payee", "notes", "deleted"),
+        keep=_ticked_kind(lambda: T("Document").c.id),
+        needs=_documents,
     ),
     # A portfolio: which accounts it holds, by their ids (S10.3.4), and its benchmark's closes
     # from the earliest day of its accounts (S11.3.1.1.4, S11.3.1.1.5).
@@ -765,13 +797,14 @@ SOURCES: tuple[Source, ...] = (
         "dueDate",
         via=(("Filing", _on("EstimatedPayment", "filingId", "Filing")),),
     ),
-    Source("tax-book", "TaxDocument", "bookId", mask=_file_unless_ticked),
+    Source("tax-book", "TaxDocument", "bookId", mask=_file_unless_ticked, extra=_file_kind),
     Source(
         "tax-book",
-        "Receipt",
-        reach=(_by("TaxDocument", "receiptId", "bookId"),),
-        columns=("id", "fileName", "size", "date", "deleted"),
-        needs=_receipts,
+        "Document",
+        reach=(_by("TaxDocument", "documentId", "bookId"),),
+        columns=("id", "kind", "fileName", "size", "date", "deleted"),
+        keep=_ticked_kind(lambda: T("Document").c.id),
+        needs=_documents,
     ),
     # A giving plan: the plan, its owner's organizations and the donations of its year.
     Source("giving-plan", "GivingPlan"),
@@ -791,7 +824,7 @@ def sources(kinds: set[str]) -> list[Source]:
 
 def plain(v):
     """A column's value as JSON carries it, exactly: a date or time as ISO text, a number with
-    a fraction as its digits. No binary column crosses (a receipt's thumbnail goes with its
+    a fraction as its digits. No binary column crosses (a document's thumbnail goes with its
     file, files.py)."""
     if isinstance(v, dt.datetime | dt.date):
         return v.isoformat()

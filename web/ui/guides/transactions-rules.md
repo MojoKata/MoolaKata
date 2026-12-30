@@ -14,7 +14,7 @@ you are changing has changes, they and **Apply** are off: save changes first.
 
 Rules set a category only where there is none, and never touch a split, a transfer between your
 accounts or a trade. They run on every file, statement and connector fetch you import, and on the
-receipts you add: a rule that renames a payee renames the merchant a receipt names.
+documents you add: a rule that renames a payee renames the merchant a document names.
 
 ## Add Rule
 

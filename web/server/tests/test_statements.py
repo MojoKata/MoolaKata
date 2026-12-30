@@ -276,8 +276,8 @@ def test_a_statement_is_checked_then_saved_once(server):
     assert r.status_code == 200, r.text
     done = r.json()["result"]
     assert done["added"] == 6
-    # The statement is kept as a receipt on the account, its text searchable.
-    rc = c.get(f"/ui/api/receipts/{done['receiptId']}").json()
+    # The statement is kept as a document on the account, its text searchable.
+    rc = c.get(f"/ui/api/documents/{done['documentId']}").json()
     assert rc["links"][0]["accountId"] == acct["id"] and "PAYROLL" in rc["text"]
     # The balances are the account's anchors: the Reconcile tab checks them.
     rec = c.get(f"/ui/api/accounts/{acct['id']}/reconcile").json()
@@ -448,7 +448,7 @@ def test_a_combined_statement_is_saved_once_each_part_is_saved_or_left_out(serve
     assert r.status_code == 200, r.text
     done = r.json()["result"]
     assert [(p["part"], p["added"]) for p in done["parts"]] == [(0, 2), (1, 2)]
-    rc = c.get(f"/ui/api/receipts/{done['receiptId']}").json()
+    rc = c.get(f"/ui/api/documents/{done['documentId']}").json()
     assert {x["accountId"] for x in rc["links"]} == {checking["id"], savings["id"]}, (
         "the PDF is kept once, on each account it filled"
     )
@@ -474,7 +474,7 @@ def test_a_statement_kept_without_reading_counts_as_arrived(server):
     rows = c.get(f"/ui/api/accounts/{acct['id']}/imports").json()["items"]
     assert [(x["format"], x["coveredTo"], x["added"]) for x in rows] == [("kept", "2026-09-30", 0)]
     assert c.get(f"/ui/api/transactions?account={acct['id']}").json()["items"] == []
-    rc = c.get(f"/ui/api/receipts/{kept['receiptId']}").json()
+    rc = c.get(f"/ui/api/documents/{kept['documentId']}").json()
     assert rc["payee"] == "UMB Bank statement, Sep 1 – Sep 30, 2026"
     # Kept twice is refused.
     again = _import(c, acct["id"], pdf, keep=True)["result"]
@@ -494,7 +494,7 @@ def test_a_statement_a_write_sharer_keeps_is_the_accounts_owners(server):
     from test_accounts import new_account
     from test_reading import text_pdf
 
-    from moolakata.store.entities.receipts import ReceiptLink
+    from moolakata.store.entities.documents import DocumentLink
 
     make_user(server, "jane")
     make_user(server, "john")
@@ -509,22 +509,22 @@ def test_a_statement_a_write_sharer_keeps_is_the_accounts_owners(server):
         json={"periodStart": "2026-09-01", "periodEnd": "2026-09-30"},
     )
     assert r.status_code == 200, r.text
-    rid = r.json()["result"]["receiptId"]
-    mine = jane.get(f"/ui/api/receipts/{rid}").json()
+    rid = r.json()["result"]["documentId"]
+    mine = jane.get(f"/ui/api/documents/{rid}").json()
     assert mine["access"]["mine"] and mine["ownerName"] == "Jane"
     with server.db.read(unscoped="test") as s:
-        [ln] = s.scalars(select(ReceiptLink).where(ReceiptLink.receiptId == rid)).all()
+        [ln] = s.scalars(select(DocumentLink).where(DocumentLink.documentId == rid)).all()
         assert ln.linkedById == ids["John"], "the importer is named as who attached it"
-    held = john.get(f"/ui/api/receipts/{rid}").json()["access"]
+    held = john.get(f"/ui/api/documents/{rid}").json()["access"]
     assert held["writable"] and not held["mine"]
     # The share ended, the statement goes with it.
     assert share(jane, "account", acct["id"], users={ids["John"]: "none"}).status_code == 200
-    assert john.get(f"/ui/api/receipts/{rid}").status_code == 404
-    assert rid not in {x["id"] for x in john.get("/ui/api/receipts").json()["items"]}
+    assert john.get(f"/ui/api/documents/{rid}").status_code == 404
+    assert rid not in {x["id"] for x in john.get("/ui/api/documents").json()["items"]}
     # Its owner deletes it, once it is taken off the account.
     assert detach(jane, rid, acct["id"]).status_code == 200
-    assert drop(jane, "Rcpt", f"/ui/api/receipts/{rid}").status_code == 200
-    assert jane.get(f"/ui/api/receipts/{rid}").status_code == 404
+    assert drop(jane, "Docmt", f"/ui/api/documents/{rid}").status_code == 200
+    assert jane.get(f"/ui/api/documents/{rid}").status_code == 404
 
 
 # ---------- the parser's edges ----------
@@ -668,7 +668,7 @@ def test_a_line_of_a_statement_naming_no_period_is_never_dated_in_the_future():
     """S1.3.3.1: a statement holds what has happened. With no period to take the year from, a
     line's month and day take it from today as they would from the period's end: a month past
     the next one is the year before (a December or an August line read in January is last
-    year's), as a receipt's date is read never in the future (S9.8.2.5.2) (#727)."""
+    year's), as a document's date is read never in the future (S9.8.2.5.2) (#727)."""
     st = statements.parse(
         ["Deposits", "08/15 PAYROLL 50.00", "Dec 20 REFUND 5.00", "01/05 BONUS 1.00"],
         dt.date(2027, 1, 13),
@@ -964,7 +964,7 @@ def test_a_write_sharer_saves_a_read_statement_and_teaches_the_owners_layout(ser
     learned = _layouts(server)
     assert list(learned) == [(ids["jane"], "UMB Bank")]
     assert "online transfer" in learned[(ids["jane"], "UMB Bank")]
-    rc = jane.get(f"/ui/api/receipts/{r.json()['result']['receiptId']}").json()
+    rc = jane.get(f"/ui/api/documents/{r.json()['result']['documentId']}").json()
     assert rc["access"]["mine"], "the statement is the owner's"
     # Jane's next statement reads with what John taught.
     again = _import(jane, acct["id"], text_pdf(UMB.splitlines()))["result"]
@@ -984,13 +984,13 @@ def test_a_read_sharer_imports_nothing(server):
 
 def test_a_statement_of_two_owners_accounts_is_kept_once_per_owner(server):
     """S9.6: a combined statement filling Jane's checking and John's savings, which John shares
-    with her at write, is kept as Jane's receipt on her account and John's on his, each linked
+    with her at write, is kept as Jane's document on her account and John's on his, each linked
     by Jane, who imported it."""
     from sqlalchemy import select
     from test_accounts import new_account
     from test_reading import text_pdf
 
-    from moolakata.store.entities.receipts import Receipt, ReceiptLink
+    from moolakata.store.entities.documents import Document, DocumentLink
 
     _, jane, savings, ids = _shared(
         server,
@@ -1013,15 +1013,15 @@ def test_a_statement_of_two_owners_accounts_is_kept_once_per_owner(server):
     with server.db.read(unscoped="test") as s:
         kept = {
             r.ownerId: {(ln.itemId, ln.linkedById) for ln in s.scalars(
-                select(ReceiptLink).where(ReceiptLink.receiptId == r.id))}
-            for r in s.scalars(select(Receipt))
+                select(DocumentLink).where(DocumentLink.documentId == r.id))}
+            for r in s.scalars(select(Document))
         }  # fmt: skip
     assert kept == {
         ids["jane"]: {(checking["id"], ids["jane"])},
         ids["john"]: {(savings["id"], ids["jane"])},
     }
-    rid = r.json()["result"]["receiptId"]
-    assert jane.get(f"/ui/api/receipts/{rid}").json()["access"]["mine"], "hers is answered"
+    rid = r.json()["result"]["documentId"]
+    assert jane.get(f"/ui/api/documents/{rid}").json()["access"]["mine"], "hers is answered"
 
 
 MORTGAGE = """Rocket Mortgage

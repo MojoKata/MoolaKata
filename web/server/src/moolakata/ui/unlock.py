@@ -26,7 +26,7 @@ class Phrase(Model):
 
 
 class Reencrypting(Model):
-    stage: str  # backup, database, secrets, receipts, copies
+    stage: str  # backup, database, secrets, documents, copies
     done: int
     total: int
 

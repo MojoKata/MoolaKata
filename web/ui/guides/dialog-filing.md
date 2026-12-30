@@ -58,7 +58,7 @@ and a return's is on or before the day its amended return was filed.
 
 ## Confirmation number {#confirmation}
 
-The e-file submission ID or the mailing receipt.
+The e-file submission ID or the mailing document.
 
 ## Result {#result-kind}
 

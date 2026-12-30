@@ -85,7 +85,7 @@ export class CategoryRec extends Record {
   /** @override */
   static fields = FIELDS.CategoryRecord;
   /** @override */
-  static defaults = { kind: 'expense', parentId: null, taxTag: null, keepReceiptsYears: null };
+  static defaults = { kind: 'expense', parentId: null, taxTag: null, keepDocumentsYears: null };
 }
 
 /**

@@ -1,13 +1,13 @@
-"""An account page's Positions and Receipts tabs in headless Chromium (requirements S12.2.2):
+"""An account page's Positions and Documents tabs in headless Chromium (requirements S12.2.2):
 Positions, for an investing account other than a 529 or a DAF, holds the Positions screen's
-tables for that account alone; Receipts, on every account, lists the receipts kept with the
+tables for that account alone; Documents, on every account, lists the documents kept with the
 account (its statements) or its transactions, and uploads more. Each test makes its own
 accounts in the shared household."""
 
 import io
 
 import pytest
-from browser import Household, made, months_back, press_in_dialog, signed_in, wait
+from browser import Household, made, months_back, press_in_dialog, signed_in, upload_asked, wait
 from edits import attach, edit, make
 from test_browser_positions import brokerage, trade
 
@@ -33,11 +33,11 @@ def png(rgb: tuple[int, int, int]) -> bytes:
     return out.getvalue()
 
 
-def receipt(h: Household, name: str, rgb) -> dict:
-    return made(h.c.post("/ui/api/receipts", files={"file": (name, png(rgb), "image/png")}))
+def document(h: Household, name: str, rgb) -> dict:
+    return made(h.c.post("/ui/api/documents", files={"file": (name, png(rgb), "image/png")}))
 
 
-def test_which_accounts_have_positions_and_receipts(browser, household):
+def test_which_accounts_have_positions_and_documents(browser, household):
     h = household
     acct = {
         t: made(make(h.c, "Acct", name=f"Tabs {t}", type=t))["id"]
@@ -46,12 +46,12 @@ def test_which_accounts_have_positions_and_receipts(browser, household):
     page, problems = signed_in(browser, h, f"/ui/accounts/{acct['brokerage']}", ".tabs")
     got = tabs(page)
     assert got[got.index("Holdings") + 1] == "Positions", "after Holdings"
-    assert got[got.index("Reconcile") + 1] == "Receipts", "after Reconcile"
+    assert got[got.index("Reconcile") + 1] == "Documents", "after Reconcile"
     for t, positions in (("checking", False), ("529", False), ("daf", False)):
         page.goto(f"{h.base}/ui/accounts/{acct[t]}")
         wait(page, ".tabs", problems)
         assert ("Positions" in tabs(page)) is positions, t
-        assert "Receipts" in tabs(page), t
+        assert "Documents" in tabs(page), t
     assert problems == []
     page.close()
 
@@ -94,50 +94,51 @@ def test_positions_with_nothing_held_says_so(browser, household):
     page.close()
 
 
-def test_receipts_lists_those_kept_with_the_account_or_its_transactions(browser, household):
+def test_documents_lists_those_kept_with_the_account_or_its_transactions(browser, household):
     h = household
-    acct = made(make(h.c, "Acct", name="Tabs Receipts", type="checking"))["id"]
+    acct = made(make(h.c, "Acct", name="Tabs Documents", type="checking"))["id"]
     elsewhere = made(make(h.c, "Acct", name="Tabs Elsewhere", type="checking"))["id"]
     txn = made(make(h.c, "Txn", accountId=acct, date=SOLD, amount="-9.00", payee="Tabs"))
     away = made(make(h.c, "Txn", accountId=elsewhere, date=SOLD, amount="-8.00", payee="Away"))
-    on_txn = receipt(h, "tabs-txn.png", (200, 10, 10))
-    statement = receipt(h, "tabs-statement.png", (10, 200, 10))
-    other = receipt(h, "tabs-other.png", (10, 10, 200))
+    on_txn = document(h, "tabs-txn.png", (200, 10, 10))
+    statement = document(h, "tabs-statement.png", (10, 200, 10))
+    other = document(h, "tabs-other.png", (10, 10, 200))
     made(attach(h.c, on_txn["id"], txn["id"]))
     made(attach(h.c, statement["id"], acct, kind="account"))
     made(attach(h.c, other["id"], away["id"]))
-    page, problems = signed_in(browser, h, f"/ui/accounts/{acct}/receipts", ".gallery")
-    cards = page.locator(".gallery .receipt").all_inner_texts()
+    page, problems = signed_in(browser, h, f"/ui/accounts/{acct}/documents", ".gallery")
+    cards = page.locator(".gallery .document").all_inner_texts()
     assert len(cards) == 2
     assert any("tabs-txn" in c for c in cards) and any("tabs-statement" in c for c in cards)
-    page.locator(".gallery .receipt", has_text="tabs-statement").click()
+    page.locator(".gallery .document", has_text="tabs-statement").click()
     wait(page, ".dialog", problems)
     press_in_dialog(page, "Escape")
     wait(page, ".dialog", problems, state="detached")
     page.goto(f"{h.base}/ui/accounts/{made(make(h.c, 'Acct', name='Tabs None', type='cash'))['id']}"
-              "/receipts")  # fmt: skip
-    wait(page, ".empty:has-text('No receipts yet')", problems)
+              "/documents")  # fmt: skip
+    wait(page, ".empty:has-text('No documents yet')", problems)
     assert problems == []
     page.close()
 
 
 def upload_on_tab(browser, h: Household, acct: str, name: str, data: bytes):
-    """The account's Receipts tab with the file uploaded on it, its dialog open."""
-    page, problems = signed_in(browser, h, f"/ui/accounts/{acct}/receipts", ".drop")
+    """The account's Documents tab with the file uploaded on it, its dialog open."""
+    page, problems = signed_in(browser, h, f"/ui/accounts/{acct}/documents", ".drop")
     page.set_input_files(
-        "#f-receipt-files", files=[{"name": name, "mimeType": "image/png", "buffer": data}]
+        "#f-document-files", files=[{"name": name, "mimeType": "image/png", "buffer": data}]
     )
-    wait(page, '.toast:has-text("Uploaded 1 receipt")', problems)
+    upload_asked(page)
+    wait(page, '.toast:has-text("Uploaded 1 document")', problems)
     wait(page, ".dialog", problems)
     return page, problems
 
 
 def links(h: Household, name: str) -> list[dict]:
-    r = next(x for x in h.c.get("/ui/api/receipts").json()["items"] if x["fileName"] == name)
+    r = next(x for x in h.c.get("/ui/api/documents").json()["items"] if x["fileName"] == name)
     return [{"kind": x["kind"], "itemId": x["itemId"]} for x in r["links"]]
 
 
-def test_a_receipt_uploaded_on_the_tab_is_attached_to_the_account_in_one_click(browser, household):
+def test_a_document_uploaded_on_the_tab_is_attached_to_the_account_in_one_click(browser, household):
     h = household
     acct = made(make(h.c, "Acct", name="Tabs Upload", type="checking"))["id"]
     page, problems = upload_on_tab(browser, h, acct, "tabs-up.png", png((90, 90, 9)))
@@ -146,19 +147,19 @@ def test_a_receipt_uploaded_on_the_tab_is_attached_to_the_account_in_one_click(b
     page.locator(".dialog footer").get_by_role("button", name="Save", exact=True).click()
     wait(page, ".dialog", problems, state="detached")
     assert links(h, "tabs-up.png") == [{"kind": "account", "itemId": acct}]
-    wait(page, '.gallery .receipt:has-text("tabs-up")', problems)
+    wait(page, '.gallery .document:has-text("tabs-up")', problems)
     assert problems == []
     page.close()
 
 
-def test_a_receipt_uploaded_on_the_tab_goes_to_a_transaction_instead(browser, household):
+def test_a_document_uploaded_on_the_tab_goes_to_a_transaction_instead(browser, household):
     h = household
     acct = made(make(h.c, "Acct", name="Tabs Instead", type="checking"))["id"]
     txn = made(make(h.c, "Txn", accountId=acct, date=SOLD, amount="-17.30", payee="Tabs Deli"))
     data = png((30, 140, 70))
     # Uploaded before with its date and amount, so the same file again offers the transaction.
-    r = made(h.c.post("/ui/api/receipts", files={"file": ("tabs-deli.png", data, "image/png")}))
-    made(edit(h.c, "Rcpt", f"/ui/api/receipts/{r['id']}", date=SOLD, amount="17.30"))
+    r = made(h.c.post("/ui/api/documents", files={"file": ("tabs-deli.png", data, "image/png")}))
+    made(edit(h.c, "Docmt", f"/ui/api/documents/{r['id']}", date=SOLD, amount="17.30"))
     page, problems = upload_on_tab(browser, h, acct, "tabs-deli.png", data)
     notice = page.locator(".dialog .notice", has_text="Attach to")
     wait(page, '.dialog .notice:has-text("Tabs Deli")', problems)
@@ -174,7 +175,7 @@ def test_a_receipt_uploaded_on_the_tab_goes_to_a_transaction_instead(browser, ho
     page.close()
 
 
-def test_a_receipt_uploaded_on_the_tab_and_closed_stays_in_the_inbox(browser, household):
+def test_a_document_uploaded_on_the_tab_and_closed_stays_in_the_inbox(browser, household):
     h = household
     acct = made(make(h.c, "Acct", name="Tabs Closed", type="checking"))["id"]
     page, problems = upload_on_tab(browser, h, acct, "tabs-closed.png", png((140, 30, 140)))
@@ -182,8 +183,8 @@ def test_a_receipt_uploaded_on_the_tab_and_closed_stays_in_the_inbox(browser, ho
     wait(page, ".dialog", problems, state="detached")
     assert page.locator(".dialog-ask").count() == 0, "nothing changed: nothing asked"
     assert links(h, "tabs-closed.png") == []
-    inbox = h.c.get("/ui/api/receipts", params={"show": "inbox"}).json()["items"]
+    inbox = h.c.get("/ui/api/documents", params={"show": "inbox"}).json()["items"]
     assert "tabs-closed.png" in [x["fileName"] for x in inbox]
-    wait(page, ".empty:has-text('No receipts yet')", problems)
+    wait(page, ".empty:has-text('No documents yet')", problems)
     assert problems == []
     page.close()

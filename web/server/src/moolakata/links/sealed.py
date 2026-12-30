@@ -1,4 +1,4 @@
-"""Encrypted files in a linked copy (requirements S11.9.6): its files (receipts and documents) and
+"""Encrypted files in a linked copy (requirements S11.9.6): its files (documents and documents) and
 inbox changes, sealed to the copy's public key so they can be written while the copy is locked,
 in one streaming format.
 
@@ -46,7 +46,7 @@ TAG = 16
 HEADER = len(MAGIC) + 32 + 32 + 7 + 4
 FILE = b"moolakata link file"
 CHANGE = b"moolakata link change"
-# A change's registry and the names its receipts were kept under, waiting in a locked copy's
+# A change's registry and the names its documents were kept under, waiting in a locked copy's
 # inbox beside the change (S11.9.1): sealed too, so the folder names no one.
 ENTRY = b"moolakata link inbox entry"
 
@@ -85,8 +85,8 @@ def sealed_size(plain: int) -> int:
     return HEADER + (plain // CHUNK + 1) * TAG + plain
 
 
-def max_receipt() -> int:
-    """The longest a receipt crosses a link as (link-protocol.md §1.4): the largest receipt
+def max_document() -> int:
+    """The longest a document crosses a link as (link-protocol.md §1.4): the largest document
     Settings allows, sealed. A `deliver` body and a `file` answer are bounded by it."""
     from ..settings import FILE_MAX_MB
 
@@ -203,7 +203,7 @@ def seal_file(
     public: bytes, way: str, file_id: str, sha256: str, secret: bytes, data: Iterable[bytes]
 ) -> Iterator[bytes]:
     """A file a source sends, sealed to the copy's key the same way each time (`seed_of`).
-    Its bytes are read whole first (a receipt is at most 25 MB) and checked against the
+    Its bytes are read whole first (a document is at most 25 MB) and checked against the
     SHA-256 its sealing is derived from: other bytes are a SealError, and nothing is sealed,
     so two contents are never sealed under one key and its nonces."""
     plain = b"".join(data)
@@ -242,7 +242,7 @@ def open_sealed(
 
 def write(path: Path, pieces: Iterable[bytes]) -> None:
     """Written under a temporary name, synced to disk and renamed (S11.9.6.6), 0600 in a 0700
-    folder, one found looser set back, as receipts are (S14.2)."""
+    folder, one found looser set back, as documents are (S14.2)."""
     private_folder(path.parent)
     tmp = path.with_name(path.name + ".tmp")
     with os.fdopen(open_private(tmp), "wb") as f:

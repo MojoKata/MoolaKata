@@ -321,6 +321,15 @@ def _group_update(ctx, g: Group, body: GroupRecord) -> None:
     c = _admin_ctx(ctx)
     have = accounts.members(ctx.s, g.id)
     members = body.memberIds if set(body.memberIds) != set(have) else None
+    if g.builtIn == "everyone" and (
+        members is not None or body.name != g.name or body.active != g.active
+    ):
+        # Every local user by being one: nothing of it is anyone's to change (S10.1.8).
+        raise refuse(
+            "name" if body.name != g.name else "active" if body.active != g.active else "memberIds",
+            "group-built-in",
+            "Cannot change the Everyone group: it holds every user here by itself.",
+        )
     if g.builtIn == "admins" and members is not None:
         # Making or unmaking an admin: the password again (S13.7.2).
         recent_auth(c)

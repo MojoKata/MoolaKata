@@ -12,7 +12,7 @@ reason.
    to run, secure and keep backups of, for little gain over a phrase entered at each start with its
    copies kept offline (S15.2).
 3. **Leaving the financial data unencrypted** and relying on disk encryption and encrypted
-   backups. Backups leave the house, so the database and receipts are encrypted by MoolaKata
+   backups. Backups leave the house, so the database and documents are encrypted by MoolaKata
    (S15.1).
 4. **The master key written as base32** on a recovery sheet. Twelve BIP39 words are easier
    to write down, read back and type, and catch typos better (S15.6.1).
@@ -46,7 +46,7 @@ reason.
     and gives a third party standing read access to their accounts. Statements and exports
     the user downloads cover the same ground (S1.3).
 16. **Pruning records** from the database, leaving yearly or monthly summaries in their
-    place. A household's rows grow by about 10 MB a year, while its receipt and statement
+    place. A household's rows grow by about 10 MB a year, while its document and statement
     files grow 50 to 100 times faster; removing rows saves little, loses history that
     can't be brought back once backups age out, and makes every report add summaries to
     what survived. Only files are pruned, by their retention (S14.10).
@@ -78,7 +78,7 @@ reason.
     institution; where nothing can be fetched, the owner downloads on their own desktop, not on
     the server, and uploads by hand (S1.3, S18.9). A shared folder also hands one user's
     statements to another's rules.
-22. **Re-encrypting while the server keeps serving**: every receipt read would need to try two
+22. **Re-encrypting while the server keeps serving**: every document read would need to try two
     keys while the pass runs, and requests would race the rewrite. A re-encryption runs at an
     unlock, before the server serves, or on the host with the server stopped; a few minutes of
     downtime at a planned restart suit a household server (S15.7.2).
@@ -94,7 +94,7 @@ reason.
     records it holds ([`schema.md`](schema.md) §7).
 25. **Visibility checked per route in Python**, each route asking a level function before
     it reads: every route had to remember, and one that read a related record without asking
-    (a receipt's other links) leaked it. Every read and write goes through the
+    (a document's other links) leaked it. Every read and write goes through the
     tables' access views instead ([`schema.md`](schema.md) §7).
 26. **A component library taken whole** for the controls: Web Awesome (Lit web components), Tom
     Select, or preact-components as its package. Web Awesome is 17 MB unpacked with thirteen

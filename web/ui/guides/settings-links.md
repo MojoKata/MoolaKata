@@ -24,7 +24,7 @@ Each link shows its state, its fingerprint and version, and when the last exchan
 worked. Its actions are the icons at its row's end, each named by its tooltip; one the link's
 state keeps (a request not yet approved, a link paused) is shown off, its tooltip saying why.
 **Pull Now** exchanges at once rather than at the next hour. **Pause** stops data and
-receipts crossing, both ways, for a time you choose (a share taken back, a person taken off
+documents crossing, both ways, for a time you choose (a share taken back, a person taken off
 one, or the link ended, still crosses); it shows **paused** (until when, in its tooltip) and resumes on its own, or at
 once with **Resume Now**. **End Link** ends it on both sides: the other side learns at once, or
 at its next call; its users are removed here, and nothing is deleted on the server that shared.
@@ -75,7 +75,7 @@ first across everything shared, so the copy fills from its earliest records and 
 day while the rest arrives. While parts are still coming the link shows how far it has come
 (*Up to Jul 1, 2024 · 412,300 of 1,904,112 records · 47 MB of 1.2 GB of files*), with three
 thin bars: by date, from its oldest record to today; by records, of the exact count the other
-server took when it began; and by the bytes of the receipts and documents it sends, shown only
+server took when it began; and by the bytes of the documents and documents it sends, shown only
 while some are still to arrive. They move at different rates, since recent years usually hold
 most of the records. A pull cut short carries on where it stopped.
 

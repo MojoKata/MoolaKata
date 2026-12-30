@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { html } from '../app/html.js';
+import { KINDS } from '../components/document-kinds.js';
 import { api } from '../api/client.js';
 import { useApi, useList, useSubmit } from '../app/hooks.js';
 import { ago, date, initials, quantity, symbol } from '../kit/format.js';
@@ -47,8 +48,11 @@ const SCREENS = /** @type {[string, string, string, string[]][]} */ ([
   ['gifts', 'Gifts', 'gift', ['gift-plan', 'person']],
   ['giving', 'Giving', 'heart', ['giving-plan']],
   ['taxes', 'Taxes', 'tax', ['tax-book']],
-  ['receipts', 'Receipts', 'receipt', ['receipts']],
+  ['documents', 'Documents', 'document', ['documents', 'document']],
 ]);
+
+/** An item named by its kind where it has no name of its own. */
+const KIND_OF = /** @type {Record<string, string>} */ ({ document: 'A document' });
 
 export default function LinkedWindow() {
   const { path } = useLocation();
@@ -110,7 +114,7 @@ function Frame({ id, st, reload, sub, subId, tab }) {
     if (items.error?.status === 423) reload();
   }, [items.error]);
   const kinds = new Set(rows.map((r) => r.kind));
-  if (/** @type {any[]} */ (files.data)?.length) kinds.add('receipts');
+  if (/** @type {any[]} */ (files.data)?.length) kinds.add('documents');
   const nav = SCREENS.filter(([, , , k]) => k.some((x) => kinds.has(x)));
   const base = `/ui/linked/${id}`;
   const lock = useSubmit(async () => {
@@ -370,7 +374,7 @@ function Screen({ id, rows, sub, subId, tab }) {
   }
   if (sub === 'giving') return html`<${Giving} rows=${of('giving-plan')} />`;
   if (sub === 'gifts') return html`<${Gifts} rows=${of('gift-plan')} people=${of('person')} />`;
-  if (sub === 'receipts') return html`<${Receipts} id=${id} />`;
+  if (sub === 'documents') return html`<${Documents} id=${id} />`;
   return html`<${Dashboard} base=${base} rows=${rows} />`;
 }
 
@@ -1151,14 +1155,14 @@ function TaxDocuments({ id, bid }) {
   if (!b.documents.length) return html`<${Empty}>No documents in this book</${Empty}>`;
   /** @param {any} d */
   const file = (d) =>
-    !d.receiptId
+    !d.documentId
       ? null
-      : !sent.has(d.receiptId)
+      : !sent.has(d.documentId)
       ? html`<span class="small dim" title="Its file comes with Include receipts">stays home</span>`
-      : sent.get(d.receiptId).arrived === false
+      : sent.get(d.documentId).arrived === false
       ? html`<span class="small dim" title="Asked for again at the next exchange">not arrived</span>`
       : html`
-        <a class="btn sm" href=${`/ui/api/linked/${id}/files/${d.receiptId}`}
+        <a class="btn sm" href=${`/ui/api/linked/${id}/files/${d.documentId}`}
           target="_blank" rel="noopener">Open</a>
       `;
   return html`<div class="card">${
@@ -1330,43 +1334,62 @@ function PlanGifts({ plan }) {
   }</div>`;
 }
 
-/** @param {{ id: string }} p */
-function Receipts({ id }) {
-  useGuide('linked-receipts');
+/**
+ * The documents that crossed with what is shared with the person (S12.10, S11.5.1): read only,
+ * by kind, each opening its file and naming what it is kept with in the copy, else *not shared
+ * with you*; no inbox, no upload and no reading, as the copy runs no OCR.
+ * @param {{ id: string }} p
+ */
+function Documents({ id }) {
+  useGuide('linked-documents');
   const res = useList(`/linked/${id}/files`);
+  const items = useList(`/linked/${id}/items`);
   const v = /** @type {any[]} */ (res.data);
   if (res.error) return html`<${Failed} error=${res.error} />`;
   if (!v) return html`<${Loading} lines=${4} />`;
-  if (!v.length) return html`<${Empty}>No receipts came with what is shared with you</${Empty}>`;
-  return html`<div class="card">${
-    v.map((f) =>
-      // A receipt still on its way (S11.4): listed with what came with it, opened once it has.
-      f.arrived === false
-        ? html`
-          <div
-            class="list-item"><${Icon} name="receipt" /><span class="grow">${f.meta.payee ||
-              'A receipt'}<div class="small dim">${f.meta.date
-              ? date(f.meta.date)
-              : ''}</div></span>${f.meta.amount ? html`<${Amt} v=${f.meta.amount} />` : null}<span
+  if (!v.length) return html`<${Empty}>No documents came with what is shared with you</${Empty}>`;
+  const named = new Map(
+    (/** @type {any[]} */ (items.data) || []).map((x) => [x.id, x.name || KIND_OF[x.kind]]),
+  );
+  /** What it is kept with in the copy. @param {any} f */
+  const keptWith = (f) => {
+    const on = named.get(f.itemId);
+    if (!on) return 'not shared with you';
+    if (f.itemId === f.id) return 'filed';
+    if (f.meta.transactionId) return `a transaction of ${on}`;
+    if (f.meta.giftId) return `a gift of ${on}`;
+    if (f.meta.donationId) return `a donation of ${on}`;
+    return on;
+  };
+  const line = (/** @type {any} */ f) =>
+    html`<span class="grow">${f.meta.payee || 'A document'}<div class="small dim">${
+      [
+        f.meta.date ? date(f.meta.date) : '',
+        keptWith(f),
+      ].filter(Boolean).join(' · ')
+    }</div></span>${f.meta.amount ? html`<${Amt} v=${f.meta.amount} />` : null}`;
+  const kinds = KINDS.filter(([k]) => v.some((f) => (f.meta.kind || 'receipt') === k));
+  return kinds.map(([k, label]) =>
+    html`<div class="card mt"><h3>${label}</h3>${
+      v.filter((f) => (f.meta.kind || 'receipt') === k).map((f) =>
+        // A document still on its way (S11.4): listed with what came with it, opened once it has.
+        f.arrived === false
+          ? html`
+            <div class="list-item"><${Icon} name="clip" />${line(f)}<span
               class="pill warn" title="Asked for again at the next exchange">not arrived</span></div>
-        `
-        : html`
-          <a class="list-item" href=${`/ui/api/linked/${id}/files/${f.id}`} target="_blank"
-            rel="noopener" style=${{ color: 'inherit' }}>${f.thumbnail
-              ? html`<img src=${f.thumbnail} alt="" style=${{
-                width: '40px',
-                height: '40px',
-                objectFit: 'cover',
-                borderRadius: '6px',
-              }} />`
-              : html`<${Icon} name="receipt" />`}<span class="grow">${f.meta.payee ||
-              'A receipt'}<div
-                  class="small dim">${f.meta.date
-                    ? date(f.meta.date)
-                    : ''}</div></span>${f.meta.amount
-                    ? html`<${Amt} v=${f.meta.amount} />`
-                    : null}</a>
-        `
-    )
-  }</div>`;
+          `
+          : html`
+            <a class="list-item" href=${`/ui/api/linked/${id}/files/${f.id}`} target="_blank"
+              rel="noopener" style=${{ color: 'inherit' }}>${f.thumbnail
+                ? html`<img src=${f.thumbnail} alt="" style=${{
+                  width: '40px',
+                  height: '40px',
+                  objectFit: 'cover',
+                  borderRadius: '6px',
+                }} />`
+                : html`<${Icon} name="clip" />`}${line(f)}</a>
+          `
+      )
+    }</div>`
+  );
 }

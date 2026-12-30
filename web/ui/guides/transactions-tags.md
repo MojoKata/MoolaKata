@@ -1,10 +1,10 @@
 # Tags
 
 Your private tags and the household's public ones, each in its color, with how many
-transactions and receipts each is on. A private tag is yours alone, and shows a padlock; a public
-one is the household's, seen with the transaction or receipt by everyone who can see it, linked
+transactions and documents each is on. A private tag is yours alone, and shows a padlock; a public
+one is the household's, seen with the transaction or document by everyone who can see it, linked
 households among them, and set by anyone who can change it. Tags are made where you type them, in
-a transaction's, receipt's or rule's **Tags**.
+a transaction's, document's or rule's **Tags**.
 
 ![Transactions: Tags](shots/transactions-tags.png)
 
@@ -18,14 +18,14 @@ is its maker's and an admin's to change, and everyone sees it; a private one's i
 ## Make Public
 
 Makes one of your private tags the household's, keeping its color. It cannot be made private
-again. When a public tag has its name already, your transactions and receipts take that one, with
-its color, and your private tag goes. While it is on transactions or receipts you can now only
+again. When a public tag has its name already, your transactions and documents take that one, with
+its color, and your private tag goes. While it is on transactions or documents you can now only
 read, it is not made public, as it would show on them: take it off them first.
 
 ## Rename and Delete {#rename-delete}
 
 A private tag is yours to rename or delete; a public one is its maker's and an admin's. Deleting a
-public tag takes it off every transaction and receipt it is on, everyone's. Make Public and Delete ask
+public tag takes it off every transaction and document it is on, everyone's. Make Public and Delete ask
 first.
 
 ## Name

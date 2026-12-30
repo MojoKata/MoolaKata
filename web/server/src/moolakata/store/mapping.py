@@ -10,12 +10,12 @@ from .entities import assets as asx
 from .entities import budgets as bd
 from .entities import connector as cn
 from .entities import courier as cr
+from .entities import documents as rc
 from .entities import education as ed
 from .entities import giving as gv
 from .entities import links as lk
 from .entities import prices as pr
 from .entities import projections as pj
-from .entities import receipts as rc
 from .entities import sharing as sh
 from .entities import taxes as tx
 from .entities.alerts import Alert, AlertState
@@ -40,6 +40,7 @@ from .tables import (
     connector,
     core,
     courier,
+    documents,
     education,
     giving,
     links,
@@ -48,7 +49,6 @@ from .tables import (
     people,
     prices,
     projections,
-    receipts,
     shares,
     sharing,
     taxes,
@@ -187,10 +187,10 @@ def map_all() -> None:
     _versioned(bd.BudgetReviewViewer, budgets.BudgetReviewViewer)
     _versioned(bd.BudgetAccount, budgets.BudgetAccount)
     _map(bd.BudgetLeaveOut, budgets.BudgetLeaveOuts)
-    _counted(rc.Receipt, receipts.Receipt)  # the receipt reader's readings (S9.8.4)
-    _counted(rc.ReceiptLink, receipts.ReceiptLink)  # the connector's statements kept (S18.8)
-    _counted(rc.ReceiptLine, receipts.ReceiptLine)  # the reader's lines, read again (S9.8.6)
-    _map(rc.ReceiptTag, receipts.ReceiptTags)
+    _counted(rc.Document, documents.Document)  # the document reader's readings (S9.8.4)
+    _counted(rc.DocumentLink, documents.DocumentLink)  # the connector's statements kept (S18.8)
+    _counted(rc.DocumentLine, documents.DocumentLine)  # the reader's lines, read again (S9.8.6)
+    _map(rc.DocumentTag, documents.DocumentTags)
     _map(ed.GiftPerson, people.GiftPersons)
     _map(ed.GiftReceiver, people.GiftReceivers)
     _map(ed.GiftPlanGiver, people.GiftPlanGivers)

@@ -585,13 +585,12 @@ def events(request: Request, c: Caller = Depends(caller_quiet)):
     the browser reconnects; it never extends the session."""
     srv = server(request)
     token_hash = c.session.tokenHash
-    sub = srv.events.subscribe(c.id, token_hash)
-
-    token = request.cookies.get(sessions.COOKIE)
+    sub = srv.events.subscribe(c.id, token_hash, request.cookies.get(sessions.COOKIE))
 
     def check() -> str | None:
         with srv.db.read(user=c.id) as s:
-            found = sessions.find(s, token)
+            # The session it follows now: a fresh one replaces it (S13.7.1).
+            found = sessions.find(s, sub.token)
             if found is None:
                 return "signed-out"
             if found.ended:

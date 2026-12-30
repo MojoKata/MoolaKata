@@ -3,7 +3,7 @@
 The **master key** (128 bits) is the recovery phrase, never stored: an admin enters it when the
 server starts (S15.4). It wraps one thing: the **data key** (256 bits), kept wrapped in the
 data directory's `keyring`, so it travels with every backup and copy. From the data key
-HKDF-SHA256 derives the database key, the receipts key pair and the secrets key, each under
+HKDF-SHA256 derives the database key, the documents key pair and the secrets key, each under
 its own label. The master key is held only while it unwraps or wraps; the data keys for the
 server's lifetime.
 """
@@ -227,14 +227,15 @@ class DataKeys:
     """The keys derived from the data key (S15.3.2), held for the server's lifetime."""
 
     database: bytes
-    receipts: X25519PrivateKey
+    documents: X25519PrivateKey
     secrets: bytes
 
     @staticmethod
     def derive(data_key: bytes) -> DataKeys:
         return DataKeys(
             database=hkdf(data_key, "moolakata database"),
-            receipts=X25519PrivateKey.from_private_bytes(hkdf(data_key, "moolakata receipts")),
+            # Its label is fixed (S15.3.2): a keyring of any day derives the same key.
+            documents=X25519PrivateKey.from_private_bytes(hkdf(data_key, "moolakata receipts")),
             secrets=hkdf(data_key, "moolakata secrets"),
         )
 

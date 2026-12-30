@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from pydantic import Field
 from sqlalchemy import false, func, select
 
-from .. import access, activity, clock, exactjson, people, receipts
+from .. import access, activity, clock, documents, exactjson, people
 from ..access import Perms
 from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all
 from ..store import scoping
@@ -386,8 +386,9 @@ class DocumentOut(Model):
     accountId: str | None
     accountName: str | None
     filingId: str | None
-    receiptId: str | None
+    documentId: str | None
     fileName: str | None
+    fileKind: str | None  # its file's kind (S9.9), which decides what crosses a link (S11.5.1)
     notes: str | None
     version: int
 
@@ -520,9 +521,9 @@ def _acct(s, a: Account, book_id: str) -> AccountRef:
 
 def _doc(s, d: TaxDocument) -> DocumentOut:
     a = s.get(Account, d.accountId) if d.accountId else None
-    from ..store.entities.receipts import Receipt
+    from ..store.entities.documents import Document
 
-    r = s.get(Receipt, d.receiptId) if d.receiptId else None
+    r = s.get(Document, d.documentId) if d.documentId else None
     return DocumentOut(
         id=d.id,
         direction=d.direction,
@@ -531,8 +532,9 @@ def _doc(s, d: TaxDocument) -> DocumentOut:
         accountId=d.accountId,
         accountName=a.name if a else None,
         filingId=d.filingId,
-        receiptId=d.receiptId,
+        documentId=d.documentId,
         fileName=r.fileName if r is not None and not r.deleted else None,
+        fileKind=r.kind if r is not None and not r.deleted else None,
         notes=d.notes,
         version=d.version,
     )
@@ -964,7 +966,7 @@ class DocumentIn(Model):
     issuer: str | None = None
     accountId: str | None = None
     filingId: str | None = None
-    receiptId: str | None = None
+    documentId: str | None = None
     notes: str | None = None
 
 
@@ -987,15 +989,15 @@ def _doc_values(s, c: Caller, b: TaxBook, body: DocumentIn, had: str | None = No
             raise refuse("filingId", "filing-unknown", "Must be one of this book's filings.")
     if body.accountId:
         access.account(s, c.id, body.accountId)
-    if body.receiptId and body.receiptId != had:
-        receipts.to_attach(s, c.id, body.receiptId)
+    if body.documentId and body.documentId != had:
+        documents.to_attach(s, c.id, body.documentId)
     return {
         "direction": body.direction,
         "form": body.form.strip(),
         "issuer": (body.issuer or "").strip() or None,
         "accountId": body.accountId or None,
         "filingId": body.filingId,
-        "receiptId": body.receiptId or None,
+        "documentId": body.documentId or None,
         "notes": body.notes or None,
     }
 
@@ -1223,7 +1225,7 @@ class DependentRecord(DependentIn):
     accountIds: list[str] = Field(default_factory=list, json_schema_extra={"uniqueItems": True})
 
 
-class DocumentRecord(DocumentIn):
+class TaxDocumentRecord(DocumentIn):
     """A tax document of a book (S8.16), received or filed, with its file."""
 
     bookId: IdOf("TaxBk")  # type: ignore[valid-type]
@@ -1322,7 +1324,7 @@ def _dep_read(ctx, record_id: str) -> DependentOut:
     return next(_dependent(x) for x in dependents.listed(ctx.s, b) if x.row.id == record_id)
 
 
-def _doc_create(ctx, record_id: str, body: DocumentRecord) -> None:
+def _doc_create(ctx, record_id: str, body: TaxDocumentRecord) -> None:
     s, c = ctx.s, ctx.caller
     b, _ = books.get(s, c.id, body.bookId)
     s.add(TaxDocument(id=record_id, bookId=b.id, **_doc_values(s, c, b, body)))
@@ -1332,17 +1334,17 @@ def _doc_editable(ctx, record_id: str) -> TaxDocument:
     return _own_doc(ctx.s, ctx.caller, record_id)[0]
 
 
-DOC_FIELDS = ("direction", "form", "issuer", "accountId", "filingId", "receiptId", "notes")
+DOC_FIELDS = ("direction", "form", "issuer", "accountId", "filingId", "documentId", "notes")
 
 
-def _doc_update(ctx, d: TaxDocument, body: DocumentRecord) -> None:
+def _doc_update(ctx, d: TaxDocument, body: TaxDocumentRecord) -> None:
     """Its form, issuer, account, notes and file; a file is checked as one to attach only
     when it is newly given, so a co-filer changes a document the other filer filed."""
     s, c = ctx.s, ctx.caller
     if body.bookId != d.bookId:
         raise refuse("bookId", "document-fixed", "Cannot move a document to another book.")
     _, b, _ = _own_doc(s, c, d.id)
-    for k, v in _doc_values(s, c, b, body, d.receiptId).items():
+    for k, v in _doc_values(s, c, b, body, d.documentId).items():
         setattr(d, k, v)
 
 
@@ -1380,7 +1382,7 @@ save.register(
     save.Kind(
         prefix="TxDoc",
         entity=TaxDocument,
-        fields=DocumentRecord,
+        fields=TaxDocumentRecord,
         create=_doc_create,
         editable=_doc_editable,
         current=lambda ctx, d: {"bookId": d.bookId, **{f: getattr(d, f) for f in DOC_FIELDS}},

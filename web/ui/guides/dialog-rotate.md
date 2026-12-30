@@ -1,7 +1,7 @@
 # Rotate the Master Key
 
 A new master key and recovery phrase, and with them a new data key. This server then restarts,
-locked: unlock it with the new phrase, and it re-encrypts the database, the receipt files and
+locked: unlock it with the new phrase, and it re-encrypts the database, the document files and
 every secret before it serves, the copies on this host as you choose. For a leaked or lost
 phrase, or when the yearly reminder says it is time.
 

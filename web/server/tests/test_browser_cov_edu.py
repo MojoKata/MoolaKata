@@ -1,7 +1,7 @@
 """A 529's tabs driven in headless Chromium (requirements S1.8): its beneficiary chosen in
 Settings, the facts on its Overview, a deposit tagged with who made it, a gift over the
 exclusion, the years' withdrawals against expenses, a qualified expense's year, a qualified
-expense with its receipt and removed, and the Goal tab from no beneficiary to a projection;
+expense with its document and removed, and the Goal tab from no beneficiary to a projection;
 each list that fails to load says why, and one who only reads sees the expense's actions off."""
 
 import json
@@ -22,8 +22,8 @@ from browser import (
 )
 from edits import make, plan529, saved
 from playwright.sync_api import expect
-from test_browser_cov_receipts import uploaded  # noqa: F401 (a fixture)
-from test_receipts import png
+from test_browser_cov_documents import uploaded  # noqa: F401 (a fixture)
+from test_documents import png
 
 from moolakata.dev.waits import until
 
@@ -164,8 +164,8 @@ def test_withdrawals_name_what_was_rolled_over_and_not_covered(browser, househol
     page.close()
 
 
-def test_a_qualified_expense_keeps_its_receipt_and_is_removed(browser, household, uploaded):  # noqa: F811
-    """S1.8.3, S9.3: an expense paid in December counted in the next year says so; a receipt
+def test_a_qualified_expense_keeps_its_document_and_is_removed(browser, household, uploaded):  # noqa: F811
+    """S1.8.3, S9.3: an expense paid in December counted in the next year says so; a document
     added to it is uploaded and kept with it, counted on its line; it is removed by its
     button."""
     h = household
@@ -184,19 +184,19 @@ def test_a_qualified_expense_keeps_its_receipt_and_is_removed(browser, household
     stub = {"name": "stub.png", "mimeType": "image/png", "buffer": png((200, 60, 30))}
     held = []
     page.route(
-        "**/ui/api/receipts", lambda route: route.continue_() if held else held.append(route)
+        "**/ui/api/documents", lambda route: route.continue_() if held else held.append(route)
     )
     files.set_input_files([bill])
     line.locator("label.btn", has_text="Uploading…").wait_for()
     until(page, lambda: held, what="the upload held")
     held[0].continue_()
-    page.unroute("**/ui/api/receipts")
-    page.locator(".toast", has_text="Uploaded 1 receipt").wait_for()
-    wait(page, '.list-item:has-text("Spring tuition"):has-text("1 receipt")', problems)
-    # The same file again is the receipt kept already: only the other is kept with it too.
+    page.unroute("**/ui/api/documents")
+    page.locator(".toast", has_text="Uploaded 1 document").wait_for()
+    wait(page, '.list-item:has-text("Spring tuition"):has-text("1 document")', problems)
+    # The same file again is the document kept already: only the other is kept with it too.
     files.set_input_files([bill, stub])
-    page.locator(".toast", has_text="Uploaded 2 receipts").wait_for()
-    wait(page, '.list-item:has-text("Spring tuition"):has-text("2 receipts")', problems)
+    page.locator(".toast", has_text="Uploaded 2 documents").wait_for()
+    wait(page, '.list-item:has-text("Spring tuition"):has-text("2 documents")', problems)
     # A link that can't be saved says why.
     page.route(
         "**/ui/api/save",
@@ -205,8 +205,8 @@ def test_a_qualified_expense_keeps_its_receipt_and_is_removed(browser, household
     files.set_input_files([{**bill, "name": "late.png", "buffer": png((90, 90, 90))}])
     page.locator(".toast", has_text="Something broke.").wait_for()
     page.unroute("**/ui/api/save")
-    wait(page, '.list-item:has-text("Spring tuition") label.btn:has-text("Receipt")', problems)
-    assert "2 receipts" in line.inner_text()
+    wait(page, '.list-item:has-text("Spring tuition") label.btn:has-text("Document")', problems)
+    assert "2 documents" in line.inner_text()
     page.click('button[aria-label="Remove Spring tuition"]')
     page.locator(".toast", has_text="Expense removed").wait_for()
     wait(page, '.list-item:has-text("Spring tuition")', problems, state="detached")
@@ -253,7 +253,7 @@ def test_an_expenses_year_is_saved_and_one_too_far_refused_at_its_field(browser,
 
 
 def test_one_who_only_reads_sees_an_expenses_actions_off_and_who_made_a_deposit(browser, household):
-    """S12.19.1, S12.18.6: read only, an expense's Receipt and remove are shown off with why,
+    """S12.19.1, S12.18.6: read only, an expense's Document and remove are shown off with why,
     and a deposit with no one named reads as a dash."""
     h = household
     a = a_529(h, "Cov 529 read")
@@ -275,7 +275,7 @@ def test_one_who_only_reads_sees_an_expenses_actions_off_and_who_made_a_deposit(
     wait(page, '.list-item:has-text("Books")', problems)
     line = page.locator(".list-item", has_text="Books")
     for b in (
-        line.locator("button", has_text="Receipt"),
+        line.locator("button", has_text="Document"),
         line.locator('button[aria-label^="Remove"]'),
     ):
         assert b.get_attribute("aria-disabled") == "true"

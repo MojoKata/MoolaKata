@@ -63,7 +63,7 @@ class Server:
     # Backups and re-encryption never run at the same time (S15.7.2).
     maintenance_lock: threading.Lock = field(default_factory=threading.Lock)
     upload_limit: int = 25 * 1024 * 1024
-    # The receipt reader (S9.8.4), started with the server; tests run without one.
+    # The document reader (S9.8.4), started with the server; tests run without one.
     reader: object | None = None
     stream_seconds: float = STREAM_SECONDS
     events: Broker = field(default_factory=Broker)
@@ -228,12 +228,12 @@ class Server:
             return found.session.userId if found is not None and not found.ended else None
 
     def upload_cap(self) -> int:
-        """The largest upload a request may carry: the larger of the import and receipt size
+        """The largest upload a request may carry: the larger of the import and document size
         limits in Settings (S13.7.6)."""
         if self.store is None:
             return self.upload_limit
         with self.db.read(unscoped="app: upload cap") as s:
-            mb = max(settings.get(s, "importMaxMb"), settings.get(s, "receiptMaxMb"))
+            mb = max(settings.get(s, "importMaxMb"), settings.get(s, "documentMaxMb"))
         # A file of the limit, with the form around it.
         return (mb + FORM_MB) * 1024 * 1024
 
@@ -328,6 +328,7 @@ def create_app(server: Server) -> FastAPI:
         categories,
         connections,
         dashboard,
+        documents,
         education,
         gifts,
         giving,
@@ -343,7 +344,6 @@ def create_app(server: Server) -> FastAPI:
         prices,
         profile,
         projections,
-        receipts,
         reimbursements,
         rules,
         save,
@@ -400,7 +400,7 @@ def create_app(server: Server) -> FastAPI:
         alerts,
         budgets,
         reimbursements,
-        receipts,
+        documents,
         projections,
         loans,
         items,

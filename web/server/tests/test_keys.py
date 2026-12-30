@@ -331,8 +331,8 @@ def test_keys_unlock_follows_a_reencryption_to_its_end(keyed_config, master_key,
         monkeypatch,
         going("database"),
         going("database"),  # no news: nothing said
-        going("receipts", 120, 400),
-        going("receipts", 150, 400),  # the same hundredth
+        going("documents", 120, 400),
+        going("documents", 150, 400),  # the same hundredth
         _Answer(200, {"locked": False, "fingerprint": "mk-new"}),
     )
     said = []
@@ -340,7 +340,7 @@ def test_keys_unlock_follows_a_reencryption_to_its_end(keyed_config, master_key,
     assert said == [
         "the phrase opened the keyring: re-encrypting under a new data key first",
         "  database",
-        "  receipts 120 of 400",
+        "  documents 120 of 400",
         "unlocked: mk-new",
     ]
     assert asked[0] == ("POST", "/host/unlock", {"phrase": words})
@@ -358,12 +358,12 @@ def test_keys_reencrypt_with_the_server_stopped(
     store, keyed_config, master_key, tmp_path, monkeypatch, capsys
 ):
     """`moolakata keys reencrypt` (S15.7.2): the phrase typed, each copy left, deleted or
-    re-encrypted as the flag says, a receipt file under neither key set aside, and what it
+    re-encrypted as the flag says, a document file under neither key set aside, and what it
     did queued for Activity."""
     copy = _a_copy(keyed_config)
     store.db.dispose()
-    keyed_config.receipts_dir.mkdir(parents=True, exist_ok=True)
-    (keyed_config.receipts_dir / "Rcpt_x.mkr").write_bytes(b"MKR1 not a receipt's file")
+    keyed_config.documents_dir.mkdir(parents=True, exist_ok=True)
+    (keyed_config.documents_dir / "Docmt_x.mkr").write_bytes(b"MKR1 not a document's file")
     before = keyed_config.keyring_path.read_text()
     _typed(monkeypatch, " ".join(phrase.to_words(master_key)))
     flags = {"reencrypt_all": False, "delete_old": False, "leave_all": True}
@@ -374,7 +374,7 @@ def test_keys_reencrypt_with_the_server_stopped(
         "",
         heading,
         "Re-encrypted under a new data key.",
-        "  receipt file set aside, opening under neither key: Rcpt_x.mkr",
+        "  document file set aside, opening under neither key: Docmt_x.mkr",
         f"  {copy.name}: left",
     ]
     # The backup the run makes first is re-encrypted with the rest (S15.7.2).
@@ -385,7 +385,7 @@ def test_keys_reencrypt_with_the_server_stopped(
     assert kind == "keys.reencrypted"
     assert detail == {
         "why": "host",
-        "receiptsSetAside": 1,
+        "documentsSetAside": 1,
         "secretsSetAside": 0,
         "copies": {copy.name: "left", made: "re-encrypted"},
     }
@@ -691,7 +691,7 @@ _KNOWN_RING = """{
 def test_a_keyring_made_before_opens_to_the_same_data_key_and_keys():
     """Every copy and backup carries the keyring of its day and opens with the keys of its day
     for as long as it exists (S15.3, S14.6): so a keyring already written unwraps, under its
-    master key, to the same data key, and that data key derives the same database, receipts
+    master key, to the same data key, and that data key derives the same database, documents
     and secrets keys, each under its own label (S15.3.2), in every later version."""
     data_key = master.unwrap(bytes(range(16)), master.Keyring.from_json(_KNOWN_RING))
     assert data_key == bytes(range(32, 64))
@@ -699,7 +699,7 @@ def test_a_keyring_made_before_opens_to_the_same_data_key_and_keys():
     assert keys.database.hex() == (
         "c08c60d88512307de0755d62420e3ae25cfc53edf386996cbbb39c25d4cec873"
     )
-    assert keys.receipts.private_bytes_raw().hex() == (
+    assert keys.documents.private_bytes_raw().hex() == (
         "e9c438aa79afde0b39c43d59dc6f07e6abefe76a199a0f33a7c5b700dcff91de"
     )
     assert keys.secrets.hex() == (
@@ -789,7 +789,7 @@ def test_a_files_associated_data_is_its_fields_each_length_prefixed():
 
     from moolakata.keys import files
 
-    assert files._aad("Rcpt_01", 3) == struct.pack(">I", 7) + b"Rcpt_01" + struct.pack(">I", 3)
+    assert files._aad("Docmt_01", 3) == struct.pack(">I", 8) + b"Docmt_01" + struct.pack(">I", 3)
     assert files._aad("a\x1f1", 2) != files._aad("a", 12)
 
 
@@ -813,14 +813,14 @@ def test_a_file_opens_only_under_its_own_salt_label_and_whole_last_chunk(tmp_pat
     from moolakata.keys import files
 
     path = tmp_path / "f.mkr"
-    key, sealed = _sealed(b"a receipt")
+    key, sealed = _sealed(b"a document")
     salt_at = len(files.MAGIC) + 32
     path.write_bytes(sealed[:salt_at] + bytes([sealed[salt_at] ^ 1]) + sealed[salt_at + 1 :])
     with pytest.raises(files.FileError):
         _opened(path, key)
-    key, sealed = _sealed(b"a receipt", label="moolakata link receipt")
+    key, sealed = _sealed(b"a document", label="moolakata link document")
     path.write_bytes(sealed)
-    assert _opened(path, key, label="moolakata link receipt") == b"a receipt"
+    assert _opened(path, key, label="moolakata link document") == b"a document"
     with pytest.raises(files.FileError):
         _opened(path, key)
     key, sealed = _sealed(os.urandom(files.CHUNK + 1))
@@ -837,7 +837,7 @@ def test_a_header_naming_another_chunk_size_is_refused(tmp_path):
     from moolakata.keys import files
 
     path = tmp_path / "f.mkr"
-    key, sealed = _sealed(b"a receipt")
+    key, sealed = _sealed(b"a document")
     size_at = files.HEADER - 4
     assert sealed[size_at : files.HEADER] == struct.pack(">I", files.CHUNK)
     for size in (files.CHUNK + 1, files.CHUNK | 1 << 31, 1 << 31):
@@ -845,7 +845,7 @@ def test_a_header_naming_another_chunk_size_is_refused(tmp_path):
         with pytest.raises(files.FileError, match="does not open"):
             _opened(path, key)
     path.write_bytes(sealed)
-    assert _opened(path, key) == b"a receipt"
+    assert _opened(path, key) == b"a document"
 
 
 def test_a_chunks_nonce_is_its_prefix_an_unsigned_4_byte_counter_and_the_last_flag():
@@ -931,7 +931,7 @@ def test_a_write_whose_source_fails_raises_the_sources_error_with_nothing_left(t
 
     from moolakata.keys import files
 
-    folder = tmp_path / "receipts"
+    folder = tmp_path / "documents"
 
     def failing():
         yield b"part"

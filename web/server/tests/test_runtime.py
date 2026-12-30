@@ -148,7 +148,7 @@ def test_a_phrase_checked_on_the_host_reruns_the_alerts_at_once(server, monkeypa
 
 
 def test_relocking_stops_the_reader_and_is_safe_with_no_store(config):
-    """An unlock that failed part-way: the receipt reader stops, and with no store open there
+    """An unlock that failed part-way: the document reader stops, and with no store open there
     is nothing to close."""
     stopped = []
 
@@ -165,69 +165,69 @@ def test_relocking_stops_the_reader_and_is_safe_with_no_store(config):
 
 
 def test_the_first_unlock_after_a_restore_reports_what_its_keys_cant_open(server):
-    """S15.6.8: a receipt whose file the restored keys can't open, and a secret sealed under
+    """S15.6.8: a document whose file the restored keys can't open, and a secret sealed under
     other keys, are each reported, by id and by where the secret was."""
     from moolakata import ids
-    from moolakata.store.entities.receipts import Receipt
+    from moolakata.store.entities.documents import Document
     from moolakata.store.entities.users import User
     from moolakata.store.repos import secrets as secret_repo
 
     with server.db.tx(unscoped="test") as s:
         admin = s.query(User).filter(User.id != SYSTEM).one()
-        receipt = Receipt(
-            id=ids.new_id("Rcpt"), ownerId=admin.id, fileName="r.pdf", mediaType="application/pdf",
+        document = Document(
+            id=ids.new_id("Docmt"), ownerId=admin.id, fileName="r.pdf", mediaType="application/pdf",
             size=3, sha256="0" * 64, fileId="gone",
         )  # fmt: skip
-        s.add(receipt)
+        s.add(document)
         secret_repo.put(s, b"k" * 32, "Setting", "smtp", "password", "pw", SYSTEM)
     runtime.check_restored(server, {"at": "2026-11-01T00:00:00Z", "source": "b.db"})
     report = maintenance.restore_report(server.config)
-    assert report["receiptsUnopened"] == [receipt.id]
+    assert report["documentsUnopened"] == [document.id]
     assert report["secretsUnopened"] == ["Setting/password"]
-    assert report["receiptsSetAside"] == [] and report["source"] == "b.db"
+    assert report["documentsSetAside"] == [] and report["source"] == "b.db"
 
 
 def _restored_household(server):
-    """A receipt and a secret the restored keys open, one of each they don't, and a receipt
+    """A document and a secret the restored keys open, one of each they don't, and a document
     deleted and one whose file was pruned, neither with a file to open. Returns the id of the
-    receipt that doesn't open."""
+    document that doesn't open."""
     import datetime as dt
 
     from moolakata import ids
     from moolakata.keys import files
-    from moolakata.store.entities.receipts import Receipt
+    from moolakata.store.entities.documents import Document
     from moolakata.store.entities.users import User
     from moolakata.store.repos import secrets as secret_repo
 
     keys = server.store.keys.keys
-    folder = server.config.receipts_dir
+    folder = server.config.documents_dir
     folder.mkdir(parents=True, exist_ok=True)
-    files.write(folder / "opens.mkr", [b"one"], keys.receipts.public_key(), "opens")
+    files.write(folder / "opens.mkr", [b"one"], keys.documents.public_key(), "opens")
     with server.db.tx(unscoped="test") as s:
         admin = s.query(User).filter(User.id != SYSTEM).one()
 
-        def receipt(file_id):
-            r = Receipt(
-                id=ids.new_id("Rcpt"), ownerId=admin.id, fileName=f"{file_id}.pdf",
+        def document(file_id):
+            r = Document(
+                id=ids.new_id("Docmt"), ownerId=admin.id, fileName=f"{file_id}.pdf",
                 mediaType="application/pdf", size=3, sha256="0" * 64, fileId=file_id,
             )  # fmt: skip
             s.add(r)
             return r
 
-        receipt("opens")
-        gone = receipt("gone")
-        receipt("deleted").mark_deleted(admin.id)
-        pruned = receipt("pruned")
+        document("opens")
+        gone = document("gone")
+        document("deleted").mark_deleted(admin.id)
+        pruned = document("pruned")
         pruned.filePrunedAt, pruned.filePrunedById = dt.datetime(2026, 10, 1, tzinfo=dt.UTC), SYSTEM
         secret_repo.put(s, keys.secrets, "Setting", "smtp", "password", "pw", SYSTEM)
         secret_repo.put(s, b"k" * 32, "Link", "l1", "token", "t", SYSTEM)
         return gone.id
 
 
-def test_a_restores_report_names_what_doesnt_open_of_the_live_receipts_and_every_secret(server):
+def test_a_restores_report_names_what_doesnt_open_of_the_live_documents_and_every_secret(server):
     """S15.6.8: at the first unlock after a restore, Settings › Key storage reports when the
-    restore was, from which backup, the receipts it set aside, and the live receipts and the
-    secrets the restored keys can't open; a receipt that opens, a deleted one and one whose
+    restore was, from which backup, the documents it set aside, and the live documents and the
+    secrets the restored keys can't open; a document that opens, a deleted one and one whose
     file was pruned (S14.10.5) are not among them, nor is a secret that opens."""
     gone = _restored_household(server)
     runtime.check_restored(
@@ -235,38 +235,38 @@ def test_a_restores_report_names_what_doesnt_open_of_the_live_receipts_and_every
         {
             "at": "2026-11-01T00:00:00+00:00",
             "source": "b.db",
-            "receiptsSetAside": ["a.mkr", "b.mkr"],
+            "documentsSetAside": ["a.mkr", "b.mkr"],
         },
     )
     assert maintenance.restore_report(server.config) == {
         "at": "2026-11-01T00:00:00+00:00",
         "source": "b.db",
-        "receiptsSetAside": ["a.mkr", "b.mkr"],
-        "receiptsUnopened": [gone],
+        "documentsSetAside": ["a.mkr", "b.mkr"],
+        "documentsUnopened": [gone],
         "secretsUnopened": ["Link/token"],
     }
 
 
 def test_a_restores_check_is_in_activity_for_the_admins_with_what_doesnt_open(server):
     """S15.6.8, S10.8: the check is reported in Activity, by the server (no one did it), for
-    the admins, with how many receipts and secrets don't open (the counts its text names) and
-    how many receipts the restore set aside: the entry is the audit record, whole."""
+    the admins, with how many documents and secrets don't open (the counts its text names) and
+    how many documents the restore set aside: the entry is the audit record, whole."""
     import json
 
     from moolakata.store.entities.core import Activity
 
     _restored_household(server)
     runtime.check_restored(server, {"at": "2026-11-01T00:00:00+00:00", "source": "b.db",
-                                    "receiptsSetAside": ["a.mkr", "b.mkr"]})  # fmt: skip
+                                    "documentsSetAside": ["a.mkr", "b.mkr"]})  # fmt: skip
     with server.db.read(unscoped="test") as s:
         entry = s.query(Activity).filter(Activity.kind == "db.restore-checked").one()
         assert entry.actorId == SYSTEM and entry.forAdmins is True
         detail = json.loads(entry.detail)
-    assert detail == {"receipts": 1, "secrets": 1, "setAside": 2}
+    assert detail == {"documents": 1, "secrets": 1, "setAside": 2}
 
 
-def test_a_restores_check_reads_in_activity_as_how_many_receipts_and_secrets_dont_open(server):
-    """S15.6.8: the entry's text says how many receipts and secrets don't open."""
+def test_a_restores_check_reads_in_activity_as_how_many_documents_and_secrets_dont_open(server):
+    """S15.6.8: the entry's text says how many documents and secrets don't open."""
     from moolakata.store.entities.core import Activity
     from moolakata.ui import activity as activity_ui
 
@@ -274,7 +274,7 @@ def test_a_restores_check_reads_in_activity_as_how_many_receipts_and_secrets_don
     with server.db.read(unscoped="test") as s:
         entry = s.query(Activity).filter(Activity.kind == "db.restore-checked").one()
         text = activity_ui.render(entry, {})
-    assert text == "After the restore: 0 receipts and 0 secrets do not open"
+    assert text == "After the restore: 0 documents and 0 secrets do not open"
 
 
 def test_no_reencryption_done_records_nothing(server):
@@ -296,7 +296,7 @@ def test_a_reencryption_the_unlock_ran_is_in_activity_for_the_admins(server):
 
     copies = {"moolakata-20261101.db": "reencrypted", "moolakata-20261102.db": "deleted"}
     (server.config.data_dir / reencrypt.REPORT).write_text(
-        json.dumps({"why": "settings", "receiptsSetAside": ["a.mkr"],
+        json.dumps({"why": "settings", "documentsSetAside": ["a.mkr"],
                     "secretsSetAside": ["Link/token", "Smtp/password"], "copies": copies})
     )  # fmt: skip
     runtime.record_reencryption(server)
@@ -305,10 +305,10 @@ def test_a_reencryption_the_unlock_ran_is_in_activity_for_the_admins(server):
     with server.db.read(user=admin) as s:
         entry = s.query(Activity).filter_by(kind="keys.reencrypted").one()
         assert entry.actorId == SYSTEM
-        # The audit record, whole (S10.8): why, how many receipts and secrets were set aside,
+        # The audit record, whole (S10.8): why, how many documents and secrets were set aside,
         # and what became of each copy.
         assert json.loads(entry.detail) == {
-            "why": "settings", "receiptsSetAside": 1, "secretsSetAside": 2, "copies": copies,
+            "why": "settings", "documentsSetAside": 1, "secretsSetAside": 2, "copies": copies,
         }  # fmt: skip
     (server.config.data_dir / reencrypt.REPORT).write_text(json.dumps({"why": "host"}))
     runtime.record_reencryption(server)
@@ -316,7 +316,7 @@ def test_a_reencryption_the_unlock_ran_is_in_activity_for_the_admins(server):
         entries = s.query(Activity).filter_by(kind="keys.reencrypted").all()
         assert sorted(json.loads(e.detail)["why"] for e in entries) == ["host", "settings"]
         [bare] = [json.loads(e.detail) for e in entries if json.loads(e.detail)["why"] == "host"]
-    assert bare == {"why": "host", "receiptsSetAside": 0, "secretsSetAside": 0, "copies": {}}
+    assert bare == {"why": "host", "documentsSetAside": 0, "secretsSetAside": 0, "copies": {}}
 
 
 def test_each_links_copy_folder_is_known_by_its_name_at_the_unlock(server):
@@ -407,7 +407,7 @@ def test_stopping_an_unlocked_server_stops_its_tasks_and_reader_and_closes_its_s
     keyed_config, store, monkeypatch, caplog
 ):
     """The server as main.py starts it: once unlocked, the first signal (on_stop) marks it not
-    ready and stops its tasks and the receipt reader; when the listener ends, its database is
+    ready and stops its tasks and the document reader; when the listener ends, its database is
     closed."""
     import asyncio
     import logging
@@ -924,7 +924,7 @@ def test_a_queued_line_without_a_time_of_its_own_is_dated_when_taken(server, mon
 def _stand_in_the_open(monkeypatch, seen):
     """The store's opening (`build`) and its serving (`_serve`) stood in, each recording what
     it was given: both are tested on their own, and a real unlock opens the database under
-    its key derivation and starts every task and the receipt reader."""
+    its key derivation and starts every task and the document reader."""
     import asyncio
 
     monkeypatch.setattr(runtime, "build", lambda server, key: seen.append(("build", key)))
@@ -988,7 +988,7 @@ def test_an_unlock_seeds_the_sample_household_only_when_asked(config, monkeypatc
 
 def _serve(server, seed):
     """The store's serving as the unlock runs it, on the test's own loop, its tasks and the
-    receipt reader (no receipts waiting: no worker starts) stopped once it has served."""
+    document reader (no documents waiting: no worker starts) stopped once it has served."""
     import asyncio
 
     async def serve():

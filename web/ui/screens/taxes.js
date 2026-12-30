@@ -16,7 +16,7 @@ import { Field, ReadValue, Seg, Select, SwitchRow, TypedInput } from '../kit/fie
 import { Icon } from '../kit/icon.js';
 import { ShareDialog } from '../components/share.js';
 import { toast } from '../kit/toast.js';
-import { ACCEPT, uploadAll } from '../components/receipt.js';
+import { ACCEPT, uploadAll } from '../components/document.js';
 import { book as bookPref } from '../store/prefs.js';
 import { Panel, PANEL_TABS, SummaryFigures } from '../components/taxpanels.js';
 import { Dec } from '../kit/dec.js';
@@ -149,7 +149,7 @@ export default function Taxes({ tab }) {
 
 /** @param {{ id: string, tab: string }} p */
 function Book({ id, tab }) {
-  const res = useApi(`/tax-books/${id}`, {}, ['import', 'receipt']);
+  const res = useApi(`/tax-books/${id}`, {}, ['import', 'document']);
   const b = /** @type {any} */ (res.data);
   if (res.error) return html`<${Failed} error=${res.error} />`;
   if (!b) return html`<${Loading} lines=${6} />`;
@@ -347,7 +347,7 @@ const FILING_ROW = [
   'resultAmount',
 ];
 /** What a tax document's row shows. */
-const DOCUMENT_ROW = ['direction', 'form', 'issuer', 'receiptId'];
+const DOCUMENT_ROW = ['direction', 'form', 'issuer', 'documentId'];
 
 /** A dependent claimed on another tax book of the year, said so beside them. @param {any} d */
 function elsewhere(d) {
@@ -728,10 +728,10 @@ const filedColumns = (b, open) => [
 
 /** @param {{ b: any, done: (out: any) => void }} p */
 function Documents({ b, done }) {
-  const add = (/** @type {any} */ start) => openDialog(DocumentDialog, { b, start }).then(done);
+  const add = (/** @type {any} */ start) => openDialog(TaxDocumentDialog, { b, start }).then(done);
   // A document kept opens to change or remove it.
   const open = (/** @type {any} */ doc) =>
-    openDialog(DocumentDialog, { b, doc, fromRow: true }).then(done);
+    openDialog(TaxDocumentDialog, { b, doc, fromRow: true }).then(done);
   const filed = b.filings.flatMap((/** @type {any} */ f) =>
     f.documents.map((/** @type {any} */ d) => ({ ...d, filing: f.label }))
   );
@@ -1215,24 +1215,24 @@ function FilingDialog({ close, b, f: filing, fromRow }) {
 }
 
 /** A tax document (S8.16), received or filed, with its file. */
-class DocumentRec extends Rec {
+class TaxDocumentRec extends Rec {
   /** @override */
   static prefix = 'TxDoc';
   /** @override */
-  static fields = FIELDS.DocumentRecord;
+  static fields = FIELDS.TaxDocumentRecord;
   /** @override */
   static defaults = {
     direction: 'received',
     issuer: null,
     accountId: null,
     filingId: null,
-    receiptId: null,
+    documentId: null,
     notes: null,
   };
   /** @override */
   static rules = {
     // A filed document belongs to a filing; every document may name its account (S8.16).
-    filingId: { when: (/** @type {DocumentRec} */ r) => r.get('direction') === 'filed' },
+    filingId: { when: (/** @type {TaxDocumentRec} */ r) => r.get('direction') === 'filed' },
   };
 }
 
@@ -1241,7 +1241,7 @@ class DocumentRec extends Rec {
  * account, notes or file, or to remove it; `start` fills a new one.
  * @param {{ close: (v?: any) => void, b: any, start?: any, doc?: any, fromRow?: boolean }} p
  */
-function DocumentDialog({ close, b, start, doc, fromRow }) {
+function TaxDocumentDialog({ close, b, start, doc, fromRow }) {
   /** Read from its row, what the row shows is left out (S12.18.6.5). @param {string} n */
   const onRow = (n) => !b.access.writable && !!fromRow && DOCUMENT_ROW.includes(n);
   useDialogGuide('dialog-tax-document');
@@ -1249,11 +1249,11 @@ function DocumentDialog({ close, b, start, doc, fromRow }) {
   const forms = /** @type {any} */ (meta.data) || { received: [], filed: [] };
   const f = useDraft((draft) => {
     if (doc) {
-      draft.load(DocumentRec, { ...doc, bookId: b.id });
+      draft.load(TaxDocumentRec, { ...doc, bookId: b.id });
       return;
     }
     const filed = start?.direction === 'filed';
-    draft.add(DocumentRec, {
+    draft.add(TaxDocumentRec, {
       bookId: b.id,
       direction: start?.direction || 'received',
       form: start?.form || (filed ? 'Return as filed' : 'W-2'),
@@ -1262,7 +1262,7 @@ function DocumentDialog({ close, b, start, doc, fromRow }) {
       filingId: start?.filingId || null,
     });
   }, [doc?.id]);
-  const rec = /** @type {DocumentRec | undefined} */ (f.draft?.records[0]);
+  const rec = /** @type {TaxDocumentRec | undefined} */ (f.draft?.records[0]);
   const [file, setFile] = useState(
     /** @type {any} */ (doc?.fileName ? { name: doc.fileName } : null),
   );
@@ -1312,7 +1312,7 @@ function DocumentDialog({ close, b, start, doc, fromRow }) {
             ['', 'None'],
             ...b.accounts.map((/** @type {any} */ a) => [a.id, a.name]),
           ]} />
-          <${Field} label="File" id="file" error=${rec.error('receiptId')}
+          <${Field} label="File" id="file" error=${rec.error('documentId')}
             hint=${file ? file.name : null}>
             ${b.access.writable
               ? html`<input class="in" type="file" accept=${ACCEPT} onChange=${async (
@@ -1320,14 +1320,14 @@ function DocumentDialog({ close, b, start, doc, fromRow }) {
               ) => {
                 const picked = ev.currentTarget.files[0];
                 if (!picked) return;
-                // Uploaded at once, as a receipt of its own (S12.15.7); kept with it on Save.
-                const made = (await uploadAll([picked]))[0];
+                // Uploaded at once, as a document of its own (S12.15.7); kept with it on Save.
+                const made = (await uploadAll([picked], { kind: 'tax-form' }))[0];
                 if (made) {
                   setFile({ name: made.fileName || picked.name });
-                  rec.set('receiptId', made.id);
+                  rec.set('documentId', made.id);
                 }
               }} />`
-              : onRow('receiptId')
+              : onRow('documentId')
               ? null
               : html`<${ReadValue} text=${doc?.fileName || '—'} />`}</${Field}>
           <${RecField} rec=${rec} name="notes" label="Notes" rows=${2} />

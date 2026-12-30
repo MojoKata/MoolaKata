@@ -295,14 +295,14 @@ def _refused(address: str, path: str, status: int, out) -> LinkError:
 
 
 def iter_file(srv, address: str, peer_key: bytes, file_id: str, digest_out: list, pins=None):
-    """One receipt's sealed bytes from the peer, piece by piece as they arrive. When the stream
+    """One document's sealed bytes from the peer, piece by piece as they arrive. When the stream
     ends, the peer's signature over their SHA-256 is checked, and the digest appended to
     `digest_out`; a bad one raises before the last piece is taken as good. The answer is read
-    up to the longest a receipt crosses as, not the 20 MB of a JSON answer (link-protocol.md
+    up to the longest a document crosses as, not the 20 MB of a JSON answer (link-protocol.md
     §1.4)."""
     import hashlib
 
-    from .sealed import max_receipt
+    from .sealed import max_document
 
     own, own_fp = _own(srv)
     path = "/link/v1/file"
@@ -319,9 +319,9 @@ def iter_file(srv, address: str, peer_key: bytes, file_id: str, digest_out: list
     }
     h = hashlib.sha256()
     try:
-        c = _client(srv, pins, max_receipt())
+        c = _client(srv, pins, max_document())
         with c.stream("POST", _url(address, path), content=body, headers=headers) as r:
-            # Its time is held to when it arrived: a receipt takes as long as the line needs.
+            # Its time is held to when it arrived: a document takes as long as the line needs.
             arrived = time.time()
             if r.status_code != 200:
                 r.read()
@@ -342,10 +342,10 @@ def iter_file(srv, address: str, peer_key: bytes, file_id: str, digest_out: list
 
 
 def send_file(srv, address: str, peer_key: bytes, file_id: str, path, digest: str, pins=None):
-    """One receipt, sealed to the peer's copy key, sent ahead of the change that names it: its
+    """One document, sealed to the peer's copy key, sent ahead of the change that names it: its
     sealed bytes as the body, read from the file as they go (link-protocol.md §4.3). The
-    receipt is named in the path's query, which the signature covers, so nothing between the
-    servers can deliver it under another receipt's name."""
+    document is named in the path's query, which the signature covers, so nothing between the
+    servers can deliver it under another document's name."""
     own, own_fp = _own(srv)
     call_path = f"/link/v1/deliver?file={quote(file_id, safe='')}"
     # Signed over the sealed bytes' hash in place of a body in hand.

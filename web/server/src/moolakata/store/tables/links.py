@@ -77,7 +77,7 @@ Link = record(
     Column("pendingUpTo", Integer),
     Column("pullCursor", Text),
     # The peer's copy key for this link (S11.9.2.2), which this side seals its changes and
-    # receipts to; none until the peer's copy has an access key.
+    # documents to; none until the peer's copy has an access key.
     Column("peerCopyKey", Text),
     # The peer's TLS certificate, when it is its own (S11.1.3): its key's fingerprint, pinned
     # from the link code or the join; the next one, announced; and one it presented without
@@ -153,6 +153,7 @@ LinkedItem = exception(
     Column("sharedAt", UtcTimestamp, nullable=False),
     Column("viewers", Text, nullable=False, server_default=text("'[]'")),  # local user ids
     Column("includeReceipts", Boolean, nullable=False, server_default=text("0")),
+    Column("includeDocuments", Boolean, nullable=False, server_default=text("0")),
     Column("createdAt", UtcTimestamp, nullable=False),
     prefix="LItem",
     seen=Seen.rule(),
@@ -189,7 +190,7 @@ LinkSent = exception(
     sortings={"default": ("linkId", "itemId", "path", "viewer")},
 )
 
-# A file of a linked copy (a receipt, a document), as this server fetches it for the copy's
+# A file of a linked copy (a document, a document), as this server fetches it for the copy's
 # worker without opening it (S11.9.5.2): fetch bookkeeping alone, from the registry. Its id at
 # the source and name, the sealed length and SHA-256 of the blob that crosses, the change
 # that last named it, and while it has not arrived, since when (none once it has arrived and

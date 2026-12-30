@@ -1,12 +1,12 @@
 """Encrypted files (requirements S11.9.6, S9.2, S15.3.2): one streaming format, so a 25 MB
-receipt is never held whole in memory.
+document is never held whole in memory.
 
     header  MKR1 · a one-time X25519 public key (32) · salt (32) · nonce prefix (7) ·
             chunk size (4, big-endian)
     chunks  each 64 KiB of plaintext sealed with AES-256-GCM (16-byte tag)
 
 The file's key is HKDF-SHA256 over the X25519 exchange between the one-time key and the
-receipts key, with the salt, under a label naming what it is. Each chunk's nonce is the prefix,
+documents key, with the salt, under a label naming what it is. Each chunk's nonce is the prefix,
 a 4-byte counter and a last-chunk flag, so a chunk can't be reordered, dropped or cut off
 unnoticed; the associated data names the file and the chunk's number, each field
 length-prefixed (4 bytes, big-endian) so they read back one way, and a file renamed or copied
@@ -30,7 +30,9 @@ MAGIC = b"MKR1"
 CHUNK = 64 * 1024
 TAG = 16
 HEADER = len(MAGIC) + 32 + 32 + 7 + 4
-RECEIPT = "moolakata receipt"
+# The label a stored document is sealed under (S15.3.2): fixed, so every file written opens in
+# every later version, whatever the files are called.
+DOCUMENT = "moolakata receipt"
 
 
 class FileError(ValueError):
@@ -56,7 +58,7 @@ def _aad(name: str, counter: int) -> bytes:
 
 
 def seal(
-    chunks: Iterable[bytes], recipient: X25519PublicKey, name: str, label: str = RECEIPT
+    chunks: Iterable[bytes], recipient: X25519PublicKey, name: str, label: str = DOCUMENT
 ) -> Iterator[bytes]:
     """The encrypted file, piece by piece, from the plaintext in any sized pieces."""
     once = X25519PrivateKey.generate()
@@ -76,7 +78,7 @@ def seal(
 
 
 def open_stream(
-    path: Path, key: X25519PrivateKey, name: str, label: str = RECEIPT
+    path: Path, key: X25519PrivateKey, name: str, label: str = DOCUMENT
 ) -> Iterator[bytes]:
     """The plaintext of an encrypted file, chunk by chunk, each checked before it is given."""
     with open(path, "rb") as f:

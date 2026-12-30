@@ -24,7 +24,7 @@ from moolakata.links import routes as link_routes
 from moolakata.store.entities.links import Link
 from moolakata.store.tables._base import metadata
 
-RECEIPT = "Rcpt_" + "0" * 26  # a delivered receipt's id, named in the signed path
+DOCUMENT = "Docmt_" + "0" * 26  # a delivered document's id, named in the signed path
 ATTACKS = (
     "unsigned",
     "bad-signature",
@@ -66,7 +66,7 @@ class Side:
     def path(self, body_kind: str) -> str:
         return {
             ("link", "json"): "/link/v1/ping",
-            ("link", "file"): "/link/v1/deliver?file=" + RECEIPT,
+            ("link", "file"): "/link/v1/deliver?file=" + DOCUMENT,
             ("connector", "json"): "/connector/v1/report",
             ("connector", "multipart"): "/connector/v1/accounts/Acct_x/files",
         }[(self.protocol, body_kind)]
@@ -82,7 +82,7 @@ class Side:
         if body_kind == "json":
             return b"{}"
         if body_kind == "file":
-            return b"s" * 200_000  # sealed bytes, as a receipt crosses
+            return b"s" * 200_000  # sealed bytes, as a document crosses
         return b'--b\r\nContent-Disposition: form-data; name="meta"\r\n\r\n{}\r\n--b--\r\n'
 
     def headers(self, path, body, key=None, named=None, now=None, digest=None, body_kind="json"):
@@ -370,7 +370,7 @@ def test_a_routes_work_never_holds_the_event_loop(protocol, request, monkeypatch
 
 
 @pytest.mark.parametrize(
-    "query", ["", "?file=not-a-file", f"?file={RECEIPT}&file={RECEIPT}", f"?id={RECEIPT}"]
+    "query", ["", "?file=not-a-file", f"?file={DOCUMENT}&file={DOCUMENT}", f"?id={DOCUMENT}"]
 )
 def test_a_file_delivered_without_its_id_is_refused_as_the_protocol_says(link_side, query):
     # link-protocol.md §7: `file-refused`, signed, when the path's `file` isn't one file id.
@@ -381,13 +381,13 @@ def test_a_file_delivered_without_its_id_is_refused_as_the_protocol_says(link_si
 
 
 def test_a_delivered_files_name_is_inside_its_signature(link_side):
-    # link-protocol.md §4.3: a receipt's id changed on the way (a proxy swapping two) fails
+    # link-protocol.md §4.3: a document's id changed on the way (a proxy swapping two) fails
     # the signature, and nothing is kept.
     from moolakata.links.routes import DELIVERED
 
     body = link_side.body("file")
-    h = link_side.headers(f"/link/v1/deliver?file={RECEIPT}", body, body_kind="file")
-    other = "Rcpt_" + "1" * 26
+    h = link_side.headers(f"/link/v1/deliver?file={DOCUMENT}", body, body_kind="file")
+    other = "Docmt_" + "1" * 26
     r = link_side.client.post(f"/link/v1/deliver?file={other}", content=body, headers=h)
     assert r.status_code == 403 and r.json()["code"] == "bad-signature"
     assert DELIVERED.names(link_side.counted) == set()
@@ -508,7 +508,7 @@ def test_sealed_bytes_cut_off_as_they_arrive_leave_no_file(server):
 def test_a_body_that_isnt_a_json_object_reads_as_one_with_no_fields(link_side, body):
     # link-protocol.md §4: a call's body is a JSON object. One sent empty, or as another JSON
     # value, reads as an object with no fields, so its route refuses what it lacks (here
-    # `file` names no receipt: `not-shared`), never fails on it as a fault.
+    # `file` names no document: `not-shared`), never fails on it as a fault.
     path = "/link/v1/file"
     r = link_side.client.post(path, content=body, headers=link_side.headers(path, body))
     assert r.status_code == 403 and r.json()["code"] == "not-shared", r.text
@@ -603,10 +603,10 @@ def test_a_connectors_calls_record_the_protocol_they_spoke(connector_side):
 
 
 def test_a_delivery_not_sent_as_sealed_bytes_is_read_as_a_change_never_kept_as_a_file(link_side):
-    # link-protocol.md §4.3: only `application/octet-stream` is a receipt's sealed bytes,
+    # link-protocol.md §4.3: only `application/octet-stream` is a document's sealed bytes,
     # written to a file as they come; a delivery sent as JSON is a change, read as the call's
     # body and answered as one (here, one with no change: the sequence this side has).
-    path, body = f"/link/v1/deliver?file={RECEIPT}", b"{}"
+    path, body = f"/link/v1/deliver?file={DOCUMENT}", b"{}"
     r = link_side.client.post(path, content=body, headers=link_side.headers(path, body))
     assert r.status_code == 200 and r.json() == {"have": 0}, r.text
     assert not list((link_side.srv.config.data_dir / "links-in").glob("*"))
@@ -615,7 +615,7 @@ def test_a_delivery_not_sent_as_sealed_bytes_is_read_as_a_change_never_kept_as_a
 @pytest.mark.parametrize(("side", "kind"), KINDS, indirect=["side"])
 def test_a_call_is_taken_only_as_a_type_its_route_takes_named_in_any_case(side, kind):
     # link-protocol.md §1.4, connector/protocol.md §1.4 (the owner's walk, #839): a call is
-    # application/json, but a receipt's sealed bytes (deliver) and a file post (multipart);
+    # application/json, but a document's sealed bytes (deliver) and a file post (multipart);
     # one naming no type, or another, is refused `type-unsupported` (415), signed. A media
     # type is the same in any case and with its parameters (RFC 9110 §8.3.1).
     path, body = side.path(kind), side.body(kind)
@@ -634,12 +634,12 @@ def test_a_call_is_taken_only_as_a_type_its_route_takes_named_in_any_case(side, 
     assert r.json().get("code") != "type-unsupported", r.text
 
 
-def test_a_receipts_sealed_bytes_are_held_in_its_file_and_none_in_the_calls_body(link_side):
-    # The gate's step 4: a receipt's sealed bytes are written to a file as they come, never
+def test_a_documents_sealed_bytes_are_held_in_its_file_and_none_in_the_calls_body(link_side):
+    # The gate's step 4: a document's sealed bytes are written to a file as they come, never
     # whole in memory, so the call it lets through holds them there and an empty body.
     import asyncio
 
-    path, body = f"/link/v1/deliver?file={RECEIPT}", link_side.body("file")
+    path, body = f"/link/v1/deliver?file={DOCUMENT}", link_side.body("file")
     h = link_side.headers(path, body, body_kind="file")
     sent = [body]
 
@@ -743,7 +743,7 @@ def test_a_routes_sealed_bytes_go_to_a_file_only_where_it_takes_files_and_go_onc
     link_side,
 ):
     # The gate's step 4: sealed bytes (`application/octet-stream`) are written to a file as they
-    # come only on a route made to take files (a receipt's delivery); any other route refuses
+    # come only on a route made to take files (a document's delivery); any other route refuses
     # them as a type it doesn't take (link-protocol.md §1.4). The file is the route's to read
     # while it works, and gone once answered.
     gate, seen = link_routes.gate, {}
@@ -843,7 +843,7 @@ TAKES = {
 @pytest.mark.parametrize(("side", "kind"), KINDS, indirect=["side"])
 def test_a_call_of_a_type_its_route_doesnt_take_is_told_every_type_it_takes(side, kind):
     # link-protocol.md §1.4, connector/protocol.md §1.4: a refusal of the body's type names
-    # each type the route takes: JSON, or JSON or a receipt's sealed bytes (deliver), or a
+    # each type the route takes: JSON, or JSON or a document's sealed bytes (deliver), or a
     # file post (multipart).
     path, body = side.path(kind), side.body(kind)
     h = side.headers(path, body, body_kind=kind)

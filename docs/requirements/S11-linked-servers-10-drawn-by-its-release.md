@@ -3,7 +3,7 @@
 10. **Drawn by the source's own release.** A linked copy is read and drawn by a **worker**
     running the exact MoolaKata release its source runs, so a copy is only ever shown by the
     code that wrote it, whichever releases the two servers run and as they move on.
-    1. **The worker** is a sandboxed process, as the receipt reader is (S9.8.4): that
+    1. **The worker** is a sandboxed process, as the document reader is (S9.8.4): that
        release's server and pages, with no network and nothing on disk but its copies'
        folders (S11.9.1): each copy's hand-off, which it only reads, and its own folder, where
        it may do anything; this server's own folder beside them is out of its reach. Its

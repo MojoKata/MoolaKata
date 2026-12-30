@@ -201,7 +201,7 @@ special dividend, it adjusts the open contracts and says how in an information m
 
 ## OCR: Optical Character Recognition
 
-Reading the text in a photo or a scanned page, so a receipt's date, total and merchant can be filled
+Reading the text in a photo or a scanned page, so a document's date, total and merchant can be filled
 in for you.
 
 ## OFX: Open Financial Exchange

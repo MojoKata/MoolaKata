@@ -75,7 +75,7 @@ TEXT = {
     "db.backup": "A backup was made on the host ({name})",
     "db.verify-backup": "A backup was checked on the host ({name})",
     "db.restore": "A backup was restored on the host ({name})",
-    "db.restore-checked": "After the restore: {receipts} and {secrets} do not open",
+    "db.restore-checked": "After the restore: {documents} and {secrets} do not open",
     "connector.confirmed": "{actor} confirmed the connector's pairing",
     "connector.address-changed": "The connector reports from a new address ({from} → {to})",
     "connector.address-accepted": "{actor} accepted the connector's new address ({to})",
@@ -111,11 +111,11 @@ TEXT = {
     "portfolio.created": "{actor} made the portfolio {subject}",
     "portfolio.updated": "{actor} changed {fields} of the portfolio {subject}",
     "portfolio.deleted": "{actor} deleted the portfolio {subject}",
-    "receipts.reread": "{actor} asked for every receipt to be read again",
-    "receipt.uploaded": "{actor} uploaded a receipt",
-    "receipt.attached": "{actor} attached a receipt to a transaction in {subject}",
-    "receipts.attached": "{actor} attached {receipts} to {count_txns} in {subject}",
-    "receipt.deleted": "{actor} deleted a receipt",
+    "documents.reread": "{actor} asked for every document to be read again",
+    "document.uploaded": "{actor} uploaded a document",
+    "document.attached": "{actor} attached a document to a transaction in {subject}",
+    "documents.attached": "{actor} attached {documents} to {count_txns} in {subject}",
+    "document.deleted": "{actor} deleted a document",
     "loan.plan-saved": "{actor} saved a payoff plan for {subject}",
     "gift-plan.made": "{actor} made the gift plan {subject}",
     "gift-plan.changed": "{actor} changed {changes} of the gift plan {subject}",
@@ -196,7 +196,9 @@ TEXT = {
     "category.moved": "{actor} moved the category {name} from {from} to {to}",
     "category.kind": "{actor} made {name} a {to} category (it was {from})",
     "category.tax-tag": "{actor} changed {name}'s tax tag from {from} to {to}",
-    "category.retention": "{actor} set how long {name}'s receipts are kept to {to} (it was {from})",
+    "category.retention": (
+        "{actor} set how long {name}'s documents are kept to {to} (it was {from})"
+    ),
     "category.deleted": "{actor} deleted the category {name}",
     "category.merged": "{actor} merged the category {name} into {to}{children}",
 }
@@ -303,7 +305,7 @@ def render(a: Activity, names: dict[tuple[str, str], str]) -> str:
         "note": lambda: detail["note"],
         "files": lambda: f"{detail['files']:,}",
         "key": lambda: detail["key"],
-        "receipts": lambda: _count(detail["receipts"], "receipt"),
+        "documents": lambda: _count(detail["documents"], "document"),
         "secrets": lambda: _count(detail["secrets"], "secret"),
         "shares": lambda: (": " + "; ".join(detail["shares"])) if detail.get("shares") else "",
         "children": lambda: _children(detail.get("children") or []),
@@ -443,6 +445,14 @@ def _names(s, rows: list[Activity], every: bool = False) -> dict[tuple[str, str]
         for i, n, gone in read(e.id, e.name, e.deletedAt, where=among(e, kind)):
             if kind not in ("person",) or gone is None:
                 names[(kind, i)] = n
+    # A document shared (S9.6) by its file's name, as its Share dialog names it.
+    from ..store.entities.documents import Document
+
+    for i, n, gone in read(
+        Document.id, Document.fileName, Document.deletedAt, where=among(Document, "document")
+    ):
+        if gone is None:
+            names[("document", i)] = n
     for i, h, p in read(Link.id, Link.householdName, Link.peerName, where=among(Link, "link")):
         # A link is named as its server, unique among them, as Settings › Linked Servers
         # lists it (S11.8); before its first directory, "another server".

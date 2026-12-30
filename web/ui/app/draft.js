@@ -679,7 +679,7 @@ export class KeyedRecord extends Record {
  * its own code says has no rule to ask here: the screen offering it says from what it read.
  * @param {string | { prefix: string }} kind a record class, or its prefix
  * @param {any} parent the record its rule's key names; for a rule of several, those records
- *   by key (`{ receiptId: receipt, itemId: transaction }`)
+ *   by key (`{ documentId: document, itemId: transaction }`)
  * @param {{ admin?: boolean }} [who]
  * @returns {boolean}
  */

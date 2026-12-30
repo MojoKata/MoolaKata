@@ -523,7 +523,7 @@ const contributionColumns = (all) => [
 
 /**
  * The tax-tagged categories' totals (S8.7), on the grid (S12.20, #932): each with its count of
- * transactions and how many have a receipt.
+ * transactions and how many have a document.
  */
 const DEDUCTION_COLUMNS = [
   {
@@ -557,15 +557,15 @@ const DEDUCTION_COLUMNS = [
     cell: (/** @type {any} */ d) => String(d.count),
   },
   {
-    id: 'receipts',
-    header: 'Receipts',
+    id: 'documents',
+    header: 'Documents',
     width: 130,
     sortable: true,
-    // Those missing the most receipts sort last, as the user works through them.
-    value: (/** @type {any} */ d) => d.withReceipts - d.count,
+    // Those missing the most documents sort last, as the user works through them.
+    value: (/** @type {any} */ d) => d.withDocuments - d.count,
     cell: (/** @type {any} */ d) =>
-      html`<span class=${'pill ' + (d.withReceipts === d.count ? 'ok' : 'warn')}><${Icon}
-        name="clip" /> ${d.withReceipts} of ${d.count}</span>`,
+      html`<span class=${'pill ' + (d.withDocuments === d.count ? 'ok' : 'warn')}><${Icon}
+        name="clip" /> ${d.withDocuments} of ${d.count}</span>`,
   },
 ];
 

@@ -19,7 +19,7 @@ const STAGES = /** @type {Record<string, string>} */ ({
   backup: 'A verified backup first',
   database: 'The database',
   secrets: 'The secrets',
-  receipts: 'Receipt files',
+  documents: 'Document files',
   copies: 'The copies on this host',
   done: 'Done',
 });

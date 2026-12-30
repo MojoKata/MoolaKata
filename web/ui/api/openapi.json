@@ -958,6 +958,11 @@
             "default": null,
             "title": "Groupid"
           },
+          "includeDocuments": {
+            "default": false,
+            "title": "Includedocuments",
+            "type": "boolean"
+          },
           "includeReceipts": {
             "default": false,
             "title": "Includereceipts",
@@ -1672,24 +1677,24 @@
       },
       "Attach": {
         "additionalProperties": false,
-        "description": "Receipts already uploaded, attached to the rows ticked (S12.2.3, S9.3).",
+        "description": "Documents already uploaded, attached to the rows ticked (S12.2.3, S9.3).",
         "properties": {
+          "documentIds": {
+            "items": {
+              "pattern": "^Docmt_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+              "type": "string",
+              "x-prefix": "Docmt"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Documentids",
+            "type": "array"
+          },
           "ids": {
             "items": {
               "type": "string"
             },
             "title": "Ids",
-            "type": "array"
-          },
-          "receiptIds": {
-            "items": {
-              "pattern": "^Rcpt_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
-              "type": "string",
-              "x-prefix": "Rcpt"
-            },
-            "maxItems": 50,
-            "minItems": 1,
-            "title": "Receiptids",
             "type": "array"
           },
           "result": {
@@ -1704,7 +1709,7 @@
           }
         },
         "required": [
-          "receiptIds"
+          "documentIds"
         ],
         "title": "Attach",
         "type": "object"
@@ -2237,18 +2242,50 @@
         "title": "Body_upload_ui_api_accounts__account_id__imports_post",
         "type": "object"
       },
-      "Body_upload_ui_api_receipts_post": {
+      "Body_upload_ui_api_documents_post": {
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
             "title": "File",
             "type": "string"
+          },
+          "filed": {
+            "default": false,
+            "title": "Filed",
+            "type": "boolean"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "receipt",
+                  "statement",
+                  "contract",
+                  "correspondence",
+                  "appraisal",
+                  "certificate",
+                  "photo",
+                  "tax-form",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "receipt": {
+            "default": true,
+            "title": "Receipt",
+            "type": "boolean"
           }
         },
         "required": [
           "file"
         ],
-        "title": "Body_upload_ui_api_receipts_post",
+        "title": "Body_upload_ui_api_documents_post",
         "type": "object"
       },
       "BookAccountRecord": {
@@ -3201,6 +3238,11 @@
             "default": null,
             "title": "Groupid"
           },
+          "includeDocuments": {
+            "default": false,
+            "title": "Includedocuments",
+            "type": "boolean"
+          },
           "includeReceipts": {
             "default": false,
             "title": "Includereceipts",
@@ -3885,7 +3927,7 @@
             "title": "Inuse",
             "type": "boolean"
           },
-          "keepReceiptsYears": {
+          "keepDocumentsYears": {
             "anyOf": [
               {
                 "type": "integer"
@@ -3894,7 +3936,7 @@
                 "type": "null"
               }
             ],
-            "title": "Keepreceiptsyears"
+            "title": "Keepdocumentsyears"
           },
           "kind": {
             "title": "Kind",
@@ -3950,7 +3992,7 @@
           "parentId",
           "taxTag",
           "path",
-          "keepReceiptsYears",
+          "keepDocumentsYears",
           "shipped",
           "builtIn",
           "serverNamed",
@@ -3965,9 +4007,9 @@
       },
       "CategoryRecord": {
         "additionalProperties": false,
-        "description": "A category as a draft saves it (S2.5): its name, kind, parent and tax tag, and how long\nreceipts in it are kept, an admin's, since it decides what file pruning may remove\n(S14.10.1.1).",
+        "description": "A category as a draft saves it (S2.5): its name, kind, parent and tax tag, and how long\ndocuments in it are kept, an admin's, since it decides what file pruning may remove\n(S14.10.1.1).",
         "properties": {
-          "keepReceiptsYears": {
+          "keepDocumentsYears": {
             "anyOf": [
               {
                 "type": "integer"
@@ -3977,7 +4019,7 @@
               }
             ],
             "default": null,
-            "title": "Keepreceiptsyears"
+            "title": "Keepdocumentsyears"
           },
           "kind": {
             "title": "Kind",
@@ -6563,6 +6605,640 @@
         "title": "DevBuildOut",
         "type": "object"
       },
+      "DocumentDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Access"
+          },
+          "alsoKeptWith": {
+            "title": "Alsokeptwith",
+            "type": "integer"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "examples": [
+                  1234.5
+                ],
+                "format": "money",
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "fileName": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "filePrunedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fileprunedat"
+          },
+          "filed": {
+            "title": "Filed",
+            "type": "boolean"
+          },
+          "filled": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Filled",
+            "type": "array"
+          },
+          "hasThumbnail": {
+            "title": "Hasthumbnail",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "keep": {
+            "title": "Keep",
+            "type": "boolean"
+          },
+          "kept": {
+            "title": "Kept",
+            "type": "string"
+          },
+          "keptSoon": {
+            "title": "Keptsoon",
+            "type": "boolean"
+          },
+          "keptState": {
+            "title": "Keptstate",
+            "type": "string"
+          },
+          "keptUntil": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keptuntil"
+          },
+          "keptWarn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keptwarn"
+          },
+          "keptWhy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keptwhy"
+          },
+          "kind": {
+            "enum": [
+              "receipt",
+              "statement",
+              "contract",
+              "correspondence",
+              "appraisal",
+              "certificate",
+              "photo",
+              "tax-form",
+              "other"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "linesAddUp": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linesaddup"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/moolakata__ui__documents__LinkOut"
+            },
+            "title": "Links",
+            "type": "array"
+          },
+          "matches": {
+            "items": {
+              "$ref": "#/components/schemas/Suggestion"
+            },
+            "title": "Matches",
+            "type": "array"
+          },
+          "mediaType": {
+            "title": "Mediatype",
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "ownerId": {
+            "title": "Ownerid",
+            "type": "string"
+          },
+          "ownerName": {
+            "title": "Ownername",
+            "type": "string"
+          },
+          "payee": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payee"
+          },
+          "readAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Readat"
+          },
+          "readEngine": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Readengine"
+          },
+          "readError": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Readerror"
+          },
+          "readMethod": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Readmethod"
+          },
+          "readStatus": {
+            "title": "Readstatus",
+            "type": "string"
+          },
+          "scanTotal": {
+            "anyOf": [
+              {
+                "examples": [
+                  1234.5
+                ],
+                "format": "money",
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scantotal"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "suggested": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Suggested"
+            },
+            "title": "Suggested",
+            "type": "object"
+          },
+          "tagIds": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tagids",
+            "type": "array"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "tax": {
+            "anyOf": [
+              {
+                "examples": [
+                  1234.5
+                ],
+                "format": "money",
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "totalChecked": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Totalchecked"
+          },
+          "uploadedAt": {
+            "format": "date-time",
+            "title": "Uploadedat",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "versionBackEnd": {
+            "title": "Versionbackend",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "filed",
+          "fileName",
+          "mediaType",
+          "size",
+          "uploadedAt",
+          "ownerId",
+          "ownerName",
+          "access",
+          "date",
+          "amount",
+          "tax",
+          "payee",
+          "notes",
+          "linesAddUp",
+          "tags",
+          "tagIds",
+          "links",
+          "alsoKeptWith",
+          "hasThumbnail",
+          "readStatus",
+          "readError",
+          "filled",
+          "keep",
+          "filePrunedAt",
+          "version",
+          "versionBackEnd",
+          "matches",
+          "text",
+          "suggested",
+          "scanTotal",
+          "totalChecked",
+          "readMethod",
+          "readEngine",
+          "readAt",
+          "kept",
+          "keptState",
+          "keptUntil",
+          "keptSoon",
+          "keptWhy",
+          "keptWarn"
+        ],
+        "title": "DocumentDetail",
+        "type": "object"
+      },
+      "DocumentLineOut": {
+        "additionalProperties": false,
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Access"
+          },
+          "amount": {
+            "examples": [
+              1234.5
+            ],
+            "format": "money",
+            "title": "Amount",
+            "type": "number"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "documentId": {
+            "pattern": "^Docmt_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+            "title": "Documentid",
+            "type": "string",
+            "x-prefix": "Docmt"
+          },
+          "fromReading": {
+            "title": "Fromreading",
+            "type": "boolean"
+          },
+          "given": {
+            "title": "Given",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "position": {
+            "minimum": 0.0,
+            "title": "Position",
+            "type": "integer"
+          },
+          "quantity": {
+            "default": "1",
+            "title": "Quantity",
+            "type": "string"
+          },
+          "splitId": {
+            "anyOf": [
+              {
+                "pattern": "^Split_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+                "type": "string",
+                "x-prefix": "Split"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Splitid"
+          },
+          "unitPrice": {
+            "anyOf": [
+              {
+                "examples": [
+                  1234.5
+                ],
+                "format": "money",
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unitprice"
+          },
+          "usedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usedby"
+          },
+          "usualCategoryId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usualcategoryid"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "documentId",
+          "position",
+          "description",
+          "amount",
+          "id",
+          "version",
+          "access",
+          "fromReading",
+          "usedBy",
+          "given",
+          "usualCategoryId"
+        ],
+        "title": "DocumentLineOut",
+        "type": "object"
+      },
+      "DocumentLineRecord": {
+        "additionalProperties": false,
+        "description": "One line of a document (S9.8.9.1), as a draft saves it: typed or corrected in the\ndocument's dialog, or the part of a split it goes into, set by Split by Lines…\n(S9.8.9.4).",
+        "properties": {
+          "amount": {
+            "examples": [
+              1234.5
+            ],
+            "format": "money",
+            "title": "Amount",
+            "type": "number"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "documentId": {
+            "pattern": "^Docmt_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+            "title": "Documentid",
+            "type": "string",
+            "x-prefix": "Docmt"
+          },
+          "position": {
+            "minimum": 0,
+            "title": "Position",
+            "type": "integer"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "1",
+            "title": "Quantity"
+          },
+          "splitId": {
+            "anyOf": [
+              {
+                "pattern": "^Split_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+                "type": "string",
+                "x-prefix": "Split"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Splitid"
+          },
+          "unitPrice": {
+            "anyOf": [
+              {
+                "examples": [
+                  1234.5
+                ],
+                "format": "money",
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unitprice"
+          }
+        },
+        "required": [
+          "documentId",
+          "position",
+          "description",
+          "amount"
+        ],
+        "title": "DocumentLineRecord",
+        "type": "object",
+        "x-creates": {
+          "needs": "writable",
+          "via": "documentId"
+        },
+        "x-entity": "DcLin"
+      },
+      "DocumentLinkRecord": {
+        "additionalProperties": false,
+        "description": "What a document is attached to, as a draft makes or takes it away (S9.3): a record of\nits own, never changed. `itemId` names a record of the kind's table.",
+        "properties": {
+          "documentId": {
+            "pattern": "^Docmt_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+            "title": "Documentid",
+            "type": "string",
+            "x-prefix": "Docmt"
+          },
+          "itemId": {
+            "title": "Itemid",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "transaction",
+              "account",
+              "person",
+              "item",
+              "expense",
+              "gift",
+              "donation"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "documentId",
+          "kind",
+          "itemId"
+        ],
+        "title": "DocumentLinkRecord",
+        "type": "object",
+        "x-creates": {
+          "allOf": [
+            {
+              "needs": "writable",
+              "via": "documentId"
+            },
+            {
+              "byKind": "kind",
+              "needs": "writable",
+              "via": "itemId"
+            }
+          ]
+        },
+        "x-entity": "DcLnk"
+      },
       "DocumentOut": {
         "additionalProperties": false,
         "properties": {
@@ -6591,6 +7267,28 @@
           "direction": {
             "title": "Direction",
             "type": "string"
+          },
+          "documentId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Documentid"
+          },
+          "fileKind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filekind"
           },
           "fileName": {
             "anyOf": [
@@ -6644,17 +7342,6 @@
             ],
             "title": "Notes"
           },
-          "receiptId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Receiptid"
-          },
           "version": {
             "title": "Version",
             "type": "integer"
@@ -6668,8 +7355,9 @@
           "accountId",
           "accountName",
           "filingId",
-          "receiptId",
+          "documentId",
           "fileName",
+          "fileKind",
           "notes",
           "version"
         ],
@@ -6678,11 +7366,28 @@
       },
       "DocumentRecord": {
         "additionalProperties": false,
-        "description": "A tax document of a book (S8.16), received or filed, with its file.",
+        "description": "A document as a draft saves it (S9.8): what was read from it, or typed, and whether it is\nkept for ever. It is made by uploading its file; what it is attached to are pairs of their\nown (S13.8.6).",
         "properties": {
-          "accountId": {
+          "amount": {
             "anyOf": [
               {
+                "examples": [
+                  1234.5
+                ],
+                "format": "money",
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Amount"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "format": "date",
                 "type": "string"
               },
               {
@@ -6690,46 +7395,33 @@
               }
             ],
             "default": null,
-            "title": "Accountid"
+            "title": "Date"
           },
-          "bookId": {
-            "pattern": "^TaxBk_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
-            "title": "Bookid",
-            "type": "string",
-            "x-prefix": "TaxBk"
+          "filed": {
+            "default": false,
+            "title": "Filed",
+            "type": "boolean"
           },
-          "direction": {
-            "default": "received",
-            "title": "Direction",
+          "keep": {
+            "default": false,
+            "title": "Keep",
+            "type": "boolean"
+          },
+          "kind": {
+            "default": "receipt",
+            "enum": [
+              "receipt",
+              "statement",
+              "contract",
+              "correspondence",
+              "appraisal",
+              "certificate",
+              "photo",
+              "tax-form",
+              "other"
+            ],
+            "title": "Kind",
             "type": "string"
-          },
-          "filingId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Filingid"
-          },
-          "form": {
-            "title": "Form",
-            "type": "string"
-          },
-          "issuer": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Issuer"
           },
           "notes": {
             "anyOf": [
@@ -6743,7 +7435,7 @@
             "default": null,
             "title": "Notes"
           },
-          "receiptId": {
+          "payee": {
             "anyOf": [
               {
                 "type": "string"
@@ -6753,20 +7445,360 @@
               }
             ],
             "default": null,
-            "title": "Receiptid"
+            "title": "Payee"
+          },
+          "tagIds": {
+            "items": {
+              "pattern": "^Tag_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+              "type": "string",
+              "x-prefix": "Tag"
+            },
+            "title": "Tagids",
+            "type": "array",
+            "uniqueItems": true
+          },
+          "tax": {
+            "anyOf": [
+              {
+                "examples": [
+                  1234.5
+                ],
+                "format": "money",
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tax"
+          },
+          "totalChecked": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Totalchecked"
           }
         },
-        "required": [
-          "form",
-          "bookId"
-        ],
         "title": "DocumentRecord",
         "type": "object",
         "x-creates": {
-          "needs": "writable",
-          "via": "bookId"
+          "who": "anyone"
         },
-        "x-entity": "TxDoc"
+        "x-entity": "Docmt"
+      },
+      "DocumentRow": {
+        "additionalProperties": false,
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Access"
+          },
+          "alsoKeptWith": {
+            "title": "Alsokeptwith",
+            "type": "integer"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "examples": [
+                  1234.5
+                ],
+                "format": "money",
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "fileName": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "filePrunedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fileprunedat"
+          },
+          "filed": {
+            "title": "Filed",
+            "type": "boolean"
+          },
+          "filled": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Filled",
+            "type": "array"
+          },
+          "hasThumbnail": {
+            "title": "Hasthumbnail",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "keep": {
+            "title": "Keep",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "receipt",
+              "statement",
+              "contract",
+              "correspondence",
+              "appraisal",
+              "certificate",
+              "photo",
+              "tax-form",
+              "other"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "linesAddUp": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linesaddup"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/moolakata__ui__documents__LinkOut"
+            },
+            "title": "Links",
+            "type": "array"
+          },
+          "mediaType": {
+            "title": "Mediatype",
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "ownerId": {
+            "title": "Ownerid",
+            "type": "string"
+          },
+          "ownerName": {
+            "title": "Ownername",
+            "type": "string"
+          },
+          "payee": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payee"
+          },
+          "readError": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Readerror"
+          },
+          "readStatus": {
+            "title": "Readstatus",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "tagIds": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tagids",
+            "type": "array"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "tax": {
+            "anyOf": [
+              {
+                "examples": [
+                  1234.5
+                ],
+                "format": "money",
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax"
+          },
+          "uploadedAt": {
+            "format": "date-time",
+            "title": "Uploadedat",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "versionBackEnd": {
+            "title": "Versionbackend",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "filed",
+          "fileName",
+          "mediaType",
+          "size",
+          "uploadedAt",
+          "ownerId",
+          "ownerName",
+          "access",
+          "date",
+          "amount",
+          "tax",
+          "payee",
+          "notes",
+          "linesAddUp",
+          "tags",
+          "tagIds",
+          "links",
+          "alsoKeptWith",
+          "hasThumbnail",
+          "readStatus",
+          "readError",
+          "filled",
+          "keep",
+          "filePrunedAt",
+          "version",
+          "versionBackEnd"
+        ],
+        "title": "DocumentRow",
+        "type": "object"
+      },
+      "DocumentShareRecord": {
+        "additionalProperties": false,
+        "description": "A grant as the share dialog's draft saves it (S10.4): an item shared with one user or\none group, at Read or Write; with a linked server's person, at Read, with Include receipts\ntheir images and text cross too (S11.5.1). It stays with its item and its grantee. Each\nshareable kind saves its own (`AccountShareRecord`, …), its item a `targetId` of that kind.",
+        "properties": {
+          "allow": {
+            "enum": [
+              "read",
+              "write"
+            ],
+            "title": "Allow",
+            "type": "string"
+          },
+          "groupId": {
+            "anyOf": [
+              {
+                "pattern": "^Group_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+                "type": "string",
+                "x-prefix": "Group"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Groupid"
+          },
+          "includeDocuments": {
+            "default": false,
+            "title": "Includedocuments",
+            "type": "boolean"
+          },
+          "includeReceipts": {
+            "default": false,
+            "title": "Includereceipts",
+            "type": "boolean"
+          },
+          "targetId": {
+            "pattern": "^Docmt_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+            "title": "Targetid",
+            "type": "string",
+            "x-prefix": "Docmt"
+          },
+          "userId": {
+            "anyOf": [
+              {
+                "pattern": "^User_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+                "type": "string",
+                "x-prefix": "User"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Userid"
+          }
+        },
+        "required": [
+          "targetId",
+          "allow"
+        ],
+        "title": "DocumentShareRecord",
+        "type": "object",
+        "x-creates": {
+          "needs": "shareable",
+          "via": "targetId"
+        },
+        "x-entity": "DcShr"
       },
       "DonationOut": {
         "additionalProperties": false,
@@ -6973,7 +8005,7 @@
       },
       "DonationRecord": {
         "additionalProperties": false,
-        "description": "A donation as a draft saves it (S7.9.2): recorded whole; afterwards only what changes\nafter the fact does, the acknowledgment arriving (its file among `receiptIds`), a grant\npaid, the organization, notes.",
+        "description": "A donation as a draft saves it (S7.9.2): recorded whole; afterwards only what changes\nafter the fact does, the acknowledgment arriving (its file among `documentIds`), a grant\npaid, the organization, notes.",
         "properties": {
           "acknowledged": {
             "default": false,
@@ -7024,6 +8056,16 @@
             ],
             "default": null,
             "title": "Description"
+          },
+          "documentIds": {
+            "items": {
+              "pattern": "^Docmt_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+              "type": "string",
+              "x-prefix": "Docmt"
+            },
+            "title": "Documentids",
+            "type": "array",
+            "uniqueItems": true
           },
           "fromAccountId": {
             "anyOf": [
@@ -7118,16 +8160,6 @@
             ],
             "default": null,
             "title": "Quantity"
-          },
-          "receiptIds": {
-            "items": {
-              "pattern": "^Rcpt_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
-              "type": "string",
-              "x-prefix": "Rcpt"
-            },
-            "title": "Receiptids",
-            "type": "array",
-            "uniqueItems": true
           },
           "transactionId": {
             "anyOf": [
@@ -7620,7 +8652,7 @@
           },
           "documents": {
             "items": {
-              "$ref": "#/components/schemas/ReceiptRow"
+              "$ref": "#/components/schemas/DocumentRow"
             },
             "title": "Documents",
             "type": "array"
@@ -8752,10 +9784,10 @@
             "type": "string"
           },
           "lineId": {
-            "pattern": "^RcLin_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+            "pattern": "^DcLin_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
             "title": "Lineid",
             "type": "string",
-            "x-prefix": "RcLin"
+            "x-prefix": "DcLin"
           },
           "quantity": {
             "title": "Quantity",
@@ -8778,7 +9810,7 @@
       },
       "GiftLineRecord": {
         "additionalProperties": false,
-        "description": "A line of a receipt kept with the gift, and how many of it the gift is (S7.8.9.3).",
+        "description": "A line of a document kept with the gift, and how many of it the gift is (S7.8.9.3).",
         "properties": {
           "giftId": {
             "pattern": "^Gift_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
@@ -8787,10 +9819,10 @@
             "x-prefix": "Gift"
           },
           "lineId": {
-            "pattern": "^RcLin_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+            "pattern": "^DcLin_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
             "title": "Lineid",
             "type": "string",
-            "x-prefix": "RcLin"
+            "x-prefix": "DcLin"
           },
           "quantity": {
             "anyOf": [
@@ -8848,7 +9880,7 @@
           },
           "documents": {
             "items": {
-              "$ref": "#/components/schemas/ReceiptRow"
+              "$ref": "#/components/schemas/DocumentRow"
             },
             "title": "Documents",
             "type": "array"
@@ -9098,6 +10130,10 @@
             "title": "Id",
             "type": "string"
           },
+          "includeDocuments": {
+            "title": "Includedocuments",
+            "type": "boolean"
+          },
           "includeReceipts": {
             "title": "Includereceipts",
             "type": "boolean"
@@ -9228,6 +10264,7 @@
           "leadDays",
           "notes",
           "includeReceipts",
+          "includeDocuments",
           "receivers",
           "givers",
           "giverGroups",
@@ -9250,7 +10287,7 @@
       },
       "GiftRecord": {
         "additionalProperties": false,
-        "description": "A gift as a draft saves it (S7.8): within a plan or direct, with its people as a set,\na received one's receivers, and the receipts kept with it (`receiptIds`).",
+        "description": "A gift as a draft saves it (S7.8): within a plan or direct, with its people as a set,\na received one's receivers, and the documents kept with it (`documentIds`).",
         "properties": {
           "cash": {
             "default": false,
@@ -9276,6 +10313,16 @@
           "description": {
             "title": "Description",
             "type": "string"
+          },
+          "documentIds": {
+            "items": {
+              "pattern": "^Docmt_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+              "type": "string",
+              "x-prefix": "Docmt"
+            },
+            "title": "Documentids",
+            "type": "array",
+            "uniqueItems": true
           },
           "link": {
             "anyOf": [
@@ -9360,16 +10407,6 @@
             ],
             "default": null,
             "title": "Planid"
-          },
-          "receiptIds": {
-            "items": {
-              "pattern": "^Rcpt_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
-              "type": "string",
-              "x-prefix": "Rcpt"
-            },
-            "title": "Receiptids",
-            "type": "array",
-            "uniqueItems": true
           },
           "receivers": {
             "items": {
@@ -9737,6 +10774,11 @@
             "default": null,
             "title": "Groupid"
           },
+          "includeDocuments": {
+            "default": false,
+            "title": "Includedocuments",
+            "type": "boolean"
+          },
           "includeReceipts": {
             "default": false,
             "title": "Includereceipts",
@@ -10005,6 +11047,31 @@
           "id"
         ],
         "title": "Gone",
+        "type": "object"
+      },
+      "Grantees": {
+        "additionalProperties": false,
+        "properties": {
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/GroupGrant"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "users": {
+            "items": {
+              "$ref": "#/components/schemas/UserGrant"
+            },
+            "title": "Users",
+            "type": "array"
+          }
+        },
+        "required": [
+          "users",
+          "groups"
+        ],
+        "title": "Grantees",
         "type": "object"
       },
       "GroupGrant": {
@@ -11330,6 +12397,10 @@
         "additionalProperties": false,
         "description": "A share crossing the link, either way, as an admin here sees it (S11.3, S11.7): its\nkind, owner, date and who it names, never its name or figures.",
         "properties": {
+          "includeDocuments": {
+            "title": "Includedocuments",
+            "type": "boolean"
+          },
           "includeReceipts": {
             "title": "Includereceipts",
             "type": "boolean"
@@ -11360,7 +12431,8 @@
           "ownerName",
           "sharedAt",
           "names",
-          "includeReceipts"
+          "includeReceipts",
+          "includeDocuments"
         ],
         "title": "Incoming",
         "type": "object"
@@ -11637,7 +12709,7 @@
           },
           "documents": {
             "items": {
-              "$ref": "#/components/schemas/ReceiptRow"
+              "$ref": "#/components/schemas/DocumentRow"
             },
             "title": "Documents",
             "type": "array"
@@ -12019,7 +13091,7 @@
       },
       "ItemRecord": {
         "additionalProperties": false,
-        "description": "An item as a draft saves it, with its sale (S1.10.5) and the photos and documents kept\nwith it (`receiptIds`, a set of uploaded receipts). Its valuations and improvements are\nrecords of their own.",
+        "description": "An item as a draft saves it, with its sale (S1.10.5) and the photos and documents kept\nwith it (`documentIds`, a set of uploaded documents). Its valuations and improvements are\nrecords of their own.",
         "properties": {
           "accountId": {
             "pattern": "^Acct_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
@@ -12124,6 +13196,16 @@
             ],
             "default": null,
             "title": "Description"
+          },
+          "documentIds": {
+            "items": {
+              "pattern": "^Docmt_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+              "type": "string",
+              "x-prefix": "Docmt"
+            },
+            "title": "Documentids",
+            "type": "array",
+            "uniqueItems": true
           },
           "heldFrom": {
             "anyOf": [
@@ -12247,16 +13329,6 @@
             "format": "decimal",
             "title": "Quantity",
             "type": "number"
-          },
-          "receiptIds": {
-            "items": {
-              "pattern": "^Rcpt_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
-              "type": "string",
-              "x-prefix": "Rcpt"
-            },
-            "title": "Receiptids",
-            "type": "array",
-            "uniqueItems": true
           },
           "saleFees": {
             "anyOf": [
@@ -12707,6 +13779,10 @@
             "title": "Databasebytes",
             "type": "integer"
           },
+          "documents": {
+            "title": "Documents",
+            "type": "integer"
+          },
           "fingerprint": {
             "title": "Fingerprint",
             "type": "string"
@@ -12737,10 +13813,6 @@
             },
             "title": "Previous",
             "type": "array"
-          },
-          "receipts": {
-            "title": "Receipts",
-            "type": "integer"
           },
           "reminderDue": {
             "title": "Reminderdue",
@@ -12776,7 +13848,7 @@
           "confirmations",
           "databaseBytes",
           "secrets",
-          "receipts"
+          "documents"
         ],
         "title": "KeyStorage",
         "type": "object"
@@ -13537,6 +14609,10 @@
             ],
             "title": "Householdname"
           },
+          "includeDocuments": {
+            "title": "Includedocuments",
+            "type": "boolean"
+          },
           "includeReceipts": {
             "title": "Includereceipts",
             "type": "boolean"
@@ -13562,6 +14638,7 @@
           "serverName",
           "householdName",
           "includeReceipts",
+          "includeDocuments",
           "users"
         ],
         "title": "LinkedPeople",
@@ -17719,6 +18796,90 @@
         "title": "Page[ConnectionOut]",
         "type": "object"
       },
+      "Page_DocumentLineOut_": {
+        "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentLineOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "offset",
+          "limit"
+        ],
+        "title": "Page[DocumentLineOut]",
+        "type": "object"
+      },
+      "Page_DocumentRow_": {
+        "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "offset",
+          "limit"
+        ],
+        "title": "Page[DocumentRow]",
+        "type": "object"
+      },
       "Page_DonationOut_": {
         "properties": {
           "cursorToken": {
@@ -18767,90 +19928,6 @@
           "limit"
         ],
         "title": "Page[Purchase]",
-        "type": "object"
-      },
-      "Page_ReceiptLineOut_": {
-        "properties": {
-          "cursorToken": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cursortoken"
-          },
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/ReceiptLineOut"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "limit": {
-            "title": "Limit",
-            "type": "integer"
-          },
-          "offset": {
-            "title": "Offset",
-            "type": "integer"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "offset",
-          "limit"
-        ],
-        "title": "Page[ReceiptLineOut]",
-        "type": "object"
-      },
-      "Page_ReceiptRow_": {
-        "properties": {
-          "cursorToken": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cursortoken"
-          },
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/ReceiptRow"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "limit": {
-            "title": "Limit",
-            "type": "integer"
-          },
-          "offset": {
-            "title": "Offset",
-            "type": "integer"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "offset",
-          "limit"
-        ],
-        "title": "Page[ReceiptRow]",
         "type": "object"
       },
       "Page_RecurringRow_": {
@@ -20694,6 +21771,11 @@
             "default": null,
             "title": "Groupid"
           },
+          "includeDocuments": {
+            "default": false,
+            "title": "Includedocuments",
+            "type": "boolean"
+          },
           "includeReceipts": {
             "default": false,
             "title": "Includereceipts",
@@ -21101,6 +22183,11 @@
             ],
             "default": null,
             "title": "Holiday"
+          },
+          "includeDocuments": {
+            "default": false,
+            "title": "Includedocuments",
+            "type": "boolean"
           },
           "includeReceipts": {
             "default": false,
@@ -21826,6 +22913,11 @@
             "default": null,
             "title": "Groupid"
           },
+          "includeDocuments": {
+            "default": false,
+            "title": "Includedocuments",
+            "type": "boolean"
+          },
           "includeReceipts": {
             "default": false,
             "title": "Includereceipts",
@@ -22215,6 +23307,11 @@
               "died-on-invalid",
               "direction-invalid",
               "document-fixed",
+              "document-linked",
+              "document-read-only",
+              "document-unreadable",
+              "document-unshowable",
+              "document-uploaded",
               "donation-fixed",
               "draw-invalid",
               "driver-fixed",
@@ -22533,11 +23630,6 @@
               "reader-receives",
               "reading-off",
               "reauth-required",
-              "receipt-linked",
-              "receipt-read-only",
-              "receipt-unreadable",
-              "receipt-unshowable",
-              "receipt-uploaded",
               "received-direct",
               "receiver-has-gifts",
               "receiver-invalid",
@@ -22908,6 +24000,11 @@
                   "died-on-invalid",
                   "direction-invalid",
                   "document-fixed",
+                  "document-linked",
+                  "document-read-only",
+                  "document-unreadable",
+                  "document-unshowable",
+                  "document-uploaded",
                   "donation-fixed",
                   "draw-invalid",
                   "driver-fixed",
@@ -23226,11 +24323,6 @@
                   "reader-receives",
                   "reading-off",
                   "reauth-required",
-                  "receipt-linked",
-                  "receipt-read-only",
-                  "receipt-unreadable",
-                  "receipt-unshowable",
-                  "receipt-uploaded",
                   "received-direct",
                   "receiver-has-gifts",
                   "receiver-invalid",
@@ -23905,6 +24997,11 @@
             "default": null,
             "title": "Groupid"
           },
+          "includeDocuments": {
+            "default": false,
+            "title": "Includedocuments",
+            "type": "boolean"
+          },
           "includeReceipts": {
             "default": false,
             "title": "Includereceipts",
@@ -24336,943 +25433,6 @@
           "fee"
         ],
         "title": "RecastView",
-        "type": "object"
-      },
-      "ReceiptDetail": {
-        "additionalProperties": false,
-        "properties": {
-          "access": {
-            "$ref": "#/components/schemas/Access"
-          },
-          "alsoKeptWith": {
-            "title": "Alsokeptwith",
-            "type": "integer"
-          },
-          "amount": {
-            "anyOf": [
-              {
-                "examples": [
-                  1234.5
-                ],
-                "format": "money",
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Amount"
-          },
-          "date": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Date"
-          },
-          "fileName": {
-            "title": "Filename",
-            "type": "string"
-          },
-          "filePrunedAt": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fileprunedat"
-          },
-          "filled": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Filled",
-            "type": "array"
-          },
-          "hasThumbnail": {
-            "title": "Hasthumbnail",
-            "type": "boolean"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "keep": {
-            "title": "Keep",
-            "type": "boolean"
-          },
-          "kept": {
-            "title": "Kept",
-            "type": "string"
-          },
-          "keptSoon": {
-            "title": "Keptsoon",
-            "type": "boolean"
-          },
-          "keptState": {
-            "title": "Keptstate",
-            "type": "string"
-          },
-          "keptUntil": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Keptuntil"
-          },
-          "keptWarn": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Keptwarn"
-          },
-          "keptWhy": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Keptwhy"
-          },
-          "linesAddUp": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Linesaddup"
-          },
-          "links": {
-            "items": {
-              "$ref": "#/components/schemas/moolakata__ui__receipts__LinkOut"
-            },
-            "title": "Links",
-            "type": "array"
-          },
-          "matches": {
-            "items": {
-              "$ref": "#/components/schemas/Suggestion"
-            },
-            "title": "Matches",
-            "type": "array"
-          },
-          "mediaType": {
-            "title": "Mediatype",
-            "type": "string"
-          },
-          "notes": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Notes"
-          },
-          "ownerId": {
-            "title": "Ownerid",
-            "type": "string"
-          },
-          "ownerName": {
-            "title": "Ownername",
-            "type": "string"
-          },
-          "payee": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Payee"
-          },
-          "readAt": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Readat"
-          },
-          "readEngine": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Readengine"
-          },
-          "readError": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Readerror"
-          },
-          "readMethod": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Readmethod"
-          },
-          "readStatus": {
-            "title": "Readstatus",
-            "type": "string"
-          },
-          "scanTotal": {
-            "anyOf": [
-              {
-                "examples": [
-                  1234.5
-                ],
-                "format": "money",
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Scantotal"
-          },
-          "size": {
-            "title": "Size",
-            "type": "integer"
-          },
-          "suggested": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/Suggested"
-            },
-            "title": "Suggested",
-            "type": "object"
-          },
-          "tagIds": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Tagids",
-            "type": "array"
-          },
-          "tags": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Tags",
-            "type": "array"
-          },
-          "tax": {
-            "anyOf": [
-              {
-                "examples": [
-                  1234.5
-                ],
-                "format": "money",
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tax"
-          },
-          "text": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Text"
-          },
-          "totalChecked": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Totalchecked"
-          },
-          "uploadedAt": {
-            "format": "date-time",
-            "title": "Uploadedat",
-            "type": "string"
-          },
-          "version": {
-            "title": "Version",
-            "type": "integer"
-          },
-          "versionBackEnd": {
-            "title": "Versionbackend",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "fileName",
-          "mediaType",
-          "size",
-          "uploadedAt",
-          "ownerId",
-          "ownerName",
-          "access",
-          "date",
-          "amount",
-          "tax",
-          "payee",
-          "notes",
-          "linesAddUp",
-          "tags",
-          "tagIds",
-          "links",
-          "alsoKeptWith",
-          "hasThumbnail",
-          "readStatus",
-          "readError",
-          "filled",
-          "keep",
-          "filePrunedAt",
-          "version",
-          "versionBackEnd",
-          "matches",
-          "text",
-          "suggested",
-          "scanTotal",
-          "totalChecked",
-          "readMethod",
-          "readEngine",
-          "readAt",
-          "kept",
-          "keptState",
-          "keptUntil",
-          "keptSoon",
-          "keptWhy",
-          "keptWarn"
-        ],
-        "title": "ReceiptDetail",
-        "type": "object"
-      },
-      "ReceiptLineOut": {
-        "additionalProperties": false,
-        "properties": {
-          "access": {
-            "$ref": "#/components/schemas/Access"
-          },
-          "amount": {
-            "examples": [
-              1234.5
-            ],
-            "format": "money",
-            "title": "Amount",
-            "type": "number"
-          },
-          "description": {
-            "title": "Description",
-            "type": "string"
-          },
-          "fromReading": {
-            "title": "Fromreading",
-            "type": "boolean"
-          },
-          "given": {
-            "title": "Given",
-            "type": "string"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "position": {
-            "minimum": 0.0,
-            "title": "Position",
-            "type": "integer"
-          },
-          "quantity": {
-            "default": "1",
-            "title": "Quantity",
-            "type": "string"
-          },
-          "receiptId": {
-            "pattern": "^Rcpt_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
-            "title": "Receiptid",
-            "type": "string",
-            "x-prefix": "Rcpt"
-          },
-          "splitId": {
-            "anyOf": [
-              {
-                "pattern": "^Split_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
-                "type": "string",
-                "x-prefix": "Split"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Splitid"
-          },
-          "unitPrice": {
-            "anyOf": [
-              {
-                "examples": [
-                  1234.5
-                ],
-                "format": "money",
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Unitprice"
-          },
-          "usedBy": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Usedby"
-          },
-          "usualCategoryId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Usualcategoryid"
-          },
-          "version": {
-            "title": "Version",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "receiptId",
-          "position",
-          "description",
-          "amount",
-          "id",
-          "version",
-          "access",
-          "fromReading",
-          "usedBy",
-          "given",
-          "usualCategoryId"
-        ],
-        "title": "ReceiptLineOut",
-        "type": "object"
-      },
-      "ReceiptLineRecord": {
-        "additionalProperties": false,
-        "description": "One line of a receipt (S9.8.9.1), as a draft saves it: typed or corrected in the\nreceipt's dialog, or the part of a split it goes into, set by Split by Lines…\n(S9.8.9.4).",
-        "properties": {
-          "amount": {
-            "examples": [
-              1234.5
-            ],
-            "format": "money",
-            "title": "Amount",
-            "type": "number"
-          },
-          "description": {
-            "title": "Description",
-            "type": "string"
-          },
-          "position": {
-            "minimum": 0,
-            "title": "Position",
-            "type": "integer"
-          },
-          "quantity": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "default": "1",
-            "title": "Quantity"
-          },
-          "receiptId": {
-            "pattern": "^Rcpt_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
-            "title": "Receiptid",
-            "type": "string",
-            "x-prefix": "Rcpt"
-          },
-          "splitId": {
-            "anyOf": [
-              {
-                "pattern": "^Split_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
-                "type": "string",
-                "x-prefix": "Split"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Splitid"
-          },
-          "unitPrice": {
-            "anyOf": [
-              {
-                "examples": [
-                  1234.5
-                ],
-                "format": "money",
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Unitprice"
-          }
-        },
-        "required": [
-          "receiptId",
-          "position",
-          "description",
-          "amount"
-        ],
-        "title": "ReceiptLineRecord",
-        "type": "object",
-        "x-creates": {
-          "needs": "writable",
-          "via": "receiptId"
-        },
-        "x-entity": "RcLin"
-      },
-      "ReceiptLinkRecord": {
-        "additionalProperties": false,
-        "description": "What a receipt is attached to, as a draft makes or takes it away (S9.3): a record of\nits own, never changed. `itemId` names a record of the kind's table.",
-        "properties": {
-          "itemId": {
-            "title": "Itemid",
-            "type": "string"
-          },
-          "kind": {
-            "enum": [
-              "transaction",
-              "account",
-              "item",
-              "expense",
-              "gift",
-              "donation"
-            ],
-            "title": "Kind",
-            "type": "string"
-          },
-          "receiptId": {
-            "pattern": "^Rcpt_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
-            "title": "Receiptid",
-            "type": "string",
-            "x-prefix": "Rcpt"
-          }
-        },
-        "required": [
-          "receiptId",
-          "kind",
-          "itemId"
-        ],
-        "title": "ReceiptLinkRecord",
-        "type": "object",
-        "x-creates": {
-          "allOf": [
-            {
-              "needs": "writable",
-              "via": "receiptId"
-            },
-            {
-              "byKind": "kind",
-              "needs": "writable",
-              "via": "itemId"
-            }
-          ]
-        },
-        "x-entity": "RcLnk"
-      },
-      "ReceiptRecord": {
-        "additionalProperties": false,
-        "description": "A receipt as a draft saves it (S9.8): what was read from it, or typed, and whether it is\nkept for ever. It is made by uploading its file; what it is attached to are pairs of their\nown (S13.8.6).",
-        "properties": {
-          "amount": {
-            "anyOf": [
-              {
-                "examples": [
-                  1234.5
-                ],
-                "format": "money",
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Amount"
-          },
-          "date": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Date"
-          },
-          "keep": {
-            "default": false,
-            "title": "Keep",
-            "type": "boolean"
-          },
-          "notes": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Notes"
-          },
-          "payee": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Payee"
-          },
-          "tagIds": {
-            "items": {
-              "pattern": "^Tag_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
-              "type": "string",
-              "x-prefix": "Tag"
-            },
-            "title": "Tagids",
-            "type": "array",
-            "uniqueItems": true
-          },
-          "tax": {
-            "anyOf": [
-              {
-                "examples": [
-                  1234.5
-                ],
-                "format": "money",
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Tax"
-          },
-          "totalChecked": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Totalchecked"
-          }
-        },
-        "title": "ReceiptRecord",
-        "type": "object",
-        "x-creates": {
-          "who": "anyone"
-        },
-        "x-entity": "Rcpt"
-      },
-      "ReceiptRow": {
-        "additionalProperties": false,
-        "properties": {
-          "access": {
-            "$ref": "#/components/schemas/Access"
-          },
-          "alsoKeptWith": {
-            "title": "Alsokeptwith",
-            "type": "integer"
-          },
-          "amount": {
-            "anyOf": [
-              {
-                "examples": [
-                  1234.5
-                ],
-                "format": "money",
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Amount"
-          },
-          "date": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Date"
-          },
-          "fileName": {
-            "title": "Filename",
-            "type": "string"
-          },
-          "filePrunedAt": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fileprunedat"
-          },
-          "filled": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Filled",
-            "type": "array"
-          },
-          "hasThumbnail": {
-            "title": "Hasthumbnail",
-            "type": "boolean"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "keep": {
-            "title": "Keep",
-            "type": "boolean"
-          },
-          "linesAddUp": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Linesaddup"
-          },
-          "links": {
-            "items": {
-              "$ref": "#/components/schemas/moolakata__ui__receipts__LinkOut"
-            },
-            "title": "Links",
-            "type": "array"
-          },
-          "mediaType": {
-            "title": "Mediatype",
-            "type": "string"
-          },
-          "notes": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Notes"
-          },
-          "ownerId": {
-            "title": "Ownerid",
-            "type": "string"
-          },
-          "ownerName": {
-            "title": "Ownername",
-            "type": "string"
-          },
-          "payee": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Payee"
-          },
-          "readError": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Readerror"
-          },
-          "readStatus": {
-            "title": "Readstatus",
-            "type": "string"
-          },
-          "size": {
-            "title": "Size",
-            "type": "integer"
-          },
-          "tagIds": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Tagids",
-            "type": "array"
-          },
-          "tags": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Tags",
-            "type": "array"
-          },
-          "tax": {
-            "anyOf": [
-              {
-                "examples": [
-                  1234.5
-                ],
-                "format": "money",
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tax"
-          },
-          "uploadedAt": {
-            "format": "date-time",
-            "title": "Uploadedat",
-            "type": "string"
-          },
-          "version": {
-            "title": "Version",
-            "type": "integer"
-          },
-          "versionBackEnd": {
-            "title": "Versionbackend",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "fileName",
-          "mediaType",
-          "size",
-          "uploadedAt",
-          "ownerId",
-          "ownerName",
-          "access",
-          "date",
-          "amount",
-          "tax",
-          "payee",
-          "notes",
-          "linesAddUp",
-          "tags",
-          "tagIds",
-          "links",
-          "alsoKeptWith",
-          "hasThumbnail",
-          "readStatus",
-          "readError",
-          "filled",
-          "keep",
-          "filePrunedAt",
-          "version",
-          "versionBackEnd"
-        ],
-        "title": "ReceiptRow",
         "type": "object"
       },
       "ReceiverBudget": {
@@ -25733,17 +25893,17 @@
             "title": "Copies",
             "type": "object"
           },
+          "documentsSetAside": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Documentssetaside",
+            "type": "array"
+          },
           "finishedAt": {
             "format": "date-time",
             "title": "Finishedat",
             "type": "string"
-          },
-          "receiptsSetAside": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Receiptssetaside",
-            "type": "array"
           },
           "rotationUnfinished": {
             "anyOf": [
@@ -25778,7 +25938,7 @@
         "required": [
           "finishedAt",
           "why",
-          "receiptsSetAside",
+          "documentsSetAside",
           "secretsSetAside",
           "copies"
         ],
@@ -26582,18 +26742,18 @@
             ],
             "title": "At"
           },
-          "receiptsSetAside": {
+          "documentsSetAside": {
             "items": {
               "type": "string"
             },
-            "title": "Receiptssetaside",
+            "title": "Documentssetaside",
             "type": "array"
           },
-          "receiptsUnopened": {
+          "documentsUnopened": {
             "items": {
               "type": "string"
             },
-            "title": "Receiptsunopened",
+            "title": "Documentsunopened",
             "type": "array"
           },
           "secretsUnopened": {
@@ -26618,8 +26778,8 @@
         "required": [
           "at",
           "source",
-          "receiptsSetAside",
-          "receiptsUnopened",
+          "documentsSetAside",
+          "documentsUnopened",
           "secretsUnopened"
         ],
         "title": "RestoreReport",
@@ -29187,6 +29347,10 @@
           "deleted": {
             "$ref": "#/components/schemas/Size"
           },
+          "documentsBytes": {
+            "title": "Documentsbytes",
+            "type": "integer"
+          },
           "expired": {
             "$ref": "#/components/schemas/Size"
           },
@@ -29220,15 +29384,11 @@
           "pruned": {
             "title": "Pruned",
             "type": "integer"
-          },
-          "receiptsBytes": {
-            "title": "Receiptsbytes",
-            "type": "integer"
           }
         },
         "required": [
           "databaseBytes",
-          "receiptsBytes",
+          "documentsBytes",
           "expired",
           "later",
           "forever",
@@ -29897,6 +30057,11 @@
             "default": null,
             "title": "Groupid"
           },
+          "includeDocuments": {
+            "default": false,
+            "title": "Includedocuments",
+            "type": "boolean"
+          },
           "includeReceipts": {
             "default": false,
             "title": "Includereceipts",
@@ -29934,6 +30099,98 @@
           "via": "targetId"
         },
         "x-entity": "TbShr"
+      },
+      "TaxDocumentRecord": {
+        "additionalProperties": false,
+        "description": "A tax document of a book (S8.16), received or filed, with its file.",
+        "properties": {
+          "accountId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Accountid"
+          },
+          "bookId": {
+            "pattern": "^TaxBk_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+            "title": "Bookid",
+            "type": "string",
+            "x-prefix": "TaxBk"
+          },
+          "direction": {
+            "default": "received",
+            "title": "Direction",
+            "type": "string"
+          },
+          "documentId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Documentid"
+          },
+          "filingId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Filingid"
+          },
+          "form": {
+            "title": "Form",
+            "type": "string"
+          },
+          "issuer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Issuer"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Notes"
+          }
+        },
+        "required": [
+          "form",
+          "bookId"
+        ],
+        "title": "TaxDocumentRecord",
+        "type": "object",
+        "x-creates": {
+          "needs": "writable",
+          "via": "bookId"
+        },
+        "x-entity": "TxDoc"
       },
       "TaxRow": {
         "additionalProperties": false,
@@ -31142,6 +31399,10 @@
             ],
             "title": "Dividendtype"
           },
+          "documents": {
+            "title": "Documents",
+            "type": "integer"
+          },
           "fees": {
             "anyOf": [
               {
@@ -31306,10 +31567,6 @@
             ],
             "title": "Quantity"
           },
-          "receipts": {
-            "title": "Receipts",
-            "type": "integer"
-          },
           "reconciled": {
             "title": "Reconciled",
             "type": "boolean"
@@ -31450,7 +31707,7 @@
           "splits",
           "tags",
           "tagIds",
-          "receipts",
+          "documents",
           "access",
           "version"
         ],
@@ -32238,6 +32495,11 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "includeDocuments": {
+            "default": false,
+            "title": "Includedocuments",
+            "type": "boolean"
           },
           "includeReceipts": {
             "default": false,
@@ -33638,6 +33900,147 @@
         "title": "PlanOut",
         "type": "object"
       },
+      "moolakata__ui__documents__LinkOut": {
+        "additionalProperties": false,
+        "description": "A transaction it supports, the account it is kept on (a statement), or what else it is\nkept with: a person, an item, a qualified expense, a gift, a donation, a tax document. `id`\nand `version` are the link's own (`DocumentLink`); a tax document's file has none.",
+        "properties": {
+          "access": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Access"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "accountId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accountid"
+          },
+          "accountName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accountname"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "examples": [
+                  1234.5
+                ],
+                "format": "money",
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "itemId": {
+            "title": "Itemid",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "payee": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payee"
+          },
+          "statement": {
+            "default": false,
+            "title": "Statement",
+            "type": "boolean"
+          },
+          "transactionId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transactionid"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "kind",
+          "itemId",
+          "transactionId",
+          "accountId",
+          "accountName",
+          "date",
+          "amount",
+          "payee",
+          "label"
+        ],
+        "title": "LinkOut",
+        "type": "object"
+      },
       "moolakata__ui__education__ContributionOut": {
         "additionalProperties": false,
         "properties": {
@@ -34061,6 +34464,10 @@
               }
             ]
           },
+          "documents": {
+            "title": "Documents",
+            "type": "integer"
+          },
           "inboxFull": {
             "anyOf": [
               {
@@ -34109,10 +34516,6 @@
               }
             ],
             "title": "Locksinseconds"
-          },
-          "receipts": {
-            "title": "Receipts",
-            "type": "integer"
           },
           "release": {
             "anyOf": [
@@ -34202,7 +34605,7 @@
           "keyMadeAt",
           "keyMadeBy",
           "sizeBytes",
-          "receipts",
+          "documents",
           "items",
           "waiting",
           "unlocked",
@@ -34845,147 +35248,6 @@
         "title": "Confirm",
         "type": "object"
       },
-      "moolakata__ui__receipts__LinkOut": {
-        "additionalProperties": false,
-        "description": "A transaction it supports, the account it is kept on (a statement), or what else it is\nkept with: an item, a qualified expense, a gift, a donation, a tax document. `id` and\n`version` are the link's own (`ReceiptLink`); a tax document's file has none.",
-        "properties": {
-          "access": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Access"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "accountId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Accountid"
-          },
-          "accountName": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Accountname"
-          },
-          "amount": {
-            "anyOf": [
-              {
-                "examples": [
-                  1234.5
-                ],
-                "format": "money",
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Amount"
-          },
-          "date": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Date"
-          },
-          "id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Id"
-          },
-          "itemId": {
-            "title": "Itemid",
-            "type": "string"
-          },
-          "kind": {
-            "title": "Kind",
-            "type": "string"
-          },
-          "label": {
-            "title": "Label",
-            "type": "string"
-          },
-          "payee": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Payee"
-          },
-          "statement": {
-            "default": false,
-            "title": "Statement",
-            "type": "boolean"
-          },
-          "transactionId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Transactionid"
-          },
-          "version": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Version"
-          }
-        },
-        "required": [
-          "id",
-          "version",
-          "kind",
-          "itemId",
-          "transactionId",
-          "accountId",
-          "accountName",
-          "date",
-          "amount",
-          "payee",
-          "label"
-        ],
-        "title": "LinkOut",
-        "type": "object"
-      },
       "moolakata__ui__session__Household": {
         "additionalProperties": false,
         "properties": {
@@ -35068,6 +35330,11 @@
             "title": "Color",
             "type": "string"
           },
+          "documents": {
+            "default": 0,
+            "title": "Documents",
+            "type": "integer"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -35087,11 +35354,6 @@
           "public": {
             "title": "Public",
             "type": "boolean"
-          },
-          "receipts": {
-            "default": 0,
-            "title": "Receipts",
-            "type": "integer"
           },
           "transactions": {
             "default": 0,
@@ -35380,8 +35642,8 @@
             "title": "Total",
             "type": "number"
           },
-          "withReceipts": {
-            "title": "Withreceipts",
+          "withDocuments": {
+            "title": "Withdocuments",
             "type": "integer"
           }
         },
@@ -35390,7 +35652,7 @@
           "label",
           "total",
           "count",
-          "withReceipts"
+          "withDocuments"
         ],
         "title": "TagOut",
         "type": "object"
@@ -35721,7 +35983,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page_ReceiptRow_"
+                  "$ref": "#/components/schemas/Page_DocumentRow_"
                 }
               }
             },
@@ -35736,7 +35998,7 @@
         },
         "summary": "Account Documents",
         "tags": [
-          "receipts"
+          "documents"
         ]
       }
     },
@@ -39129,6 +39391,562 @@
         ]
       }
     },
+    "/ui/api/documents": {
+      "get": {
+        "description": "Newest first, a block at a time (S13.8.5): the gallery's and the grid's one result.",
+        "operationId": "list_documents_ui_api_documents_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "show",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "title": "Show",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "account",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "receipt",
+                    "statement",
+                    "contract",
+                    "correspondence",
+                    "appraisal",
+                    "certificate",
+                    "photo",
+                    "tax-form",
+                    "other"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "description": "the grid's column filters, a query document (S13.8.5.3)",
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 8000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the grid's column filters, a query document (S13.8.5.3)",
+              "title": "Filter"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_DocumentRow_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "List Documents",
+        "tags": [
+          "documents"
+        ]
+      },
+      "post": {
+        "description": "One file per request; a batch is many requests (S9.1.1). `receipt`: a receipt, read for\nits fields (S9.8), else of a kind guessed from its text, *other* until then (S9.9.1); `kind`:\nthe kind a dialog gives its files (a tax document's file is a tax form), over `receipt`;\n`filed`: kept on its own, out of the inbox (S9.10). The same file again gives back the\ndocument it made (200), as it is.",
+        "operationId": "upload_ui_api_documents_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_ui_api_documents_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentRow"
+                }
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "Location": {
+                "description": "Where what was made is read: its own path, or the list or record that holds it. Left out when nothing reads it.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Upload",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/ui/api/documents/newer": {
+      "get": {
+        "description": "Whether documents the list would show arrived after its result was first read.",
+        "operationId": "newer_documents_ui_api_documents_newer_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursorToken",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Cursortoken",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "show",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "title": "Show",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "account",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "receipt",
+                    "statement",
+                    "contract",
+                    "correspondence",
+                    "appraisal",
+                    "certificate",
+                    "photo",
+                    "tax-form",
+                    "other"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "description": "the grid's column filters, a query document (S13.8.5.3)",
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 8000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the grid's column filters, a query document (S13.8.5.3)",
+              "title": "Filter"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutOfDate"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Newer Documents",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/ui/api/documents/{document_id}": {
+      "get": {
+        "operationId": "get_document_ui_api_documents__document_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Get Document",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/ui/api/documents/{document_id}/file": {
+      "get": {
+        "description": "Streamed through decryption, never written out as plaintext. Served inline in a\nsandbox, with its checked type, so a PDF can't run script in the app (S9.4).",
+        "operationId": "document_file_ui_api_documents__document_id__file_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Document File",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/ui/api/documents/{document_id}/lines": {
+      "get": {
+        "description": "Its lines, in their places on it (S9.8.9), each a record of its own.",
+        "operationId": "document_lines_of_ui_api_documents__document_id__lines_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_DocumentLineOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Document Lines Of",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/ui/api/documents/{document_id}/read": {
+      "post": {
+        "description": "Read it again (S9.8.6): only empty or suggested fields are replaced.",
+        "operationId": "read_again_ui_api_documents__document_id__read_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Read Again",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/ui/api/documents/{document_id}/thumbnail": {
+      "get": {
+        "operationId": "document_thumbnail_ui_api_documents__document_id__thumbnail_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Document Thumbnail",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
     "/ui/api/email-change/confirm": {
       "post": {
         "operationId": "email_change_confirm_ui_api_email_change_confirm_post",
@@ -39706,7 +40524,7 @@
     },
     "/ui/api/gifts/{gift_id}/lines": {
       "get": {
-        "description": "The receipt lines its cost is made of (S7.8.9), each a record of its own.",
+        "description": "The document lines its cost is made of (S7.8.9), each a record of its own.",
         "operationId": "gift_lines_ui_api_gifts__gift_id__lines_get",
         "parameters": [
           {
@@ -40406,7 +41224,7 @@
     },
     "/ui/api/imports/{upload_id}/keep": {
       "post": {
-        "description": "Kept on the account as a receipt named by its period, its period recorded so it counts\nas the statement expected (S1.11.7), its lines never added.",
+        "description": "Kept on the account as a document named by its period, its period recorded so it counts\nas the statement expected (S1.11.7), its lines never added.",
         "operationId": "keep_statement_ui_api_imports__upload_id__keep_post",
         "parameters": [
           {
@@ -40503,7 +41321,7 @@
     },
     "/ui/api/imports/{upload_id}/statement": {
       "post": {
-        "description": "Nothing is saved until the person has checked it: the rows they keep become\ntransactions (what is already there is matched, not added twice), the balances become the\naccount's anchors, the file is kept as a receipt on the account, and the layout is learned\nfor the next statement from this institution. A statement of several accounts is saved\nonce each part is saved or left out.",
+        "description": "Nothing is saved until the person has checked it: the rows they keep become\ntransactions (what is already there is matched, not added twice), the balances become the\naccount's anchors, the file is kept as a document on the account, and the layout is learned\nfor the next statement from this institution. A statement of several accounts is saved\nonce each part is saved or left out.",
         "operationId": "save_statement_ui_api_imports__upload_id__statement_post",
         "parameters": [
           {
@@ -41083,7 +41901,7 @@
     },
     "/ui/api/linked/{link_id}/files": {
       "get": {
-        "description": "The receipts that crossed with items shared with you (S11.5.1), as the copy's worker\nlists them.",
+        "description": "The documents that crossed with items shared with you (S11.5.1), as the copy's worker\nlists them.",
         "operationId": "files_ui_api_linked__link_id__files_get",
         "parameters": [
           {
@@ -41164,7 +41982,7 @@
     },
     "/ui/api/linked/{link_id}/files/{file_id}": {
       "get": {
-        "description": "One of the copy's files (a receipt, a document), served by the copy's worker through\nthis server's guard (S11.10.1, S12.10.3): the worker opens it, checks its type and its hash\nand streams it; this server opens nothing of it, and adds its own rules for a file on the\nway out (`workers.guarded`): a sandbox, `nosniff`, and only an image or a PDF shown in the\npage, any other a download.",
+        "description": "One of the copy's files (a document, a document), served by the copy's worker through\nthis server's guard (S11.10.1, S12.10.3): the worker opens it, checks its type and its hash\nand streams it; this server opens nothing of it, and adds its own rules for a file on the\nway out (`workers.guarded`): a sandbox, `nosniff`, and only an image or a PDF shown in the\npage, any other a download.",
         "operationId": "file_ui_api_linked__link_id__files__file_id__get",
         "parameters": [
           {
@@ -41758,6 +42576,87 @@
         "summary": "Ask To Share",
         "tags": [
           "people"
+        ]
+      }
+    },
+    "/ui/api/persons/{person_id}/documents": {
+      "get": {
+        "description": "The documents kept on a person (S9.3), oldest kept first: seen as the person is (S9.6).",
+        "operationId": "person_documents_ui_api_persons__person_id__documents_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "title": "Person Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_DocumentRow_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Person Documents",
+        "tags": [
+          "documents"
         ]
       }
     },
@@ -43280,508 +44179,6 @@
         ]
       }
     },
-    "/ui/api/receipts": {
-      "get": {
-        "description": "Newest first, a block at a time (S13.8.5): the gallery's and the grid's one result.",
-        "operationId": "list_receipts_ui_api_receipts_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "show",
-            "required": false,
-            "schema": {
-              "default": "all",
-              "title": "Show",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "q",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Q"
-            }
-          },
-          {
-            "in": "query",
-            "name": "account",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Account"
-            }
-          },
-          {
-            "description": "the grid's column filters, a query document (S13.8.5.3)",
-            "in": "query",
-            "name": "filter",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 8000,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "the grid's column filters, a query document (S13.8.5.3)",
-              "title": "Filter"
-            }
-          },
-          {
-            "in": "query",
-            "name": "offset",
-            "required": false,
-            "schema": {
-              "default": 0,
-              "minimum": 0,
-              "title": "Offset",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 500,
-              "maximum": 1000,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
-            "in": "query",
-            "name": "cursorToken",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 64,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
-              "title": "Cursortoken"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Page_ReceiptRow_"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "List Receipts",
-        "tags": [
-          "receipts"
-        ]
-      },
-      "post": {
-        "description": "One file per request; a batch is many requests. The same file again gives back the\nreceipt it made (200).",
-        "operationId": "upload_ui_api_receipts_post",
-        "requestBody": {
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "$ref": "#/components/schemas/Body_upload_ui_api_receipts_post"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReceiptRow"
-                }
-              }
-            },
-            "description": "Successful Response",
-            "headers": {
-              "Location": {
-                "description": "Where what was made is read: its own path, or the list or record that holds it. Left out when nothing reads it.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "422": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Upload",
-        "tags": [
-          "receipts"
-        ]
-      }
-    },
-    "/ui/api/receipts/newer": {
-      "get": {
-        "description": "Whether receipts the list would show arrived after its result was first read.",
-        "operationId": "newer_receipts_ui_api_receipts_newer_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "cursorToken",
-            "required": true,
-            "schema": {
-              "maxLength": 64,
-              "title": "Cursortoken",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "show",
-            "required": false,
-            "schema": {
-              "default": "all",
-              "title": "Show",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "q",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Q"
-            }
-          },
-          {
-            "in": "query",
-            "name": "account",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Account"
-            }
-          },
-          {
-            "description": "the grid's column filters, a query document (S13.8.5.3)",
-            "in": "query",
-            "name": "filter",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 8000,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "the grid's column filters, a query document (S13.8.5.3)",
-              "title": "Filter"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OutOfDate"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Newer Receipts",
-        "tags": [
-          "receipts"
-        ]
-      }
-    },
-    "/ui/api/receipts/{receipt_id}": {
-      "get": {
-        "operationId": "get_receipt_ui_api_receipts__receipt_id__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "receipt_id",
-            "required": true,
-            "schema": {
-              "title": "Receipt Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReceiptDetail"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Get Receipt",
-        "tags": [
-          "receipts"
-        ]
-      }
-    },
-    "/ui/api/receipts/{receipt_id}/file": {
-      "get": {
-        "description": "Streamed through decryption, never written out as plaintext. Served inline in a\nsandbox, with its checked type, so a PDF can't run script in the app (S9.4).",
-        "operationId": "receipt_file_ui_api_receipts__receipt_id__file_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "receipt_id",
-            "required": true,
-            "schema": {
-              "title": "Receipt Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Receipt File",
-        "tags": [
-          "receipts"
-        ]
-      }
-    },
-    "/ui/api/receipts/{receipt_id}/lines": {
-      "get": {
-        "description": "Its lines, in their places on it (S9.8.9), each a record of its own.",
-        "operationId": "receipt_lines_of_ui_api_receipts__receipt_id__lines_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "receipt_id",
-            "required": true,
-            "schema": {
-              "title": "Receipt Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "offset",
-            "required": false,
-            "schema": {
-              "default": 0,
-              "minimum": 0,
-              "title": "Offset",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 500,
-              "maximum": 1000,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
-            "in": "query",
-            "name": "cursorToken",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 64,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
-              "title": "Cursortoken"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Page_ReceiptLineOut_"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Receipt Lines Of",
-        "tags": [
-          "receipts"
-        ]
-      }
-    },
-    "/ui/api/receipts/{receipt_id}/read": {
-      "post": {
-        "description": "Read it again (S9.8.6): only empty or suggested fields are replaced.",
-        "operationId": "read_again_ui_api_receipts__receipt_id__read_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "receipt_id",
-            "required": true,
-            "schema": {
-              "title": "Receipt Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReceiptDetail"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Read Again",
-        "tags": [
-          "receipts"
-        ]
-      }
-    },
-    "/ui/api/receipts/{receipt_id}/thumbnail": {
-      "get": {
-        "operationId": "receipt_thumbnail_ui_api_receipts__receipt_id__thumbnail_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "receipt_id",
-            "required": true,
-            "schema": {
-              "title": "Receipt Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Receipt Thumbnail",
-        "tags": [
-          "receipts"
-        ]
-      }
-    },
     "/ui/api/relationships": {
       "get": {
         "description": "The stored relationships of a person (the caller's own by default).",
@@ -44673,6 +45070,55 @@
         "summary": "Unpair",
         "tags": [
           "courier"
+        ]
+      }
+    },
+    "/ui/api/settings/documents": {
+      "get": {
+        "operationId": "documents_queue_ui_api_settings_documents_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadingQueue"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Documents Queue",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/ui/api/settings/documents/reread": {
+      "post": {
+        "description": "After a model update: every receipt read again (S9.8.6, S9.9); only empty or suggested\nfields are replaced.",
+        "operationId": "reread_all_ui_api_settings_documents_reread_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadingQueue"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Reread All",
+        "tags": [
+          "settings"
         ]
       }
     },
@@ -45644,55 +46090,6 @@
         ]
       }
     },
-    "/ui/api/settings/receipts": {
-      "get": {
-        "operationId": "receipts_queue_ui_api_settings_receipts_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReadingQueue"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Receipts Queue",
-        "tags": [
-          "settings"
-        ]
-      }
-    },
-    "/ui/api/settings/receipts/reread": {
-      "post": {
-        "description": "After a model update: every receipt read again; only empty or suggested fields are\nreplaced (S9.8.6).",
-        "operationId": "reread_all_ui_api_settings_receipts_reread_post",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReadingQueue"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Reread All",
-        "tags": [
-          "settings"
-        ]
-      }
-    },
     "/ui/api/settings/releases": {
       "get": {
         "description": "The Releases grid (S11.7.5): every entry, newest first, with the links using it.",
@@ -45951,7 +46348,7 @@
     },
     "/ui/api/settings/storage/prune": {
       "post": {
-        "description": "Remove the expired files of the categories ticked, and the deleted receipts' files if\nticked, keeping every record; recorded in Activity with its counts (S14.10.5). No backup\nfirst: a backup holds no files, the host's own backups do.",
+        "description": "Remove the expired files of the categories ticked, and the deleted documents' files if\nticked, keeping every record; recorded in Activity with its counts (S14.10.5). No backup\nfirst: a backup holds no files, the host's own backups do.",
         "operationId": "prune_files_ui_api_settings_storage_prune_post",
         "requestBody": {
           "content": {
@@ -46032,6 +46429,31 @@
         ]
       }
     },
+    "/ui/api/shares/grantees": {
+      "get": {
+        "description": "Who an upload's *Shared with* offers (S9.1.1): the Share dialog's local users and groups,\nbefore there is an item; Everyone first.",
+        "operationId": "grantees_ui_api_shares_grantees_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Grantees"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Grantees",
+        "tags": [
+          "sharing"
+        ]
+      }
+    },
     "/ui/api/shares/{kind}/{item_id}": {
       "get": {
         "operationId": "get_shares_ui_api_shares__kind___item_id__get",
@@ -46048,7 +46470,8 @@
                 "projection",
                 "person",
                 "giving-plan",
-                "tax-book"
+                "tax-book",
+                "document"
               ],
               "title": "Kind",
               "type": "string"
@@ -47169,7 +47592,7 @@
     },
     "/ui/api/transactions/attach": {
       "post": {
-        "description": "Receipts already uploaded, attached to the rows ticked, or every row of a result but\nthose unticked, of those the caller may change (S12.2.3, S9.3): Transactions upload none.\nA receipt on a row already is left as it is; `changed` counts the rows given one, and\nActivity says how many receipts went on how many rows, per account.",
+        "description": "Documents already uploaded, attached to the rows ticked, or every row of a result but\nthose unticked, of those the caller may change (S12.2.3, S9.3): Transactions upload none.\nA document on a row already is left as it is; `changed` counts the rows given one, and\nActivity says how many documents went on how many rows, per account.",
         "operationId": "attach_ui_api_transactions_attach_post",
         "requestBody": {
           "content": {
@@ -47454,9 +47877,9 @@
         ]
       }
     },
-    "/ui/api/transactions/{transaction_id}/receipts": {
+    "/ui/api/transactions/{transaction_id}/documents": {
       "get": {
-        "operationId": "transaction_receipts_ui_api_transactions__transaction_id__receipts_get",
+        "operationId": "transaction_documents_ui_api_transactions__transaction_id__documents_get",
         "parameters": [
           {
             "in": "path",
@@ -47515,7 +47938,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page_ReceiptRow_"
+                  "$ref": "#/components/schemas/Page_DocumentRow_"
                 }
               }
             },
@@ -47528,9 +47951,9 @@
             "$ref": "#/components/responses/Problem"
           }
         },
-        "summary": "Transaction Receipts",
+        "summary": "Transaction Documents",
         "tags": [
-          "receipts"
+          "documents"
         ]
       }
     },

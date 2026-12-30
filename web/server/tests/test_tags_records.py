@@ -144,7 +144,7 @@ def test_a_public_tag_on_an_item_is_everyones_and_a_private_one_its_users(world)
     assert tags.of(s, "transaction", john, [a]) == {a: [his]}
 
 
-@pytest.mark.parametrize("kind", ["transaction", "receipt", "rule"])
+@pytest.mark.parametrize("kind", ["transaction", "document", "rule"])
 def test_a_private_tag_made_public_keeps_its_color_and_what_carries_it(world, kind):
     """S2.6.1.1, S2.6.1.5.2: made public, the tag is the household's, with its color, on what
     it was on."""
@@ -159,9 +159,9 @@ def test_a_private_tag_made_public_keeps_its_color_and_what_carries_it(world, ki
     assert tags.of(s, kind, john, [item]) == {item: [work]}
 
 
-@pytest.mark.parametrize("kind", ["transaction", "receipt", "rule"])
+@pytest.mark.parametrize("kind", ["transaction", "document", "rule"])
 def test_a_private_tag_made_public_where_one_has_its_name_moves_into_it(world, kind):
-    """S2.6.1.1: every transaction, receipt and rule it is on takes the public tag instead, its
+    """S2.6.1.1: every transaction, document and rule it is on takes the public tag instead, its
     color too, and the private one goes; one already carrying both keeps the one."""
     s, jane, john, a, b = world
     one, two = _item(s, kind, jane, a), _item(s, kind, jane, b)
@@ -179,19 +179,19 @@ def test_a_private_tag_made_public_where_one_has_its_name_moves_into_it(world, k
 
 
 def _item(s, kind: str, owner: str, txn: str) -> str:
-    """An item of a kind to carry tags: the transaction itself, or a receipt or a rule of the
+    """An item of a kind to carry tags: the transaction itself, or a document or a rule of the
     owner's."""
     if kind == "transaction":
         return txn
     from moolakata import ids
     from moolakata.store.entities.accounts import Rule
-    from moolakata.store.entities.receipts import Receipt
+    from moolakata.store.entities.documents import Document
 
     if kind == "rule":
         r = Rule(id=ids.new_id("Rule"), ownerId=owner, position=0, payeeMatch=txn)
     else:
-        r = Receipt(
-            id=ids.new_id("Rcpt"),
+        r = Document(
+            id=ids.new_id("Docmt"),
             ownerId=owner,
             fileName="r.jpg",
             mediaType="image/jpeg",

@@ -22,7 +22,7 @@ until the eye shows it.
 
 When a re-encryption is due (scheduled in Settings › Key Storage, brought by a rotation, or
 interrupted before), the unlock runs it before the server serves: a verified backup first,
-then the database, the secrets and the receipt files under a new data key, and the copies on
+then the database, the secrets and the document files under a new data key, and the copies on
 the host as chosen. This screen shows how far it has come; sign-in opens when it is done, and
 until then `/healthz` answers `re-encrypting`.
 

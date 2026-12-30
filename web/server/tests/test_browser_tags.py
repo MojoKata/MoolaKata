@@ -94,7 +94,7 @@ def row(page, name: str):
 
 def test_each_tag_is_its_chip_with_its_kind_color_and_counts(browser, household, tagged):
     """S12.2.3.3: a private tag's chip shows its padlock, a public one's none; each in its
-    color, with how many transactions and receipts it is on."""
+    color, with how many transactions and documents it is on."""
     page, problems = tags_page(browser, household)
     desk, trip = row(page, "cov-desk"), row(page, "cov-trip")
     expect(desk.locator(".tag-lock")).to_have_attribute("aria-label", "Private: only you see it")
@@ -181,7 +181,7 @@ def test_make_public_beside_a_public_tag_of_its_name_says_the_private_one_joins_
     pair.filter(has=page.locator(".tag-lock")).get_by_role("button", name="Make Public…").click()
     ask = page.get_by_role("alertdialog")
     expect(ask).to_contain_text(
-        "A public cov-pair is there already: your 0 transactions and 0 receipts take that one,"
+        "A public cov-pair is there already: your 0 transactions and 0 documents take that one,"
         " and its color, and your private tag goes. It cannot be undone."
     )
     ask.get_by_role("button", name="Yes").click()
@@ -229,7 +229,7 @@ def test_rename_saves_a_new_name_and_delete_asks_naming_what_it_comes_off(
     browser, household, tagged
 ):
     """S12.2.3.3: Rename's dialog saves the name; Delete asks first, naming how many
-    transactions and receipts it comes off, everyone's for a public tag."""
+    transactions and documents it comes off, everyone's for a public tag."""
     h = household
     gone = new_tag(h.c, "cov-old", public=True)
     made(make(h.c, "Txn", accountId=h.checking["id"], date="2026-11-03", amount="-3.00",
@@ -246,7 +246,7 @@ def test_rename_saves_a_new_name_and_delete_asks_naming_what_it_comes_off(
     ask = page.get_by_role("alertdialog")
     expect(ask).to_contain_text("Delete “cov-older”?")
     expect(ask).to_contain_text(
-        "It comes off 1 transaction and 0 receipts, everyone’s, and cannot be put back."
+        "It comes off 1 transaction and 0 documents, everyone’s, and cannot be put back."
     )
     ask.get_by_role("button", name="Yes").click()
     expect(row(page, "cov-older")).to_have_count(0)

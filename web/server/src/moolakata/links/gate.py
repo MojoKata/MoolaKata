@@ -8,7 +8,7 @@ same order for all of them:
 2. its caller found (the link and its state, the paired connector and which of its keys);
 3. its calls counted against that caller, and a call that fails before then against its
    address, so naming someone else's key costs them nothing;
-4. its body read, and held to the hash the call named (a receipt's sealed bytes written to a
+4. its body read, and held to the hash the call named (a document's sealed bytes written to a
    file as they come, never whole in memory);
 5. the route's work run on the thread pool, never on the event loop (S13);
 6. every answer, a refusal or a fault included, signed to the call; only a refusal made before
@@ -45,7 +45,7 @@ STATUS = {
 
 
 # A call's body by its type (link-protocol.md §1.4, connector/protocol.md §1.4): JSON, but
-# where a route takes a receipt's sealed bytes or a file post.
+# where a route takes a document's sealed bytes or a file post.
 JSON = "application/json"
 SEALED = "application/octet-stream"
 MULTIPART = "multipart/form-data"
@@ -77,7 +77,7 @@ class Kind:
 @dataclass
 class Call:
     """A call the gate let through: its verified caller, what its route's finder found, and
-    its body (or, for a receipt's sealed bytes, the file they were written to)."""
+    its body (or, for a document's sealed bytes, the file they were written to)."""
 
     srv: object
     request: Request

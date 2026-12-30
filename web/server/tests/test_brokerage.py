@@ -259,7 +259,7 @@ def test_a_write_sharer_saves_a_brokerage_statement_and_teaches_the_owners_layou
     learned = _layouts(server)
     assert list(learned) == [(ids["jane"], "Schwab")]
     assert "moneylink transfer" in learned[(ids["jane"], "Schwab")]
-    rc = jane.get(f"/ui/api/receipts/{r.json()['result']['receiptId']}").json()
+    rc = jane.get(f"/ui/api/documents/{r.json()['result']['documentId']}").json()
     assert rc["access"]["mine"]
 
 

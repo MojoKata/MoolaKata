@@ -237,11 +237,11 @@ def test_a_days_records_go_whole_into_the_next_part_when_they_dont_fit(server, j
         assert len({i for i, d in txns if d == day}) == 1, f"{day} is in one part"
 
 
-def test_receipts_files_come_in_parts_each_once_oldest_first(server, jane, monkeypatch):  # noqa: F811
+def test_documents_files_come_in_parts_each_once_oldest_first(server, jane, monkeypatch):  # noqa: F811
     """S11.4, S11.5.1: a change's files come after its records, as many to a part as fit, read
     a chunk at a time, each once and oldest first, the next part carrying on after the last."""
     from edits import attach
-    from test_link_serve import _receipt
+    from test_link_serve import _document
 
     from moolakata.links import files
 
@@ -250,7 +250,7 @@ def test_receipts_files_come_in_parts_each_once_oldest_first(server, jane, monke
     sent = []
     for n, day in enumerate(days):
         t = _made(make(jane, "Txn", accountId=a, date=day, amount="-1.00", payee="Shop"))["id"]
-        sent.append(_receipt(jane, 40 + n))
+        sent.append(_document(jane, 40 + n))
         attach(jane, sent[-1], t)
     link_id = _to_bart(server, ("account", a), receipts=(a,))
     peer = _paired(server, link_id)

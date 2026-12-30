@@ -1,6 +1,6 @@
 """529 plans (requirements S1.8): the plan and its beneficiary (a person, S10.10),
 contributions and who made them against the annual gift exclusion, withdrawals against
-qualified expenses with their receipts, the Roth IRA rollover, and the Goal tab's education
+qualified expenses with their documents, the Roth IRA rollover, and the Goal tab's education
 projection (S6.2.2)."""
 
 import datetime as dt
@@ -10,7 +10,7 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy import false, select
 
-from .. import access, activity, clock, education, exactjson, ids, people, projections, receipts
+from .. import access, activity, clock, documents, education, exactjson, ids, people, projections
 from ..access import Perms
 from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all
 from ..store.entities.accounts import Account, Transaction
@@ -22,10 +22,10 @@ from ..store.sortings import ordered, sort_key
 from . import save
 from .conventions import Access, ExactRoute, IdOf, Model, Money
 from .deps import Caller, caller, server
+from .documents import DocumentRow
+from .documents import row as document_row
 from .projections import ProjectionDetail
 from .projections import detail as projection_detail
-from .receipts import ReceiptRow
-from .receipts import row as receipt_row
 
 router = APIRouter(prefix="/ui/api", route_class=ExactRoute, tags=["education"])
 
@@ -457,7 +457,7 @@ class ExpenseOut(Model):
     kindLabel: str
     description: str | None
     amount: Money
-    documents: list[ReceiptRow]
+    documents: list[DocumentRow]
     version: int
 
 
@@ -488,8 +488,8 @@ def withdrawals_view(s, c: Caller, a: Account) -> WithdrawalsView:
                 description=e.description,
                 amount=e.amount,
                 documents=[
-                    receipt_row(s, r, receipts.perms_for(s, c.id, r) or access.READ, c.id)
-                    for r in receipts.of_item(s, e.id, "expense")
+                    document_row(s, r, documents.perms_for(s, c.id, r) or access.READ, c.id)
+                    for r in documents.of_item(s, e.id, "expense")
                 ],
                 version=e.version,
             )

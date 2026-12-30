@@ -122,7 +122,7 @@
            holds (a paste may leave several, at commas: each trimmed, a blank left out, one
            that is a tag's name already that tag), each a chip, made with the record when it is
            saved; until then the box's text is refused as *Not a
-           tag yet: New Tag makes it*. For a transaction's tags, a receipt's and a rule's, the
+           tag yet: New Tag makes it*. For a transaction's tags, a document's and a rule's, the
            bar's left has a **Private** switch, on to start, saying which the new tag is
            (S2.6.1). Where
            the list can't grow (people, who are added on their own page), the text is refused
@@ -140,8 +140,8 @@
         otherwise scroll the page; an open list's Home and End stay its own.
     14. **Small counts are stepped**: a whole number with bounds a hundred or so apart (months
         lived with a dependent, a loan's term and draw period, a wallet's gap limit, the days
-        of backups kept, the years receipts and statements are kept, lockout failures, a
-        password's least length, the largest receipt, a projection's ages and years) has, at
+        of backups kept, the years documents and statements are kept, lockout failures, a
+        password's least length, the largest document, a projection's ages and years) has, at
         its right end, a chevron up and one down that step it by one, as ↑ and ↓ do (Page Up and
         Page Down by ten), each off at its bound; a blank steps from its least. A wider one
         steps further: the largest import by 5 MB (1 to 100). A step lands on a multiple of it

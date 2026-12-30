@@ -206,7 +206,7 @@ def test_a_side_deleted_or_in_a_wallet_deleted_is_never_proposed(server):
         sync.record(s, cold, [GOT])
         got = _side(s, cold, "btc:" + "a" * 64)
         got.mark_deleted(me)
-        assert btcmatch.propose(s, me) == 0, "its receipt deleted"
+        assert btcmatch.propose(s, me) == 0, "its document deleted"
         got.restore()
         s.get(Account, cold).mark_deleted(me)  # its rows are deleted with it, not marked
         assert btcmatch.propose(s, me) == 0, "the wallet that received deleted"
@@ -252,7 +252,7 @@ def test_a_pair_deleted_frees_its_sides_but_a_side_linked_stays_linked(server):
 def test_a_side_of_a_pair_deleted_frees_the_other_to_pair_again_at_once(server):
     """A pair is deleted with either of its sides, though its own row stays unmarked; the
     delete proposes the side left again (S1.7.1), so the hourly read, as the server, finds
-    nothing more to pair: coins sent whose receipt was deleted pair with an exchange's line of
+    nothing more to pair: coins sent whose document was deleted pair with an exchange's line of
     the same amount."""
     who, me, hot, cold = _two_wallets(server)
     exchange = new_account(who, name="Exchange", type="crypto-exchange")["id"]
@@ -286,7 +286,7 @@ def test_a_side_in_a_pair_proposed_is_never_proposed_with_another(server):
 
 
 def test_coins_sent_pair_with_their_own_transaction_before_a_line_with_none(server):
-    """A wallet's send pairs with the receipt of the same transaction on the chain, though a
+    """A wallet's send pairs with the document of the same transaction on the chain, though a
     line with none (an exchange's) of the same amount is nearer in days."""
     who, me, hot, cold = _two_wallets(server)
     exchange = new_account(who, name="Exchange", type="crypto-exchange")["id"]
@@ -345,8 +345,8 @@ def test_lines_that_moved_no_quantity_are_never_proposed_as_a_pair(server, quant
 
 
 def test_each_side_pairs_once_however_many_match_it(server):
-    """Three sends of an amount and two receipts of it, none of the sends with a transaction on
-    the chain: two pairs, each receipt in one, and the third send waits."""
+    """Three sends of an amount and two documents of it, none of the sends with a transaction on
+    the chain: two pairs, each document in one, and the third send waits."""
     _, me, hot, cold = _two_wallets(server)
     with server.db.tx(unscoped="test: lines with no transaction, a wallet read") as s:
         sync.record(s, hot, [deep(c * 64, T1, -(10_000_000 + 1_000), 1_000) for c in "abc"])
@@ -378,9 +378,9 @@ def at():
     clock.fix(None)
 
 
-def test_a_pair_confirmed_opens_the_lots_the_shares_left_with_in_place_of_the_receipts(server, at):
+def test_a_pair_confirmed_opens_the_lots_the_shares_left_with_in_place_of_the_documents(server, at):
     """S1.7.1, S2.2: confirmed, the shares arrive as the lots they left with, each with its day
-    and basis, one without a basis still missing it; the receipt's own lot is deleted by the one
+    and basis, one without a basis still missing it; the document's own lot is deleted by the one
     who confirmed, one it lost before keeps its deletion, and no other lot changes."""
     before, then = (dt.datetime(2026, 2, d, 12, tzinfo=dt.UTC) for d in (1, 2))
     at(before)
@@ -457,8 +457,8 @@ def test_a_lot_moved_on_whose_day_bought_is_missing_arrives_still_missing_it(ser
         assert _lots_of(s, s.get(Transaction, into["id"])) is None
 
 
-def test_an_edit_of_a_confirmed_receipt_keeps_the_lots_it_carried_in(server):
-    """S1.7.1, S2.2: the receipt of a pair confirmed holds the lots its shares left with; an edit
+def test_an_edit_of_a_confirmed_document_keeps_the_lots_it_carried_in(server):
+    """S1.7.1, S2.2: the document of a pair confirmed holds the lots its shares left with; an edit
     of something else (its memo) as a dialog sends it leaves them as they are."""
     make_user(server, "jane")
     jane = sign_in(server, "jane")
@@ -498,7 +498,7 @@ def test_an_edit_of_a_confirmed_receipt_keeps_the_lots_it_carried_in(server):
 
 
 def test_a_line_of_no_instrument_is_cash_and_never_a_pair_whatever_its_quantity(server):
-    """Only shares, funds or coins are offered as a pair (S1.7.1): a send and a receipt of no
+    """Only shares, funds or coins are offered as a pair (S1.7.1): a send and a document of no
     instrument are cash moved, even with a quantity on them (no save makes one)."""
     _, me, hot, cold = _two_wallets(server)
     with server.db.tx(unscoped="test: two lines of no instrument, each with a quantity") as s:
@@ -511,7 +511,7 @@ def test_a_line_of_no_instrument_is_cash_and_never_a_pair_whatever_its_quantity(
 
 
 def test_the_oldest_sends_pair_first_and_the_latest_waits(server):
-    """Three sends of an amount on three days and two receipts of it, none with a transaction
+    """Three sends of an amount on three days and two documents of it, none with a transaction
     on the chain, all within days: the sends pair oldest first, so the latest waits."""
     _, me, hot, cold = _two_wallets(server)
     with server.db.tx(unscoped="test: lines with no transaction, a wallet read") as s:
@@ -541,8 +541,8 @@ def test_the_pairs_waiting_are_the_owners_own(server):
         assert [m.outId for m in btcmatch.pending(s, me)] == [_side(s, hot, "btc:" + "a" * 64).id]
 
 
-def test_a_send_of_a_pair_deleted_frees_its_receipt_to_pair_again_at_once(server):
-    """S1.7.1: a pair goes with its send too: the delete proposes the receipt left again, here
+def test_a_send_of_a_pair_deleted_frees_its_document_to_pair_again_at_once(server):
+    """S1.7.1: a pair goes with its send too: the delete proposes the document left again, here
     with an exchange's send of the same amount."""
     who, me, hot, cold = _two_wallets(server)
     exchange = new_account(who, name="Exchange", type="crypto-exchange")["id"]
