@@ -89,8 +89,9 @@ The rulings the rest of the requirements apply.
    Python runs the browser tests.
 2. **A single-page app at `/ui`**, dark-mode first, in one frame: a collapsible
    sidebar, the signed-in user at its foot, the theme button, a DEV pill in dev mode and an
-   update pill. It is built for desktop browsers. Phones will get a separate, focused PWA
-   later, not the whole web app (S12.8, [F#571](https://github.com/MojoKata/MoolaKata/issues/571)).
+   update pill. It is built for desktop browsers: Chromium's latest release always fully
+   supported, Firefox's and Safari's generally, with reasonable effort (S12.21). Phones will get
+   a separate, focused PWA later, not the whole web app (S12.8, [F#571](https://github.com/MojoKata/MoolaKata/issues/571)).
 3. **Context-sensitive help on every screen**: the F1 help pane, with one Markdown guide per
    screen or panel that follows the focused field (S12.7). A test fails when a field has
    no heading in its guide.
@@ -424,3 +425,8 @@ The rulings the rest of the requirements apply.
     the program that made it (a TXF's, a Form 8949 CSV's first line, a tax summary's byline),
     and each email's sender and subject, which starts *MoolaKata ·* (S19.7.3). A test reads
     every such word and keeps each exception with its reason.
+16. **No contractions.** Every word MoolaKata writes for a person to read is written out whole:
+    *cannot*, *is not*, *does not*, *it is*, never the short forms. That holds for the server's,
+    the connector's and Courier's words, the browser's, the help guides, the mockup, the
+    requirements' quoted words and what our scripts print. A test reads them all, and lists each
+    word from outside (a standard's, another program's) that keeps its own form, with its reason.
