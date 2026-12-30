@@ -49,9 +49,11 @@
          **Categorize…**, attaches documents to the rows ticked, every row included, those the
          person may change, and Activity says how many transactions they went on. These and
          a transaction's dialog attach documents already uploaded (S9.3), and never upload one:
-         the **document picker** is the Documents list in small, its search and its **Inbox** /
-         **All** switch on Inbox, the documents ticked attached; with the inbox empty it says
-         so and links to Documents. An account's
+         the **document picker** is the Documents list in small, its search, its **Kind**
+         filter on Receipt (any other kind, or Any kind, chosen there) and its **Inbox** /
+         **All** switch on Inbox, the documents ticked attached; with nothing in the inbox of
+         that kind it says so and links to Documents. A transaction's dialog lists what is
+         attached to it under **Receipts**. An account's
          *Transactions* tab is the same grid without the Account column. A
          transaction's dialog marks it reimbursable (S2.9), and its **In budgets** line names
          each budget counting it, what it counts as there, and that budget's **Leave out**

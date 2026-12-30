@@ -162,14 +162,15 @@ own, for a one-off such as a car bought outright: it then counts nowhere in that
 Activity records it. The category is the transaction's, the same in every budget: changing it changes every budget that
 counts it.
 
-## Documents
+## Receipts
 
-The documents attached to it; each opens its file. **Attach Document…** picks one or more you
-have uploaded and attaches them here when you save. Whoever can read this account can see its
-documents.
+The documents attached to it, its receipts most often; each opens its file. **Attach Document…**
+picks one or more you have uploaded and attaches them here when you save. Whoever can read this
+account can see its documents.
 
 ## Attach Document… {#attach-document}
 
 Lists the documents you have uploaded on **Documents**, the inbox first; **All** lists every one.
-Those you tick are attached to this transaction when you save; ✕ leaves one where it was. Upload a
-new one on Documents first.
+**Kind** starts on Receipt; choose another kind, or Any kind, to attach a statement, a contract or
+any other document. Those you tick are attached to this transaction when you save; ✕ leaves one
+where it was. Upload a new one on Documents first.

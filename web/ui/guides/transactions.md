@@ -63,7 +63,8 @@ clip attaches one you have uploaded.
 Attaches documents you have uploaded on **Documents** to the rows ticked, those you may change.
 Documents are not uploaded here: upload them on Documents, where they wait in the inbox. The list
 starts on the **Inbox**; **All** lists every document, since one can go on many things, such as an
-invoice paid in parts. Search finds one by its text, payee or amount. Tick the documents and
+invoice paid in parts. **Kind** starts on Receipt; choose another kind, or Any kind, for any other
+document. Search finds one by its text, payee or amount. Tick the documents and
 **Attach**; Activity says how many transactions they went on.
 
 ## Out of date

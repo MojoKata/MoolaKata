@@ -633,8 +633,8 @@ function TxnDocuments({ txn, draft, canWrite }) {
     }
   };
   return html`
-    <div class="field" data-help="documents" id="x-documents">
-      <div class="small" style=${{ color: 'var(--fg-dim)', marginBottom: '6px' }}>Documents</div>
+    <div class="field" data-help="receipts" id="x-documents">
+      <div class="small" style=${{ color: 'var(--fg-dim)', marginBottom: '6px' }}>Receipts</div>
       <div class="toolbar" style=${{ flexWrap: 'wrap', margin: 0 }}>
         ${rows.map((r) =>
           html`

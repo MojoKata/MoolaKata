@@ -39551,7 +39551,7 @@
         ]
       },
       "post": {
-        "description": "One file per request; a batch is many requests (S9.1.1). `receipt`: a receipt, read for\nits fields (S9.8), else of a kind guessed from its text, *other* until then (S9.9.1); `kind`:\nthe kind a dialog gives its files (a tax document's file is a tax form), over `receipt`;\n`filed`: kept on its own, out of the inbox (S9.10). The same file again gives back the\ndocument it made (200), as it is.",
+        "description": "One file per request; a batch is many requests (S9.1.1). `receipt`: a receipt, read for\nits fields (S9.8), else of a kind guessed from its text, *other* until then (S9.9.1); `kind`:\nthe kind a dialog gives its files (a tax document's file is a tax form, an item's the kind\nits picker names, S1.10.1), over `receipt`, kept as it is; `filed`: kept on its own, out of\nthe inbox (S9.10). The same file again gives back the document it made (200), as it is.",
         "operationId": "upload_ui_api_documents_post",
         "requestBody": {
           "content": {

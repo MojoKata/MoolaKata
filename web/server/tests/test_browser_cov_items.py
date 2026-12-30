@@ -232,7 +232,7 @@ def test_documents_are_uploaded_kept_with_the_item_and_removed(browser, househol
     doc.wait_for()
     assert page.locator("#f-item-files").input_value() == ""
     # The next upload's kind is picked (S1.10.1): a photo unless another is named.
-    kind = page.locator('.dialog [id$="item-files-kind"]')
+    kind = page.locator(".dialog #x-item-files-kind")
     assert choices(kind) == ["Photo", "Appraisal", "Certificate", "Receipt", "Other"]
     choose(kind, label="Receipt")
     page.locator("#f-item-files").set_input_files(
@@ -257,6 +257,9 @@ def test_documents_are_uploaded_kept_with_the_item_and_removed(browser, househol
     wait(page, ".dialog", problems, state="detached")
     it = h.c.get(f"/ui/api/items/{stamp['id']}").json()
     assert [d["fileName"] for d in it["documents"]] == ["bill.png"]
+    # Let go, so the uploads are deleted after the test.
+    r = edit(h.c, "Item", f"/ui/api/items/{stamp['id']}", documentIds=[])
+    assert r.status_code == 200, r.text
     assert problems == []
     page.close()
 
