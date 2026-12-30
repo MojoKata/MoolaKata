@@ -39,13 +39,27 @@ export function openMenu(e, items, o) {
   return loadHosts().then(({ menu }) => menu.openMenu(at, items, o));
 }
 
+/** Whether nothing is loaded ahead of its use (`holdPreloads`). */
+let held = false;
+
 /**
- * Runs `fn` at the browser's first quiet moment, or within two seconds whatever happens.
+ * Loads nothing ahead of its use: a linked household's window, whose page its source's release
+ * draws, loads only the files that release carries (S11.10.1.1), never this server's own ahead
+ * of time while it changes over.
+ */
+export function holdPreloads() {
+  held = true;
+}
+
+/**
+ * Runs `fn` at the browser's first quiet moment, or within two seconds whatever happens; never
+ * while preloads are held.
  * @param {() => void} fn
  */
 export function whenIdle(fn) {
-  if ('requestIdleCallback' in globalThis) requestIdleCallback(fn, { timeout: 2000 });
-  else setTimeout(fn, 200);
+  const run = () => held || fn();
+  if ('requestIdleCallback' in globalThis) requestIdleCallback(run, { timeout: 2000 });
+  else setTimeout(run, 200);
 }
 
 /**
@@ -57,7 +71,7 @@ export function loadLater(more = []) {
   // A first press may open one sooner (a grid's column menu loads the kit's menus itself): the
   // hosts start loading with it, so what it opens is drawn.
   for (const type of ['pointerdown', 'keydown']) {
-    addEventListener(type, () => loadHosts(), { once: true, capture: true });
+    addEventListener(type, () => held || loadHosts(), { once: true, capture: true });
   }
   whenIdle(() => {
     loadHosts();
@@ -65,11 +79,16 @@ export function loadLater(more = []) {
   });
 }
 
+/** How many modules load ahead of their use just now (`later`). */
+let preloading = 0;
+
 /**
  * A component of another module, which a screen draws or opens only after its first paint (a
  * dialog, a tab's body, a form): its module loads by import() at a quiet moment once the screen
  * that names it has loaded, and at once if it is drawn sooner, drawing nothing until it is here
  * (S17.3.4). `openDialog(X, …)` and `<${X} … />` take it as they take the component itself.
+ * One loaded ahead loads nothing ahead in turn: what it names (a dialog's own dialogs) is a use
+ * further off, loaded at its use, so a screen's quiet moment never loads the whole app.
  * @param {() => Promise<any>} load the module, by import()
  * @param {string} name the component's export
  * @returns {any}
@@ -86,12 +105,20 @@ export function later(load, name) {
   /** @param {any} props */
   function Later(props) {
     const [, ready] = useState(false);
+    // Drawn empty, it draws again once the module is here, even when a load ahead of its use
+    // brings it between this draw and the effect.
+    const drawn = !!got;
     useEffect(() => {
-      if (!got) get().then(() => ready(true));
+      if (!drawn) get().then(() => ready(true));
     }, []);
     return got ? html`<${got} ...${props} />` : null;
   }
   Later.load = get;
-  whenIdle(() => get().catch(() => {}));
+  if (!preloading) {
+    whenIdle(() => {
+      preloading++;
+      get().catch(() => {}).finally(() => preloading--);
+    });
+  }
   return Later;
 }

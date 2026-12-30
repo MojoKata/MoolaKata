@@ -24,6 +24,8 @@ from joined import JOINED_PW, join, signed_in_as, their_client
 from jscoverage import keep
 from playwright.sync_api import expect
 
+from moolakata.dev.waits import until
+
 pytestmark = pytest.mark.browser
 
 RELS = "[data-help=relationships]"
@@ -219,11 +221,11 @@ def test_a_request_in_flight_in_another_tab_is_answered_before_a_password_change
     request tab B has in flight, B holds what it asks for meanwhile and sends it with the new
     session, and B stays signed in."""
     h = household
-    join(h, "tia", "Tia Tabs")
+    join(h, "tabitha", "Tabitha Tabs")
     ctx = browser.new_context(viewport={"width": 1440, "height": 900}, ignore_https_errors=True)
     ctx.add_init_script(TRACK_FETCHES)
     r = ctx.request.post(h.base + "/ui/api/session",
-                         data={"login": "tia", "password": JOINED_PW},
+                         data={"login": "tabitha", "password": JOINED_PW},
                          headers={"Origin": h.base}, max_retries=RESET_RETRIES)  # fmt: skip
     assert r.ok, r.text()
     a, b = ctx.new_page(), ctx.new_page()
@@ -263,11 +265,7 @@ def test_a_request_in_flight_in_another_tab_is_answered_before_a_password_change
         f"() => {{ window.__inFlight = {CLIENT}.then((m) => m.api.get('/badges'))"
         ".then(() => 'answered', (e) => e.code); }"
     )
-    for _ in range(200):
-        if held:
-            break
-        b.wait_for_timeout(50)
-    assert held, "the request in flight in tab B"
+    until(b, lambda: held, what="the request in flight in tab B")
     a.fill("#f-current-password", JOINED_PW)
     a.fill("#f-new-password", "a newer joined passphrase")
     a.locator("form.card:has(h3:text-is('Password'))").get_by_role(

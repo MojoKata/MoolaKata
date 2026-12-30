@@ -60,8 +60,9 @@ def test_change_credentials_shows_and_seals_the_host_and_takes_a_new_address(tmp
         )
         assert r.ok, r.text()
         page.goto(base + "/ui/profile")
-        wait(page, 'button:has-text("Change Credentials")', problems)
-        page.click('button:has-text("Change Credentials")')
+        # A row action (S12.20.19): named by its tooltip, "…" as it opens a dialog.
+        wait(page, 'button[aria-label="Change Credentials…"]', problems)
+        page.click('button[aria-label="Change Credentials…"]')
         wait(page, '[data-help="sealed-for"]', problems)
         # The dialog shows the address and the host the sign-in is sealed for (S18.7.1).
         assert page.input_value("#f-ofx-url") == settings["url"]

@@ -109,7 +109,7 @@ def test_the_uploads_shared_with_offers_a_linked_servers_people_at_read(
     page, problems = signed_in(browser, h, "/ui/documents", ".gallery .document")
 
     def linked(route):
-        got = route.fetch().json()
+        got = pass_on(route).json()
         got["links"] = [{"linkId": "Link_01aaaaaaaaaaaaaaaaaaaaaaaa", "serverName": "doe-parents",
                          "householdName": "Doe Parents", "includeReceipts": False,
                          "includeDocuments": False,

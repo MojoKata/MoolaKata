@@ -866,11 +866,10 @@ def test_no_amendment_needed_settles_an_edit_made_after_filing(browser, world):
         said = "Realized gains changed by +$50.00 after the federal return was filed: "
         page, problems = opened(browser, world, year, "issues", f"text={said}")
         item = page.locator(f'.list-item:has-text("{said}")')
-        assert " ".join(item.inner_text().split()) == (
-            said + "TP filed broker, 1 edit Add Amended Return No Amendment Needed"
-        )
-        assert item.locator("a").get_attribute("href") == "/ui/taxes/filings"
-        item.locator('button:has-text("No Amendment Needed")').click()
+        assert " ".join(item.inner_text().split()) == (said + "TP filed broker, 1 edit")
+        # Its row actions (S12.20.19), named by their tooltips.
+        item.get_by_role("button", name="Add Amended Return", exact=True).wait_for()
+        item.get_by_role("button", name="No Amendment Needed", exact=True).click()
         wait(page, f'.list-item:has-text("{said}")', problems, state="detached")
         kinds = {i["kind"] for i in world.panels(year)["issues"]}
         assert "changed-after-filing" not in kinds

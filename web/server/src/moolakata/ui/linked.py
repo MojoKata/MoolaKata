@@ -624,10 +624,12 @@ def person_files(person_id: str, request: Request, c: Caller = Depends(caller)):
             if link.deleted or link.state not in ("active", "paused"):
                 continue
             # Only a link that shares a document of its own with the caller has one about
-            # anyone: the rest have no card, locked or not.
-            shared = s.scalars(
-                select(LinkedItem.viewers).where(
-                    LinkedItem.linkId == link.id, LinkedItem.kind == "document"
+            # anyone: the rest have no card, locked or not. Whether any does: a set, no order.
+            shared = set(
+                s.scalars(
+                    select(LinkedItem.viewers).where(
+                        LinkedItem.linkId == link.id, LinkedItem.kind == "document"
+                    )
                 )
             )
             if not any(c.id in json.loads(v) for v in shared):

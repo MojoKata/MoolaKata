@@ -42,7 +42,8 @@
       own menu loads the kit's at its first open; a screen that draws a form at once imports
       its fields. Every screen is a module of its own, loaded by `import()` on its first visit,
       and the data grid loads only the TanStack Table features it uses, each from its own
-      module.
+      module. A linked household's window loads nothing ahead of its use: its pages load only
+      what the release that draws them carries (S11.10.1.1).
       1. **The first screen** (sign-in, the Dashboard) is under 150 KB compressed.
       2. **Held per screen.** `web/ui/first-screen.json` records the frame's first-paint
          modules and gzipped size, and for each screen the router and the entry point name

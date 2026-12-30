@@ -21,7 +21,7 @@ import { formChanges, installGuard } from './guard.js';
 import { endTour } from '../store/tour.js';
 import { paneWidth } from '../components/help.js';
 import { pageOf } from './pages.js';
-import { hosts, loadHosts, loadLater } from './later.js';
+import { holdPreloads, hosts, loadHosts, loadLater } from './later.js';
 
 // What the ui-kit is told of the app (S17.3.10.1): a record's page, for a list's read link; and
 // where dialogs sit: beside the guide, which stays in reach, over the rest of the frame, and
@@ -51,7 +51,10 @@ options.vnode = (vnode) => {
 // A linked household's window (S12.10) is a page of its own: everything it reads comes from
 // that household's copy.
 const LINKED = location.pathname.match(/^\/ui\/linked\/([^/]+)/);
-if (LINKED) readLinked(LINKED[1]);
+if (LINKED) {
+  readLinked(LINKED[1]);
+  holdPreloads();
+}
 const LinkedWindow = lazy(() => import('../screens/linked.js'));
 // The locked server's one screen (S15.4.3), until an admin enters the recovery phrase; on a
 // new server, the welcome that makes the key (S15.4.4).

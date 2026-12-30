@@ -123,13 +123,13 @@ def test_a_mismatch_keeps_both_rows_and_is_accepted_as_an_adjustment(browser, ho
     page, problems = signed_in(browser, h, path, "h3:has-text('Mismatch on')")
     card = page.locator(".card", has=page.locator("h3:has-text('Mismatch on')"))
     assert card.locator("p.small.dim").inner_text().startswith(("Between the last match", "Up to "))
-    remove = card.get_by_role("link", name="Remove One")
-    assert remove.get_attribute("href") == f"/ui/accounts/{acct['id']}/transactions"
+    # Its row actions (S12.20.19): Remove One opens the account's transactions.
+    card.get_by_role("button", name="Remove One", exact=True).wait_for()
     card.get_by_role("button", name="Both Are Real").click()
     page.locator(SAVED_TOAST, has_text="Kept both: remembered").wait_for()
 
     parting = card.locator(".list-item", has_text="parts from")
-    parting.get_by_role("button", name="Open").click()
+    parting.get_by_role("button", name="Open…", exact=True).click()
     wait(page, ".dialog #f-memo", problems)
     page.locator(".dialog #f-memo").fill("checked against the paper statement")
     page.locator(".dialog footer button.primary").click()
@@ -166,10 +166,8 @@ def test_a_mismatch_after_days_not_imported_offers_import_file_for_its_account(b
     page, problems = signed_in(browser, h, path, "h3:has-text('Mismatch on')")
     card = page.locator(".card", has=page.locator("h3:has-text('Mismatch on')"))
     gap = card.locator(".list-item", has_text="has no imports")
-    assert " ".join(gap.inner_text().split()) == (
-        "Gap: Aug 6, 2026 to Sep 9, 2026 has no imports. Import File"
-    )
-    gap.get_by_role("button", name="Import File").click()
+    assert " ".join(gap.inner_text().split()) == "Gap: Aug 6, 2026 to Sep 9, 2026 has no imports."
+    gap.get_by_role("button", name="Import File…", exact=True).click()
     wait(page, ".dialog input[type=file]", problems)
     assert picked(page.locator(".dialog"), "#f-into-account") == acct["id"]
     page.locator(".dialog").get_by_role("button", name="Cancel").click()
