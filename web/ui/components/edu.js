@@ -1,20 +1,19 @@
 // A 529 plan's parts of its account page (requirements S1.8): the plan's fields (shared by New
-// account and Settings), its facts on the Overview, and the Contributions, Withdrawals and Goal
-// tabs.
+// account and Settings), its facts on the Overview, and the Contributions and Withdrawals tabs.
+// Its Goal tab is the education projection's, with Projections (screens/projections.js).
 import { useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { api } from '../api/client.js';
 import { useApi, useList, useSubmit } from '../app/hooks.js';
-import { date, money } from '../kit/format.js';
+import { date } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
 import { Amt } from '../kit/amount.js';
-import { Empty, Failed, Loading } from '../kit/bits.js';
+import { Failed, Loading } from '../kit/bits.js';
 import { Field, Select } from '../kit/fields.js';
 import { Icon } from '../kit/icon.js';
 import { RowActions } from '../kit/list-actions.js';
 import { toast } from '../kit/toast.js';
 import { ACCEPT, DocumentLinkRec, uploadAll } from './document-files.js';
-import { FanChart } from '../charts/chart.js';
 import { num } from '../kit/dec.js';
 import { canAdd, READ_ONLY, Record, whyNotAdd } from '../app/draft.js';
 import { FIELDS } from '../api/fields.js';
@@ -23,10 +22,6 @@ import { openDialog } from '../kit/dialog.js';
 import { useDialogGuide } from './help.js';
 import { Action, StatePill } from '../kit/state.js';
 import { asNumber, ListGrid, useTyped } from './listgrid.js';
-import { later } from '../app/later.js';
-
-// Drawn or opened only after the first paint: loaded by import() (S17.3.4).
-const EducationAnswer = later(() => import('../screens/projections.js'), 'EducationAnswer');
 
 /** A 529's plan (S1.8.1), in its account's draft. */
 export class EduPlanRec extends Record {
@@ -615,78 +610,4 @@ function Expense({ x, canWrite, done }) {
         },
       ]} /></div>
   `;
-}
-
-/** @param {{ a: any }} p */
-export function Goal({ a }) {
-  const res = useApi(`/accounts/${a.id}/goal`, {}, ['import']);
-  const v = /** @type {any} */ (res.data);
-  const start = useSubmit(async () => {
-    await api.post(`/accounts/${a.id}/goal`);
-    toast('Education projection made');
-    res.reload();
-  });
-  if (res.error) return html`<${Failed} error=${res.error} />`;
-  if (!v) return html`<${Loading} />`;
-  if (!v.beneficiary) {
-    return html`<${Empty} action=${html`<a class="btn sm" href=${`/ui/accounts/${a.id}/settings`}>Settings</a>`}>No beneficiary chosen</${Empty}>`;
-  }
-  const x = v.projection;
-  if (!x) {
-    return html`<${Empty} action=${html`
-      <button type="button" class="btn primary" disabled=${start.busy}
-        onClick=${() => start.run().catch(() => {})}><${Icon} name="plus" /> Project ${v.beneficiary
-          .name}'s
-              Education</button>
-    `}>No education projection yet</${Empty}>`;
-  }
-  const r = x.result;
-  const ans = r.answer;
-  return html`
-    <div
-      class="toolbar"><span class="small dim">Education projection <b>${x.name}</b>${x.active
-        ? ' · active'
-        : ' · a scenario'}</span>${x.status && x.status !== 'untracked'
-        ? html`<span class="pill">${x.status}</span>`
-        : null}<span class="spacer"></span><a class="small" href=${`/ui/projections/${x.id}`}>Change it in Projections</a></div>
-    <div class="grid g-main">
-      <div class="card">
-        <h3>${ans.name}'s College Fund<span class="spacer"></span><span
-        class=${'pill ' + (num(ans.funded) >= 100 ? 'ok' : 'warn')}>${Math.round(
-          num(
-            ans
-              .funded,
-          ),
-        )}% funded</span></h3>
-        <${FanChart} label=${`${x.name}: projected balance by year`} years=${r.years}
-          p=${r.percentiles} marks=${[[ans.firstYear, 'school starts']]} />
-        <p
-          class="small dim"><span>Years of school: ${ans.years}, from ${ans
-            .firstYear}</span> · <span>Cost per year: ${money0(ans.costToday)} today, ${ans
-              .costBasis === 'typed'
-            ? 'typed'
-            : `the shipped ${ans.costBasis} average`}</span> · <span>Education inflation: ${r
-            .assumptions.educationInflation}% a year</span></p>
-      </div>
-      <div class="grid" style=${{ alignContent: 'start' }}>
-        <${EducationAnswer} a=${ans} />
-        <div class="card facts"><h3>Its Years</h3>${ans.costs.map((
-          /** @type {number} */ c,
-          /** @type {number} */ i,
-        ) =>
-          html`<div class="list-item"><span class="grow dim">${ans.firstYear + i}</span>${
-            money0(
-              c,
-            )
-          }</div>`
-        )}</div>
-      </div>
-    </div>
-  `;
-}
-
-/** @param {number} v */
-function money0(v) {
-  // Drawn as an amount, blurred in privacy mode (S12.3).
-  return html`<span class="amt">${money(String(Math.round(num(v))), { cents: false })}</span>`;
 }

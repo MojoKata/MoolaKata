@@ -949,20 +949,22 @@ const FROM_RECEIPT = /** @type {{ [field: string]: string }} */ ({
 });
 
 /**
- * Under a blank Cost basis or Date acquired of an item bought: the first receipt kept with it
- * that has been read and gives one, offered to fill it in; never filled without the click, and
- * never over what the field holds (S1.10.1).
+ * Under a blank Cost basis or Date acquired of an item bought: the figure the receipts kept with
+ * it give, offered to fill it in, only when every one read that gives one gives the same, since
+ * receipts that differ leave which one is the item's to the person; never filled without the
+ * click, and never over what the field holds (S1.10.1).
  * @param {ItemRec} rec @param {{ [id: string]: any }} docs @param {string} field
  */
 function fromReceipt(rec, docs, field) {
   if (rec.get('acquiredHow') !== 'bought' || rec.shown(field) !== '') return null;
   const key = FROM_RECEIPT[field];
-  const r = /** @type {string[]} */ (rec.get('documentIds') || []).map((id) => docs[id]).find((
-    d,
-  ) => d?.kind === 'receipt' && d.readStatus === 'read' && d[key] != null);
-  if (!r) return null;
-  const v = r[key];
   const money = field === 'costBasis';
+  const given = /** @type {string[]} */ (rec.get('documentIds') || []).map((id) => docs[id])
+    .filter((d) => d?.kind === 'receipt' && d.readStatus === 'read' && d[key] != null)
+    .map((d) => d[key]);
+  if (!given.length) return null;
+  const v = given[0];
+  if (!given.every((x) => (money ? dec(x).eq(dec(v)) : x === v))) return null;
   const what = `Use the receipt's ${money ? 'total' : 'date'}`;
   // Filled in as a fill word fills a field (R3.11): as though typed, the focus left in it.
   const use = (/** @type {any} */ e) => {

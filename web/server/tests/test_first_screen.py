@@ -7,7 +7,10 @@ recorded size, or when it passes its own backstop: the frame 100 KB, the grid 15
 screen's own 200 KB. A screen whose first paint starts or stops drawing the grid fails until
 the file says so. `web/dev.sh first-screen` writes the file, in the change that adds to a first
 paint, so the growth shows in its diff. The first screen (sign-in, the Dashboard) stays under
-150 KB whole, and ECharts is reached only through `import()`."""
+150 KB whole, ECharts is reached only through `import()`, and an account's tab loaded on its
+first use brings the cards it draws."""
+
+import re
 
 import pytest
 
@@ -85,6 +88,29 @@ def test_no_part_passes_its_backstop(label):
     assert total <= stop, (
         f"{label}: {total // 1000} KB in {len(files)} files, past {stop // 1000} KB; "
         f"the largest: {biggest}"
+    )
+
+
+# An account's tabs loaded on their first use, each by the component the account's page draws,
+# and a card it draws, which comes with it rather than popping in after it.
+ACCOUNT_TABS = {
+    "AccountPositions": "Open",  # Positions, its open positions' table
+    "EducationGoal": "EducationAnswer",  # a 529's Goal, its funded answer
+    "Settings": "SyncCard",  # Settings, its sync using the connector
+}
+
+
+@pytest.mark.parametrize(("tab", "card"), ACCOUNT_TABS.items())
+def test_an_account_tab_loaded_on_first_use_brings_its_cards(tab, card):
+    """S17.3.4: a tab the account's page loads when it is opened loads whole: its module is
+    left out of the page's first paint, and the card it draws is in its static graph."""
+    page = fs.UI / "screens/account.js"
+    [spec] = re.findall(rf"later\(\(\) => import\('([^']+)'\), '{tab}'\)", page.read_text())
+    module = fs.resolve(spec, page)
+    assert module not in fs.first_paint("screens/account.js"), f"{fs.name(module)} is static"
+    graph = fs.walk([module])
+    assert any(f"export function {card}(" in f.read_text() for f in graph), (
+        f"{card} is not in the static graph of {fs.name(module)}"
     )
 
 

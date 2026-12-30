@@ -491,6 +491,78 @@ export function EducationAnswer({ a }) {
 }
 
 /**
+ * A 529's Goal tab (S1.8.4): its beneficiary's education projection, with its fan and answer.
+ * The account's page loads it on the tab's first use, its cards with it (S17.3.4).
+ * @param {{ a: any }} p
+ */
+export function EducationGoal({ a }) {
+  const res = useApi(`/accounts/${a.id}/goal`, {}, ['import']);
+  const v = /** @type {any} */ (res.data);
+  const start = useSubmit(async () => {
+    await api.post(`/accounts/${a.id}/goal`);
+    toast('Education projection made');
+    res.reload();
+  });
+  if (res.error) return html`<${Failed} error=${res.error} />`;
+  if (!v) return html`<${Loading} />`;
+  if (!v.beneficiary) {
+    return html`<${Empty} action=${html`<a class="btn sm" href=${`/ui/accounts/${a.id}/settings`}>Settings</a>`}>No beneficiary chosen</${Empty}>`;
+  }
+  const x = v.projection;
+  if (!x) {
+    return html`<${Empty} action=${html`
+      <button type="button" class="btn primary" disabled=${start.busy}
+        onClick=${() => start.run().catch(() => {})}><${Icon} name="plus" /> Project ${v.beneficiary
+          .name}'s
+              Education</button>
+    `}>No education projection yet</${Empty}>`;
+  }
+  const r = x.result;
+  const ans = r.answer;
+  return html`
+    <div
+      class="toolbar"><span class="small dim">Education projection <b>${x.name}</b>${x.active
+        ? ' · active'
+        : ' · a scenario'}</span>${x.status && x.status !== 'untracked'
+        ? html`<span class="pill">${x.status}</span>`
+        : null}<span class="spacer"></span><a class="small" href=${`/ui/projections/${x.id}`}>Change it in Projections</a></div>
+    <div class="grid g-main">
+      <div class="card">
+        <h3>${ans.name}'s College Fund<span class="spacer"></span><span
+        class=${'pill ' + (num(ans.funded) >= 100 ? 'ok' : 'warn')}>${Math.round(
+          num(
+            ans
+              .funded,
+          ),
+        )}% funded</span></h3>
+        <${FanChart} label=${`${x.name}: projected balance by year`} years=${r.years}
+          p=${r.percentiles} marks=${[[ans.firstYear, 'school starts']]} />
+        <p
+          class="small dim"><span>Years of school: ${ans.years}, from ${ans
+            .firstYear}</span> · <span>Cost per year: ${shown(ans.costToday)} today, ${ans
+              .costBasis === 'typed'
+            ? 'typed'
+            : `the shipped ${ans.costBasis} average`}</span> · <span>Education inflation: ${r
+            .assumptions.educationInflation}% a year</span></p>
+      </div>
+      <div class="grid" style=${{ alignContent: 'start' }}>
+        <${EducationAnswer} a=${ans} />
+        <div class="card facts"><h3>Its Years</h3>${ans.costs.map((
+          /** @type {number} */ c,
+          /** @type {number} */ i,
+        ) =>
+          html`<div class="list-item"><span class="grow dim">${ans.firstYear + i}</span>${
+            shown(
+              c,
+            )
+          }</div>`
+        )}</div>
+      </div>
+    </div>
+  `;
+}
+
+/**
  * The asset classes keyed in `by`, in their stated order (`CLASSES`), never the order the keys
  * arrive in (#778).
  * @param {Record<string, unknown>} by

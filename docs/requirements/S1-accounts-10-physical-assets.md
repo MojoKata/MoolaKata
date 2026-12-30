@@ -13,10 +13,12 @@
        Certificate, Receipt or Other), and a receipt is read for its date, total and merchant
        as any receipt is (S9.8). Once read, a receipt kept with an item bought offers its total
        under a blank cost basis and its date under a blank date acquired (*From the receipt:
-       $1,240.00* and **Use**), each from the first receipt kept with it that gives one:
-       **Use** fills the field in, as though typed. Nothing is filled in without it, nothing is
-       offered over a value a field holds, and nothing for a gift or an inherited item, whose
-       basis and date are not the receipt's. Its dates (acquired, each valuation and improvement, the sale) are never after
+       $1,240.00* and **Use**), each only when every read receipt kept with it that gives one
+       gives the same: one receipt's is offered, and receipts that differ offer nothing, since
+       which of them is the item's is the person's to say. **Use** fills the field in, as
+       though typed. Nothing is filled in without it, nothing is offered over a value a field
+       holds, and nothing for a gift or an inherited item, whose basis and date are not the
+       receipt's. Its dates (acquired, each valuation and improvement, the sale) are never after
        today: a cost or value not yet real isn't counted. A gift kept at the giver's basis
        may carry the day the giver's holding began (**held since**, on or before the date
        acquired; blank, the date acquired): its sale's term counts from it, while its value

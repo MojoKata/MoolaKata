@@ -1,8 +1,8 @@
 """A physical asset's items driven in headless Chromium (requirements S1.10): a new item as its
 account's type has it, the Valuation tab of a home with the loan it secures and its equity, a
 metal valued at spot, valuations and improvements added and refused at their lines, documents
-uploaded and removed, a read receipt's figures offered, a sale as recorded and undone, and what
-one who only reads is shown."""
+uploaded and removed, a read receipt's figures offered and receipts that differ offering none,
+a sale as recorded and undone, and what one who only reads is shown."""
 
 import json
 import re
@@ -381,6 +381,70 @@ def test_a_read_receipt_offers_a_new_items_cost_and_date_only_while_they_are_bla
     # Let go, so the upload is deleted after the test.
     r = edit(h.c, "Item", f"/ui/api/items/{row['id']}", documentIds=[])
     assert r.status_code == 200, r.text
+    assert problems == []
+    page.close()
+
+
+@pytest.mark.parametrize(
+    ("kept", "cost_offer", "day_offer"),
+    [
+        ([("receipt", "1240.00", "2026-03-02")], "$1,240.00", "Mar 2, 2026"),
+        (
+            [("receipt", "1240.00", "2026-03-02"), ("receipt", "1240.0", "2026-03-02")],
+            "$1,240.00",
+            "Mar 2, 2026",
+        ),
+        (
+            [("receipt", "1240.00", "2026-03-02"), ("receipt", "980.00", "2026-03-02")],
+            None,
+            "Mar 2, 2026",
+        ),
+        (
+            [("receipt", "1240.00", "2026-03-02"), ("receipt", None, "2026-02-27")],
+            "$1,240.00",
+            None,
+        ),
+        (
+            [("receipt", "1240.00", "2026-03-02"), ("photo", "980.00", "2026-02-27")],
+            "$1,240.00",
+            "Mar 2, 2026",
+        ),
+    ],
+    ids=["one", "two-agree", "totals-differ", "one-without-a-total", "a-photo-apart"],
+)
+def test_receipts_offer_a_figure_only_when_every_one_giving_it_agrees(
+    browser, household, kept, cost_offer, day_offer
+):
+    """S1.10.1: a blank Cost basis or Date acquired is offered the figure the item's read
+    receipts give only when every one that gives it gives the same (one receipt's alone, two
+    that agree, a total written to another scale); receipts that differ offer nothing, a
+    receipt that gives no total takes no part in it, nor does a document of another kind.
+    The item's documents are changed in the page."""
+    h = household
+    a = made(make(h.c, "Acct", name="Cov receipts", type="collectibles"))
+    it = made(make(h.c, "Item", accountId=a["id"], name="Seamaster", acquiredOn="2026-03-02",
+                   costBasis="1"))  # fmt: skip
+    docs = [
+        {"id": f"Docmt_cov{i}", "fileName": f"kept-{i}.png", "kind": kind, "readStatus": "read"}
+        | {"amount": amount, "date": day}
+        for i, (kind, amount, day) in enumerate(kept)
+    ]
+    page, problems = signed_in(
+        browser, h, f"/ui/accounts/{a['id']}/items", ':is(tr, [role=row]):has-text("Seamaster")'
+    )
+    answered(page, f"**/ui/api/items/{it['id']}",
+             lambda x: {**x, "costBasis": None, "acquiredOn": None, "documents": docs})  # fmt: skip
+    opened(page, problems, "Seamaster")
+    page.locator(".dialog .list-item", has_text=docs[-1]["fileName"]).wait_for()
+    cost = page.locator(".dialog .field:has(#f-cost-basis) .hint")
+    day = page.locator(".dialog .field:has(#f-acquired-on) .hint")
+    # Each case offers one of the two at least: drawn, the other's absence is its answer too.
+    for hint, offer in ((cost, cost_offer), (day, day_offer)):
+        if offer:
+            expect(hint).to_have_text(f"From the receipt: {offer} Use")
+    for hint, offer in ((cost, cost_offer), (day, day_offer)):
+        if not offer:
+            expect(hint).to_have_count(0)
     assert problems == []
     page.close()
 

@@ -1,6 +1,7 @@
 // An account's sync using the connector (requirements S18.6.2), on its Settings tab: a module of
-// its own, so the account's page draws it with the tab rather than after it (S17.3.4), and
-// Profile › Connections, whose dialog makes a new Connection, loads only on first use.
+// its own, imported by the tab's, so it loads with the tab on its first use and draws with it
+// rather than after it (S17.3.4), and Profile › Connections, whose dialog makes a new
+// Connection, loads only on first use.
 import { useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { useApi, useList } from '../app/hooks.js';

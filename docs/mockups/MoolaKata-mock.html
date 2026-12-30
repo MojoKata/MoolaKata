@@ -93,7 +93,7 @@ nav { flex: 1; overflow-y: auto; padding: 6px 10px; }
 .user-tile { border-top: 1px solid var(--border); padding: 10px; display: flex; align-items: center; gap: 10px; }
 .avatar { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 12px; flex: none; color: #0b0d10; }
 .avatar.sm { width: 22px; height: 22px; font-size: 9px; }
-.av-jane { background: #8fd3a6; } .av-john { background: #7aa7ff; } .av-bart { background: #f2c14e; } .av-dave { background: #f28fb4; } .av-mom { background: #4fc6d6; }
+.av-jane { background: #8fd3a6; } .av-john { background: #7aa7ff; } .av-bart { background: #f2c14e; } .av-dave { background: #f28fb4; }
 .user-link { flex: 1; min-width: 0; padding: 6px 8px; }
 .user-text { flex: 1; min-width: 0; }
 .user-text b { display: block; font-size: 13px; }
@@ -823,7 +823,7 @@ const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValu
 const USERS = {
   jane: { name: 'Jane Doe', username: 'jane', email: 'jane@doe.example', admin: true, initials: 'JD' },
   john: { name: 'John Doe', username: 'john', email: 'john@doe.example', admin: false, initials: 'JD' },
-  bart: { name: 'Bart Doe', username: 'bart', email: 'bart@doe.example', admin: false, initials: 'BD' },
+  bart: { name: 'Bart Doe', username: 'bart', email: 'bart@doe.example', admin: false, initials: 'BD', active: false },
   dave: { name: 'Dave Ortiz', username: 'dave', email: 'dave@ortiz.cpa', admin: false, initials: 'DO' },
 };
 const GROUPS = [
@@ -1063,7 +1063,7 @@ const GIVING = { income: 185000, pct: 10 };
 const GIVEN = DONATIONS.filter((x) => !x.grant).reduce((t, x) => t + x.amt, 0);
 const TAX_BOOKS = [
   { id: 'tb26', year: 2026, label: '2026 · John & Jane (joint)', filers: ['jane', 'john'], who: 'John & Jane Doe', status: 'married filing jointly', accts: 14, help: 'Dave Ortiz helps (write)' },
-  { id: 'tb26c', year: 2026, label: '2026 · Bart (shared, read)', filers: ['bart'], who: 'Bart Doe', status: 'single', accts: 2, help: 'shared with you by Bart (read)' },
+  { id: 'tb26c', year: 2026, label: '2026 · Bart (shared, read)', filers: ['bart'], who: 'Bart Doe', status: 'single', accts: 2, help: 'shared with you by Bart (inactive), read' },
   { id: 'tb25', year: 2025, label: '2025 · John & Jane (joint)', filers: ['jane', 'john'], who: 'John & Jane Doe', status: 'married filing jointly', accts: 13, help: 'Dave Ortiz helped (write)' },
   { id: 'tb24', year: 2024, label: '2024 · John & Jane (joint)', filers: ['jane', 'john'], who: 'John & Jane Doe', status: 'married filing jointly', accts: 12, help: '' },
 ];
@@ -3430,7 +3430,8 @@ const orgCols = () => [
 SCREENS.giving = () => {
   const [cur, tabBar] = tabs('giving', ['Overview', 'Donations', 'Organizations', 'Donor-Advised Fund'], 'Overview');
   // One's own plan comes first; Bart's plan for the year, shared with Jane to read, is chosen
-  // beside the year, and nothing is added to it (S7.9.1, S10.3.1).
+  // beside the year, and nothing is added to it (S7.9.1, S10.3.1); he is inactive, and what he
+  // shared stays shared, marked so (S10.1.7).
   const theirs = (state.filters.givingPlan || 'Mine') !== 'Mine';
   const why = theirs ? 'Shared with you to read' : '';
   const add = (label, cls) => act(`${icon('plus')} ${label}`, why, cls, `data-act="dlg" data-v="${label === 'Add Organization' ? 'organization' : 'donation'}"`);
@@ -3442,7 +3443,7 @@ SCREENS.giving = () => {
     const pace = months.map((_, i) => (i < 9 ? (G.target * (i + 1)) / 12 : G.pace));
     const causes = [['In the DAF, to grant', 6480, 'var(--hue-giving)'], ['Faith', 2000, 'var(--c10)'], ['Relief', 1500, 'var(--c8)'], ['Hunger', 1350, 'var(--c5)'], ['Education (DAF grant)', 1000, 'var(--c6)'], ['Local', 635, 'var(--c3)']];
     body = `<div class="grid g4">
-      <div class="card kpi"><div class="label">Target ${state.year}</div><div class="value">${money(G.target, { cents: false })}</div><div class="delta dim">${GIVING.pct}% of gross income (${money(GIVING.income, { cents: false })}) · ${theirs ? `shared by Bart Doe · ${act('Edit', why, 'btn sm')}` : `<a data-act="dlg" data-v="givingPlan">Edit</a> · <a data-act="dlg" data-v="share" data-name="Giving plan ${state.year}">Share</a>`}</div></div>
+      <div class="card kpi"><div class="label">Target ${state.year}</div><div class="value">${money(G.target, { cents: false })}</div><div class="delta dim">${GIVING.pct}% of gross income (${money(GIVING.income, { cents: false })}) · ${theirs ? `shared by Bart Doe (inactive) · ${act('Edit', why, 'btn sm')}` : `<a data-act="dlg" data-v="givingPlan">Edit</a> · <a data-act="dlg" data-v="share" data-name="Giving plan ${state.year}">Share</a>`}</div></div>
       <div class="card kpi"><div class="label">Given</div><div class="value">${money(GIVEN, { cents: false })}</div><div class="bar mt" style="margin-top:8px"><i style="width:${G.pct}%"></i></div><div class="delta dim">${G.pct}% of the target</div></div>
       <div class="card kpi"><div class="label">Pace to Date</div><div class="value">${money(G.pace, { cents: false })}</div><div class="delta"><span class="down">${money(G.behind, { cents: false })} behind</span></div></div>
       <div class="card kpi"><div class="label">Projected Year End</div><div class="value">${money(GIVEN + 850, { cents: false })}</div><div class="delta dim">with ${money(850, { cents: false })} of pledges due</div></div></div>
@@ -3513,7 +3514,7 @@ const USER_COLS = [
   { id: 'username', h: 'Username', cls: 'dim', kind: 'text', v: (u) => u.username, cell: (u) => u.username },
   { id: 'email', h: 'Email', cls: 'dim', kind: 'text', v: (u) => u.email, cell: (u) => u.email },
   { id: 'signin', h: '', label: 'Sign-in', cell: (u) => (u.username === 'dave' ? statePill('invited', 'Their invitation is sent; they have not chosen a password yet.', 'warn') : u.username === 'jane' ? statePill('two-step', 'They sign in with a code from an authenticator app after their password.', 'ok') : '') },
-  { id: 'active', h: 'Active', num: true, kind: 'bool', choices: () => ['Yes', 'No'], fv: () => 'Yes', cell: () => sw(true) },
+  { id: 'active', h: 'Active', num: true, kind: 'bool', choices: () => ['Yes', 'No'], fv: (u) => (u.active === false ? 'No' : 'Yes'), cell: (u) => sw(u.active !== false) },
   { id: 'tool', h: '', label: 'Resend Invitation and Edit', fixed: 'end', cls: 'tool', cell: (u) => rowAct('Resend Invitation', 'mail', 'data-act="toast" data-v="Invitation sent again"', u.username === 'dave' ? '' : 'They have chosen a password: no invitation is waiting') + rowTool(u.name, `data-act="dlg" data-v="editUser" data-who="${u.username}"`) },
 ];
 const GROUP_COLS = [
@@ -3525,9 +3526,9 @@ const GROUP_COLS = [
   { id: 'tool', h: '', label: 'Edit', fixed: 'end', cls: 'tool', cell: (g) => (g.builtIn ? act(icon('pencil'), 'Built in: every user here is in it, those added later too', 'icon-btn row-tool', '') : rowTool(g.name, `data-act="dlg" data-v="editGroup" data-g="${g.name}"`)) },
 ];
 SCREENS.users = () => `<div class="card"><h3>Requests<span class="pill warn">1</span></h3><div class="list-item"><span class="avatar av-dave">DO</span><div class="grow">Erin Shaw · erin@shaw.family<div class="small dim">erin · sign-up · 2 hours ago</div></div>${sel(['No groups', 'Household', 'Kids'], 'No groups').replace('class="in"', 'class="in" style="max-width:150px" aria-label="Groups"')}<span class="row-actions">${rowAct('Approve', 'thumbs-up', 'data-act="toast" data-v="Erin Shaw can sign in now"', '', 'accent')}${rowAct('Reject', 'thumbs-down', 'data-act="toast" data-v="Erin Shaw’s request was turned down"', '', 'deny')}</span></div></div>
-  <div class="card"><h3>Asked to Be Made Active Again<span class="pill warn">1</span></h3><div class="list-item"><span class="avatar av-mom">ML</span><div class="grow">Maya Lee · maya@doe.example<div class="small dim">asked 3 days ago</div></div><span class="row-actions">${rowAct('Activate', 'check', 'data-act="toast" data-v="Maya Lee is active again"', '', 'accent')}</span></div></div>
-  <div class="toolbar mt"><h3 style="margin:0">Users</h3><span class="spacer"></span>${filterChips('ug', ['All', 'Admins', 'Household', 'Kids'], 'All')}<label class="small dim" style="display:flex;gap:6px;align-items:center">${sw(false)} Show inactive users</label><button class="btn primary" data-act="dlg" data-v="newUser">${icon('plus')} New User</button></div>
-  ${dgrid({ key: 'users', cols: USER_COLS, rows: Object.values(USERS), id: (u) => u.username, name: (u) => u.name, empty: 'No users' })}
+  <div class="card"><h3>Asked to Be Made Active Again<span class="pill warn">1</span></h3><div class="list-item"><span class="avatar av-bart">BD</span><div class="grow">Bart Doe · bart@doe.example<div class="small dim">asked 3 days ago</div></div><span class="row-actions">${rowAct('Activate', 'check', 'data-act="toast" data-v="Bart Doe is active again"', '', 'accent')}</span></div></div>
+  <div class="toolbar mt"><h3 style="margin:0">Users</h3><span class="spacer"></span>${filterChips('ug', ['All', 'Admins', 'Household', 'Kids'], 'All')}${filterChips('userShow', ['Active', 'All, with inactive'], 'Active')}<button class="btn primary" data-act="dlg" data-v="newUser">${icon('plus')} New User</button></div>
+  ${dgrid({ key: 'users', cols: USER_COLS, rows: Object.values(USERS).filter((u) => u.active !== false || state.filters.userShow === 'All, with inactive'), id: (u) => u.username, name: (u) => u.name, empty: 'No users' })}
   <div class="toolbar mt"><h3 style="margin:0">Groups</h3><span class="spacer"></span><button class="btn" data-act="dlg" data-v="newGroup">${icon('plus')} New Group</button></div>
   ${dgrid({ key: 'groups', cols: GROUP_COLS, rows: GROUPS, id: (g) => g.name, name: (g) => g.name, empty: 'No groups' })}`;
 
@@ -3995,7 +3996,7 @@ const SHARE_FILES = { account: ['Its receipts and its transactions’', 'Its sta
 DIALOGS.share = (d) => {
   const tb = !!d.taxbook;
   const kind = tb ? 'tax-book' : d.kind || 'account';
-  const users = Object.values(USERS).filter((u) => u.username !== state.user && !(tb && taxBook().filers.includes(u.username)));
+  const users = Object.values(USERS).filter((u) => u.active !== false && u.username !== state.user && !(tb && taxBook().filers.includes(u.username)));
   const lvl = tb ? { dave: 'Write' } : { john: 'Read', dave: 'Read' };
   const pf = d.kind === 'portfolio';
   // Every active group but Admins, which is never a grantee, Everyone first; none, no Groups
@@ -4018,10 +4019,10 @@ DIALOGS.newUser = () => ({ title: 'New User', body: `<div class="row">${field('N
 // A user, as an admin edits them: their two-step reset is here (S12.19.5).
 DIALOGS.editUser = () => ({ title: 'Jane Doe', body: `<div class="row">${field('Display name', inp('Jane Doe'))}${field('Email address', inp('jane@doe.example'))}</div><div class="field"><label>Groups</label>${GROUPS.map((g) => `<label class="list-item" style="cursor:pointer"><input type="checkbox" ${g.members.includes('jane') ? 'checked' : ''}> <span class="grow">${g.name}</span></label>`).join('')}</div><div class="list-item"><span class="grow">Two-step sign-in<div class="small dim">on since Mar 2, 2026</div></span><button class="btn sm" data-act="dlgover" data-v="resetTwoStep">Reset Two-Step</button></div><div class="list-item"><span class="grow">Active</span>${sw(true)}</div>`, ok: 'Save' });
 // A group, as an admin edits it.
-DIALOGS.editGroup = () => ({ title: 'Household', body: `${field('Group name', inp('Household'))}<div class="field"><label>Members</label>${Object.values(USERS).map((u) => `<label class="list-item" style="cursor:pointer"><input type="checkbox" ${(GROUPS.find((g) => g.name === 'Household')?.members || []).includes(u.username) ? 'checked' : ''}> <span class="avatar sm av-${u.username}">${u.initials}</span><span class="grow">${u.name}</span></label>`).join('')}</div><div class="list-item"><span class="grow">Active</span>${sw(true)}</div>`, ok: 'Save' });
+DIALOGS.editGroup = () => ({ title: 'Household', body: `${field('Group name', inp('Household'))}<div class="field"><label>Members</label>${Object.values(USERS).filter((u) => u.active !== false).map((u) => `<label class="list-item" style="cursor:pointer"><input type="checkbox" ${(GROUPS.find((g) => g.name === 'Household')?.members || []).includes(u.username) ? 'checked' : ''}> <span class="avatar sm av-${u.username}">${u.initials}</span><span class="grow">${u.name}</span></label>`).join('')}</div><div class="list-item"><span class="grow">Active</span>${sw(true)}</div>`, ok: 'Save' });
 // Save… a grid's filters in force under a name (S12.20.17.7); a name saved already asks to replace it.
 DIALOGS.saveFilter = (d) => { state.saveFilterKey = d.k; return { title: 'Save Filters', body: field('Name', inp('', 'ex: Large expenses')), ok: 'Save' }; };
-DIALOGS.newGroup = () => ({ title: 'New Group', body: `${field('Group name', inp(''))}<div class="field"><label>Members</label>${Object.values(USERS).map((u) => `<label class="list-item" style="cursor:pointer"><input type="checkbox"> <span class="avatar sm av-${u.username}">${u.initials}</span><span class="grow">${u.name}</span></label>`).join('')}</div>`, ok: 'Save' });
+DIALOGS.newGroup = () => ({ title: 'New Group', body: `${field('Group name', inp(''))}<div class="field"><label>Members</label>${Object.values(USERS).filter((u) => u.active !== false).map((u) => `<label class="list-item" style="cursor:pointer"><input type="checkbox"> <span class="avatar sm av-${u.username}">${u.initials}</span><span class="grow">${u.name}</span></label>`).join('')}</div>`, ok: 'Save' });
 DIALOGS.newAccount = () => ({ title: 'New Account', wide: true, body: `<div class="type-grid">
   ${[['checking', 'Checking', 'banking', 'bank', 'Bank · OFX, statements, CSV'], ['savings', 'Savings / CD', 'banking', 'bank', 'Bank · interest'], ['cash', 'Cash', 'banking', 'wallet', 'Cash on hand, kept by hand'], ['payment-app', 'Payment app', 'banking', 'card', 'Venmo, PayPal, Cash App'], ['credit-card', 'Credit card', 'liability', 'card', 'Liability'], ['brokerage', 'Brokerage', 'investing', 'candles', 'Stocks, ETFs, options'], ['ira', 'Traditional IRA', 'retirement', 'retire', 'Tax-deferred'], ['roth-ira', 'Roth IRA', 'retirement', 'retire', 'Tax-free'], ['401k', '401(k) / 403(b)', 'retirement', 'retire', 'Employer plan, match'], ['hsa', 'HSA', 'retirement', 'retire', 'Health savings'], ['crypto-exchange', 'Crypto exchange', 'crypto', 'coin', 'CSV export, statements'], ['crypto-wallet', 'Self-custody wallet', 'crypto', 'wallet', 'Address or xpub only'], ['529', '529 plan', 'education', 'grad', 'College savings'], ['daf', 'Donor-advised fund', 'giving', 'heart', 'Giving'], ['mortgage', 'Mortgage', 'liability', 'home', 'Escrow, payoff planner'], ['auto-loan', 'Car loan', 'liability', 'car', 'Simple interest'], ['student-loan', 'Student loan', 'liability', 'grad', '1098-E interest'], ['heloc', 'HELOC / other loan', 'liability', 'card', 'Draw, then repay'], ['precious-metals', 'Precious metals', 'other', 'gem', 'Valued at spot'], ['collectibles', 'Collectibles', 'other', 'star', 'Appraised items'], ['real-estate', 'Real estate', 'other', 'home', 'Property, improvements'], ['vehicle', 'Vehicle', 'other', 'car', 'Depreciates']].map((t) => `<div class="type-card" data-act="dlg" data-v="acctForm" data-type="${t[0]}"><div class="tile t-${t[2]}">${icon(t[3])}</div><div><div>${t[1]}</div><div class="sub">${t[4]}</div></div></div>`).join('')}
   </div>`, ok: null });
@@ -4634,7 +4635,7 @@ function planDialog(p, o = {}) {
 DIALOGS.giftPlan = (d) => planDialog(planById(d.plan || 'xmas-ej'));
 DIALOGS.giftPlanBirthday = () => planDialog(planById('john-bday'));
 DIALOGS.giftPlanWedding = () => ({ ...planDialog(planById('cj-anniv'), { reader: { typed: 'Candace Doe', bad: 'Candace Doe receives in this plan, so she cannot read it.' } }), after: (sc) => { sc.querySelector('.body').scrollTop = 1e6; } });
-DIALOGS.giftPlanRefused = () => planDialog(planById('bart-bday'), { giver: { typed: 'Bart Doe', bad: 'Bart Doe receives in this plan, so he cannot give in it.' } });
+DIALOGS.giftPlanRefused = () => planDialog(planById('john-bday'), { giver: { typed: 'John Doe', bad: 'John Doe receives in this plan, so he cannot give in it.' } });
 DIALOGS.giftPlanNew = () => planDialog({ id: 'new', kind: 'Custom', occ: 'Graduation', md: 'Jun 5', since: '2027', name: 'Graduation: Bart', recv: ['bart'], givers: [state.user], budget: 300, per: {}, readers: [] }, { title: 'New Gift Plan' });
 // S7.8.5: Jane leaves Lisa's birthday plan with a gift of hers in it.
 DIALOGS.giftPlanLeave = () => { const p = planById('lisa-bday'); return planDialog({ ...p, givers: p.givers.filter((g) => g !== 'jane') }, { asks: 'This gift of yours stays with the plan, and you no longer see it: “Watercolor set”. Take it out of the plan first to keep it.' }); };
@@ -4719,9 +4720,10 @@ DIALOGS.givingPlan = () => ({ title: `Giving Plan ${state.year}`, body: `<div cl
     ${field('Shared with', sel(['Only me', 'Household (write)'], 'Household (write)'))}`, ok: 'Save' });
 // A physical-asset item (S1.10.6), in three tabs: General (its fields, then its photos and
 // documents), Valuation (its value at each month's end since it was acquired, its valuations
-// and sale) and Notes. A new item's Valuation tab is off until it is added. A read receipt kept
-// with an item bought offers its total and date under a blank Cost basis and Date acquired
-// (S1.10.1): `receipt`, a new item with one.
+// and sale) and Notes. A new item's Valuation tab is off until it is added. The read receipts
+// kept with an item bought offer their total and date under a blank Cost basis and Date
+// acquired when every one that gives it agrees (S1.10.1): `receipt`, a new item with one;
+// `receipt: 'differ'`, with two whose totals differ and dates agree.
 DIALOGS.assetItem = (d) => {
   const metal = d.kind === 'metal', val = d.kind === 'valuation', home = d.kind === 'home';
   const m = METALS.find((x) => x.name === d.name), c = COLLECT.find((x) => x.name === d.name);
@@ -4735,10 +4737,11 @@ DIALOGS.assetItem = (d) => {
   const livedIn = `<h4 style="margin:14px 0 8px">Residence Periods</h4>${[['You and John', 'Mar 20, 2023', 'the sale']].map((r) => `<div class="list-item"><div class="grow">${r[0]}, ${r[1]} to ${r[2]}</div><span class="row-actions">${rowAct(`Change ${r[0]}, ${r[1]} to ${r[2]}`, 'pencil', 'data-act="toast" data-v="Opened in Who, Main home from and Until to change (mock)"')}${rowAct(`Remove ${r[0]}, ${r[1]} to ${r[2]}`, 'x', 'data-act="toast" data-v="Removed when you save (mock)"', '', 'deny')}</span></div>`).join('')}
     ${field('Who', `<div class="chips" role="group" aria-label="Who">${['You', 'John', 'Lisa Doe', 'Bart Doe'].map((n, i) => `<button type="button" class="chip${i === 0 ? ' on' : ''}" aria-pressed="${i === 0}" data-act="seg">${n}</button>`).join('')}</div>`)}
     <div class="row">${field('Main home from', inp('', '', 'date'))}${field('Until', inp('', 'the sale', 'date'))}</div><button class="btn sm" data-act="toast" data-v="A period added for each person chosen when you save (mock)">${icon('plus')} Add Period</button>`;
-  const files = d.receipt ? ['receipt-omega.pdf'] : added ? ['document.pdf', 'photo-front.jpg', c ? 'appraisal-2026.pdf' : 'certificate.jpg'] : [];
+  const files = d.receipt === 'differ' ? ['receipt-omega.pdf', 'receipt-strap.pdf'] : d.receipt ? ['receipt-omega.pdf'] : added ? ['document.pdf', 'photo-front.jpg', c ? 'appraisal-2026.pdf' : 'certificate.jpg'] : [];
   const docs = `<h4 style="margin:14px 0 8px">Photos and Documents</h4>${files.length ? files.map((f) => `<div class="list-item"><span class="grow">${icon('clip')} ${f}</span><span class="row-actions">${rowAct(`Remove ${f}`, 'x', 'data-act="toast" data-v="Removed when you save (mock)"', '', 'deny')}</span></div>`).join('') : empty('No documents yet')}<div class="row">${field('Kind', sel(['Photo', 'Appraisal', 'Certificate', 'Receipt', 'Other'], d.receipt ? 'Receipt' : 'Photo'))}<button class="btn sm" style="align-self:end;flex:0 0 auto;margin-bottom:14px" data-act="toast" data-v="The files chosen are uploaded as the kind picked, and kept with the item when you save (mock)">${icon('upload')} Add</button></div>`;
-  // What the receipt read offers a blank field, filled in by Use alone (S1.10.1).
-  const fromReceipt = (shown, v, what) => (d.receipt ? `From the receipt: ${shown} <button type="button" class="link-btn" data-act="receipt" data-v="${v}" title="Use the receipt’s ${what}" aria-label="Use the receipt’s ${what}">Use</button>` : '');
+  // What the receipts read offer a blank field, filled in by Use alone, and only when they
+  // agree (S1.10.1).
+  const fromReceipt = (shown, v, what, agree = true) => (d.receipt && agree ? `From the receipt: ${shown} <button type="button" class="link-btn" data-act="receipt" data-v="${v}" title="Use the receipt’s ${what}" aria-label="Use the receipt’s ${what}">Use</button>` : '');
   const homeFields = `${field('Name', inp('1428 Elm St'))}${field('Address', inp('1428 Elm St'))}
     <div class="row">${field('Date acquired', inp('2023-03-15', '', 'date'))}${field('How acquired', sel(['Bought', 'A gift (carry-over basis)', 'Inherited (value at death)'], 'Bought'))}</div>
     <div class="row">${field('Purchase price', inp('560,000.00'))}${field('Closing costs', inp('8,400.00'))}</div>${livedIn}`;
@@ -4753,7 +4756,7 @@ DIALOGS.assetItem = (d) => {
     ${metal ? `<div class="row">${field('Weight per unit', inp(m ? m.wt : '1 ozt'))}${field('Purity', inp(m ? m.pur : '.9999'))}${field('Quantity', inp(m ? String(m.qty) : '1'))}</div>` : ''}
     <div class="row">${field('Date acquired', inp(m ? m.acq : c ? c.acq : '', '', 'date'), fromReceipt('Mar 2, 2026', '2026-03-02', 'date'))}${field('How acquired', sel(['Bought', 'A gift (carry-over basis)', 'Inherited (value at death)'], d.gift ? 'A gift (carry-over basis)' : 'Bought'))}</div>
     ${d.gift ? field('Held since', inp('2001-05-01', 'the day acquired', 'date')) : ''}
-    <div class="row">${field('Cost basis', inp(m ? nf.format(m.basis) : c ? nf.format(c.basis) : ''), fromReceipt(money(1240), '1,240.00', 'total'))}${field('Insured value', inp(c ? nf.format(c.val) : ''))}</div>
+    <div class="row">${field('Cost basis', inp(m ? nf.format(m.basis) : c ? nf.format(c.basis) : ''), fromReceipt(money(1240), '1,240.00', 'total', d.receipt !== 'differ'))}${field('Insured value', inp(c ? nf.format(c.val) : ''))}</div>
     ${metal ? field('Selling premium', inp('0')) : ''}
     <div class="row">${field('Where it is kept', inp(metal ? 'Bank box, Chase Elm St' : 'Home safe'))}${field('Serial or certificate', inp(c && c.cat.startsWith('Coin') ? 'PCGS 05764321' : ''))}</div>
     <div class="row">${field('Condition or grade', inp(c && c.cat === 'Watch' ? 'Excellent, box and papers' : ''))}${field('Insurance policy', inp(''))}</div>
@@ -4765,6 +4768,7 @@ DIALOGS.itemNotes = () => DIALOGS.assetItem({ kind: 'collectible', name: COLLECT
 DIALOGS.itemGift = () => DIALOGS.assetItem({ kind: 'collectible', name: COLLECT[0].name, gift: true });
 DIALOGS.itemHome = () => DIALOGS.assetItem({ kind: 'home', name: '1428 Elm St' });
 DIALOGS.assetItemReceipt = () => DIALOGS.assetItem({ kind: 'collectible', receipt: true });
+DIALOGS.assetItemReceipts = () => DIALOGS.assetItem({ kind: 'collectible', receipt: 'differ' });
 // A save refused for the whole item (403), which no field shows: in the bar (S12.15.4).
 // A save refused at the name (General) and the notes (Notes): the first refused tab comes
 // forward once, and each tab holding a refusal is marked until it is put right (S1.10.6).
@@ -5372,7 +5376,7 @@ const GUIDES = {
     <h2 ${hid('Closing costs')}>Closing costs</h2><p>A property’s costs at purchase that add to its basis.</p>
     <h2 ${hid('Main home from')}>Residence Periods</h2><p>When a home was someone’s main home: each period, for each person; no end means up to the sale. Choose who under <i>Who</i>: a period is added for each, and the same span for several people shows as one line. Its ✎ opens a line to change it: the change is made for those left chosen, so when one person moves out first, open the line, leave only them chosen and give their end; everyone else’s period stays as it was. A home with an open period, unsold, is the main home today. Its sale shows each person’s years lived in within the five years before it, beside the years owned; the exclusion is the preparer’s to decide. A person’s periods never overlap, in this home or any other of the household’s, yours or not (one main home at a time: a clash names the other home), and fall within the days you owned it; changing the date acquired or the sale day is refused while a period falls outside them.</p>
     <h2 ${hid('Who')}>Who</h2><p>The household’s people whose main home it was over the period: you, until you choose others. Each gets a period of their own.</p>
-    <h2 ${hid('Cost basis')}>Cost basis</h2><p>What you paid, plus premium, fees and shipping. A gift carries over the giver’s basis; an inherited item takes its value at death. While it is blank, a receipt kept with an item bought offers the total it was read for: <b>Use</b> fills it in. A receipt’s total is what was paid at the counter, tax included; add any fees or shipping paid apart.</p>
+    <h2 ${hid('Cost basis')}>Cost basis</h2><p>What you paid, plus premium, fees and shipping. A gift carries over the giver’s basis; an inherited item takes its value at death. While it is blank, the receipts kept with an item bought offer the total they were read for, when every one that gives a total gives the same: <b>Use</b> fills it in. Receipts that differ offer none. A receipt’s total is what was paid at the counter, tax included; add any fees or shipping paid apart.</p>
     <h2 ${hid('How acquired')}>How acquired</h2><p>Bought, received as a gift, or inherited. It decides the basis, and an inherited item is long-term whenever it is sold.</p>
     <h2 ${hid('Held since')}>Held since</h2><p>Only for a gift kept at the giver’s basis: the day the giver’s holding began. A sale’s term counts from it. Blank: the day acquired.</p>
     <h2 ${hid('Value')}>Valuations</h2><p>Dated values with their source. The latest counts, and one over a year old is marked stale.</p>
@@ -5383,7 +5387,7 @@ const GUIDES = {
     <h2 id="h-first-year-of-school">First year of school</h2><p>From the beneficiary’s birth year; change it for an early or late start.</p>
     <h2 id="h-saving-until">Saving until</h2><p>When the monthly contribution stops: when school starts, or earlier, at the beneficiary’s age or on a date.</p>
     <h2 id="h-category">Category</h2><p>What kind of item it is: a coin, a bar, a card, a painting.</p>
-    <h2 id="h-date-acquired">Date acquired</h2><p>When you bought or received it. It starts the holding period for tax. While it is blank, a receipt kept with an item bought offers the day it was read for: <b>Use</b> fills it in.</p>
+    <h2 id="h-date-acquired">Date acquired</h2><p>When you bought or received it. It starts the holding period for tax. While it is blank, the receipts kept with an item bought offer the day they were read for, when every one that gives a day gives the same: <b>Use</b> fills it in. Receipts that differ offer none.</p>
     <h2 id="h-insured-value">Insured value</h2><p>What the item is insured for, for your records.</p>
     <h2 id="h-where-it-is-kept">Where it is kept</h2><p>A safe, a bank box, a room. Only you see it.</p>
     <h2 id="h-serial-or-certificate">Serial or certificate</h2><p>A serial number, grading certificate or registration.</p>
@@ -5753,6 +5757,7 @@ const GUIDES = {
     <h2 ${hid('Email address')}>Email address</h2><p>Where the invitation goes. Fixed here only before they join: the invitation then goes to the new address, and the link sent to the old one stops working. Afterwards they change it themselves.</p>
     <h2 ${hid('Groups')}>Groups</h2><p>Their groups. <b>Admins</b> makes them an admin, who manages users, groups and Settings.</p>
     <h2 ${hid('Asked to be made active again')}>Asked to Be Made Active Again</h2><p>People whose account is inactive and who asked, from the sign-in screen, to be made active. <b>Activate</b> makes them active again, as their <b>Active</b> switch does, and they are told by email.</p>
+    <h2 ${hid('Show')}>Show</h2><p><b>Active</b> users, or <b>all</b> of them with the inactive ones.</p>
     <h2 ${hid('Active')}>Active</h2><p>Off ends the user’s sessions at once and stops them signing in; shares they hold give them nothing while they are inactive. Users are made inactive, never deleted. The last active admin cannot be.</p>
     <h2 ${hid('Reset two-step')}>Reset Two-Step</h2><p><b>two-step</b> beside a user means they sign in with a code from an app. Reset turns it off, the last resort when they have lost both the app and their recovery codes and you know it is them asking: their password alone then signs them in, they are signed out everywhere, and they are emailed. They can turn it on again in Profile.</p>
     <h2 ${hid('New group')}>New Group</h2><p>A named set of users that items can be shared with.</p>
@@ -6110,6 +6115,7 @@ const HELP_ALIAS = {
   itemHome: 'account',
   assetItemRefused: 'account',
   assetItemReceipt: 'account',
+  assetItemReceipts: 'account',
   assetItemTabsRefused: 'account',
   editTxRefused: 'editTx',
   mortgagePoints: 'account',
@@ -6782,6 +6788,7 @@ const MOCK_DIALOGS= [
   ['assetItem', 'Physical-asset item'],
   ['assetItemRefused', 'Physical-asset item: its save refused whole (shared to read only)'],
   ['assetItemReceipt', 'Physical-asset item: a new one’s receipt read, its total and date offered'],
+  ['assetItemReceipts', 'Physical-asset item: two receipts whose totals differ, only their date offered'],
   ['assetItemTabsRefused', 'Physical-asset item: a save refused on two tabs (each marked, the first forward)'],
   ['taxBook', 'New tax book'],
   ['dependent', 'Add tax-book dependent'],
