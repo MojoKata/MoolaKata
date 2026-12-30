@@ -1886,6 +1886,7 @@
  * @typedef {Object} Grantees
  * @property {Array<UserGrant>} users
  * @property {Array<GroupGrant>} groups
+ * @property {Array<LinkedPeople>} links
  */
 
 /**
@@ -2437,6 +2438,8 @@
  * @property {(string | null)} thumbnail
  * @property {Object<string, unknown>} meta
  * @property {boolean} [arrived]
+ * @property {(string | null)} [about]
+ * @property {(string | null)} [aboutPersonId]
  */
 
 /**
@@ -2447,6 +2450,16 @@
  * @property {boolean} includeReceipts
  * @property {boolean} includeDocuments
  * @property {Array<UserGrant>} users
+ */
+
+/**
+ * A linked server's documents about a person here, one link's (S11.5.1.2): its files, or
+ * none while its copy is locked.
+ * @typedef {Object} LinkedPersonFiles
+ * @property {string} linkId
+ * @property {string} serverName
+ * @property {boolean} locked
+ * @property {Array<LinkedFile>} files
  */
 
 /**
@@ -3288,6 +3301,15 @@
 /**
  * @typedef {Object} Page_LinkedFile_
  * @property {Array<LinkedFile>} items
+ * @property {number} total
+ * @property {number} offset
+ * @property {number} limit
+ * @property {(string | null)} [cursorToken]
+ */
+
+/**
+ * @typedef {Object} Page_LinkedPersonFiles_
+ * @property {Array<LinkedPersonFiles>} items
  * @property {number} total
  * @property {number} offset
  * @property {number} limit

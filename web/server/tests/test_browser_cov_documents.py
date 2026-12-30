@@ -11,7 +11,7 @@ from browser import SAVED_TOAST, pass_on, press_in_dialog, row_by_id, signed_in,
 from edits import drop
 from test_documents import png
 
-from moolakata.dev.waits import eventually
+from moolakata.dev.waits import eventually, until
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_documents")]
 
@@ -96,6 +96,51 @@ def test_files_dropped_are_uploaded_together(browser, household, uploaded):
         page.get_by_role("button", name=f"Document {name}").wait_for()
     assert problems == []
     page.close()
+
+
+def test_the_uploads_shared_with_offers_a_linked_servers_people_at_read(
+    browser, household, uploaded
+):
+    """S9.1.1, S11.5.1: beside the local users and groups, Shared With lists each linked
+    server's people under its name, at None or Read; one given Read gets a share of each file
+    of the upload, as the document's own Share dialog gives one."""
+    h = household
+    bart = "User_01aaaaaaaaaaaaaaaaaaaaaaaa"
+    page, problems = signed_in(browser, h, "/ui/documents", ".gallery .document")
+
+    def linked(route):
+        got = route.fetch().json()
+        got["links"] = [{"linkId": "Link_01aaaaaaaaaaaaaaaaaaaaaaaa", "serverName": "doe-parents",
+                         "householdName": "Doe Parents", "includeReceipts": False,
+                         "includeDocuments": False,
+                         "users": [{"id": bart, "displayName": "Bart", "avatar": None,
+                                    "allow": "none", "via": []}]}]  # fmt: skip
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(got))
+
+    sent = []
+
+    def saving(route):
+        sent.append(route.request.post_data_json)
+        route.continue_()
+
+    page.route("**/ui/api/shares/grantees", linked)
+    page.route("**/ui/api/save", saving)
+    page.locator("#f-document-files").set_input_files(
+        {"name": "for-bart.png", "mimeType": "image/png", "buffer": png((12, 201, 31))}
+    )
+    box = page.locator(".dialog:has(#f-upload-receipt)")
+    box.get_by_role("heading", name="On doe-parents").wait_for()
+    seg = box.get_by_role("radiogroup", name="Access for Bart")
+    assert seg.get_by_role("radio").all_inner_texts() == ["None", "Read"]
+    seg.get_by_role("radio", name="Read").click()
+    box.locator("footer .btn.primary").click()
+    page.locator(".toast", has_text="Uploaded 1 document").wait_for()
+    until(page, lambda: sent, what="the shares saved")
+    grants = [op["fields"] for op in sent[0]["ops"] if op["entity"] == "DcShr"]
+    assert {(g.get("userId"), g["allow"]) for g in grants} >= {(bart, "read")}
+    page.close()
+    # The made-up person is refused at the save; nothing else went wrong.
+    assert [p for p in problems if "/ui/api/save" not in p] == []
 
 
 def test_a_drop_of_nothing_uploads_nothing(browser, household):

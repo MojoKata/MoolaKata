@@ -88,14 +88,11 @@ export function DocumentPicker({ close, count }) {
   };
   // The kind filtered by, named where the list is empty: another kind may be there.
   const of = kind ? ` of kind ${kindName(kind)}` : '';
+  const anyKind = kind ? html`${' or '}<b>Any kind</b>` : '';
   const empty = q ? 'No document matches' : show === 'inbox'
     ? html`
       Nothing${of} in the inbox. Upload documents on <a href="/ui/documents"
-        onClick=${() => close()}>Documents</a>, or choose <b>All</b>${kind
-          ? html`
-            or <b>Any kind</b>
-          `
-          : ''}.
+        onClick=${() => close()}>Documents</a>, or choose <b>All</b>${anyKind}.
     `
     : html`
       No documents${of} yet. Upload them on <a href="/ui/documents"

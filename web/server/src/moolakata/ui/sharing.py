@@ -127,6 +127,7 @@ def _offered(s, owner: User):
 class Grantees(Model):
     users: list[UserGrant]
     groups: list[GroupGrant]
+    links: list[LinkedPeople]
 
 
 def view(s, owner: User, kind: str, item_id: str) -> ShareView:
@@ -287,7 +288,8 @@ def _owner_only(s, c: Caller, kind: str, item_id: str) -> None:
 @router.get("/shares/grantees", response_model=Grantees)
 def grantees(request: Request, c: Caller = Depends(caller)):
     """Who an upload's *Shared with* offers (S9.1.1): the Share dialog's local users and groups,
-    before there is an item; Everyone first."""
+    before there is an item, Everyone first; and each linked server's people, at None or Read,
+    a document shared with one crossing as an item that link shares (S11.5.1)."""
     with server(request).db.read(user=c.id) as s:
         groups, members, users = _offered(s, c.user)
         return Grantees(
@@ -299,6 +301,7 @@ def grantees(request: Request, c: Caller = Depends(caller)):
                 GroupGrant(id=g.id, name=g.name, allow="none", members=len(members.get(g.id, [])))
                 for g in groups
             ],
+            links=_linked(s, []),
         )
 
 

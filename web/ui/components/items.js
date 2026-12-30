@@ -931,7 +931,12 @@ function Documents({ it, rec }) {
         <div class="row">
           <${Field} label="Kind" help="photos-and-documents" id="item-files-kind"><${Select}
             value=${kind} options=${ITEM_KINDS} onChange=${setKind} /></${Field}>
-          <label class="btn sm" style=${{ alignSelf: 'end' }} for="f-item-files"><${Icon}
+          <label class="btn sm" style=${{
+            alignSelf: 'end',
+            flex: '0 0 auto',
+            marginBottom: '14px',
+          }}
+            for="f-item-files"><${Icon}
             name="upload" /> ${busy ? 'Uploading…' : 'Add'}</label><input
             id="f-item-files" class="sr-only" type="file" multiple
             accept=${ACCEPT} data-help="photos-and-documents" onChange=${(

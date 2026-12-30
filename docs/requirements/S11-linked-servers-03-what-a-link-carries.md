@@ -18,7 +18,7 @@
    active flag is updated in place, and a user no longer on the list is soft-deleted, and
    restored if they return. When the link ends, its users are soft-deleted. Shares that name a
    remote user keep pointing at the same record throughout. Each remote user is a person here
-   too, for gifts (S10.10.1).
+   too, for gifts and for the documents its server shares about them (S10.10.1, S11.5.1.2).
    1. **Each item travels as what the source's own release needs to draw it.** A linked copy
       is drawn by a worker running the source's exact release (S11.10), so what crosses is the
       source's own data, by kind:

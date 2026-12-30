@@ -15,9 +15,11 @@ lines (S9.8).
       1. **Receipt(s)?**, a switch, on by default: on, each file is a receipt, read (S9.8)
          and put in the inbox; off, each file's kind is guessed (S9.9.1), else *other*, and
          it is **Filed** at once (S9.10).
-      2. **Shared with**, the share picker of S10.4 with the local users and groups alone,
-         set to **Everyone** (S10.1.8) at Read: who sees the documents, as their shares
-         (S9.6). A receipt put in the inbox is shared the same way.
+      2. **Shared with**, the share picker of S10.4: the local users and groups, set to
+         **Everyone** (S10.1.8) at Read, then each linked server's people under its name, at
+         None or Read: who sees the documents, as their shares (S9.6). A document shared with a
+         linked server's person is an item that link shares, file and all, as one shared in its
+         own **Share** dialog is (S11.5.1). A receipt put in the inbox is shared the same way.
 
       An upload into a record's **Documents** card (an account's, a person's, a loan's) asks
       only **Receipt(s)?**: the record decides who sees it (S9.6). A file a dialog attaches
