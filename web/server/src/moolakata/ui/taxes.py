@@ -1223,7 +1223,7 @@ class DependentRecord(DependentIn):
     accountIds: list[str] = Field(default_factory=list, json_schema_extra={"uniqueItems": True})
 
 
-class DocumentRecord(DocumentIn):
+class TaxDocumentRecord(DocumentIn):
     """A tax document of a book (S8.16), received or filed, with its file."""
 
     bookId: IdOf("TaxBk")  # type: ignore[valid-type]
@@ -1322,7 +1322,7 @@ def _dep_read(ctx, record_id: str) -> DependentOut:
     return next(_dependent(x) for x in dependents.listed(ctx.s, b) if x.row.id == record_id)
 
 
-def _doc_create(ctx, record_id: str, body: DocumentRecord) -> None:
+def _doc_create(ctx, record_id: str, body: TaxDocumentRecord) -> None:
     s, c = ctx.s, ctx.caller
     b, _ = books.get(s, c.id, body.bookId)
     s.add(TaxDocument(id=record_id, bookId=b.id, **_doc_values(s, c, b, body)))
@@ -1335,7 +1335,7 @@ def _doc_editable(ctx, record_id: str) -> TaxDocument:
 DOC_FIELDS = ("direction", "form", "issuer", "accountId", "filingId", "receiptId", "notes")
 
 
-def _doc_update(ctx, d: TaxDocument, body: DocumentRecord) -> None:
+def _doc_update(ctx, d: TaxDocument, body: TaxDocumentRecord) -> None:
     """Its form, issuer, account, notes and file; a file is checked as one to attach only
     when it is newly given, so a co-filer changes a document the other filer filed."""
     s, c = ctx.s, ctx.caller
@@ -1380,7 +1380,7 @@ save.register(
     save.Kind(
         prefix="TxDoc",
         entity=TaxDocument,
-        fields=DocumentRecord,
+        fields=TaxDocumentRecord,
         create=_doc_create,
         editable=_doc_editable,
         current=lambda ctx, d: {"bookId": d.bookId, **{f: getattr(d, f) for f in DOC_FIELDS}},

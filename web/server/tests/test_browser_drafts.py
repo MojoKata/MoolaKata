@@ -55,7 +55,7 @@ from moolakata.dev.waits import until
 pytestmark = pytest.mark.browser
 # Lists of the household's that its tests add to: a row is scrolled to before it is used.
 RECEIPTS = '[aria-label="Receipts"]:is([role=grid], [role=list])'
-DOCUMENTS = '[role=grid][aria-label="Documents received and expected"]'
+TAX_DOCUMENTS = '[role=grid][aria-label="Documents received and expected"]'
 DONATIONS = '[role=grid][aria-label="Donations"]'
 # A row's last action opens it (S12.19.5), after any others it holds (S12.20.19).
 OPENS = "button.row-tool:last-of-type"
@@ -1380,15 +1380,15 @@ def test_a_kept_document_opens_to_change_it_and_to_remove_it(browser, household)
     h = household
     b = h.extra["book"]["id"]
     rocket = made(make(h.c, "TxDoc", bookId=b, form="1098", issuer="Rocket"))
-    page, problems = signed_in(browser, h, "/ui/taxes/documents", DOCUMENTS)
-    row_by_id(page, DOCUMENTS, rocket["id"]).locator(OPENS).click()
+    page, problems = signed_in(browser, h, "/ui/taxes/documents", TAX_DOCUMENTS)
+    row_by_id(page, TAX_DOCUMENTS, rocket["id"]).locator(OPENS).click()
     wait(page, ".dialog footer button.primary:enabled", problems)
     page.fill("#f-notes", "for the home in Utah")
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
     got = next(x for x in book_of(h)["received"] if x["issuer"] == "Rocket")
     assert got["notes"] == "for the home in Utah"
-    row_by_id(page, DOCUMENTS, rocket["id"]).locator(OPENS).click()
+    row_by_id(page, TAX_DOCUMENTS, rocket["id"]).locator(OPENS).click()
     wait(page, ".dialog footer button.primary:enabled", problems)
     page.click('.dialog footer button:has-text("Remove")')
     page.click('[role=alertdialog] button:text-is("Yes")')

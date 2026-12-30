@@ -1122,7 +1122,7 @@ def _dependents(monkeypatch, *people) -> None:
     monkeypatch.setattr(panels.dependents, "listed", lambda s, book: deps)
 
 
-def _document(s, book, form: str, direction="received") -> None:
+def _tax_document(s, book, form: str, direction="received") -> None:
     filing = None
     if direction == "filed":
         filing = Filing(id=ids.new_id("Filng"), bookId=book.id, jurisdiction="federal",
@@ -1152,10 +1152,10 @@ def test_students_take_the_1098ts_received_in_turn_and_their_529_withdrawals(db,
             _acct(s, u, name, "529")
         _acct(s, u, "Brokerage", "brokerage")
         b = _book(s, u)
-        _document(s, b, "1098-T")
-        _document(s, b, "1098-T")
-        _document(s, b, "1098-T", direction="filed")
-        _document(s, b, "1099-INT")
+        _tax_document(s, b, "1098-T")
+        _tax_document(s, b, "1098-T")
+        _tax_document(s, b, "1098-T", direction="filed")
+        _tax_document(s, b, "1099-INT")
         got = panels.students(s, b)
     assert [(x.name, x.received1098T, x.withdrawals529) for x in got] == [
         ("Kim", True, D("325")),
@@ -1185,7 +1185,7 @@ def test_a_529_and_its_student_as_stored(db):
         b = _book(s, u)
         s.add(TaxBookDependent(id=ids.new_id("TxDep"), bookId=b.id, personId=kid,
                                claimedAs="qualifying child", student=True))  # fmt: skip
-        _document(s, b, "1098-T")
+        _tax_document(s, b, "1098-T")
         [row] = panels.education_panel(s, b)
         [student] = panels.students(s, b)
         flagged, elections = panels.gifts_panel(s, b)

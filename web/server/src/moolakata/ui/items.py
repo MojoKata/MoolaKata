@@ -640,7 +640,7 @@ def _sale_values(body: ItemRecord) -> dict:
     return {"soldOn": body.soldOn, "proceeds": proceeds, "saleFees": fees}
 
 
-def _documents(s, c: Caller, it: Item, was: list[str], now: list[str]) -> None:
+def _attach_documents(s, c: Caller, it: Item, was: list[str], now: list[str]) -> None:
     for receipt_id in sorted(set(now) - set(was)):
         receipts.attach_item(s, c.id, receipts.to_attach(s, c.id, receipt_id, "receiptIds"), it)
     for receipt_id in sorted(set(was) - set(now)):
@@ -662,7 +662,7 @@ def _item_create(ctx, record_id: str, body: ItemRecord) -> None:
     s.flush()
     for k, v in _sale_values(body).items():
         setattr(it, k, v)
-    _documents(s, c, it, [], body.receiptIds)
+    _attach_documents(s, c, it, [], body.receiptIds)
     _record(s, "item.added", c, a)
 
 
@@ -699,7 +699,7 @@ def _item_update(ctx, it: Item, body: ItemRecord) -> None:
             ctx.verify(f"sold-alone:{it.id}:{who}", lambda who=who: _person_alone(ctx, who, it.id))
     if it.metal:
         assets.metal_instrument(s, it.metal)
-    _documents(s, c, it, _attached(s, it), body.receiptIds)
+    _attach_documents(s, c, it, _attached(s, it), body.receiptIds)
     _record(s, "item.sold" if it.soldOn and not sold else "item.changed", c, a)
 
 

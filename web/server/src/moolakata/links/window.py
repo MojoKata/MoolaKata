@@ -83,7 +83,7 @@ def _budget_doc(conn, viewer: str, budget_id: str, screen: str, query: str | Non
     from ..budgets.totals import Copy, listed_transactions
     from ..ui import budgets as ui
     from . import copydb
-    from .serve import _document
+    from .serve import _api_doc
 
     item = conn.execute(
         select(copydb.Item).where(copydb.Item.c.id == budget_id, copydb.Item.c.kind == "budget")
@@ -164,7 +164,7 @@ def _budget_doc(conn, viewer: str, budget_id: str, screen: str, query: str | Non
             income=f["income"],
             spending=f["spending"],
         )
-    return exactjson.dumps(_document(out), separators=(",", ":"))
+    return exactjson.dumps(_api_doc(out), separators=(",", ":"))
 
 
 def app(pages: dict | None = None) -> FastAPI:

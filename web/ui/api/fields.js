@@ -134,7 +134,7 @@ export const FIELDS = {
     accountIds: {"type": "list", "items": {"type": "text"}, "set": true},
     bookId: {"type": "ref", "prefix": "TaxBk"},
   },
-  DocumentRecord: {
+  TaxDocumentRecord: {
     direction: {"type": "text"},
     form: {"type": "text"},
     issuer: {"type": "text", "nullable": true},

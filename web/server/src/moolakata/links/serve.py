@@ -60,7 +60,7 @@ def _dump(x):
     return x.model_dump(mode="json") if hasattr(x, "model_dump") else x
 
 
-def _document(x):
+def _api_doc(x):
     """A route's answer as the linked window reads it: a list as every list answers, a page
     (S13.8.5), since the route was called directly rather than through its paging."""
     from ..ui.conventions import everything
@@ -305,7 +305,7 @@ def doc_keys(srv, link_id: str, items: dict[str, Item]) -> dict[tuple[str, str, 
         return lists[key][it.id]
 
     def doc(it: Item, viewer: str, fn):
-        got = _document(fn(caller(viewer)))
+        got = _api_doc(fn(caller(viewer)))
         if it.includeReceipts:
             return got
         if it.kind == "gift-plan":
@@ -377,7 +377,7 @@ def budget_totals(srv, it: Item, items: dict[str, Item], viewer: str) -> dict[st
 
     out: dict[str, callable] = {f"month:{m.isoformat()[:7]}": month(m) for m in months}
     out["plan"] = plan
-    out["recurring"] = lambda c: _document(budgets.budget_recurring(it.id, _req(srv), c))
+    out["recurring"] = lambda c: _api_doc(budgets.budget_recurring(it.id, _req(srv), c))
     return out
 
 
@@ -396,7 +396,7 @@ def work_out(srv, link_id: str) -> tuple[dict[str, Item], dict[tuple[str, str, s
             for f in receipt_files(srv, it.id):
                 docs[(it.id, f"file:{f['id']}", "")] = f
         if it.kind == "tax-book" and it.includeReceipts:
-            for f in document_files(srv, it.id):
+            for f in tax_document_files(srv, it.id):
                 docs[(it.id, f"file:{f['id']}", "")] = f
     return items, docs
 
@@ -493,7 +493,7 @@ def receipt_files(srv, account_id: str) -> list[dict]:
         return list(out.values())
 
 
-def document_files(srv, book_id: str) -> list[dict]:
+def tax_document_files(srv, book_id: str) -> list[dict]:
     """A tax book's document files as they cross with Include receipts (S11.5.1): each
     named by its form and issuer, with the length and hash of the file, fetched on its own."""
 

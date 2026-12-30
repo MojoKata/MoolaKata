@@ -6676,7 +6676,7 @@
         "title": "DocumentOut",
         "type": "object"
       },
-      "DocumentRecord": {
+      "TaxDocumentRecord": {
         "additionalProperties": false,
         "description": "A tax document of a book (S8.16), received or filed, with its file.",
         "properties": {
@@ -6760,7 +6760,7 @@
           "form",
           "bookId"
         ],
-        "title": "DocumentRecord",
+        "title": "TaxDocumentRecord",
         "type": "object",
         "x-creates": {
           "needs": "writable",

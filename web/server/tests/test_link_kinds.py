@@ -315,7 +315,7 @@ def test_a_linked_portfolio_is_what_a_reader_with_the_same_shares_sees_at_its_so
     Another's account shared with Jane, in it too, crosses in no row of it (R3.4)."""
     from conftest import make_user, sign_in
     from edits import share
-    from test_link_serve import _documents
+    from test_link_serve import _api_docs
 
     from moolakata import exactjson
     from moolakata.store.entities.accounts import Account
@@ -333,7 +333,7 @@ def test_a_linked_portfolio_is_what_a_reader_with_the_same_shares_sees_at_its_so
     for kind, item in (("portfolio", p), ("account", a)):
         assert share(jane, kind, item, users={lee.id: "read"}).status_code == 200
     link = _to_bart(server, ("portfolio", p), ("account", a))
-    docs = _documents(server, link)[p]
+    docs = _api_docs(server, link)[p]
     reader = sign_in(server, "lee")
     for path in (f"/portfolios/{p}", f"/portfolios/{p}/holdings", f"/portfolios/{p}/returns",
                  f"/portfolios/{p}/series?range=All"):  # fmt: skip

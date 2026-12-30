@@ -299,7 +299,7 @@ def _to_bart(server, *shared: tuple[str, str], receipts: tuple[str, ...] = ()) -
     return ours
 
 
-def _documents(server, link_id: str) -> dict[str, dict[str, object]]:
+def _api_docs(server, link_id: str) -> dict[str, dict[str, object]]:
     """What the link sends Bart: each item's documents by path, numbers read back as numbers."""
     from moolakata.links import serve
 
@@ -330,7 +330,7 @@ def test_each_kind_sends_the_documents_its_screens_read_as_its_viewer_reads_them
     pr = _made(make(jane, "Prjct", name="Grow", goal="savings",
                     builtOn={"kind": "accounts", "ids": [a["id"]]}, inputs=grow))  # fmt: skip
     kinds = (("account", a), ("portfolio", p), ("budget", b), ("tax-book", t), ("projection", pr))
-    got = _documents(server, _to_bart(server, *((k, x["id"]) for k, x in kinds)))
+    got = _api_docs(server, _to_bart(server, *((k, x["id"]) for k, x in kinds)))
 
     ai, pi, bi, ti, ri = (x["id"] for _, x in kinds)
     # Each item's row (path "") is `_rows`' to send; these are the documents its screens read. A
@@ -373,7 +373,7 @@ def test_a_portfolios_and_gift_plans_documents_are_its_screens_answers(server, j
     b = _made(make(jane, "Bdgt", name="Household", accountIds=[a["id"]]))["id"]
     g = _made(make(jane, "GfPln", name="Lisa Doe", sex="female"))["id"]
     shared = (("account", a["id"]), ("portfolio", p), ("budget", b), ("gift-plan", g))
-    got = _documents(server, _to_bart(server, *shared, receipts=(g,)))
+    got = _api_docs(server, _to_bart(server, *shared, receipts=(g,)))
     paths = (f"/portfolios/{p}/holdings", f"/portfolios/{p}/returns",
              f"/portfolios/{p}/series?range=All", f"/budgets/{b}/recurring",
              f"/gift-plans/{g}/years")  # fmt: skip
@@ -405,7 +405,7 @@ def test_a_giving_plan_sends_its_owners_giving_never_its_viewers(server, jane):
     """S7.9.1, S11.4: a shared giving plan crosses as the plan itself and the donations it
     counts, its owner's, though its viewer has none of their own."""
     plan, gifts = _giving(jane, 2026, "5000")
-    got = _documents(server, _to_bart(server, ("giving-plan", plan)))[plan]
+    got = _api_docs(server, _to_bart(server, ("giving-plan", plan)))[plan]
     by_route = {path.split("?")[0]: doc for path, doc in got.items()}
     assert set(by_route) == {"", "/giving", "/giving/donations"}
     assert (by_route[""]["id"], by_route[""]["year"]) == (plan, 2026)
@@ -417,7 +417,7 @@ def test_a_giving_plan_travels_under_its_own_year(server, jane):
     """S7.9.1, S11.4: a giving plan's documents are its year's, kept under that year's paths
     as its linked Giving screen asks for them, whatever year it is now: its row names it."""
     plan, gifts = _giving(jane, 2025, "4000")
-    got = _documents(server, _to_bart(server, ("giving-plan", plan)))
+    got = _api_docs(server, _to_bart(server, ("giving-plan", plan)))
     assert set(got.get(plan, {})) == {"", "/giving?year=2025", "/giving/donations?year=2025"}
     assert got[plan][""]["year"] == 2025
     assert got[plan]["/giving?year=2025"]["plan"]["id"] == plan
@@ -447,7 +447,7 @@ def test_each_shared_item_crosses_with_its_row_as_its_list_shows_its_viewer(serv
                     builtOn={"kind": "accounts", "ids": [a["id"]]}, inputs=grow))  # fmt: skip
     g = _made(make(jane, "GfPln", name="Lisa Doe", sex="female"))
     kinds = (("account", a), ("portfolio", p), ("budget", b), ("projection", pr), ("gift-plan", g))
-    got = _documents(server, _to_bart(server, *((k, x["id"]) for k, x in kinds)))
+    got = _api_docs(server, _to_bart(server, *((k, x["id"]) for k, x in kinds)))
     assert {i: (got[i][""]["id"], got[i][""].get("name")) for i in got} == {
         a["id"]: (a["id"], "Checking"),
         p["id"]: (p["id"], "Mine"),
@@ -463,7 +463,7 @@ def test_a_shared_tax_book_crosses_with_its_row(server, jane):
     the tax books' list shows it to its viewer here."""
     me = jane.get("/ui/api/session").json()["user"]["id"]
     t = _made(make(jane, "TaxBk", year=2025, filers=[me]))
-    got = _documents(server, _to_bart(server, ("tax-book", t["id"])))
+    got = _api_docs(server, _to_bart(server, ("tax-book", t["id"])))
     assert (got[t["id"]][""]["id"], got[t["id"]][""]["year"]) == (t["id"], 2025)
 
 
@@ -499,7 +499,7 @@ def test_a_gifts_documents_cross_only_with_include_receipts(server, jane):
                    receiptIds=[docs[n]]))  # fmt: skip
     lisa, meg = plans["Lisa Doe"]["id"], plans["Meg Doe"]["id"]
     ours = _to_bart(server, ("gift-plan", lisa), ("gift-plan", meg), receipts=(lisa,))
-    got = _documents(server, ours)
+    got = _api_docs(server, ours)
     sent = {
         i: [
             (x["description"], [d["id"] for d in x["documents"]])
@@ -672,7 +672,7 @@ def test_a_file_crosses_with_no_type_the_receiver_finds_that_from_its_bytes(serv
     saved(attach(jane, _receipt(jane, 0), a["id"], "account"))
     book = _made(make(jane, "TaxBk", year=2025, filers=[me]))["id"]
     _filed(jane, book, "W-2", "Acme Corp", _upload(jane, "w2.png", png(color=(2, 30, 30)))["id"])
-    for (f,) in (serve.receipt_files(server, a["id"]), serve.document_files(server, book)):
+    for (f,) in (serve.receipt_files(server, a["id"]), serve.tax_document_files(server, book)):
         assert set(f) == {"id", "itemId", "length", "sha256", "thumbnail", "meta"}
 
 
@@ -729,7 +729,7 @@ def test_a_tax_books_document_files_cross_named_by_form_and_issuer_with_what_was
         deleted.deletedAt, deleted.deletedById = clock.now(), me
     thumbnail = jane.get(f"/ui/api/receipts/{read['id']}/thumbnail").content
 
-    for got in _in_both_row_orders(server, lambda: serve.document_files(server, book)):
+    for got in _in_both_row_orders(server, lambda: serve.tax_document_files(server, book)):
         got = sorted(got, key=lambda f: f["id"])
         url = {f["id"]: f.pop("thumbnail") for f in got}
         assert url[bare["id"]] is None
@@ -755,7 +755,7 @@ def test_a_tax_books_document_file_crosses_with_no_amount_document_or_transactio
     me = jane.get("/ui/api/session").json()["user"]["id"]
     book = _made(make(jane, "TaxBk", year=2025, filers=[me]))["id"]
     _filed(jane, book, "W-2", "Acme Corp", _upload(jane, "w2.png", png(color=(2, 30, 30)))["id"])
-    (f,) = serve.document_files(server, book)
+    (f,) = serve.tax_document_files(server, book)
     assert set(f["meta"]) == {"date", "payee", "text"}
 
 

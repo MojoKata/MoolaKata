@@ -1156,7 +1156,7 @@
 
 /**
  * A tax document of a book (S8.16), received or filed, with its file.
- * @typedef {Object} DocumentRecord
+ * @typedef {Object} TaxDocumentRecord
  * @property {string} [direction]
  * @property {string} form
  * @property {(string | null)} [issuer]

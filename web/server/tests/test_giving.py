@@ -380,7 +380,7 @@ def test_a_plan_sent_across_a_link_is_the_plan_itself(server, jane):
     with server.db.read(unscoped="test: the viewer") as s:
         viewer = Caller(s.get(User, john_id), None, False)
         s.expunge(viewer.user)
-    docs = {path: serve._document(fn(viewer)) for path, fn in serve._paths(server, it)}
+    docs = {path: serve._api_doc(fn(viewer)) for path, fn in serve._paths(server, it)}
     assert docs["/giving?year=2026"]["plan"]["id"] == hers["id"]
     assert docs["/giving/donations?year=2026"]["items"] == []
 

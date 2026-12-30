@@ -44,7 +44,7 @@ BROKERAGE_TXNS = '[role=grid][aria-label="Transactions of Brokerage"]'
 GIFTS = '[role=grid][aria-label="Gifts"]'
 ORGANIZATIONS = '[role=grid][aria-label="Organizations"]'
 CATEGORIES = "[role=grid][aria-label=Categories]"
-DOCUMENTS = '[role=grid][aria-label="Documents received and expected"]'
+TAX_DOCUMENTS = '[role=grid][aria-label="Documents received and expected"]'
 GROUPS = '[role=grid][aria-label="Groups"]'
 
 
@@ -559,7 +559,7 @@ def test_a_readers_tax_book_opens_what_holds_more_than_its_row(browser, househol
     page, problems = signed_in_as_reader(browser, h, "/ui/taxes/summary", "text=Lisa Doe")
     assert page.locator('button[aria-label="View Lisa Doe…"]').count() == 0
     page.goto(h.base + "/ui/taxes/documents")
-    drawn_row(page, DOCUMENTS, "W-2").get_by_role("button", name="View W-2").click()
+    drawn_row(page, TAX_DOCUMENTS, "W-2").get_by_role("button", name="View W-2").click()
     wait(page, ".dialog #f-notes", problems)
     dialog = page.locator(".dialog")
     assert dialog.locator("#f-notes").inner_text() == "the corrected copy"
