@@ -18,25 +18,6 @@ A transaction of the document's amount within five days of its date is offered t
 that has not arrived is attached from the transaction when it does. A document without a date and
 amount is attached from the transaction itself.
 
-## Kind {#document-kind}
-
-What the document is: Receipt, Statement, Contract, Correspondence, Appraisal, Certificate,
-Photo, Tax form or Other. Only a receipt is read for its date, total and lines and offered a
-transaction to attach to; made a receipt, it is read. Made another kind, it keeps what was read
-and typed. The kind decides what a share to a linked server sends of it: a receipt with
-**Include receipts**, any other with **Include documents**.
-
-## Filed {#document-filed}
-
-Kept on its own: out of the inbox and its count, listed under **Filed**. A filed document is seen
-by you and those you share it with; attached to something, it stays filed.
-
-## Share {#share}
-
-Shares the document itself with users, groups (**Everyone** among them) or people on a linked
-server, as any item is shared. Only its owner shares it. Shared with a linked server's people,
-it crosses file and all.
-
 ## The text and the scan disagree
 
 A total read from a PDF's text is checked against the picture of that page. When they differ (a
@@ -64,6 +45,25 @@ it is shared with you, else _Kept for something not shared with you_.
 A warning shows by Keep only while it applies: _Expires Dec 2026_ within 90 days of the date, and
 _Expired, prunable_ once it has passed, when an admin may prune the file in Settings › Storage. A
 pruned file's record keeps its amounts, dates and links.
+
+## Kind {#document-kind}
+
+What the document is: Receipt, Statement, Contract, Correspondence, Appraisal, Certificate,
+Photo, Tax form or Other. Only a receipt is read for its date, total and lines and offered a
+transaction to attach to; made a receipt, it is read. Made another kind, it keeps what was read
+and typed. The kind decides what a share to a linked server sends of it: a receipt with
+**Include receipts**, any other with **Include documents**.
+
+## Filed {#document-filed}
+
+Kept on its own: out of the inbox and its count, listed under **Filed**. A filed document is seen
+by you and those you share it with; attached to something, it stays filed.
+
+## Share {#share}
+
+Shares the document itself with users, groups (**Everyone** among them) or people on a linked
+server, as any item is shared. Only its owner shares it. Shared with a linked server's people,
+it crosses file and all.
 
 ## Date {#document-date}
 

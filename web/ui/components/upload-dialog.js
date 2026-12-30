@@ -69,9 +69,9 @@ export function UploadDialog({ close, files, sharing = false }) {
         <button type="button" class="btn primary" disabled=${busy}
           onClick=${go}>${busy ? 'Uploading…' : 'Upload'}</button>
       `}>
-      <div class="list-item"><span class="grow" data-help="receipts">${n === 1
+      <div class="list-item"><span class="grow" data-help="upload-receipt">${n === 1
         ? 'Receipt?'
-        : 'Receipts?'}</span><${Switch} id="f-upload-receipt" label=${n === 1
+        : 'Receipts?'}</span><${Switch} id="upload-receipt" label=${n === 1
         ? 'Receipt?'
         : 'Receipts?'} on=${receipt} onChange=${setReceipt} /></div>
       ${sharing

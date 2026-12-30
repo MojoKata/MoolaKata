@@ -45099,7 +45099,7 @@
     },
     "/ui/api/settings/documents/reread": {
       "post": {
-        "description": "After a model update: every document read again; only empty or suggested fields are\nreplaced (S9.8.6).",
+        "description": "After a model update: every receipt read again (S9.8.6, S9.9); only empty or suggested\nfields are replaced.",
         "operationId": "reread_all_ui_api_settings_documents_reread_post",
         "responses": {
           "200": {

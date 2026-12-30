@@ -51,7 +51,7 @@ export async function uploadAll(list, fields = {}) {
       const form = new FormData();
       form.append('file', f);
       for (const [k, v] of Object.entries(fields)) form.append(k, v);
-      made.push(await api.post('/documents', null, { form }));
+      made.push(await api.post('/documents', null, /** @type {any} */ ({ form })));
     } catch (e) {
       toast(`${f.name}: ${/** @type {any} */ (e).message}`);
     }

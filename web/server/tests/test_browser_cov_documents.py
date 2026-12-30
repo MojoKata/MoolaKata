@@ -87,7 +87,9 @@ def test_files_dropped_are_uploaded_together(browser, household, uploaded):
     page.locator("label.drop:not(.over)").wait_for()
     zone.dispatch_event("dragover", {"dataTransfer": files})
     zone.dispatch_event("drop", {"dataTransfer": files})
+    upload_asked(page)
     page.locator(".toast", has_text="Uploaded 2 documents").wait_for()
+    page.locator(".dialog:has(#f-upload-receipt)").wait_for(state="detached")
     page.locator("label.drop:not(.over)").wait_for()
     assert page.locator(".dialog").count() == 0
     for name in ("one.png", "two.png"):

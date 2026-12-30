@@ -2,7 +2,7 @@
 
 What the upload says of every file it brings, asked before they are sent.
 
-## Receipts? {#receipts}
+## Receipts? {#upload-receipt}
 
 On, each file is a receipt: read for its date, total, merchant and lines. Off, each has its kind
 guessed from what it says (a tax form, a statement, a photo, or other); uploaded on the Documents
