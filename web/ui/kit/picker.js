@@ -30,11 +30,10 @@ const loadRows = () => {
 const shown = signal(/** @type {null | { owner: object, draw: () => any }} */ (null));
 
 /** Draws the open picker's list: kept beside the dialogs, as the menu's host is. */
-hostHere('picker', PickerHost);
-
 export function PickerHost() {
   return shown.value ? shown.value.draw() : null;
 }
+hostHere('picker', PickerHost);
 
 let uids = 0;
 

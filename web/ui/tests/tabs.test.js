@@ -163,3 +163,70 @@ Deno.test('a hold ends when the changing tab goes, or after its longest wait', a
     tb.close(), cb.close(), other.close();
   }
 });
+
+Deno.test('a tab that goes mid-change holds it no longer', async () => {
+  const { log, answers } = browser();
+  const name = named();
+  const [ca, other] = [new BroadcastChannel(name), new BroadcastChannel(name)];
+  // Its wait far past the test's: only the other tab's going lets the change go.
+  const ta = join(a, ca, { answerMs: 60_000 });
+  try {
+    other.postMessage({ kind: 'here', from: 'leaving' });
+    await settle();
+    const changed = ta.changing(change(a));
+    await settle();
+    equal(log, [], 'waiting for its answer');
+    other.postMessage({ kind: 'bye', from: 'leaving' });
+    await settle();
+    equal(log, ['/profile/password sent (old)'], 'its tab went');
+    answers['/profile/password']();
+    await changed;
+  } finally {
+    ta.close(), ca.close(), other.close();
+  }
+});
+
+Deno.test('a tab closed lets go of what it holds for another tab', async () => {
+  const { log, answers } = browser();
+  const name = named();
+  const [cb, other] = [new BroadcastChannel(name), new BroadcastChannel(name)];
+  const tb = join(b, cb);
+  try {
+    other.postMessage({ kind: 'changing', from: 'other', id: 'c1' });
+    await settle();
+    const asked = b.api.get('/b/asked');
+    await settle();
+    equal(log, [], 'held for the change');
+    tb.close();
+    await settle();
+    equal(log, ['/b/asked sent (old)'], 'let go as it closed');
+    answers['/b/asked']();
+    await asked;
+  } finally {
+    cb.close(), other.close();
+  }
+});
+
+Deno.test('a tab hears neither an empty message nor its own', () => {
+  browser();
+  const heard = { listener: /** @type {((e: any) => void) | null} */ (null) };
+  /** @type {any[]} */
+  const sent = [];
+  // A channel that hands each tab back what it says, as no browser's does.
+  const echo = /** @type {any} */ ({
+    postMessage: (/** @type {any} */ m) => {
+      sent.push(m);
+      heard.listener?.({ data: m });
+    },
+    addEventListener: (/** @type {string} */ _, /** @type {any} */ f) => (heard.listener = f),
+    removeEventListener: () => (heard.listener = null),
+  });
+  const ta = join(a, echo);
+  try {
+    heard.listener?.({ data: null });
+    // Its own hello, heard back, says nothing more: no "here" to itself.
+    equal(sent.map((m) => m.kind), ['hello']);
+  } finally {
+    ta.close();
+  }
+});

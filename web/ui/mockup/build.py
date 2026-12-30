@@ -565,19 +565,28 @@ class Recorder:
 
 def crawl(base: str, data: str, username: str, signed: dict, book: Book, jobs: list) -> None:
     """One worker: its own browser, in the user's session, taking the next job until none are
-    left. Playwright's sync API keeps to the thread it started in."""
+    left, each in a browser context of its own. Playwright's sync API keeps to the thread it
+    started in.
+
+    A context of its own is a connection of its own: each visit loads its page anew, cutting off
+    what the page it leaves was still loading ahead (S17.3.4), and the server's HTTP/2 keeps
+    each request cut off before it was answered in its stream tree, which refuses a connection
+    past 1000 of them; one job's visits stay far under it."""
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as p:
         browser = p.chromium.launch()
         r = None
         try:
-            r = Recorder(browser, base, username, data, book, signed)
             while True:
                 with book.lock:
                     if not jobs:
                         break
-                    r.job, job = jobs.pop(0)
+                    at, job = jobs.pop(0)
+                if r:
+                    r.close()
+                r = Recorder(browser, base, username, data, book, signed)
+                r.job = at
                 r.run(job)
         except BaseException:
             with book.lock:
