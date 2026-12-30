@@ -5,6 +5,7 @@
 import { signal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import { html } from './html.js';
+import { hostHere } from './setup.js';
 
 /** @type {import('@preact/signals').Signal<{ title: string, detail?: any,
  *   resolve: (v: boolean) => void, back: HTMLElement | null } | null>} */
@@ -35,6 +36,8 @@ function answer(answer) {
   q.resolve(answer);
   setTimeout(() => q.back?.focus?.(), 0);
 }
+
+hostHere('confirm', ConfirmHost);
 
 export function ConfirmHost() {
   const q = asked.value;

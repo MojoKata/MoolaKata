@@ -11,10 +11,10 @@ import { Amt } from '../kit/amount.js';
 import { Empty, Failed, Loading } from '../kit/bits.js';
 import { Field, Select } from '../kit/fields.js';
 import { Icon } from '../kit/icon.js';
+import { RowActions } from '../kit/list-actions.js';
 import { toast } from '../kit/toast.js';
-import { ACCEPT, DocumentLinkRec, uploadAll } from './document.js';
+import { ACCEPT, DocumentLinkRec, uploadAll } from './document-files.js';
 import { FanChart } from '../charts/chart.js';
-import { EducationAnswer } from '../screens/projections.js';
 import { num } from '../kit/dec.js';
 import { canAdd, READ_ONLY, Record, whyNotAdd } from '../app/draft.js';
 import { FIELDS } from '../api/fields.js';
@@ -23,6 +23,10 @@ import { openDialog } from '../kit/dialog.js';
 import { useDialogGuide } from './help.js';
 import { Action, StatePill } from '../kit/state.js';
 import { asNumber, ListGrid, useTyped } from './listgrid.js';
+import { later } from '../app/later.js';
+
+// Drawn or opened only after the first paint: loaded by import() (S17.3.4).
+const EducationAnswer = later(() => import('../screens/projections.js'), 'EducationAnswer');
 
 /** A 529's plan (S1.8.1), in its account's draft. */
 export class EduPlanRec extends Record {
@@ -583,26 +587,33 @@ function Expense({ x, canWrite, done }) {
         ? html`${' '}· <${Icon} name="clip" /> ${x.documents.length} document${
           x.documents.length === 1 ? '' : 's'
         }`
-        : ''}</div></div><${Amt} v=${x.amount} />${!canWrite
+        : ''}</div></div><${Amt} v=${x.amount} />${canWrite
         ? html`
-          <${Action} class="btn sm"
-            why=${READ_ONLY}><${Icon} name="clip" /> Document</${Action}><${Action}
-                    class="icon-btn" why=${READ_ONLY} aria-label=${'Remove ' +
-                      (x.description || x.kindLabel)}><${Icon} name="x" /></${Action}>
-        `
-        : html`
-          <label class="btn sm" for=${fid}><${Icon} name="clip" /> ${busy
-            ? 'Uploading…'
-            : 'Document'}</label><input
-            id=${fid} class="sr-only" type="file" multiple
-            accept=${ACCEPT} data-help="documents" onChange=${(/** @type {any} */ e) => {
+          <input id=${fid} class="sr-only" type="file" multiple accept=${ACCEPT}
+            data-help="documents" onChange=${(/** @type {any} */ e) => {
               send(e.currentTarget.files);
               e.currentTarget.value = '';
-            }} /><button type="button"
-            class="icon-btn" aria-label=${'Remove ' +
-              (x.description || x.kindLabel)} onClick=${() =>
-              remove.run().catch(() => {})}><${Icon} name="x" /></button>
-        `}</div>
+            }} />
+        `
+        : null}<${RowActions} actions=${[
+        // Its file picker opens from the row action, the input itself out of sight.
+        {
+          glyph: 'clip',
+          tip: 'Add Document',
+          label: 'Add a document to ' + (x.description || x.kindLabel),
+          help: 'documents',
+          why: canWrite ? (busy ? 'Uploading…' : null) : READ_ONLY,
+          onClick: () => document.getElementById(fid)?.click(),
+        },
+        {
+          glyph: 'x',
+          tip: 'Remove',
+          label: 'Remove ' + (x.description || x.kindLabel),
+          tone: 'deny',
+          why: canWrite ? (remove.busy ? 'Working…' : null) : READ_ONLY,
+          onClick: () => remove.run().catch(() => {}),
+        },
+      ]} /></div>
   `;
 }
 

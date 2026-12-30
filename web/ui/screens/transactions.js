@@ -14,11 +14,14 @@ import { openDialog } from '../kit/dialog.js';
 import { ReloadTool } from '../kit/grid/reload.js';
 import { TxActions, TxGrid, useTxResult } from '../components/txtable.js';
 import { startFilters } from '../kit/grid/filtering.js';
-import { ImportDialog } from './import.js';
-import { RulesTab } from '../components/rules.js';
-import { TagsTab } from '../components/tags-tab.js';
-import { TransactionDialog } from './transaction-dialog.js';
 import { Action, StatePill } from '../kit/state.js';
+import { later } from '../app/later.js';
+
+// Drawn or opened only after the first paint: loaded by import() (S17.3.4).
+const ImportDialog = later(() => import('./import.js'), 'ImportDialog');
+const RulesTab = later(() => import('../components/rules.js'), 'RulesTab');
+const TagsTab = later(() => import('../components/tags-tab.js'), 'TagsTab');
+const TransactionDialog = later(() => import('./transaction-dialog.js'), 'TransactionDialog');
 
 /** The Category column filtered to no value: the transactions still needing one (S7.3.1). */
 const NEEDING = JSON.stringify({ category: { $eq: null } });

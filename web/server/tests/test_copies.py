@@ -359,13 +359,26 @@ def test_a_households_color_is_one_of_the_palette_one_per_person_and_stays_with_
 
 
 def _document_in_copy(
-    server, link_id, words, jane, data: bytes, *, viewers=None, sha=None, in_copy=None, name=None
+    server,
+    link_id,
+    words,
+    jane,
+    data: bytes,
+    *,
+    viewers=None,
+    sha=None,
+    in_copy=None,
+    name=None,
+    shared_alone=False,
+    meta=None,
 ):
     """A file that crossed, staged as a fetch stages it (sealed by its source to the copy's
     key, under a random name in the hand-off) and named by an item of the copy (S11.9.6): its
     rows in the copy, as its worker wrote them, and this server's own records, the item's
     people (`LinkedItem`, `viewers`) and the file's blob (`LinkFile`); `in_copy`, the people
-    the copy's item names, else the same. Its id, its blob and its item's id."""
+    the copy's item names, else the same; `shared_alone`, the document an item of its own
+    (S11.5.1.1), else kept on an account; `meta`, what crossed with it. Its id, its blob and
+    its item's id."""
     import hashlib
 
     from copyview import copy_engine
@@ -383,7 +396,8 @@ def _document_in_copy(
             keys.fingerprint(keys.unb64(row.peerKey)),
             keys.fingerprint(keys.public_of(s, server.keys.secrets)),
         )
-    fid, item = ids.new_id("Docmt"), ids.new_id("Acct")
+    fid = ids.new_id("Docmt")
+    item, item_kind = (fid, "document") if shared_alone else (ids.new_id("Acct"), "account")
     blob = sealed.staged_name(fid)
     path = lcopy.handoff(server.config.data_dir, link_id, "files") / blob
     sha = sha or hashlib.sha256(data).hexdigest()
@@ -399,7 +413,7 @@ def _document_in_copy(
         conn.execute(
             insert(copydb.Item).values(
                 id=item,
-                kind="account",
+                kind=item_kind,
                 name="Checking",
                 ownerName="Candace Doe",
                 viewers=json.dumps(people if in_copy is None else in_copy),
@@ -415,7 +429,7 @@ def _document_in_copy(
                 contentType=kind,
                 length=len(data),
                 sha256=sha,
-                meta=json.dumps({"fileName": name} if name else {}),
+                meta=json.dumps({**(meta or {}), **({"fileName": name} if name else {})}),
             )
         )
     with server.db.tx(unscoped="test") as s:
@@ -424,7 +438,7 @@ def _document_in_copy(
                 id=ids.new_id("LItem"),
                 linkId=link_id,
                 remoteId=item,
-                kind="account",
+                kind=item_kind,
                 ownerName="Candace Doe",
                 sharedAt=clock.now(),
                 viewers=json.dumps(people),
@@ -497,6 +511,41 @@ def test_a_linked_file_the_copy_names_no_name_for_is_a_file(server, setup):
     got = jane.get(f"/ui/api/linked/{link_id}/files/{fid}")
     assert got.status_code == 200
     assert got.headers["content-disposition"] == "inline; filename*=UTF-8''file"
+
+
+def test_a_persons_document_is_named_by_whom_it_is_about_and_shown_on_their_page(server, setup):
+    # S11.5.1.2: a document shared on its own naming a user of its server who is known here is
+    # named by them in the copy's Documents list, and listed on the page of the person they are
+    # here; one about someone not known here is named by no one; a locked copy's card says so,
+    # and one the link shares nothing with has none.
+    from test_documents import png
+
+    from moolakata.links import manage
+    from moolakata.store.entities.users import User
+
+    link_id, admin, jane, john = setup
+    with server.db.tx(unscoped="test") as s:
+        users = [{"id": "candace", "username": "candace", "displayName": "Candace Doe"}]
+        manage.apply_directory(s, s.get(Link, link_id), {"users": users})
+    with server.db.read(unscoped="test") as s:
+        person = s.scalars(select(User.personId).where(User.linkId == link_id)).one()
+    words = admin.post(f"/ui/api/settings/links/{link_id}/copy-key").json()["words"]
+    about, _, _ = _document_in_copy(server, link_id, words, jane, png((1, 2, 3)),
+                                    shared_alone=True,
+                                    meta={"kind": "certificate", "about": "candace"})  # fmt: skip
+    stranger, _, _ = _document_in_copy(server, link_id, words, jane, png((4, 5, 6)),
+                                       shared_alone=True,
+                                       meta={"kind": "certificate", "about": "nobody"})  # fmt: skip
+    listed = {f["id"]: f for f in jane.get(f"/ui/api/linked/{link_id}/files").json()["items"]}
+    assert (listed[about]["about"], listed[about]["aboutPersonId"]) == ("Candace Doe", person)
+    assert (listed[stranger]["about"], listed[stranger]["aboutPersonId"]) == (None, None)
+    (card,) = jane.get(f"/ui/api/persons/{person}/linked-documents").json()["items"]
+    assert (card["linkId"], card["serverName"], card["locked"]) == (link_id, "doe-parents", False)
+    assert [f["id"] for f in card["files"]] == [about]
+    assert john.get(f"/ui/api/persons/{person}/linked-documents").json()["items"] == []
+    assert jane.post(f"/ui/api/linked/{link_id}/lock").is_success
+    (card,) = jane.get(f"/ui/api/persons/{person}/linked-documents").json()["items"]
+    assert card["locked"] and card["files"] == []
 
 
 def test_a_copy_is_shown_unlocked_at_the_time_its_words_opened_it(server, setup):

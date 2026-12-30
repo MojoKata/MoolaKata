@@ -22,6 +22,17 @@ const VENDORED = new Set([
   'prosemirror-schema-list',
   // The data grid's (#680).
   '@tanstack/table-core',
+  '@tanstack/table-core/core/table/constructTable.js',
+  '@tanstack/table-core/features/cell-selection/cellSelectionFeature.js',
+  '@tanstack/table-core/features/cell-spanning/cellSpanningFeature.js',
+  '@tanstack/table-core/features/column-ordering/columnOrderingFeature.js',
+  '@tanstack/table-core/features/column-pinning/columnPinningFeature.js',
+  '@tanstack/table-core/features/column-resizing/columnResizingFeature.js',
+  '@tanstack/table-core/features/column-sizing/columnSizingFeature.js',
+  '@tanstack/table-core/features/column-visibility/columnVisibilityFeature.js',
+  '@tanstack/table-core/features/row-sorting/rowSortingFeature.js',
+  '@tanstack/table-core/helpers/tableFeatures.js',
+  '@tanstack/table-core/utils.js',
   '@tanstack/table-core/store-reactivity-bindings',
   '@tanstack/virtual-core',
 ]);

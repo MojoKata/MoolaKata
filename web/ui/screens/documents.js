@@ -11,9 +11,13 @@ import { Chips } from '../kit/bits.js';
 import { Select } from '../kit/fields.js';
 import { Icon } from '../kit/icon.js';
 import { openDialog } from '../kit/dialog.js';
-import { ACCEPT, DocumentDialog, KINDS } from '../components/document.js';
-import { UploadDialog } from '../components/upload-dialog.js';
+import { ACCEPT, KINDS } from '../components/document.js';
 import { DocumentsList } from '../components/documents-list.js';
+import { later } from '../app/later.js';
+
+// Drawn or opened only after the first paint: loaded by import() (S17.3.4).
+const DocumentDialog = later(() => import('../components/document.js'), 'DocumentDialog');
+const UploadDialog = later(() => import('../components/upload-dialog.js'), 'UploadDialog');
 
 export default function Documents() {
   useTitle('Documents');

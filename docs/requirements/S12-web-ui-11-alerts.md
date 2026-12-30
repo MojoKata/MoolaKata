@@ -59,8 +59,9 @@
        the owner's alert, on screen and by email. A user can **dismiss** an open alert for
        themselves. Resolved alerts stay listed for 90 days.
     3. **The Alerts screen** lists open alerts first, newest first, then resolved ones. Each
-       shows what it is about, since when, a link to the place to fix it, a fix made from the
-       alert itself where it has one (**Leave Them Out**), and **Dismiss**. A cause a person
+       shows what it is about, since when, and its row actions (S12.20.19): the place to fix
+       it, opened (named as the place, *Prices Settings*), a fix made from the alert itself
+       where it has one (**Leave Them Out**), and **Dismiss**. A cause a person
        clears that way resolves its alert at once.
     4. **The badge** on the Alerts entry counts the open alerts the user hasn't dismissed
        (S12.1.1.1). A new alert reaches the badge through the live stream (S12.6) without a

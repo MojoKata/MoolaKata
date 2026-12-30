@@ -16,11 +16,22 @@
       document list crosses with no file name or file for them. A tax book's files (a W-2, a
       1099) are named by their form and issuer and open from the linked book's
       **Documents** tab.
-      1. **A filed document is an item a link can share** (S9.10): its owner shares it with
-         people of a linked server in its Share dialog, as any item (S10.3.3), and it is
-         sent file and all, with no tick, listed in Settings › Linked Servers' *Shared from
-         Here* beside the accounts and the rest, and shown on the copy's **Documents**
+      1. **A document is an item a link can share** (S9.10), a filed one among them: its
+         owner shares it with people of a linked server in its Share dialog, as any item
+         (S10.3.3), or as it is uploaded, in the upload dialog's *Shared with* (S9.1.1.2), and
+         it is sent file and all, with no tick, listed in Settings › Linked Servers' *Shared
+         from Here* beside the accounts and the rest, and shown on the copy's **Documents**
          screen (S11.9).
+      2. **A person's document names whom it is about.** A document shared on its own that is
+         kept on a person (S9.3) who is a user of its server crosses naming that user (`about`,
+         `docs/link-protocol.md` §4.4), the first such person it is kept on when there are
+         several. On the receiving side, where that user is a remote user here (S10.3.3.1), it
+         shows on the page of the person they are here (S10.10.1), in a read-only **Documents**
+         card under the server's name, each opening its file, and the copy's **Documents**
+         screen names it *about Jane Doe*. A person not a user of the source, or a user not
+         known here, leaves it as any document shared on its own. Naming them sends nothing of
+         the person's record, which crosses only as an item of its own (S11.3.1.1.2) or with a
+         gift plan (S11.3.1.1.3).
    2. **Never**: secrets, categorization rules, imports and their mappings and layouts,
       groups, private tags (S2.6.1), a self-custody wallet's keys and addresses, a gift plan
       for a person who is a user of that server, and one to anyone there it doesn't name as a

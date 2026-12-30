@@ -9,6 +9,7 @@ import { html } from './html.js';
 import { Icon } from './icon.js';
 import { heldRows } from './grid/source.js';
 import { MAX_ROWS, useTypeDown, withMark } from './typing.js';
+import { hostHere } from './setup.js';
 
 /**
  * An option: its value, its words (what type down matches), what it is drawn as where that is
@@ -32,6 +33,7 @@ const shown = signal(/** @type {null | { owner: object, draw: () => any }} */ (n
 export function PickerHost() {
   return shown.value ? shown.value.draw() : null;
 }
+hostHere('picker', PickerHost);
 
 let uids = 0;
 

@@ -14,8 +14,7 @@ import { BY_TYPE } from '../account-types/index.js';
 import { DraftForm, useDraft } from './draft-form.js';
 import { useResult } from './result.js';
 import { addCategory, categoryOptions, NEW, useCategories } from './categories.js';
-import { DocumentLinkRec } from './document.js';
-import { DocumentPicker } from './document-picker.js';
+import { DocumentLinkRec } from './document-files.js';
 import { date, price, quantity, symbol } from '../kit/format.js';
 import { Amt, plainSaid } from '../kit/amount.js';
 import { Icon } from '../kit/icon.js';
@@ -27,8 +26,16 @@ import { Grid } from '../kit/grid/grid.js';
 import { readKept } from '../kit/grid/kept.js';
 import { keptQuery } from '../kit/grid/filtering.js';
 import { NONE, tickedCount } from '../kit/grid/selection.js';
-import { TransactionDialog, Txn } from '../screens/transaction-dialog.js';
+import { Txn } from './txn-record.js';
 import { rowActions } from '../kit/grid/row-actions.js';
+import { later } from '../app/later.js';
+
+// Drawn or opened only after the first paint: loaded by import() (S17.3.4).
+const TransactionDialog = later(
+  () => import('../screens/transaction-dialog.js'),
+  'TransactionDialog',
+);
+const DocumentPicker = later(() => import('./document-picker.js'), 'DocumentPicker');
 
 export { useCategories };
 

@@ -2,7 +2,8 @@
 // them, S12.2.2) and a person's on their page (S12.2.8). It lists what is kept on the record but
 // its statements, opens each in its dialog and detaches it; **Add Document** uploads, asking
 // only *Receipt(s)?* (S9.1.1), and **Attach from the inbox** attaches one uploaded already. Each
-// is saved at once.
+// is saved at once. A person a linked server's user is here also has that server's documents
+// about them, read only (S11.5.1.2).
 import { useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { useList } from '../app/hooks.js';
@@ -10,11 +11,18 @@ import { Empty, Failed, Loading } from '../kit/bits.js';
 import { openDialog } from '../kit/dialog.js';
 import { Select } from '../kit/fields.js';
 import { Icon } from '../kit/icon.js';
+import { RowActions } from '../kit/list-actions.js';
 import { toast } from '../kit/toast.js';
 import { Action } from '../kit/state.js';
 import { saveNow } from './draft-form.js';
-import { ACCEPT, DocumentDialog, DocumentLinkRec } from './document.js';
-import { UploadDialog } from './upload-dialog.js';
+import { ACCEPT, DocumentLinkRec } from './document-files.js';
+import { kindName } from './document-kinds.js';
+import { date } from '../kit/format.js';
+import { later } from '../app/later.js';
+
+// Drawn or opened only after the first paint: loaded by import() (S17.3.4).
+const DocumentDialog = later(() => import('./document.js'), 'DocumentDialog');
+const UploadDialog = later(() => import('./upload-dialog.js'), 'UploadDialog');
 
 /**
  * @param {{ kind: 'account' | 'person', id: string, why: string | null, list: string,
@@ -83,9 +91,16 @@ export function DocumentsCard({ kind, id, why, list, tip }) {
           html`
             <div class="list-item"><span class="grow"><button type="button" class="link-btn"
               onClick=${() => openDialog(DocumentDialog, { id: r.id }).then(docs.reload)}><${Icon}
-              name="clip" /> ${r.fileName}</button></span><${Action}
-              class="icon-btn" why=${why} aria-label=${'Detach ' + r.fileName}
-              onClick=${() => detach(r)}><${Icon} name="x" /></${Action}></div>
+              name="clip" /> ${r.fileName}</button></span><${RowActions} actions=${[
+                {
+                  glyph: 'unlink',
+                  tip: 'Detach',
+                  label: 'Detach ' + r.fileName,
+                  tone: 'deny',
+                  why,
+                  onClick: () => detach(r),
+                },
+              ]} /></div>
           `
         )
         : html`<${Empty}>No documents yet</${Empty}>`}
@@ -114,4 +129,48 @@ export function DocumentsCard({ kind, id, why, list, tip }) {
       </div>
     </div>
   `;
+}
+
+/**
+ * A linked server's documents about a person (S10.10.1, S11.5.1.2), on the page of the person a
+ * user of that server is here: read only, a card a link that shares one with the reader, each
+ * opening its file; a locked copy says where its access key is entered.
+ * @param {{ id: string }} p the person's
+ */
+export function LinkedDocumentsCard({ id }) {
+  const res = useList(`/persons/${id}/linked-documents`);
+  if (res.error) return html`<${Failed} error=${res.error} retry=${res.reload} />`;
+  const links = /** @type {any[]} */ (res.data || []).filter((l) => l.locked || l.files.length);
+  return links.map((l) =>
+    html`
+      <div class="card mt"><h3 data-help="linked-documents">Documents<span
+        class="small dim" style=${{ fontWeight: 400 }}>${' '}on ${l.serverName}</span></h3>
+        ${l.locked
+          ? html`<${Empty}>Locked: <a href=${`/ui/linked/${l.linkId}`}
+            target=${`mk-linked-${l.linkId}`}>open ${l.serverName}</a> to enter its access key</${Empty}>`
+          : l.files.map((/** @type {any} */ f) =>
+            f.arrived === false
+              ? html`
+                <div
+                  class="list-item"><${Icon} name="clip" /><span class="grow">${f.meta.payee ||
+                    kindName(
+                      f.meta.kind,
+                    )}</span><span class="pill warn" title="Asked for again at the next exchange"
+                                >not arrived</span></div>
+              `
+              : html`
+                <a class="list-item" href=${`/ui/api/linked/${l.linkId}/files/${f.id}`}
+                  target="_blank" rel="noopener" style=${{ color: 'inherit' }}><${Icon}
+                                name="clip" /><span class="grow">${f.meta.payee ||
+                                  kindName(f.meta.kind)}<div
+                                class="small dim">${[
+                                  kindName(f.meta.kind),
+                                  f.meta.date ? date(f.meta.date) : '',
+                                ].filter(Boolean)
+                                  .join(' · ')}</div></span></a>
+              `
+          )}
+      </div>
+    `
+  );
 }

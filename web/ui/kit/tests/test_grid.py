@@ -1282,9 +1282,15 @@ def test_a_row_put_in_order_stays_at_the_lists_ends_and_a_drag_past_the_last_end
     # The grid at the window's top, so the point below it is inside the window too: the page
     # given room below it first, or a page ending soon after the grid can't scroll that far.
     page.evaluate("document.body.style.paddingBottom = '1400px'")
-    grid(page, "order").evaluate("g => g.scrollIntoView({ block: 'start' })")
     handle = cell(page, "order", 9, 0).locator(".grid-handle")
     handle.hover()
+    # The grid put at the window's top after the hover, which may itself scroll the page to
+    # bring the handle in (Firefox, to the window's foot), and measured once it is there.
+    grid(page, "order").evaluate("g => g.scrollIntoView({ block: 'start' })")
+    eventually(
+        lambda: abs(grid(page, "order").bounding_box()["y"]) < 1,
+        what="the grid at the window's top",
+    )
     handle = handle.bounding_box()
     below = grid(page, "order").bounding_box()
     drop = below["y"] + below["height"] + 40
@@ -1514,6 +1520,8 @@ def test_a_columns_menu_reads_in_sentence_case_its_grids_items_last(page, kit):
     open_page(page, kit, "grid")
     cell(page, "held", -1, QUANTITY).locator(".grid-hmenu").click()
     menu = page.get_by_role("menu").first
+    # The menus load at their first use (S17.3.4): read it once it is drawn.
+    expect(menu).to_be_visible()
     items = [t.strip().rstrip("›").strip() for t in menu.locator(":scope > *").all_inner_texts()]
     assert items == ["Sort ascending", "Sort descending", "Move", "", "Filter", "Filters", "",
                      "Reset", "Columns"]  # fmt: skip

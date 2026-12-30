@@ -12,7 +12,6 @@ import { Chips, Empty, Failed, Loading, Tabs } from '../kit/bits.js';
 import { openDialog } from '../kit/dialog.js';
 import { Field, Seg, Select } from '../kit/fields.js';
 import { Icon } from '../kit/icon.js';
-import { ShareDialog } from '../components/share.js';
 import { ACCEPT, uploadAll } from '../components/document.js';
 import { TimeChart } from '../charts/chart.js';
 import { Dec, dec, num } from '../kit/dec.js';
@@ -24,6 +23,10 @@ import { DraftDialog, RecField, useDraft } from '../components/draft-form.js';
 import { confirmAction } from '../kit/confirm.js';
 import { asNumber, choicesOf, editTool, ListGrid } from '../components/listgrid.js';
 import { rowActions } from '../kit/grid/row-actions.js';
+import { later } from '../app/later.js';
+
+// Drawn or opened only after the first paint: loaded by import() (S17.3.4).
+const ShareDialog = later(() => import('../components/share.js'), 'ShareDialog');
 
 /** What a grant's pill and a missing acknowledgment's pill mean (S12.19.3). */
 const GRANT_WHY = 'Not deducted again: its money was deducted when it went into the fund.';

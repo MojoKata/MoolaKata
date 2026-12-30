@@ -20,21 +20,14 @@ import {
 } from './numbers.js';
 import { DateInput, TimeInput } from './date-input.js';
 import { useFormats } from './formats.js';
+import { IdPrefix, told } from './setup.js';
 
-/**
- * The page of the record an id names, or null: a list of references reads as a link to the
- * chosen record's page (S12.18.6.2). The app says how, once, with `linkRecords`.
- * @type {(id: any) => string | null}
- */
-let pageOf = () => null;
-/** @param {(id: any) => string | null} fn */
-export function linkRecords(fn) {
-  pageOf = fn;
-}
-
-/** What a dialog opened over another puts before its fields' ids ("d1-"), so they stay its own
- * (S12.15.7); the help pane reads past it. */
-export const IdPrefix = createContext('');
+// The page of the record an id names, or null: a list of references reads as a link to the
+// chosen record's page (S12.18.6.2). The app says how, once, with `linkRecords`, kept in
+// setup.js so it is said before this module loads; so is `checkOnSubmit`.
+// What a dialog opened over another puts before its fields' ids is setup.js's too, so a dialog
+// needs no field's code (S17.3.4).
+export { checkOnSubmit, IdPrefix, linkRecords } from './setup.js';
 
 /**
  * Whether the fields inside draw their read persona (S12.18.6): a form or dialog shown to one
@@ -687,20 +680,6 @@ export function SpinInput({ value, onInput, min, max, step = 1, ...rest }) {
 }
 
 /**
- * At a form's submit, every typed input in it checks what it holds and marks what fails
- * (S12.18.3). The save goes on: the draft refuses what doesn't read, at its field, and the
- * server whatever else. Installed once, on the document, ahead of every form's own submit.
- */
-export function checkOnSubmit() {
-  document.addEventListener('submit', (e) => {
-    const form = /** @type {HTMLFormElement} */ (e.target);
-    for (const el of form.querySelectorAll('[data-kind]')) {
-      el.dispatchEvent(new CustomEvent('mk-check', { detail: { marked: false } }));
-    }
-  }, true);
-}
-
-/**
  * A count from 1 to `max`, empty until one is typed, with **All** right after it (R3.11).
  * @param {{ value: string, onInput: (v: string) => void, max: number, noun: string,
  *   id?: string }} p
@@ -792,7 +771,7 @@ export function Select({ value, onChange, options, readonly, clear, reset, serve
         '—'
       : 'Not shared with you';
     const read = html`
-      <${ReadValue} text=${text} select href=${plain ? pageOf(v) : null} id=${rest.id}
+      <${ReadValue} text=${text} select href=${plain ? told.pageOf(v) : null} id=${rest.id}
         style=${rest.style} aria-label=${rest['aria-label']}
         aria-describedby=${rest['aria-describedby']} data-help=${rest['data-help']} />
     `;

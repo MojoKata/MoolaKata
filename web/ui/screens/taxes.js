@@ -14,7 +14,7 @@ import { Empty, Failed, Loading, Tabs } from '../kit/bits.js';
 import { openDialog } from '../kit/dialog.js';
 import { Field, ReadValue, Seg, Select, SwitchRow, TypedInput } from '../kit/fields.js';
 import { Icon } from '../kit/icon.js';
-import { ShareDialog } from '../components/share.js';
+import { RowActions } from '../kit/list-actions.js';
 import { toast } from '../kit/toast.js';
 import { ACCEPT, uploadAll } from '../components/document.js';
 import { book as bookPref } from '../store/prefs.js';
@@ -34,6 +34,10 @@ import {
 import { confirmAction } from '../kit/confirm.js';
 import { choicesOf, editTool, ListGrid } from '../components/listgrid.js';
 import { rowActions } from '../kit/grid/row-actions.js';
+import { later } from '../app/later.js';
+
+// Drawn or opened only after the first paint: loaded by import() (S17.3.4).
+const ShareDialog = later(() => import('../components/share.js'), 'ShareDialog');
 
 export const TABS = /** @type {[string, string][]} */ ([
   ['summary', 'Summary'],
@@ -241,8 +245,15 @@ function Summary({ b, done }) {
             class="list-item">
             <div class="grow">${a.name}<div class="small dim">${a
               .ownerName}</div></div>
-            <${Action} class="btn sm" why=${whyNot(b, 'configurable')}
-              onClick=${() => count.run(a, false).catch(() => {})}>Leave Out</${Action}></div>
+            <${RowActions} actions=${[
+              {
+                glyph: 'minus',
+                tip: 'Leave Out',
+                why: whyNot(b, 'configurable'),
+                onClick: () => count.run(a, false).catch(() => {}),
+              },
+            ]} />
+          </div>
         `
       )}
         ${b.leftOut.length
@@ -250,9 +261,15 @@ function Summary({ b, done }) {
             <h4 style=${{ margin: '12px 0 6px' }}>Left Out</h4>${b.leftOut.map((
               /** @type {any} */ a,
             ) =>
-              html`<div class="list-item"><span class="grow dim">${a.name}</span><${Action}
-                class="btn sm" why=${whyNot(b, 'configurable')} onClick=${() =>
-                count.run(a, null).catch(() => {})}>Count It</${Action}></div>`
+              html`<div class="list-item"><span class="grow dim">${a.name}</span><${RowActions}
+                actions=${[
+                {
+                  glyph: 'plus',
+                  tip: 'Count It',
+                  why: whyNot(b, 'configurable'),
+                  onClick: () => count.run(a, null).catch(() => {}),
+                },
+              ]} /></div>`
             )}
           `
           : null}

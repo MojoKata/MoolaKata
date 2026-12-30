@@ -1,6 +1,6 @@
 // A document (requirements S9): its card in a grid, uploading files, and the dialog that shows
 // one with its fields, what it is attached to, and the transactions it may belong to.
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { Amt } from '../kit/amount.js';
 import { api } from '../api/client.js';
@@ -9,8 +9,8 @@ import { date, money } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
 import { useDialogGuide } from './help.js';
 import { Icon } from '../kit/icon.js';
+import { RowActions } from '../kit/list-actions.js';
 import { openDialog } from '../kit/dialog.js';
-import { ShareDialog } from './share.js';
 import { toast } from '../kit/toast.js';
 import { Record as Rec, whyNot, whyRead } from '../app/draft.js';
 import { DraftDialog, RecField, useDraft } from './draft-form.js';
@@ -24,102 +24,21 @@ import { rowActions } from '../kit/grid/row-actions.js';
 import { Dec } from '../kit/dec.js';
 import { addsUp, linesSum } from './document-lines.js';
 
-export const ACCEPT = 'application/pdf,image/jpeg,image/png,image/webp,image/heic,.heic';
-/** A document's file kind, as its card names it. */
-export const KIND = /** @type {Record<string, string>} */ ({
-  'application/pdf': 'PDF',
-  'image/jpeg': 'JPG',
-  'image/png': 'PNG',
-  'image/webp': 'WebP',
-  'image/heic': 'HEIC',
-});
 export { kindName, KINDS } from './document-kinds.js';
+export {
+  ACCEPT,
+  ApiImg,
+  DocumentCard,
+  DocumentLinkRec,
+  KIND,
+  uploadAll,
+} from './document-files.js';
+import { ApiImg, DocumentLinkRec, KIND } from './document-files.js';
 import { KINDS } from './document-kinds.js';
+import { later } from '../app/later.js';
 
-/**
- * Uploads files one request each, so a batch works through them; returns what was made.
- * `fields`: what the upload says of every file (S9.1.1): `receipt` ('true' or 'false'), a
- * dialog's `kind`, `filed`.
- * @param {FileList | File[]} list
- * @param {Record<string, string>} [fields]
- */
-export async function uploadAll(list, fields = {}) {
-  const made = [];
-  for (const f of [...list]) {
-    try {
-      // Built here, not in the client: the Dashboard's first screen loads that (S12.1).
-      const form = new FormData();
-      form.append('file', f);
-      for (const [k, v] of Object.entries(fields)) form.append(k, v);
-      made.push(await api.post('/documents', null, /** @type {any} */ ({ form })));
-    } catch (e) {
-      toast(`${f.name}: ${/** @type {any} */ (e).message}`);
-    }
-  }
-  if (made.length) toast(`Uploaded ${made.length} document${made.length === 1 ? '' : 's'}`);
-  return made;
-}
-
-/**
- * A picture from the API, fetched with the session and shown from memory: thumbnails and
- * photos load the way every other answer does.
- * @param {{ src: string, alt: string, class?: string }} p
- */
-export function ApiImg({ src, alt, class: cls }) {
-  const [url, setUrl] = useState('');
-  useEffect(() => {
-    let made = '';
-    let live = true;
-    fetch(src, { credentials: 'same-origin' }).then((r) => (r.ok ? r.blob() : null)).then((b) => {
-      if (live && b) setUrl(made = URL.createObjectURL(b));
-    }, () => {});
-    return () => {
-      live = false;
-      if (made) URL.revokeObjectURL(made);
-    };
-  }, [src]);
-  return url ? html`<img src=${url} alt=${alt} class=${cls} />` : null;
-}
-
-/** @param {{ r: any, onOpen: () => void }} p */
-export function DocumentCard({ r, onOpen }) {
-  const fmt = useFormats();
-  return html`
-    <button type="button" class="document" onClick=${onOpen} aria-label=${'Document ' +
-      (r.payee || r.fileName)}>
-      <div class="thumb"><span class="pill kind">${KIND[r.mediaType] || ''}</span>${r
-          .hasThumbnail
-        ? html`<${ApiImg} src=${`/ui/api/documents/${r.id}/thumbnail`} alt="" />`
-        : html`<div class="paper"><i></i><i style=${{ width: '70%' }}></i><i></i><i style=${{
-          width: '50%',
-        }}></i></div>`}</div>
-      <div class="meta">
-        <div class="ellipsis" style=${{ fontWeight: 550 }}>${r.payee ||
-          r.fileName}</div>
-        <div class="dim">${r.date ? date(r.date) : fmt.day(r.uploadedAt)}${r.amount
-          ? html`
-            ${'\u00a0· '}<span class="amt">${money(r.amount)}</span>
-          `
-          : ''}</div>
-        <div style=${{
-          marginTop: '4px',
-        }}>${r.readStatus === 'waiting' || r.readStatus === 'reading'
-          ? html`<span class="pill info">Reading…</span>`
-          : r.readStatus === 'failed'
-          ? html`<span class="pill bad">unreadable</span>`
-          : r.links.length
-          ? html`<span class="pill ok">${r.links[0].accountName || r.links[0].label}${
-            r.links.length + r.alsoKeptWith > 1 ? ` +${r.links.length + r.alsoKeptWith - 1}` : ''
-          }</span>`
-          : r.alsoKeptWith
-          ? html`<span class="pill ok">+${r.alsoKeptWith} not shared</span>`
-          : r.filed
-          ? html`<span class="pill">filed</span>`
-          : html`<span class="pill warn">inbox</span>`}</div>
-      </div>
-    </button>
-  `;
-}
+// Drawn or opened only after the first paint: loaded by import() (S17.3.4).
+const ShareDialog = later(() => import('./share.js'), 'ShareDialog');
 
 /**
  * Keep (S14.10.1.3): how long the file is kept, and what sets it, in its tooltip; a warning by
@@ -147,14 +66,6 @@ class DocumentRec extends Rec {
   static prefix = 'Docmt';
   /** @override */
   static fields = FIELDS.DocumentRecord;
-}
-
-/** What a document is attached to (S9.3): made or taken away, never changed. */
-export class DocumentLinkRec extends Rec {
-  /** @override */
-  static prefix = 'DcLnk';
-  /** @override */
-  static fields = FIELDS.DocumentLinkRecord;
 }
 
 /** One line of a document (S9.8.9.1): typed or corrected in its dialog, saved with it. */
@@ -556,9 +467,16 @@ export function DocumentDialog({ close, id, account }) {
                   `
                   : l.label
               }</div>${html`
-                <${Action} class="btn sm" why=${whyRead(r) ||
-                  (l.rec || l.access?.deletable ? null : 'Only its owner detaches it')}
-                  onClick=${() => detach(l)}>Detach</${Action}>
+                <${RowActions} actions=${[
+                  {
+                    glyph: 'unlink',
+                    tip: 'Detach',
+                    tone: 'deny',
+                    why: whyRead(r) ||
+                      (l.rec || l.access?.deletable ? null : 'Only its owner detaches it'),
+                    onClick: () => detach(l),
+                  },
+                ]} />
               `}</div>`
             )
             : r.alsoKeptWith

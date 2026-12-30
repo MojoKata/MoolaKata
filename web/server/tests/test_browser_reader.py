@@ -594,11 +594,11 @@ def test_a_helper_with_write_sees_a_books_accounts_off_saying_why(browser, house
     made(share(h.c, "tax-book", book, users={reader["id"]: "write"}))
     try:
         page, problems = signed_in_as_reader(
-            browser, h, "/ui/taxes/summary", '.list-item button:has-text("Count It")'
+            browser, h, "/ui/taxes/summary", '.list-item button[aria-label="Count It"]'
         )
         why = "Only its owner changes its settings"
         for name in ("Count It", "Leave Out"):
-            b = page.locator(f'.list-item button:has-text("{name}")').first
+            b = page.locator(f'.list-item button[aria-label="{name}"]').first
             assert b.get_attribute("aria-disabled") == "true", name
             assert b.get_attribute("data-tip") == why, name
         assert problems == []
@@ -723,7 +723,7 @@ def test_actions_on_an_account_not_shared_with_a_writer_are_off_with_why(
         )
         page.goto(h.base + f"/ui/budgets/{b['id']}/where")
         wait(page, "text=Unassigned", problems)
-        off(page, "Assign", "Only someone this account is shared with can give what landed in it")
+        off(page, "Assign…", "Only someone this account is shared with can give what landed in it")
         off(
             page,
             "Keep as Account's Own",
@@ -808,7 +808,7 @@ def test_landed_moneys_actions_are_off_for_one_who_reads_the_budget(browser, hou
         page, problems = signed_in_as_reader(
             browser, h, f"/ui/budgets/{b['id']}/where", "text=Unassigned"
         )
-        off(page, "Assign")
+        off(page, "Assign…")
         off(page, "Keep as Account's Own")
         assert problems == []
         page.close()

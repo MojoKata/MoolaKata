@@ -1,7 +1,7 @@
 // Gifts (requirements S7.7, S7.8, S12.2.8): Upcoming occasions, the gift Plans the reader gives
 // in (then Past plans), People, Gifts from idea to given (and received), and Spending; a plan's
 // page and a person's page.
-import { DocumentsCard } from '../components/documents-card.js';
+import { DocumentsCard, LinkedDocumentsCard } from '../components/documents-card.js';
 import { useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { html } from '../app/html.js';
@@ -16,25 +16,29 @@ import { Chips, Empty, Failed, Loading, Tabs } from '../kit/bits.js';
 import { openDialog } from '../kit/dialog.js';
 import { Switch } from '../kit/fields.js';
 import { Icon } from '../kit/icon.js';
+import { RowActions } from '../kit/list-actions.js';
 import { num } from '../kit/dec.js';
 import { whyRead } from '../app/draft.js';
 import { Action, Attention, RowTool, StatePill } from '../kit/state.js';
 import { asNumber, editTool, ListGrid } from '../components/listgrid.js';
 import {
-  GiftDialog,
   giverNames,
   named,
-  PersonDialog,
   personOf,
-  PlanDialog,
   STATUS,
   StatusPill,
   useChoices,
   within,
-} from './gift-dialogs.js';
+} from './gift-parts.js';
 import { rowActions } from '../kit/grid/row-actions.js';
+import { later } from '../app/later.js';
 
-export { asFields, birthdayError, DAY, STATUS } from './gift-dialogs.js';
+// Drawn or opened only after the first paint: loaded by import() (S17.3.4).
+const GiftDialog = later(() => import('./gift-dialogs.js'), 'GiftDialog');
+const PersonDialog = later(() => import('./gift-dialogs.js'), 'PersonDialog');
+const PlanDialog = later(() => import('./gift-dialogs.js'), 'PlanDialog');
+
+export { asFields, birthdayError, DAY, STATUS } from './gift-parts.js';
 
 /** What an occasion's pill inside its lead time means (S12.19.3). */
 const LEAD_WHY = 'Inside its Remind us time, so it shows on its givers’ Dashboards.';
@@ -138,8 +142,16 @@ function Upcoming() {
               <div
                 class="num small"><b><${Amt} v=${u.planned} /></b><div class="dim">${u.budget
                   ? html`of <${Amt} v=${u.budget} cents=${false} />`
-                  : 'no budget'}</div><button class="btn sm mt" onClick=${() =>
-                  add(u)} aria-label=${`Add a gift to ${u.title}`}>Add Gift</button></div>
+                  : 'no budget'}</div></div>
+              <${RowActions} actions=${[
+                {
+                  glyph: 'plus',
+                  tip: 'Add Gift',
+                  label: `Add a gift to ${u.title}`,
+                  asks: true,
+                  onClick: () => add(u),
+                },
+              ]} />
             </div>
           `
         )
@@ -658,6 +670,7 @@ function PersonPage({ id }) {
     </div>
     <${DocumentsCard} kind="person" id=${id} why=${whyRead(x)} list=${`/persons/${id}/documents`}
       tip="Upload and attach a document of the person" />
+    <${LinkedDocumentsCard} id=${id} />
   `;
 }
 

@@ -1356,7 +1356,8 @@ function Documents({ id }) {
   const keptWith = (f) => {
     const on = named.get(f.itemId);
     if (!on) return 'not shared with you';
-    if (f.itemId === f.id) return 'filed';
+    // A person's document names whom it is about, when this server knows them (S11.5.1.2).
+    if (f.itemId === f.id) return f.about ? `about ${f.about}` : 'filed';
     if (f.meta.transactionId) return `a transaction of ${on}`;
     if (f.meta.giftId) return `a gift of ${on}`;
     if (f.meta.donationId) return `a donation of ${on}`;

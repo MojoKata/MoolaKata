@@ -16,7 +16,8 @@ import { Field, Input, Select, TypedInput } from '../kit/fields.js';
 import { Reads } from './reads.js';
 import { Icon } from '../kit/icon.js';
 import { toast } from '../kit/toast.js';
-import { ACCEPT, uploadAll } from './document.js';
+import { ACCEPT, uploadAll } from './document-files.js';
+import { kindName } from './document-kinds.js';
 import { BY_TYPE } from '../account-types/index.js';
 import { Dec, dec, num } from '../kit/dec.js';
 import { READ_ONLY, Record, whyNotAdd, whyRead } from '../app/draft.js';
@@ -25,6 +26,7 @@ import { DraftDialog, RecField, useDraft } from './draft-form.js';
 import { Action, Attention, StatePill } from '../kit/state.js';
 import { asNumber, editTool, ListGrid } from './listgrid.js';
 import { rowActions } from '../kit/grid/row-actions.js';
+import { RowActions } from '../kit/list-actions.js';
 
 export const METALS = /** @type {[string, string][]} */ ([
   ['gold', 'Gold'],
@@ -65,6 +67,10 @@ const SOURCES = /** @type {[string, string][]} */ ([
   ['estimate', 'Estimate'],
 ]);
 const SOURCE = Object.fromEntries(SOURCES);
+/** The kinds an item's upload offers (S1.10.1), a photo first. */
+const ITEM_KINDS = /** @type {[string, string][]} */ (
+  ['photo', 'appraisal', 'certificate', 'receipt', 'other'].map((k) => [k, kindName(k)])
+);
 const METAL = Object.fromEntries(METALS);
 const clean = (/** @type {string} */ s) => (s ? String(s).replace(/[$,%\s]/g, '') : '');
 
@@ -693,15 +699,24 @@ function ResidencePeriods({ rec, draft, why }) {
               [...new Set(errors)].map((e, i) => html`${i ? ' ' : ''}${said(e)}`)
             }</div>`
             : null}</div>
-          <${Action} class="icon-btn" why=${why} aria-label=${'Change ' + line}
-            onClick=${() => change(ps)}>
-            <${Icon} name="pencil" />
-            </${Action}>
-            <${Action} class="icon-btn" why=${why} aria-label=${'Remove ' + line}
-              onClick=${() => ps.forEach((p) => draft.remove(p))}>
-              <${Icon} name="x" />
-              </${Action}>
-              </div>
+          <${RowActions} actions=${[
+            {
+              glyph: 'pencil',
+              tip: 'Change',
+              label: 'Change ' + line,
+              why,
+              onClick: () => change(ps),
+            },
+            {
+              glyph: 'x',
+              tip: 'Remove',
+              label: 'Remove ' + line,
+              tone: 'deny',
+              why,
+              onClick: () => ps.forEach((p) => draft.remove(p)),
+            },
+          ]} />
+        </div>
       `;
     })}
     ${why
@@ -783,11 +798,16 @@ function Valuations({ it, rec, draft }) {
             }</div>`
             : null
         }</div></div>${html`
-          <${Action} class="icon-btn" why=${whyRead(it)} aria-label=${`Remove the ${
-            date(v.get('date'))
-          } valuation`} onClick=${() => draft.remove(v)}>
-            <${Icon} name="x" />
-            </${Action}>
+          <${RowActions} actions=${[
+            {
+              glyph: 'x',
+              tip: 'Remove',
+              label: `Remove the ${date(v.get('date'))} valuation`,
+              tone: 'deny',
+              why: whyRead(it),
+              onClick: () => draft.remove(v),
+            },
+          ]} />
         `}</div>`
       )
       : html`<${Empty}>No valuations yet</${Empty}>`}
@@ -843,12 +863,17 @@ function Improvements({ it, rec, draft }) {
             }</div>`
             : null}</div></div>
           <${Amt} v=${m.get('amount')} cents=${false} />
-          <${Action} class="icon-btn" why=${whyRead(it)}
-            aria-label=${'Remove ' + m.get('description')} onClick=${() => draft.remove(m)}>
-            <${Icon}
-              name="x" />
-            </${Action}>
-            </div>
+          <${RowActions} actions=${[
+            {
+              glyph: 'x',
+              tip: 'Remove',
+              label: 'Remove ' + m.get('description'),
+              tone: 'deny',
+              why: whyRead(it),
+              onClick: () => draft.remove(m),
+            },
+          ]} />
+        </div>
       `
     )}
     ${!it.access.writable
@@ -883,6 +908,8 @@ function Improvements({ it, rec, draft }) {
  */
 function Documents({ it, rec }) {
   const [busy, setBusy] = useState(false);
+  // What the next upload's files are (S1.10.1): given to each of them, never guessed.
+  const [kind, setKind] = useState('photo');
   // Each document kept is named: those read with the item, and each one uploaded here.
   const [names, setNames] = useState(
     /** @type {{ [id: string]: string }} */ (Object.fromEntries(
@@ -893,7 +920,7 @@ function Documents({ it, rec }) {
   const send = async (/** @type {FileList} */ files) => {
     setBusy(true);
     try {
-      const made = await uploadAll(files, { receipt: 'false' });
+      const made = await uploadAll(files, { kind });
       setNames({ ...names, ...Object.fromEntries(made.map((r) => [r.id, r.fileName])) });
       rec.set('documentIds', [...ids, ...made.map((r) => r.id)]);
     } finally {
@@ -908,10 +935,16 @@ function Documents({ it, rec }) {
           <div
             class="list-item"><span class="grow"><${Icon} name="clip" /> ${names[
               id
-            ]}</span><${Action} class="icon-btn" why=${whyRead(it)}
-              aria-label=${'Remove ' + names[id]}
-              onClick=${() => rec.set('documentIds', ids.filter((x) => x !== id))}><${Icon}
-              name="x" /></${Action}></div>
+            ]}</span><${RowActions} actions=${[
+              {
+                glyph: 'x',
+                tip: 'Remove',
+                label: 'Remove ' + names[id],
+                tone: 'deny',
+                why: whyRead(it),
+                onClick: () => rec.set('documentIds', ids.filter((x) => x !== id)),
+              },
+            ]} /></div>
         `
       )
       : html`<${Empty}>No documents yet</${Empty}>`}
@@ -921,14 +954,24 @@ function Documents({ it, rec }) {
     ${!it.access.writable
       ? html`<${Action} class="btn sm" why=${READ_ONLY}><${Icon} name="upload" /> Add</${Action}>`
       : html`
-        <label class="btn sm" for="f-item-files"><${Icon} name="upload" /> ${busy
-          ? 'Uploading…'
-          : 'Add'}</label><input
-          id="f-item-files" class="sr-only" type="file" multiple
-          accept=${ACCEPT} data-help="photos-and-documents" onChange=${(/** @type {any} */ e) => {
-            send(e.currentTarget.files);
-            e.currentTarget.value = '';
-          }} />
+        <div class="row">
+          <${Field} label="Kind" help="photos-and-documents" id="item-files-kind"><${Select}
+            value=${kind} options=${ITEM_KINDS} onChange=${setKind} /></${Field}>
+          <label class="btn sm" style=${{
+            alignSelf: 'end',
+            flex: '0 0 auto',
+            marginBottom: '14px',
+          }}
+            for="f-item-files"><${Icon}
+            name="upload" /> ${busy ? 'Uploading…' : 'Add'}</label><input
+            id="f-item-files" class="sr-only" type="file" multiple
+            accept=${ACCEPT} data-help="photos-and-documents" onChange=${(
+              /** @type {any} */ e,
+            ) => {
+              send(e.currentTarget.files);
+              e.currentTarget.value = '';
+            }} />
+        </div>
       `}
   `;
 }

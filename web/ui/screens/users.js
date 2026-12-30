@@ -67,12 +67,23 @@ export default function Users() {
       ? html`<div class="card"><h3>Asked to Be Made Active Again<span class="pill warn">${asked.length}</span></h3>
       ${
         asked.map((x) =>
-          html`<div class="list-item"><${Avatar} name=${x.displayName} image=${x.avatar} id=${x.id} />
-        <div class="grow">${x.displayName} · ${x.email}<div class="small dim">asked ${
-            ago(x.reactivationAskedAt)
-          }</div></div>
-        <button type="button" class="btn sm primary" onClick=${() =>
-            setActive(x, true)}>Make Active</button></div>`
+          html`
+            <div class="list-item">
+              <${Avatar} name=${x.displayName} image=${x.avatar} id=${x.id} />
+              <div class="grow">${x.displayName} · ${x.email}<div class="small dim">asked ${ago(
+                x.reactivationAskedAt,
+              )}</div></div>
+              <${RowActions} actions=${[
+                {
+                  glyph: 'play',
+                  tip: 'Make Active',
+                  tone: 'accent',
+                  why: busy === x.id ? 'Working…' : null,
+                  onClick: () => setActive(x, true),
+                },
+              ]} />
+            </div>
+          `
         )
       }</div>`
       : null}
@@ -359,14 +370,14 @@ function SignupRequest({ r, groups, done }) {
         ]} />
       <${RowActions} actions=${[
         {
-          glyph: 'check',
+          glyph: 'thumbs-up',
           tip: 'Approve',
           tone: 'accent',
           why: decide.busy ? 'Working…' : null,
           onClick: () => decide.run(true).catch(() => {}),
         },
         {
-          glyph: 'x',
+          glyph: 'thumbs-down',
           tip: 'Reject',
           tone: 'deny',
           why: decide.busy ? 'Working…' : null,

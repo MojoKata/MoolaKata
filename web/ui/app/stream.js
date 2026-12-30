@@ -96,3 +96,19 @@ export function disconnect() {
   source?.close();
   source = null;
 }
+
+/**
+ * A request that ends this browser's session and sets a new one (a password change, S13.7.1):
+ * the stream closes before it, since its session ends, and opens again after it on the new one.
+ * @template T
+ * @param {() => Promise<T>} send the change, through `api/tabs.js`, which holds the others
+ */
+export async function renewing(send) {
+  const open = !!source;
+  disconnect();
+  try {
+    return await send();
+  } finally {
+    if (open) connect(onEnded);
+  }
+}

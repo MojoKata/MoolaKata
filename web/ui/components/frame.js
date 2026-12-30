@@ -13,7 +13,7 @@ import { session } from '../store/session.js';
 import { applyTheme, collapsed, helpOpen, privacy, theme } from '../store/prefs.js';
 import { Icon } from '../kit/icon.js';
 import { Avatar } from '../kit/bits.js';
-import { openMenu } from '../kit/menu.js';
+import { loadHosts } from '../app/later.js';
 import { onColor } from '../kit/palette.js';
 import { HelpCorner, HelpPane } from './help.js';
 import { tour } from '../store/tour.js';
@@ -218,19 +218,24 @@ export function Frame({ children, onSignOut }) {
     linked?.length
       ? html`
         <button type="button" class="linklike" aria-haspopup="menu" aria-label="Linked households"
-          data-tip="Linked households" onClick=${(/** @type {MouseEvent} */ e) =>
-            openMenu(
-              e,
-              linked.map((/** @type {any} */ h) => ({
-                label: h.name,
-                href: `/ui/linked/${h.linkId}/`,
-                target: `mk-linked-${h.linkId}`,
-                content: html`<${HouseholdAvatar} house=${h} /><span><b>${h.name}</b><div
+          data-tip="Linked households" onClick=${(/** @type {MouseEvent} */ e) => {
+            // The kit's menus load after the first paint (S17.3.4): a press before then waits.
+            const at = /** @type {any} */ ({ currentTarget: e.currentTarget });
+            loadHosts().then(({ menu }) =>
+              menu.openMenu(
+                at,
+                linked.map((/** @type {any} */ h) => ({
+                  label: h.name,
+                  href: `/ui/linked/${h.linkId}/`,
+                  target: `mk-linked-${h.linkId}`,
+                  content: html`<${HouseholdAvatar} house=${h} /><span><b>${h.name}</b><div
             class="small dim">${h.items} item${h.items === 1 ? '' : 's'} shared with you · synced ${
-                  ago(h.syncedAt)
-                }</div></span>`,
-              })),
-            )}><${HouseholdAvatar} house=${s.household} /></button>
+                    ago(h.syncedAt)
+                  }</div></span>`,
+                })),
+              )
+            );
+          }}><${HouseholdAvatar} house=${s.household} /></button>
       `
       : html`<${HouseholdAvatar} house=${s.household} />`
   }

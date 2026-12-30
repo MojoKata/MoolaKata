@@ -1086,8 +1086,8 @@ def test_a_document_is_attached_and_detached_with_save(browser, household):
     wait(page, ".dialog", problems, state="detached")
     assert [x["itemId"] for x in links()] == [t["id"]]
     blue_bottle(page, h).click()
-    wait(page, '.dialog button:has-text("Detach")', problems)
-    page.click('.dialog button:has-text("Detach")')
+    wait(page, '.dialog button[aria-label="Detach"]', problems)
+    page.click('.dialog button[aria-label="Detach"]')
     wait(page, ".dialog .empty:has-text('Nothing yet')", problems)
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
@@ -1253,8 +1253,8 @@ def test_a_rule_moved_and_a_budget_made_active_are_saved_at_once(browser, househ
         saved(remove(h.c, "Rule", r))
     page.goto(f"{h.base}/ui/budgets/{h.budget['id']}/list")
     item = '.list-item:has-text("Envelopes")'
-    wait(page, f'{item} button:has-text("Make Active")', problems)
-    page.click(f'{item} button:has-text("Make Active")')
+    wait(page, f'{item} button[aria-label="Make Active…"]', problems)
+    page.click(f'{item} button[aria-label="Make Active…"]')
     page.click('.dialog footer button:has-text("Make Active")')
     wait(page, ".dialog", problems, state="detached")
     assert h.c.get("/ui/api/profile").json()["activeBudgetId"] == h.envelope["id"]
@@ -1838,12 +1838,12 @@ def test_a_tax_books_account_left_out_and_counted_again(browser, household):
     h = household
     name = h.checking["name"]
     row = f'.list-item:has-text("{name}") button'
-    page, problems = signed_in(browser, h, "/ui/taxes/summary", f'{row}:has-text("Leave Out")')
-    page.click(f'{row}:has-text("Leave Out")')
-    wait(page, f'{row}:has-text("Count It")', problems)
+    page, problems = signed_in(browser, h, "/ui/taxes/summary", f'{row}[aria-label="Leave Out"]')
+    page.click(f'{row}[aria-label="Leave Out"]')
+    wait(page, f'{row}[aria-label="Count It"]', problems)
     assert name in [a["name"] for a in book_of(h)["leftOut"]]
-    page.click(f'{row}:has-text("Count It")')
-    wait(page, f'{row}:has-text("Leave Out")', problems)
+    page.click(f'{row}[aria-label="Count It"]')
+    wait(page, f'{row}[aria-label="Leave Out"]', problems)
     b = book_of(h)
     assert name in [a["name"] for a in b["accounts"]]
     assert name not in [a["name"] for a in b["leftOut"]]
@@ -1952,8 +1952,8 @@ def test_a_loan_payment_is_recorded_split_with_its_bank_half(browser, household)
     bill = saved(create(h.c, "Txn", accountId=h.checking["id"], date=day, amount=owed,
                         kind="withdrawal", payee="BOAT LOAN"))  # fmt: skip
     page.reload()
-    wait(page, 'button:has-text("Link")', problems)
-    page.click('button:has-text("Link")')
+    wait(page, 'button[aria-label="Link"]', problems)
+    page.click('button[aria-label="Link"]')
     wait(page, '.toast:has-text("Linked")', problems)
     paid = h.c.get(f"/ui/api/transactions/{bill['id']}").json()
     assert paid["transferAccountName"] == "Boat loan"

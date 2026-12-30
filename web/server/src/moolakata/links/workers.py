@@ -550,9 +550,9 @@ def opened(srv, link) -> Worker:
         if "error" in out:
             raise WindowError(503, "worker", f"The copy could not be opened: {out['error']}")
         w.opened.add(link.id)
-        if r.entry is not None:
-            # The entry drew a copy: its unused alert may come once it draws none (S11.7.5).
-            catalog.drew(srv, r.entry)
+    if r.entry is not None:
+        # The entry drew a copy: its unused alert may come once it draws none (S11.7.5).
+        catalog.drew(srv, r.entry)
     return w
 
 

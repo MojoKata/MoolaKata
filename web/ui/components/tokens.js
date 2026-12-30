@@ -13,6 +13,7 @@ import { Record } from '../app/draft.js';
 import { FIELDS } from '../api/fields.js';
 import { DraftDialog, RecField, saveNow, useDraft } from './draft-form.js';
 import { Icon } from '../kit/icon.js';
+import { RowActions } from '../kit/list-actions.js';
 import { Attention, Empty } from '../kit/state.js';
 import { toast } from '../kit/toast.js';
 
@@ -46,23 +47,32 @@ export function AccessTokens() {
         : rows.map((t) =>
           html`
             <div
-              class="list-item"><div class="grow"><span class="row-name">${t
-                .name}</span><div class="row-more">${t
-                  .scope === 'all'
-                ? 'everything I can see'
-                : t.items.map((/** @type {any} */ i) => i.name).join(', ')} · ${t.expired
-                ? html`<span class="pill warn">expired</span>`
-                : `expires ${fmt.day(t.expiresAt)}`} · ${t.lastUsedAt
-                ? `last used ${ago(t.lastUsedAt)}`
-                : 'never used'}</div></div><button class="btn sm danger" disabled=${revoke.busy}
-                        onClick=${async () => {
-                          if (
-                            !(await confirmAction({
-                              title: 'Revoke This Token?',
-                            }))
-                          ) return;
-                          revoke.run(t).catch(() => {});
-                        }}>Revoke</button></div>
+              class="list-item">
+              <div
+                class="grow"><span class="row-name">${t
+                  .name}</span><div class="row-more">${t
+                    .scope === 'all'
+                  ? 'everything I can see'
+                  : t.items.map((/** @type {any} */ i) => i.name).join(', ')} · ${t.expired
+                  ? html`<span class="pill warn">expired</span>`
+                  : `expires ${fmt.day(t.expiresAt)}`} · ${t.lastUsedAt
+                  ? `last used ${ago(t.lastUsedAt)}`
+                  : 'never used'}</div></div>
+              <${RowActions} actions=${[
+                {
+                  glyph: 'x',
+                  tip: 'Revoke',
+                  label: `Revoke ${t.name}`,
+                  tone: 'deny',
+                  asks: true,
+                  why: revoke.busy ? 'Working…' : null,
+                  onClick: async () => {
+                    if (!(await confirmAction({ title: 'Revoke This Token?' }))) return;
+                    revoke.run(t).catch(() => {});
+                  },
+                },
+              ]} />
+            </div>
           `
         )}
       <p class="small dim mt">MCP: <code>${endpoint()}</code></p>

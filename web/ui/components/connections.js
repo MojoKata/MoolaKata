@@ -13,6 +13,7 @@ import { useDialogGuide } from './help.js';
 import { errAt, Field, FormError, Input, Select, SwitchRow } from '../kit/fields.js';
 import { Failed, Loading } from '../kit/bits.js';
 import { Icon } from '../kit/icon.js';
+import { RowActions } from '../kit/list-actions.js';
 import { toast } from '../kit/toast.js';
 import { connectionState, DRIVERS } from './connector.js';
 import { Record } from '../app/draft.js';
@@ -88,17 +89,28 @@ export function Connections() {
                     >sealed</${StatePill}></div>
                 `
                 : null}</div>${connectionState(c)}
-              <button class="btn sm" onClick=${() =>
-                credentials(c)}>${c.state === 'needs-sign-in' || c.signInAddress
-                ? 'Sign In Again'
-                : 'Change Credentials'}</button>
-              <button class="btn sm danger" disabled=${remove.busy}
-                onClick=${async () => {
-                  if (
-                    !(await confirmAction({ title: 'Remove This Connection?' }))
-                  ) return;
-                  remove.run(c).catch(() => {});
-                }}>Remove</button></div>
+              <${RowActions} actions=${[
+                {
+                  glyph: 'key',
+                  tip: c.state === 'needs-sign-in' || c.signInAddress
+                    ? 'Sign In Again'
+                    : 'Change Credentials',
+                  asks: true,
+                  onClick: () => credentials(c),
+                },
+                {
+                  glyph: 'trash',
+                  tip: 'Remove',
+                  label: `Remove ${c.label}`,
+                  tone: 'deny',
+                  asks: true,
+                  why: remove.busy ? 'Working…' : null,
+                  onClick: async () => {
+                    if (!(await confirmAction({ title: 'Remove This Connection?' }))) return;
+                    remove.run(c).catch(() => {});
+                  },
+                },
+              ]} /></div>
           `
         )}
     </div>

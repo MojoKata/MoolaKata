@@ -16,6 +16,7 @@ import { openDialog } from '../kit/dialog.js';
 import { useDialogGuide } from './help.js';
 import { errAt, Field, FormError, Select, TypedInput } from '../kit/fields.js';
 import { Icon } from '../kit/icon.js';
+import { RowActions } from '../kit/list-actions.js';
 import { toast } from '../kit/toast.js';
 import { CategoryField, useCategories } from './categories.js';
 import { dec, num } from '../kit/dec.js';
@@ -501,11 +502,24 @@ function Candidates({ a, again }) {
   return html`
     <div class="card"><h3>Looks like a Payment</h3>
       ${rows.map((c) =>
-        html`<div class="list-item"><div class="grow">${c.payee || 'Payment'}<div
-          class="small dim">${c.accountName} · ${date(c.date)}${
-          c.pairWith ? html`${' '}· pair with the payment of ${date(c.pairWith.date)}` : null
-        }</div></div><${Amt} v=${c.amount} /><button class="btn sm" disabled=${link.busy} onClick=${() =>
-          link.run(c).catch(() => {})}>${c.pairWith ? 'Pair' : 'Link'}</button></div>`
+        html`
+          <div class="list-item">
+            <div class="grow">${c.payee || 'Payment'}<div
+                    class="small dim">${c.accountName} · ${date(c.date)}${c.pairWith
+                      ? html`${' '}· pair with the payment of ${date(c.pairWith.date)}`
+                      : null}</div></div>
+            <${Amt} v=${c.amount} />
+            <${RowActions} actions=${[
+              {
+                glyph: 'link',
+                tip: c.pairWith ? 'Pair' : 'Link',
+                tone: 'accent',
+                why: link.busy ? 'Working…' : null,
+                onClick: () => link.run(c).catch(() => {}),
+              },
+            ]} />
+          </div>
+        `
       )}
     </div>
   `;

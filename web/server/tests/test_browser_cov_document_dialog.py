@@ -209,7 +209,7 @@ def test_one_that_could_not_be_read_offers_its_matches_and_is_read_again(browser
         d.locator(".notice.bad").inner_text().split()
     )
     assert d.locator("#x-also-kept").inner_text() == "Also kept with 2 things not shared with you."
-    assert d.locator(".list-item", has_text="Detach").count() == 0
+    assert d.locator('.list-item button[aria-label="Detach"]').count() == 0
     danger = d.locator("footer .btn.danger")
     assert danger.get_attribute("data-tip") == "It is kept with something not shared with you"
     notice = d.locator(".notice", has_text="Attach to")

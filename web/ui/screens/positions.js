@@ -13,7 +13,6 @@ import { Chips, Failed, Loading, Tabs } from '../kit/bits.js';
 import { openDialog } from '../kit/dialog.js';
 import { Icon } from '../kit/icon.js';
 import { Mark, Settle } from '../components/optiontrade.js';
-import { TradeDialog } from './trade-dialog.js';
 import { CorporateAction } from '../components/corporate.js';
 import { Dec, dec, num } from '../kit/dec.js';
 import { GroupButton, Strategies } from '../components/strategies.js';
@@ -23,6 +22,10 @@ import { heldRows } from '../kit/grid/source.js';
 import { isTicked, NONE } from '../kit/grid/selection.js';
 import { choicesOf } from '../components/listgrid.js';
 import { startFilters } from '../kit/grid/filtering.js';
+import { later } from '../app/later.js';
+
+// Drawn or opened only after the first paint: loaded by import() (S17.3.4).
+const TradeDialog = later(() => import('./trade-dialog.js'), 'TradeDialog');
 
 const TABS = /** @type {[string, string][]} */ ([
   ['open', 'Open'],

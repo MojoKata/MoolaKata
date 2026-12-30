@@ -545,13 +545,121 @@ class LinkedFile(Model):
     meta: dict  # date, amount, payee, the text read, the transaction
     # False while its file hasn't arrived: asked for again at each exchange (S11.4).
     arrived: bool = True
+    # Whom a person's document is about (S11.5.1.2): that user of its server by name, and the
+    # person they are here, when this server knows them; none otherwise.
+    about: str | None = None
+    aboutPersonId: str | None = None
+
+
+def _about(s, link_id: str, listed: list) -> list:
+    """Each file named by whom it is about, as this server knows the link's users: by the id
+    the copy's `meta` gives, never by a name it says (S11.3)."""
+    said = {
+        f["meta"]["about"]
+        for f in listed
+        if isinstance(f, dict)
+        and isinstance(f.get("meta"), dict)
+        and isinstance(f["meta"].get("about"), str)
+    }
+    known = {
+        u.remoteId: u
+        for u in s.scalars(
+            select(User).where(
+                User.linkId == link_id, User.remoteId.in_(sorted(said)), User.deleted == false()
+            )
+        )
+    }
+    out = []
+    for f in listed:
+        u = known.get(f["meta"].get("about")) if isinstance(f, dict) and f.get("meta") else None
+        out.append(f if u is None else {**f, "about": u.displayName, "aboutPersonId": u.personId})
+    return out
 
 
 @router.get("/linked/{link_id}/files", response_model=list[LinkedFile])
 def files(link_id: str, request: Request, c: Caller = Depends(caller)):
     """The documents that crossed with items shared with you (S11.5.1), as the copy's worker
-    lists them."""
-    return _listed(_window(request, c, link_id))
+    lists them, each named by whom it is about where it is a person's (S11.5.1.2)."""
+    listed = _listed(_window(request, c, link_id))
+    with server(request).db.read(user=c.id) as s:
+        return _about(s, link_id, listed)
+
+
+class LinkedPersonFiles(Model):
+    """A linked server's documents about a person here, one link's (S11.5.1.2): its files, or
+    none while its copy is locked."""
+
+    linkId: str
+    serverName: str
+    locked: bool
+    files: list[LinkedFile]
+
+
+@router.get("/persons/{person_id}/linked-documents", response_model=list[LinkedPersonFiles])
+def person_files(person_id: str, request: Request, c: Caller = Depends(caller)):
+    """The documents a linked server shares with the caller that are about this person, a user
+    of that server (S10.10.1, S11.5.1.2): for the person's read-only **Documents** card, one
+    entry a link that shares something with the caller, its copy unlocked or not."""
+    from .. import people
+    from ..links import workers
+
+    srv = server(request)
+    out = []
+    with srv.db.read(user=c.id) as s:
+        people.get(s, c.id, person_id)
+        mine = _mine(s, c.id)
+        remotes = s.scalars(
+            ordered(
+                select(User).where(
+                    User.personId == person_id,
+                    User.linkId.in_(sorted(mine)),
+                    User.deleted == false(),
+                ),
+                "default",
+            )
+        ).all()
+        links = []
+        for u in remotes:
+            link = s.get(Link, u.linkId)
+            if link.deleted or link.state not in ("active", "paused"):
+                continue
+            # Only a link that shares a document of its own with the caller has one about
+            # anyone: the rest have no card, locked or not. Whether any does: a set, no order.
+            shared = set(
+                s.scalars(
+                    select(LinkedItem.viewers).where(
+                        LinkedItem.linkId == link.id, LinkedItem.kind == "document"
+                    )
+                )
+            )
+            if not any(c.id in json.loads(v) for v in shared):
+                continue
+            locked = srv.copies.get(link.id) is None
+            links.append((link, locked, [] if locked else _named_for(s, link.id, c.id)))
+    for link, locked, named in links:
+        listed: list = []
+        if not locked:
+            try:
+                status, _, pieces = workers.forward(
+                    srv, link, c.id, "GET", f"/ui/api/linked/{link.id}/files", "", items=named
+                )
+            except workers.WindowError as e:
+                raise Problem(e.status, e.code, e.message) from None
+            if status >= 400:
+                raise _refused(status, workers.body_of(pieces))
+            listed = _listed(Response(workers.body_of(pieces), status_code=status))
+            with srv.db.read(user=c.id) as s:
+                named_by = _about(s, link.id, listed)
+            listed = [f for f in named_by if f.get("aboutPersonId") == person_id]
+        out.append(
+            LinkedPersonFiles(
+                linkId=link.id,
+                serverName=link.peerName or "a linked server",
+                locked=locked,
+                files=listed,
+            )
+        )
+    return out
 
 
 @router.get("/linked/{link_id}/files/{file_id}")

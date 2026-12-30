@@ -96,7 +96,7 @@ def test_a_loans_screen_pairs_and_its_dialog_finds_the_bank_half(browser, househ
         wait(page, '.card:has(h3:text("Looks like a Payment"))', problems)
         card = page.locator('.card:has(h3:text("Looks like a Payment"))')
         assert "pair with the payment of" in card.inner_text()
-        card.locator('button:text("Pair")').click()
+        card.locator('button[aria-label="Pair"]').click()
         wait(page, '.toast:has-text("Paired")', problems)
         rows = [r for r in h.c.get("/ui/api/transactions", params={"pageSize": 1000}).json()[
             "items"] if r["accountId"] == loan["id"]]  # fmt: skip

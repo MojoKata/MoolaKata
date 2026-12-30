@@ -700,7 +700,7 @@ def test_a_keyring_made_before_opens_to_the_same_data_key_and_keys():
         "c08c60d88512307de0755d62420e3ae25cfc53edf386996cbbb39c25d4cec873"
     )
     assert keys.documents.private_bytes_raw().hex() == (
-        "e9c438aa79afde0b39c43d59dc6f07e6abefe76a199a0f33a7c5b700dcff91de"
+        "3ce6d981838dde57e55a296f309e68765f3932348345de58bb1c0c8fa4ea8899"
     )
     assert keys.secrets.hex() == (
         "e1d446b10109ce452e9066543bfa797248b2e1744289d8aaa7da51595d884478"
@@ -825,6 +825,22 @@ def test_a_file_opens_only_under_its_own_salt_label_and_whole_last_chunk(tmp_pat
         _opened(path, key)
     key, sealed = _sealed(os.urandom(files.CHUNK + 1))
     path.write_bytes(sealed[: files.HEADER + files.CHUNK + files.TAG])
+    with pytest.raises(files.FileError):
+        _opened(path, key)
+
+
+def test_a_household_document_is_sealed_under_the_label_moolakata_document(tmp_path):
+    """S15.3.2.2, S11.9.6.2: a household's own document takes the fixed label `moolakata
+    document`, so a file sealed under it opens with the default, and one under any other label
+    (`moolakata receipt` among them) does not."""
+    from moolakata.keys import files
+
+    path = tmp_path / "f.mkr"
+    key, sealed = _sealed(b"a document", label="moolakata document")
+    path.write_bytes(sealed)
+    assert _opened(path, key) == b"a document"
+    key, sealed = _sealed(b"a document", label="moolakata receipt")
+    path.write_bytes(sealed)
     with pytest.raises(files.FileError):
         _opened(path, key)
 

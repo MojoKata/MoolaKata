@@ -187,7 +187,8 @@ def test_a_qualified_expense_keeps_its_document_and_is_removed(browser, househol
         "**/ui/api/documents", lambda route: route.continue_() if held else held.append(route)
     )
     files.set_input_files([bill])
-    line.locator("label.btn", has_text="Uploading…").wait_for()
+    # Its row action is off while it uploads (S12.20.19).
+    line.locator('button[aria-label^="Add a document"][data-tip="Uploading…"]').wait_for()
     until(page, lambda: held, what="the upload held")
     held[0].continue_()
     page.unroute("**/ui/api/documents")
@@ -205,7 +206,12 @@ def test_a_qualified_expense_keeps_its_document_and_is_removed(browser, househol
     files.set_input_files([{**bill, "name": "late.png", "buffer": png((90, 90, 90))}])
     page.locator(".toast", has_text="Something broke.").wait_for()
     page.unroute("**/ui/api/save")
-    wait(page, '.list-item:has-text("Spring tuition") label.btn:has-text("Document")', problems)
+    wait(
+        page,
+        '.list-item:has-text("Spring tuition") button[aria-label^="Add a document"]'
+        ':not([aria-disabled="true"])',
+        problems,
+    )
     assert "2 documents" in line.inner_text()
     page.click('button[aria-label="Remove Spring tuition"]')
     page.locator(".toast", has_text="Expense removed").wait_for()
@@ -275,7 +281,7 @@ def test_one_who_only_reads_sees_an_expenses_actions_off_and_who_made_a_deposit(
     wait(page, '.list-item:has-text("Books")', problems)
     line = page.locator(".list-item", has_text="Books")
     for b in (
-        line.locator("button", has_text="Document"),
+        line.locator('button[aria-label^="Add a document"]'),
         line.locator('button[aria-label^="Remove"]'),
     ):
         assert b.get_attribute("aria-disabled") == "true"

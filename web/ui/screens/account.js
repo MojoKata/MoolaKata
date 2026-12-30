@@ -15,14 +15,8 @@ import {
   Schedule,
   TermsCard,
 } from '../components/loan.js';
-import { Payoff } from '../components/payoff.js';
-import { ACCEPT, DocumentDialog } from '../components/document.js';
-import { UploadDialog } from '../components/upload-dialog.js';
-import { Closed, Open } from './positions.js';
-import { kindHeld, TradeDialog } from './trade-dialog.js';
-import { Items, ItemsSummary } from '../components/items.js';
+import { ACCEPT } from '../components/document-files.js';
 import { WalletCard } from '../components/wallet.js';
-import { SyncCard } from '../components/connections.js';
 import {
   Contributions,
   EduPlanRec,
@@ -42,11 +36,11 @@ import { Amt } from '../kit/amount.js';
 import { Chips, Empty, Failed, Loading, Tabs } from '../kit/bits.js';
 import { Tile } from '../components/groups.js';
 import { Icon } from '../kit/icon.js';
+import { RowActions } from '../kit/list-actions.js';
 import { confirmAction } from '../kit/confirm.js';
 import { Dialog, openDialog } from '../kit/dialog.js';
 import { useDialogGuide } from '../components/help.js';
 import { errAt, Field, FormError, Switch, SwitchRow, TypedInput } from '../kit/fields.js';
-import { ShareDialog } from '../components/share.js';
 import { TxActions, TxGrid, useTxResult } from '../components/txtable.js';
 import { DocumentsList } from '../components/documents-list.js';
 import { HoldingsGrid } from '../components/holdings-grid.js';
@@ -54,9 +48,8 @@ import { asNumber, ListGrid } from '../components/listgrid.js';
 import { ReloadTool } from '../kit/grid/reload.js';
 import { toast } from '../kit/toast.js';
 import { RANGES, TimeChart } from '../charts/chart.js';
-import { BY_TYPE } from '../account-types/index.js';
+import { BY_TYPE, kindHeld } from '../account-types/index.js';
 import { ShareMarks } from './accounts.js';
-import { ImportDialog } from './import.js';
 import { AcctRec, KEPT_BY, KeptBy, LOT_METHODS } from './new-account.js';
 import {
   DraftDialog,
@@ -66,11 +59,26 @@ import {
   saveOne,
   useDraft,
 } from '../components/draft-form.js';
-import { TransactionDialog, Txn } from './transaction-dialog.js';
+import { Txn } from '../components/txn-record.js';
 import { Record as Rec, whyNotAdd, whyRead } from '../app/draft.js';
 import { FIELDS } from '../api/fields.js';
 import { Dec, dec } from '../kit/dec.js';
 import { Action, Answers, Attention, StatePill } from '../kit/state.js';
+import { later } from '../app/later.js';
+
+// Drawn or opened only after the first paint: loaded by import() (S17.3.4).
+const DocumentDialog = later(() => import('../components/document.js'), 'DocumentDialog');
+const UploadDialog = later(() => import('../components/upload-dialog.js'), 'UploadDialog');
+const ShareDialog = later(() => import('../components/share.js'), 'ShareDialog');
+const TransactionDialog = later(() => import('./transaction-dialog.js'), 'TransactionDialog');
+const ImportDialog = later(() => import('./import.js'), 'ImportDialog');
+const TradeDialog = later(() => import('./trade-dialog.js'), 'TradeDialog');
+const Closed = later(() => import('./positions.js'), 'Closed');
+const Open = later(() => import('./positions.js'), 'Open');
+const Payoff = later(() => import('../components/payoff.js'), 'Payoff');
+const Items = later(() => import('../components/items.js'), 'Items');
+const ItemsSummary = later(() => import('../components/items.js'), 'ItemsSummary');
+const SyncCard = later(() => import('../components/connections.js'), 'SyncCard');
 
 /** @param {{ id: string, tab?: string }} p */
 export default function Account({ id, tab }) {
@@ -496,10 +504,17 @@ function Reconcile({ a, all, reload }) {
               )} and ${date(
                 g[1],
               )}.</div>
-            <${Action} class="btn sm" why=${whyNotAdd('Txn', a)} onClick=${() =>
-              openDialog(ImportDialog, { accounts: all, accountId: a.id }).then(
-                again,
-              )}>Import File</${Action}></div>
+            <${RowActions} actions=${[
+              {
+                glyph: 'upload',
+                tip: 'Import File',
+                asks: true,
+                why: whyNotAdd('Txn', a),
+                onClick: () =>
+                  openDialog(ImportDialog, { accounts: all, accountId: a.id }).then(again),
+              },
+            ]} />
+          </div>
         `
       )}
       ${v.overlaps.map((/** @type {string[]} */ o) =>
@@ -574,6 +589,7 @@ function Reconcile({ a, all, reload }) {
 
 /** @param {{ a: any, check: any, all: any[], again: () => void }} p */
 function Mismatch({ a, check, all, again }) {
+  const { route } = useLocation();
   const s = check.suspects;
   // The first row where the file's running balance parts is named and opened (S1.11.3).
   const parting = useApi(s.firstParting ? `/transactions/${s.firstParting}` : null);
@@ -599,9 +615,20 @@ function Mismatch({ a, check, all, again }) {
               <div
                 class="grow"><span class="row-name">Possible duplicate</span>: ${ids
                   .length} identical rows on one day, or rows the file gave the same id.</div>
-              <${Action} class="btn sm" why=${whyRead(a)} onClick=${() =>
-                both.run(ids[0])}>Both Are Real</${Action}>
-                  <a class="btn sm" href=${`/ui/accounts/${a.id}/transactions`}>Remove One</a></div>
+              <${RowActions} actions=${[
+                {
+                  glyph: 'check',
+                  tip: 'Both Are Real',
+                  why: whyRead(a) || (both.busy ? 'Working…' : null),
+                  onClick: () => both.run(ids[0]).catch((e) => toast(e.message)),
+                },
+                {
+                  glyph: 'arrow-right',
+                  tip: 'Remove One',
+                  onClick: () => route(`/ui/accounts/${a.id}/transactions`),
+                },
+              ]} />
+            </div>
           `
         )}
         ${s.changed.length
@@ -625,10 +652,17 @@ function Mismatch({ a, check, all, again }) {
                 class="grow"><span class="row-name">Gap</span>: ${date(
                   g[0],
                 )} to ${date(g[1])} has no imports.</div>
-              <${Action} class="btn sm" why=${whyNotAdd('Txn', a)} onClick=${() =>
-                openDialog(ImportDialog, { accounts: all, accountId: a.id }).then(
-                  again,
-                )}>Import File</${Action}></div>
+              <${RowActions} actions=${[
+                {
+                  glyph: 'upload',
+                  tip: 'Import File',
+                  asks: true,
+                  why: whyNotAdd('Txn', a),
+                  onClick: () =>
+                    openDialog(ImportDialog, { accounts: all, accountId: a.id }).then(again),
+                },
+              ]} />
+            </div>
           `
         )}
         ${row
@@ -640,10 +674,17 @@ function Mismatch({ a, check, all, again }) {
                   row.date,
                 )} · ${row.payee || row.payeeRaw || 'no payee'} · <${Amt} v=${row
                   .amount} signed />.</div>
-              <button type="button" class="btn sm" onClick=${() =>
-                openDialog(TransactionDialog, { txn: row, accounts: all }).then((x) =>
-                  x && again()
-                )}>Open</button>
+              <${RowActions} actions=${[
+                {
+                  glyph: 'pencil',
+                  tip: 'Open',
+                  asks: true,
+                  onClick: () =>
+                    openDialog(TransactionDialog, { txn: row, accounts: all }).then((x) =>
+                      x && again()
+                    ),
+                },
+              ]} />
             </div>
           `
           : null}

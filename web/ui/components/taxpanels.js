@@ -3,6 +3,7 @@
 // retirement, deductions, giving, education and gifts, loans and property, and what to look
 // at.
 import { useState } from 'preact/hooks';
+import { useLocation } from 'preact-iso';
 import { html } from '../app/html.js';
 import { useApi } from '../app/hooks.js';
 import { api } from '../api/client.js';
@@ -10,9 +11,10 @@ import { date, quantity, symbol } from '../kit/format.js';
 import { Amt, said } from '../kit/amount.js';
 import { Chips, Empty, Failed, Loading } from '../kit/bits.js';
 import { Icon } from '../kit/icon.js';
+import { RowActions } from '../kit/list-actions.js';
 import { Dec, dec, num } from '../kit/dec.js';
 import { whyRead } from '../app/draft.js';
-import { Action, Attention, StatePill } from '../kit/state.js';
+import { Attention, StatePill } from '../kit/state.js';
 import { asNumber, choicesOf, ListGrid } from './listgrid.js';
 
 export const PANEL_TABS = /** @type {[string, string][]} */ ([
@@ -925,6 +927,7 @@ function Property({ p }) {
  * @param {{ p: any, b: any, reload: () => void }} props
  */
 function Issues({ p, b, reload }) {
+  const { route } = useLocation();
   const waive = () => api.post(`/tax-books/${b.id}/no-amendment`).then(reload);
   return html`
     <div class="card">${p.issues.length
@@ -934,8 +937,19 @@ function Issues({ p, b, reload }) {
             class="list-item"><${Icon} name="alert" /><span class="grow">${said(i.text)}</span>${i
                 .kind === 'changed-after-filing'
               ? html`
-                ${''}<a class="btn sm" href="/ui/taxes/filings">Add Amended Return</a><${Action}
-                  class="btn sm" why=${whyRead(b)} onClick=${waive}>No Amendment Needed</${Action}>
+                <${RowActions} actions=${[
+                  {
+                    glyph: 'plus',
+                    tip: 'Add Amended Return',
+                    onClick: () => route('/ui/taxes/filings'),
+                  },
+                  {
+                    glyph: 'check',
+                    tip: 'No Amendment Needed',
+                    why: whyRead(b),
+                    onClick: waive,
+                  },
+                ]} />
               `
               : i.link
               ? html`<a class="small" href=${i.link}>Look</a>`

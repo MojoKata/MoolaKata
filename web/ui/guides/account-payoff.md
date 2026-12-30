@@ -90,7 +90,7 @@ The asset class for the comparison; its expected return is yours, from Profile â
 
 Plans kept for this loan. **Show** puts one back in the form. **Follow** makes it the plan you are
 following: from that day, the loan's Overview shows whether what you have overpaid is ahead of it or
-behind.
+behind. On the plan followed it is **Stop Following**.
 
 ## Plan name
 

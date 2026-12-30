@@ -11,6 +11,7 @@ import { TypedInput } from './fields.js';
 import { Icon } from './icon.js';
 import { fold, searchable } from './typedown.js';
 import { MAX_ROWS, withMark } from './typing.js';
+import { hostHere } from './setup.js';
 
 /**
  * @typedef {{ label?: string, onSelect?: () => void, href?: string, target?: string,
@@ -83,6 +84,8 @@ const stops = (menu) =>
 
 /** A menu longer than this draws only the items in its scroll's view (S12.1.3). */
 const MANY = 40;
+
+hostHere('menu', MenuHost);
 
 export function MenuHost() {
   const ref = useRef(/** @type {HTMLDivElement | null} */ (null));

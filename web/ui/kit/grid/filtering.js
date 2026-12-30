@@ -2,11 +2,6 @@
 // Filter, a submenu by its kind, its box turning it off and on; Filters, the ones saved by name;
 // which are in force, and whether a row holds to them all (a grid read whole), or the
 // query a list the server holds is sent (one read a block at a time).
-import { html } from '../html.js';
-import { useState } from 'preact/hooks';
-import { Dialog, openDialog } from '../dialog.js';
-import { Field, Input } from '../fields.js';
-import { confirmAction } from '../confirm.js';
 import { blankFilter, clause, complete, given, matches, PERIODS, query } from './filter.js';
 import { readKept, writeKept } from './kept.js';
 
@@ -165,8 +160,16 @@ export function filterItems(o) {
   return [filter, filters];
 }
 
-/** Save… : a name for the filters in force, asked first where it is taken. @param {any} o */
+/**
+ * Save… : a name for the filters in force, asked first where it is taken. The dialog and the
+ * question load when asked for, not with the grid (S17.3.4). @param {any} o
+ */
 async function save(o) {
+  const [{ openDialog }, { confirmAction }, { SaveDialog }] = await Promise.all([
+    import('../dialog.js'),
+    import('../confirm.js'),
+    import('./save-filters.js'),
+  ]);
   const name = await openDialog(SaveDialog, {});
   if (!name) return;
   const at = o.saved.findIndex((/** @type {Saved} */ s) => s.name === name);
@@ -178,23 +181,6 @@ async function save(o) {
       keep,
     ],
   );
-}
-
-/** @param {{ close: (v?: string) => void }} p */
-function SaveDialog({ close }) {
-  const [name, setName] = useState('');
-  return html`
-    <${Dialog} title="Save Filters" close=${close} changed=${() => name !== ''}
-      onSubmit=${() => name.trim() && close(name.trim())}
-      footer=${html`
-        <button type="button" class="btn" data-cancel>Discard</button>
-        <button type="submit" class="btn primary">Save</button>
-      `}>
-      <${Field} label="Name" id="filters-name">
-        <${Input} value=${name} onInput=${setName} placeholder="ex: Large expenses" />
-        </${Field}>
-        </${Dialog}>
-  `;
 }
 
 const MATCHES = /** @type {Record<string, [string, string][]>} */ ({

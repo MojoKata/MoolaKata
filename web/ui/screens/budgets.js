@@ -16,13 +16,11 @@ import { Icon } from '../kit/icon.js';
 import { Dialog, openDialog } from '../kit/dialog.js';
 import { errAt, Field, FormError, Input, Select, SwitchRow, TypedInput } from '../kit/fields.js';
 import { toast } from '../kit/toast.js';
-import { ShareDialog } from '../components/share.js';
 import { BarChart, FlowChart } from '../charts/chart.js';
 import { Dec, dec, num } from '../kit/dec.js';
 import { READ_ONLY, Record, whyNot, whyNotAdd, whyRead } from '../app/draft.js';
 import { DraftDialog, RecField, saveNow, saveOne, useDraft } from '../components/draft-form.js';
 import { FIELDS } from '../api/fields.js';
-import { TransactionDialog } from './transaction-dialog.js';
 import { changes } from '../app/stream.js';
 import { spreadByBalance } from '../app/reserves.js';
 import { Amt, said } from '../kit/amount.js';
@@ -37,6 +35,12 @@ import {
   wordsOf,
 } from '../components/listgrid.js';
 import { rowActions } from '../kit/grid/row-actions.js';
+import { RowActions } from '../kit/list-actions.js';
+import { later } from '../app/later.js';
+
+// Drawn or opened only after the first paint: loaded by import() (S17.3.4).
+const ShareDialog = later(() => import('../components/share.js'), 'ShareDialog');
+const TransactionDialog = later(() => import('./transaction-dialog.js'), 'TransactionDialog');
 
 /** Money drawn as an amount, blurred in privacy mode (S12.3). @param {any} v @param {any} [o] */
 const shownMoney = (v, o) => html`<span class="amt">${money(v, o)}</span>`;
@@ -465,12 +469,17 @@ function ThisMonth({ b, month, reloadList }) {
                     class="small dim">${date(m.createdAt.slice(0, 10))} · ${m.byName}${m.note
                       ? ` · “${m.note}”`
                       : ''}</div></div>
-                  <${Action} class="icon-btn" why=${whyRead(b)} aria-label="Delete the move"
-                    onClick=${() => unmove(m).catch((e) => toast(e.message))}>
-                    <${Icon}
-                      name="x" />
-                    </${Action}>
-                    </div>
+                  <${RowActions} actions=${[
+                    {
+                      glyph: 'trash',
+                      tip: 'Delete',
+                      label: 'Delete the move',
+                      tone: 'deny',
+                      why: whyRead(b),
+                      onClick: () => unmove(m).catch((e) => toast(e.message)),
+                    },
+                  ]} />
+                </div>
               `
             )
             : html`<${Empty}>None this month</${Empty}>`}
@@ -489,8 +498,15 @@ function ThisMonth({ b, month, reloadList }) {
                     : `${m.otherAccountName} → ${m.accountName}`}<div class="small dim">${m.payee ||
                     'a transfer'}</div></div>
                   <span class="num amt">${money(m.amount)}</span>
-                  <button type="button" class="btn sm" data-help="sort" onClick=${() =>
-                    sort(m.transactionId)}>Sort</button>
+                  <${RowActions} actions=${[
+                    {
+                      glyph: 'pencil',
+                      tip: 'Sort',
+                      asks: true,
+                      help: 'sort',
+                      onClick: () => sort(m.transactionId),
+                    },
+                  ]} />
                 </div>
               `
               // An account not shared with the viewer: its rows added into one, no
@@ -502,7 +518,15 @@ function ThisMonth({ b, month, reloadList }) {
                     ? 'left the budget'
                     : 'entered the budget'}</div></div>
                   <span class="num amt">${money(m.amount)}</span>
-                  <${Action} class="btn sm" data-help="sort" why=${NOT_SHARED_SORT}>Sort</${Action}>
+                  <${RowActions} actions=${[
+                    {
+                      glyph: 'pencil',
+                      tip: 'Sort',
+                      asks: true,
+                      help: 'sort',
+                      why: NOT_SHARED_SORT,
+                    },
+                  ]} />
                 </div>
               `
           )}
@@ -628,9 +652,16 @@ function Review({ b }) {
               o.over,
             )} over</div>${b.moves
               ? html`
-                <${Action} class="btn sm" data-help="cover-from" why=${moveWhy}
-                  onClick=${() =>
-                    cover(o.categoryId).catch((e) => toast(e.message))}>Cover From…</${Action}>
+                <${RowActions} actions=${[
+                  {
+                    glyph: 'move',
+                    tip: 'Cover From',
+                    asks: true,
+                    help: 'cover-from',
+                    why: moveWhy,
+                    onClick: () => cover(o.categoryId).catch((e) => toast(e.message)),
+                  },
+                ]} />
               `
               : null}</div>
         `
@@ -712,27 +743,38 @@ function BudgetList({ budgets, reload }) {
   const item = (/** @type {any} */ x) =>
     html`
       <div class="list-item wraps">
-        <div class="grow"><span class="row-name">${x
-          .name}</span> <span class="pill">${x.method === 'envelope'
-          ? 'Envelope'
-          : 'Tracking'}</span>${x.active ? html`${' '}<span class="pill ok">active</span>` : null}
+        <div
+          class="grow"><span class="row-name">${x
+            .name}</span> <span class="pill">${x.method === 'envelope'
+            ? 'Envelope'
+            : 'Tracking'}</span>${x.active ? html`${' '}<span class="pill ok">active</span>` : null}
           <div class="row-more">${x.accountIds.length} account${x.accountIds.length === 1
             ? ''
             : 's'}${x.reserves ? ' · reserves' : ''}${x.moves ? ' · moves' : ''} · ${x.access.mine
             ? (x.sharedWith ? `shared with ${x.sharedWith}` : 'yours')
             : `${x.ownerName}'s`}</div></div>
-        <a href=${`/ui/budgets/${x.id}/month`}>Open</a>${x.active
-          ? null
-          : html`<button type="button" class="btn sm" onClick=${() =>
-            openDialog(MakeActiveDialog, { b: x, from: active }).then((y) =>
-              y && reload()
-            )}>Make Active</button>`}
-        <button type="button" class="btn sm" onClick=${() =>
-          openDialog(CopyDialog, { b: x }).then((y) => {
-            if (!y) return;
-            reload();
-            route(`/ui/budgets/${y.id}/month`);
-          })}>Copy as Scenario…</button>
+        <a href=${`/ui/budgets/${x.id}/month`}>Open</a>
+        <${RowActions} actions=${[
+          // The active budget has nothing to make active: its place is kept (S12.20.19.2).
+          x.active ? null : {
+            glyph: 'star',
+            tip: 'Make Active',
+            asks: true,
+            onClick: () =>
+              openDialog(MakeActiveDialog, { b: x, from: active }).then((y) => y && reload()),
+          },
+          {
+            glyph: 'copy',
+            tip: 'Copy as Scenario',
+            asks: true,
+            onClick: () =>
+              openDialog(CopyDialog, { b: x }).then((y) => {
+                if (!y) return;
+                reload();
+                route(`/ui/budgets/${y.id}/month`);
+              }),
+          },
+        ]} />
       </div>
     `;
   return html`
@@ -1122,9 +1164,15 @@ function WhereMoneyIs({ b, month }) {
                     x,
                     'a transfer',
                   )}</div></span>${x.kept ? null : html`
-                  <${Action} class="btn sm" data-help="keep-own"
-                    why=${x.transactionId ? moveWhy : NOT_SHARED_KEEP} onClick=${() =>
-                      keepOwn(x)}>Keep as Account's Own</${Action}>
+                  <${RowActions} actions=${[
+                    {
+                      glyph: 'bank',
+                      tip: "Keep as Account's Own",
+                      help: 'keep-own',
+                      why: x.transactionId ? moveWhy : NOT_SHARED_KEEP,
+                      onClick: () => keepOwn(x),
+                    },
+                  ]} />
                 `}</div>
             `
           )}
@@ -1133,9 +1181,16 @@ function WhereMoneyIs({ b, month }) {
               <div
                 class="list-item"><span class="grow">Unassigned<div class="small dim">${shownMoney(
                   x.free,
-                )} ${what(x, 'landed')}</div></span><${Action} class="btn sm"
-                  data-help="unassigned" why=${x.transactionId ? moveWhy : NOT_SHARED_ASSIGN}
-                  onClick=${() => assign(h, x)}>Assign</${Action}></div>
+                )} ${what(x, 'landed')}</div></span><${RowActions} actions=${[
+                  {
+                    glyph: 'target',
+                    tip: 'Assign',
+                    asks: true,
+                    help: 'unassigned',
+                    why: x.transactionId ? moveWhy : NOT_SHARED_ASSIGN,
+                    onClick: () => assign(h, x),
+                  },
+                ]} /></div>
             `
           )}
           <div class="list-item"><span class="grow dim">The account's balance${dec(h.balance).lt(

@@ -142,6 +142,10 @@ documents kept as documents.
 The purchase document, an appraisal, a certificate, the title, photos. Kept as documents, encrypted on
 this server.
 
+**Kind** says what the files you add next are: Photo, Appraisal, Certificate, Receipt or Other. It
+applies to every file of that upload, and each one keeps it; change one later in its own dialog. A
+receipt is read for its date, total and merchant, as any receipt is.
+
 ## Sale
 
 The day it was sold, the proceeds and the fees (0 for none), each needed, recorded when you save

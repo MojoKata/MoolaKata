@@ -6,7 +6,7 @@ uploaded and removed, a sale as recorded and undone, and what one who only reads
 import json
 
 import pytest
-from browser import asked_discard, choose, made, pass_on, press_in_dialog, signed_in, wait
+from browser import asked_discard, choices, choose, made, pass_on, press_in_dialog, signed_in, wait
 from edits import edit, make
 from test_browser_cov_documents import uploaded  # noqa: F401 (a fixture)
 from test_documents import png
@@ -212,7 +212,8 @@ def test_a_metal_valued_at_spot_shows_its_ounces_spot_and_premium(browser, house
 
 def test_documents_are_uploaded_kept_with_the_item_and_removed(browser, household, uploaded):  # noqa: F811
     """S12.15.7: a file added is uploaded at once and listed by its name, kept with the item
-    when it saves; one removed is let go at the next save."""
+    when it saves, of the kind its upload picked (S1.10.1); one removed is let go at the next
+    save."""
     h = household
     coll = made(make(h.c, "Acct", name="Cov stamps", type="collectibles"))
     stamp = made(make(h.c, "Item", accountId=coll["id"], name="Penny Black",
@@ -230,10 +231,22 @@ def test_documents_are_uploaded_kept_with_the_item_and_removed(browser, househol
     doc = page.locator(".dialog .list-item", has_text="stamp.png")
     doc.wait_for()
     assert page.locator("#f-item-files").input_value() == ""
+    # The next upload's kind is picked (S1.10.1): a photo unless another is named.
+    kind = page.locator(".dialog #x-item-files-kind")
+    assert choices(kind) == ["Photo", "Appraisal", "Certificate", "Receipt", "Other"]
+    choose(kind, label="Receipt")
+    page.locator("#f-item-files").set_input_files(
+        {"name": "bill.png", "mimeType": "image/png", "buffer": png((91, 20, 160))}
+    )
+    page.locator(".dialog .list-item", has_text="bill.png").wait_for()
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
     it = h.c.get(f"/ui/api/items/{stamp['id']}").json()
-    assert [d["fileName"] for d in it["documents"]] == ["stamp.png"]
+    kinds = {
+        d["fileName"]: h.c.get(f"/ui/api/documents/{d['id']}").json()["kind"]
+        for d in it["documents"]
+    }
+    assert kinds == {"stamp.png": "photo", "bill.png": "receipt"}
     # Opened again, it is listed by its name, and removed.
     opened(page, problems, "Penny Black")
     tab(page, problems, "Valuation")
@@ -242,7 +255,11 @@ def test_documents_are_uploaded_kept_with_the_item_and_removed(browser, househol
     assert doc.count() == 0
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
-    assert h.c.get(f"/ui/api/items/{stamp['id']}").json()["documents"] == []
+    it = h.c.get(f"/ui/api/items/{stamp['id']}").json()
+    assert [d["fileName"] for d in it["documents"]] == ["bill.png"]
+    # Let go, so the uploads are deleted after the test.
+    r = edit(h.c, "Item", f"/ui/api/items/{stamp['id']}", documentIds=[])
+    assert r.status_code == 200, r.text
     assert problems == []
     page.close()
 

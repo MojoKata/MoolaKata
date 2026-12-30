@@ -49,9 +49,11 @@
          **Categorize…**, attaches documents to the rows ticked, every row included, those the
          person may change, and Activity says how many transactions they went on. These and
          a transaction's dialog attach documents already uploaded (S9.3), and never upload one:
-         the **document picker** is the Documents list in small, its search and its **Inbox** /
-         **All** switch on Inbox, the documents ticked attached; with the inbox empty it says
-         so and links to Documents. An account's
+         the **document picker** is the Documents list in small, its search, its **Kind**
+         filter on Receipt (any other kind, or Any kind, chosen there) and its **Inbox** /
+         **All** switch on Inbox, the documents ticked attached; with nothing in the inbox of
+         that kind it says so and links to Documents. A transaction's dialog lists what is
+         attached to it under **Receipts**. An account's
          *Transactions* tab is the same grid without the Account column. A
          transaction's dialog marks it reimbursable (S2.9), and its **In budgets** line names
          each budget counting it, what it counts as there, and that budget's **Leave out**
@@ -157,7 +159,9 @@
       spending per year against its budget; a person's page their details, the plans they
       receive in, the ideas for them, what was given to them over the years, and a
       **Documents** card as an account's (S12.2.2, S9.3), its documents seen as the person
-      is (S9.6);
+      is (S9.6); and for a person who is a linked server's user, a read-only **Documents**
+      card a link, under its server's name, of the documents it shares with the reader
+      about them, each opening its file, or saying the copy is locked (S11.5.1.2);
    9. **Giving**: the year's target and progress, donations, organizations and the DAF
       (S7.9);
    10. **Taxes**: the tax-book picker (year and filers), **New tax book** and **Share**, then

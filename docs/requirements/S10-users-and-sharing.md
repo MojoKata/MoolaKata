@@ -36,8 +36,8 @@
          the admins only with a free one. Approval checks it again.
       2. **Deciding**: confirmed requests show under **Requests** in Users and Groups, with a
          count on its badge, each with the group it goes into and its row actions
-         (S12.20.19): **Approve** makes the user, in a group if one is chosen;
-         **Reject** turns it down. An email tells the person either way, and Activity records
+         (S12.20.19): **Approve**, a thumb up, makes the user, in a group if one is chosen;
+         **Reject**, a thumb down, turns it down. An email tells the person either way, and Activity records
          the request and the decision. The request stays as the record of it, keeping no
          password once it is decided or its link lapses unopened (`schema.md` §4.4.1).
    5. **Password reset** by an emailed link from *Forgot password?*. A changed email address
@@ -171,7 +171,7 @@
          remote user only ever reads), the Admins group, tax-book filers (S8.14.1), a
          spouse (S10.10.4), the owner of anything, and who receives alerts (S12.11). A
          remote user has a person too, filled from its server and used only for gifts
-         (S10.10.1).
+         and the documents its server shares about them (S10.10.1).
       3. **Settings › Linked Servers** lists each link's users, read only.
    4. **What an item is built from is named with it.** A budget, a portfolio, a tax book, a
       gift plan and a projection are built from other items: accounts, for most, and a tax
@@ -265,7 +265,8 @@
        day that month has.* (Feb 30, or Feb 29 in a year that is not a leap year). **Every
        user is a person**: a user's display name and birthday are their person's, edited in
        Profile (the name by an admin in Edit user too). A remote user's person is filled from its server (S10.3.3.1) and is used only
-       for gifts. A new local user whose name is already that of a person here who isn't a user
+       for gifts, its page also showing, read only, the documents its server shares about
+       them (S11.5.1.2). A new local user whose name is already that of a person here who isn't a user
        becomes that person. A remote user gets a person of its own, joined to an existing
        person only when a local user who can change that person confirms it, which never
        changes whether the person is private.

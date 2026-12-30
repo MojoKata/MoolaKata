@@ -400,3 +400,66 @@ def test_a_document_on_a_gift_or_a_donation_names_it_and_none_at_all_says_so(pag
     finally:
         page.unroute_all(behavior="ignoreErrors")
     assert page.problems == []
+
+
+def test_a_persons_document_is_about_them_in_the_window_and_on_their_page(page, link):
+    """S11.5.1.2: a document shared on its own that is about a user of its server is named
+    *about* them on the window's Documents screen, and listed, read only, on the page of the
+    person they are here, opening its file; a locked copy's card says where to open it. The
+    answers are changed in the page."""
+    candace = next(p for p in api_items(page, "/ui/api/persons") if p["name"] == "Candace Doe")
+    doc = "Docmt_aboutcandace"
+
+    def items(route):
+        got = pass_on(route)
+        body = got.json()
+        row = body["items"][0]
+        body["items"].append({**row, "id": doc, "kind": "document", "name": "passport.png"})
+        route.fulfill(response=got, json=body)
+
+    def listed(route):
+        got = pass_on(route)
+        body = got.json()
+        body["items"].append({"id": doc, "itemId": doc, "contentType": "image/png", "length": 1,
+                              "thumbnail": None, "about": "Candace Doe",
+                              "aboutPersonId": candace["id"],
+                              "meta": {"kind": "certificate", "payee": "Passport"}})  # fmt: skip
+        route.fulfill(response=got, json=body)
+
+    card = {"linkId": link, "serverName": "doe-parents", "locked": False,
+            "files": [{"id": doc, "itemId": doc, "contentType": "image/png", "length": 1,
+                       "thumbnail": None, "about": "Candace Doe", "aboutPersonId": candace["id"],
+                       "meta": {"kind": "certificate", "payee": "Passport",
+                                "date": "2026-05-14"}}]}  # fmt: skip
+    answer = {"cards": [card]}
+
+    def theirs(route):
+        route.fulfill(status=200, json={"items": answer["cards"], "total": len(answer["cards"]),
+                                        "offset": 0, "limit": 500})  # fmt: skip
+
+    opened(page, link)
+    page.route(re.compile(rf"/ui/api/linked/{link}/items(\?|$)"), items)
+    page.route(re.compile(rf"/ui/api/linked/{link}/files(\?|$)"), listed)
+    page.route(re.compile(rf"/ui/api/persons/{candace['id']}/linked-documents(\?|$)"), theirs)
+    try:
+        visit(page, f"/ui/linked/{link}/documents")
+        certificates = page.locator(
+            ".content .card", has=page.locator("h3", has_text="Certificate")
+        )
+        expect(certificates.locator(".list-item", has_text="Passport")).to_contain_text(
+            "about Candace Doe"
+        )
+        visit(page, f"/ui/gifts/people/{candace['id']}")
+        linked = page.locator('main .card:has(h3:has-text("Documents on doe-parents"))')
+        row = linked.locator("a.list-item", has_text="Passport")
+        expect(row).to_contain_text("Certificate · May 14, 2026")
+        assert row.get_attribute("href") == f"/ui/api/linked/{link}/files/{doc}"
+        answer["cards"] = [{**card, "locked": True, "files": []}]
+        visit(page, f"/ui/gifts/people/{candace['id']}")
+        expect(linked).to_contain_text("Locked: open doe-parents to enter its access key")
+        assert linked.get_by_role("link", name="open doe-parents").get_attribute("href") == (
+            f"/ui/linked/{link}"
+        )
+    finally:
+        page.unroute_all(behavior="ignoreErrors")
+    assert page.problems == []

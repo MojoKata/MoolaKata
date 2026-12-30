@@ -14,13 +14,16 @@ import { Avatar, Chips, Empty, Failed, Loading } from '../kit/bits.js';
 import { GROUP_LABELS, Tile } from '../components/groups.js';
 import { Icon } from '../kit/icon.js';
 import { openDialog } from '../kit/dialog.js';
-import { ShareDialog } from '../components/share.js';
-import { NewAccount } from './new-account.js';
-import { ImportDialog } from './import.js';
 import { BY_TYPE } from '../account-types/index.js';
 import { Action } from '../kit/state.js';
 import { asNumber, ListGrid } from '../components/listgrid.js';
 import { rowActions } from '../kit/grid/row-actions.js';
+import { later } from '../app/later.js';
+
+// Drawn or opened only after the first paint: loaded by import() (S17.3.4).
+const ShareDialog = later(() => import('../components/share.js'), 'ShareDialog');
+const NewAccount = later(() => import('./new-account.js'), 'NewAccount');
+const ImportDialog = later(() => import('./import.js'), 'ImportDialog');
 
 const FILTERS = /** @type {[string, string][]} */ ([
   ['all', 'All'],

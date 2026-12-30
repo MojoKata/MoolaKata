@@ -19,7 +19,7 @@ import { DraftDialog, RecField, useDraft } from '../components/draft-form.js';
 import { useDialogGuide } from '../components/help.js';
 import { isBitcoin, LotPicks } from '../components/lot-picks.js';
 import { optionCash, OptionFields, useOptionDraft } from '../components/optiontrade.js';
-import { Txn } from './transaction-dialog.js';
+import { Txn } from '../components/txn-record.js';
 
 /** The kinds of trade, as the dialog's chips name them. */
 export const KINDS = /** @type {[string, string][]} */ ([
@@ -81,12 +81,8 @@ function useShareDraft(kind, listed, accountId, start) {
   }, [accountId]);
 }
 
-/**
- * The kind of shares an account of this type holds, which its own **Add Trade** opens on
- * (S12.2.5): coins in a crypto exchange or a wallet, a stock, ETF or fund in any other.
- * @param {string} type
- */
-export const kindHeld = (type) => (BY_TYPE[type]?.group === 'crypto' ? 'crypto' : 'stock');
+// Kept with the account types, so an account's screen names it without this dialog.
+export { kindHeld } from '../account-types/index.js';
 
 /**
  * `accountId` and `kind` an account's own **Add Trade** (its Holdings), opening on the kind it

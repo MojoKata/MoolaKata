@@ -7,21 +7,14 @@ import { createContext } from 'preact';
 import { computed, signal } from '@preact/signals';
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { html } from './html.js';
-import { IdPrefix } from './fields.js';
 import { Icon } from './icon.js';
+import { hostHere, IdPrefix, told, unsaved as said } from './setup.js';
 
-/**
- * Where the dialogs sit, which the app says once (`placeDialogs`): the part of the page kept in
- * reach beside them and its width, the parts masked while one is open, and whether something
- * outside the dialogs (a screen's form) holds changes not saved.
- * @type {{ beside: () => Element | null, width: () => number, masked: () => HTMLElement[],
- *   changes: () => boolean }}
- */
-let place = { beside: () => null, width: () => 0, masked: () => [], changes: () => false };
-/** @param {Partial<typeof place>} p */
-export function placeDialogs(p) {
-  place = { ...place, ...p };
-}
+// Where the dialogs sit, which the app says once (`placeDialogs`): the part of the page kept in
+// reach beside them and its width, the parts masked while one is open, and whether something
+// outside the dialogs (a screen's form) holds changes not saved. Kept in setup.js, so it is said
+// before this module loads (S17.3.4).
+export { placeDialogs } from './setup.js';
 
 const FOCUSABLE =
   'a[href],button,input:not([type=hidden]),textarea,summary,[tabindex],[contenteditable]';
@@ -69,7 +62,7 @@ const unsaved = new Set(/** @type {(() => boolean)[]} */ ([]));
 /** Whether an open dialog, or a screen's form, holds changes not saved: they are lost if the
  * session ends now. */
 export function dialogHasChanges() {
-  return [...unsaved].some((has) => has()) || place.changes();
+  return [...unsaved].some((has) => has()) || told.place.changes();
 }
 
 /** The history entries the dialogs add: this page's, and each one's place, the later higher. */
@@ -113,6 +106,9 @@ export function closeAllDialogs() {
 /** Whether the dialog drawing here is the one on top. */
 const OnTop = createContext(true);
 
+hostHere('dialog', DialogHost);
+said.inDialogs = dialogHasChanges;
+
 export function DialogHost() {
   const all = stack.value;
   const open = all.length > 0;
@@ -120,7 +116,7 @@ export function DialogHost() {
   // and cleared in the same commit as the dialogs, never a frame late.
   useLayoutEffect(() => {
     if (!open) return;
-    const masked = place.masked();
+    const masked = told.place.masked();
     for (const m of masked) m.inert = true;
     return () => {
       for (const m of masked) m.inert = false;
@@ -232,7 +228,7 @@ export function Dialog(
       } else if (e.key === 'Tab') {
         // Round the dialog's fields, then what is beside it (the guide's links and terms), and back.
         const [d0, d1] = ends(el);
-        const [g0, g1] = ends(place.beside());
+        const [g0, g1] = ends(told.place.beside());
         // From the end of one part to the start of the other; round the dialog alone without one.
         const to = new Map(e.shiftKey ? [[d0, g1 || d1], [g0, d1]] : [[d1, g0 || d0], [g1, d0]])
           .get(/** @type {HTMLElement} */ (document.activeElement));
@@ -266,7 +262,7 @@ export function Dialog(
   };
   // The mask stops at what is kept beside it, which stays in reach, and so isn't hidden from
   // screen readers either: the masked content is inert instead.
-  const beside = place.width();
+  const beside = told.place.width();
   return html`
     <div class="scrim" style=${{ right: beside + 'px' }} onClick=${(/** @type {any} */ e) =>
       e.target === e.currentTarget && !has() && close()}>

@@ -28,15 +28,18 @@ import {
   useReading,
 } from '../kit/fields.js';
 import { toast } from '../kit/toast.js';
-import { ShareDialog } from '../components/share.js';
 import { FanChart, PathsChart, TimeChart } from '../charts/chart.js';
 import { copied, num } from '../kit/dec.js';
 import { Record as Rec, whyNot } from '../app/draft.js';
 import { DraftForm, saveNow, saveOne, useDraft } from '../components/draft-form.js';
 import { FIELDS } from '../api/fields.js';
 import { Action, StatePill } from '../kit/state.js';
-import { MODEL_NAMES } from './profile.js';
+import { MODEL_NAMES } from '../app/models.js';
 import { ListGrid } from '../components/listgrid.js';
+import { later } from '../app/later.js';
+
+// Drawn or opened only after the first paint: loaded by import() (S17.3.4).
+const ShareDialog = later(() => import('../components/share.js'), 'ShareDialog');
 
 const GOAL = /** @type {Record<string, [string, string]>} */ ({
   retirement: ['Retirement', 'retire'],
