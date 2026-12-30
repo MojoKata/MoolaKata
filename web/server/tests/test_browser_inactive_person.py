@@ -38,6 +38,15 @@ def site(tmp_path_factory):
     active. Its base address, Jane's API client and the records."""
     base, proc = unlocked(tmp_path_factory.mktemp("inactive"))
     c = client(base)
+    # Stopped however its making ends: a refusal there would leave it running otherwise.
+    try:
+        yield _made(base, c)
+    finally:
+        c.close()
+        stop(proc)
+
+
+def _made(base: str, c) -> SimpleNamespace:
     made(
         c.post(
             "/ui/api/welcome/admin",
@@ -59,9 +68,7 @@ def site(tmp_path_factory):
                      receivers=[ivo["id"]]))  # fmt: skip
     row = next(u for u in c.get("/ui/api/users").json()["items"] if u["id"] == user["id"])
     made(change(c, "User", row, active=False))
-    yield SimpleNamespace(base=base, c=c, ivo=ivo, account=a, plan=plan)
-    c.close()
-    stop(proc)
+    return SimpleNamespace(base=base, c=c, ivo=ivo, account=a, plan=plan)
 
 
 def test_a_529_names_him_and_offers_him_for_nothing_new(browser, site):
