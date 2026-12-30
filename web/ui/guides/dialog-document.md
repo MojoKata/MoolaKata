@@ -26,7 +26,7 @@ transaction to attach to; made a receipt, it is read. Made another kind, it keep
 and typed. The kind decides what a share to a linked server sends of it: a receipt with
 **Include receipts**, any other with **Include documents**.
 
-## Filed {#filed}
+## Filed {#document-filed}
 
 Kept on its own: out of the inbox and its count, listed under **Filed**. A filed document is seen
 by you and those you share it with; attached to something, it stays filed.

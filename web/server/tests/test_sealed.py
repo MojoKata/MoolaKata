@@ -447,7 +447,7 @@ def test_a_files_sealing_is_derived_as_written_a_known_answer():
     assert secret.hex() == "1810a3619efcc89ebe66df27cc7b182d4e39d539d344b325b1b1e444bacd1439"
     assert secret != link_key
     data = bytes(i % 251 for i in range(70_000))
-    way, fid, sha = "ab" * 8, "Docmt_kat", hashlib.sha256(data).hexdigest()
+    way, fid, sha = "ab" * 8, "Rcpt_kat", hashlib.sha256(data).hexdigest()
     out = b"".join(sealed.seal_file(pub, way, fid, sha, secret, [data]))
     label = b"moolakata link file seal"
     info = _fields(label, pub, way.encode(), fid.encode(), sha.encode())

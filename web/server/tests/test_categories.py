@@ -327,7 +327,7 @@ def test_every_key_the_server_names_is_kept(server):
         if "dev" in path.relative_to(root).parts or "alembic" in path.parts:
             continue
         found |= set(pattern.findall(path.read_text()))
-    found.discard("admins")  # the Admins group's key, not a category's
+    found -= {"admins", "everyone"}  # the built-in groups' keys, not a category's
     assert found and found <= SERVER_KEYS, found - SERVER_KEYS
 
 

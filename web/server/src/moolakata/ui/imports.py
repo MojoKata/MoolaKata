@@ -1097,7 +1097,7 @@ def _keep_file(s, srv, c: Caller, ready, held: Held, owners, institution, start,
 
     kept = []
     for owner, account_ids in owners.items():
-        r = documents.record(s, srv, owner, ready[owner]).document
+        r = documents.record(s, srv, owner, ready[owner], kind="statement").document
         # Attached first: an importer who isn't its owner writes it through the account.
         for a in account_ids:
             documents.attach_account(s, c.id, r, a)

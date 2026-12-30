@@ -498,9 +498,8 @@ def unlink(s: Session, user_id: str, ln: DocumentLink) -> None:
 
 
 def attach_account(s: Session, user_id: str, r: Document, account_id: str) -> None:
-    """A statement kept as a document on its account (S1.3.3): of kind statement (S9.9)."""
+    """A statement kept as a document on its account (S1.3.3), recorded of kind statement (S9.9)."""
     access.account(s, user_id, account_id, "write")
-    r.kind = "statement"
     if by_key(s, DocumentLink, documentId=r.id, kind="account", itemId=account_id) is None:
         s.add(
             DocumentLink(

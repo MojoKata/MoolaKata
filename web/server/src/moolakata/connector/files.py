@@ -160,7 +160,7 @@ def _keep(srv, c: Connection, a: Account, data: bytes, name: str, media: str) ->
         ).first()
         if twice is not None:
             return {"imported": None, "kept": True, "repeated": True}
-        stored = documents.record(s, srv, c.ownerId, ready)
+        stored = documents.record(s, srv, c.ownerId, ready, kind="statement")
         r = stored.document
         r.date = end
         r.payee = statements.name(institution or a.institution, start, end)

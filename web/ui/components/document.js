@@ -491,7 +491,7 @@ export function DocumentDialog({ close, id, account }) {
         <div style=${{ flex: '0 1 280px' }}>
           <${RecField} rec=${rec} name="kind" label="Kind" id="document-kind" options=${KINDS}
             disabled=${!canEdit} />
-          <div class="list-item"><span class="grow" data-help="filed">Filed</span><${Switch}
+          <div class="list-item"><span class="grow" data-help="document-filed">Filed</span><${Switch}
             id="document-filed" label="Filed" on=${!!rec.get('filed')} why=${whyRead(r)}
             onChange=${(/** @type {boolean} */ v) => rec.set('filed', v)} /></div>
           ${r.access.shareable

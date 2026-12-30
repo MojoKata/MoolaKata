@@ -155,11 +155,11 @@ def test_what_a_link_brings_in_is_listed_oldest_share_first_naming_its_people(
 
     want = [
         {"kind": "account", "ownerName": "Owner 1", "sharedAt": _iso(T0 - 2 * day),
-         "names": ["Jane"], "includeReceipts": False},
+         "names": ["Jane"], "includeReceipts": False, "includeDocuments": False},
         {"kind": "account", "ownerName": "Owner 2", "sharedAt": _iso(T0 - day),
-         "names": [], "includeReceipts": False},
+         "names": [], "includeReceipts": False, "includeDocuments": False},
         {"kind": "account", "ownerName": "Owner 0", "sharedAt": _iso(T0),
-         "names": ["Jane", "John"], "includeReceipts": True},
+         "names": ["Jane", "John"], "includeReceipts": True, "includeDocuments": False},
     ]  # fmt: skip
     for reverse in ("ON", "OFF"):
         # SQLite's rows turned round where a query asks no order, then as it gives them.
@@ -239,11 +239,11 @@ def test_what_a_link_sends_is_one_entry_per_item_naming_its_live_people_there(
 
     assert _links(admin_client)[ours]["outgoing"] == [
         {"kind": "account", "ownerName": "Jane", "sharedAt": _iso(T0 - 3 * hour),
-         "names": ["Bart", "Lisa"], "includeReceipts": True},
+         "names": ["Bart", "Lisa"], "includeReceipts": True, "includeDocuments": False},
         {"kind": "account", "ownerName": "Jane", "sharedAt": _iso(T0 - hour),
-         "names": ["Bart"], "includeReceipts": False},
+         "names": ["Bart"], "includeReceipts": False, "includeDocuments": False},
         {"kind": "person", "ownerName": "System", "sharedAt": _iso(T0),
-         "names": ["Lisa"], "includeReceipts": False},
+         "names": ["Lisa"], "includeReceipts": False, "includeDocuments": False},
     ]  # fmt: skip
 
 
@@ -267,7 +267,7 @@ def test_a_share_with_a_remote_user_set_inactive_is_not_listed_as_sent(server, a
 
     assert _links(admin_client)[ours]["outgoing"] == [
         {"kind": "account", "ownerName": "Jane", "sharedAt": _iso(T0),
-         "names": ["Bart"], "includeReceipts": False},
+         "names": ["Bart"], "includeReceipts": False, "includeDocuments": False},
     ]  # fmt: skip
 
 
@@ -302,7 +302,7 @@ def test_a_gift_plan_for_the_peers_own_person_is_not_listed_as_sent(server, admi
 
     assert _links(admin_client)[ours]["outgoing"] == [
         {"kind": "gift-plan", "ownerName": "Jane", "sharedAt": _iso(T0),
-         "names": ["Bart"], "includeReceipts": False},
+         "names": ["Bart"], "includeReceipts": False, "includeDocuments": False},
     ]  # fmt: skip
 
 
