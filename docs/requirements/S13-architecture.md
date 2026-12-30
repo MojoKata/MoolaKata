@@ -142,11 +142,17 @@
       every session of that user at once; a request already running is answered as it began,
       and the next is refused (401). The cookie's `Max-Age` is the absolute lifetime, so
       a browser restart keeps the session. After a password change, the browser that made it
-      gets a new session, its old one ending at once with the others. The page makes the swap
-      safe: it sends the change once every request it has in flight is answered, holds every
-      request asked for meanwhile until the change's answer sets the new cookie, then sends
-      them with it, and its live stream (S12.6) closes before the change and opens again on
-      the new session; accepting an invitation signs in, and a reset does not. The new
+      gets a new session, its old one ending at once with the others. Its tabs make the swap
+      safe, every request going through the browser's API client: the changing tab tells the
+      others of the change first, over a channel of the browser's own; each tab holds every
+      request asked for from then and lets those in flight finish, then answers; the change
+      goes once every tab has answered, or after 5 seconds, so a closed or frozen tab cannot
+      hold it. Its answer sets the new cookie; the changing tab then tells the others it is
+      done, and each sends what it held with the cookie the browser now holds (a tab told of
+      a change that never says it is done goes on after 30 seconds). The changing tab's live
+      stream (S12.6) closes before the change and opens again on the new session; another
+      tab's goes on as the new session's. Accepting an invitation signs in, and a reset does
+      not. The new
       token at a change of privilege starts its own absolute lifetime.
    2. **Re-authentication**: changing the password, the email address or two-step, an admin
       resetting another user's two-step (S10.1.6.4), making an access token, creating a linked

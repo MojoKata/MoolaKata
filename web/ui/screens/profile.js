@@ -538,9 +538,10 @@ function Password() {
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const save = useSubmit(async () => {
-    // This browser goes on with the new session the answer sets (S13.7.1).
+    // This browser goes on with the new session the answer sets, every tab of it (S13.7.1).
     const body = { currentPassword: current, newPassword: next };
-    await renewing(() => api.post('/profile/password', body, { swap: true }));
+    const tab = (await import('../api/tabs.js')).install();
+    await renewing(() => tab.changing(() => api.post('/profile/password', body, { swap: true })));
     toast('Password changed: your other sessions were signed out');
     setCurrent('');
     setNext('');

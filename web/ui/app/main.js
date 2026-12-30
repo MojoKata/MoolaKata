@@ -173,4 +173,7 @@ whenClosedYear((problem) =>
 const root = document.getElementById('app');
 loadSession().then(() => {
   if (root) render(html`<${Root} />`, root);
+  // This tab answers another's password change (S13.7.1), joined after the first paint.
+  const later = globalThis.requestIdleCallback || ((/** @type {() => void} */ f) => setTimeout(f));
+  later(() => import('../api/tabs.js').then((m) => m.install()));
 });

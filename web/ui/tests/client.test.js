@@ -1,7 +1,7 @@
 /// <reference lib="deno.ns" />
 // A route outside the save that would move a filed year's gains (requirements S2.8.2): the
 // client asks once, and sends the request again confirmed only if the person agrees.
-import { api, CONFIRM_HEADER, readLinked, whenClosedYear } from '../api/client.js';
+import { api, CONFIRM_HEADER, hold, readLinked, whenClosedYear } from '../api/client.js';
 import { equal } from '../kit/tests/assert.js';
 
 /** @param {{ status: number, body: any }[]} answers */
@@ -75,80 +75,56 @@ Deno.test('in a linked window a screen reads the copy and the frame reads this s
   ]);
 });
 
-// A password change ends this browser's session and sets a new one (S13.7.1): it goes once the
-// requests in flight are answered, and one asked for meanwhile goes with the new cookie.
+// A hold for a session swap (S13.7.1, `api/tabs.js`): what is asked for meanwhile waits for its
+// end, and its drain waits for what was already sent; the request it is for goes through it.
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
-/** @param {(path: string) => { status: number, body?: any }} answer each path's answer */
-function held(answer) {
-  const jar = { cookie: 'old' };
+function served() {
   /** @type {string[]} */
   const log = [];
   /** @type {Record<string, () => void>} */
   const answers = {};
   globalThis.fetch = /** @type {any} */ ((/** @type {string} */ url) => {
     const path = url.slice('/ui/api'.length);
-    log.push(`${path} sent (${jar.cookie})`);
+    log.push(`${path} sent`);
     return new Promise((resolve) => {
       answers[path] = () => {
-        const a = answer(path);
-        if (path === '/profile/password' && a.status === 204) jar.cookie = 'new';
         log.push(`${path} answered`);
-        const body = a.status === 204 ? null : JSON.stringify(a.body ?? {});
-        resolve(new Response(body, { status: a.status }));
+        resolve(new Response('{}', { status: 200 }));
       };
     });
   });
   return { log, answers };
 }
 
-const CHANGE = { currentPassword: 'a', newPassword: 'b' };
-
-Deno.test('a session swap waits for what is in flight and holds what is asked meanwhile', async () => {
-  const { log, answers } = held(() => ({ status: 204 }));
+Deno.test('a hold keeps what is asked for until it ends, and drains what was sent', async () => {
+  const { log, answers } = served();
   const before = api.get('/accounts');
-  const change = api.post('/profile/password', CHANGE, { swap: true });
+  const h = hold();
+  let drained = false;
+  h.drained.then(() => (drained = true));
   const during = api.get('/budgets');
+  const through = api.post('/profile/password', {}, { swap: true });
   await tick();
-  equal(log, ['/accounts sent (old)'], 'the change waits for the read in flight');
+  equal(log, ['/accounts sent', '/profile/password sent'], 'held, but the swap itself');
+  equal(drained, false);
   answers['/accounts']();
   await before;
   await tick();
-  equal(log.at(-1), '/profile/password sent (old)');
+  equal(drained, true, 'what was sent is answered');
   answers['/profile/password']();
-  await change;
+  await through;
+  h.resume();
   await tick();
   answers['/budgets']();
   await during;
-  equal(log, [
-    '/accounts sent (old)',
-    '/accounts answered',
-    '/profile/password sent (old)',
-    '/profile/password answered',
-    '/budgets sent (new)',
-    '/budgets answered',
-  ]);
+  equal(log.at(-2), '/budgets sent');
 });
 
-Deno.test('a swap refused, or one in flight that fails, holds nothing back', async () => {
-  const { log, answers } = held((p) =>
-    p === '/accounts' ? { status: 500 } : { status: 422, body: { code: 'invalid' } }
-  );
-  const before = api.get('/accounts').catch((e) => e.status);
-  const change = api.post('/profile/password', CHANGE, { swap: true }).catch((e) => e.code);
-  const during = api.get('/budgets').catch((e) => e.code);
-  await tick();
-  answers['/accounts']();
-  equal(await before, 500);
-  await tick();
-  answers['/profile/password']();
-  equal(await change, 'invalid');
-  await tick();
-  answers['/budgets']();
-  equal(await during, 'invalid');
-  equal(log.filter((l) => l.endsWith(')')), [
-    '/accounts sent (old)',
-    '/profile/password sent (old)',
-    '/budgets sent (old)',
-  ]);
+Deno.test("a file's answer is a Blob", async () => {
+  globalThis.fetch =
+    /** @type {any} */ (() =>
+      Promise.resolve(new Response(new Uint8Array([1, 2, 3]), { status: 200 })));
+  const b = await api.blob('/documents/Doc_1/thumbnail');
+  equal(b instanceof Blob ? b.size : null, 3);
 });

@@ -70,7 +70,9 @@ export function ApiImg({ src, alt, class: cls }) {
   useEffect(() => {
     let made = '';
     let live = true;
-    fetch(src, { credentials: 'same-origin' }).then((r) => (r.ok ? r.blob() : null)).then((b) => {
+    // Through the API's client, as every request is: held while the session is swapped
+    // (S13.7.1).
+    api.blob(src.replace(/^\/ui\/api/, '')).then((/** @type {Blob} */ b) => {
       if (live && b) setUrl(made = URL.createObjectURL(b));
     }, () => {});
     return () => {
