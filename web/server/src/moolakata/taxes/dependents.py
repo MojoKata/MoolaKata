@@ -144,12 +144,12 @@ def relations(s: Session, book: TaxBook, filers: list[str]) -> dict[str, tree.Re
 
 
 def candidates(s: Session, user_id: str, book: TaxBook) -> list[Candidate]:
-    """The household's people the caller can see, but the filers, each with their relation to
-    a filer on Dec 31 and their age then; relatives first."""
+    """The household's people the caller may choose (R3.14), but the filers, each with their
+    relation to a filer on Dec 31 and their age then; relatives first."""
     filers = filer_people(s, book)
     rel = relations(s, book, filers)
     out = []
-    for p, _ in people.visible(s, user_id):
+    for p, _ in people.choosable(s, user_id):
         if p.id in filers or (p.diedOn is not None and p.diedOn.year < book.year):
             continue
         r = rel.get(p.id)

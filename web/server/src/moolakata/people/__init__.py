@@ -215,6 +215,20 @@ def visible(s: Session, user_id: str) -> list[tuple[Person, str]]:
     ]
 
 
+def choosable(s: Session, user_id: str) -> list[tuple[Person, access.Perms]]:
+    """The people the user may choose for something new (R3.14), with what they hold of each:
+    those they read, which leaves out one private to another, but an inactive user's person.
+    Every list that offers people reads it (the household's people, a picker, a suggestion);
+    a record that already names one of them keeps them, by its own reference."""
+    # Read as the server: a user's session may no longer read an inactive user, and only the
+    # ids are used, to leave their people out.
+    q = select(User.personId).where(
+        User.deleted == false(), User.active == false(), User.personId.is_not(None)
+    )
+    inactive = list(s.scalars(scoping.unscoped(q, "the inactive users' people (R3.14)")))
+    return access.listing(s, Person, user_id, Person.id.not_in(inactive), sorting="default")
+
+
 def names(s: Session, person_ids: list[str]) -> dict[str, str]:
     """Each person's name, whether or not the reader may see the person: a record the reader
     sees names whoever it names (R3.14), and only the name is read."""

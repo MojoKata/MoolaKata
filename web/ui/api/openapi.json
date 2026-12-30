@@ -42485,7 +42485,7 @@
     },
     "/ui/api/persons": {
       "get": {
-        "description": "The household's people the caller can see, with how each is related to them.",
+        "description": "The household's people the caller may choose for something new, with how each is\nrelated to them: every picker's and the household's people list (R3.14).",
         "operationId": "list_persons_ui_api_persons_get",
         "parameters": [
           {

@@ -55,12 +55,14 @@ class PersonRow(Model):
     version: int
 
 
-def _rows(s, c: Caller) -> list[PersonRow]:
+def _rows(s, c: Caller, listed) -> list[PersonRow]:
+    """`listed`: the people and what the caller holds of each, as `access.listing` gives
+    them."""
     me = s.get(User, c.id)
     words = tree.relation_to(s, me.personId)
     users = people.users_by_person(s)
     out = []
-    for p, held in access.listing(s, Person, c.id, sorting="default"):
+    for p, held in listed:
         u = users.get(p.id)
         creator = s.get(User, p.ownerId) if p.ownerId else None
         rel = words.get(p.id)
@@ -88,14 +90,19 @@ def _rows(s, c: Caller) -> list[PersonRow]:
 
 
 def _row(s, c: Caller, person_id: str) -> PersonRow:
-    return next(r for r in _rows(s, c) if r.id == person_id)
+    """One person the caller reads, whether or not they are offered for something new: a
+    record that names them opens them (R3.14)."""
+    [row] = _rows(s, c, access.listing(s, Person, c.id, Person.id == person_id,
+                                       sorting="default"))  # fmt: skip
+    return row
 
 
 @router.get("/persons", response_model=list[PersonRow])
 def list_persons(request: Request, c: Caller = Depends(caller)):
-    """The household's people the caller can see, with how each is related to them."""
+    """The household's people the caller may choose for something new, with how each is
+    related to them: every picker's and the household's people list (R3.14)."""
     with server(request).db.read(user=c.id) as s:
-        return _rows(s, c)
+        return _rows(s, c, people.choosable(s, c.id))
 
 
 class Clash(Model):

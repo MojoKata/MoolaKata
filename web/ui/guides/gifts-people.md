@@ -9,7 +9,8 @@ was spent on them this year and the last gift they were given.
 
 A person's name opens their page; the pencil changes their details. People are the household's,
 each shown with how they are related to you. A private one is listed only for whoever added them
-and whoever they share them with.
+and whoever they share them with. A user made inactive is not listed, nor offered for anything new;
+what already names them keeps them, and opens their page.
 
 ## Add Person
 
