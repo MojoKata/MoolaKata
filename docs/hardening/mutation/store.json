@@ -176,7 +176,7 @@
         "crashed": 0,
         "not run": 0
       },
-      "moolakata/store/tables/receipts.py": {
+      "moolakata/store/tables/documents.py": {
         "killed": 5,
         "timeout": 0,
         "survived": 0,
@@ -233,7 +233,7 @@
     "moolakata/store/sortings.py",
     "moolakata/store/tables/_base.py",
     "moolakata/store/tables/accounts.py",
-    "moolakata/store/tables/receipts.py",
+    "moolakata/store/tables/documents.py",
     "moolakata/store/tables/shares.py",
     "moolakata/store/types.py",
     "moolakata/store/views.py"
@@ -260,7 +260,7 @@
     "moolakata/store/entities/links.py": "64d290127e04e27b4b5dd222fac700dcdcf440e9",
     "moolakata/store/entities/prices.py": "4b4da2828c94fe00ae5e2ad07f26ab4f8cb443dd",
     "moolakata/store/entities/projections.py": "7d77d0c45ca2cebd1f506d377932bd3fe96a09fc",
-    "moolakata/store/entities/receipts.py": "04d76586f68b72257b600f61738ddd6fe6ded369",
+    "moolakata/store/entities/documents.py": "04d76586f68b72257b600f61738ddd6fe6ded369",
     "moolakata/store/entities/sharing.py": "8c5390fd8f8fe412288c654297088fe3aa8f2d79",
     "moolakata/store/entities/taxes.py": "c53e1ce84e69c52780a52d89421a9ae0ec496e5d",
     "moolakata/store/entities/users.py": "3d3620060f99fc9f6e77cf8b074d6bc700a17a13",
@@ -292,7 +292,7 @@
     "moolakata/store/tables/people.py": "f351f3f9fde6e430c2eb850016b34e60562e4ca0",
     "moolakata/store/tables/prices.py": "de09541cae19c4899a7d392f20254ffe17904856",
     "moolakata/store/tables/projections.py": "c4a3d325818573b7cb221fe0f32f7d1a1ec29091",
-    "moolakata/store/tables/receipts.py": "bd6d7c2c34a232bff0072049bf9f613bde1e9f83",
+    "moolakata/store/tables/documents.py": "bd6d7c2c34a232bff0072049bf9f613bde1e9f83",
     "moolakata/store/tables/shares.py": "7b850fd08320688f27429b6aac86a64b496da1f5",
     "moolakata/store/tables/sharing.py": "d90200c73e9a0323df7bc831bdefbdfe5c54e0a1",
     "moolakata/store/tables/taxes.py": "e8b782952da66e4a50b254efdccfc59bff647469",
@@ -479,7 +479,7 @@
         "crashed": 0,
         "not run": 0
       },
-      "moolakata/store/tables/receipts.py": {
+      "moolakata/store/tables/documents.py": {
         "killed": 5,
         "timeout": 0,
         "survived": 0,
@@ -539,7 +539,7 @@
     "moolakata/store/sortings.py": "ec679173e4d1b99bb9976a6d478d7c1abd37b92c",
     "moolakata/store/tables/_base.py": "997d2fb25461069f56e00e99094626cdd29994a4",
     "moolakata/store/tables/accounts.py": "5e9e19fe6ba24b0f15eefd960a4d60372786c3f5",
-    "moolakata/store/tables/receipts.py": "69c8e00b400971d328d93371cff27dd556578e7a",
+    "moolakata/store/tables/documents.py": "69c8e00b400971d328d93371cff27dd556578e7a",
     "moolakata/store/tables/shares.py": "41fcf8affbdcc46cf020aaac3651e9d2ba3be339",
     "moolakata/store/types.py": "4ec72e3e25eedc96888fe64971e1ee44a449aab0",
     "moolakata/store/views.py": "811db4e4217a8738850936f93d521acf2ec92b56"
@@ -612,7 +612,7 @@
       "why": "a lane counted it killed; it survives the closing run (lane 36, test then None)"
     },
     {
-      "name": "moolakata.store.access_views.x__receipt_target__mutmut_7",
+      "name": "moolakata.store.access_views.x__document_target__mutmut_7",
       "function": "_receipt_target",
       "line": 403,
       "why": "no settlement: in code no lane batched (written since the round's lanes) (lines by #27)"

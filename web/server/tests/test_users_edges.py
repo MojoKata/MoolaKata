@@ -38,11 +38,12 @@ def test_a_users_row_shows_their_avatar_admin_and_last_sign_in(server, admin_cli
     assert (ben["avatar"], ben["admin"], ben["lastSignInAt"]) == (None, False, None)
 
 
-def test_a_groups_row_names_the_built_in_admins(server, admin_client):
-    """S10.2: the built-in Admins are marked so on the Groups screen; a group made is not."""
+def test_a_groups_row_names_the_built_in_admins_and_everyone(server, admin_client):
+    """S10.2, S10.1.8: the built-in Admins and Everyone are marked so on the Groups screen; a
+    group made is not."""
     made = make(admin_client, "Group", name="Household").json()
     rows = {g["name"]: g["builtIn"] for g in admin_client.get("/ui/api/groups").json()["items"]}
-    assert rows == {"Admins": "admins", "Household": None}
+    assert rows == {"Admins": "admins", "Everyone": "everyone", "Household": None}
     assert made["builtIn"] is None
 
 

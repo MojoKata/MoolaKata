@@ -35,6 +35,8 @@ class Event:
 class Subscriber:
     user_id: str
     session_hash: str
+    # The session's token its checks read (S12.6), moved on with `follow`.
+    token: str | None = None
     queue: asyncio.Queue = field(default_factory=lambda: asyncio.Queue(maxsize=256))
     closed: bool = False
 
@@ -49,8 +51,8 @@ class Broker:
     def bind(self, loop: asyncio.AbstractEventLoop) -> None:
         self._loop = loop
 
-    def subscribe(self, user_id: str, session_hash: str) -> Subscriber:
-        sub = Subscriber(user_id, session_hash)
+    def subscribe(self, user_id: str, session_hash: str, token: str | None = None) -> Subscriber:
+        sub = Subscriber(user_id, session_hash, token)
         with self._lock:
             self._subs.add(sub)
         return sub
@@ -105,6 +107,14 @@ class Broker:
         elif not loop.is_closed():
             with contextlib.suppress(RuntimeError):  # the loop closed as the server stopped
                 loop.call_soon_threadsafe(self._deliver, event, audience, session_hash, spare)
+
+    def follow(self, old_hash: str, new_hash: str, token: str) -> None:
+        """A session replaced by a fresh one (S13.7.1): its streams go on as the fresh one's, so
+        their next check reads it, never the old one ended."""
+        with self._lock:
+            for sub in self._subs:
+                if sub.session_hash == old_hash:
+                    sub.session_hash, sub.token = new_hash, token
 
     def end_session(self, session_hash: str, reason: str) -> None:
         """A session ended (signed out, disabled): its streams say so and close."""

@@ -5769,16 +5769,16 @@
   "moolakata.taxes.panels.x_students__mutmut_8": "tests/test_taxpanels_savings.py::test_students_take_the_1098ts_received_in_turn_and_their_529_withdrawals",
   "moolakata.taxes.panels.x_students__mutmut_9": "tests/test_taxpanels_savings.py::test_students_take_the_1098ts_received_in_turn_and_their_529_withdrawals"
  },
- "moolakata.taxes.panels.x\u01c1Issue\u01c1__post_init__": {
-  "moolakata.taxes.panels.x\u01c1Issue\u01c1__post_init____mutmut_1": "tests/test_taxpanels_sales.py::test_each_doubtful_thing_is_listed_with_its_kind_words_and_link",
-  "moolakata.taxes.panels.x\u01c1Issue\u01c1__post_init____mutmut_2": "tests/test_taxpanels_sales.py::test_each_doubtful_thing_is_listed_with_its_kind_words_and_link",
-  "moolakata.taxes.panels.x\u01c1Issue\u01c1__post_init____mutmut_3": "tests/test_taxpanels_sales.py::test_each_doubtful_thing_is_listed_with_its_kind_words_and_link",
-  "moolakata.taxes.panels.x\u01c1Issue\u01c1__post_init____mutmut_4": "tests/test_taxpanels_sales.py::test_each_doubtful_thing_is_listed_with_its_kind_words_and_link",
-  "moolakata.taxes.panels.x\u01c1Issue\u01c1__post_init____mutmut_5": "tests/test_taxpanels_sales.py::test_each_doubtful_thing_is_listed_with_its_kind_words_and_link",
-  "moolakata.taxes.panels.x\u01c1Issue\u01c1__post_init____mutmut_6": "tests/test_taxpanels_sales.py::test_each_doubtful_thing_is_listed_with_its_kind_words_and_link",
-  "moolakata.taxes.panels.x\u01c1Issue\u01c1__post_init____mutmut_7": "tests/test_taxpanels_sales.py::test_each_doubtful_thing_is_listed_with_its_kind_words_and_link",
-  "moolakata.taxes.panels.x\u01c1Issue\u01c1__post_init____mutmut_8": "tests/test_taxpanels_sales.py::test_each_doubtful_thing_is_listed_with_its_kind_words_and_link",
-  "moolakata.taxes.panels.x\u01c1Issue\u01c1__post_init____mutmut_9": "tests/test_taxpanels_sales.py::test_each_doubtful_thing_is_listed_with_its_kind_words_and_link"
+ "moolakata.taxes.panels.xǁIssueǁ__post_init__": {
+  "moolakata.taxes.panels.xǁIssueǁ__post_init____mutmut_1": "tests/test_taxpanels_sales.py::test_each_doubtful_thing_is_listed_with_its_kind_words_and_link",
+  "moolakata.taxes.panels.xǁIssueǁ__post_init____mutmut_2": "tests/test_taxpanels_sales.py::test_each_doubtful_thing_is_listed_with_its_kind_words_and_link",
+  "moolakata.taxes.panels.xǁIssueǁ__post_init____mutmut_3": "tests/test_taxpanels_sales.py::test_each_doubtful_thing_is_listed_with_its_kind_words_and_link",
+  "moolakata.taxes.panels.xǁIssueǁ__post_init____mutmut_4": "tests/test_taxpanels_sales.py::test_each_doubtful_thing_is_listed_with_its_kind_words_and_link",
+  "moolakata.taxes.panels.xǁIssueǁ__post_init____mutmut_5": "tests/test_taxpanels_sales.py::test_each_doubtful_thing_is_listed_with_its_kind_words_and_link",
+  "moolakata.taxes.panels.xǁIssueǁ__post_init____mutmut_6": "tests/test_taxpanels_sales.py::test_each_doubtful_thing_is_listed_with_its_kind_words_and_link",
+  "moolakata.taxes.panels.xǁIssueǁ__post_init____mutmut_7": "tests/test_taxpanels_sales.py::test_each_doubtful_thing_is_listed_with_its_kind_words_and_link",
+  "moolakata.taxes.panels.xǁIssueǁ__post_init____mutmut_8": "tests/test_taxpanels_sales.py::test_each_doubtful_thing_is_listed_with_its_kind_words_and_link",
+  "moolakata.taxes.panels.xǁIssueǁ__post_init____mutmut_9": "tests/test_taxpanels_sales.py::test_each_doubtful_thing_is_listed_with_its_kind_words_and_link"
  },
  "moolakata.taxes.retirement.x__pre_tax": {
   "moolakata.taxes.retirement.x__pre_tax__mutmut_1": "tests/test_tax_dependents_rules.py::test_money_in_is_told_by_its_other_halfs_account[roth-ira-401k-conversion]",

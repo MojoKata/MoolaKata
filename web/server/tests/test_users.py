@@ -506,6 +506,33 @@ def test_password_change_keeps_this_browser_signed_in(server):
     assert there.get("/ui/api/profile").status_code == 401
 
 
+def test_a_password_change_leaves_its_browsers_old_session_a_few_seconds(server):
+    """S13.7.1: a request the browser sent before its fresh cookie reached it (a list read again
+    at a stream's word) is still answered with its old token; the old one ends 10 seconds on,
+    and the user's other sessions at once."""
+    import httpx
+
+    from moolakata.auth import sessions
+
+    make_user(server, "ivy")
+    here, there = sign_in(server, "ivy"), sign_in(server, "ivy")
+    old = here.cookies.get(sessions.COOKIE)
+    r = here.post(
+        "/ui/api/profile/password",
+        json={"currentPassword": PW, "newPassword": "a fresh passphrase!"},
+    )
+    assert r.status_code == 204 and here.cookies.get(sessions.COOKIE) != old
+    stale = httpx.Cookies({sessions.COOKIE: old})
+    assert here.get("/ui/api/profile", cookies=stale).status_code == 200
+    assert there.get("/ui/api/profile").status_code == 401
+    with server.db.tx(unscoped="test") as s:
+        row = sessions.by_hash(s, sessions.digest(old))
+        assert row.expiresAt <= sessions.now() + dt.timedelta(seconds=sessions.REPLACED_SECONDS)
+        row.expiresAt = sessions.now()
+    assert here.get("/ui/api/profile", cookies=stale).status_code == 401
+    assert here.get("/ui/api/profile").status_code == 200
+
+
 def test_email_change_needs_recent_password_and_a_confirmed_link(server):
     set_public_url(server)
     make_user(server, "hal")

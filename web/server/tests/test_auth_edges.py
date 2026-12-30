@@ -419,8 +419,8 @@ def test_the_stream_ends_saying_why_the_session_did(server, monkeypatch, how):
     server.stream_seconds = 0.2
     real = server.events.subscribe
 
-    def subscribe(user_id, token_hash):
-        sub = real(user_id, token_hash)
+    def subscribe(user_id, token_hash, token=None):
+        sub = real(user_id, token_hash, token)
         with server.db.tx(unscoped="test") as s:
             row = s.scalars(select(Session).where(Session.tokenHash == token_hash)).one()
             if how == "signed-out":

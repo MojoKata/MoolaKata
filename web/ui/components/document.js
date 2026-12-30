@@ -494,12 +494,11 @@ export function DocumentDialog({ close, id, account }) {
           <div class="list-item"><span class="grow" data-help="document-filed">Filed</span><${Switch}
             id="document-filed" label="Filed" on=${!!rec.get('filed')} why=${whyRead(r)}
             onChange=${(/** @type {boolean} */ v) => rec.set('filed', v)} /></div>
-          ${r.access.shareable
-            ? html`<div class="toolbar"><button type="button" class="btn sm" data-help="share"
-                onClick=${() =>
-              openDialog(ShareDialog, { kind: 'document', id, name: r.fileName })}><${Icon}
-                name="share" /> Share</button></div>`
-            : null}
+          <div class="toolbar">
+            <${Action} class="btn sm" data-help="share"
+              why=${whyNot(r, 'shareable')} onClick=${() =>
+                openDialog(ShareDialog, { kind: 'document', id, name: r.fileName })}><${Icon}
+              name="share" /> Share</${Action}></div>
           ${reading
             ? html`
               <${Attention} tone="info" icon=${html`<${Icon} name="refresh" />`}>Being read on the

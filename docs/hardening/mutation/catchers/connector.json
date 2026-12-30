@@ -423,29 +423,29 @@
   "moolakata.connector.files.x_post__mutmut_98": "tests/test_connector.py::test_a_posted_csv_is_read_with_the_owners_saved_mapping",
   "moolakata.connector.files.x_post__mutmut_99": "tests/test_connector.py::test_a_posted_csv_is_read_with_the_owners_saved_mapping"
  },
- "moolakata.connector.files.x\u01c1Limit\u01c1__init__": {
-  "moolakata.connector.files.x\u01c1Limit\u01c1__init____mutmut_1": "tests/test_connector.py::test_the_owners_upload_limit_counts_the_connectors_posts",
-  "moolakata.connector.files.x\u01c1Limit\u01c1__init____mutmut_10": "tests/test_connector.py::test_the_owners_upload_limit_counts_the_connectors_posts",
-  "moolakata.connector.files.x\u01c1Limit\u01c1__init____mutmut_11": "tests/test_connector.py::test_the_owners_upload_limit_counts_the_connectors_posts",
-  "moolakata.connector.files.x\u01c1Limit\u01c1__init____mutmut_12": "tests/test_connector.py::test_the_owners_upload_limit_counts_the_connectors_posts",
-  "moolakata.connector.files.x\u01c1Limit\u01c1__init____mutmut_13": "tests/test_connector.py::test_the_owners_upload_limit_counts_the_connectors_posts",
-  "moolakata.connector.files.x\u01c1Limit\u01c1__init____mutmut_14": "tests/test_connector.py::test_the_owners_upload_limit_counts_the_connectors_posts",
-  "moolakata.connector.files.x\u01c1Limit\u01c1__init____mutmut_15": "tests/test_connector.py::test_the_owners_upload_limit_counts_the_connectors_posts",
-  "moolakata.connector.files.x\u01c1Limit\u01c1__init____mutmut_16": "tests/test_connector.py::test_a_file_post_refusal_carries_its_code_and_words",
-  "moolakata.connector.files.x\u01c1Limit\u01c1__init____mutmut_17": "tests/test_connector.py::test_the_owners_upload_limit_counts_the_connectors_posts",
-  "moolakata.connector.files.x\u01c1Limit\u01c1__init____mutmut_2": "tests/test_connector.py::test_a_file_post_refusal_carries_its_code_and_words",
-  "moolakata.connector.files.x\u01c1Limit\u01c1__init____mutmut_3": "tests/test_connector.py::test_the_owners_upload_limit_counts_the_connectors_posts",
-  "moolakata.connector.files.x\u01c1Limit\u01c1__init____mutmut_4": "tests/test_connector.py::test_the_owners_upload_limit_counts_the_connectors_posts",
-  "moolakata.connector.files.x\u01c1Limit\u01c1__init____mutmut_5": "tests/test_connector.py::test_the_owners_upload_limit_counts_the_connectors_posts",
-  "moolakata.connector.files.x\u01c1Limit\u01c1__init____mutmut_6": "tests/test_connector.py::test_the_owners_upload_limit_counts_the_connectors_posts",
-  "moolakata.connector.files.x\u01c1Limit\u01c1__init____mutmut_7": "tests/test_connector.py::test_a_file_post_refusal_carries_its_code_and_words",
-  "moolakata.connector.files.x\u01c1Limit\u01c1__init____mutmut_8": "tests/test_connector.py::test_a_file_post_refusal_carries_its_code_and_words",
-  "moolakata.connector.files.x\u01c1Limit\u01c1__init____mutmut_9": "tests/test_connector.py::test_a_file_post_refusal_carries_its_code_and_words"
+ "moolakata.connector.files.xǁLimitǁ__init__": {
+  "moolakata.connector.files.xǁLimitǁ__init____mutmut_1": "tests/test_connector.py::test_the_owners_upload_limit_counts_the_connectors_posts",
+  "moolakata.connector.files.xǁLimitǁ__init____mutmut_10": "tests/test_connector.py::test_the_owners_upload_limit_counts_the_connectors_posts",
+  "moolakata.connector.files.xǁLimitǁ__init____mutmut_11": "tests/test_connector.py::test_the_owners_upload_limit_counts_the_connectors_posts",
+  "moolakata.connector.files.xǁLimitǁ__init____mutmut_12": "tests/test_connector.py::test_the_owners_upload_limit_counts_the_connectors_posts",
+  "moolakata.connector.files.xǁLimitǁ__init____mutmut_13": "tests/test_connector.py::test_the_owners_upload_limit_counts_the_connectors_posts",
+  "moolakata.connector.files.xǁLimitǁ__init____mutmut_14": "tests/test_connector.py::test_the_owners_upload_limit_counts_the_connectors_posts",
+  "moolakata.connector.files.xǁLimitǁ__init____mutmut_15": "tests/test_connector.py::test_the_owners_upload_limit_counts_the_connectors_posts",
+  "moolakata.connector.files.xǁLimitǁ__init____mutmut_16": "tests/test_connector.py::test_a_file_post_refusal_carries_its_code_and_words",
+  "moolakata.connector.files.xǁLimitǁ__init____mutmut_17": "tests/test_connector.py::test_the_owners_upload_limit_counts_the_connectors_posts",
+  "moolakata.connector.files.xǁLimitǁ__init____mutmut_2": "tests/test_connector.py::test_a_file_post_refusal_carries_its_code_and_words",
+  "moolakata.connector.files.xǁLimitǁ__init____mutmut_3": "tests/test_connector.py::test_the_owners_upload_limit_counts_the_connectors_posts",
+  "moolakata.connector.files.xǁLimitǁ__init____mutmut_4": "tests/test_connector.py::test_the_owners_upload_limit_counts_the_connectors_posts",
+  "moolakata.connector.files.xǁLimitǁ__init____mutmut_5": "tests/test_connector.py::test_the_owners_upload_limit_counts_the_connectors_posts",
+  "moolakata.connector.files.xǁLimitǁ__init____mutmut_6": "tests/test_connector.py::test_the_owners_upload_limit_counts_the_connectors_posts",
+  "moolakata.connector.files.xǁLimitǁ__init____mutmut_7": "tests/test_connector.py::test_a_file_post_refusal_carries_its_code_and_words",
+  "moolakata.connector.files.xǁLimitǁ__init____mutmut_8": "tests/test_connector.py::test_a_file_post_refusal_carries_its_code_and_words",
+  "moolakata.connector.files.xǁLimitǁ__init____mutmut_9": "tests/test_connector.py::test_a_file_post_refusal_carries_its_code_and_words"
  },
- "moolakata.connector.files.x\u01c1Refused\u01c1__init__": {
-  "moolakata.connector.files.x\u01c1Refused\u01c1__init____mutmut_1": "tests/test_connector.py::test_a_file_post_refusal_carries_its_code_and_words",
-  "moolakata.connector.files.x\u01c1Refused\u01c1__init____mutmut_2": "tests/test_connector.py::test_the_owners_upload_limit_counts_the_connectors_posts",
-  "moolakata.connector.files.x\u01c1Refused\u01c1__init____mutmut_3": "tests/test_connector.py::test_a_file_post_refusal_carries_its_code_and_words"
+ "moolakata.connector.files.xǁRefusedǁ__init__": {
+  "moolakata.connector.files.xǁRefusedǁ__init____mutmut_1": "tests/test_connector.py::test_a_file_post_refusal_carries_its_code_and_words",
+  "moolakata.connector.files.xǁRefusedǁ__init____mutmut_2": "tests/test_connector.py::test_the_owners_upload_limit_counts_the_connectors_posts",
+  "moolakata.connector.files.xǁRefusedǁ__init____mutmut_3": "tests/test_connector.py::test_a_file_post_refusal_carries_its_code_and_words"
  },
  "moolakata.connector.manage.x__accounts_of": {
   "moolakata.connector.manage.x__accounts_of__mutmut_1": "tests/test_connector.py::test_a_reports_entries_are_each_read_on_their_own_and_each_live_one_answered_whole",
@@ -1551,9 +1551,9 @@
   "moolakata.connector.manage.x_unpair__mutmut_8": "tests/test_connector.py::test_a_deleted_connector_is_neither_heard_nor_unpaired",
   "moolakata.connector.manage.x_unpair__mutmut_9": "tests/test_connector.py::test_a_deleted_connector_is_neither_heard_nor_unpaired"
  },
- "moolakata.connector.manage.x\u01c1ConnectorError\u01c1__init__": {
-  "moolakata.connector.manage.x\u01c1ConnectorError\u01c1__init____mutmut_2": "tests/test_connector.py::test_no_pairing_code_while_this_servers_own_certificate_cant_be_read",
-  "moolakata.connector.manage.x\u01c1ConnectorError\u01c1__init____mutmut_3": "tests/test_connector.py::test_no_pairing_code_while_this_servers_own_certificate_cant_be_read"
+ "moolakata.connector.manage.xǁConnectorErrorǁ__init__": {
+  "moolakata.connector.manage.xǁConnectorErrorǁ__init____mutmut_2": "tests/test_connector.py::test_no_pairing_code_while_this_servers_own_certificate_cant_be_read",
+  "moolakata.connector.manage.xǁConnectorErrorǁ__init____mutmut_3": "tests/test_connector.py::test_no_pairing_code_while_this_servers_own_certificate_cant_be_read"
  },
  "moolakata.connector.routes.x_paired": {
   "moolakata.connector.routes.x_paired__mutmut_1": "tests/test_connector.py::test_a_paired_only_calls_finder_takes_the_status_key_only_where_its_route_allows",

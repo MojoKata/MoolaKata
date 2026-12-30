@@ -502,22 +502,33 @@ def reset_password(s: Db, svc: Services, token: str, password: passwords.Chosen)
 
 
 def change_password(
-    s: Db, svc: Services, user: User, checked: str | None, new: passwords.Chosen | None
+    s: Db,
+    svc: Services,
+    user: User,
+    checked: str | None,
+    new: passwords.Chosen | None,
+    keep: str | None = None,
 ) -> None:
     """`checked`: the stored hash the current password was found right against, before this
     write, or None if it was wrong; one changed since leaves it wrong. `new`: judged and
-    hashed before it too (`new_password`), so no write waits on a hash (S13.7.3)."""
+    hashed before it too (`new_password`), so no write waits on a hash (S13.7.3). `keep`: the
+    session of the browser that changed it, which goes on with a fresh one: it ends a few
+    seconds on, once no request the browser sent before it can still arrive (S13.7.1)."""
     if checked is None or new is None or checked != user.passwordHash:
         raise refuse("currentPassword", "password-wrong", "That is not your current password.")
     if new.problem:
         raise refuse("newPassword", *new.problem)
-    _set_password(s, svc, user, new.hash, "user.password-changed")
+    _set_password(s, svc, user, new.hash, "user.password-changed", keep)
 
 
-def _set_password(s: Db, svc: Services, user: User, password_hash: str, kind: str) -> None:
+def _set_password(
+    s: Db, svc: Services, user: User, password_hash: str, kind: str, keep: str | None = None
+) -> None:
     user.passwordHash = password_hash
     user.passwordChangedAt = now()
-    sessions.end_all(s, user.id)
+    sessions.end_all(s, user.id, keep)
+    if keep is not None:
+        sessions.ending_soon(s, keep)
     from .. import tokens
 
     revoked = tokens.revoke_all(s, user.id)

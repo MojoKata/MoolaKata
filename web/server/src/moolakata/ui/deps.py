@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from fastapi import Depends, Request
 
 from ..auth import sessions
+from ..auth.tokens import digest
 from ..auth.users import is_admin
 from ..errors import Problem
 from ..store.entities.users import Session, User
@@ -62,6 +63,8 @@ def _resolve(request: Request, touch: bool, limited: bool = True) -> Caller:
                     # A change of privilege: a new token; the old one never works again.
                     new = sessions.rotate(s, live, admin)
                     set_cookie(request, new)
+                    # Its stream follows the new token, else its next check ends it.
+                    srv.events.follow(row.tokenHash, digest(new), new)
                     live = sessions.find(s, new).session
                 if live is not None and stale_touch:
                     live.lastSeenAt = sessions.now()
