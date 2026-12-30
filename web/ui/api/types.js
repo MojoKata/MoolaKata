@@ -1026,6 +1026,8 @@
  * @property {(string | null)} courierKey
  * @property {(string | null)} sealingKey
  * @property {(string | null)} sealingSignature
+ * @property {(string | null)} pinnedAddress
+ * @property {boolean} addressMoved
  * @property {boolean} locked
  * @property {boolean} wrongKey
  * @property {boolean} lockedAlert
@@ -1036,6 +1038,7 @@
  * @property {(string | null)} lastHeardAt
  * @property {(number | null)} silentForSeconds
  * @property {(string | null)} lastError
+ * @property {(string | null)} lastErrorText
  * @property {(string | null)} courierVersion
  * @property {(number | null)} protocol
  * @property {(string | null)} codeExpiresAt
@@ -2721,6 +2724,12 @@
  */
 
 /**
+ * @typedef {Object} OpenedEmail
+ * @property {string} id
+ * @property {string} text
+ */
+
+/**
  * @typedef {Object} OptionTradeRow
  * @property {string} accountId
  * @property {string} accountName
@@ -2788,13 +2797,15 @@
  */
 
 /**
- * An email in the outbox (S16.2), by its recipient, subject and when it was queued, never
- * its body: waiting, with its tries, the last one's error and when it is tried next; sent,
- * with when and the SMTP server's reply; or failed, with when and why.
+ * An email in the outbox (S16.2), by its recipient, its kind and when it was queued, never
+ * its words, which are Courier's alone (S19.7.3.4): waiting, with its tries, the last one's
+ * error and when it is tried next; sent, with when and the SMTP server's reply; or failed,
+ * with when and why.
  * @typedef {Object} OutboxEmail
  * @property {string} id
  * @property {string} recipient
- * @property {string} subject
+ * @property {string} kind
+ * @property {boolean} written
  * @property {string} queuedAt
  * @property {string} state
  * @property {number} tries
@@ -3325,15 +3336,6 @@
 /**
  * @typedef {Object} Page_UserRow_
  * @property {Array<UserRow>} items
- * @property {number} total
- * @property {number} offset
- * @property {number} limit
- * @property {(string | null)} [cursorToken]
- */
-
-/**
- * @typedef {Object} Page_WrittenEmail_
- * @property {Array<WrittenEmail>} items
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
@@ -6952,20 +6954,6 @@
 /**
  * @typedef {Object} Words
  * @property {Array<string>} words
- */
-
-/**
- * @typedef {Object} WrittenEmail
- * @property {string} name
- * @property {string} to
- * @property {string} subject
- * @property {string} writtenAt
- */
-
-/**
- * @typedef {Object} WrittenEmailText
- * @property {string} name
- * @property {string} text
  */
 
 /**

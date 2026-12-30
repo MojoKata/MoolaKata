@@ -1152,7 +1152,8 @@ def test_an_invitation_makes_a_user_the_admin_added_and_mails_a_link_for_seven_d
     activity is about the new user, theirs and the admins'; the email names who invited and
     the household, and links to the welcome, built from the config (dev mode: localhost, no
     public URL), its link good for the 7 days it says."""
-    from moolakata.mail import EXPIRES
+    from told import EXPIRES
+
     from moolakata.store.entities.education import Person
 
     with server.db.tx(unscoped="test") as s:
@@ -1415,7 +1416,7 @@ def test_an_email_change_mails_the_new_address_a_link_to_confirm_it_for_a_day(se
     # S10.1.5: the new address takes effect only when a link sent to it is opened, a link that
     # works once, for 24 hours; S10.1.9: the email goes to the new address, built from the
     # config (dev mode: localhost, no public URL, S17.7), and says the old one stays in use.
-    from moolakata.mail import EXPIRES
+    from told import EXPIRES
 
     hal = make_user(server, "hal")
     with server.db.tx(user=hal.id) as s:

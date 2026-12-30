@@ -1,18 +1,21 @@
-"""Emails (requirements S10.1.9, S19.7.3): each one is a template of MoolaKata Courier's, named
-with its values (`Email`); Courier holds every subject and sentence, and the server none. Until
-SMTP is set up each one is written to the mail folder as an .eml file, in the words of Courier's
-templates, read from Courier's own module (`templates`); dev mode also prints its links.
+"""Emails (requirements S10.1.9, S16.2, S19.7.3): each one is a template of MoolaKata Courier's,
+named with its values (`Email`); Courier holds every subject and sentence, and the server none
+(S19.7.3.4). The server checks every email where the code makes it against the templates without
+their words (`mailcheck`), and keeps it in the **outbox**, a table in the database, which is
+encrypted, as its template's name and values; dev mode also prints its links.
 
-With an SMTP host set (S16.2), every email waits in the **outbox**, a table in the database, which
-is encrypted, as its template's name and values, and the mail task hands each one to Courier at
-once, in the background, so a request never waits on the mail server. Courier writes it from its
-template, sends it through the SMTP server and answers sent, try again or refused (S19.7.3); the
-server speaks no SMTP itself (S13.5). An email waits while Courier cannot take it (*waiting for
+With an SMTP host set, an email waits there and the mail task hands each one to Courier at once,
+in the background, so a request never waits on the mail server. Courier writes it from its
+template, sends it through the SMTP server and answers sent, try again or refused; the server
+speaks no SMTP itself (S13.5). An email waits while Courier cannot take it (*waiting for
 Courier*) or after a try that failed for a reason that passes, tried again every five minutes
 until its link expires (a day for one with no link), and then fails; one refused outright fails at
-once. A sent or failed email keeps only its recipient, subject, when and the reply or the error,
-and is listed in Settings › Email for a week. Dev mode's Courier writes each one to the mail
-folder instead of sending it (S19.10.2).
+once. A sent or failed email keeps only its recipient, kind, when and the reply or the error.
+
+With no SMTP host, an email is **kept**: the mail task hands it to a paired Courier with no host,
+which writes it whole and sends nothing, and the outbox keeps that message, for an admin to Open
+and pass its link on; with no Courier, Open shows its kind, recipient and values. A kept email
+goes when its link expires, its message and values cleared; a sent or failed one a week after.
 
 Links are built from Settings › General's public URL, never from the request (S16.1). A
 token rides in the link's fragment (#…), which browsers send to no server and no Referer.
@@ -21,54 +24,26 @@ token rides in the link's fragment (#…), which browsers send to no server and 
 import datetime as dt
 import email
 import email.policy
-import functools
-import importlib.util
-import itertools
 import json
 import logging
-import os
 import re
-import secrets
-import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from email.message import EmailMessage
-from email.utils import format_datetime, make_msgid
-from pathlib import Path
-from types import ModuleType
 
-from sqlalchemy import event
+from sqlalchemy import event, false
 from sqlalchemy.orm import Session
 
-from . import clock, ids, paths, settings
+from . import clock, ids, mailcheck, settings
 from .config import Config
 from .errors import refuse
 from .store.sortings import ordered
 
 log = logging.getLogger("moolakata.mail")
 
-# Courier's templates (S19.7.3): its own module, in the repository's layout in a checkout and in
-# the image alike (Dockerfile), standard library only. The server reads it for the emails it
-# writes to its mail folder and for each email's subject; the wording is Courier's alone.
-TEMPLATES = paths.ROOT / "courier" / "moolakata_courier" / "mail_templates.py"
-
-
-@functools.cache
-def templates() -> ModuleType:
-    name = "moolakata_courier_mail_templates"
-    # A .py path always has a spec and its loader; a file missing there fails at exec_module,
-    # naming the path.
-    spec = importlib.util.spec_from_file_location(name, TEMPLATES)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module  # its dataclasses look their module up by name
-    spec.loader.exec_module(module)
-    return module
-
-
 # How long an email is kept, written or queued: as long as its link works (S16.2), which each
 # email with a link says (a reset's an hour, an invitation's a week, S10.1); a day otherwise.
 LINK_LIFE = dt.timedelta(days=1)
-EXPIRES = "X-MoolaKata-Expires"
 # A sent or failed email stays listed this long (S16.2).
 LISTED = dt.timedelta(weeks=1)
 # How often a waiting email is tried again: the mail task's own interval (S16.2).
@@ -130,15 +105,21 @@ def link(s: Session, config: Config, path: str, token: str | None = None) -> str
 @dataclass(frozen=True)
 class Smtp:
     """The SMTP server as Settings › Email has it, for Courier's `mail` (S19.7.3): its password
-    is Courier's, bound to the host, never the server's (S19.6)."""
+    is Courier's, bound to the host, never the server's (S19.6). With no host set, `host` is
+    None and the email is written and kept, sent nowhere (S19.7.3.4)."""
 
-    host: str
-    port: int
-    security: str  # starttls, tls or none
+    host: str | None
+    port: int | None
+    security: str | None  # starttls, tls or none
     username: str | None
     sender: str
     address: str | None = None  # the server's, its emails' links at it (S19.3.5.1)
     most: int = 200  # the most emails a day, lowering Courier's own cap (S16.2)
+
+
+def _sender(s: Session, mailbox: str) -> str:
+    household = settings.get(s, "householdName")
+    return f"MoolaKata ({household}) <{mailbox}>"
 
 
 def smtp_settings(s: Session, config: Config) -> Smtp | None:
@@ -149,9 +130,7 @@ def smtp_settings(s: Session, config: Config) -> Smtp | None:
     username = settings.get(s, "smtpUsername")
     sender = settings.get(s, "smtpFrom")
     if not sender:
-        household = settings.get(s, "householdName")
-        mailbox = username if username and "@" in username else f"moolakata@{host}"
-        sender = f"MoolaKata ({household}) <{mailbox}>"
+        sender = _sender(s, username if username and "@" in username else f"moolakata@{host}")
     return Smtp(
         host=host,
         port=settings.get(s, "smtpPort"),
@@ -163,91 +142,20 @@ def smtp_settings(s: Session, config: Config) -> Smtp | None:
     )
 
 
-_counter = itertools.count(1)
-_NAME = re.compile(r"^[0-9]{8}-[0-9]{6}-[0-9]{6}-[0-9a-f]{8}\.eml$")
-
-
-@dataclass
-class Written:
-    name: str
-    to: str
-    subject: str
-    at: dt.datetime
-
-
-def written(config: Config) -> list[Written]:
-    """The emails in the mail folder, newest first, by their headers."""
-    folder = config.mail_dir
-    if not folder.is_dir():
-        return []
-    out = []
-    for path in sorted(folder.glob("*.eml"), reverse=True):
-        try:
-            msg = email.message_from_bytes(
-                path.read_bytes(), _class=EmailMessage, policy=email.policy.default
-            )
-            at = dt.datetime.strptime(path.name[:22], "%Y%m%d-%H%M%S-%f").replace(tzinfo=dt.UTC)
-        except OSError, ValueError:
-            continue
-        out.append(Written(path.name, str(msg["To"] or ""), str(msg["Subject"] or ""), at))
-    return out
-
-
-def read_written(config: Config, name: str) -> str | None:
-    """One written email's text, by the name `written` gave it; nothing for any other name."""
-    if not _NAME.match(name):
-        return None
-    path = config.mail_dir / name
-    try:
-        msg = email.message_from_bytes(
-            path.read_bytes(), _class=EmailMessage, policy=email.policy.default
-        )
-    except OSError:
-        return None
-    return f"To: {msg['To']}\nSubject: {msg['Subject']}\n\n{_plain(msg)}"
-
-
-def _plain(msg: EmailMessage) -> str:
-    """An email's text part: the whole of one written with no HTML part."""
-    part = msg.get_body(("plain",))
-    return part.get_content() if part is not None else ""
-
-
-def _expires(msg: EmailMessage, written_at: dt.datetime) -> dt.datetime:
-    try:
-        return dt.datetime.fromisoformat(str(msg[EXPIRES]))
-    except TypeError, ValueError:
-        return written_at + LINK_LIFE
-
-
-def expire_written(config: Config, now: dt.datetime | None = None) -> int:
-    """Remove written emails whose links have expired (S16.2); the count removed."""
-    now = now or clock.now()
-    folder = config.mail_dir
-    if not folder.is_dir():
-        return 0
-    n = 0
-    for path in folder.glob("*.eml"):
-        try:
-            msg = email.message_from_bytes(
-                path.read_bytes(), _class=EmailMessage, policy=email.policy.default
-            )
-            at = dt.datetime.fromtimestamp(path.stat().st_mtime, dt.UTC)
-            if now >= _expires(msg, at):
-                path.unlink()
-                n += 1
-        except OSError:
-            continue
-    return n
+def kept_settings(s: Session, config: Config) -> Smtp:
+    """No SMTP host: the email written for the outbox to keep, from the household's own
+    address on this server (S19.7.3.4)."""
+    return Smtp(None, None, None, None, _sender(s, "moolakata@localhost"), address(s, config))
 
 
 @dataclass
 class Waiting:
-    """An email in the outbox not yet sent, as the mail task and Settings › Email see it."""
+    """An email in the outbox Courier is to take: one waiting to be sent, or one kept that Courier
+    has not written yet."""
 
     id: str
     recipient: str
-    subject: str
+    kind: str  # its kind's short name (S16.2)
     queuedAt: dt.datetime
     template: str
     values: dict
@@ -262,15 +170,16 @@ class InOutbox:
 
     id: str
     recipient: str
-    subject: str
+    kind: str  # its kind's short name (S16.2)
     queuedAt: dt.datetime
-    state: str  # waiting, sent or failed
+    state: str  # waiting, kept, sent or failed
     tries: int
     triedAt: dt.datetime | None
     sentAt: dt.datetime | None
     failedAt: dt.datetime | None
     reply: str | None
     error: str | None
+    written: bool = False  # kept and written by Courier: Open shows it as it would go
 
 
 def _out_of_time(row) -> str:
@@ -278,6 +187,30 @@ def _out_of_time(row) -> str:
     one with no link (S16.2), with the last try's error when there was one."""
     why = "not sent before its time ran out"
     return f"{why}: {row.error}" if row.error else why
+
+
+def opened(row) -> str:
+    """A kept email as Open shows it, links and all (S16.2): as Courier wrote it, or, until it
+    has, its kind, its recipient and its values, the link among them."""
+    if row.eml:
+        msg = email.message_from_string(row.eml, _class=EmailMessage, policy=email.policy.default)
+        part = msg.get_body(("plain",))
+        text = part.get_content() if part is not None else ""
+        return f"To: {msg['To']}\nSubject: {msg['Subject']}\n\n{text}"
+    values = json.loads(row.templateValues or "{}")
+    lines = [f"{k}: {_shown(v)}" for k, v in values.items()]
+    head = f"To: {row.recipient}\nEmail: {mailcheck.kind(row.template)}"
+    return head + "\n\n" + "\n".join(lines) + "\n"
+
+
+def _shown(v) -> str:
+    """A value as Open shows it: as it is, a list's entries each on a line of its own."""
+    if isinstance(v, list):
+        return "".join(
+            "\n  " + " · ".join(str(x) for x in (e.values() if isinstance(e, dict) else [e]))
+            for e in v
+        )
+    return str(v)
 
 
 class Mailer:
@@ -288,66 +221,36 @@ class Mailer:
         self.notify: Callable[[], None] = lambda: None
 
     def send(self, s: Session, email: Email) -> None:
-        """The email queued for Courier with a host set, else written to the mail folder; its
-        values checked against Courier's template first, as Courier checks them (S19.7.3), so
-        one Courier would refuse is a fault here, never an email that fails later."""
-        t = templates()
-        values = t.check(email.template, _one_line(email.values), address(s, self.config))
-        made = t.render(email.template, values)
-        expires = clock.now() + email.keep
-        if settings.get(s, "smtpHost"):
-            from .store.entities.core import QueuedEmail
+        """The email checked whole against Courier's templates, as Courier checks them (a fault
+        here, never an email that fails later: `mailcheck.Invalid`), then put in the outbox:
+        waiting for Courier to send it with a host set, else, and always in dev mode, kept for
+        Courier to write (S19.7.3.4, S19.10.2)."""
+        from .store.entities.core import QueuedEmail
 
-            s.add(
-                QueuedEmail(
-                    id=ids.new_id("Email"),
-                    recipient=email.to,
-                    subject=made.subject,
-                    template=email.template,
-                    templateValues=json.dumps(values),
-                    queuedAt=clock.now(),
-                    expiresAt=expires,
-                )
+        values = mailcheck.check(email.template, _one_line(email.values), address(s, self.config))
+        s.add(
+            QueuedEmail(
+                id=ids.new_id("Email"),
+                recipient=email.to,
+                template=email.template,
+                templateValues=json.dumps(values),
+                # Dev mode keeps every email, whatever host is set, for a developer to read
+                # each one; its Courier never sends (S19.10.2).
+                state="waiting" if settings.get(s, "smtpHost") and not self.config.dev else "kept",
+                queuedAt=clock.now(),
+                expiresAt=clock.now() + email.keep,
             )
-            if self.config.dev:
-                self._links(email.to, made.subject, values)
-            # Handed to Courier once the request's transaction has committed it.
-            event.listen(s, "after_commit", lambda _: self.notify(), once=True)
-            return
-        msg = EmailMessage()
-        household = settings.get(s, "householdName")
-        msg["From"] = f"MoolaKata ({household}) <moolakata@localhost>"
-        msg["To"] = email.to
-        msg["Subject"] = made.subject
-        msg["Date"] = format_datetime(dt.datetime.now(dt.UTC))
-        msg["Message-ID"] = make_msgid(domain="moolakata.local")
-        msg[EXPIRES] = expires.isoformat()
-        msg.set_content(made.text)
-        msg.add_alternative(made.html, subtype="html")
-        self._file(self.config.mail_dir, msg)
+        )
         if self.config.dev:
-            self._links(email.to, made.subject, values)
-        else:
-            log.info("an email was written to the mail folder (SMTP is not set up)")
+            self._links(email.to, email.template, values)
+        # Handed to Courier once the request's transaction has committed it.
+        event.listen(s, "after_commit", lambda _: self.notify(), once=True)
 
-    def _file(self, folder: Path, msg: EmailMessage) -> Path:
-        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-        # Named by the clock, so a frozen one (the generated mockup) names them the same
-        # way every time; the suffix tells two written in one microsecond apart.
-        stamp = clock.now().strftime("%Y%m%d-%H%M%S-%f")
-        suffix = f"{next(_counter):08x}" if clock.frozen() else secrets.token_hex(4)
-        path = folder / f"{stamp}-{suffix}.eml"
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, "wb") as f:
-            f.write(bytes(msg))
-        return path
-
-    def _links(self, to: str, subject: str, values: dict) -> None:
+    def _links(self, to: str, template: str, values: dict) -> None:
         links = [v for v in values.values() if isinstance(v, str) and v.startswith("http")]
-        log.info("dev mail to %s: %s %s", to, subject, " ".join(links))
+        log.info("dev mail to %s: %s %s", to, mailcheck.kind(template), " ".join(links))
 
-    def waiting(self) -> list[Waiting]:
-        """What is still to be sent, its link still working, oldest first."""
+    def _to_take(self, state: str) -> list[Waiting]:
         from sqlalchemy import select
 
         from .store.entities.core import QueuedEmail
@@ -355,20 +258,21 @@ class Mailer:
         db = self.db()
         if db is None:
             return []
+        q = select(QueuedEmail).where(
+            QueuedEmail.deleted == false(),
+            QueuedEmail.state == state,
+            QueuedEmail.expiresAt > clock.now(),
+        )
+        if state == "kept":
+            # Not written yet, nor refused by Courier, which no try changes.
+            q = q.where(QueuedEmail.eml.is_(None), QueuedEmail.error.is_(None))
         with db.read(unscoped="mail: the emails waiting") as s:
-            rows = s.scalars(
-                ordered(
-                    select(QueuedEmail).where(
-                        QueuedEmail.state == "waiting", QueuedEmail.expiresAt > clock.now()
-                    ),
-                    "default",
-                )
-            ).all()
+            rows = s.scalars(ordered(q, "default")).all()
             return [
                 Waiting(
                     r.id,
                     r.recipient,
-                    r.subject,
+                    mailcheck.kind(r.template),
                     r.queuedAt,
                     r.template,
                     json.loads(r.templateValues or "{}"),
@@ -379,8 +283,16 @@ class Mailer:
                 for r in rows
             ]
 
+    def waiting(self) -> list[Waiting]:
+        """What is still to be sent, its link still working, oldest first."""
+        return self._to_take("waiting")
+
+    def unwritten(self) -> list[Waiting]:
+        """The kept emails Courier is still to write, oldest first (S19.7.3.4)."""
+        return self._to_take("kept")
+
     def outbox(self) -> list[InOutbox]:
-        """Every email in the outbox, newest first: waiting, sent or failed (S16.2)."""
+        """Every email in the outbox, newest first: waiting, kept, sent or failed (S16.2)."""
         from sqlalchemy import select
 
         from .store.entities.core import QueuedEmail
@@ -389,12 +301,14 @@ class Mailer:
         if db is None:
             return []
         with db.read(unscoped="mail: the outbox") as s:
-            rows = s.scalars(ordered(select(QueuedEmail), "default")).all()
+            rows = s.scalars(
+                ordered(select(QueuedEmail).where(QueuedEmail.deleted == false()), "default")
+            ).all()
             return [
                 InOutbox(
                     r.id,
                     r.recipient,
-                    r.subject,
+                    mailcheck.kind(r.template),
                     r.queuedAt,
                     r.state,
                     r.tries,
@@ -403,14 +317,16 @@ class Mailer:
                     r.failedAt,
                     r.reply,
                     r.error,
+                    r.eml is not None,
                 )
                 for r in reversed(rows)
             ]
 
     def expire(self) -> int:
-        """A waiting email whose time ran out fails, its message gone; a sent or failed one is
-        removed a week after (S16.2). The count changed."""
-        from sqlalchemy import delete, or_, select
+        """A waiting email whose time ran out fails, its values gone; a kept one whose link
+        expired is deleted, its message and values cleared; a sent or failed one is deleted a
+        week after (S16.2). The count changed."""
+        from sqlalchemy import or_, select
 
         from .store.entities.core import QueuedEmail
 
@@ -418,12 +334,13 @@ class Mailer:
         if db is None:
             return 0
         now = clock.now()
+        live = QueuedEmail.deleted == false()
         with db.tx(unscoped="mail: the outbox expired") as s:
             n = 0
             for row in s.scalars(
                 ordered(
                     select(QueuedEmail).where(
-                        QueuedEmail.state == "waiting", QueuedEmail.expiresAt <= now
+                        live, QueuedEmail.state == "waiting", QueuedEmail.expiresAt <= now
                     ),
                     "default",
                 )
@@ -431,12 +348,57 @@ class Mailer:
                 row.error = _out_of_time(row)
                 row.state, row.failedAt, row.templateValues = "failed", now, None
                 n += 1
-            n += s.execute(
-                delete(QueuedEmail).where(
-                    or_(QueuedEmail.sentAt <= now - LISTED, QueuedEmail.failedAt <= now - LISTED)
-                )
-            ).rowcount
+            gone = or_(
+                (QueuedEmail.state == "kept") & (QueuedEmail.expiresAt <= now),
+                QueuedEmail.sentAt <= now - LISTED,
+                QueuedEmail.failedAt <= now - LISTED,
+            )
+            for row in s.scalars(ordered(select(QueuedEmail).where(live, gone), "default")):
+                row.eml = row.templateValues = None
+                row.mark_deleted(ids.SYSTEM, now)
+                n += 1
             return n
+
+    def write_kept(self, srv, stop=None) -> int:
+        """Each kept email handed to a paired Courier with no host, oldest first, and the message
+        it writes kept for Open (S19.7.3.4). Courier away ends the run, and the rest wait for
+        the next; one Courier refuses keeps its refusal and is shown as its values. The count
+        written."""
+        from .courier import mail as courier_mail
+        from .courier.client import CourierError
+        from .store.entities.core import QueuedEmail
+
+        db = self.db()
+        if db is None:
+            return 0
+        todo = self.unwritten()
+        if not todo:
+            return 0
+        with db.read(unscoped="mail: Courier and the kept emails") as s:
+            where = courier_mail.peer(s)
+            kept = kept_settings(s, self.config)
+        if where is None:
+            return 0
+        n = 0
+        for w in todo:
+            if stop is not None and stop.is_set():
+                break
+            body = courier_mail.body(w.id, kept, w.recipient, w.template, w.values, w.queuedAt)
+            try:
+                eml = courier_mail.write(srv, where, body)
+                why = None
+            except courier_mail.Away as e:
+                log.info("Courier cannot write the kept emails now: %s", e.code)
+                break
+            except CourierError as e:
+                eml, why = None, f"Courier refused it: {e.message or e.code}"[:500]
+            with db.tx(unscoped="mail: a kept email written") as s:
+                row = s.get(QueuedEmail, w.id)
+                if row is None or row.deleted or row.state != "kept":
+                    continue
+                row.eml, row.error = eml, why
+            n += eml is not None
+        return n
 
     def send_waiting(self, srv, stop=None) -> int:
         """The mail task: each email waiting handed to Courier, oldest first (S19.7.3). Courier
@@ -463,7 +425,7 @@ class Mailer:
                 answer = courier_mail.send(srv, where, body)
             except courier_mail.Away as e:
                 log.info("Courier cannot take the outbox's emails now: %s", e.code)
-                courier_mail.unheard(srv, e.code)
+                courier_mail.unheard(srv, e.code, e.why)
                 break
             now = clock.now()
             with self.db().tx(unscoped="mail: an email handed to Courier") as s:

@@ -139,7 +139,7 @@ class Listener:
             if self._server is not None:
                 return
             self.courier.data.mkdir(mode=0o700, parents=True, exist_ok=True)
-            tlscert.ensure(self.courier.tls)
+            tlscert.ensure(self.courier.tls, self.courier.names)
             self._server = _Server(
                 self.address, _Handler, self.courier, tlscert.context(self.courier.tls), self.page
             )

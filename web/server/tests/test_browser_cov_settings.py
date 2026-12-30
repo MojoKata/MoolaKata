@@ -466,21 +466,21 @@ def test_a_backup_is_made_its_copies_and_time_changed(browser, household):
 
 
 def test_the_outbox_says_each_state_and_why_and_a_password_waits_for_courier(browser, household):
-    """S16.2, S19.6.2: the outbox lists each email by its subject and recipient, waiting (for
+    """S16.2, S19.6.2: the outbox lists each email by its kind and recipient, waiting (for
     Courier while it is away, else with its tries and next), sent or failed, each with why in
     its tooltip; the password shows where it is sealed for; with no Courier confirmed it cannot
     be typed, and a test needs a host. The outbox and Courier are the test's own."""
     h = household
     outbox = [
-        {"id": "Email_1", "recipient": "jane@doe.example", "subject": "Your alerts",
+        {"id": "Email_1", "recipient": "jane@doe.example", "kind": "Alert summary",
          "queuedAt": "2026-12-27T21:30:00Z", "state": "waiting", "tries": 3,
          "triedAt": "2026-12-27T21:40:00Z", "nextAt": "2026-12-27T21:45:00Z", "sentAt": None,
          "failedAt": None, "reply": None, "error": "the SMTP server did not answer"},
-        {"id": "Email_2", "recipient": "dave@ortiz.example", "subject": "You are invited",
+        {"id": "Email_2", "recipient": "dave@ortiz.example", "kind": "Invitation",
          "queuedAt": "2026-12-27T20:02:00Z", "state": "sent", "tries": 0, "triedAt": None,
          "nextAt": None, "sentAt": "2026-12-27T20:02:05Z", "failedAt": None,
          "reply": "250 2.0.0 queued", "error": None},
-        {"id": "Email_3", "recipient": "bart@doe.example", "subject": "Choose a new password",
+        {"id": "Email_3", "recipient": "bart@doe.example", "kind": "Password reset",
          "queuedAt": "2026-12-26T07:15:00Z", "state": "failed", "tries": 0, "triedAt": None,
          "nextAt": None, "sentAt": None, "failedAt": "2026-12-26T07:15:04Z",
          "reply": "550 5.1.1 mailbox unavailable",
@@ -520,6 +520,10 @@ def test_the_outbox_says_each_state_and_why_and_a_password_waits_for_courier(bro
         "the SMTP server refused it: 550 5.1.1 mailbox unavailable."
     )
     assert page.get_by_text("to bart@doe.example").count() == 1
+    # By its kind, the server keeping none of its words (S19.7.3.4).
+    expect(
+        outbox.locator("div:has(> div.small.dim)", has_text="to bart@doe.example")
+    ).to_contain_text("Password reset")
     # Courier back: a waiting email says its tries and its next.
     email.update(courier=None, sealable=True)
     email["password"] = {**email["password"], "waiting": True}

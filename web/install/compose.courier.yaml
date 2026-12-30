@@ -1,0 +1,33 @@
+# MoolaKata Courier installed on its own host (requirements S19.5.6, DEPLOY.md §9.2): the
+# compose files' courier service with no server beside it, so no folder to pair through and no
+# internal network. Its port is published for the server and for its page, where it is paired.
+# Put the address the server and browsers reach this host at in MOOLAKATA_COURIER_NAMES, so
+# its certificate names it (S19.3.1).
+services:
+  courier:
+    image: ghcr.io/mojokata/moolakata-courier:0.1.0
+    restart: unless-stopped
+    ports:
+      - "37376:37376"
+    environment:
+      MOOLAKATA_COURIER_NAMES: "192.168.1.21"
+    volumes:
+      - courier-data:/var/lib/moolakata-courier
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /run/moolakata-courier:uid=10003,gid=10003,mode=0700   # its host commands' socket
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 10s
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+volumes:
+  courier-data:
+
+# IPv6 off, whatever the Docker daemon turns on for new networks: only IPv4 is reached (S13.5).
+networks:
+  default:
+    enable_ipv6: false

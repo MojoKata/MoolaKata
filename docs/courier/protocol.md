@@ -175,17 +175,22 @@ It reaches Courier one of two ways:
    it, as Unpair would; its page then shows Courier's fingerprint.
 2. While the code waits, the server calls Courier's address, every 15 seconds for a code an
    admin made and every minute for one it made itself: `hello`, over TLS
-   it takes as it is shown and remembers; when `hello` answers `waiting` with a `key`, `pair`,
-   signed by the link key for that key's fingerprint, with the header `MK-Courier-Code`, the
-   HMAC of the call's signed text (section 3.1). Courier refuses a link key that does not hash
-   to the code's fingerprint, or a missing or wrong HMAC (`code-mismatch`), and with no code
-   waiting `code-used`.
-3. Courier keeps the link key and answers `{key, certificate, version, protocol}`, signed by
+   it takes as it is shown and remembers; when `hello` answers `waiting` with a `key`, `pair`
+   with `{version, address}`, signed by the link key for that key's fingerprint, with the header
+   `MK-Courier-Code`, the HMAC of the call's signed text (section 3.1). `address` is the
+   server's public URL (S16.1), or null with none. Courier refuses a link key that does not hash
+   to the code's fingerprint, or a missing or wrong HMAC (`code-mismatch`), an `address` that is
+   not one (`call-invalid`: http or https, a host and a path at most, 500 characters), and with
+   no code waiting `code-used`.
+3. Courier keeps the link key and the address, in `pairing.json`, as the one every link an
+   email carries must be at (section 4.7.3), and answers `{key, certificate, version, protocol}`, signed by
    the Courier key, with `MK-Courier-Code`, the HMAC of the answer's signed text (section 3.3).
    The server checks the signature by the key `hello` named, the HMAC, that `key` is that key,
    and that `certificate` is the certificate it was served over (`certificate-mismatch`
-   otherwise). It then records Courier's key and certificate pin, and Settings › Courier shows
-   Courier's fingerprint. A pairing before it ends, as Unpair ends one, but Courier is not told:
+   otherwise). It then records Courier's key, its certificate pin and the address it sent, and
+   Settings › Courier shows Courier's fingerprint. Once the public URL is another than that
+   address, the server pairs Courier again: beside it, by a new code left in the shared folder
+   at once, as Pair leaves one; a Courier on its own is shown needing a code (S19.7.3.2). A pairing before it ends, as Unpair ends one, but Courier is not told:
    a new pairing at the same address is the Courier that was told already.
 4. Until the first unlock, Courier answers the same server's `pair` again, an answer it lost;
    another server's it refuses (`code-mismatch`). From the first unlock the code is gone.
@@ -386,7 +391,10 @@ its words name the source and the kind of failure, never an address or an amount
 #### 4.7.3 `mail` (S19.7.3)
 
 One email a call, from the outbox or Settings › Email's **Send Test Email**, as one of Courier's
-templates (`courier/moolakata_courier/mail_templates.py`) and its values:
+templates and its values. Its words are `courier/moolakata_courier/mail_templates.py`; what each
+template takes, its kind and its values with each key's kind and limit, is
+`courier/moolakata_courier/mail_schema.json`, which the server's image carries too, and the
+server checks every email against it as it makes it (S19.7.3.4):
 
 ```
 {id, host, port, security, username, address, most,
@@ -423,9 +431,11 @@ A text value is one line, its limit the number beside it (`name`, `by` and `user
 `household` and `server` 60). A value is text, never HTML: Courier escapes it into the HTML
 part, which is its own markup. A link is at most 2,000 characters and must be at the address
 Courier holds: the address itself, or under it (`<address>/…`, `#…` or `?…`). Courier holds the
-first `address` a call names, in its store, until it is paired again (S19.5.5); a call naming
-another is refused `mail-address-changed`, naming the one held in `held`; a call naming none has
-its links checked against the one held, and with none held a link is refused. Every subject
+`address` its pairing carried (section 4.2); a call naming another, or naming one when the
+pairing carried none, is refused `mail-address-changed`, naming the one held in `held` (null
+for none), and the server keeps the email waiting, untried, for Courier to be paired again
+(S19.7.3.2); a call naming none has its links checked against the one held, and with none held a
+link is refused. Every subject
 starts with `MoolaKata · `. Courier writes the message itself from the template, its text and
 HTML parts, so a call carries one email to one recipient and no header of the server's choosing;
 the message whole is at most 1 MB. Courier reaches `host` alone, a host an admin typed, so it may
@@ -435,10 +445,10 @@ TLS against the system's roots, signs in only over STARTTLS or TLS with the pass
 
 | Answer | When |
 |---|---|
-| `{id, result: "sent", reply}` | the SMTP server took it; `reply` is its reply to the message (`250 2.0.0 queued as …`); `again: true` when the id was sent in the last day already, so it is not sent twice |
-| `{id, result: "try-again", reply, why, every}` | a refusal the SMTP server marks as passing (a 4xx reply), a sign-in it refused, a connection that failed or a wait that ran out; `every` when every email would meet the same now (the server out of reach, the sign-in), so the server tries the rest at its next run |
-| `{id, result: "try-again", why, every: true, capped: true, cap}` | the daily send cap is reached: `cap`, the lower of 200 and the call's `most`, messages in a rolling 24 hours, kept in the store; nothing is sent until the day's count allows |
-| `{id, result: "refused", reply, why}` | a refusal the SMTP server marks as lasting (a 5xx reply) |
+| `{id, status: "sent", reply}` | the SMTP server took it; `reply` is its reply to the message (`250 2.0.0 queued as …`); `again: true` when the id was sent in the last day already, so it is not sent twice |
+| `{id, status: "try-again", reply, why, every}` | a refusal the SMTP server marks as passing (a 4xx reply), a sign-in it refused, a connection that failed or a wait that ran out; `every` when every email would meet the same now (the server out of reach, the sign-in), so the server tries the rest at its next run |
+| `{id, status: "try-again", why, every: true, capped: true, cap}` | the daily send cap is reached: `cap`, the lower of 200 and the call's `most`, messages in a rolling 24 hours, kept in the store; nothing is sent until the day's count allows |
+| `{id, status: "refused", reply, why}` | a refusal the SMTP server marks as lasting (a 5xx reply) |
 
 `why` says it in words an admin can act on (*the SMTP server did not answer*). Courier keeps the
 ids of the emails sent in the last day, and logs each one sent with its recipient, its
@@ -449,9 +459,19 @@ security, username, address, most or headers), `mail-template-unknown`, `mail-va
 its range, or holding a line break), `mail-link-elsewhere`, `mail-address-changed`, `too-large`,
 `sign-in-needs-tls` (a username with `security` none) and `needs-credential` (no password set
 for `host`, or one bound to another: `host` and `bound` name both). The server fails an email
-Courier refuses for its call's shape or values, without another try. In dev mode (S19.10.2)
-Courier writes the message to the server's mail folder (`MOOLAKATA_COURIER_MAIL_DIR`) and
-reaches nothing.
+Courier refuses for its call's shape or values, without another try, but for
+`mail-address-changed`, which waits. Dev mode's Courier (S19.10.2) never sends: it answers
+every email `rendered`, as with no host.
+
+**With no SMTP host** (S19.7.3.4) the email is kept in the server's outbox, and the server asks
+Courier to write it: `mail` with `host`, `port`, `security`, `username` and `most` null, and
+`address` and `message` as above, its From the household's own on this server. Courier checks
+them as for an email it sends, with the same refusals, and answers `{id, status: "rendered",
+eml}`: the message whole (RFC 5322), as it would send it. It sends nothing, keeps nothing,
+counts nothing against the daily cap and logs nothing. The server takes the answer only whole
+(its `id`, `rendered`, the message at most 2 MB of text, to the email's recipient, with a
+subject) and keeps it beside the email for Open; a refusal of the email leaves it as its kind,
+recipient and values.
 
 #### 4.7.4 A release's files
 
@@ -594,7 +614,7 @@ Courier's routes answer a refusal of Courier's own as `courier-refused`, with Co
 | `mail-value-too-long` | a value past its limit, or a list of more entries than it takes |
 | `mail-value-invalid` | a value of another kind than its template's, out of its range, or holding a line break |
 | `mail-link-elsewhere` | a link not at the server's address Courier holds |
-| `mail-address-changed` | a `mail` call naming an address other than the one Courier holds; `held` names it |
+| `mail-address-changed` | a `mail` call naming an address other than the one Courier's pairing carried; `held` names it, null for none |
 | `too-large` | (413, unsigned) a body past 2 MB, refused before it is read; (403) a message past 1 MB |
 | `sign-in-needs-tls` | a `mail` call with a username and security `none` |
 | `not-found` | (404) no such call, or a method other than the call's |
@@ -634,12 +654,17 @@ address's forms for a minute (429). Any other path or method is answered 404.
 `store.db` (S19.4.1) is made by the steps of `courier/moolakata_courier/store.py`, numbered by
 `PRAGMA user_version`, each run once at the unlock that finds it missing. Its tables follow
 `schema.md` as the server's do (`schema.md` §10): each row known by an `id` of its table's
-prefix (`schema.md` §3), the key the code looks it up by a unique column beside it.
+prefix (`schema.md` §3), the key the code looks it up by a unique column beside it. The
+record tables soft-delete, for auditability (`schema.md` §10): `deletedAt`, when, and
+`deleted`, generated from it; a delete sets them and clears the secret the row held (a
+credential's `value`, the sealing key's `private`), held exactly while the row is not deleted,
+and every read skips deleted rows, every unique index leaving them out. The counters,
+`ProviderCall` and `MailSent`, prune their rows instead.
 
 | Table | Prefix | Columns | Holds |
 |---|---|---|---|
-| `SealingKey` | `SlKey` | `private` | the sealing key's private half (section 2.1), one a store |
-| `Credential` | `Crdnl` | `setting` (unique), `host`, `value`, `sealedAt`, `setById`, `filedAt` | each credential, by the setting it is for, bound to its host (section 5): when the browser sealed it, the user the server named, when Courier filed it |
+| `SealingKey` | `SlKey` | `private`, `deletedAt`, `deleted` | the sealing key's private half (section 2.1), one a store not deleted |
+| `Credential` | `Crdnl` | `setting` (unique among those not deleted), `host`, `value`, `sealedAt`, `setById`, `filedAt`, `deletedAt`, `deleted` | each credential, by the setting it is for, bound to its host (section 5): when the browser sealed it, the user the server named, when Courier filed it; one filed over it is the same row, changed, and one forgotten is deleted, its value cleared |
 | `ProviderCall` | `PvCal` | `provider`, `at` | each call a price provider made, by its moment, kept for its longest limit's window (section 4.7.1) |
 | `MailSent` | `MlSnt` | `emailId` (unique), `sentAt`, `reply` | each email sent in the last day, by the server's id of it, with the SMTP server's reply: what an email handed again is answered, and what the daily send cap counts (section 4.7.3) |
-| `MailServer` | `MlSrv` | `address`, `addressAt`, `most` | the server's address its emails' links must be at, held from the first `mail` call that names it until Courier is paired again, and the most emails a day the server last asked for, one a store (section 4.7.3) |
+| `MailServer` | `MlSrv` | `most`, `deletedAt`, `deleted` | the most emails a day the server last asked for, one a store not deleted (section 4.7.3); the address its emails' links must be at is the pairing's, in `pairing.json` (section 4.2) |

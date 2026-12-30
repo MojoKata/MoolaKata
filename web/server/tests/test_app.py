@@ -7,9 +7,8 @@ import time
 from collections import deque
 
 import pytest
-from browser import choose
+from browser import RESET_RETRIES, choose
 from devapp import (
-    DEV,
     LOAD_FAILED,
     api_items,
     check_guide,
@@ -512,13 +511,16 @@ def test_the_user_tile_opens_profile_where_sign_out_is(page):
     john.context.close()
 
 
-def last_mail_link() -> str:
-    import email
-    import email.policy
-
-    newest = max((DEV["data"] / "mail").glob("*.eml"), key=lambda p: p.stat().st_mtime)
-    msg = email.message_from_bytes(newest.read_bytes(), policy=email.policy.default)
-    return re.search(r"https://\S+", msg.get_body(("plain",)).get_content()).group(0)
+def last_mail_link(admin) -> str:
+    """The link in the newest kept email (no SMTP host, S19.7.3.4), opened as an admin."""
+    outbox = admin.request.get(
+        admin.base + "/ui/api/settings/email", max_retries=RESET_RETRIES
+    ).json()["outbox"]
+    newest = next(m for m in outbox if m["state"] == "kept")
+    text = admin.request.get(
+        admin.base + f"/ui/api/settings/email/outbox/{newest['id']}", max_retries=RESET_RETRIES
+    )
+    return re.search(r"https://\S+", text.json()["text"]).group(0)
 
 
 def test_sign_up_through_the_app(page):
@@ -543,7 +545,7 @@ def test_sign_up_through_the_app(page):
     guest.fill("#f-password", "a long passphrase for erin")
     guest.get_by_role("button", name="Request Account").click()
     guest.wait_for_selector("text=a link to confirm it is on its way")
-    url = last_mail_link()
+    url = last_mail_link(admin)
     assert "/ui/signup/confirm#" in url
     guest.goto(page.base + url[url.index("/ui/") :])
     guest.wait_for_selector("text=Choose Another Username")

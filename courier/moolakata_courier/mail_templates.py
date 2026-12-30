@@ -8,15 +8,18 @@ that is not itself cannot send a link elsewhere.
 Every subject starts with "MoolaKata · ", so the household's mail from it filters and reads at a
 glance; no text or HTML part names the product (S12.11, S16.2).
 
-The standard library only, and nothing of Courier's imported: the server reads this module too,
-to write the emails it keeps in its mail folder while no SMTP host is set and to list each
-email's subject (S16.2), and never holds a copy of the words."""
+The standard library only, and nothing of Courier's imported. What each template takes, its
+kind and its values with their kinds and limits, is `mail_schema.json` beside it, no words in
+it: the server's image carries that file and none of this one, and checks every email it makes
+against it (S19.7.3.4)."""
 
 import datetime as dt
 import html
+import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 
 PREFIX = "MoolaKata · "
 # A value is one line: a line break in a subject would make a header of it.
@@ -203,18 +206,43 @@ class Bullets:
 @dataclass(frozen=True)
 class Template:
     name: str
+    kind: str  # the short name of its kind, as Settings › Email lists it (S16.2)
     values: dict
     make: Callable[[dict], tuple[str, list]]
+
+
+# The templates without their words (S19.7.3.4): each one's kind and the values it takes, which
+# the server reads too, to check every email it makes. Its words use only the keys it declares.
+SCHEMA_FILE = Path(__file__).with_name("mail_schema.json")
+SCHEMA: dict = json.loads(SCHEMA_FILE.read_text())["templates"]
+
+
+def kind_of(spec: dict):
+    """A value's kind, as the schema declares it: text, a link, a count, a day or a list."""
+    k = spec["kind"]
+    if k == "text":
+        return Text(spec["most"])
+    if k == "link":
+        return Link(spec.get("blank", False))
+    if k == "count":
+        return Count(spec["least"], spec["most"])
+    if k == "day":
+        return Day()
+    if k == "items":
+        return Items(spec["most"], {f: kind_of(s) for f, s in spec["fields"].items()})
+    raise ValueError(f"no value kind {k!r}")
 
 
 TEMPLATES: dict[str, Template] = {}
 
 
-def _template(name: str, /, **values) -> Callable:
-    """A template of that name, taking those values (`name` among them, the person's)."""
+def _template(name: str, /) -> Callable:
+    """A template of that name, its words taking the values the schema declares for it."""
 
     def add(make: Callable[[dict], tuple[str, list]]):
-        TEMPLATES[name] = Template(name, values, make)
+        spec = SCHEMA[name]
+        values = {key: kind_of(s) for key, s in spec["values"].items()}
+        TEMPLATES[name] = Template(name, spec["kind"], values, make)
         return make
 
     return add
@@ -308,15 +336,10 @@ def _hello(v: dict) -> P:
     return P(f"Hello {v['name']},")
 
 
-NAME = Text(100)  # a person's display name
-USERNAME = Text(100)
-PLACE = Text(60)  # the household's name, or the server's (S16.1)
-
-
 # ---------- the templates: one for each email the server sends ----------
 
 
-@_template("alert", name=NAME, title=Text(200), about=Text(500), fix=Text(60), link=Link(True))
+@_template("alert")
 def _alert(v):
     blocks = [_hello(v), P(f"{v['title']}\n{v['about']}")]
     if v["link"]:
@@ -330,12 +353,7 @@ def _alert(v):
     return f"Alert: {v['title']}", blocks
 
 
-@_template(
-    "alert-digest",
-    name=NAME,
-    alerts=Items(100, {"title": Text(200), "about": Text(500)}),
-    more=Count(0, 100_000),
-)
+@_template("alert-digest")
 def _digest(v):
     n = len(v["alerts"]) + v["more"]
     lines = tuple(f"{a['title']} ({a['about']})" for a in v["alerts"])
@@ -357,21 +375,21 @@ def _two_step(v: dict, what: str, more: str) -> list:
     ]
 
 
-@_template("two-step-on", name=NAME, username=USERNAME, server=PLACE)
+@_template("two-step-on")
 def _two_step_on(v):
     return "Two-step sign-in was turned on", _two_step(
         v, "turned on", "Each sign-in now asks for a code from your app."
     )
 
 
-@_template("two-step-off", name=NAME, username=USERNAME, server=PLACE)
+@_template("two-step-off")
 def _two_step_off(v):
     return "Two-step sign-in was turned off", _two_step(
         v, "turned off", "Signing in now needs only your password."
     )
 
 
-@_template("two-step-off-by-admin", name=NAME, username=USERNAME, server=PLACE, by=NAME)
+@_template("two-step-off-by-admin")
 def _two_step_off_by_admin(v):
     return "Two-step sign-in was turned off", _two_step(
         v,
@@ -381,7 +399,7 @@ def _two_step_off_by_admin(v):
     )
 
 
-@_template("access-token", name=NAME, username=USERNAME, server=PLACE, token=Text(100), until=Day())
+@_template("access-token")
 def _access_token(v):
     return "An access token was made", [
         _hello(v),
@@ -396,15 +414,7 @@ def _access_token(v):
     ]
 
 
-@_template(
-    "invitation",
-    name=NAME,
-    by=NAME,
-    household=PLACE,
-    username=USERNAME,
-    link=Link(),
-    days=Count(1, 30),
-)
+@_template("invitation")
 def _invitation(v):
     return f"{v['by']} invited you", [
         _hello(v),
@@ -418,7 +428,7 @@ def _invitation(v):
     ]
 
 
-@_template("reset-password", name=NAME, username=USERNAME, link=Link(), hours=Count(1, 48))
+@_template("reset-password")
 def _reset(v):
     return "Reset your password", [
         _hello(v),
@@ -434,7 +444,7 @@ def _reset(v):
     ]
 
 
-@_template("password-changed", name=NAME, username=USERNAME, revoked=Count(0, 10_000))
+@_template("password-changed")
 def _password_changed(v):
     n = v["revoked"]
     tokens = (
@@ -453,7 +463,7 @@ def _password_changed(v):
     ]
 
 
-@_template("email-change-confirm", name=NAME, username=USERNAME, link=Link(), hours=Count(1, 168))
+@_template("email-change-confirm")
 def _email_change_confirm(v):
     return "Confirm your new email address", [
         _hello(v),
@@ -463,7 +473,7 @@ def _email_change_confirm(v):
     ]
 
 
-@_template("email-changed", name=NAME, username=USERNAME, address=Text(254))
+@_template("email-changed")
 def _email_changed(v):
     return "Your email address was changed", [
         _hello(v),
@@ -475,7 +485,7 @@ def _email_changed(v):
     ]
 
 
-@_template("account-active", name=NAME, by=NAME)
+@_template("account-active")
 def _account_active(v):
     return "Your account is active again", [
         _hello(v),
@@ -483,7 +493,7 @@ def _account_active(v):
     ]
 
 
-@_template("signup-confirm", name=NAME, household=PLACE, link=Link(), hours=Count(1, 168))
+@_template("signup-confirm")
 def _signup_confirm(v):
     return "Confirm your email", [
         _hello(v),
@@ -497,7 +507,7 @@ def _signup_confirm(v):
     ]
 
 
-@_template("signup-approved", name=NAME, by=NAME, username=USERNAME, link=Link())
+@_template("signup-approved")
 def _signup_approved(v):
     return "Your account is ready", [
         _hello(v),
@@ -509,7 +519,7 @@ def _signup_approved(v):
     ]
 
 
-@_template("signup-declined", name=NAME, household=PLACE)
+@_template("signup-declined")
 def _signup_declined(v):
     return "Your request", [
         _hello(v),
@@ -517,7 +527,7 @@ def _signup_declined(v):
     ]
 
 
-@_template("recovery-code-sign-in", name=NAME, username=USERNAME, left=Count(0, 100))
+@_template("recovery-code-sign-in")
 def _recovery_code(v):
     left = v["left"]
     return "A sign-in with a recovery code", [
@@ -531,9 +541,7 @@ def _recovery_code(v):
     ]
 
 
-@_template(
-    "new-address-sign-in", name=NAME, username=USERNAME, address=Text(100), days=Count(1, 365)
-)
+@_template("new-address-sign-in")
 def _new_address(v):
     return "A sign-in from a new address", [
         _hello(v),
@@ -545,7 +553,7 @@ def _new_address(v):
     ]
 
 
-@_template("test", server=PLACE)
+@_template("test")
 def _test(v):
     return "Test email", [
         P(f"This is a test email from {v['server']}. Its emails reach you."),

@@ -62,11 +62,9 @@ replica holds only the right-hand side, and a backup can be made of the whole ho
       or secrets; the `tls/` pair the server makes in the data directory in `tls` mode when
       given no certificate (S13.3), which is for testing: being plain, it protects the
       listener, and a phrase typed through it, only from those who hold no copy of the data
-      directory, so a server people rely on is given a certificate kept outside it; and the **mail folder**, where emails are
-      written while SMTP is not set up (S16.2): each holds a link that works once, an
-      invitation's for a week and the others' for a day at most, so each file is removed once
-      its link has expired. Emails waiting to go out through SMTP are queued in the database,
-      which is encrypted.
+      directory, so a server people rely on is given a certificate kept outside it. Emails,
+      sent through SMTP or kept while it is not set up, are in the outbox in the database,
+      which is encrypted (S16.2).
 2. **No external key service, and no key file.** MoolaKata keeps no master key at all: the
    phrase is entered after every start and held in memory only while it is used. HashiCorp
    Vault, cloud KMSs (AWS, GCP, Azure), HSMs and TPM sealing are **not supported**: on a

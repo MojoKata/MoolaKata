@@ -491,4 +491,8 @@ over its socket, `/run/moolakata-courier/sock`.
    and `MOOLAKATA_COURIER_HOST` (the address it listens on, every one of its container's by
    default) move them. The compose files set `MOOLAKATA_COURIER_HOST` to Courier's fixed
    address on the `courier` network, `172.30.38.3`, so it never listens on `courier-out`
-   (`docs/DEPLOY.md` §9.1).
+   (`docs/DEPLOY.md` §9.1). `MOOLAKATA_COURIER_NAMES` (comma separated) names the addresses a
+   Courier installed on its own is reached at, which the certificate it serves carries beside
+   `courier`; a change to them signs it again with the same key at the next start, so
+   MoolaKata's pin holds, and a name that is no host name or IP address stops it from starting
+   (`docs/DEPLOY.md` §9.2).

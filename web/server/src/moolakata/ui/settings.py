@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import Field
 from sqlalchemy import false, func, select, text
 
-from .. import activity, clock, settings, timezones
+from .. import activity, clock, mailcheck, settings, timezones
 from ..errors import FieldError, Problem, refuse, refuse_all
 from ..people import owners
 from ..store import scoping
@@ -268,6 +268,10 @@ def _settings_after(ctx) -> None:
         from .prices import apply_egress
 
         ctx.after("egress", lambda: apply_egress(srv))
+    if "publicUrl" in changed:
+        # Courier pins its emails' links to the address its pairing carried: a new one pairs
+        # it again, at once (S19.7.3.2).
+        ctx.after("courier-address", lambda: srv.tasks.run_now("courier"))
     if "linkDownloads" in changed and settings.get(s, "linkDownloads"):
         from ..links import workers
 
@@ -414,13 +418,16 @@ class SealedFor(Model):
 
 
 class OutboxEmail(Model):
-    """An email in the outbox (S16.2), by its recipient, subject and when it was queued, never
-    its body: waiting, with its tries, the last one's error and when it is tried next; sent,
-    with when and the SMTP server's reply; or failed, with when and why."""
+    """An email in the outbox (S16.2), by its recipient, its kind and when it was queued, never
+    its words, which are Courier's alone (S19.7.3.4): waiting, with its tries, the last one's
+    error and when it is tried next; sent, with when and the SMTP server's reply; or failed,
+    with when and why."""
 
     id: str
     recipient: str
-    subject: str
+    kind: str  # the short name of its template's kind (Invitation, Password reset, …)
+    # Kept (no SMTP host) and written by Courier: Open shows it as it would go (S19.7.3.4).
+    written: bool
     queuedAt: dt.datetime
     state: str  # waiting, sent, failed
     tries: int
@@ -469,7 +476,8 @@ def _email_view(srv, s) -> EmailView:
             OutboxEmail(
                 id=e.id,
                 recipient=e.recipient,
-                subject=e.subject,
+                kind=e.kind,
+                written=e.written,
                 queuedAt=e.queuedAt,
                 state=e.state,
                 tries=e.tries,
@@ -492,59 +500,39 @@ def email_status(request: Request, c: Caller = Depends(admin)):
         return _email_view(srv, s)
 
 
-class WrittenEmail(Model):
-    name: str
-    to: str
-    subject: str
-    writtenAt: dt.datetime
-
-
-class WrittenEmailText(Model):
-    name: str
+class OpenedEmail(Model):
+    id: str
     text: str
 
 
-@router.get("/settings/email/written", response_model=list[WrittenEmail])
-def written_emails(request: Request, c: Caller = Depends(admin)):
-    """The emails written to the mail folder while SMTP was not set up (S16.2), newest
-    first: who they are for and what they say, for an admin to pass a link on."""
-    from ..mail import written
-
-    return [
-        WrittenEmail(name=w.name, to=w.to, subject=w.subject, writtenAt=w.at)
-        for w in written(server(request).config)
-    ]
-
-
-@router.get("/settings/email/written/{name}", response_model=WrittenEmailText)
-def written_email(name: str, request: Request, c: Caller = Depends(admin)):
-    """One written email, links and all: the password again (S13.7.2), since a link in it is
-    a token that signs someone in or resets a password."""
-    from ..mail import read_written
+@router.get("/settings/email/outbox/{email_id}", response_model=OpenedEmail)
+def opened_email(email_id: str, request: Request, c: Caller = Depends(admin)):
+    """A kept email (no SMTP host, S16.2), links and all, for an admin to pass its link on: as
+    Courier wrote it, or its kind, recipient and values until it has (S19.7.3.4). The password
+    again (S13.7.2), since a link in it is a token that signs someone in or resets a password;
+    the opening recorded for the person it is addressed to (S10.2)."""
+    from ..auth.users import by_login
+    from ..mail import opened
+    from ..store.entities.core import QueuedEmail
     from .deps import recent_auth
 
     recent_auth(c)
     srv = server(request)
-    text = read_written(srv.config, name)
-    if text is None:
-        raise Problem(404, "not-found", "No such email.")
-    # Recorded for the person it is addressed to, as its owner (S10.2, S16.2).
-    from ..auth.users import by_login
-
-    head = dict(
-        line.split(": ", 1) for line in text.split("\n\n", 1)[0].splitlines() if ": " in line
-    )
     with srv.db.tx(user=c.id) as s:
-        to = by_login(s, head.get("To", "").strip())
+        row = s.get(QueuedEmail, email_id)
+        if row is None or row.deleted or row.state != "kept":
+            raise Problem(404, "not-found", "No such email.")
+        text = opened(row)
+        to = by_login(s, row.recipient)
         activity.record(
             s,
             "email.opened",
             actor=c.id,
             owner=to.id if to else None,
             for_admins=True,
-            detail={"subject": head.get("Subject", ""), "to": head.get("To", "")},
+            detail={"emailKind": mailcheck.kind(row.template), "to": row.recipient},
         )
-    return WrittenEmailText(name=name, text=text)
+    return OpenedEmail(id=email_id, text=text)
 
 
 # ---------- Bitcoin (S16.7, S1.6.2) ----------
@@ -694,7 +682,7 @@ def email_test(request: Request, c: Caller = Depends(admin)):
     template (S19.7.3)."""
     from .. import ids
     from ..courier import mail as courier_mail
-    from ..mail import smtp_settings, templates
+    from ..mail import Email, smtp_settings
 
     srv = server(request)
     if not c.user.email:
@@ -713,8 +701,10 @@ def email_test(request: Request, c: Caller = Depends(admin)):
         )
     if where is None:
         raise Problem(409, "courier-away", f"Not sent: {away or 'Courier is locked'}.")
-    values = templates().check("test", {"server": name}, smtp.address)
-    call = courier_mail.body(ids.new_id("Email"), smtp, c.user.email, "test", values, clock.now())
+    test = Email(c.user.email, "test", {"server": name})
+    values = mailcheck.check(test.template, test.values, smtp.address)
+    call = courier_mail.body(ids.new_id("Email"), smtp, test.to, test.template, values,
+                             clock.now())  # fmt: skip
     try:
         answer = courier_mail.send(srv, where, call)
     except courier_mail.Away as e:

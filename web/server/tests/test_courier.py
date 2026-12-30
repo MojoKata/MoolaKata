@@ -314,6 +314,8 @@ def _courier_answers_pair(monkeypatch, during=lambda: None) -> None:
 
     def pair(srv, where, name, body, code_key=None):
         assert (name, where.public, code_key is not None) == ("pair", keys.unb64(PUBLIC), True)
+        # The server's address rides in the signed pairing (S19.3.5.1): none set here.
+        assert body == {"version": srv.version, "address": None}
         during()
         out = {"key": PUBLIC, "certificate": "cd" * 32, "version": "1.7.0", "protocol": 1}
         return out, "cd" * 32
@@ -393,12 +395,21 @@ def test_a_pairing_that_cannot_reach_courier_says_so_until_courier_answers(
     monkeypatch.setattr(courier_client, "hello", hello)
     manage.check(server)
     assert (view()["state"], view()["lastError"]) == ("pairing", "unreachable")
+    assert view()["lastErrorText"] is None, "the server's own words are not kept"
     said["error"] = courier_client.CourierError("not-moolakata-courier", "Not Courier.")
     manage.check(server)
     assert view()["lastError"] == "not-moolakata-courier"
+    # Courier's own refusal: its words kept for the refused pill (S19.9), at most 500.
+    words = "Unsupported protocol: Courier speaks protocol 2." + " more" * 200
+    said["error"] = courier_client.CourierError("protocol-unsupported", words, 426)
+    manage.check(server)
+    got = view()
+    assert (got["lastError"], got["lastErrorText"]) == ("protocol-unsupported", words[:500])
     said.clear()  # it answers, though not waiting for a code yet
     manage.check(server)
-    assert (view()["state"], view()["lastError"]) == ("pairing", None)
+    assert (view()["state"], view()["lastError"], view()["lastErrorText"]) == (
+        "pairing", None, None
+    )  # fmt: skip
     said["error"] = courier_client.CourierError("unreachable", "Cannot reach it.")
     manage.check(server)
     assert view()["lastError"] == "unreachable"

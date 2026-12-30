@@ -268,3 +268,117 @@ def test_a_list_is_bullets_in_both_parts():
 )
 def test_the_servers_address_is_http_or_https_a_host_and_a_path_at_most(address, ok):
     assert T.address_ok(address) is ok
+
+
+# The words every message keeps (R3.12, R3.15, S19.7.3.1): the server's rules for its own text,
+# its tests' helpers on the path (conftest), held for Courier's words here.
+
+
+def _sample(name: str) -> dict:
+    return {k: kind.example() for k, kind in T.TEMPLATES[name].values.items()}
+
+
+@pytest.mark.parametrize("name", sorted(T.TEMPLATES))
+def test_each_templates_words_keep_the_rules_of_every_message(name):
+    """A subject that starts "MoolaKata · ", no "MoolaKata" in the text or HTML part (a
+    household's or a person's name, and the server's address, come only as values), no
+    contraction, US English, nothing exclaimed, and a link's button in Title Case."""
+    import re
+
+    import uitext
+    from test_contractions import found_in
+    from test_spelling import words_in
+
+    made = T.render(name, T.check(name, _sample(name), ADDRESS))
+    assert made.subject.startswith("MoolaKata · ") and "\n" not in made.subject
+    assert "MoolaKata" not in made.subject.removeprefix("MoolaKata · ")
+    assert "MoolaKata" not in made.text and "MoolaKata" not in made.html
+    shown = html.unescape(re.sub(r"<[^>]*>", " ", made.html))  # the HTML part's words
+    for words in (made.subject, made.text, shown):
+        assert found_in(words) == [], name
+        assert [w for line in words.splitlines() for w in words_in(line)] == [], name
+        assert "!" not in words, "no exclaiming"
+    _, blocks = T.TEMPLATES[name].make(_sample(name))
+    for label in [b.label for b in blocks if isinstance(b, T.Go)]:
+        assert uitext.wrong_words([label]) == [], label
+        assert label in made.html
+
+
+def test_a_value_is_escaped_into_the_html_and_never_read_as_markup():
+    values = {**_sample("account-active"), "by": '<b onclick="x()">Ada</b> & co'}
+    made = T.render("account-active", T.check("account-active", values, None))
+    assert "<b onclick" not in made.html
+    assert "&lt;b onclick=&quot;x()&quot;&gt;Ada&lt;/b&gt; &amp; co" in made.html
+    assert '<b onclick="x()">Ada</b> & co made your account active again' in made.text
+
+
+@pytest.mark.parametrize(
+    ("link", "ok"),
+    [
+        ("https://money.example.lan", True),
+        ("https://money.example.lan/ui/reset#t", True),
+        ("https://money.example.lan?x", True),
+        ("https://money.example.lan.evil.lan/ui", False),
+        ("https://money.example.lan@evil.lan/ui", False),
+        ("http://money.example.lan/ui", False),
+        ("https://evil.lan/https://money.example.lan/", False),
+    ],
+)
+def test_a_link_is_at_the_servers_address_or_under_it(link, ok):
+    assert T.at(link, "https://money.example.lan/") is ok
+    assert T.at(link, None) is False
+
+
+class _Read(dict):
+    """Values that keep which keys the words read."""
+
+    def __init__(self, values: dict, read: set, at: str = "") -> None:
+        super().__init__(values)
+        self.read, self.at = read, at
+
+    def __getitem__(self, key):
+        self.read.add(self.at + key)
+        v = super().__getitem__(key)
+        if isinstance(v, list):
+            return [_Read(e, self.read, f"{self.at}{key}.") if isinstance(e, dict) else e
+                    for e in v]  # fmt: skip
+        return v
+
+    def get(self, key, default=None):
+        if key not in self:
+            self.read.add(self.at + key)
+            return default
+        return self[key]
+
+
+def _declared(kinds: dict, at: str = "") -> set[str]:
+    out = set()
+    for k, kind in kinds.items():
+        out.add(at + k)
+        if isinstance(kind, T.Items):
+            out |= _declared(kind.fields, f"{at}{k}.")
+    return out
+
+
+def test_the_schema_and_the_words_are_one_list_of_templates():
+    """S19.7.3.4: every template the schema declares has its words, and none more."""
+    assert set(T.SCHEMA) == set(T.TEMPLATES) and len(T.SCHEMA) == 18
+    for name, spec in T.SCHEMA.items():
+        assert T.TEMPLATES[name].kind == spec["kind"]
+        assert set(T.TEMPLATES[name].values) == set(spec["values"])
+
+
+@pytest.mark.parametrize("name", sorted(T.TEMPLATES))
+def test_each_templates_words_read_the_keys_its_schema_declares_and_no_other(name):
+    """S19.7.3.4: the words use only the keys the schema declares, and every one of them, a
+    list's entries' fields too (a link that may be null read whether or not it is)."""
+    kinds = T.TEMPLATES[name].values
+    read: set[str] = set()
+    values = good(name)
+    T.TEMPLATES[name].make(_Read(T.check(name, values, ADDRESS), read))
+    assert read == _declared(kinds), name
+
+
+def test_a_schema_with_a_kind_of_its_own_is_refused():
+    with pytest.raises(ValueError, match="no value kind 'shade'"):
+        T.kind_of({"kind": "shade"})

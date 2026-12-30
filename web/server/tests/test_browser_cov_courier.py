@@ -21,9 +21,11 @@ BASE = {
     "state": "paired", "via": "page", "address": "https://courier:37376",
     "fingerprint": "7a3e 19d0 c4b2 66f1",
     "serverFingerprint": "1111 2222 3333 4444", "courierKey": None, "sealingKey": None,
-    "sealingSignature": None, "locked": False, "wrongKey": False, "lockedAlert": False,
+    "sealingSignature": None, "pinnedAddress": None, "addressMoved": False, "locked": False,
+    "wrongKey": False, "lockedAlert": False,
     "pairedAt": NOW, "pairedBy": "Jane Doe", "confirmedAt": NOW, "confirmedBy": "Jane Doe",
-    "lastHeardAt": NOW, "silentForSeconds": None, "lastError": None, "courierVersion": "1.7.0",
+    "lastHeardAt": NOW, "silentForSeconds": None, "lastError": None, "lastErrorText": None,
+    "courierVersion": "1.7.0",
     "protocol": 1, "codeExpiresAt": None, "jobs": [], "hosts": [], "credentials": [],
 }  # fmt: skip
 
@@ -138,36 +140,56 @@ def test_each_state_reads_as_its_pill_with_why_in_its_tooltip(page):
 
 
 @pytest.mark.parametrize(
-    ("code", "words", "why"),
+    ("code", "text", "words", "why"),
     [
         (
             "unreachable",
+            None,
             "unreachable",
-            "This server cannot reach Courier at https://courier:37376: check that Courier runs,"
-            " and that it listens at that address. It is tried again within a minute.",
+            "Nothing answers at https://courier:37376: check that Courier runs, and that it"
+            " listens at that address. It is tried again within a minute.",
         ),
         (
             "not-moolakata-courier",
-            "not Courier",
-            "The service at https://courier:37376 does not answer as Courier: check the address.",
+            None,
+            "invalid",
+            "Not Courier: the service at https://courier:37376 does not answer as Courier. Check"
+            " the address.",
         ),
-        ("certificate-mismatch", "other certificate", None),
-        ("answer-unsigned", "bad answer", None),
-        ("answer-invalid", "bad answer", None),
+        (
+            "certificate-mismatch",
+            None,
+            "invalid",
+            "Another certificate: the service at Courier’s address shows another certificate than"
+            " the one paired. Unpair it, and pair the Courier there again.",
+        ),
+        ("answer-unsigned", None, "invalid", None),
+        ("answer-invalid", None, "invalid", None),
         (
             "store-missing",
+            "Courier has no store: pair it again.",
             "refused",
-            "Courier refused the last call (store-missing). It is tried again within a minute.",
+            "Courier refused the last call: Courier has no store: pair it again. It is tried"
+            " again within a minute.",
+        ),
+        (
+            "store-missing",
+            None,
+            "refused",
+            "Courier refused the last call: store-missing. It is tried again within a minute.",
         ),
     ],
 )
-def test_a_pairing_that_cannot_reach_courier_shows_why_until_it_answers(page, code, words, why):
+def test_a_pairing_that_cannot_reach_courier_shows_why_until_it_answers(
+    page, code, text, words, why
+):
     """S19.9: while a pairing (or a paired Courier's status) cannot reach Courier, its last
-    error shows as a pill of at most two words beside it, what it means and what to do in its
-    tooltip; none shows once Courier answers."""
+    error shows as one of three pills beside it: unreachable, invalid (which one and what to do
+    in its tooltip) or refused (Courier's own words in its tooltip); none shows once Courier
+    answers."""
     pairing = {"state": "pairing", "via": "folder", "codeExpiresAt": NOW, "fingerprint": None,
                "confirmedAt": None}  # fmt: skip
-    shown(page, **pairing, lastError=code)
+    shown(page, **pairing, lastError=code, lastErrorText=text)
     expect(pill(page)).to_have_text("pairing")
     row = page.locator(CARD).locator(".list-item", has_text="Courier").first
     error = row.locator(".pill")
@@ -178,10 +200,34 @@ def test_a_pairing_that_cannot_reach_courier_shows_why_until_it_answers(page, co
     assert row.get_attribute("data-help") == "courier-error"
     shown(page, **pairing)
     expect(page.locator(CARD).locator(".list-item", has_text="Courier")).to_have_count(0)
-    shown(page, lastError=code)
+    shown(page, lastError=code, lastErrorText=text)
     heard = page.locator(CARD).locator(".list-item", has_text="Last heard from").locator(".pill")
     expect(heard).to_have_text(words)
     expect(heard).to_have_attribute("data-tip", tip)
+    assert page.problems == []
+
+
+def test_a_public_address_changed_since_the_pairing_shows_the_one_pinned_and_what_follows(page):
+    """S19.7.3.2: while the public URL is another than the pairing carried, Links pinned to
+    shows that one, and a pill: pairing again beside this server, needs code on its own; none
+    while they agree."""
+    shown(page, pinnedAddress="https://money.home.lan")
+    expect(page.locator(CARD).locator(".list-item", has_text="Links pinned to")).to_have_count(0)
+    for via, words, tone in (("folder", "pairing again", "info"), ("page", "needs code", "warn")):
+        shown(page, via=via, pinnedAddress="https://money.home.lan", addressMoved=True)
+        row = page.locator(CARD).locator(".list-item", has_text="Links pinned to")
+        expect(row).to_contain_text("https://money.home.lan")
+        assert row.get_attribute("data-help") == "courier-address-moved"
+        expect(row.locator(".pill")).to_have_text(words)
+        expect(row.locator(".pill")).to_have_class(f"pill {tone}")
+        assert (
+            row.locator(".pill")
+            .get_attribute("data-tip")
+            .startswith("The public address changed: ")
+        )
+    shown(page, via="page", pinnedAddress=None, addressMoved=True)
+    row = page.locator(CARD).locator(".list-item", has_text="Links pinned to")
+    expect(row).to_contain_text("none")
     assert page.problems == []
 
 

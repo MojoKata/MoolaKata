@@ -1,7 +1,8 @@
 """What the lab installs, made from the repository's own files and nothing else: DEPLOY.md §4.2's
 YAML as it is written (its images tagged on the NAS under the names it gives), the same YAML with
-no Courier for a Courier installed on its own (S19.5.6), the catalog app's form, and the catalog's
-train entry for the app TrueNAS's tools rendered."""
+no Courier for the server a Courier installed on its own is paired with (S19.5.6), DEPLOY.md
+§9.2's YAML for that Courier, the catalog app's form, and the catalog's train entry for the app
+TrueNAS's tools rendered."""
 
 import datetime as dt
 import html
@@ -21,8 +22,9 @@ DEPLOY = paths.ROOT / "docs" / "DEPLOY.md"
 CATALOG_APP = paths.ROOT / "publish" / "truenas" / "moolakata"
 YAML_APP = "moolakata"  # DEPLOY.md §4.2 names the custom app so
 APART_APP = "mkapart"
+COURIER_APP = "mkcourier"  # the Courier on its own, from DEPLOY.md §9.2's YAML
 CATALOG_APPS = {"bridge": "mkcat", "hostnet": "mkhost"}
-LAB_APPS = (YAML_APP, APART_APP, *CATALOG_APPS.values())
+LAB_APPS = (YAML_APP, APART_APP, COURIER_APP, *CATALOG_APPS.values())
 
 
 def deploy_yaml(text: str) -> str:
@@ -32,6 +34,21 @@ def deploy_yaml(text: str) -> str:
     if not found:
         raise ValueError("DEPLOY.md §4.2 holds no YAML block")
     return found.group(1)
+
+
+def courier_yaml(text: str, names: str) -> str:
+    """The YAML for a Courier on its own host, as DEPLOY.md §9.2 gives it to paste, with the
+    addresses it is reached at in MOOLAKATA_COURIER_NAMES, the one change it asks for."""
+    section = text.split("### 9.2 Pairing", 1)[1].split("\n### ", 1)[0]
+    found = re.search(r"```yaml\n(.*?)```", section, re.S)
+    if not found:
+        raise ValueError("DEPLOY.md §9.2 holds no YAML block")
+    d = yaml.safe_load(found.group(1))
+    env = d["services"]["courier"]["environment"]
+    if "MOOLAKATA_COURIER_NAMES" not in env:
+        raise ValueError("DEPLOY.md §9.2's Courier names no MOOLAKATA_COURIER_NAMES")
+    env["MOOLAKATA_COURIER_NAMES"] = names
+    return yaml.safe_dump(d, sort_keys=False)
 
 
 def images(compose: str) -> list[str]:

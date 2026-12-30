@@ -5,6 +5,8 @@ templates and its values; Courier's answer checked field by field before anythin
 The server speaks no SMTP itself (S13.5) and writes no email's words (S19.7.3)."""
 
 import datetime as dt
+import email
+import email.policy
 from dataclasses import dataclass
 from email.utils import format_datetime
 
@@ -16,9 +18,11 @@ RESULTS = ("sent", "try-again", "refused")
 # Courier's own daily send cap, which Settings › Email's most emails a day can only lower (S16.2,
 # S19.3.5.1); a test holds it to Courier's.
 COURIER_CAP = 200
-# Courier cannot take an email now: it is out of reach, locked, or not the Courier paired. The
-# email waits for Courier, and no try is counted (S16.2).
+# Courier cannot take an email now: it is out of reach, locked, or not the Courier paired, or
+# it was paired with another address than the public one, until it is paired again with the new
+# one (S19.7.3.2). The email waits for Courier, and no try is counted (S16.2).
 AWAY = {
+    "mail-address-changed",
     "unreachable",
     "locked",
     "not-paired",
@@ -33,7 +37,7 @@ AWAY = {
     "unsigned",
 }
 # Refusals about the email itself, which no try changes: it fails. A template, a value or a link
-# Courier does not take, and an address other than the one it holds (S19.3.5.1), among them.
+# Courier does not take (S19.3.5.1) among them.
 LASTING = {
     "mail-invalid",
     "too-large",
@@ -43,7 +47,6 @@ LASTING = {
     "mail-value-too-long",
     "mail-value-invalid",
     "mail-link-elsewhere",
-    "mail-address-changed",
 }
 
 
@@ -94,7 +97,8 @@ def body(email_id: str, smtp, to: str, template: str, values: dict, queued_at: d
     """The `mail` call (courier/protocol.md §4.7.3): the SMTP server as Settings › Email has it,
     the server's address and its most emails a day, and the email as its template and values,
     its From the section's, its `Message-ID` its outbox row's id and its date when it was
-    queued."""
+    queued. With no host set, the host and the rest of the SMTP server's are null: the email is
+    written and answered, sent nowhere (S19.7.3.4)."""
     return {
         "id": email_id,
         "host": smtp.host,
@@ -132,7 +136,7 @@ def send(srv, where: Peer, call_body: dict) -> Answer:
         # needs-credential, sign-in-needs-tls, a failure of Courier's own: about the settings
         # or Courier, so each email is tried again, and the rest wait for the next run.
         return Answer("try-again", None, why, every=True)
-    result = out.get("result")
+    result = out.get("status")
     if out.get("id") != call_body["id"] or result not in RESULTS:
         raise Away("answer-invalid", "Courier's answer to an email is not one it gives")
     reply, why = _text(out.get("reply")), _text(out.get("why"))
@@ -143,6 +147,34 @@ def send(srv, where: Peer, call_body: dict) -> Answer:
         every=out.get("every") is True,
         capped=out.get("capped") is True,
     )
+
+
+EML_MOST = 2 * 1024 * 1024  # a message whole is at most 1 MB as sent (S19.7.3), its text longer
+
+
+def write(srv, where: Peer, call_body: dict) -> str:
+    """With no SMTP host set, one kept email written by Courier and answered whole, RFC 5322,
+    for the outbox to keep and Open to show (S16.2, S19.7.3.4): the `mail` call with no host,
+    which Courier sends nowhere. Away when Courier cannot take it now; CourierError for its
+    refusal of the email, which no try changes."""
+    try:
+        out, _ = call(srv, where, "mail", call_body)
+    except CourierError as e:
+        if e.code in AWAY:
+            raise Away(e.code, (e.message or e.code).rstrip(".")) from None
+        raise
+    eml = out.get("eml")
+    if (
+        out.get("id") != call_body["id"]
+        or out.get("status") != "rendered"
+        or not isinstance(eml, str)
+        or len(eml) > EML_MOST
+    ):
+        raise Away("answer-invalid", "Courier's answer to an email is not one it gives")
+    msg = email.message_from_string(eml, policy=email.policy.default)
+    if str(msg["To"] or "") != call_body["message"]["to"] or not msg["Subject"]:
+        raise Away("answer-invalid", "Courier's answer to an email is not one it gives")
+    return eml
 
 
 def capped(srv) -> None:
@@ -158,12 +190,12 @@ def capped(srv) -> None:
         srv.tasks.run_now("alerts")
 
 
-def unheard(srv, code: str) -> None:
+def unheard(srv, code: str, why: str = "") -> None:
     """Courier could not take an email: the next status check says why, and unlocks it."""
     with srv.db.tx(unscoped="courier.mail: Courier away") as s:
         row = manage.paired(s)
         if row is not None:
-            row.lastError = code
+            manage.failed(row, CourierError(code, why))
             if code == "locked":
                 row.locked = True
     srv.tasks.run_now("courier")

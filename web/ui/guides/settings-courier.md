@@ -23,15 +23,25 @@ for 15 minutes; it is stopped, down, or out of this server's reach. Admins are a
 store that does not open, to a Courier still locked five minutes after this server handed it its
 key, and to one not heard from, and what waits on Courier waits until it answers.
 
-## Last call failed {#courier-error}
+## Last call failed: unreachable, invalid or refused {#courier-error}
 
 Why this server's last call to Courier failed, while it pairs or once it is paired, shown until
 Courier answers; this server tries again within a minute. **unreachable**: nothing answers at
 Courier's address: Courier is stopped, or it listens at another address than **The server
-reaches Courier at** names. **not Courier**: another service answers there: check the address.
-**other certificate** or **bad answer**: the service there is not the Courier paired: unpair it,
-and pair the Courier there again. **refused**: Courier refused the call, its reason in the
-pill's tooltip.
+reaches Courier at** names. **invalid**: what answers is not the Courier paired, its tooltip
+says which: not Courier at all (check the address), another certificate, or an answer not
+signed by Courier's key or that cannot be read; for another certificate or an unsigned answer,
+unpair it and pair the Courier there again. **refused**: Courier refused the call, in its own
+words in the pill's tooltip.
+
+## Links pinned to {#courier-address-moved}
+
+The address Courier was paired with, which every link in an email must be at, shown while
+**Settings › General › Public URL** names another. **pairing again**: Courier installed beside
+this server is paired again by itself, carrying the new address, and the credentials it kept
+are typed again in their sections. **needs code**: a Courier installed on its own is paired
+again from its page: **Pair Replacement…**, then give it the code. Until then, emails without
+links still go, and those with links wait.
 
 ## Paired {#paired-beside}
 

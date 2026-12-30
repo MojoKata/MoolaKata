@@ -22,9 +22,9 @@ RUN cd web/server && uv sync --frozen --no-dev --no-install-project
 COPY web/server/src web/server/src
 # Dev mode's code stays out of the image: its seed users and their fixed password (S17.7).
 RUN cd web/server && uv sync --frozen --no-dev && rm -rf src/moolakata/dev
-# Courier's mail templates, the one copy of every email's words (S19.7.3): the server reads them
-# for the emails it writes to its mail folder and for each email's subject.
-COPY courier/moolakata_courier/mail_templates.py courier/moolakata_courier/
+# Courier's templates without their words (S19.7.3.4): the server checks every email it makes
+# against them. The words are Courier's alone, and not in this image.
+COPY courier/moolakata_courier/mail_schema.json courier/moolakata_courier/
 COPY web/ui web/ui
 RUN python3 web/ui/vendor/vendor.py extract \
     && rm -f web/ui/vendor/*.tgz \

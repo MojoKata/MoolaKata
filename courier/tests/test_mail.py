@@ -15,7 +15,7 @@ import time
 
 import pytest
 from calling import Server, seal
-from moolakata_courier import egress, store
+from moolakata_courier import egress, keys, store
 from moolakata_courier.core import Courier
 from moolakata_courier.jobs import mail
 
@@ -99,7 +99,7 @@ def mailer(tmp_path, clock, smtp):
     guard.check = check
     c = Courier(tmp_path / "courier", guard=guard, clock=clock)
     server = Server()
-    server.paired(c)
+    server.paired(c, ADDRESS)
     yield c, server
     c.store.lock()
 
@@ -155,7 +155,7 @@ def test_an_email_goes_through_the_named_host_written_from_its_template_and_is_l
     # The fake server listens where the guard sends the host, on its own port.
     status, out = call(c, server, clock, port=smtp.server_address[1])
     assert status == 200, out
-    assert out == {"id": "Email_0001", "result": "sent", "reply": "250 2.0.0 queued as A1B2"}
+    assert out == {"id": "Email_0001", "status": "sent", "reply": "250 2.0.0 queued as A1B2"}
     # The host an admin typed may be private: it is the job's one host, and a typed one.
     assert c.guard.asked[0] == (HOST, frozenset({HOST}), frozenset({HOST}))
     [sent] = smtp.messages
@@ -216,22 +216,17 @@ def test_values_a_template_does_not_take_are_refused_each_with_its_own_code(
     assert smtp.messages == []
 
 
-def test_the_first_address_named_is_held_and_links_go_only_there_until_paired_again(
-    mailer, clock, smtp
-):
-    """S19.3.5.1: a server that names another address cannot send links elsewhere; only a
-    new pairing, which makes a new store, lets another be held."""
+def test_the_address_the_pairing_carried_is_held_and_links_go_only_there(mailer, clock, smtp):
+    """S19.3.5.1: the server's address comes signed in its pairing, and a server that names
+    another cannot send links elsewhere; only a new pairing, which names its address, holds
+    another."""
     c, server = mailer
     port = smtp.server_address[1]
-    # No address yet, and no link: an email without one goes, and nothing is held.
-    test = {"template": "test", "values": {"server": "moolakata"}}
-    assert call(c, server, clock, port=port, address=None, message=test)[1]["result"] == "sent"
-    assert mail.held(c) == (None, 200)
-    # A link needs an address.
-    out = call(c, server, clock, id="Email_0002", port=port, address=None)[1]
-    assert out["code"] == "mail-link-elsewhere"
-    assert call(c, server, clock, id="Email_0003", port=port)[1]["result"] == "sent"
     assert mail.held(c) == (ADDRESS, 200)
+    assert keys.load(c.data / "pairing.json").address == ADDRESS, "kept beside the store"
+    test = {"template": "test", "values": {"server": "moolakata"}}
+    assert call(c, server, clock, port=port, address=None, message=test)[1]["status"] == "sent"
+    assert call(c, server, clock, id="Email_0003", port=port)[1]["status"] == "sent"
     other = "https://money.other.example"
     moved = {"values": {**INVITATION, "link": f"{other}/ui/welcome#t"}}
     out = call(c, server, clock, id="Email_0004", port=port, address=other, message=moved)[1]
@@ -240,9 +235,41 @@ def test_the_first_address_named_is_held_and_links_go_only_there_until_paired_ag
     # A call naming none is held to the one held.
     out = call(c, server, clock, id="Email_0005", port=port, address=None, message=moved)[1]
     assert out["code"] == "mail-link-elsewhere"
-    assert call(c, server, clock, id="Email_0006", port=port, address=None)[1]["result"] == "sent"
+    assert call(c, server, clock, id="Email_0006", port=port, address=None)[1]["status"] == "sent"
     out = call(c, server, clock, id="Email_0007", port=port, address="ftp://x")[1]
     assert out["code"] == "mail-invalid"
+
+
+def test_a_pairing_with_no_address_mails_no_link_and_one_not_an_address_is_refused(
+    tmp_path, clock, smtp
+):
+    """S19.3.5.1: a server with no public address pairs Courier with none, and then no email
+    carries a link, and a call naming an address is refused as another; a pairing whose
+    address is not one is refused, and Courier stays waiting for its server."""
+    guard = egress.Guard(own=())
+    guard.check = lambda host, hosts, typed=frozenset(): ["127.0.0.1"]
+    c = Courier(tmp_path / "courier", guard=guard, clock=clock)
+    server = Server()
+    server.paired(c)
+    port = smtp.server_address[1]
+    assert mail.held(c) == (None, 200)
+    test = {"template": "test", "values": {"server": "moolakata"}}
+    assert call(c, server, clock, port=port, address=None, message=test)[1]["status"] == "sent"
+    out = call(c, server, clock, id="Email_0002", port=port, address=None)[1]
+    assert out["code"] == "mail-link-elsewhere"
+    out = call(c, server, clock, id="Email_0003", port=port)[1]
+    assert (out["code"], out["held"]) == ("mail-address-changed", None)
+    assert out["message"] == (
+        f"Must be the address Courier was paired with, none: pair Courier again to mail links "
+        f"to {ADDRESS}."
+    )
+    c.store.lock()
+    other = Courier(tmp_path / "other", guard=guard, clock=clock)
+    again = Server()
+    other.pair(again.code)
+    status, out, _ = again.call(other, "pair", {"address": "ftp://x"}, with_code=True)
+    assert (status, out["code"]) == (403, "call-invalid")
+    assert other.state() == "waiting" and other.pairing.address is None
 
 
 def test_the_server_can_only_lower_the_daily_cap(mailer, clock, smtp):
@@ -256,11 +283,11 @@ def test_the_server_can_only_lower_the_daily_cap(mailer, clock, smtp):
             (store.new_id("MlSnt"), f"Email_{n}", at, "250 ok"),
         )
     out = call(c, server, clock, port=port, most=5)[1]
-    assert out["result"] == "try-again" and out["capped"] is True and out["cap"] == 5
+    assert out["status"] == "try-again" and out["capped"] is True and out["cap"] == 5
     assert "daily send cap of 5 messages" in out["why"] and smtp.messages == []
     limits = server.call(c, "status", t=clock.t)[1]["limits"]["mail"]
     assert (limits["cap"], limits["capped"]) == (5, True)
-    assert call(c, server, clock, port=port, most=6)[1]["result"] == "sent"
+    assert call(c, server, clock, port=port, most=6)[1]["status"] == "sent"
     assert server.call(c, "status", t=clock.t)[1]["limits"]["mail"]["cap"] == 6
     # Never past Courier's own.
     for most in (0, 201, True, "200", None):
@@ -274,11 +301,11 @@ def test_an_email_handed_again_after_a_lost_answer_is_answered_sent_and_not_sent
 ):
     c, server = mailer
     port = smtp.server_address[1]
-    assert call(c, server, clock, port=port)[1]["result"] == "sent"
+    assert call(c, server, clock, port=port)[1]["status"] == "sent"
     again = call(c, server, clock, port=port)[1]
     assert again == {
         "id": "Email_0001",
-        "result": "sent",
+        "status": "sent",
         "reply": "250 2.0.0 queued as A1B2",
         "again": True,
     }
@@ -310,7 +337,7 @@ def test_a_4xx_reply_is_try_again_and_a_5xx_refused_with_the_reply(
     c, server = mailer
     smtp.replies[step] = reply
     out = call(c, server, clock, port=smtp.server_address[1])[1]
-    assert (out["result"], out["reply"], out["every"]) == (result, reply, every)
+    assert (out["status"], out["reply"], out["every"]) == (result, reply, every)
     assert reply in out["why"]
     st = server.call(c, "status", t=clock.t)[1]
     assert st["jobs"]["mail"]["outcome"] == result
@@ -327,16 +354,16 @@ def test_a_connection_that_fails_or_offers_no_starttls_or_tls_is_try_again(
     with socketserver.TCPServer(("127.0.0.1", 0), FakeSmtp) as closed:
         gone = closed.server_address[1]
     out = call(c, server, clock, port=gone)[1]
-    assert out["result"] == "try-again" and out["every"] is True
+    assert out["status"] == "try-again" and out["every"] is True
     assert out["why"].startswith("could not reach the SMTP server")
     out = call(c, server, clock, port=port, security="starttls")[1]
     assert out["why"] == "the SMTP server does not offer STARTTLS: try TLS or None"
     out = call(c, server, clock, port=port, security="tls")[1]
-    assert out["result"] == "try-again" and out["why"].startswith("TLS failed")
+    assert out["status"] == "try-again" and out["why"].startswith("TLS failed")
     # A server that greets with a refusal, and one that does not answer the connection.
     smtp.replies["GREETING"] = "421 4.3.2 too busy"
     out = call(c, server, clock, port=port)[1]
-    assert (out["result"], out["every"]) == ("try-again", True)
+    assert (out["status"], out["every"]) == ("try-again", True)
     assert out["why"] == "the SMTP server answered 421 4.3.2 too busy"
     del smtp.replies["GREETING"]
     with monkeypatch.context() as m:
@@ -362,7 +389,7 @@ def test_past_200_in_a_rolling_day_it_answers_try_again_and_sends_nothing(mailer
             (store.new_id("MlSnt"), f"Email_{n}", at, "250 ok"),
         )
     out = call(c, server, clock, port=port)[1]
-    assert out["result"] == "try-again" and out["capped"] is True and out["every"] is True
+    assert out["status"] == "try-again" and out["capped"] is True and out["every"] is True
     assert "daily send cap of 200 messages" in out["why"] and smtp.messages == []
     st = server.call(c, "status", t=clock.t)[1]
     assert st["jobs"]["mail"]["outcome"] == "capped"
@@ -371,7 +398,7 @@ def test_past_200_in_a_rolling_day_it_answers_try_again_and_sends_nothing(mailer
     # It lifts when the oldest of the day turns a day old.
     assert dt.datetime.fromisoformat(limits["until"]) == start + dt.timedelta(hours=1)
     clock.t += 3600
-    assert call(c, server, clock, port=port)[1]["result"] == "sent"
+    assert call(c, server, clock, port=port)[1]["status"] == "sent"
     assert server.call(c, "status", t=clock.t)[1]["limits"]["mail"]["capped"] is True
 
 
@@ -450,7 +477,7 @@ def test_a_sign_in_gets_the_password_bound_to_that_host_over_starttls_only(
     assert conn.steps == []
     clock.t += 1
     file_password(c, server, clock, HOST)
-    assert call(c, server, clock, **signed)[1]["result"] == "sent"
+    assert call(c, server, clock, **signed)[1]["status"] == "sent"
     assert conn.steps == [
         "ehlo",
         ("starttls", ssl.CERT_REQUIRED),
@@ -470,7 +497,7 @@ def test_a_refused_sign_in_tries_every_email_again_rather_than_failing_it(
     refused = smtplib.SMTPAuthenticationError(535, b"5.7.8 bad credentials")
     monkeypatch.setattr(mail, "_connect", lambda guard, m: Conn(login_error=refused))
     out = call(c, server, clock, username="u@doe.example", security="tls", port=465)[1]
-    assert out["result"] == "try-again" and out["every"] is True
+    assert out["status"] == "try-again" and out["every"] is True
     assert out["reply"] == "535 5.7.8 bad credentials"
 
 
@@ -513,28 +540,28 @@ def test_a_message_past_1_mb_as_sent_is_refused(monkeypatch):
                         "template": "invitation", "values": INVITATION,
                         "messageId": "<1@moolakata.local>",
                         "date": "Mon, 28 Dec 2026 07:00:00 +0000"}}  # fmt: skip
-    whole = len(bytes(mail.read(body).message))
+    whole = len(bytes(mail.read(body, ADDRESS).message))
     monkeypatch.setattr(mail, "MAX_MESSAGE", whole - 1)
     with pytest.raises(mail.Refused) as e:
-        mail.read(body)
+        mail.read(body, ADDRESS)
     assert (e.value.code, str(e.value)) == ("too-large", "Too large: the message is past 1 MB.")
     monkeypatch.setattr(mail, "MAX_MESSAGE", whole)
-    assert mail.read(body).to == "jane@doe.example", "at the limit, taken"
+    assert mail.read(body, ADDRESS).to == "jane@doe.example", "at the limit, taken"
 
 
-def test_in_dev_mode_each_email_is_written_to_the_mail_folder_and_nothing_sent(
-    tmp_path, clock, monkeypatch
-):
-    folder = tmp_path / "mail"
-    c = Courier(tmp_path / "courier", guard=egress.Guard(own=()), clock=clock, mail_dir=folder)
+def test_in_dev_mode_an_email_with_a_host_is_written_and_never_sent(tmp_path, clock, monkeypatch):
+    """S19.10.2: dev mode's Courier never sends: an email with a host set is answered
+    `rendered`, the message whole, as with no host, and nothing is counted or logged."""
+    c = Courier(tmp_path / "courier", guard=egress.Guard(own=()), clock=clock)
+    c.canned = True
     server = Server()
-    server.paired(c)
+    server.paired(c, ADDRESS)
     monkeypatch.setattr(mail, "send", lambda *a: pytest.fail("nothing is sent in dev mode"))
     out = call(c, server, clock)[1]
-    assert out["result"] == "sent" and out["reply"].endswith("(dev mode)")
-    [written] = folder.glob("*.eml")
-    assert parsed(written.read_text())["Subject"] == "MoolaKata · Jane Doe invited you"
-    assert written.stat().st_mode & 0o777 == 0o600
+    assert (out["status"], set(out)) == ("rendered", {"id", "status", "eml"})
+    assert parsed(out["eml"])["Subject"] == "MoolaKata · Jane Doe invited you"
+    assert c.store.rows("SELECT emailId FROM MailSent") == []
+    assert not (c.data / mail.LOG).exists()
     c.store.lock()
 
 
@@ -570,3 +597,38 @@ def test_the_job_reaches_the_smtp_host_its_call_names_which_an_admin_typed():
     assert entry.hosts({"host": "SMTP.Home.lan"}) == entry.typed({"host": "SMTP.Home.lan"})
     assert entry.hosts({"host": "SMTP.Home.lan"}) == {"smtp.home.lan"}
     assert entry.hosts({}) == entry.hosts({"host": 25}) == frozenset()
+
+
+def test_with_no_host_an_email_is_written_and_answered_whole_and_sent_nowhere(mailer, clock, smtp):
+    """S19.7.3.4: a `mail` call with no host, for the server's outbox to keep: checked as an
+    email to send is, written from its template and answered whole, RFC 5322; nothing sent,
+    counted or logged."""
+    c, server = mailer
+
+    def render(**over):
+        message = over.pop("message", {})
+        return call(c, server, clock, host=None, port=None, security=None, username=None,
+                    most=None, message=message, **over)  # fmt: skip
+
+    status, out = render()
+    assert status == 200 and (out["status"], out["id"]) == ("rendered", "Email_0001")
+    assert set(out) == {"id", "status", "eml"}
+    msg = parsed(out["eml"])
+    assert msg["Subject"] == "MoolaKata · Jane Doe invited you"
+    assert (msg["To"], msg["Message-ID"]) == ("jane@doe.example", "<1@moolakata.local>")
+    assert INVITATION["link"] in msg.get_body(("plain",)).get_content()
+    assert INVITATION["link"] in msg.get_body(("html",)).get_content()
+    assert smtp.messages == [] and not (c.data / mail.LOG).exists()
+    assert c.store.rows("SELECT emailId FROM MailSent") == []
+    assert c.last["mail"]["outcome"] == "ok"
+    assert render(address=None)[1]["status"] == "rendered", "its links held to the pairing's"
+    for over, code in (
+        ({"id": "no spaces allowed"}, "mail-invalid"),
+        ({"address": "ftp://x"}, "mail-invalid"),
+        ({"address": "https://money.other.example"}, "mail-address-changed"),
+        ({"message": {"template": "nothing", "values": {}}}, "mail-template-unknown"),
+        ({"message": {"values": {**INVITATION, "link": "https://x/"}}}, "mail-link-elsewhere"),
+        ({"message": {"to": "no one"}}, "mail-invalid"),
+    ):
+        status, out = render(**over)
+        assert (status, out["code"]) == (403, code), over

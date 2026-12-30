@@ -46,7 +46,7 @@ import { FIELDS } from '../api/fields.js';
 import { KeyedRecord } from '../app/draft.js';
 import { useSettingsDraft } from '../components/settings-draft.js';
 import { confirmAction } from '../kit/confirm.js';
-import { Action, Answers, Attention, Empty, RowTool, StatePill } from '../kit/state.js';
+import { Action, Answers, Attention, Empty, StatePill } from '../kit/state.js';
 import { asNumber, choicesOf, ListGrid } from '../components/listgrid.js';
 import { rowActions } from '../kit/grid/row-actions.js';
 
@@ -1045,7 +1045,7 @@ function EmailSection() {
       <h3>Email (SMTP)</h3>
       ${values.smtpHost ? null : html`
         <${Attention} tone="info" icon=${html`<${Icon} name="info" />`}>Until a host is set,
-          emails are written to the mail folder</${Attention}>
+          emails are kept in the outbox</${Attention}>
       `}
       <div class="row">
         <${Field} label="Host" id="smtp-host" error=${errAt(e, 'smtpHost')}>
@@ -1091,7 +1091,6 @@ function EmailSection() {
         )} />
       </${Field}>
       <${FormError} error=${test.error} />
-      ${values.smtpHost ? null : html`<${WrittenEmails} />`}
     </${DraftForm}>
     ${values.smtpHost || v.outbox.length
       ? html`
@@ -1099,7 +1098,7 @@ function EmailSection() {
           <h3 data-help="outbox">Outbox</h3>
           <${ListGrid} label="Outbox" name="outbox" rows=${v.outbox}
             rowKey=${(/** @type {any} */ m) => m.id} empty="Nothing in the outbox"
-            columns=${outboxColumns(fmt, v.courier)} />
+            columns=${outboxColumns(fmt, v.courier, openKept)} />
         </div>
       `
       : null}
@@ -1107,12 +1106,42 @@ function EmailSection() {
 }
 
 /**
- * The outbox's columns (S16.2): each email by its subject and recipient, when it was queued,
- * and its state, whose tooltip says its tries and next, when it was sent, or why it failed.
- * @param {any} fmt @param {string | null} away why emails wait for Courier now
+ * A kept email opened (S16.2, S19.7.3.4), after the password again: as Courier wrote it, or its
+ * kind, recipient and values until it has, for an admin to pass its link on.
+ * @param {any} m
  */
-function outboxColumns(fmt, away) {
+async function openKept(m) {
+  const out = await withReauth(() => api.get(`/settings/email/outbox/${m.id}`));
+  openDialog(KeptEmailDialog, { m, text: out.text });
+}
+
+/** @param {{ close: (v?: any) => void, m: any, text: string }} p */
+function KeptEmailDialog({ close, m, text }) {
+  useDialogGuide('dialog-kept-email');
+  return html`
+    <${Dialog} title=${m.kind} close=${close}>
+      <pre class="small" style=${{ whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>${text}</pre>
+      </${Dialog}>
+  `;
+}
+
+/**
+ * The outbox's columns (S16.2): each email by its kind and recipient, when it was queued, and
+ * its state, whose tooltip says its tries and next, when it was sent, why it failed, or, kept,
+ * whether Courier wrote it; a kept one opens.
+ * @param {any} fmt @param {string | null} away why emails wait for Courier now
+ * @param {(m: any) => Promise<void>} open
+ */
+function outboxColumns(fmt, away, open) {
   const state = (/** @type {any} */ m) => {
+    if (m.state === 'kept') {
+      const why = m.written
+        ? 'Kept: no SMTP host is set. Courier wrote it, as it would go; open it to pass its link on.'
+        : m.error
+        ? `Kept: no SMTP host is set. ${m.error}. Open it to pass its link on.`
+        : 'Kept: no SMTP host is set. Courier writes it once paired; open it to pass its link on.';
+      return html`<${StatePill} tone="info" why=${why}>kept</${StatePill}>`;
+    }
     if (m.state === 'sent') {
       return html`<${StatePill} tone="ok" why=${`The SMTP server took it ${fmt.moment(m.sentAt)}${
         m.reply ? `: ${m.reply}` : ''
@@ -1139,10 +1168,10 @@ function outboxColumns(fmt, away) {
       width: 260,
       grow: true,
       sortable: true,
-      value: (/** @type {any} */ m) => m.subject,
-      filter: { kind: 'text', value: (/** @type {any} */ m) => `${m.subject} ${m.recipient}` },
+      value: (/** @type {any} */ m) => m.kind,
+      filter: { kind: 'text', value: (/** @type {any} */ m) => `${m.kind} ${m.recipient}` },
       cell: (/** @type {any} */ m) =>
-        html`<div>${m.subject}<div class="small dim">to ${m.recipient}</div></div>`,
+        html`<div>${m.kind}<div class="small dim">to ${m.recipient}</div></div>`,
     },
     {
       id: 'queued',
@@ -1159,11 +1188,22 @@ function outboxColumns(fmt, away) {
       width: 170,
       filter: {
         kind: 'choice',
-        choices: () => ['waiting', 'sent', 'failed'].map((x) => ({ value: x, label: x })),
+        choices: () => ['waiting', 'kept', 'sent', 'failed'].map((x) => ({ value: x, label: x })),
         value: (/** @type {any} */ m) => m.state,
       },
       cell: state,
     },
+    // A kept email opens, after the password again (S16.2, S19.7.3.4); the rest have none.
+    rowActions(1, (/** @type {any} */ m) => [
+      m.state === 'kept'
+        ? {
+          glyph: 'eye',
+          tip: 'Open',
+          asks: true,
+          onClick: () => open(m).catch((e) => toast(e.message)),
+        }
+        : null,
+    ]),
   ];
 }
 
@@ -1638,43 +1678,6 @@ const copyColumns = (fmt, removeCopy) => [
     onClick: () => removeCopy(c).catch((e) => toast(e.message)),
   }]),
 ];
-
-/** The emails written to the mail folder while SMTP is not set up (S16.2). */
-function WrittenEmails() {
-  const res = useApi('/settings/email/written', {}, ['task']);
-  const items = /** @type {any} */ (res.data)?.items || [];
-  const open = async (/** @type {any} */ w) => {
-    const out = await withReauth(() => api.get(`/settings/email/written/${w.name}`));
-    openDialog(WrittenEmailDialog, { w, text: out.text });
-  };
-  if (!items.length) return null;
-  return html`<div class="field" data-help="written-emails"><label>Written to the mail folder</label>
-    ${
-    items.map((/** @type {any} */ w) =>
-      html`
-        <div
-          class="list-item">
-          <div class="grow">${w.subject}<div class="small dim">to ${w.to} · ${ago(
-            w.writtenAt,
-          )}</div></div>
-          <${RowTool} name=${w.subject} read onClick=${() =>
-            open(w).catch((e) => toast(e.message))} />
-        </div>
-      `
-    )
-  }
-    </div>`;
-}
-
-/** @param {{ close: (v?: any) => void, w: any, text: string }} p */
-function WrittenEmailDialog({ close, w, text }) {
-  useDialogGuide('dialog-written-email');
-  return html`
-    <${Dialog} title=${w.subject} close=${close}>
-      <pre class="small" style=${{ whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>${text}</pre>
-      </${Dialog}>
-  `;
-}
 
 /** The server restarts for a re-encryption (S15.7.2): the locked screen waits for it. The
  * screen is loaded first, since the server stops answering for a moment. */

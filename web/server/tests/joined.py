@@ -17,11 +17,12 @@ def join(h: Household, username: str, name: str, **fields) -> dict:
     assert r.status_code == 200, r.text
     user = made(make(h.c, "User", displayName=name, username=username,
                      email=f"{username}@home.lan", sex="female", **fields))  # fmt: skip
-    written = h.c.get("/ui/api/settings/email/written").json()["items"]
+    written = [m for m in h.c.get("/ui/api/settings/email").json()["outbox"]
+               if m["state"] == "kept"]  # fmt: skip
     # The address whole: rue@home.lan is inside prue@home.lan.
     to = re.compile(rf"(^|[<\s]){re.escape(username)}@home\.lan($|[>\s,])")
-    [mail] = [m for m in written if to.search(m["to"])]
-    text = h.c.get(f"/ui/api/settings/email/written/{mail['name']}").json()["text"]
+    [mail] = [m for m in written if to.search(m["recipient"])]
+    text = h.c.get(f"/ui/api/settings/email/outbox/{mail['id']}").json()["text"]
     token = re.search(r"https?://\S+#(\S+)", text).group(1)
     with httpx.Client(base_url=h.base, verify=False, headers={"Origin": h.base}) as anon:
         r = anon.post("/ui/api/invitations/accept", json={"token": token, "password": JOINED_PW})

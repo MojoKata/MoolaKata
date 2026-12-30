@@ -144,7 +144,10 @@ ask it for anything. People give it its words on **its page**, which it serves i
       own data is kept (S14.1), whose raw 256-bit key HKDF-SHA256 derives from the words' 128
       bits (label `moolakata connector vault key`). The words are a random key, not a
       password, so nothing stretches them, and SQLCipher is given the raw key, with none of
-      its own derivation. A change writes only its own rows, in a transaction. The
+      its own derivation. A change writes only its own rows, in a transaction. For
+      auditability nothing is removed from it: a Connection's credentials or a pairing's
+      keys deleted keep their row, with when they went, and none of the secret, which the
+      delete clears (`docs/schema.md` §10). The
       fingerprint, the first 16 hex digits of `SHA-256("moolakata connector vault" ‖ key)`,
       is kept in the clear beside it (`vault.id`), to tell another vault's words from a
       damaged file; its schema is made by the connector's own migrations, numbered in the

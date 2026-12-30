@@ -1,7 +1,8 @@
 """Courier's pairing (requirements S19.3.1, S19.5): `pairing.json` beside the store, mode 0600,
 holding the Courier key's private half (Ed25519, which signs every answer), the server's link
 key once the server introduced itself, the code that waits until then, the digest of the last
-code taken, and the fingerprint of the certificate Courier serves. Nothing here opens the
+code taken, the fingerprint of the certificate Courier serves, and the server's address its
+emails' links must be at, which the pairing carried (S19.3.5.1). Nothing here opens the
 store: its key is the server's, handed over at every unlock and kept in memory only (S19.4)."""
 
 import base64
@@ -51,6 +52,10 @@ class Pairing:
     # The SHA-256 of the code it was paired from, so a code the server left in the folder they
     # share is taken once (S19.5.2), and not again after the first unlock drops the code.
     taken: str | None = None
+    # The server's address (its public URL, S16.1) as its signed `pair` named it: every link an
+    # email carries must be at it, until a new pairing names another (S19.3.5.1). None when the
+    # server had none, and then no email carries a link.
+    address: str | None = None
 
     @property
     def public(self) -> bytes:
@@ -101,6 +106,7 @@ def load(path: Path) -> Pairing | None:
         unb64(d["server"]) if d.get("server") else None,
         bool(d.get("storeMade")),
         d.get("taken"),
+        d.get("address"),
     )
 
 
@@ -118,6 +124,7 @@ def save(path: Path, p: Pairing) -> None:
                 "server": b64(p.server) if p.server else None,
                 "storeMade": p.store_made,
                 "taken": p.taken,
+                "address": p.address,
             },
             f,
         )

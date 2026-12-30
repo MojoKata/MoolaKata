@@ -5854,6 +5854,10 @@
             "title": "Address",
             "type": "string"
           },
+          "addressMoved": {
+            "title": "Addressmoved",
+            "type": "boolean"
+          },
           "codeExpiresAt": {
             "anyOf": [
               {
@@ -5954,6 +5958,17 @@
             ],
             "title": "Lasterror"
           },
+          "lastErrorText": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lasterrortext"
+          },
           "lastHeardAt": {
             "anyOf": [
               {
@@ -5996,6 +6011,17 @@
               }
             ],
             "title": "Pairedby"
+          },
+          "pinnedAddress": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pinnedaddress"
           },
           "protocol": {
             "anyOf": [
@@ -6074,6 +6100,8 @@
           "courierKey",
           "sealingKey",
           "sealingSignature",
+          "pinnedAddress",
+          "addressMoved",
           "locked",
           "wrongKey",
           "lockedAlert",
@@ -6084,6 +6112,7 @@
           "lastHeardAt",
           "silentForSeconds",
           "lastError",
+          "lastErrorText",
           "courierVersion",
           "protocol",
           "codeExpiresAt",
@@ -16483,6 +16512,25 @@
         "title": "OpenRow",
         "type": "object"
       },
+      "OpenedEmail": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ],
+        "title": "OpenedEmail",
+        "type": "object"
+      },
       "OptionTradeRow": {
         "additionalProperties": false,
         "properties": {
@@ -16925,7 +16973,7 @@
       },
       "OutboxEmail": {
         "additionalProperties": false,
-        "description": "An email in the outbox (S16.2), by its recipient, subject and when it was queued, never\nits body: waiting, with its tries, the last one's error and when it is tried next; sent,\nwith when and the SMTP server's reply; or failed, with when and why.",
+        "description": "An email in the outbox (S16.2), by its recipient, its kind and when it was queued, never\nits words, which are Courier's alone (S19.7.3.4): waiting, with its tries, the last one's\nerror and when it is tried next; sent, with when and the SMTP server's reply; or failed,\nwith when and why.",
         "properties": {
           "error": {
             "anyOf": [
@@ -16952,6 +17000,10 @@
           },
           "id": {
             "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
             "type": "string"
           },
           "nextAt": {
@@ -17002,10 +17054,6 @@
             "title": "State",
             "type": "string"
           },
-          "subject": {
-            "title": "Subject",
-            "type": "string"
-          },
           "triedAt": {
             "anyOf": [
               {
@@ -17021,12 +17069,17 @@
           "tries": {
             "title": "Tries",
             "type": "integer"
+          },
+          "written": {
+            "title": "Written",
+            "type": "boolean"
           }
         },
         "required": [
           "id",
           "recipient",
-          "subject",
+          "kind",
+          "written",
           "queuedAt",
           "state",
           "tries",
@@ -19512,48 +19565,6 @@
           "limit"
         ],
         "title": "Page[UserRow]",
-        "type": "object"
-      },
-      "Page_WrittenEmail_": {
-        "properties": {
-          "cursorToken": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cursortoken"
-          },
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/WrittenEmail"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "limit": {
-            "title": "Limit",
-            "type": "integer"
-          },
-          "offset": {
-            "title": "Offset",
-            "type": "integer"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "offset",
-          "limit"
-        ],
-        "title": "Page[WrittenEmail]",
         "type": "object"
       },
       "Paid": {
@@ -33505,55 +33516,6 @@
         "title": "Words",
         "type": "object"
       },
-      "WrittenEmail": {
-        "additionalProperties": false,
-        "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "subject": {
-            "title": "Subject",
-            "type": "string"
-          },
-          "to": {
-            "title": "To",
-            "type": "string"
-          },
-          "writtenAt": {
-            "format": "date-time",
-            "title": "Writtenat",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "to",
-          "subject",
-          "writtenAt"
-        ],
-        "title": "WrittenEmail",
-        "type": "object"
-      },
-      "WrittenEmailText": {
-        "additionalProperties": false,
-        "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "text": {
-            "title": "Text",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "text"
-        ],
-        "title": "WrittenEmailText",
-        "type": "object"
-      },
       "YearPct": {
         "additionalProperties": false,
         "properties": {
@@ -44738,6 +44700,45 @@
         ]
       }
     },
+    "/ui/api/settings/email/outbox/{email_id}": {
+      "get": {
+        "description": "A kept email (no SMTP host, S16.2), links and all, for an admin to pass its link on: as\nCourier wrote it, or its kind, recipient and values until it has (S19.7.3.4). The password\nagain (S13.7.2), since a link in it is a token that signs someone in or resets a password;\nthe opening recorded for the person it is addressed to (S10.2).",
+        "operationId": "opened_email_ui_api_settings_email_outbox__email_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "email_id",
+            "required": true,
+            "schema": {
+              "title": "Email Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenedEmail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Opened Email",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
     "/ui/api/settings/email/test": {
       "post": {
         "description": "Send a test email to the admin now, through Courier and the saved settings, and say what\nfailed (S16.2). It goes straight to Courier, not through the outbox, as Courier's `test`\ntemplate (S19.7.3).",
@@ -44758,117 +44759,6 @@
           }
         },
         "summary": "Email Test",
-        "tags": [
-          "settings"
-        ]
-      }
-    },
-    "/ui/api/settings/email/written": {
-      "get": {
-        "description": "The emails written to the mail folder while SMTP was not set up (S16.2), newest\nfirst: who they are for and what they say, for an admin to pass a link on.",
-        "operationId": "written_emails_ui_api_settings_email_written_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "offset",
-            "required": false,
-            "schema": {
-              "default": 0,
-              "minimum": 0,
-              "title": "Offset",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 500,
-              "maximum": 1000,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
-            "in": "query",
-            "name": "cursorToken",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 64,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
-              "title": "Cursortoken"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Page_WrittenEmail_"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Written Emails",
-        "tags": [
-          "settings"
-        ]
-      }
-    },
-    "/ui/api/settings/email/written/{name}": {
-      "get": {
-        "description": "One written email, links and all: the password again (S13.7.2), since a link in it is\na token that signs someone in or resets a password.",
-        "operationId": "written_email_ui_api_settings_email_written__name__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "name",
-            "required": true,
-            "schema": {
-              "title": "Name",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WrittenEmailText"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Written Email",
         "tags": [
           "settings"
         ]

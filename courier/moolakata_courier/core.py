@@ -14,7 +14,7 @@ from pathlib import Path
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from . import PROTOCOL, SUPPORTED, VERSION, egress, keys, tlscert
+from . import PROTOCOL, SUPPORTED, VERSION, egress, keys, mail_templates, tlscert
 from .calls import CALLS, Call, Streamed, register
 from .sealed import open_box
 from .signing import (
@@ -73,11 +73,12 @@ class Courier:
     """One Courier and its data folder (S19.3.1): `pairing.json`, `tls/` and `store.db`."""
 
     def __init__(self, data: Path, guard: egress.Guard | None = None, clock=time.time,
-                 mail_dir: Path | None = None) -> None:  # fmt: skip
+                 names: tuple[str, ...] = ()) -> None:  # fmt: skip
         self.data = data
-        # Dev mode's mail folder (S19.10.2): set, mail is written there and nothing is sent.
-        self.mail_dir = mail_dir
         self.tls = data / "tls"
+        # The names its certificate carries beside `courier` (S19.3.1): where one installed on
+        # its own is reached.
+        self.names = names
         self.store = Store(data / "store.db")
         self.pairing = keys.load(data / "pairing.json")
         self.nonces = Nonces(clock)
@@ -87,7 +88,8 @@ class Courier:
         self.last: dict[str, dict] = {}
         # Set when the last unlock's key opened no store (S19.4.3), until one does.
         self.wrong_key = False
-        # Dev mode's Courier answers from canned feeds and calls nothing out (S19.10.2).
+        # Dev mode's Courier answers from canned feeds, sends no email and calls nothing out
+        # (S19.10.2).
         self.canned = False
         self._lock = threading.RLock()
         # The digest of a file in the shared folder that held no code, so it is said once.
@@ -126,7 +128,7 @@ class Courier:
         with self._lock:
             self._forget()
             self.data.mkdir(mode=0o700, parents=True, exist_ok=True)
-            cert = tlscert.ensure(self.tls)
+            cert = tlscert.ensure(self.tls, self.names)
             self.pairing = keys.Pairing(
                 Ed25519PrivateKey.generate(), cert, code, taken=keys.code_digest(code_text)
             )
@@ -340,8 +342,15 @@ class Courier:
         text = call_text(method, path, body_hash(body), headers[h("time")], nonce, p.fingerprint)
         if not same(headers.get(h("code"), ""), code_mac(p.code.hmac_key, text)):
             raise Refused("code-mismatch", "The call is not made with the pairing code's secret.")
+        # The server's address, signed with the call and under the code's HMAC: what every
+        # link an email carries must be at, until a new pairing names another (S19.3.5.1).
+        address = json.loads(body or b"{}").get("address")
+        if address is not None and not mail_templates.address_ok(address):
+            raise Refused(
+                "call-invalid", "A pairing's address must be the server's, such as https://…."
+            )
         with self._lock:
-            p.server = public
+            p.server, p.address = public, address
             keys.save(self.data / "pairing.json", p)
         log.info("the server %s finished the pairing", keys.short(keys.fingerprint(public)))
         out = _json(

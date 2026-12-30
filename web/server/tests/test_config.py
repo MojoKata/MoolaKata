@@ -19,7 +19,6 @@ def test_parses_a_full_config():
     assert c.port == 37373
     assert str(c.trusted_proxies[0]) == "10.0.0.2"
     assert c.db_path == Path("/var/lib/moolakata/moolakata.db")
-    assert c.mail_dir == Path("/var/lib/moolakata/mail")
     assert c.keyring_path == Path("/var/lib/moolakata/keyring")
 
 

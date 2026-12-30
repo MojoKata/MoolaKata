@@ -58,33 +58,35 @@ function statePill(v, moment) {
     : html`<span class="pill ok">${lock} paired · unlocked</span>`;
 }
 
-/** The last call to Courier that failed, by its code, as a pill (S19.9): its words at most two,
- * what it means and what to do in its tooltip.
- * @param {string} code @param {string} address */
-function errorPill(code, address) {
-  const [words, why] = {
-    unreachable: [
+/** The last call to Courier that failed, as one of three pills (S19.9): unreachable, nothing
+ * answers; invalid, what answers is not the Courier paired, which one and what to do in its
+ * tooltip; refused, Courier's own words in its tooltip.
+ * @param {string} code @param {string | null} text @param {string} address */
+function errorPill(code, text, address) {
+  /** @type {Record<string, string>} */
+  const invalid = {
+    'not-moolakata-courier':
+      `Not Courier: the service at ${address} does not answer as Courier. Check the address.`,
+    'certificate-mismatch':
+      'Another certificate: the service at Courier’s address shows another certificate than the one paired. Unpair it, and pair the Courier there again.',
+    'answer-unsigned':
+      'A bad answer: it is not signed by the key of the Courier paired. Unpair it, and pair the Courier there again.',
+    'answer-invalid':
+      'A bad answer: Courier’s answer cannot be read. It is tried again within a minute.',
+  };
+  const [words, why] = code === 'unreachable'
+    ? [
       'unreachable',
-      `This server cannot reach Courier at ${address}: check that Courier runs, and that it listens at that address. It is tried again within a minute.`,
-    ],
-    'not-moolakata-courier': [
-      'not Courier',
-      `The service at ${address} does not answer as Courier: check the address.`,
-    ],
-    'certificate-mismatch': [
-      'other certificate',
-      'The service at Courier’s address shows another certificate than the one paired: unpair it, and pair the Courier there again.',
-    ],
-    'answer-unsigned': [
-      'bad answer',
-      'Courier’s answer is not signed by its key: unpair it, and pair the Courier there again.',
-    ],
-    'answer-invalid': [
-      'bad answer',
-      'Courier’s answer cannot be read. It is tried again within a minute.',
-    ],
-  }[code] ||
-    ['refused', `Courier refused the last call (${code}). It is tried again within a minute.`];
+      `Nothing answers at ${address}: check that Courier runs, and that it listens at that address. It is tried again within a minute.`,
+    ]
+    : invalid[code]
+    ? ['invalid', invalid[code]]
+    : [
+      'refused',
+      `Courier refused the last call: ${
+        (text || code).replace(/\.$/, '')
+      }. It is tried again within a minute.`,
+    ];
   return html`<${StatePill} tone="warn" why=${why}>${words}</${StatePill}>`;
 }
 
@@ -105,6 +107,19 @@ export function CourierSection() {
   if (res.error || s.error) return html`<${Failed} error=${res.error || s.error} />`;
   if (!v || !values || !rec) return html`<${Loading} />`;
   const paired = v.state === 'paired';
+  // The public address changed since the pairing (S19.7.3.2): beside this server it is paired
+  // again by itself, one on its own needs a code given on its page.
+  const moved = v.via === 'folder'
+    ? [
+      'info',
+      'pairing again',
+      'The public address changed: Courier is paired again by itself, for emails with links to go.',
+    ]
+    : [
+      'warn',
+      'needs code',
+      'The public address changed: Courier mails links only to the address it was paired with. Pair Replacement…, and give the code to Courier on its page.',
+    ];
   const moment = (/** @type {any} */ t) => fmt.moment(t);
   return html`
     <div class="card">
@@ -144,22 +159,32 @@ export function CourierSection() {
                 v.confirmedAt,
               )} by ${v.confirmedBy}</div>
             `
-            : html`
-              <div data-help="confirm">
-                <${Attention} icon=${html`<${Icon} name="alert" />`}
-                  actions=${html`
-                    <button class="btn primary" onClick=${() =>
-                      withReauth(() => api.post('/settings/courier/confirm')).then(() => {
-                        toast('Pairing confirmed: Courier made its store');
-                        res.reload();
-                      }, (e) => toast(e.message))}>Confirm</button>
-                  `}>Fingerprints not compared yet</${Attention}></div>
-            `}
+            : null}
+          ${v.addressMoved
+            ? html`
+              <div class="list-item" data-help="courier-address-moved"><span class="grow dim"
+                >Links pinned to</span><code class="mono small">${v.pinnedAddress ||
+                  'none'}</code>${' '}<${StatePill} tone=${moved[0]} why=${moved[2]}>${moved[
+                    1
+                  ]}</${StatePill}></div>
+            `
+            : null}
+          ${v.via === 'folder' || v.confirmedAt ? null : html`
+            <div data-help="confirm">
+              <${Attention} icon=${html`<${Icon} name="alert" />`}
+                actions=${html`
+                  <button class="btn primary" onClick=${() =>
+                    withReauth(() => api.post('/settings/courier/confirm')).then(() => {
+                      toast('Pairing confirmed: Courier made its store');
+                      res.reload();
+                    }, (e) => toast(e.message))}>Confirm</button>
+                `}>Fingerprints not compared yet</${Attention}></div>
+          `}
           <div class="list-item"><span class="grow dim">Last heard from</span>${v.lastHeardAt
             ? ago(v.lastHeardAt)
             : 'never'}${v.lastError
             ? html`${' '}<span data-help="courier-error">${
-              errorPill(v.lastError, v.address)
+              errorPill(v.lastError, v.lastErrorText, v.address)
             }</span>`
             : null}</div>
         `
@@ -174,7 +199,7 @@ export function CourierSection() {
           ${v.lastError
             ? html`
               <div class="list-item" data-help="courier-error"><span class="grow dim"
-                >Courier</span>${errorPill(v.lastError, v.address)}</div>
+                >Courier</span>${errorPill(v.lastError, v.lastErrorText, v.address)}</div>
             `
             : null}
           <div class="list-item"><span class="grow dim">This server</span><code>${v

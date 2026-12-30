@@ -1,16 +1,16 @@
 # Email (SMTP)
 
 How this server sends its emails: invitations, password resets, sign-up links and decisions, alerts.
-Until a host is set, each email is written to the `mail` folder in the data directory instead, in
-the clear, and listed here for an admin to pass its link on.
+Until a host is set, each email is kept in the outbox instead, written by Courier but sent
+nowhere, for an admin to open and pass its link on.
 
 Emails go out in the background, so nothing waits on the mail server. Each waits in the
 **outbox**, in the database, which is encrypted, and Courier, the service beside this
 server that makes its calls to the internet, sends it through the mail server and says how it
 went. Courier writes every email from its own fixed wording, its subject starting with
-*MoolaKata ·*, and sends links only to this server's public URL as it first mailed it: after
-the public URL changes, pair Courier again (Settings › Courier) for emails with links to go. Pair and confirm Courier in Settings › Courier first: until then emails wait for it, and
-the password cannot be typed.
+*MoolaKata ·*, and sends links only to the public URL it was paired with: a change to the
+public URL pairs it again (Settings › Courier). Pair and confirm Courier in Settings › Courier
+first: until then emails wait for it, and the password cannot be typed.
 
 ![Settings: Email](shots/settings-email.png)
 
@@ -67,8 +67,8 @@ if it could not.
 
 ## Outbox {#outbox}
 
-Each email this server sends, by who it is for, its subject and when it was queued, never what it
-says:
+Each email this server sends, by who it is for, its kind (*Invitation*, *Password reset*, …) and
+when it was queued, never what it says: its words are Courier's alone.
 
 - **waiting**: not sent yet, with its tries and the next one in its tooltip after a try that failed
   for a reason that passes (the mail server put it off, or did not answer). It is tried again
@@ -76,14 +76,13 @@ says:
   **Waiting for Courier** while Courier is locked, out of reach or not paired: no try is counted.
 - **sent**: the mail server took it, with its reply in the tooltip.
 - **failed**: the mail server refused it outright, or its time ran out, with the reason in its
-  tooltip. Only who it was for, its subject and the error are kept.
+  tooltip. Only who it was for, its kind and the error are kept.
+- **kept**: made while no host was set, and sent nowhere. Courier writes it, as it would go,
+  within a minute while it is paired. The eye at the end of its row shows it, links and all,
+  after your password: as Courier wrote it, or, until then or when Courier refused it, its kind,
+  who it is for and the values it is made from, the link among them. A link in it signs someone
+  in or resets a password. It goes once its link has expired: a password reset's after an hour,
+  an invitation's after a week, the others' after a day.
 
 Sent and failed emails stay listed for a week. Courier sends at most the **Most emails a day**:
 past that the rest wait until the day's count allows, and admins are alerted.
-
-## Written to the mail folder {#written-emails}
-
-The emails written while no host was set, newest first: who each is for, its subject and when.
-The eye at the end of its row shows one, links and all, after your password: a link in it signs someone in or resets
-a password. Each file is removed once its link has expired: a password reset's after an hour, an
-invitation's after a week, the others' after a day.

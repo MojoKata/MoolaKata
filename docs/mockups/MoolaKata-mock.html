@@ -3554,7 +3554,15 @@ const CONN_COLS = [
 // key), or not heard from for 15 minutes; each an address's state (on=courier-…).
 const courierDown = () => !!state.courierLocked || !!state.courierSilent;
 // The last call to Courier failed, unanswered (S19.9): while a pairing waits, and once paired.
-const COURIER_UNREACHABLE = 'This server cannot reach Courier at https://courier:37376: check that Courier runs, and that it listens at that address. It is tried again within a minute.';
+const COURIER_UNREACHABLE = 'Nothing answers at https://courier:37376: check that Courier runs, and that it listens at that address. It is tried again within a minute.';
+// The other two of the last call's failure pills (S19.9): what answers is not the Courier paired, and Courier's own refusal, in its words.
+const COURIER_INVALID = 'Another certificate: the service at Courier’s address shows another certificate than the one paired. Unpair it, and pair the Courier there again.';
+const COURIER_REFUSED = 'Courier refused the last call: Unsupported protocol: Courier speaks protocol 2. It is tried again within a minute.';
+function courierErrorPill() {
+  if (state.courierInvalid) return statePill('invalid', COURIER_INVALID, 'warn');
+  if (state.courierRefused) return statePill('refused', COURIER_REFUSED, 'warn');
+  return statePill('unreachable', COURIER_UNREACHABLE, 'warn');
+}
 function courierPill() {
   if (state.courierLocked) return statePill(`${icon('lock')} locked`, 'Its store did not open with the key this server holds: a volume replaced, or a store damaged. Unpair it and pair it again.', 'bad');
   if (state.courierSilent) return statePill('silent', 'Not heard from since 9:40 PM: it is stopped, down, or out of this server’s reach on the courier network.', 'warn');
@@ -3576,18 +3584,23 @@ const COURIER_HOST_COLS = [
   { id: 'last', h: 'Last Call', cls: 'small dim', cell: (r) => r[3] },
   { id: 'outcome', h: 'Outcome', kind: 'choice', choices: () => ['ok', 'trying again', 'waiting for Courier', 'none yet'], fv: (r) => (courierDown() ? 'waiting for Courier' : r[5]), cell: (r) => (courierDown() ? statePill('waiting for Courier', state.courierLocked ? 'Courier is locked.' : 'Courier has not been heard from since 9:40 PM.', 'warn') : statePill(r[5], r[6], r[4])) },
 ];
-// The outbox (S16.2, S19.7.3): each email by its recipient, subject and when it was queued, never
-// its body, waiting (with its tries), sent or failed: [subject, to, queued, state, tone, why].
+// The outbox (S16.2, S19.7.3.4): each email by its recipient, its kind and when it was queued,
+// never its words, which are Courier's alone, waiting (with its tries), sent, failed or kept,
+// a kept one opening: [kind, to, queued, state, tone, why, its Open dialog].
 const OUTBOX = [
-  ['MoolaKata · 3 new alerts', 'jane@doe.example', '9:30 PM', 'waiting', 'warn', 'Tried 3 times · next at 9:45 PM: the SMTP server did not answer.'],
-  ['MoolaKata · Jane Doe invited you', 'dave@ortiz.example', '8:02 PM', 'sent', 'ok', 'The SMTP server took it at 8:02 PM.'],
-  ['MoolaKata · Reset your password', 'bart@doe.example', 'Dec 26, 7:15 AM', 'failed', 'bad', 'The SMTP server refused it: 550 5.1.1 mailbox unavailable.'],
-  ['MoolaKata · Your account is ready', 'erin@shaw.example', 'Dec 26, 6:40 AM', 'failed', 'bad', 'Courier refused it: Must be the address Courier mails links to, https://money.doe.example: pair Courier again to change it to https://money.shaw.example.'],
+  ['Alert summary', 'jane@doe.example', '9:30 PM', 'waiting', 'warn', 'Tried 3 times · next at 9:45 PM: the SMTP server did not answer.'],
+  ['Invitation', 'dave@ortiz.example', '8:02 PM', 'sent', 'ok', 'The SMTP server took it at 8:02 PM.'],
+  ['Password reset', 'bart@doe.example', 'Dec 26, 7:15 AM', 'failed', 'bad', 'The SMTP server refused it: 550 5.1.1 mailbox unavailable.'],
+  ['Sign-up approved', 'erin@shaw.example', 'Dec 26, 6:40 AM', 'failed', 'bad', 'Courier refused it: Must be a link at https://money.doe.example: link is not.'],
+  // Kept while no SMTP host was set (S19.7.3.4): sent nowhere, opened to pass a link on.
+  ['Invitation', 'gus@doe.example', 'Dec 24, 9:10 AM', 'kept', 'info', 'Kept: no SMTP host is set. Courier wrote it, as it would go; open it to pass its link on.', 'keptEmail'],
+  ['Password reset', 'fay@doe.example', 'Dec 24, 9:05 AM', 'kept', 'info', 'Kept: no SMTP host is set. Courier writes it once paired; open it to pass its link on.', 'keptEmailValues'],
 ];
 const OUTBOX_COLS = [
-  { id: 'subject', h: 'Email', grow: true, kind: 'text', fv: (r) => r[0], cell: (r) => `${r[0]}<div class="small dim">to ${r[1]}</div>` },
+  { id: 'kind', h: 'Email', grow: true, kind: 'text', fv: (r) => r[0], cell: (r) => `${r[0]}<div class="small dim">to ${r[1]}</div>` },
   { id: 'queued', h: 'Queued', cls: 'small dim', cell: (r) => r[2] },
-  { id: 'state', h: 'State', kind: 'choice', choices: () => ['waiting', 'sent', 'failed'], fv: (r) => r[3], cell: (r) => (r[3] === 'waiting' && courierDown() ? statePill('waiting', 'Waiting for Courier: Courier is locked. It is sent once Courier answers, tried every five minutes until its time runs out.', 'warn') : r[3] === 'waiting' && state.courierCap ? statePill('waiting', 'Tried 3 times · next at 9:45 PM: the daily send cap of 200 messages is reached: more go from Dec 28, 21:30 UTC.', 'warn') : statePill(r[3], r[5], r[4])) },
+  { id: 'state', h: 'State', kind: 'choice', choices: () => ['waiting', 'kept', 'sent', 'failed'], fv: (r) => r[3], cell: (r) => (r[3] === 'waiting' && courierDown() ? statePill('waiting', 'Waiting for Courier: Courier is locked. It is sent once Courier answers, tried every five minutes until its time runs out.', 'warn') : r[3] === 'waiting' && state.courierCap ? statePill('waiting', 'Tried 3 times · next at 9:45 PM: the daily send cap of 200 messages is reached: more go from Dec 28, 21:30 UTC.', 'warn') : statePill(r[3], r[5], r[4])) },
+  { id: 'tool', h: '', label: 'Open', fixed: 'end', cls: 'tool', cell: (r) => (r[6] ? rowAct('Open…', 'eye', `data-act="dlg" data-v="${r[6]}"`) : '') },
 ];
 // A pull under way (S11.7.1): three thin bars, by date, by records and, while files are due, by
 // their bytes, under a line saying the same.
@@ -3677,11 +3690,12 @@ SCREENS.settings = () => {
   // Settings › Courier (S19.9): its pairing, its state, and the hosts it reaches.
   else if (s === 'courier') body = `<div class="card"><h3>Courier<span class="spacer"></span><span data-help="courier-state">${state.courierUnreachable ? '<span class="pill">pairing</span>' : courierPill()}</span></h3>
     ${state.courierUnreachable ? `${statePill('code out', 'Left for the Courier beside this server, which pairs with it once it runs.', 'info')}
-    <div class="list-item" data-help="courier-error"><span class="grow dim">Courier</span>${statePill('unreachable', COURIER_UNREACHABLE, 'warn')}</div>
+    <div class="list-item" data-help="courier-error"><span class="grow dim">Courier</span>${courierErrorPill()}</div>
     <div class="list-item"><span class="grow dim">This server</span><span class="mono small">3f9a 21c0 9b7e d4e5</span></div>` : `<div class="list-item"><span class="grow dim">Courier</span><span class="mono small">7a3e 19d0 c4b2 66f1</span>&nbsp;<span class="small dim">· version 0.1.0 · protocol 1</span></div>
     <div class="list-item"><span class="grow dim">This server</span><span class="mono small">3f9a 21c0 9b7e d4e5</span></div>
     ${state.courierApart ? '<div class="list-item"><span class="grow dim">Confirmed</span>Oct 12, 08:05 by Jane Doe</div>' : '<div class="list-item" data-help="paired-beside"><span class="grow dim">Paired</span>Oct 12, 08:05</div>'}
-    <div class="list-item"><span class="grow dim">Last heard from</span>${state.courierSilent ? `9:40 PM, 22 minutes ago <span data-help="courier-error">${statePill('unreachable', COURIER_UNREACHABLE, 'warn')}</span>` : 'less than a minute ago'}${state.courierLocked ? ' <span class="small dim">· locked since 9:58 PM</span>' : ''}</div>`}
+    ${state.courierMoved ? `<div class="list-item" data-help="courier-address-moved"><span class="grow dim">Links pinned to</span><span class="mono small">https://money.lan:37373</span>&nbsp;${state.courierApart ? statePill('needs code', 'The public address changed: Courier mails links only to the address it was paired with. Pair Replacement…, and give the code to Courier on its page.', 'warn') : statePill('pairing again', 'The public address changed: Courier is paired again by itself, for emails with links to go.', 'info')}</div>` : ''}
+    <div class="list-item"><span class="grow dim">Last heard from</span>${state.courierSilent ? `9:40 PM, 22 minutes ago <span data-help="courier-error">${statePill('unreachable', COURIER_UNREACHABLE, 'warn')}</span>` : state.courierInvalid || state.courierRefused ? `9:58 PM, 4 minutes ago <span data-help="courier-error">${courierErrorPill()}</span>` : 'less than a minute ago'}${state.courierLocked ? ' <span class="small dim">· locked since 9:58 PM</span>' : ''}</div>`}
     ${field('The server reaches Courier at', inp('', 'the compose files’ address (https://courier:37376)'))}<div class="toolbar" style="margin-bottom:12px"><button class="btn sm" data-act="toast" data-v="Saved">Save</button></div>
     <div class="toolbar mt"><button class="btn" data-act="dlg" data-v="courierPair">${state.courierUnreachable ? 'Pair…' : 'Pair Replacement…'}</button><span class="spacer"></span><button class="btn danger" data-act="confirm" data-v="Unpair Courier?||Unpaired (after your password): Courier deletes its store, and every credential it kept is typed again for the next one">Unpair…</button></div></div>
     <div class="card"><h3 data-help="hosts-it-reaches">Hosts It Reaches</h3>
@@ -3774,7 +3788,7 @@ SCREENS.settings = () => {
   else if (s === 'signup') body = `<div class="card" data-form><h3>Sign-Up</h3><div class="list-item"><span class="grow">Sign-up</span>${sw(false)}</div>${field('Allowed email domains', inp('doe.example', 'any domain'))}<button class="btn primary" data-act="toast" data-v="Saved">Save</button></div>`;
   else if (s === 'passwords') body = `<div class="card" data-form><h3>Passwords</h3>${field('Minimum length', inp('12', '', 'spin', '8-128'))}<button class="btn primary" data-act="toast" data-v="Saved">Save</button></div>`;
   else if (s === 'network') body = `<div class="card" data-form><h3>Network</h3>${field('Allowed to use the app', '<textarea class="in" rows="3" placeholder="any">192.168.1.0/24\n100.64.0.0/10</textarea>')}${field('Allowed to link', '<textarea class="in" rows="2" placeholder="any">100.64.0.0/10</textarea>')}${field('Allowed to connect', '<textarea class="in" rows="2" placeholder="any">192.168.1.0/24\n100.64.0.0/10</textarea>')}${state.tlsOwn ? `<div class="list-item mt" data-help="listener"><span class="grow dim">Listener</span><code>tls mode · port 37373, in the container</code></div><div class="list-item"><span class="grow dim">Certificate</span>its own, self-signed ${statePill('for testing', 'Browsers warn about it, and its key sits in the data directory unencrypted.', 'warn')}</div>` : `<div class="list-item mt" data-help="listener"><span class="grow dim">Listener</span><code>proxy mode · port 37373, in the container</code></div><div class="list-item"><span class="grow dim">Trusted proxies</span><code>172.20.0.2 (caddy)</code></div>`}<button class="btn primary" data-act="toast" data-v="Saved">Save</button></div>`;
-  else if (s === 'email') body = `<div class="card" data-form><h3>Email (SMTP)</h3>${state.smtpBar ? infoBar('These settings changed since you opened this, so nothing was saved. <b>Reload</b> shows the latest; what you changed here is lost.') : ''}<div class="row">${field('Host', inp('smtp.fastmail.com'))}${field('Port', inp(state.smtpPlain ? '25' : '587'))}</div>${state.smtpPlain ? field('Security', sel(['STARTTLS', 'TLS', 'None'], 'None').replace('class="in"', 'class="in bad" aria-invalid="true"') + '<div class="err">Must be STARTTLS or TLS to sign in.</div>') : field('Security', sel(['STARTTLS', 'TLS', 'None'], 'STARTTLS'))}<div class="row">${field('Username', inp('money@doe.example'))}${field('Password', `<div class="row" style="align-items:center"><input class="in" type="password" autocomplete="new-password" placeholder="••••••••" ${state.noCourier ? 'disabled data-tip="Pair Courier and confirm it first (Settings › Courier)."' : ''}><span style="flex:none">${statePill('set', 'Set Jan 4, 2026 by Jane Doe. Sealed for smtp.fastmail.com only.', 'ok')}</span></div>`)}</div>${field('From address', inp('Doe Household <money@doe.example>'))}${field('Most emails a day', inp('200', '', 'spin', '1-200'))}<div class="field"><label>Written to the mail folder</label>${[['MoolaKata · Jane Doe invited you', 'dave@ortiz.example', '2 days ago'], ['MoolaKata · Reset your password', 'bart@doe.example', '35 minutes ago']].map((r) => `<div class="list-item"><div class="grow">${r[0]}<div class="small dim">to ${r[1]} · ${r[2]}</div></div>${rowTool(r[0], 'data-act="toast" data-v="Opened after your password, and recorded in Activity for the person it is addressed to"', true)}</div>`).join('')}</div><div class="toolbar mt"><button class="btn" data-act="toast" data-v="Test email sent through Courier to jane@doe.example">Send Test Email</button><span class="spacer"></span><button class="btn primary" data-act="toast" data-v="${state.smtpBar ? 'Read again (mock)' : 'Saved'}">${state.smtpBar ? 'Reload' : 'Save'}</button></div></div>
+  else if (s === 'email') body = `<div class="card" data-form><h3>Email (SMTP)</h3>${state.smtpBar ? infoBar('These settings changed since you opened this, so nothing was saved. <b>Reload</b> shows the latest; what you changed here is lost.') : ''}<div class="row">${field('Host', inp('smtp.fastmail.com'))}${field('Port', inp(state.smtpPlain ? '25' : '587'))}</div>${state.smtpPlain ? field('Security', sel(['STARTTLS', 'TLS', 'None'], 'None').replace('class="in"', 'class="in bad" aria-invalid="true"') + '<div class="err">Must be STARTTLS or TLS to sign in.</div>') : field('Security', sel(['STARTTLS', 'TLS', 'None'], 'STARTTLS'))}<div class="row">${field('Username', inp('money@doe.example'))}${field('Password', `<div class="row" style="align-items:center"><input class="in" type="password" autocomplete="new-password" placeholder="••••••••" ${state.noCourier ? 'disabled data-tip="Pair Courier and confirm it first (Settings › Courier)."' : ''}><span style="flex:none">${statePill('set', 'Set Jan 4, 2026 by Jane Doe. Sealed for smtp.fastmail.com only.', 'ok')}</span></div>`)}</div>${field('From address', inp('Doe Household <money@doe.example>'))}${field('Most emails a day', inp('200', '', 'spin', '1-200'))}<div class="toolbar mt"><button class="btn" data-act="toast" data-v="Test email sent through Courier to jane@doe.example">Send Test Email</button><span class="spacer"></span><button class="btn primary" data-act="toast" data-v="${state.smtpBar ? 'Read again (mock)' : 'Saved'}">${state.smtpBar ? 'Reload' : 'Save'}</button></div></div>
     <div class="card mt"><h3 data-help="outbox">Outbox</h3>${dgrid({ key: 'outbox', cols: OUTBOX_COLS, rows: OUTBOX, id: (r) => r[0], name: (r) => r[0], empty: 'Nothing in the outbox' })}</div>`;
   else if (s === 'receipts') body = `<div class="card"><h3>Receipts</h3>${field('Largest file', inp('25', '', 'spin', '1-100'))}<div class="notice">${icon('info')}<div>1,284 receipts · 1.2 GB on disk · 37 duplicate uploads stored once.</div></div></div>
     <div class="card mt"><h3>Reading Receipts</h3>${state.noLandlock ? `<div class="notice small" role="status" data-help="file-sandbox">${icon('info')}<div>Reading runs without its file sandbox on this host: the reader could open the data directory.</div></div>` : ''}<div class="list-item"><span class="grow">Read receipts</span>${sw(true)}</div>
@@ -4235,6 +4249,28 @@ DIALOGS.courierPair = () => ({ title: 'Pair Courier', body: `${state.courierApar
   <div class="list-item"><span class="grow dim">Courier’s fingerprint</span><span class="small dim">shown once Courier answers</span></div>`
   : `<div data-help="paired-beside">${attention('Left for the Courier beside this server', '', 'info', 'info')}</div>`}
   <div class="mt">${attention('Pairing replaces the Courier paired now: its credentials are typed again', '', 'warn', 'alert')}</div>`, ok: '', more: state.courierApart ? '<button class="btn" data-act="toast" data-v="Copied">Copy Code</button>' : '' });
+// Open on a kept email (S16.2, S19.7.3.4), after the password: as Courier wrote it from its
+// template, or, while it waits for Courier, its kind, recipient and values.
+const WRITTEN_PRE = 'class="small" style="white-space:pre-wrap;word-break:break-all"';
+DIALOGS.keptEmail = () => ({ title: 'Invitation', body: `<pre ${WRITTEN_PRE}>To: gus@doe.example
+Subject: MoolaKata · Jane Doe invited you
+
+Hello Gus Doe,
+
+Jane Doe invited you to John &amp; Jane’s server, where the household keeps its accounts, budgets and plans.
+
+Your username is gus. Choose your password here:
+
+https://money.doe.example/ui/welcome#k3P9xQ2vLm8Ww1Zt
+
+The link works once, for a week.</pre>`, ok: '' });
+DIALOGS.keptEmailValues = () => ({ title: 'Password reset', body: `<pre ${WRITTEN_PRE}>To: fay@doe.example
+Email: Password reset
+
+name: Fay Doe
+username: fay
+link: https://money.doe.example/ui/reset#Q7mN2pX8rT4vK1sJ
+hours: 1</pre>`, ok: '' });
 // Upload Release (S11.7.4, S11.10.2): a release's bundle and attestation, checked as a download
 // is, or, ticked, a build without attestation, of any version, which a confirmation follows;
 // into the repository of releases, for no link of its own.
@@ -5666,7 +5702,8 @@ const GUIDES = {
     <h2>Connections</h2><p>Each person’s sign-ins, kept by the connector. Their credentials are never shown here. Each shows its state from the connector’s last report: <b>ok</b>, <b>waiting</b> for credentials, <b>needs sign-in</b> or <b>failing</b>, with what the last run added or the connector’s words in its tooltip.</p>
     <h2>Courier</h2><p>Courier is a service beside this server that makes its calls to the internet: it fetches prices, reads bitcoin wallets from the explorer or node, sends email, and downloads a linked server’s release from GitHub. This server reaches nothing else but its linked servers, and takes back only plain answers it checks. Courier keeps the keys and passwords those calls need, sealed in your browser for it, in a store that opens only with a key this server hands it at each unlock, so there are no words to keep for it.</p>
     <h2 id="h-courier-state">Its state</h2><p><b>paired · unlocked</b>: it answers, and makes the calls the other sections set up. <b>locked</b>: its store did not open with the key this server holds, because its volume was replaced or its store damaged; unpair it and pair it again, then type its keys and passwords again. <b>silent</b>: it has not answered for 15 minutes; it is stopped, down, or out of this server’s reach. Admins are alerted to each, and what waits on Courier (prices, wallets, email, downloads) waits until it answers.</p>
-    <h2 id="h-courier-error">Last call failed</h2><p>Why this server’s last call to Courier failed, while it pairs or once it is paired, shown until Courier answers; this server tries again within a minute. <b>unreachable</b>: nothing answers at Courier’s address: Courier is stopped, or it listens at another address than <b>The server reaches Courier at</b> names. <b>not Courier</b>: another service answers there: check the address. <b>other certificate</b> or <b>bad answer</b>: the service there is not the Courier paired: unpair it, and pair the Courier there again. <b>refused</b>: Courier refused the call, its reason in the pill’s tooltip.</p>
+    <h2 id="h-courier-error">Last call failed: unreachable, invalid or refused</h2><p>Why this server’s last call to Courier failed, while it pairs or once it is paired, shown until Courier answers; this server tries again within a minute. <b>unreachable</b>: nothing answers at Courier’s address: Courier is stopped, or it listens at another address than <b>The server reaches Courier at</b> names. <b>invalid</b>: what answers is not the Courier paired, its tooltip says which: not Courier at all (check the address), another certificate, or an answer not signed by Courier’s key or that cannot be read; for another certificate or an unsigned answer, unpair it and pair the Courier there again. <b>refused</b>: Courier refused the call, in its own words in the pill’s tooltip.</p>
+    <h2 id="h-courier-address-moved">Links pinned to</h2><p>The address Courier was paired with, which every link in an email must be at, shown while <b>Settings › General › Public URL</b> names another. <b>pairing again</b>: Courier installed beside this server is paired again by itself, carrying the new address, and the credentials it kept are typed again in their sections. <b>needs code</b>: a Courier installed on its own is paired again from its page: <b>Pair Replacement…</b>, then give it the code. Until then, emails without links still go, and those with links wait.</p>
     <h2 id="h-paired-beside">Paired</h2><p>A Courier installed with this server pairs with it at the first start, with no one handling a code: the two share a folder only they can read, this server leaves a one-time code there once it is unlocked, and Courier takes it. As no one else can have seen the code, this server confirms the pairing itself and hands Courier the key of its store. Both fingerprints are shown for reference.</p>
     <h2 ${hid('The server reaches Courier at')}>The server reaches Courier at</h2><p>Courier’s address, on the network it shares with this server alone. Empty, it is the compose files’ <code>https://courier:37376</code>. This is the one address this server reaches besides its linked servers.</p>
     <h2>Pair Courier</h2><p>A one-time code, good for 24 hours. With Courier installed beside this server, it is left in the folder the two share, never shown, and the pairing is confirmed here. After an <b>Unpair</b>, this is how the two pair again.</p>
@@ -5674,7 +5711,7 @@ const GUIDES = {
     <h2 id="h-hosts-it-reaches">Hosts It Reaches</h2><p>Every host Courier calls for this server, gathered from the sections that set them: each enabled price source, the bitcoin explorer or node, the SMTP server, and GitHub while a link allows downloads. Each shows its last call and how it went; the section that sets it is linked beside it.</p>
     <h2>Certificate</h2><p>An Electrum server’s certificate is trusted on first use: <b>Test</b> shows its fingerprint and you confirm it. If the Electrum server later presents another, wallets are no longer read through it, and admins are alerted until you trust the new one.</p>
     <h2 id="h-server-name">Server name</h2><p>Shown to linked servers.</p>
-    <h2 id="h-public-url">Public URL</h2><p>The address people use. Links in emails are built from it, never from the request. Courier sends links only to the address it first mailed for: after changing it, pair Courier again (Settings › Courier) for emails with links to go.</p>
+    <h2 id="h-public-url">Public URL</h2><p>The address people use. Links in emails are built from it, never from the request. Courier is paired with it and sends links only to it, so a change re-pairs Courier: by itself for a Courier installed beside this server, its credentials then typed again; one installed on its own needs a new code on its page (Settings › Courier).</p>
     <h2>Sign-up</h2><p>Lets people ask for an account from the sign-in screen; an admin approves or rejects each request. It needs email (SMTP) and the public URL.</p>
     <h2 id="h-idle-timeout">Idle timeout</h2><p>How long a session lasts without use before you are signed out: a duration such as <code>8h</code>, <code>30d</code> or <code>2w 3d</code>, largest unit first, shown back that way. <code>1h</code> to <code>1w</code>, <code>8h</code> by default; <b>min</b>, <b>default</b> and <b>max</b> fill those in, and a blank, or one outside the range, is refused at Save.</p><h2 id="h-minimum-length">Minimum length</h2><p>12 by default, 8 to 128. The other rules are fixed: at most 1,024 characters, and none of the most common passwords; no character classes and no expiry.</p>
     <h2 id="h-allowed-email-domains">Allowed email domains</h2><p>Limits sign-up requests to these domains, separated by commas; requests from other domains are refused.</p>
@@ -5753,7 +5790,7 @@ const GUIDES = {
     <h2 id="h-after-restore">After a restore</h2><p>The first unlock after a restore opens every receipt file and secret with the restored keys and lists what does not open: receipts to put back from the host’s own backup of the same moment, and secrets to enter again.</p>
     <h2 id="h-remind-admins-to-rotate-after">Remind admins to rotate after</h2><p>How old the master key may get before admins are alerted to rotate it: 12 months by default, or never. A rotation brings a new data key as well.</p>
     <h2>On the Host</h2><p>Each command runs inside the server’s container with <code>docker compose exec moolakata moolakata …</code>, beside the running server, or as a one-off container when it is stopped. Each asks for the phrase it needs, with echo off; none shows a phrase or keeps one: keys are made and rotated here.</p>
-    <h2>Email (SMTP)</h2><p>Emails wait in the outbox, encrypted, and Courier sends each one through this mail server. Until a host is set, they are written to the mail folder in the data directory instead. Courier writes every email from its own fixed wording, its subject starting with <i>MoolaKata ·</i>, and sends links only to this server’s public URL as it first mailed it: after the public URL changes, pair Courier again (Settings › Courier) for emails with links to go.</p>
+    <h2>Email (SMTP)</h2><p>Emails wait in the outbox, encrypted, and Courier sends each one through this mail server. Until a host is set, they are kept in the outbox instead, written by Courier but sent nowhere, for an admin to open and pass their links on. Courier writes every email from its own fixed wording, its subject starting with <i>MoolaKata ·</i>, and sends links only to the public URL it was paired with: a change to the public URL pairs it again (Settings › Courier).</p>
     <h2 id="h-host">Host</h2><p>Your mail server’s address. Changing it asks for your password again and clears the stored SMTP password, so it is never sent to the new host.</p>
     <h2 id="h-port">Port</h2><p>Usually 587 for STARTTLS or 465 for TLS.</p>
     <h2 id="h-security">Security</h2><p>STARTTLS or TLS. None sends in the clear: only for a relay on your own network that needs no sign-in, so a username or password with it is refused.</p>
@@ -5762,8 +5799,7 @@ const GUIDES = {
     <h2 id="h-from-address">From address</h2><p>What recipients see as the sender.</p>
     <h2 id="h-most-emails-a-day">Most emails a day</h2><p>How many emails Courier sends in any 24 hours: a whole number from 1 to 200, 200 by default. Courier never sends more than 200 in a day, whatever is set here, so this can only lower it; a blank, 0 or more than 200 is refused at Save. Past it the rest wait in the outbox until the day’s count allows, and admins are alerted.</p>
     <h2 id="h-longest-session">Longest session</h2><p>How long before you are signed out, used or not: a duration, <code>1d</code> to <code>52w</code>, <code>4w 2d</code> (30 days) by default.</p>
-    <h2 id="h-written-to-the-mail-folder">Written to the mail folder</h2><p>The emails written while no host was set, in the clear, for an admin to pass their links on. The eye at the end of its row shows one after your password, and records it in Activity for the person it is addressed to. Each is removed once its link has expired: a password reset’s after an hour, an invitation’s after a week, the others’ after a day.</p>
-    <h2 id="h-outbox">Outbox</h2><p>Each email this server sends, by its recipient, its subject and when it was queued, never what it says. <b>waiting</b>: not sent yet, while Courier is away, or after a try that failed for a reason that passes, with its tries and the next in its tooltip; it is tried every five minutes until its link expires, or for a day when it has none. <b>sent</b>: the mail server took it. <b>failed</b>: the mail server refused it outright, or its time ran out, with the reason in its tooltip. Sent and failed emails stay listed for a week. Courier sends at most the <b>Most emails a day</b>: past that the rest wait until the day’s count allows, and admins are alerted.</p>
+    <h2 id="h-outbox">Outbox</h2><p>Each email this server sends, by its recipient, its kind (<i>Invitation</i>, <i>Password reset</i>, …) and when it was queued, never what it says: its words are Courier’s alone. <b>waiting</b>: not sent yet, while Courier is away, or after a try that failed for a reason that passes, with its tries and the next in its tooltip; it is tried every five minutes until its link expires, or for a day when it has none. <b>sent</b>: the mail server took it. <b>failed</b>: the mail server refused it outright, or its time ran out, with the reason in its tooltip. <b>kept</b>: made while no host was set, and sent nowhere; Courier writes it, as it would go, within a minute while it is paired. The eye at the end of its row shows it after your password, as Courier wrote it, or its kind, who it is for and the values it is made from, the link among them, and records it in Activity for the person it is addressed to; it goes once its link has expired: a password reset’s after an hour, an invitation’s after a week, the others’ after a day. Sent and failed emails stay listed for a week. Courier sends at most the <b>Most emails a day</b>: past that the rest wait until the day’s count allows, and admins are alerted.</p>
     <h2 id="h-failed-sign-ins-before-a-lockout">Failed sign-ins before a lockout</h2><p>Wrong passwords or codes in 15 minutes, from one address, that lock that address. 10 by default. A username that keeps failing from anywhere is only slowed, never locked. While the server is locked, wrong recovery phrases at the unlock count against the defaults, 10 for 15 minutes, since these settings cannot be read until it is unlocked.</p>
     <h2 id="h-lockout">Lockout</h2><p>How long a locked address waits: a duration, <code>1m</code> to <code>1d</code>, <code>15m</code> by default. A username that keeps failing is only slowed, never locked.</p>
     <h2 id="h-largest-file">Largest file</h2><p>The size limit for one receipt, in MB: 1 to 100. A receipt is a PDF, JPEG, PNG, WebP or HEIC file, checked from its content, never its name.</p>
@@ -5897,6 +5933,8 @@ const HELP_ALIAS = {
   connectionCreds: 'profile',
   connectorPair: 'settings',
   courierPair: 'settings',
+  keptEmail: 'settings',
+  keptEmailValues: 'settings',
   uploadRelease: 'settings',
   uploadReleaseDev: 'settings',
   uploadDevBuild: 'settings',
@@ -6564,6 +6602,8 @@ const MOCK_DIALOGS= [
   ['connectionCreds', 'Change credentials (an OFX connection)'],
   ['connectorPair', 'Pair the connector'],
   ['courierPair', 'Pair Courier'],
+  ['keptEmail', 'Open a kept email (no SMTP host), as Courier wrote it'],
+  ['keptEmailValues', 'Open a kept email Courier has not written: its kind and values'],
   ['uploadRelease', 'Upload Release: a published release and its attestation'],
   ['uploadReleaseDev', 'Upload Release: a build without attestation'],
   ['uploadDevBuild', 'Upload without attestation: the confirmation'],
@@ -6808,7 +6848,10 @@ const MOCK_STATES = [
   ['courier-apart', 'Courier installed on its own: paired on its page, its code shown (Settings › Courier, Pair Courier)', 'Settings', () => !!state.courierApart, (v) => { state.courierApart = v; }],
   ['courier-locked', 'Courier locked: its store did not open with its key (Settings › Courier)', 'Settings', () => !!state.courierLocked, (v) => { state.courierLocked = v; }],
   ['courier-silent', 'Courier not heard from for 15 minutes (Settings › Courier)', 'Settings', () => !!state.courierSilent, (v) => { state.courierSilent = v; }],
-  ['courier-unreachable', 'Courier beside this server not reached while pairing (Settings › Courier)', 'Settings', () => !!state.courierUnreachable, (v) => { state.courierUnreachable = v; }],
+  ['courier-unreachable', 'Courier beside this server not reached while pairing: unreachable (Settings › Courier)', 'Settings', () => !!state.courierUnreachable, (v) => { state.courierUnreachable = v; }],
+  ['courier-invalid', 'Courier’s address answers with another certificate: invalid (Settings › Courier)', 'Settings', () => !!state.courierInvalid, (v) => { state.courierInvalid = v; }],
+  ['courier-refused', 'Courier refused the last call, in its words: refused (Settings › Courier)', 'Settings', () => !!state.courierRefused, (v) => { state.courierRefused = v; }],
+  ['courier-moved', 'The public URL changed since Courier was paired: Links pinned to, pairing again (needs code with Courier installed on its own) (Settings › Courier)', 'Settings', () => !!state.courierMoved, (v) => { state.courierMoved = v; }],
   ['courier-cap', 'Courier reached its daily send cap of 200 emails (Alerts, Settings › Email)', 'Settings', () => !!state.courierCap, (v) => { state.courierCap = v; }],
   ['link-uploaded', 'A linked copy drawn by a release uploaded with its attestation: (uploaded)', 'Linked Households', () => !!state.linkUploaded, (v) => { state.linkUploaded = v; }],
   ['link-dev-build', 'A linked copy drawn by a build uploaded without attestation: its dev pill alone', 'Linked Households', () => !!state.linkDevBuild, (v) => { state.linkDevBuild = v; }],

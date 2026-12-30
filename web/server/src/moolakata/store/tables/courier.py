@@ -27,6 +27,9 @@ Courier = record(
     # browser checks before sealing (S19.6.2): made with the store at the confirmation.
     Column("sealingKey", Text),
     Column("sealingSignature", Text),
+    # The server's address its `pair` carried, signed, which Courier pins its emails' links to
+    # (S19.3.5.1): another public address now pairs it again (S19.7.3.2).
+    Column("pinnedAddress", Text),
     Column("pairedAt", UtcTimestamp),
     # The admin who made the pairing code, before Courier answers with it.
     Column("pairedById", Text, ForeignKey("User.id"), nullable=False),
@@ -47,8 +50,11 @@ Courier = record(
     # (S19.4.3): either raises the alert of S19.8.1.
     Column("keyHandedAt", UtcTimestamp),
     Column("wrongKey", Boolean, nullable=False, server_default=text("0")),
-    # Why the last call failed, when it did: Courier out of reach, or its refusal's code.
+    # Why the last call failed, when it did: Courier out of reach, an answer that is not its own,
+    # or its refusal's code; and for a refusal, Courier's own words, which Settings › Courier's
+    # refused pill shows (S19.9).
     Column("lastError", Text),
+    Column("lastErrorText", Text),
     # When its status said mail's daily send cap was reached, until it says it is not: the
     # alert of S19.8.3, once each day it is reached.
     Column("capReachedAt", UtcTimestamp),

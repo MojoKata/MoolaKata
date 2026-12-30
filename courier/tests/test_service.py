@@ -264,7 +264,10 @@ def test_serve_runs_until_it_is_told_to_stop(tmp_path, monkeypatch):
     renewals = []
     monkeypatch.setattr(main, "RENEW_SECONDS", 0.05)
     monkeypatch.setattr(main, "LOOK_SECONDS", 0.02)
-    monkeypatch.setattr(tlscert, "renew", lambda folder, now=None: renewals.append(1) or True)
+    monkeypatch.setenv("MOOLAKATA_COURIER_NAMES", "money.lan")
+    monkeypatch.setattr(
+        tlscert, "renew", lambda folder, now=None, names=(): renewals.append(names) or True
+    )
     done = []
     t = threading.Thread(target=lambda: done.append(main.main(["serve"])), daemon=True)
     t.start()
@@ -287,6 +290,94 @@ def test_serve_runs_until_it_is_told_to_stop(tmp_path, monkeypatch):
     t.join(5)
     assert done == [0]
     assert main.port() == 0 and main.host() == "127.0.0.1"
+    assert set(renewals) == {("money.lan",)}, "every renewal keeps the names it was given"
+
+
+def test_serve_refuses_to_start_with_a_name_its_certificate_cannot_carry(
+    tmp_path, monkeypatch, capsys
+):
+    """S19.3.1: a name in MOOLAKATA_COURIER_NAMES that is no host name or IP address stops the
+    start, before anything listens, rather than serving a certificate that names it wrongly."""
+    monkeypatch.setenv("MOOLAKATA_COURIER_DATA", str(tmp_path / "data"))
+    monkeypatch.setenv("MOOLAKATA_COURIER_NAMES", "money.lan,not a name")
+    assert main.main(["serve"]) == 78
+    assert "MOOLAKATA_COURIER_NAMES names 'not a name'" in capsys.readouterr().err
+    assert not (tmp_path / "data").exists()
+
+
+@pytest.mark.parametrize("name", ["not a name", "-lead.lan", "a..b", "x" * 254, "fe80::1%eth0"])
+def test_the_names_are_host_names_or_ip_addresses(name):
+    with pytest.raises(ValueError, match="not a host name or an IP address"):
+        tlscert.names_from({"MOOLAKATA_COURIER_NAMES": f"money.lan,{name}"})
+
+
+def test_the_names_given_are_kept_trimmed_and_blank_ones_dropped():
+    env = {"MOOLAKATA_COURIER_NAMES": " money.lan , 192.168.1.21,, fd00::7 ,xn--bcher-kva.lan."}
+    got = tlscert.names_from(env)
+    assert got == ("money.lan", "192.168.1.21", "fd00::7", "xn--bcher-kva.lan.")
+    assert tlscert.names_from({}) == ()
+    assert tlscert.names_from({"MOOLAKATA_COURIER_NAMES": ""}) == ()
+
+
+def test_the_certificate_names_where_courier_is_reached_and_follows_them_with_its_own_key(
+    tmp_path,
+):
+    """S19.3.1, S19.5.3: `courier` always, and each name a Courier on its own is reached at; a
+    change to the names signs it again with the same key, so the server's pin holds."""
+    from cryptography import x509
+
+    folder = tmp_path / "tls"
+
+    def served() -> x509.Certificate:
+        return x509.load_pem_x509_certificate((folder / "cert.pem").read_bytes())
+
+    fp = tlscert.ensure(folder)
+    assert tlscert.named(served()) == ["courier"]
+    assert tlscert.ensure(folder, ("192.168.1.21", "money.lan")) == fp
+    assert tlscert.named(served()) == ["192.168.1.21", "courier", "money.lan"]
+    san = served().extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+    assert [str(n) for n in san.get_values_for_type(x509.IPAddress)] == ["192.168.1.21"]
+    before = (folder / "cert.pem").read_bytes()
+    assert tlscert.ensure(folder, ("money.lan", "192.168.1.21")) == fp
+    assert (folder / "cert.pem").read_bytes() == before, "the same names, in any order: kept"
+    assert tlscert.renew(folder, names=("money.lan", "192.168.1.21")) is False
+    assert tlscert.renew(folder, names=("money.lan",)) is True
+    assert tlscert.named(served()) == ["courier", "money.lan"]
+    assert tlscert.key_fingerprint(served().public_key()) == fp
+    # One made new, for a Courier that has none, carries the names from the start.
+    assert tlscert.make(tmp_path / "new", names=("10.0.2.15",)) != fp
+    made = x509.load_pem_x509_certificate((tmp_path / "new" / "cert.pem").read_bytes())
+    assert tlscert.named(made) == ["10.0.2.15", "courier"]
+
+
+def test_a_certificate_with_no_names_is_signed_again_with_them(tmp_path):
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+
+    folder = tmp_path / "tls"
+    folder.mkdir()
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "courier")])
+    now = dt.datetime.now(dt.UTC)
+    bare = (
+        x509.CertificateBuilder().subject_name(name).issuer_name(name)
+        .public_key(key.public_key()).serial_number(1)
+        .not_valid_before(now).not_valid_after(now + dt.timedelta(days=400))
+        .sign(key, hashes.SHA256())
+    )  # fmt: skip
+    pem = key.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    )  # fmt: skip
+    (folder / "key.pem").write_bytes(pem)
+    (folder / "cert.pem").write_bytes(bare.public_bytes(serialization.Encoding.PEM))
+    assert tlscert.named(bare) == []
+    fp = tlscert.ensure(folder)
+    assert fp == tlscert.key_fingerprint(key.public_key())
+    again = x509.load_pem_x509_certificate((folder / "cert.pem").read_bytes())
+    assert tlscert.named(again) == ["courier"]
 
 
 def test_the_start_says_what_it_does_whatever_the_folder(tmp_path, monkeypatch):

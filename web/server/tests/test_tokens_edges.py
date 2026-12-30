@@ -1,8 +1,6 @@
 """Access tokens' edges (requirements S10.9.1): what a new token's fields accept and refuse,
 with the words shown at each field, what a token made keeps, and the activity it leaves."""
 
-import email
-import email.policy
 import json
 import re
 
@@ -86,11 +84,9 @@ def test_a_token_made_is_its_makers_own_doing_named_as_kept(server, jane):
 
 def _subjects_to(server) -> list[tuple[str, str, str]]:
     """The mails sent so far: each one's address, subject and body."""
-    folder = server.config.mail_dir
-    sent = [
-        email.message_from_bytes(p.read_bytes(), policy=email.policy.default)
-        for p in sorted(folder.iterdir())
-    ] if folder.exists() else []  # fmt: skip
+    import told
+
+    sent = told.mails(server)  # as Courier writes them (S19.7.3.4)
     return [(m["To"], m["Subject"], m.get_body(("plain",)).get_content()) for m in sent]
 
 

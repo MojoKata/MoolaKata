@@ -164,9 +164,10 @@ under the names the install files give, and checks, logging the seconds each ste
 3. DEPLOY.md §9.3's rule on check 1's server: it reaches neither the internet nor the LAN but
    still reaches Courier, Courier keeps its own way out, the page still answers; and the
    server has no IPv6 address but `::1`.
-4. A Courier installed on its own, its port published (DEPLOY.md §9.2), beside a server
-   installed with none: paired on its page from a browser and confirmed in Settings › Courier;
-   its start-up says it shares no folder.
+4. A Courier installed on its own from DEPLOY.md §9.2's YAML as written, the NAS's addresses in
+   `MOOLAKATA_COURIER_NAMES`, beside a server installed with none: the certificate it serves
+   names those addresses; paired on its page from a browser and confirmed in Settings ›
+   Courier; its start-up says it shares no folder.
 5. Courier stopped during a pairing: Settings › Courier says *unreachable* (S19.9), and the
    two pair once it is back.
 

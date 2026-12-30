@@ -93,10 +93,12 @@ class Server:
             )
         return status, json.loads(out), out_headers
 
-    def paired(self, courier) -> None:
-        """Paired and its store made, as the confirmation leaves it; answers the store key."""
+    def paired(self, courier, address: str | None = None) -> None:
+        """Paired and its store made, as the confirmation leaves it, the pairing naming the
+        server's `address` (S19.3.5.1); answers the store key."""
         courier.pair(self.code)
-        status, _, _ = self.call(courier, "pair", {}, with_code=True)
+        body = {"address": address} if address else {}
+        status, _, _ = self.call(courier, "pair", body, with_code=True)
         assert status == 200
         key = os.urandom(32)
         status, out, _ = self.call(courier, "unlock", {"key": b64(key), "make": True})

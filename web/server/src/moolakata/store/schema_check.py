@@ -101,14 +101,57 @@ OTHERS = "## 10. The Connector's vault and Courier's store"
 def other_tables(text: str | None = None) -> dict[str, set[str]]:
     """schema.md §10's tables of the Connector's vault and Courier's store, by the name of the
     database's file (`vault.db`, `store.db`)."""
+    return {db: records | counters for db, (records, counters) in _other_rows(text).items()}
+
+
+def record_tables(text: str | None = None) -> dict[str, set[str]]:
+    """schema.md §10's record tables of each of those databases, which soft-delete (§4); the
+    rest are its counters, which prune their rows."""
+    return {db: records for db, (records, _) in _other_rows(text).items()}
+
+
+def _other_rows(text: str | None) -> dict[str, tuple[set[str], set[str]]]:
     text = text if text is not None else SCHEMA_MD.read_text()
     section = text.partition(OTHERS)[2].split("\n## ", 1)[0]
-    out: dict[str, set[str]] = {}
+    out: dict[str, tuple[set[str], set[str]]] = {}
     for line in section.splitlines():
-        m = re.match(r"^\s*\|\s*`([a-z]+\.db)`\s*\|(.*)\|\s*$", line)
+        m = re.match(r"^\s*\|\s*`([a-z]+\.db)`\s*\|([^|]*)\|([^|]*)\|\s*$", line)
         if m:
-            out[m.group(1)] = set(re.findall(r"`([A-Za-z]+)`", m.group(2)))
+            records, counters = (set(re.findall(r"`([A-Za-z]+)`", g)) for g in m.group(2, 3))
+            out[m.group(1)] = (records, counters)
     return out
+
+
+# The soft delete of a record table of the vault or the store (schema.md §10, §4.1): `deletedAt`,
+# when, and `deleted`, generated from it, so nothing writes it.
+GENERATED_DELETED = "deleted INTEGER GENERATED ALWAYS AS (deletedAt IS NOT NULL) VIRTUAL"
+
+
+def _soft_delete_problems(connection, name: str, sql: str, record: bool) -> list[str]:
+    """A record table soft-deletes: `deletedAt` a time, `deleted` generated from it, and every
+    unique index partial on `NOT deleted` (§4.3); a counter has neither column."""
+    cols = {c[1]: c for c in connection.execute(f'PRAGMA table_xinfo("{name}")')}
+    if not record:
+        if {"deleted", "deletedAt"} & set(cols):
+            return [f"{name} is a counter (schema.md §10) and soft-deletes nothing"]
+        return []
+    problems = []
+    if "deletedAt" not in cols or cols["deletedAt"][2].upper() != "TEXT":
+        problems.append(f"{name} has no deletedAt TEXT (schema.md §10, §4.1)")
+    if "deleted" not in cols or GENERATED_DELETED not in " ".join(sql.split()):
+        problems.append(f"{name} has no deleted generated from deletedAt (schema.md §4.1)")
+    if re.search(r"\bUNIQUE\b", sql.split("(", 1)[1], re.I):
+        problems.append(f"{name} has a UNIQUE column that counts deleted rows (schema.md §4.3)")
+    # Those CREATE INDEX made (`c`): a UNIQUE column's own is named above.
+    for index in sorted(connection.execute(f'PRAGMA index_list("{name}")'), key=lambda i: i[1]):
+        _, iname, unique, origin, partial = index
+        if unique and origin == "c":
+            where = connection.execute(
+                "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?", (iname,)
+            ).fetchone()
+            if not partial or "WHERE NOT DELETED" not in " ".join((where[0] or "").upper().split()):
+                problems.append(f"{name}'s unique index {iname} is not WHERE NOT deleted (§4.3)")
+    return problems
 
 
 def check_sqlite(connection, database: str, text: str | None = None) -> list[str]:
@@ -117,6 +160,7 @@ def check_sqlite(connection, database: str, text: str | None = None) -> list[str
     §2's id and §3's prefixes, and to §10's list of that database's tables."""
     text = text if text is not None else SCHEMA_MD.read_text()
     named = other_tables(text).get(database, set())
+    records = record_tables(text).get(database, set())
     prefixes = {r.table: r.prefix for r in prefix_rows(text)}
     have = dict(
         connection.execute(
@@ -139,6 +183,10 @@ def check_sqlite(connection, database: str, text: str | None = None) -> list[str
             problems.append(f"{database}: {name} is not WITHOUT ROWID")
         if prefix and f"id GLOB '{prefix}_*' AND length(id) = {len(prefix) + 27}" not in sql:
             problems.append(f"{database}: {name} lacks the CHECK on its id's form")
+        problems += [
+            f"{database}: {p}"
+            for p in _soft_delete_problems(connection, name, sql, name in records)
+        ]
     for name in sorted(named - set(have)):
         problems.append(f"schema.md §10 names {name}, which {database} lacks")
     return problems

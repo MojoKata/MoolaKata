@@ -246,13 +246,38 @@ def test_the_courier_service_is_apart_locked_down_and_reaches_only_the_server():
     assert '"/run/moolakata-courier/sock"' in COURIER_MAIN
 
 
+def test_a_courier_on_its_own_is_the_compose_files_courier_with_its_port_and_names():
+    """S19.5.6, S19.3.1: install/compose.courier.yaml, which DEPLOY.md §9.2 shows, is the
+    compose files' Courier with no server beside it: the same lockdown, restart, logs and
+    release; its own volume and no folder shared with a server; its port published for the
+    server and its page, at every address of its container; and the names its certificate
+    carries for the host it is reached at."""
+    apart = yaml.safe_load((INSTALL / "compose.courier.yaml").read_text())
+    assert set(apart["services"]) == {"courier"}
+    c = apart["services"]["courier"]
+    beside = COMPOSE["compose.tls.yaml"]["services"]["courier"]
+    differ = {"volumes", "environment", "networks", "ports"}
+    assert {k: v for k, v in c.items() if k not in differ} == {
+        k: v for k, v in beside.items() if k not in differ
+    }
+    assert c["ports"] == [f"{COURIER_PORT}:{COURIER_PORT}"]
+    assert set(c["environment"]) == {"MOOLAKATA_COURIER_NAMES"}
+    assert re.fullmatch(r"[0-9a-z.:,-]+", c["environment"]["MOOLAKATA_COURIER_NAMES"])
+    mounts = _mounts(c)
+    assert set(mounts) == {"/var/lib/moolakata-courier"}
+    assert mounts["/var/lib/moolakata-courier"][0] in apart["volumes"]
+    assert "networks" not in c and set(apart["networks"]) == {"default"}
+    _the_installed_release({c["image"].rsplit(":", 1)[1]}, "compose.courier.yaml")
+    assert c["image"].rsplit(":", 1)[0] == f"{REGISTRY}/moolakata-courier"
+
+
 def test_every_network_an_install_makes_has_ipv6_off():
     """S13.5: only IPv4 is reached, so each network a compose file makes has IPv6 off, whatever
     the Docker daemon turns on for new ones (TrueNAS turns it on for every network), and every
     service that joins one joins only those: a service on a network of Docker's own making has
     IPv6 as the daemon chooses. An address an install fixes is IPv4."""
     names = ("compose.yaml", "compose.tls.yaml", "compose.truenas.yaml",
-             "compose.connector-truenas.yaml")  # fmt: skip
+             "compose.connector-truenas.yaml", "compose.courier.yaml")  # fmt: skip
     for name in names:
         compose = yaml.safe_load((INSTALL / name).read_text())
         networks = compose.get("networks") or {}
@@ -400,9 +425,10 @@ def test_the_truenas_app_keeps_the_compose_files_promises():
     a shell."""
     truenas = yaml.safe_load((INSTALL / "compose.truenas.yaml").read_text())
     connector = yaml.safe_load((INSTALL / "compose.connector-truenas.yaml").read_text())
+    apart = yaml.safe_load((INSTALL / "compose.courier.yaml").read_text())
     guide = (paths.ROOT / "docs" / "DEPLOY.md").read_text()
     blocks = re.findall(r"^```yaml\n(.*?)^```", guide, re.M | re.S)
-    assert [yaml.safe_load(b) for b in blocks] == [truenas, connector], (
+    assert [yaml.safe_load(b) for b in blocks] == [truenas, connector, apart], (
         "the guide shows the files as they are"
     )
     # The connector's app (S18.10) is the compose file's connector, with a dataset for its

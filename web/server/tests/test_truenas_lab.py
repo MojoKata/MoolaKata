@@ -293,6 +293,20 @@ def test_a_server_with_no_courier_beside_it():
     assert "volumes" not in d and set(d["networks"]) == {"default"}
 
 
+def test_a_courier_on_its_own_is_deploys_yaml_with_the_nas_addresses_as_its_names():
+    d = yaml.safe_load(apps.courier_yaml(DEPLOY, "10.0.2.15,127.0.0.1"))
+    written = yaml.safe_load((paths.WEB / "install" / "compose.courier.yaml").read_text())
+    c = d["services"]["courier"]
+    assert c["environment"] == {"MOOLAKATA_COURIER_NAMES": "10.0.2.15,127.0.0.1"}
+    c["environment"] = written["services"]["courier"]["environment"]
+    assert d == written, "DEPLOY.md §9.2's YAML, the names alone changed"
+    assert c["ports"] == [f"{lab.COURIER_PORT}:37376"]
+    assert checks.APART_COURIER.startswith(f"ix-{apps.COURIER_APP}-courier-")
+    assert apps.COURIER_APP in apps.LAB_APPS
+    with pytest.raises(ValueError, match="no YAML block"):
+        apps.courier_yaml("### 9.2 Pairing\nno block\n### 9.3 Next\n```yaml\na: 1\n```", "x")
+
+
 def test_the_catalog_form_names_only_its_questions():
     questions = yaml.safe_load((apps.CATALOG_APP / "questions.yaml").read_text())
     asked = {q["variable"] for q in questions["questions"]}
@@ -323,3 +337,19 @@ def test_both_images_are_tagged_under_every_name_the_install_files_give():
     names = run.names()
     assert names["server"] == ["ghcr.io/mojokata/moolakata:0.1.0"]
     assert names["courier"] == ["ghcr.io/mojokata/moolakata-courier:0.1.0"]
+
+
+def test_the_cleanup_removes_what_an_earlier_lab_ran_by_hand():
+    """A container an earlier lab ran with `docker run` (the Courier on its own, `mk-courier-apart`,
+    which held port 37376) is no app, so deleting the lab's apps leaves it: the cleanup removes
+    every `mk-` container and volume as well, before the apps are installed again."""
+    run = object.__new__(checks.Run)
+    sent, logged = [], []
+    run.nas = type("N", (), {"call": lambda self, *a: [], "job": lambda self, *a: None})()
+    run.sh = lambda command, seconds=900, ok=True: sent.append(command) or ""
+    run.log = logged.append
+    run.clean()
+    (command,) = sent
+    assert "docker ps -aq --filter name=^mk-" in command and "docker rm -f" in command
+    assert "docker volume ls -q --filter name=^mk-" in command
+    assert command.index("name=^mk-") < command.index("iptables")

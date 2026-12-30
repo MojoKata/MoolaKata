@@ -37,13 +37,6 @@ def port() -> int:
     return int(os.environ.get("MOOLAKATA_COURIER_PORT", "37376"))
 
 
-def mail_dir() -> Path | None:
-    """Dev mode's mail folder, the server's own (S19.10.2): set, Courier writes each email there
-    and sends nothing. Never set in the compose files."""
-    named = os.environ.get("MOOLAKATA_COURIER_MAIL_DIR")
-    return Path(named) if named else None
-
-
 def host() -> str:
     """The address it listens on: every one of its container's by default, which the compose
     files give only the `courier` network and Courier's own route out (S19.3.2)."""
@@ -59,11 +52,16 @@ def cmd_serve(args) -> int:
     # a key: Courier's log names a call's job, host and outcome only (S19.7, S19.6.4).
     for name in ("httpx", "httpcore"):
         logging.getLogger(name).setLevel(logging.WARNING)
+    try:
+        names = tlscert.names_from()
+    except ValueError as e:
+        print(f"refusing to start: {e}", file=sys.stderr)
+        return 78
     data = data_dir()
     data.mkdir(mode=0o700, parents=True, exist_ok=True)
-    courier = Courier(data, mail_dir=mail_dir())
+    courier = Courier(data, names=names)
     courier.canned = os.environ.get("MOOLAKATA_COURIER_CANNED") == "1"
-    tlscert.renew(courier.tls)
+    tlscert.renew(courier.tls, names=names)
     listener = Listener(courier, host(), port())
     listener.ensure()
     unix = sock.serve(courier, socket_path())
@@ -86,7 +84,7 @@ def cmd_serve(args) -> int:
         courier.look(pairing_dir())
         if time.monotonic() - renewed >= RENEW_SECONDS:
             renewed = time.monotonic()
-            if tlscert.renew(courier.tls):
+            if tlscert.renew(courier.tls, names=names):
                 listener.reload()
         if stop.wait(LOOK_SECONDS):
             break

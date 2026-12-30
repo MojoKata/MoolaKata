@@ -34,6 +34,7 @@ text color that reads on each, in the dark and the light theme alike.
 ## Public URL
 
 The address people reach this server at, such as `https://money.example.lan`. Links in emails
-(invitations, resets) are built from it, never from the request. Courier sends links only to the
-address it first mailed for: after changing it, pair Courier again (Settings › Courier) for
-emails with links to go.
+(invitations, resets) are built from it, never from the request. Courier is paired with it and
+sends links only to it, so a change re-pairs Courier: by itself for a Courier installed beside
+this server, its credentials then typed again; one installed on its own needs a new code on its
+page (Settings › Courier).

@@ -39,7 +39,6 @@ class Config:
     tls_given: tuple[Path, Path] | None = None
     dev: bool = False
     stubs: bool = False
-    mail_folder: Path | None = None
     cert_names: tuple[str, ...] = ()  # more names for the self-signed certificate
     socket_path: Path = DEFAULT_SOCKET
     pairing_dir: Path | None = None  # Courier's shared folder; the file's default when read
@@ -59,11 +58,6 @@ class Config:
     @property
     def tls_dir(self) -> Path:
         return self.data_dir / "tls"
-
-    @property
-    def mail_dir(self) -> Path:
-        """Where emails are written while SMTP is not set up (and always in dev mode)."""
-        return self.mail_folder or self.data_dir / "mail"
 
     @property
     def bind(self) -> str:
