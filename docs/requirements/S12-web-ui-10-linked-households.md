@@ -27,7 +27,9 @@
           households has; once all are taken, the next in turn in that order. The name, avatar and a header strip always show as well,
           so color is never the only sign;
        3. a **header strip**: *doe-parents · read only · synced 41 min ago · unlocked by
-          Jane at 14:05 · Lock now*, with a **dev** pill while the copy is drawn by an
+          Jane at 14:05 · Lock now*, naming the release as *version 1.6.0 (uploaded)* while an
+          attested upload draws the copy (S11.7.3), with a **dev** pill alone while the copy is
+          drawn by an
           unattested build an admin uploaded (S11.10.2.3), its tooltip saying what it is and
           naming who and when (*A dev build, not a published release: uploaded by Jane on Dec
           27*, or *Not attested, though 1.6.0 is a published version: uploaded by Jane on Dec
@@ -61,10 +63,11 @@
        of the link, which name kinds, owners and counts, never an item's name.
     6. **Can't show yet**: while no worker can run the source's release (S11.10.4), the
        window shows only the household's name and avatar, its sync line (at the inbox's cap,
-       *synced 2 days ago · inbox full: allow downloads or upload version 1.6 in Settings ›
-       Linked Servers*, S11.9.5.5) and what is missing:
-       *doe-parents runs version 1.6, which this server cannot show yet: allow downloads or
-       upload it in Settings › Linked Servers*, or another of S11.10.4's (*…: it runs a build
-       this server does not have: upload that build in Settings › Linked Servers*). A source
+       *synced 2 days ago · inbox full: version 1.6.0 is not here: upload it, or turn on
+       downloads, in Settings › Linked Servers*, S11.9.5.5) and what is missing, whole, one
+       problem and its one action: *doe-parents runs version 1.6.0, which this server does not
+       have: upload it, or turn on downloads, in Settings › Linked Servers.*, or another of
+       S11.10.4's (*doe-parents reports no build: upload its build in Releases and choose it
+       from its version's (missing) menu.*). A source
        on a release more than 12 months old is shown, with a notice under the header strip:
        *doe-parents runs version 1.2 from March 2025: ask them to update* (S11.10.5).

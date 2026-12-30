@@ -90,6 +90,8 @@ BACKGROUND = {
     "receipts.reading: read one",
     # A release downloaded through Courier, or uploaded by an admin, stored as its entry (S11.10.2).
     "releases.catalog: store",
+    # The entries drawing copies marked so, by the alerts' evaluation and a store (S11.7.5).
+    "releases.catalog: drawn",
     "runtime: expire options",
     "runtime: prune",
     "runtime: record",

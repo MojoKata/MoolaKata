@@ -947,6 +947,7 @@
  * @property {(string | null)} unlockedAt
  * @property {(number | null)} locksInSeconds
  * @property {(string | null)} [release]
+ * @property {(string | null)} [releaseMark]
  * @property {(string | null)} [releaseMissing]
  * @property {(string | null)} [releaseNotice]
  * @property {(string | null)} [inboxFull]
@@ -3843,9 +3844,7 @@
  *   | "budget-unknown"
  *   | "built-on-invalid"
  *   | "bundle-arch"
- *   | "bundle-build"
  *   | "bundle-invalid"
- *   | "bundle-release"
  *   | "bundle-too-large"
  *   | "bundle-unusable"
  *   | "busy"
@@ -4107,7 +4106,6 @@
  *   | "name-taken"
  *   | "name-too-long"
  *   | "no-address"
- *   | "no-arch"
  *   | "no-beneficiary"
  *   | "no-certificate"
  *   | "no-connector"
@@ -4276,7 +4274,7 @@
  *   | "relation-invalid"
  *   | "relationship-exists"
  *   | "release-attested"
- *   | "release-moved"
+ *   | "release-not-offered"
  *   | "release-not-published"
  *   | "release-unknown"
  *   | "replayed"
@@ -4500,9 +4498,7 @@
  *       | "budget-unknown"
  *       | "built-on-invalid"
  *       | "bundle-arch"
- *       | "bundle-build"
  *       | "bundle-invalid"
- *       | "bundle-release"
  *       | "bundle-too-large"
  *       | "bundle-unusable"
  *       | "busy"
@@ -4764,7 +4760,6 @@
  *       | "name-taken"
  *       | "name-too-long"
  *       | "no-address"
- *       | "no-arch"
  *       | "no-beneficiary"
  *       | "no-certificate"
  *       | "no-connector"
@@ -4933,7 +4928,7 @@
  *       | "relation-invalid"
  *       | "relationship-exists"
  *       | "release-attested"
- *       | "release-moved"
+ *       | "release-not-offered"
  *       | "release-not-published"
  *       | "release-unknown"
  *       | "replayed"
@@ -5562,10 +5557,42 @@
  */
 
 /**
- * An entry of the repository of releases (S11.7.5, S11.10.2): its version, architecture
- * and build digest, whether it is attested (its date then, when its attestation entered the
- * transparency log), who uploaded it and when, or that it was downloaded, and the links whose
- * copy it draws, by the peer's name. Removable only while none uses it. `release` is its
+ * An uploaded entry a copy may be drawn by (S11.7.3): the (missing) dropdown's item.
+ * @typedef {Object} ReleaseChoice
+ * @property {string} id
+ * @property {string} release
+ * @property {string} build
+ * @property {boolean} attested
+ * @property {string} by
+ * @property {string} at
+ */
+
+/**
+ * The source's release where its copy is named (S11.7.3): in its rows in Settings › Linked
+ * Servers, and while its link waits to be approved. `mark` follows the version: *uploaded*
+ * when an upload draws it (who, when), *missing* when nothing here draws it and it cannot be
+ * fetched, with the uploaded entries it may be drawn by (`choices`, the same version, and the
+ * same build when the source reports one) and, on an architecture no release is built for,
+ * why (`noArch`); none for a download or this server's own release. A source that reports no
+ * build is drawn by the one an admin chose (`picked`: who, when).
+ * @typedef {Object} ReleaseLine
+ * @property {string} version
+ * @property {(string | null)} [build]
+ * @property {(string | null)} [mark]
+ * @property {(string | null)} [uploadedBy]
+ * @property {(string | null)} [uploadedAt]
+ * @property {(string | null)} [pickedBy]
+ * @property {(string | null)} [pickedAt]
+ * @property {Array<ReleaseChoice>} [choices]
+ * @property {(string | null)} [noArch]
+ */
+
+/**
+ * An entry of the repository of releases (S11.7.5, S11.10.2): its version, the
+ * architecture it was built for (this server's) and its build id, whether it is attested
+ * (its date then, when its attestation entered the transparency log), who uploaded it and
+ * when, or that it was downloaded, and the links whose copy it draws, by the peer's name.
+ * Removable only while none uses it. `release` is its
  * version (1.6.0), `version` the row's, which Remove is made against (S13.8.6).
  * @typedef {Object} ReleaseOut
  * @property {string} id
@@ -5582,7 +5609,12 @@
  */
 
 /**
- * Upload Release… begun (S11.7.4): a build with no attestation, of any version, or a
+ * @typedef {Object} ReleasePickIn
+ * @property {string} releaseId
+ */
+
+/**
+ * Upload Release… begun (S11.7.5): a build with no attestation, of any version, or a
  * published release's attestation, the text of its `.sigstore.json` file.
  * @typedef {Object} ReleaseUploadIn
  * @property {boolean} [unattested]
@@ -5592,7 +5624,6 @@
 /**
  * @typedef {Object} ReleaseUploadOut
  * @property {string} id
- * @property {string} version
  * @property {string} expiresAt
  */
 
@@ -7052,7 +7083,6 @@
  * @property {string} [releaseState]
  * @property {(string | null)} [releaseMissing]
  * @property {(string | null)} [releaseNotice]
- * @property {boolean} [downloadsAllowed]
  * @property {(DevBuildOut | null)} [devBuild]
  * @property {(string | null)} [inboxFull]
  */
@@ -7073,6 +7103,7 @@
  * @property {(string | null)} address
  * @property {(string | null)} fingerprint
  * @property {(string | null)} peerVersion
+ * @property {(ReleaseLine | null)} [release]
  * @property {(number | null)} [peerProtocol]
  * @property {(string | null)} codeExpiresAt
  * @property {(string | null)} lastOkAt

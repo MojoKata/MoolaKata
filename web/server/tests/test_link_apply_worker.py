@@ -14,11 +14,11 @@ from test_changes_apply import FOLLOW, ITEM, _applied, _items, _link, locked  # 
 from test_copies import setup  # noqa: F401
 from test_sealed import signed_change
 
-from moolakata import clock
+from moolakata import clock, settings
+from moolakata.ids import SYSTEM
 from moolakata.links import changes, copies, copydb, keys, manage, receive, sealed, workers
 from moolakata.links import copy as lcopy
 from moolakata.store.entities.links import Link, LinkFile
-from moolakata.store.entities.users import User
 
 
 def _set(server, link_id, **values) -> None:
@@ -65,7 +65,7 @@ def test_without_a_worker_the_inbox_waits_and_is_applied_once_one_can_run(server
     assert len(changes.waiting(server.config.data_dir, link_id)) == 2
     assert changes.apply_waiting(server, link_id) == 0
     assert _link(server, link_id).refusal is None, "waiting is no failure"
-    _set(server, link_id, peerVersion=server.version)
+    _set(server, link_id, peerVersion=server.version, peerBuild=server.build)
     assert changes.apply_waiting(server, link_id) == 2
     assert _items(server, link_id) == ["Acct_1", "Acct_2"]
     assert changes.waiting(server.config.data_dir, link_id) == []
@@ -125,7 +125,7 @@ def test_a_change_refused_is_set_aside_with_those_after_it_and_everything_asked_
     _set(server, link_id, peerVersion="1.6.0")
     for seq in (3, 4):
         changes.enqueue(server, link_id, signed_change(peer, seq, server, link_id, items=[ITEM]))
-    _set(server, link_id, peerVersion=server.version)
+    _set(server, link_id, peerVersion=server.version, peerBuild=server.build)
     open_copy()
     with pytest.raises(changes.ChangeError):
         changes.apply(server, link_id)
@@ -364,23 +364,28 @@ def test_an_inbox_full_names_each_step_still_missing(server, setup):  # noqa: F8
     link_id, admin, jane, _ = setup
     words = " ".join(admin.post(f"/ui/api/settings/links/{link_id}/copy-key").json()["words"])
     _set(server, link_id, peerVersion="1.6.0", peerBuild="b" * 64, needsFull=False)
+    with server.db.tx(unscoped="test") as s:
+        settings.put(s, "linkDownloads", False, SYSTEM)
     server.copies.release(link_id)
     with server.db.read(unscoped="test") as s:
         assert workers.blocked(server, s.get(Link, link_id)) is None, "below the cap: everything"
     _full(server, link_id)
     both = (
-        "inbox full: waiting for an unlock, and allow downloads or upload version 1.6.0 in "
-        "Settings › Linked Servers"
+        "inbox full: waiting for an unlock, and version 1.6.0 is not here: upload it, or turn "
+        "on downloads, in Settings › Linked Servers"
     )
     copy = admin.get("/ui/api/settings/links").json()["links"][0]["linkedCopy"]
     assert copy["inboxFull"] == both
     r = jane.post(f"/ui/api/linked/{link_id}/unlock", json={"words": words})
     assert r.status_code == 200, r.text
-    release = "inbox full: allow downloads or upload version 1.6.0 in Settings › Linked Servers"
+    release = (
+        "inbox full: version 1.6.0 is not here: upload it, or turn on downloads, in Settings › "
+        "Linked Servers"
+    )
     assert jane.get(f"/ui/api/linked/{link_id}").json()["inboxFull"] == release
     assert len(changes.waiting(server.config.data_dir, link_id)) == workers.MAX_CHANGES
     server.copies.release(link_id)
-    _set(server, link_id, peerVersion=server.version)
+    _set(server, link_id, peerVersion=server.version, peerBuild=server.build)
     copy = admin.get("/ui/api/settings/links").json()["links"][0]["linkedCopy"]
     assert copy["inboxFull"] == "inbox full: waiting for an unlock"
 
@@ -426,16 +431,14 @@ def test_a_release_fetched_applies_what_waited(server, locked, monkeypatch):  # 
 
     link_id, peer, open_copy = locked
     open_copy()
-    with server.db.read(unscoped="test") as s:
-        admin = s.scalars(select(User.id).where(User.linkId.is_(None))).first()
     _set(server, link_id, peerVersion="1.6.0", peerBuild="b" * 64)
-    _set(server, link_id, downloadsAllowedAt=clock.now(), downloadsAllowedById=admin)
     changes.enqueue(server, link_id, signed_change(peer, 1, server, link_id, items=[ITEM]))
     done = []
     monkeypatch.setattr(catalog, "fetch_soon", lambda srv, v, d=None, *a: done.append(d) or True)
     with server.db.read(unscoped="test") as s:
         assert workers.ahead(server, s.get(Link, link_id)) is True
-    _set(server, link_id, peerVersion=server.version)  # as if installed: it runs here
+    # As if installed: it runs here.
+    _set(server, link_id, peerVersion=server.version, peerBuild=server.build)
     done[0]()
     assert _items(server, link_id) == ["Acct_1"]
 
@@ -602,7 +605,7 @@ def test_what_waits_applied_reports_a_change_refused_and_applies_nothing(
     link_id, peer, open_copy = locked
     _set(server, link_id, peerVersion="1.6.0")
     changes.enqueue(server, link_id, signed_change(peer, 0, server, link_id, items=[ITEM]))
-    _set(server, link_id, peerVersion=server.version)
+    _set(server, link_id, peerVersion=server.version, peerBuild=server.build)
     open_copy()
     assert changes.apply_waiting(server, link_id) == 0
     assert _link(server, link_id).refusal.startswith("Change 0 does not follow")

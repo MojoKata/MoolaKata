@@ -25,7 +25,6 @@ NO_RELEASE = {
     "releaseState": "ready",
     "releaseMissing": None,
     "releaseNotice": None,
-    "downloadsAllowed": False,
     "devBuild": None,
     "inboxFull": None,
     "workerBytes": 0,
@@ -368,13 +367,17 @@ def test_a_link_shows_its_peer_its_times_its_sync_and_its_people_there_by_name(
          "peerProtocol", "codeExpiresAt", "lastOkAt", "lastError", "failingSince", "refusal",
          "peerRefusal", "endedAt", "pausedUntil", "syncFrom", "syncThrough", "syncRecords",
          "syncRecordsTotal", "syncFileBytes", "syncFileBytesTotal", "certificate",
-         "certificateOffered", "brokenAt", "linkedCopy"))  # fmt: skip
+         "certificateOffered", "brokenAt", "linkedCopy", "release"))  # fmt: skip
     want = {
         live.id: {
             "id": live.id, "state": "active", "role": "inviter", "peerName": "doe-parents",
             "householdName": "Jeremy & Candace", "householdAvatar": {"emoji": "🏡"},
             "address": "https://parents.test",
             "fingerprint": keys.short(keys.fingerprint(key)), "peerVersion": "0.4.1",
+            # On its way, downloads being on (S11.7.3, S11.10.2.1): nothing follows it.
+            "release": {"version": "0.4.1", "build": "b" * 8, "mark": None, "uploadedBy": None,
+                        "uploadedAt": None, "pickedBy": None, "pickedAt": None, "choices": [],
+                        "noArch": None},
             "peerProtocol": 1, "codeExpiresAt": None, "lastOkAt": _iso(T0 - 2 * hour),
             "lastError": "parents.test did not answer", "failingSince": _iso(T0 - hour),
             "refusal": "a change from the future", "peerRefusal": "a directory too long",
@@ -392,9 +395,10 @@ def test_a_link_shows_its_peer_its_times_its_sync_and_its_people_there_by_name(
                 "keyMadeAt": None, "keyMadeBy": None, "sizeBytes": 0, "receipts": 0,
                 "items": 0, "waiting": 0, "unlocked": False, "unlockedBy": None,
                 "unlockedAt": None, "locksInSeconds": None,
-                # On a release not here and not allowed to be fetched (S11.10.4).
-                **NO_RELEASE, "release": "0.4.1", "releaseState": "no-consent",
-                "releaseMissing": "allow downloads or upload it in Settings › Linked Servers",
+                # On a release not here, on its way (S11.10.3).
+                **NO_RELEASE, "release": "0.4.1", "releaseState": "downloading",
+                "releaseMissing": "doe-parents runs version 0.4.1, which this server is "
+                "downloading: it shows once it is here.",
             },
             "incoming": [], "outgoing": [],
         },

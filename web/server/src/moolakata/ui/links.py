@@ -48,6 +48,78 @@ def dev_build_out(s, dev: dict | None) -> DevBuildOut | None:
     return DevBuildOut(by=owners.name(s, dev["by"]), at=dev["at"], published=dev["published"])
 
 
+class ReleaseChoice(Model):
+    """An uploaded entry a copy may be drawn by (S11.7.3): the (missing) dropdown's item."""
+
+    id: str
+    release: str
+    build: str
+    attested: bool
+    by: str
+    at: dt.datetime
+
+
+class ReleaseLine(Model):
+    """The source's release where its copy is named (S11.7.3): in its rows in Settings › Linked
+    Servers, and while its link waits to be approved. `mark` follows the version: *uploaded*
+    when an upload draws it (who, when), *missing* when nothing here draws it and it cannot be
+    fetched, with the uploaded entries it may be drawn by (`choices`, the same version, and the
+    same build when the source reports one) and, on an architecture no release is built for,
+    why (`noArch`); none for a download or this server's own release. A source that reports no
+    build is drawn by the one an admin chose (`picked`: who, when)."""
+
+    version: str
+    build: str | None = None  # the source's, short
+    mark: str | None = None
+    uploadedBy: str | None = None
+    uploadedAt: dt.datetime | None = None
+    pickedBy: str | None = None
+    pickedAt: dt.datetime | None = None
+    choices: list[ReleaseChoice] = Field(default_factory=list)
+    noArch: str | None = None
+
+
+def release_line(s, srv, link: Link) -> ReleaseLine | None:
+    from ..links import workers
+    from ..releases import catalog, machine_arch, short_build, this_arch
+
+    if not link.peerVersion or link.state in ("invited", "ended"):
+        return None
+    r = workers.release(srv, link)
+    picked = link.releasePickId is not None and r.entry == link.releasePickId
+    choices = []
+    if r.mark == "missing" or (link.peerBuild is None and not r.own):
+        choices = [
+            ReleaseChoice(
+                id=e.id,
+                release=e.release,
+                build=short_build(e.build),
+                attested=e.attested,
+                by=owners.name(s, e.byId),
+                at=e.createdAt,
+            )
+            for e in catalog.choices(s, link.peerVersion, link.peerBuild)
+        ]
+    no_arch = (
+        f"No release is built for {machine_arch()}, this server's architecture: upload a build "
+        "made for it."
+        if this_arch() is None
+        else None
+    )
+    up = r.uploaded or {}
+    return ReleaseLine(
+        version=link.peerVersion,
+        build=short_build(link.peerBuild),
+        mark=r.mark,
+        uploadedBy=owners.name(s, up["by"]) if up.get("by") else None,
+        uploadedAt=up.get("at"),
+        pickedBy=owners.name(s, link.releasePickedById) if picked else None,
+        pickedAt=link.releasePickedAt if picked else None,
+        choices=choices,
+        noArch=no_arch if r.mark == "missing" else None,
+    )
+
+
 class CopyOut(Model):
     """The link's copy (S11.7): its access key, size, and whether it is unlocked."""
 
@@ -66,15 +138,13 @@ class CopyOut(Model):
     unlockedAt: dt.datetime | None
     locksInSeconds: int | None
     # The source's release, which draws the copy (S11.7.3, S11.10): whether it runs here
-    # (ready, no-consent, downloading, unpublished, other-build, failed), what's missing if
-    # not, whether
-    # downloads are allowed for the link (S11.10.2), and, for a release more than 12 months
-    # old, the notice asking its source to update (S11.10.5).
+    # (ready, downloads-off, downloading, unpublished, other-build, no-build, no-arch, failed),
+    # what's missing if not, and, for a release more than 12 months old, the notice asking its
+    # source to update (S11.10.5).
     release: str | None = None
     releaseState: str = "ready"
     releaseMissing: str | None = None
     releaseNotice: str | None = None
-    downloadsAllowed: bool = False
     # An unattested build an admin uploaded that draws the copy (S11.10.2.3), shown with its
     # dev pill: who, when.
     devBuild: DevBuildOut | None = None
@@ -105,6 +175,8 @@ class LinkOut(Model):
     address: str | None
     fingerprint: str | None  # four groups of four, to compare
     peerVersion: str | None
+    # Its release as its copy is drawn here, said beside its version (S11.7.3).
+    release: ReleaseLine | None = None
     peerProtocol: int | None = None  # the link protocol it last spoke (link-protocol.md §5.4)
     codeExpiresAt: dt.datetime | None
     lastOkAt: dt.datetime | None
@@ -188,9 +260,8 @@ def _copy(s, srv, link: Link) -> CopyOut | None:
         locksInSeconds=int(left) if left is not None else None,
         release=r.version,
         releaseState=r.state,
-        releaseMissing=r.missing(),
+        releaseMissing=r.missing(link.peerName),
         releaseNotice=r.notice(link.peerName),
-        downloadsAllowed=link.downloadsAllowedAt is not None,
         devBuild=dev_build_out(s, r.dev),
         inboxFull=workers.blocked(srv, link),
     )
@@ -255,6 +326,7 @@ def _out(s, link: Link, srv) -> LinkOut:
         if link.peerKey
         else None,
         peerVersion=link.peerVersion,
+        release=release_line(s, srv, link),
         peerProtocol=link.peerProtocol,
         codeExpiresAt=link.codeExpiresAt if link.state == "invited" else None,
         lastOkAt=link.lastOkAt,
@@ -430,31 +502,52 @@ def _copy_problem(e) -> Problem:
     return Problem(status, e.code, e.message)
 
 
-@router.post("/settings/links/{link_id}/downloads", response_model=LinkOut)
-def allow_downloads(link_id: str, request: Request, c: Caller = Depends(admin)):
-    """Allow Downloads (S11.10.2.1): Courier may fetch the peer's releases from GitHub for its
-    copy's worker, once for the link, covering its later releases until the link ends; the one
-    it runs now is fetched at once (S11.10.3)."""
-    from ..links import workers
+class ReleasePickIn(Model):
+    releaseId: str  # the uploaded entry chosen, one of the copy's choices
+
+
+@router.post("/settings/links/{link_id}/release-pick", response_model=LinkOut)
+def pick_release(link_id: str, body: ReleasePickIn, request: Request, c: Caller = Depends(admin)):
+    """An uploaded entry chosen from the (missing) dropdown (S11.7.3, S11.10.2): it draws the
+    copy of a source that reports no build while the source runs its version; who chose it,
+    and when, recorded with it and in Activity (S11.8). What waits in the copy's inbox is
+    applied once it draws it (S11.10.4)."""
+    from ..links.changes import apply_waiting
+    from ..releases import catalog
 
     srv = server(request)
     with srv.db.tx(user=c.id) as s:
         link = s.get(Link, link_id)
-        if link is None or link.deleted:
+        if link is None or link.deleted or link.state in ("invited", "ended"):
             raise Problem(404, "not-found", "No such link.")
-        if link.state not in ("active", "paused"):
-            raise Problem(409, "link-not-active", "Only an active or paused link's copy is drawn.")
-        if link.downloadsAllowedAt is None:
-            link.downloadsAllowedAt, link.downloadsAllowedById = clock.now(), c.id
-            activity.record(s, "link.downloads-allowed", actor=c.id, **activity.about_link(link_id))
+        if not link.peerVersion:
+            raise refuse(
+                "releaseId", "release-unknown", "Must wait for the release it runs to be known."
+            )
+        offered = {e.id: e for e in catalog.choices(s, link.peerVersion, link.peerBuild)}
+        chosen = offered.get(body.releaseId)
+        if chosen is None:
+            raise refuse(
+                "releaseId",
+                "release-not-offered",
+                f"Must be an uploaded build of version {link.peerVersion}.",
+            )
+        link.releasePickId, link.releasePickedAt = chosen.id, clock.now()
+        link.releasePickedById = c.id
+        activity.record(
+            s,
+            "link.release-picked",
+            actor=c.id,
+            detail={"version": chosen.release, "attested": chosen.attested},
+            **activity.about_link(link_id),
+        )
+    apply_waiting(srv, link_id)
     with srv.db.read(user=c.id) as s:
-        link = s.get(Link, link_id)
-        workers.ahead(srv, link)
-        return _out(s, link, srv)
+        return _out(s, s.get(Link, link_id), srv)
 
 
 class ReleaseUploadIn(Model):
-    """Upload Release… begun (S11.7.4): a build with no attestation, of any version, or a
+    """Upload Release… begun (S11.7.5): a build with no attestation, of any version, or a
     published release's attestation, the text of its `.sigstore.json` file."""
 
     unattested: bool = False
@@ -463,7 +556,6 @@ class ReleaseUploadIn(Model):
 
 class ReleaseUploadOut(Model):
     id: str  # names the upload its bundle is sent to
-    version: str  # the release it is for: the one the source runs
     expiresAt: dt.datetime
 
 
@@ -471,84 +563,12 @@ def _upload_problem(e) -> Problem:
     return Problem(e.status, e.code, e.errors[0].message, list(e.errors))
 
 
-@router.post(
-    "/settings/links/{link_id}/release-uploads", response_model=ReleaseUploadOut, status_code=201
-)
-def start_release_upload(
-    link_id: str, body: ReleaseUploadIn, request: Request, c: Caller = Depends(admin)
-):
-    """Upload Release… (S11.7.4, S11.10.2.2): the release the source runs, its attestation
-    checked for its shape and kept until its bundle arrives; for an unattested build, after its
-    confirmation, the password again (S11.10.2.3, S13.7.2)."""
-    from ..releases import upload
-    from .deps import recent_auth
-
-    if body.unattested:
-        recent_auth(c)
-    try:
-        return upload.start(server(request), link_id, c.id, body.unattested, body.attestation)
-    except upload.UploadError as e:
-        raise _upload_problem(e) from None
-
-
-@router.post(
-    "/settings/links/{link_id}/release-uploads/{upload_id}/bundle",
-    response_model=LinkOut,
-    openapi_extra={
-        "requestBody": {
-            "required": True,
-            "content": {"application/octet-stream": {"schema": {"type": "string"}}},
-        }
-    },
-)
-async def upload_release_bundle(
-    link_id: str, upload_id: str, request: Request, c: Caller = Depends(admin)
-):
-    """The bundle of an upload begun, as the request's body, written to the link's own folder
-    as it arrives, at most 1 GB (S13.7.6), then checked and installed: exactly as a download
-    is for an attested release, and stored as the release's entry either way (S11.10.2.2,
-    S11.10.2.3)."""
-    from starlette.concurrency import run_in_threadpool
-
-    from ..releases import upload
-
-    srv = server(request)
-    try:
-        record = upload.waiting(srv, link_id, upload_id, c.id)
-    except upload.UploadError as e:
-        raise _upload_problem(e) from None
-    try:
-        path, n = upload.bundle_path(srv, link_id), 0
-        with open(path, "wb") as f:
-            async for chunk in request.stream():
-                n += len(chunk)
-                if n > upload.catalog.MAX_BUNDLE:
-                    raise _upload_problem(upload.too_large())
-                await run_in_threadpool(f.write, chunk)
-        try:
-            await run_in_threadpool(upload.finish, srv, link_id, record)
-        except upload.UploadError as e:
-            raise _upload_problem(e) from None
-    finally:
-        upload.done(srv, link_id)
-    return await run_in_threadpool(_after_upload, srv, link_id, c.id)
-
-
-def _after_upload(srv, link_id: str, user_id: str) -> LinkOut:
-    """The release installed: what waits in the copy's inbox applied (S11.10.4), and the link
-    as Settings shows it."""
-    from ..links.changes import apply_waiting
-
-    apply_waiting(srv, link_id)
-    with srv.db.read(user=user_id) as s:
-        return _out(s, s.get(Link, link_id), srv)
-
-
 class ReleaseOut(Model):
-    """An entry of the repository of releases (S11.7.5, S11.10.2): its version, architecture
-    and build digest, whether it is attested (its date then, when its attestation entered the
-    transparency log), who uploaded it and when, or that it was downloaded, and the links whose
-    copy it draws, by the peer's name. Removable only while none uses it. `release` is its
+    """An entry of the repository of releases (S11.7.5, S11.10.2): its version, the
+    architecture it was built for (this server's) and its build id, whether it is attested
+    (its date then, when its attestation entered the transparency log), who uploaded it and
+    when, or that it was downloaded, and the links whose copy it draws, by the peer's name.
+    Removable only while none uses it. `release` is its
     version (1.6.0), `version` the row's, which Remove is made against (S13.8.6)."""
 
     id: str
@@ -564,6 +584,22 @@ class ReleaseOut(Model):
     links: list[str]
 
 
+def _release_out(s, e, used: dict[str, list[str]]) -> ReleaseOut:
+    return ReleaseOut(
+        id=e.id,
+        version=e.version,
+        release=e.release,
+        arch=e.arch,
+        build=e.build,
+        attested=e.attested,
+        publishedAt=e.publishedAt,
+        source=e.source,
+        by=owners.name(s, e.byId) if e.byId else None,
+        at=e.createdAt,
+        links=used.get(e.id, []),
+    )
+
+
 @router.get("/settings/releases", response_model=list[ReleaseOut])
 def list_releases(request: Request, c: Caller = Depends(admin)):
     """The Releases grid (S11.7.5): every entry, newest first, with the links using it."""
@@ -572,22 +608,79 @@ def list_releases(request: Request, c: Caller = Depends(admin)):
     srv = server(request)
     with srv.db.read(user=c.id) as s:
         used = catalog.uses(srv, s)
-        return [
-            ReleaseOut(
-                id=e.id,
-                version=e.version,
-                release=e.release,
-                arch=e.arch,
-                build=e.build,
-                attested=e.attested,
-                publishedAt=e.publishedAt,
-                source=e.source,
-                by=owners.name(s, e.byId) if e.byId else None,
-                at=e.createdAt,
-                links=used.get(e.id, []),
-            )
-            for e in catalog.entries(s)
-        ]
+        return [_release_out(s, e, used) for e in catalog.entries(s)]
+
+
+@router.post("/settings/releases/uploads", response_model=ReleaseUploadOut, status_code=201)
+def start_release_upload(body: ReleaseUploadIn, request: Request, c: Caller = Depends(admin)):
+    """Upload Release… (S11.7.5, S11.10.2.2): a published release's attestation checked for its
+    shape and kept until its bundle arrives; for an unattested build, after its confirmation,
+    the password again (S11.10.2.3, S13.7.2)."""
+    from ..releases import upload
+    from .deps import recent_auth
+
+    if body.unattested:
+        recent_auth(c)
+    try:
+        return upload.start(server(request), c.id, body.unattested, body.attestation)
+    except upload.UploadError as e:
+        raise _upload_problem(e) from None
+
+
+@router.post(
+    "/settings/releases/uploads/{upload_id}/bundle",
+    response_model=ReleaseOut,
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {"application/octet-stream": {"schema": {"type": "string"}}},
+        }
+    },
+)
+async def upload_release_bundle(upload_id: str, request: Request, c: Caller = Depends(admin)):
+    """The bundle of an upload begun, as the request's body, written to the upload's own folder
+    as it arrives, at most 1 GB (S13.7.6), then checked and installed: exactly as a download
+    is for an attested release, and stored as its build's entry either way (S11.10.2.2,
+    S11.10.2.3)."""
+    from starlette.concurrency import run_in_threadpool
+
+    from ..releases import upload
+
+    srv = server(request)
+    try:
+        record = upload.waiting(srv, upload_id, c.id)
+    except upload.UploadError as e:
+        raise _upload_problem(e) from None
+    try:
+        path, n = upload.bundle_path(srv, upload_id), 0
+        with open(path, "wb") as f:
+            async for chunk in request.stream():
+                n += len(chunk)
+                if n > upload.catalog.MAX_BUNDLE:
+                    raise _upload_problem(upload.too_large())
+                await run_in_threadpool(f.write, chunk)
+        try:
+            entry_id = await run_in_threadpool(upload.finish, srv, upload_id, record)
+        except upload.UploadError as e:
+            raise _upload_problem(e) from None
+    finally:
+        upload.done(srv, upload_id)
+    return await run_in_threadpool(_after_upload, srv, entry_id, c.id)
+
+
+def _after_upload(srv, entry_id: str, user_id: str) -> ReleaseOut:
+    """The release installed: what waits in the inbox of each copy it now draws applied
+    (S11.10.4), and its entry as the grid shows it."""
+    from ..links.changes import apply_waiting
+    from ..releases import catalog
+    from ..store.entities.links import Release
+
+    with srv.db.read(user=user_id) as s:
+        drawn = [link.id for link in catalog.drawn(srv, s).get(entry_id, [])]
+    for link_id in drawn:
+        apply_waiting(srv, link_id)
+    with srv.db.read(user=user_id) as s:
+        return _release_out(s, s.get(Release, entry_id), catalog.uses(srv, s))
 
 
 @router.delete("/settings/releases/{release_id}", response_model=Deleted)

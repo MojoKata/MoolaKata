@@ -305,7 +305,6 @@ AROUND_VALUES = {
     ("screens/linked.js", "locks after"),  # a state: who unlocked it, when it locks
     ("screens/linked.js", "as of their last sync"),  # a count's state
     ("screens/linked.js", "by a newer release"),  # a state: items this one cannot show
-    ("screens/linked.js", "which this server cannot show yet"),  # a state: what's missing
     ("screens/projections.js", "when school starts in"),  # an education answer worked out
     ("screens/settings.js", "Do you have the recovery phrase?"),  # a question, Yes and No
     ("screens/settings.js", "the database ("),  # what the key encrypts, counted

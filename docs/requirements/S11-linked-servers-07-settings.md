@@ -1,7 +1,9 @@
 # S11.7. Settings › Linked Servers
 
 7. **Settings › Linked Servers** lists each link: the peer's name and address, its
-   fingerprint, its MoolaKata version and the link protocol it speaks, state (invited, requested, pending, active, paused, unreachable, refusing,
+   fingerprint, its MoolaKata version (marked as its copy's is, S11.7.3, from the moment its
+   link waits to be approved, the join having read its version and build) and the link protocol
+   it speaks, state (invited, requested, pending, active, paused, unreachable, refusing,
    refused by *<peer's server name>*, broken, ended; until when a pause lasts, since when it
    is unreachable, and what was refused and why in the state's tooltip), the last pull, and
    what flows each way, with *Pull now*, *Pause* and *End link*. **Unreachable** is a peer
@@ -42,27 +44,49 @@
       each step applying them still needs, an unlock and a worker for the source's release, or
       that its worker couldn't apply them, S11.9.5.4), when its access key was made and by
       whom, whether it is unlocked (by whom, and when it will lock), and the source's release
-      with whether this server can draw it (*Version 1.6 · ready*, or what's missing, and
+      with whether this server can draw it (*Version 1.6.0 · ready*, or what's missing, and
       the notice for a release more than 12 months old, S11.10.4, S11.10.5, and a **dev**
-      pill for a copy an unattested build draws, S11.10.2.3), with *Create the access key*
-      (S11.9.2), **Allow downloads** (S11.10.2.1), **Upload Release…** (S11.10.2.2), *Lock
-      now* and *Reset copy* (S11.9.8). The section also sets **Release linked keys after**
-      (S11.9.4), one hour unused by default.
-   4. **Upload Release…** opens a dialog for a copy whose source's release this server cannot
-      run yet: the release it needs (*doe-parents runs version 1.6.0*), the **Bundle** and
-      its **Attestation** to choose, and **Without attestation**, a checkbox that sets the
+      pill for a copy an unattested build draws, S11.10.2.3). The copy's release is checked
+      as its link is made and at each change of its release, and its version is marked:
+      *Version 1.6.0 (uploaded)* when an attested upload draws it, who uploaded it, or chose
+      it, and when in its tooltip; *Version 1.6.0 (missing)* when nothing here draws it and it
+      cannot be fetched; nothing more when a download draws it, one is on its way, or it is
+      this server's own release, and nothing more than its **dev** pill when an unattested
+      upload draws it (S11.10.2.3).
+      **(missing)** opens a dropdown of the uploaded entries that copy may use (the same
+      version, and the same build when the source reports one, each by its build's short id,
+      who uploaded it and when), a divider, and **Releases…**, which goes to the Releases grid
+      (S11.7.5); on an architecture no release is built for, its tooltip says so
+      (S11.10.2.5). Choosing an entry draws the copy of a source that reports no build
+      (S11.10.2). Its row actions are *Create Access Key* (S11.9.2), *Lock Now* and *Reset
+      Copy* (S11.9.8), as the grid's row actions are (S11.7.5): each shown off, its tooltip
+      saying why, while it cannot be done. The section also sets **Release linked keys
+      after** (S11.9.4), one hour unused by default.
+   4. **Upload Release…**, on the Releases grid's card (S11.7.5), opens a dialog: the **Bundle**
+      and its **Attestation** to choose, and **Without attestation**, a checkbox that sets the
       attestation aside and asks the unattested build's confirmation at **Upload**
       (S11.10.2.3). The files are checked as they arrive, and a refusal shows at the file it
-      is about. Once checked, the release is stored as its entry in the repository of
-      releases (S11.10.2) and the copy's release reads *ready*.
+      is about. Once checked, the release is stored as its build's entry in the repository of
+      releases (S11.10.2), for no link of its own, and every copy whose source runs its build
+      reads *ready*.
    5. **Releases** lists the repository of releases (S11.10.2) in a grid below the links,
-      newest first, one row per entry: its **Version**, **Architecture**, whether it is
-      **Attested** (its date, when its attestation entered the transparency log, in the
-      tooltip), **From** (*Uploaded by Jane* or *Downloaded*), **When** it came, and **Links**,
-      the count of links whose copy it draws, their servers named in its tooltip. Its values
-      sit at rest, with no fields in its cells. **Remove** on a row deletes the entry and its
-      files, recorded in Activity (S11.8); it is shown off while a link's copy is drawn by
-      it, its tooltip saying which (*The copy from doe-parents is drawn by it*), and a
-      removal refused for that says the same (*Must be unused: the copy from doe-parents is
-      drawn by it.*). An entry whose count drops to 0 raises an alert to admins naming it
-      (S12.11.1), and stays until an admin removes it or keeps it by dismissing the alert.
+      newest first, one row per entry: its **Version** with its build's short id beside it
+      (*1.6.0 build 1a2b3c4d*), whether it is **Attested** (its date, when its attestation
+      entered the transparency log, in the tooltip), **From** (*GitHub* for a download, the
+      uploader's name for an upload, with no tooltip), **When** it came, and **Links**, the
+      count of links whose copy it draws, their servers named in its tooltip. Every entry is
+      this server's architecture, which the grid does not show. Its values sit at rest, with
+      no fields in its cells, and the grid fits a 1440×900 window with the help pane open.
+      **Remove** is the row's action: an icon-only button, its tooltip naming it, in the
+      grid's last column, as wide as its row actions and never resized, hidden or listed in
+      the Columns menu (S12.20.4); it deletes the entry and its files, recorded in Activity
+      (S11.8), and is shown off while a link's copy is drawn by it, its tooltip *Cannot be
+      removed while in use by linked servers*; a removal refused for that names them (*Must
+      be unused: the copy from doe-parents is drawn by it.*). An entry whose count drops to 0
+      from 1 or more raises an alert to admins naming it (S12.11.1), and stays until an admin
+      removes it or keeps it by dismissing the alert; one that never drew a copy (an upload
+      waiting to be chosen, one made ahead of a source's upgrade) raises nothing, its count of
+      0 saying it is unused. An entry has drawn a copy once that copy opened in its worker
+      (S11.10.1), the one place every draw passes through. The card holds **Upload Release…**
+      (S11.7.4) and the switch **Download the releases linked servers need** (S11.10.2.1), on
+      by default and saved at once.

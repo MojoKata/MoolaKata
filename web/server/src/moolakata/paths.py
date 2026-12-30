@@ -27,14 +27,14 @@ def version() -> str:
     return VERSION_FILE.read_text().strip()
 
 
-# The release image's own build digest (S17.10.2): the SHA-256 of the manifest of the bundle
-# built with it from one checkout, written beside web/VERSION by the Dockerfile.
+# The image's own build id (S17.10.2): the SHA-256 of its release's inputs, the one the bundle
+# built with it names, written beside web/VERSION by the Dockerfile.
 BUILD_FILE = WEB / "BUILD"
 
 
 def build() -> str | None:
-    """This server's build digest, or None for one built outside the release workflow's
-    Dockerfile (dev mode, a checkout), which reports none (S11.10.2)."""
+    """This server's build id, or None for one not built by the Dockerfile (dev mode, a
+    checkout), which reports none (S11.10.2)."""
     try:
         text = BUILD_FILE.read_text().strip()
     except OSError:

@@ -268,6 +268,11 @@ def _settings_after(ctx) -> None:
         from .prices import apply_egress
 
         ctx.after("egress", lambda: apply_egress(srv))
+    if "linkDownloads" in changed and settings.get(s, "linkDownloads"):
+        from ..links import workers
+
+        # Downloads turned on: each copy's missing release fetched at once (S11.10.2.1).
+        ctx.after("link-downloads", lambda: workers.ahead_all(srv))
 
 
 def _box(v) -> tuple[str, str, dt.datetime] | None:

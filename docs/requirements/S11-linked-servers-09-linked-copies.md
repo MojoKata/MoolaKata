@@ -141,9 +141,10 @@
       5. A copy shows its sync state from the main database: *synced 5 minutes ago · 12
          changes waiting · locked*, or at the cap *synced 2 days ago · inbox full:* and each
          step still missing, the unlock first, each dropping once it is done (*inbox full:
-         waiting for an unlock, and allow downloads or upload version 1.6 in Settings ›
-         Linked Servers*; for a download that failed, *inbox full: it could not be fetched:
-         Courier is not paired; upload version 1.6 in Settings › Linked Servers*; S11.10.4,
+         waiting for an unlock, and version 1.6.0 is not here: upload it, or turn on
+         downloads, in Settings › Linked Servers*; for a download that failed, *inbox full:
+         version 1.6.0 could not be fetched (Courier is not paired): upload it in Settings ›
+         Linked Servers*; S11.10.4,
          S12.10.6), or, for an unlocked copy whose release is ready, *… · inbox full: its
          worker could not apply it*.
    6. **Encrypted files** (the copy's files and its inbox's changes) use one streaming

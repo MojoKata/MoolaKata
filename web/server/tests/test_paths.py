@@ -40,7 +40,7 @@ def test_the_paths_read_from_the_root_the_package_sits_below():
 
 
 def test_the_build_digest_is_read_from_its_file_and_only_a_digest_taken(tmp_path, monkeypatch):
-    """S11.10.2: the release image's build digest, written beside web/VERSION; a server built
+    """S11.10.2: the release image's build id, written beside web/VERSION; a server built
     otherwise (no file, or one that holds no digest) reports none."""
     f = tmp_path / "BUILD"
     monkeypatch.setattr(paths, "BUILD_FILE", f)
