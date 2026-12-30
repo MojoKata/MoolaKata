@@ -195,7 +195,7 @@ export function TxActions({ result }) {
             : 'Attached to those already',
         );
         result.reload();
-      }}>Attach Document…</${Action}>
+      }}>Attach…</${Action}>
   `;
 }
 

@@ -187,7 +187,7 @@ def test_a_document_is_attached_from_its_row(browser, household, table):
 
 
 def test_documents_are_attached_to_every_row_ticked(browser, household, table):
-    """S12.2.3: Attach Document… is off until a row is ticked. With every row ticked (the
+    """S12.2.3: Attach… is off until a row is ticked. With every row ticked (the
     header's box), its picker attaches the documents ticked to each, and says how many; the
     picker searches, and its own header's box ticks every document it lists."""
     h = household
@@ -195,7 +195,7 @@ def test_documents_are_attached_to_every_row_ticked(browser, household, table):
     uploaded(h, "cov-invoice-a.png", (7, 8, 9))
     uploaded(h, "cov-invoice-b.png", (9, 8, 7))
     page, problems = signed_in(browser, h, path, ROW.format("Cov baker"))
-    attach = page.get_by_role("button", name="Attach Document…")
+    attach = page.get_by_role("button", name="Attach…", exact=True)
     assert attach.get_attribute("aria-disabled") == "true"
     assert attach.get_attribute("data-tip") == "Tick the transactions to attach it to first"
     page.locator('main [role="grid"] .grid-head .grid-tick').click()

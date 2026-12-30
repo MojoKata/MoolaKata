@@ -1210,7 +1210,7 @@ def test_a_document_added_to_a_transaction_is_attached_on_save(browser, househol
     made(h.c.post("/ui/api/documents", files={
         "file": ("bakery.pdf", b"%PDF-1.4 bakery", "application/pdf")
     }))  # fmt: skip
-    add = page.locator(".dialog #x-documents").get_by_role("button", name="Attach Document…")
+    add = page.locator(".dialog #x-documents").get_by_role("button", name="Attach…", exact=True)
     # Closed without a choice: nothing added.
     add.click()
     picker = page.get_by_role("dialog", name="Attach Document", exact=True)

@@ -45,11 +45,13 @@
          **Categorize…**, the count ticked beside it. A row's category changes in its cell
          (S12.20.13): a split, a trade or a transfer has none to change. The Document column
          shows a clip where documents are attached, the count its tooltip, and on a row the
-         person may change, a dim clip that attaches one. **Attach Document…**, beside
+         person may change, a dim clip that attaches one. **Attach…**, beside
          **Categorize…**, attaches documents to the rows ticked, every row included, those the
          person may change, and Activity says how many transactions they went on. These and
          a transaction's dialog attach documents already uploaded (S9.3), and never upload one:
-         the **document picker** is the Documents list in small, its search, its **Kind**
+         the **document picker**, titled **Attach Document**, opens from a button that says
+         **Attach…**, with no noun, since the picker's **Kind** chooses what it attaches. It
+         is the Documents list in small, its search, its **Kind**
          filter on Receipt (any other kind, or Any kind, chosen there) and its **Inbox** /
          **All** switch on Inbox, the documents ticked attached; with nothing in the inbox of
          that kind it says so and links to Documents. A transaction's dialog lists what is

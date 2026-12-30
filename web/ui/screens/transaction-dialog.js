@@ -584,7 +584,7 @@ function TxnDocuments({ txn, draft, canWrite }) {
           `
         )}
         <${Action} class="btn sm" why=${canWrite ? null : READ_ONLY} onClick=${add}>
-          <${Icon} name="clip" /> Attach Document…</${Action}>
+          <${Icon} name="clip" /> Attach…</${Action}>
       </div>
     </div>
   `;

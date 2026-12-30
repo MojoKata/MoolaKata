@@ -194,7 +194,7 @@ def test_a_reader_views_a_transaction_without_what_its_row_shows(browser, househ
     wait(page, ".dialog #f-kind", problems)
     dialog = page.locator(".dialog")
     assert page.locator("#dialog-title").inner_text() == "Transaction"
-    for name in ("Delete", "Save", "Add Lot", "Attach Document…"):
+    for name in ("Delete", "Save", "Add Lot", "Attach…"):
         off(dialog, name)
     # Read, every field is its read persona: no control to type in or choose from.
     body = dialog.locator(".body")

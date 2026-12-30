@@ -164,11 +164,11 @@ counts it.
 
 ## Receipts
 
-The documents attached to it, its receipts most often; each opens its file. **Attach Document…**
-picks one or more you have uploaded and attaches them here when you save. Whoever can read this
-account can see its documents.
+The documents attached to it, its receipts most often; each opens its file. **Attach…** picks
+one or more you have uploaded and attaches them here when you save. Whoever can read this account
+can see its documents.
 
-## Attach Document… {#attach-document}
+## Attach Document {#attach-document}
 
 Lists the documents you have uploaded on **Documents**, the inbox first; **All** lists every one.
 **Kind** starts on Receipt; choose another kind, or Any kind, to attach a statement, a contract or

@@ -198,7 +198,7 @@ def test_a_button_with_an_article_is_found():
 
 def test_a_button_reads_as_a_command_with_no_article():
     """A button presents an action: it reads as a verb, or a verb and its noun, with no
-    article (R3.13): Attach Document…, Add Donation, Send Test Email; never Attach a Document…
+    article (R3.13): Attach…, Add Donation, Send Test Email; never Attach a Document…
     or Record a Payment."""
     found = [
         f"{name}:{line} {words!r}"

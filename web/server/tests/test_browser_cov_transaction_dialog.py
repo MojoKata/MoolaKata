@@ -81,7 +81,7 @@ def test_a_transactions_documents_show_and_one_attached_already_is_not_again(bro
     assert pill.count() == 1
     assert pill.first.get_attribute("href") == f"/ui/api/documents/{document['id']}/file"
     assert dialog.locator("#x-documents").inner_text().startswith("Receipts")
-    dialog.get_by_role("button", name="Attach Document…").click()
+    dialog.get_by_role("button", name="Attach…", exact=True).click()
     picker = page.get_by_role("dialog", name="Attach Document", exact=True)
     kind = picker.locator("#f-picker-kind")
     assert picked(kind) == "receipt"

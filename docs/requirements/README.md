@@ -389,7 +389,7 @@ The rulings the rest of the requirements apply.
     tooltips, toasts, messages and pills. What a control looks like sets its words, whatever
     it is underneath. One that **looks like a button** (a button, a link drawn as one, a
     dialog's **Save**) presents an action: it reads as a command, a verb or a verb and its
-    noun, in Title Case and with no article (*Attach Document…*, *Send Test Email*, *Add
+    noun, in Title Case and with no article (*Attach…*, *Send Test Email*, *Add
     Donation*). One that **looks like a link** (a link, a button drawn as one) is in sentence
     case, its words freer (*Back to the dashboard*); a screen's name in it keeps its capitals
     (*Change it in Projections*). A dropdown menu's items may keep an article (*Add a
