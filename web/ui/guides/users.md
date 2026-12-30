@@ -28,20 +28,21 @@ People whose account is inactive and who asked, from the sign-in screen, to be m
 A name, username and email: they get an invitation and choose their own password. Admins never set
 passwords.
 
+## Active {#active}
+
+Off ends the user's sessions at once and stops them signing in; shares they hold give them nothing
+while they are inactive. Users are made inactive, never deleted. The last active admin cannot be.
+
 ## Resend Invitation
 
-A new invitation link, for someone who has not joined yet.
+A new invitation link, for someone who has not joined yet. It is off once they have chosen a
+password.
 
 ## Edit
 
 A user's name and groups, and their email before they join. **two-step** beside a user means they
 sign in with a code from an app; **Reset Two-Step** in Edit turns it off when they have lost the app
 and their recovery codes.
-
-## Active {#active}
-
-Off ends the user's sessions at once and stops them signing in; shares they hold give them nothing
-while they are inactive. Users are made inactive, never deleted. The last active admin cannot be.
 
 ## New Group
 

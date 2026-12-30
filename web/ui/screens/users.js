@@ -19,6 +19,8 @@ import { Record } from '../app/draft.js';
 import { FIELDS } from '../api/fields.js';
 import { DraftDialog, RecField, saveNow, useDraft } from '../components/draft-form.js';
 import { ListGrid } from '../components/listgrid.js';
+import { rowActions } from '../kit/grid/row-actions.js';
+import { RowActions } from '../kit/list-actions.js';
 
 export default function Users() {
   const fmt = useFormats();
@@ -105,12 +107,14 @@ const editTool = (who, onClick) => [{
   cls: 'row-tool',
   tip: `Edit ${who}`,
   label: `Edit ${who}`,
+  asks: true,
   onClick,
 }];
 
 /**
  * The Users' columns (S10.1), on the grid (S12.20, #932): each user's name and groups, their
- * sign-in, and the Active switch, which saves at once.
+ * sign-in, the Active switch, which saves at once, and the row actions Resend Invitation and
+ * Edit.
  * @param {{ name: (id: string) => string | undefined, busy: string,
  *   setActive: (x: any, on: boolean) => void, reload: () => void, groups: any[] }} p
  */
@@ -163,21 +167,12 @@ const userColumns = ({ name, busy, setActive, reload, groups }) => [
     header: '',
     width: 280,
     cell: (/** @type {any} */ x) =>
-      x.invited
-        ? html`
-          <span class="pill warn">invited</span> <button type="button" class="btn sm"
-            onClick=${() =>
-              api.post(`/users/${x.id}/invitation`).then(
-                () => toast('Invitation sent again'),
-                (e) => toast(e.message),
-              )}>Resend Invitation</button>
-        `
-        : html`
-          ${x.twoStep ? html`<span class="pill ok">two-step</span>${' '}` : null}<span
-            class="small dim">${x.lastSignInAt
-              ? 'signed in ' + ago(x.lastSignInAt)
-              : 'never signed in'}</span>
-        `,
+      x.invited ? html`<span class="pill warn">invited</span>` : html`
+        ${x.twoStep ? html`<span class="pill ok">two-step</span>${' '}` : null}<span
+          class="small dim">${x.lastSignInAt
+            ? 'signed in ' + ago(x.lastSignInAt)
+            : 'never signed in'}</span>
+      `,
   },
   {
     id: 'active',
@@ -192,17 +187,25 @@ const userColumns = ({ name, busy, setActive, reload, groups }) => [
             setActive(x, v)} />
       `,
   },
-  {
-    id: 'edit',
-    header: '',
-    width: 48,
-    cell: () => '',
-    tools: (/** @type {any} */ x) =>
-      editTool(
-        x.displayName,
-        () => openDialog(EditUser, { user: x, groups }).then((r) => r && reload()),
-      ),
-  },
+  // Resend Invitation is an invited user's, shown off with why once they have a password.
+  rowActions(2, (/** @type {any} */ x) => [
+    {
+      glyph: 'mail',
+      tip: 'Resend Invitation',
+      help: 'resend-invitation',
+      disabled: !x.invited,
+      why: 'They have chosen a password: no invitation is waiting',
+      onClick: () =>
+        api.post(`/users/${x.id}/invitation`).then(
+          () => toast('Invitation sent again'),
+          (e) => toast(e.message),
+        ),
+    },
+    ...editTool(
+      x.displayName,
+      () => openDialog(EditUser, { user: x, groups }).then((r) => r && reload()),
+    ),
+  ]),
 ];
 
 /**
@@ -258,17 +261,11 @@ const groupColumns = ({ users, fmt, reload }) => [
     filter: { kind: 'bool', value: (/** @type {any} */ x) => x.active },
     cell: (/** @type {any} */ x) => (x.active ? 'yes' : 'no'),
   },
-  {
-    id: 'edit',
-    header: '',
-    width: 48,
-    cell: () => '',
-    tools: (/** @type {any} */ x) =>
-      editTool(
-        x.name,
-        () => openDialog(GroupDialog, { users, group: x }).then((r) => r && reload()),
-      ),
-  },
+  rowActions(1, (/** @type {any} */ x) =>
+    editTool(
+      x.name,
+      () => openDialog(GroupDialog, { users, group: x }).then((r) => r && reload()),
+    )),
 ];
 
 /** A user, as an admin's draft edits them (S10.1). */
@@ -360,10 +357,22 @@ function SignupRequest({ r, groups, done }) {
           ['', 'No groups'],
           ...groups.filter((x) => x.active).map((x) => [x.id, x.name]),
         ]} />
-      <button type="button" class="btn sm" disabled=${decide.busy} onClick=${() =>
-        decide.run(false).catch(() => {})}>Reject</button>
-      <button type="button" class="btn sm primary" disabled=${decide.busy}
-        onClick=${() => decide.run(true).catch(() => {})}>Approve</button>
+      <${RowActions} actions=${[
+        {
+          glyph: 'check',
+          tip: 'Approve',
+          tone: 'accent',
+          why: decide.busy ? 'Working…' : null,
+          onClick: () => decide.run(true).catch(() => {}),
+        },
+        {
+          glyph: 'x',
+          tip: 'Reject',
+          tone: 'deny',
+          why: decide.busy ? 'Working…' : null,
+          onClick: () => decide.run(false).catch(() => {}),
+        },
+      ]} />
     </div>
   `;
 }

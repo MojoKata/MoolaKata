@@ -249,7 +249,7 @@ def test_a_transaction_gone_from_the_chain_is_kept_or_the_refusal_said(browser, 
     """S3.6: a transaction the explorer no longer finds is marked gone, with Keep It; kept,
     it says so; refused, it says why."""
     h = household
-    _, path = table
+    acct, path = table
 
     def gone(route):
         got = pass_on(route)
@@ -259,8 +259,19 @@ def test_a_transaction_gone_from_the_chain_is_kept_or_the_refusal_said(browser, 
                 t["offChainAt"] = "2026-11-01T00:00:00Z"
         route.fulfill(response=got, body=json.dumps(body))
 
+    def a_wallet(route):
+        # Keep It's place is kept where a wallet's transactions may be listed (S12.20.19).
+        got = pass_on(route)
+        body = got.json()
+        items = body["items"] if isinstance(body, dict) else body
+        other = next(a for a in items if a["id"] != acct["id"])
+        other["type"] = "crypto-wallet"
+        route.fulfill(response=got, body=json.dumps(body))
+
     page, problems = signed_in(browser, h, "/ui/accounts", "main")
     page.route("**/ui/api/transactions?*", gone)
+    page.route("**/ui/api/accounts", a_wallet)
+    page.route("**/ui/api/accounts?*", a_wallet)
     answers = [(500, FAILED), (200, "{}")]
     page.route(
         "**/ui/api/transactions/*/keep",

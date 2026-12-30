@@ -24,6 +24,7 @@ import { Action, Answers } from '../kit/state.js';
 import { Grid } from '../kit/grid/grid.js';
 import { heldRows } from '../kit/grid/source.js';
 import { ListGrid, useTyped } from './listgrid.js';
+import { rowActions } from '../kit/grid/row-actions.js';
 
 /** @param {any} v @param {boolean} cents */
 const money = (v, cents = false) =>
@@ -286,23 +287,18 @@ function StrategyGrid({ rows, reload, foot }) {
             x.returnPct != null ? html`<div class="small">${x.returnPct}%</div>` : null
           }`,
     },
-    {
-      id: 'edit',
-      header: '',
-      width: 48,
-      cell: () => '',
-      tools: (/** @type {any} */ x) => {
-        if (x.foot) return [];
-        const said = `${x.access.writable ? 'Edit' : 'View'} ${name(x)}`;
-        return [{
-          glyph: x.access.writable ? 'pencil' : 'eye',
-          cls: 'row-tool',
-          tip: said,
-          label: said,
-          onClick: () => openDialog(StrategyDialog, { x }).then((ok) => ok && reload()),
-        }];
-      },
-    },
+    rowActions(1, (/** @type {any} */ x) => {
+      if (x.foot) return [];
+      const said = `${x.access.writable ? 'Edit' : 'View'} ${name(x)}`;
+      return [{
+        glyph: x.access.writable ? 'pencil' : 'eye',
+        cls: 'row-tool',
+        tip: said,
+        label: said,
+        asks: true,
+        onClick: () => openDialog(StrategyDialog, { x }).then((ok) => ok && reload()),
+      }];
+    }),
   ];
   return html`
     <div class="fill">

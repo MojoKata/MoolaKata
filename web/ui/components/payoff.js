@@ -18,6 +18,7 @@ import { READ_ONLY, Record } from '../app/draft.js';
 import { FIELDS } from '../api/fields.js';
 import { saveNow } from './draft-form.js';
 import { Action } from '../kit/state.js';
+import { RowActions } from '../kit/list-actions.js';
 import { asNumber, ListGrid } from './listgrid.js';
 import { amountColumn } from './loan.js';
 
@@ -514,16 +515,32 @@ function Saved({ a, canWrite, f, plans, reload, load, refused }) {
                   .following
                 ? html`the plan you are following, since ${date(p.followingSince)} ·${' '}`
                 : null}${said(p.headline)}</div></div>
-              <button class="btn sm" onClick=${() => load(p.inputs)}>Show</button>
-              <${Action} class=${'btn sm' + (p.following ? ' primary' : '')}
-                why=${canWrite ? null : READ_ONLY}
-                aria-pressed=${p.following ? 'true' : 'false'}
-                onClick=${() => follow.run(p).catch(() => {})}>${p.following
-                  ? html`<${Icon} name="check" /> Following`
-                  : 'Follow'}</${Action}><${Action} class="icon-btn"
-                          why=${canWrite ? null : READ_ONLY} aria-label=${'Delete ' + p.name}
-                          onClick=${() =>
-                            remove.run(p).catch(() => {})}><${Icon} name="x" /></${Action}></div>
+              <${RowActions} actions=${[
+                {
+                  glyph: 'eye',
+                  tip: 'Show',
+                  label: `Show ${p.name}`,
+                  onClick: () => load(p.inputs),
+                },
+                {
+                  glyph: 'bookmark',
+                  tip: 'Follow',
+                  label: `Follow ${p.name}`,
+                  pressed: !!p.following,
+                  tone: p.following ? 'accent' : undefined,
+                  why: canWrite ? null : READ_ONLY,
+                  onClick: () => follow.run(p).catch(() => {}),
+                },
+                {
+                  glyph: 'trash',
+                  tip: 'Delete',
+                  label: `Delete ${p.name}`,
+                  tone: 'deny',
+                  why: canWrite ? null : READ_ONLY,
+                  onClick: () => remove.run(p).catch(() => {}),
+                },
+              ]} />
+            </div>
           `
         )
         : html`<${Empty}>No saved plans</${Empty}>`}

@@ -20,7 +20,8 @@
       email, groups) emails an invitation link, and the user chooses their password from it.
       The link works once, for 7 days; sending a new one ends the one before. An admin's
       correction of an invited user's address sends a new one to it; with no public URL to
-      build the link from, none is sent, the admin is told, and **Resend invitation** sends it
+      build the link from, none is sent, the admin is told, and **Resend Invitation**, a row
+      action of Users (S12.20.19) shown off once the user has chosen a password, sends it
       once there is one.
    4. **Sign-up**, when an admin turns it on (it needs SMTP and the public URL, and can be
       limited to email domains): a person gives their name, sex and email, confirms the email,
@@ -34,7 +35,8 @@
          the page the link opens says it is taken and asks for another, and the request reaches
          the admins only with a free one. Approval checks it again.
       2. **Deciding**: confirmed requests show under **Requests** in Users and Groups, with a
-         count on its badge. **Approve** makes the user, in a group if one is chosen;
+         count on its badge, each with the group it goes into and its row actions
+         (S12.20.19): **Approve** makes the user, in a group if one is chosen;
          **Reject** turns it down. An email tells the person either way, and Activity records
          the request and the decision. The request stays as the record of it, keeping no
          password once it is decided or its link lapses unopened (`schema.md` §4.4.1).
@@ -282,7 +284,9 @@
        both ways. A user adds relationships they are in; an admin adds any. A spouse needs one
        of the two people's confirmation. A user who enters or changes a marriage they are in
        confirms their own side by doing so, so it counts at once; one an admin enters for two
-       other users waits until either of them confirms it from their own Profile. An admin
+       other users waits until either of them confirms it from their own Profile, by
+       **Confirm**, a row action of its relationship there (S12.20.19), shown off once it
+       is confirmed or while it waits on the other spouse. An admin
        confirms for a person who isn't a user. Until either has confirmed it, the marriage
        counts for gifts only, not for wash sales (S3.8) or a joint tax book (S8.14.1). Nothing
        changes when a person becomes a user: a confirmed marriage stays confirmed, and either

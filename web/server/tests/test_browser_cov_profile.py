@@ -102,7 +102,7 @@ def test_a_marriage_is_confirmed_and_relationships_are_made_and_changed(browser,
     john = f'{RELS} .list-item:has-text("John Doe")'
     wait(page, john, problems)
     # Opened again, it reads from Rex's side; made parent of John, with a date.
-    page.locator(john).locator(".row-tool").click()
+    page.locator(john).locator('.row-tool[aria-label^="Edit "]').click()
     wait(page, f'{DIALOG}:has-text("A Relationship")', problems)
     assert picked(page, "#f-relation") == "child-of"
     choose(page, "#f-relation", "parent-of")
@@ -111,7 +111,7 @@ def test_a_marriage_is_confirmed_and_relationships_are_made_and_changed(browser,
     wait(page, DIALOG, problems, state="detached")
     # Rex first now: opened again, it reads parent of.
     wait(page, f'{RELS} .list-item:has-text("John Doe"):has-text("Feb 3, 2001")', problems)
-    page.locator(john).locator(".row-tool").click()
+    page.locator(john).locator('.row-tool[aria-label^="Edit "]').click()
     wait(page, f'{DIALOG}:has-text("A Relationship")', problems)
     assert picked(page, "#f-relation") == "parent-of"
     page.click(".dialog-x")
@@ -299,8 +299,8 @@ def test_a_statement_line_ignored_is_taken_back(browser, household):
     wait(page, f"{card} .list-item", problems)
     rows = page.locator(f"{card} .list-item").all_inner_texts()
     assert [re.sub(r"\s+", " ", x) for x in rows] == [
-        "“employer match” Empower · brokerage statements Remove",
-        "“daily balance” UMB Bank · bank and card statements Remove",
+        "“employer match” Empower · brokerage statements",
+        "“daily balance” UMB Bank · bank and card statements",
     ]
     page.locator(f"{card} .list-item").first.get_by_role("button", name="Remove").click()
     assert page.locator("#confirm-title").inner_text() == (

@@ -2084,6 +2084,10 @@
   .grid-tool.hover {
     opacity: 0;
   }
+  /* A row action's place kept empty, so the actions after it line up (S12.20.19). */
+  .grid-tool.row-gap {
+    visibility: hidden;
+  }
   .grid-row:not(.grid-hrow):hover .grid-tool.hover,
   .grid-row:not(.grid-hrow):focus-within .grid-tool.hover,
   .grid-hcell:hover .grid-tool.hover,

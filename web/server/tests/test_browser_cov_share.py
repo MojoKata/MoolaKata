@@ -17,7 +17,7 @@ def share(page, a: dict) -> None:
     """An account's Share pressed on its row: the household's accounts grow with every test a
     worker runs, so its row is scrolled to first."""
     row = row_by_id(page, BANKING, a["id"])
-    row.get_by_role("button", name=f"Share {a['name']}", exact=True).click()
+    row.get_by_role("button", name=f"Share {a['name']}…", exact=True).click()
 
 
 def seg(page, who: str, allow: str):

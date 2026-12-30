@@ -88,7 +88,7 @@ def test_a_relationship_added_refused_at_its_field_changed_and_removed(browser, 
     wait(page, ".dialog", problems, state="detached")
     row = card.locator(".list-item", has_text="John Doe")
     wait(page, '[data-help=relationships] .list-item:has-text("John Doe")', problems)
-    row.locator(".row-tool").click()
+    row.locator('.row-tool[aria-label^="Edit "]').click()
     wait(page, '.dialog :text("A Relationship")', problems)
     assert picked(page, "#f-relation") == "colleague"
     dialog.get_by_role("button", name="Remove", exact=True).click()

@@ -526,4 +526,13 @@ Deno.test("a grid's row actions: the last column, as wide as its most, never res
     tip: 'x',
     label: 'y',
   }, 'its own name and class kept');
+  const gapped = rowActions(2, () => [null, remove]).tools({});
+  equal(gapped[0], { passive: true, cls: 'row-gap' }, 'a place kept empty, passed by the keys');
+  equal(gapped[1].tip, 'Remove version 1.6.0', 'the action after it keeps its place');
+  const asks = rowActions(1, () => [{ glyph: 'pencil', tip: 'Edit Rent', asks: true }]).tools({});
+  equal([asks[0].tip, asks[0].label], ['Edit Rent…', 'Edit Rent…'], 'one that asks ends in …');
+  const own = rowActions(1, () => [{ tip: 'Merge', label: 'Merge Pets', asks: true }]).tools({});
+  equal([own[0].tip, own[0].label], ['Merge…', 'Merge Pets…'], 'its own name asks too');
+  const not = rowActions(1, () => [{ glyph: 'lock', tip: 'Lock Now' }]).tools({});
+  equal([not[0].tip, not[0].label], ['Lock Now', 'Lock Now'], 'one that acts at once has no …');
 });

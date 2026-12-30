@@ -72,11 +72,12 @@
       3. *Tags* (`/ui/transactions/tags`): the user's private tags and the household's public
          ones (S2.6.1), by name, each as its chip (S2.6.1.5) with its kind (*public* or
          *private*), its color, and how many of the transactions and receipts the user sees
-         it is on, and what may be done with it:
-         1. **Make Public**, on a private tag, asks first and says it can't be undone; when a
+         it is on, and what may be done with it, its row actions (S12.20.19) but for its color:
+         1. **Make Public…**, on a private tag (shown off on a public one, *It is public
+            already*), asks first and says it can't be undone; when a
             public tag has its name, it says the private tag's transactions and receipts take
             that one and the private tag goes.
-         2. **Rename** and **Delete**, on a tag the user may change: a private tag is its
+         2. **Rename…** and **Delete…**, on a tag the user may change: a private tag is its
             user's, a public one its maker's and an admin's. Another's public tag shows them
             off, the tooltip naming who may (*Only Jane or an admin renames it*). Delete asks
             first, naming how many transactions and receipts it comes off; a public tag comes
@@ -131,9 +132,11 @@
       money is**, the
       month's review, **Compare**, cash flow, trends, **Awaiting reimbursement**, recurring
       transactions and rules (S7.4). Beside the list, **Categories**: the household's tree,
-      each with its kind, tax tag and who added it, with **Add category**, and for each
-      **Edit** (its name, parent, kind and tax tag; what the reader may not change shown
-      locked, with why), **Delete** and **Merge** as S7.2.3 and S7.2.4 allow. A category
+      each with its kind, tax tag and who added it, with **Add category**, and for each its
+      row actions (S12.20.19): **Merge…**, an admin's (S7.2.4), shown off on a category
+      counted by its own rules (S7.2.3), and **Edit** (its name, parent, kind and tax tag;
+      what the reader may not change shown locked, with why), whose dialog holds **Delete** as
+      S7.2.3 allows. A category
       in use says in its dialog how many of its uses the reader can see and how many they
       cannot (*47 uses you can see, and 22 you cannot*; a transaction counts once, whatever
       its parts), and the refused delete says the same; **Find them**, while there are any

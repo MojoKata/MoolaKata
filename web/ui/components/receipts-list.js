@@ -18,6 +18,7 @@ import { Gallery } from '../kit/grid/gallery.js';
 import { readKept, writeKept } from '../kit/grid/kept.js';
 import { inForce, keptQuery } from '../kit/grid/filtering.js';
 import { ReloadTool } from '../kit/grid/reload.js';
+import { rowActions } from '../kit/grid/row-actions.js';
 import { Empty, Failed } from '../kit/bits.js';
 
 /** What a receipt is attached to, by kind, as the Attached filter offers them. */
@@ -135,13 +136,6 @@ export function ReceiptsList({ params, name, label, tools, onOpen, empty, fresh 
       grow: true,
       filter: FILTERS.payee,
       cell: (/** @type {any} */ r) => html`<span>${r.payee || r.fileName}</span>`,
-      tools: (/** @type {any} */ r) => [{
-        glyph: 'eye',
-        cls: 'row-tool',
-        tip: `Open ${r.payee || r.fileName}`,
-        label: `Open ${r.payee || r.fileName}`,
-        onClick: () => open(r),
-      }],
     },
     {
       id: 'amount',
@@ -176,6 +170,12 @@ export function ReceiptsList({ params, name, label, tools, onOpen, empty, fresh 
       filter: FILTERS.uploaded,
       cell: (/** @type {any} */ r) => html`<span class="small dim">${fmt.day(r.uploadedAt)}</span>`,
     },
+    rowActions(1, (/** @type {any} */ r) => [{
+      glyph: 'eye',
+      tip: `Open ${r.payee || r.fileName}`,
+      asks: true,
+      onClick: () => open(r),
+    }]),
   ];
   return html`
     <div class="toolbar mt">

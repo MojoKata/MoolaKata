@@ -36,7 +36,7 @@ def test_find_them_starts_a_tour_that_stays_while_its_links_move_around(browser,
     # The dialog counts the uses, and Find them closes it and starts the tour. The household's
     # categories grow with every test a worker runs: its row is scrolled to.
     row_by_id(page, TREE, cat["id"])
-    page.click('button[aria-label="Edit Browser toys"]')
+    page.click('button[aria-label="Edit Browser toys…"]')
     wait(page, ".dialog .in-use", problems)
     until(page, "document.querySelector('.dialog .in-use').textContent.includes('3 uses')")
     assert "In use: 3 uses you can see." in " ".join(page.inner_text(".dialog .in-use").split())
@@ -101,7 +101,7 @@ def test_a_tour_says_when_nothing_is_left(browser, household):
                   amount="-4.00", payee="Browser kite shop", categoryId=cat["id"]))  # fmt: skip
     page, problems = signed_in(browser, h, TAB, TREE)
     row_by_id(page, TREE, cat["id"])
-    page.click('button[aria-label="Edit Browser kites"]')
+    page.click('button[aria-label="Edit Browser kites…"]')
     wait(page, '.dialog button:has-text("Find Them")', problems)
     page.click('.dialog button:has-text("Find Them")')
     wait(page, f"{TOUR} .tour-step", problems)

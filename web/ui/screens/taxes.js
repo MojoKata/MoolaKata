@@ -33,6 +33,7 @@ import {
 } from '../components/draft-form.js';
 import { confirmAction } from '../kit/confirm.js';
 import { choicesOf, editTool, ListGrid } from '../components/listgrid.js';
+import { rowActions } from '../kit/grid/row-actions.js';
 
 export const TABS = /** @type {[string, string][]} */ ([
   ['summary', 'Summary'],
@@ -648,24 +649,22 @@ const documentColumns = (b, add, open) => [
             ? html`${' '}<span class="small dim"><${Icon} name="clip" /> ${x.doc.fileName}</span>`
             : null
         }`
-        : html`
-          <span class="pill warn">missing</span> <${Action} class="btn sm" why=${whyRead(b)}
-            onClick=${(/** @type {Event} */ ev) => {
-              ev.stopPropagation();
-              add({ form: x.form, issuer: x.issuer, accountId: x.expected.accountId });
-            }}><${Icon} name="upload" /> Attach</${Action}>
-        `,
+        : html`<span class="pill warn">missing</span>`,
   },
-  {
-    id: 'edit',
-    header: '',
-    width: 48,
-    cell: () => '',
-    tools: (/** @type {any} */ x) => {
-      if (!x.doc || !opensDoc(b, x.doc)) return [];
-      return [editTool(x.form, !b.access.writable, () => open(x.doc))];
+  // Attach is a missing document's, shown off once it is received; Edit's place is kept on a
+  // row with none to open, so Attach lines up down the column (S12.20.19).
+  rowActions(2, (/** @type {any} */ x) => [
+    {
+      glyph: 'upload',
+      tip: 'Attach',
+      asks: true,
+      help: 'received',
+      disabled: !!x.doc || !!whyRead(b),
+      why: x.doc ? 'It is received' : whyRead(b) ?? undefined,
+      onClick: () => add({ form: x.form, issuer: x.issuer, accountId: x.expected?.accountId }),
     },
-  },
+    x.doc && opensDoc(b, x.doc) ? editTool(x.form, !b.access.writable, () => open(x.doc)) : null,
+  ]),
 ];
 
 /**
@@ -718,16 +717,13 @@ const filedColumns = (b, open) => [
     cell: (/** @type {any} */ d) =>
       d.fileName ? html`<span class="small dim"><${Icon} name="clip" /> ${d.fileName}</span>` : '',
   },
-  {
-    id: 'edit',
-    header: '',
-    width: 48,
-    cell: () => '',
-    tools: (/** @type {any} */ d) =>
+  rowActions(
+    1,
+    (/** @type {any} */ d) =>
       b.access.writable || d.notes || d.accountId
         ? [editTool(d.form, !b.access.writable, () => open(d))]
         : [],
-  },
+  ),
 ];
 
 /** @param {{ b: any, done: (out: any) => void }} p */

@@ -340,6 +340,20 @@ def test_each_links_state_reads_as_its_pill_with_its_reason(page):
     expect(row(page, "moved-one")).to_contain_text("changed to cccc dddd eeee ffff.")
     expect(row(page, "Invitation")).to_contain_text("code valid until")
     expect(row(page, "Invitation").get_by_role("button", name="Withdraw")).to_be_visible()
+
+    # Each action keeps its place on every row, shown off with why its state keeps it
+    # (S11.7, S12.20.19).
+    def off(name: str, action: str, why: str):
+        b = row(page, name).get_by_role("button", name=action, exact=True)
+        expect(b).to_have_attribute("aria-disabled", "true")
+        expect(b).to_have_attribute("data-tip", why)
+
+    off("Invitation", "Approve", "Waiting for the other server to use the code")
+    off("asking-one", "Pull Now", "Approve the request first")
+    off("asked-one", "Pause…", "Waiting for the other server to approve the link")
+    off("resting-one", "Pull Now", "The link is paused: Resume Now first")
+    off("far-one", "Approve", "The link is approved")
+    expect(row(page, "resting-one").get_by_role("button", name="Resume Now")).to_be_visible()
     # A pull under way (S11.7.1): a line, and three thin bars, the file bar only while files
     # are due.
     growing = row(page, "growing-one")
@@ -382,7 +396,7 @@ def test_a_request_is_approved_or_rejected_and_a_new_certificate_accepted(page):
     row(page, "asking-one").get_by_role("button", name="Reject").click()
     toast(page, "Link ended")
     acted(page, "accept-certificate", {"state": "active"})
-    row(page, "moved-one").get_by_role("button", name="Accept It").click()
+    row(page, "moved-one").get_by_role("button", name="Accept Certificate").click()
     toast(page, "Its new certificate is accepted")
     done_routes(page)
     ok_problems(page)

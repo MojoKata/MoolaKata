@@ -65,7 +65,7 @@ def test_an_action_off_is_reached_and_does_nothing(page, kit):
     expect(off).to_have_attribute("aria-disabled", "true")
     off.click(force=True)
     expect(report(page, "actions")).to_have_text("nothing yet")
-    page.click("[data-demo='actions'] button[aria-label='Edit Whole Foods']")
+    page.click("[data-demo='actions'] button[aria-label='Edit Whole Foods…']")
     expect(report(page, "actions")).to_have_text('"Edit Whole Foods"')
 
 

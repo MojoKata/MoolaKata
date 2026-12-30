@@ -99,7 +99,7 @@ def test_the_active_switch_ends_a_users_sessions_and_brings_them_back(browser, h
     wait(page, asked, problems, state="detached")
     assert user(h, "otto")["active"] is True
     # Put into a group from their own dialog.
-    row_by_id(page, USERS, otto["id"]).locator(".row-tool").click()
+    row_by_id(page, USERS, otto["id"]).locator('.row-tool[aria-label^="Edit "]').click()
     wait(page, f"{DIALOG} footer button.primary:enabled", problems)
     page.locator(DIALOG).get_by_label("Household").check()
     page.click(f"{DIALOG} footer button.primary")
@@ -211,7 +211,7 @@ def test_a_users_two_step_sign_in_is_reset_once_the_password_is_given(browser, h
     page, problems = signed_in(browser, h, "/ui/users", USERS)
     theirs = row_by_id(page, USERS, tess["id"])
     assert theirs.locator(".pill.ok").inner_text() == "two-step"
-    theirs.locator(".row-tool").click()
+    theirs.locator('.row-tool[aria-label^="Edit "]').click()
     wait(page, f"{DIALOG} footer button.primary:enabled", problems)
     # The email of one who joined is theirs to change.
     expect(page.locator(f"{DIALOG} #f-email")).to_be_disabled()

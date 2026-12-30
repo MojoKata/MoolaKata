@@ -166,55 +166,77 @@ const linkColumns = (rows, fmt, act, pause, pick) => [
         l.state === 'invited' ? `code valid until ${fmt.day(l.codeExpiresAt)}` : ago(l.lastOkAt)
       }</span>`,
   },
-  {
-    id: 'actions',
-    header: '',
-    width: 300,
-    num: true,
-    cell: (/** @type {any} */ l) =>
-      html`
-        <div style=${{
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: '4px',
-          justifyContent: 'flex-end',
-        }}>${l
-            .state === 'requested'
-          ? html`
-            <button class="btn sm" onClick=${() => act.run(l.id, 'end')}>Reject</button> <button
-              class="btn sm primary" onClick=${() => act.run(l.id, 'approve')}>Approve</button>
-          `
-          : html`
-            ${l.certificateOffered
-              ? html`
-                <button class="btn sm primary" disabled=${act.busy} onClick=${() =>
-                  act.run(l.id, 'accept-certificate')}>Accept It</button>
-              `
-              : null}${['active', 'pending'].includes(l.state)
-              ? html`
-                <button class="btn sm" disabled=${act.busy} onClick=${() =>
-                  act.run(l.id, 'pull')}>Pull Now</button>
-              `
-              : null}${l.state === 'active'
-              ? html`<button class="btn sm" onClick=${() => pause(l)}>Pause…</button>`
-              : l.state === 'paused'
-              ? html`
-                <button class="btn sm" onClick=${() => act.run(l.id, 'resume')}>Resume Now</button>
-              `
-              : null}<button class="btn sm danger"
-              onClick=${async () => {
-                const invited = l.state === 'invited';
-                if (
-                  !(await confirmAction({
-                    title: invited ? 'Withdraw this invitation?' : 'End this link?',
-                  }))
-                ) return;
-                act.run(l.id, 'end').catch(() => {});
-              }}>${l.state === 'invited' ? 'Withdraw' : 'End Link'}</button>
-          `}</div>
-      `,
-  },
+  rowActions(4, (/** @type {any} */ l) => linkActions(l, act, pause)),
 ];
+
+// Why a link's action waits, by its state (S11.7): on the other server, or on this one's
+// approval.
+const WAITS = /** @type {Record<string, string>} */ ({
+  invited: 'Waiting for the other server to use the code',
+  requested: 'Approve the request first',
+  pending: 'Waiting for the other server to approve the link',
+  paused: 'The link is paused: Resume Now first',
+});
+
+/**
+ * A link's row actions (S11.7, S12.20.19), each in its place on every row, shown off with why
+ * while its link's state keeps it: Approve a request, or Accept Certificate on a certificate
+ * changed; Pull Now; Pause… or Resume Now; and End Link, which is Reject on a request and
+ * Withdraw on an invitation.
+ * @param {any} l @param {any} act @param {(l: any) => void} pause
+ */
+function linkActions(l, act, pause) {
+  const run = (/** @type {string} */ what) => act.run(l.id, what).catch(() => {});
+  const busy = act.busy ? 'Working…' : null;
+  const asked = l.state === 'requested';
+  const accept = asked
+    ? { tip: 'Approve', why: busy, onClick: () => run('approve') }
+    : l.certificateOffered
+    ? {
+      tip: 'Accept Certificate',
+      why: busy,
+      help: 'certificate-changed',
+      onClick: () => run('accept-certificate'),
+    }
+    : { tip: 'Approve', why: WAITS[l.state] ?? 'The link is approved' };
+  const pulls = ['active', 'pending'].includes(l.state);
+  const paused = l.state === 'paused';
+  const ends = asked ? { glyph: 'x', tip: 'Reject', onClick: () => run('end') } : {
+    glyph: l.state === 'invited' ? 'x' : 'unlink',
+    tip: l.state === 'invited' ? 'Withdraw' : 'End Link',
+    asks: true,
+    onClick: async () => {
+      const invited = l.state === 'invited';
+      const title = invited ? 'Withdraw this invitation?' : 'End this link?';
+      if (await confirmAction({ title })) run('end');
+    },
+  };
+  return [
+    {
+      glyph: 'check',
+      cls: accept.onClick ? 'row-tool tone-accent' : 'row-tool',
+      ...accept,
+      disabled: !accept.onClick || !!busy,
+      why: accept.why ?? undefined,
+    },
+    {
+      glyph: 'download',
+      tip: 'Pull Now',
+      disabled: !pulls || !!busy,
+      why: (pulls ? busy : WAITS[l.state]) ?? undefined,
+      onClick: () => run('pull'),
+    },
+    paused ? { glyph: 'play', tip: 'Resume Now', onClick: () => run('resume') } : {
+      glyph: 'pause',
+      tip: 'Pause',
+      asks: true,
+      disabled: l.state !== 'active',
+      why: WAITS[l.state],
+      onClick: () => pause(l),
+    },
+    { cls: 'row-tool tone-deny', ...ends },
+  ];
+}
 
 // The server's words for an inbox at its cap whose worker couldn't apply it (S11.9.5.5).
 const COULDNT_APPLY = 'inbox full: its worker could not apply it';
@@ -453,6 +475,7 @@ const copyColumns = (fmt, act, reload, pick) => [
       {
         glyph: 'key',
         tip: 'Create Access Key',
+        asks: true,
         disabled: !!c.keyMadeAt,
         why: 'Its access key is made: Reset Copy makes a new one',
         onClick: () =>
@@ -471,6 +494,7 @@ const copyColumns = (fmt, act, reload, pick) => [
       {
         glyph: 'reset',
         tip: 'Reset Copy',
+        asks: true,
         cls: 'row-tool tone-deny',
         disabled: !c.keyMadeAt || act.busy,
         why: c.keyMadeAt ? 'Resetting…' : 'The copy has no access key yet',
@@ -988,6 +1012,7 @@ const releaseColumns = (fmt, remove) => [
   rowActions(1, (/** @type {any} */ r) => [{
     glyph: 'trash',
     tip: `Remove version ${r.release}`,
+    asks: true,
     cls: 'row-tool tone-deny',
     disabled: !!r.links.length || remove.busy,
     why: r.links.length ? IN_USE : 'Removing…',
