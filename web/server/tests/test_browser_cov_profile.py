@@ -212,6 +212,14 @@ CLIENT = """import(new URL('../api/client.js',
   document.querySelector('script[type=module][src$="/app/main.js"]').src).href)"""
 # Joined to the other tabs: its channel's module loaded, after the first paint.
 JOINED = "() => performance.getEntriesByType('resource').some((e) => /api.tabs.js$/.test(e.name))"
+# When a page's request to `path` went out and when its answer began and ended, as the page
+# itself timed them (Resource Timing), on one clock across tabs: Playwright's events of two
+# pages come in no order of their own, and a response's waits for its headers' details.
+TIMED = """(path) => performance.getEntriesByType('resource')
+  .filter((e) => new URL(e.name).pathname === '/ui/api' + path)
+  .map((e) => ({ sent: performance.timeOrigin + e.startTime,
+    answered: performance.timeOrigin + e.responseStart,
+    done: performance.timeOrigin + e.responseEnd }))"""
 
 
 def test_a_request_in_flight_in_another_tab_is_answered_before_a_password_change(
@@ -224,6 +232,8 @@ def test_a_request_in_flight_in_another_tab_is_answered_before_a_password_change
     join(h, "tabitha", "Tabitha Tabs")
     ctx = browser.new_context(viewport={"width": 1440, "height": 900}, ignore_https_errors=True)
     ctx.add_init_script(TRACK_FETCHES)
+    # Room for every request's timing: a page's modules alone pass the default 250.
+    ctx.add_init_script("performance.setResourceTimingBufferSize(10000)")
     r = ctx.request.post(h.base + "/ui/api/session",
                          data={"login": "tabitha", "password": JOINED_PW},
                          headers={"Origin": h.base}, max_retries=RESET_RETRIES)  # fmt: skip
@@ -237,17 +247,8 @@ def test_a_request_in_flight_in_another_tab_is_answered_before_a_password_change
         tab.goto(h.base + "/ui/profile")
         wait(tab, "#f-current-password", problems)
         tab.wait_for_function(JOINED)
-    order = []
-
-    def noted(what):
-        def note(r):
-            if "/ui/api/" in r.url:
-                order.append((what, "A" if r.frame.page == a else "B", r.url.split("/ui/api")[1]))
-
-        return note
-
-    a.context.on("request", noted("sent"))
-    a.context.on("requestfinished", noted("answered"))
+    sent = []
+    a.context.on("request", lambda r: "/ui/api/" in r.url and sent.append(r.url))
     b.evaluate(
         "() => { window.__heard = []; new BroadcastChannel('mk-session').onmessage ="
         " (e) => window.__heard.push(e.data.kind); }"
@@ -276,7 +277,7 @@ def test_a_request_in_flight_in_another_tab_is_answered_before_a_password_change
         f"() => {{ window.__meanwhile = {CLIENT}.then((m) => m.api.get('/profile'))"
         ".then(() => 'answered', (e) => e.code); }"
     )
-    assert not [o for o in order if o[2] == "/profile/password"], "the change waits for tab B"
+    assert not [u for u in sent if u.endswith("/profile/password")], "the change waits for tab B"
     let_go.append(True)
     for route in held:
         route.continue_()
@@ -284,12 +285,15 @@ def test_a_request_in_flight_in_another_tab_is_answered_before_a_password_change
     wait(a, f'{SAVED_TOAST}:has-text("{words}")', problems)
     assert b.evaluate("() => window.__inFlight") == "answered"
     assert b.evaluate("() => window.__meanwhile") == "answered", "sent with the new session"
-    assert order.index(("answered", "B", "/badges")) < order.index(
-        ("sent", "A", "/profile/password")
-    )
-    assert order.index(("answered", "A", "/profile/password")) < order.index(
-        ("sent", "B", "/profile")
-    )
+    # The change went once B's request in flight was answered, and what B asked for meanwhile
+    # once the change was answered, with its new session.
+    # (B's own reads as it first drew went before: the last /badges is the one held.)
+    badges = max(b.evaluate(TIMED, "/badges"), key=lambda t: t["sent"])
+    [change] = a.evaluate(TIMED, "/profile/password")
+    meanwhile = [t for t in b.evaluate(TIMED, "/profile") if t["sent"] > badges["sent"]]
+    assert badges["done"] <= change["sent"], (badges, change)
+    assert meanwhile, "the read asked meanwhile"
+    assert all(change["answered"] <= t["sent"] for t in meanwhile), (change, meanwhile)
     expect(b.locator("main h3:text-is('Password')")).to_have_count(1)
     assert refused == [], "tab B was never signed out"
     ctx.close()
