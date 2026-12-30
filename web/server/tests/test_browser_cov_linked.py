@@ -258,3 +258,93 @@ def test_an_account_not_shared_is_named_in_a_portfolios_returns_and_a_budgets_re
         expect(savings.nth(n)).to_contain_text(amount)
         expect(savings.nth(n)).not_to_contain_text("City Water")
     assert page.problems == []
+
+
+# The documents that crossed with what doe-parents shares with Jane (the seed's): Joint
+# checking's receipt and statement, arrived; a receipt not yet arrived; a filed certificate.
+KROGER = "Docmt_01m4parentskroger00001"
+CVS = "Docmt_01m4parentscvs00000001"
+
+
+def test_its_documents_are_listed_by_kind_each_named_by_what_holds_it(page, link):
+    """S12.10, S11.5.1, S11.4: the window's Documents lists what crossed by kind, each with its
+    date and what it is kept with in the copy (a transaction of an account, the account, or
+    filed on its own); one arrived opens its file, one not arrived says so and opens nothing."""
+    opened(page, link)
+    nav = page.locator(".side").get_by_role("link", name="Documents")
+    expect(nav).to_be_visible()
+    nav.click()
+    page.wait_for_url(re.compile(r"/documents$"))
+    cards = page.locator(".content .card")
+    expect(cards.locator("h3")).to_have_text(["Receipt", "Statement", "Certificate"])
+    receipts = cards.filter(has=page.locator("h3", has_text="Receipt"))
+    kroger = receipts.locator(f'a.list-item[href$="/files/{KROGER}"]')
+    expect(kroger).to_contain_text("Kroger")
+    expect(kroger).to_contain_text("a transaction of Joint checking")
+    expect(kroger.locator("img")).to_have_count(1)  # its thumbnail
+    cvs = receipts.locator(".list-item", has_text="CVS Pharmacy")
+    expect(cvs.locator(".pill.warn")).to_have_text("not arrived")
+    assert cvs.evaluate("(el) => el.tagName") == "DIV", "nothing to open yet"
+    statement = cards.filter(has=page.locator("h3", has_text="Statement")).locator("a.list-item")
+    expect(statement).to_contain_text("Fifth Third")
+    expect(statement).to_contain_text("Joint checking")
+    certificate = cards.filter(has=page.locator("h3", has_text="Certificate"))
+    expect(certificate.locator("a.list-item")).to_contain_text("filed")
+    got = page.request.get(page.base + kroger.get_attribute("href"))
+    assert got.ok and got.headers["content-type"] == "image/png"
+    assert page.problems == []
+
+
+def test_a_linked_tax_books_documents_open_their_files_once_arrived(page, link):
+    """S11.5.1: a linked tax book's document opens its file when it crossed and arrived; one
+    not arrived says so, one whose file stayed home says so, and one with no file has none.
+    The book's answer is changed in the page; its files are the copy's."""
+    book = {
+        "id": "TaxBk_x",
+        "documents": [
+            {"form": "W-2", "issuer": "Acme Corp", "fileName": "w2.png", "documentId": KROGER},
+            {"form": "1099-INT", "issuer": None, "fileName": "int.png", "documentId": CVS},
+            {"form": "1098", "issuer": "Fifth Third", "fileName": "1098.pdf",
+             "documentId": "Docmt_home"},
+            {"form": "1099-DIV", "issuer": None, "fileName": None, "documentId": None},
+        ],
+    }  # fmt: skip
+
+    def answered(route):
+        if "path=%2Ftax-books%2FTaxBk_x" in route.request.url:
+            return route.fulfill(status=200, json=book)
+        return route.fallback()
+
+    opened(page, link)
+    page.route(f"**/ui/api/linked/{link}/doc?*", answered)
+    try:
+        visit(page, f"/ui/linked/{link}/tax-book/TaxBk_x/documents")
+        rows = page.locator(".content .card .list-item")
+        expect(rows).to_have_count(4)
+        w2 = rows.filter(has_text="W-2 · Acme Corp")
+        expect(w2.get_by_role("link", name="Open")).to_have_attribute(
+            "href", f"/ui/api/linked/{link}/files/{KROGER}"
+        )
+        expect(rows.filter(has_text="1099-INT")).to_contain_text("not arrived")
+        expect(rows.filter(has_text="1098 · Fifth Third")).to_contain_text("stays home")
+        none = rows.filter(has_text="1099-DIV")
+        expect(none).to_contain_text("no file")
+        expect(none.locator("a, .small.dim[title]")).to_have_count(0)
+    finally:
+        page.unroute_all(behavior="ignoreErrors")
+    assert page.problems == []
+
+
+def test_a_gift_plans_linked_reader_is_named_with_what_the_plan_includes(page):
+    """S7.8.5, S12.2.8: a plan's page lists its linked readers by name and server, and shows
+    what it sends them, read only: its receipts, not its other documents (the seed's)."""
+    plans = api_items(page, "/ui/api/gift-plans")
+    plan = next(p for p in plans if p["readers"])
+    visit(page, f"/ui/gifts/plans/{plan['id']}")
+    readers = page.locator('main .card:has(h3:text-is("Linked Readers"))')
+    expect(readers).to_contain_text("Candace Doe · doe-parents")
+    receipts = readers.get_by_role("switch", name="Include receipts")
+    expect(receipts).to_have_attribute("aria-checked", "true")
+    documents = readers.get_by_role("switch", name="Include documents")
+    expect(documents).to_have_attribute("aria-checked", "false")
+    assert page.problems == []

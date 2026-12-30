@@ -279,7 +279,7 @@ def test_a_linked_households_window_opens_with_its_words(page):
     page.wait_for_selector(".peer-strip")
     items = api_items(page, f"/ui/api/linked/{link}/items")
     kinds = {i["kind"]: i["id"] for i in items}
-    assert set(kinds) == {"account", "portfolio", "budget", "projection"}
+    assert set(kinds) == {"account", "portfolio", "budget", "projection", "document"}
     acct = next(i["id"] for i in items if i["name"] == "Mom's Retirement")
     for sub, guide in (
         ("", "linked-dashboard"),
@@ -294,6 +294,7 @@ def test_a_linked_households_window_opens_with_its_words(page):
         (f"budget/{kinds['budget']}", "linked-budgets"),
         ("projections", "linked-projections"),
         (f"projection/{kinds['projection']}", "linked-projections"),
+        ("documents", "linked-documents"),
     ):
         visit(page, f"/ui/linked/{link}/{sub}")
         page.wait_for_selector(".peer-strip")
