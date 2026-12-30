@@ -38,6 +38,7 @@ PARAMS = {
     "transaction_id": "Transaction",
     "item_id": "Item",
     "projection_id": "Projection",
+    "email_id": "QueuedEmail",
 }
 # Routes the sweep can't fill: their parameters name no record a user reads.
 UNFILLED = {"name", "file_id", "job_id", "instrument_id", "kind"}
