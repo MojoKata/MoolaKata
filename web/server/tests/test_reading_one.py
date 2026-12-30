@@ -347,3 +347,40 @@ def test_reading_turned_on_queues_what_came_in_while_off_in_the_order_it_came(se
     with server.db.tx(unscoped="test") as s:
         assert reading.turned_on(s) == rids[::-1]
     assert [row(server, rid).readStatus for rid in rids] == ["waiting"] * 3
+
+
+@pytest.mark.parametrize(
+    ("lines", "kind"),
+    [(["Form 1099-INT 2025"], "tax-form"), (["Statement period 9/1-9/30"], "statement"),
+     ([], "photo"), (["Dear Jane"], "other")],
+)  # fmt: skip
+def test_a_file_uploaded_as_not_a_receipt_has_its_kind_guessed_and_no_fields(
+    server, jane, lines, kind
+):
+    """S9.8, S9.9.1: a file uploaded with Receipt(s)? off is read once, for its kind alone: no
+    total checked, no field filled, its text kept for search; a kind a person gave meanwhile
+    stays."""
+    r = jane.post(
+        "/ui/api/documents",
+        files={"file": ("p.png", png((51, 52, len(lines))))},
+        data={"receipt": "false"},
+    ).json()
+    asked = []
+    w = Worker()
+    w.read = asking(asked, [*lines, "TOTAL 9.00"] if lines else [])
+    Reader(server, workers=1).read_one(r["id"], w)
+    assert asked[0][5] is False  # no total checked against a scan
+    got = row(server, r["id"])
+    assert got.kind == kind and got.amount is None and got.readStatus == "read"
+    assert got.suggested == "{}"
+
+
+def test_a_kind_a_person_gave_is_never_guessed_over(server, jane):
+    """S9.9.1: only a document still *other* and never read has its kind guessed."""
+    r = jane.post(
+        "/ui/api/documents", files={"file": ("c.png", png((61, 62, 63)))}, data={"kind": "contract"}
+    ).json()
+    w = Worker()
+    w.read = asking([], ["Form 1099-B"])
+    Reader(server, workers=1).read_one(r["id"], w)
+    assert row(server, r["id"]).kind == "contract"

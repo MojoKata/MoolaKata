@@ -281,10 +281,15 @@ def _made(r) -> dict:
     return r.json()
 
 
-def _to_bart(server, *shared: tuple[str, str], receipts: tuple[str, ...] = ()) -> str:
+def _to_bart(
+    server,
+    *shared: tuple[str, str],
+    receipts: tuple[str, ...] = (),
+    documents: tuple[str, ...] = (),
+) -> str:
     """A link whose one person, Bart, reads each (kind, id) shared, with Include receipts ticked
-    for those in `receipts`: the link's id. A gift plan names him as its linked reader
-    (S7.8.5)."""
+    for those in `receipts` and Include documents for those in `documents`: the link's id. A
+    gift plan names him as its linked reader (S7.8.5)."""
     from moolakata.store.entities.education import GiftPlan, GiftPlanReader
 
     with server.db.tx(unscoped="test") as s:
@@ -294,8 +299,10 @@ def _to_bart(server, *shared: tuple[str, str], receipts: tuple[str, ...] = ()) -
             if kind == "gift-plan":
                 s.add(GiftPlanReader(planId=item_id, userId=bart.id, createdAt=_at(9)))
                 s.get(GiftPlan, item_id).includeReceipts = item_id in receipts
+                s.get(GiftPlan, item_id).includeDocuments = item_id in documents
                 continue
-            _share(s, kind, item_id, bart, _at(9), includeReceipts=item_id in receipts)
+            _share(s, kind, item_id, bart, _at(9), includeReceipts=item_id in receipts,
+                   includeDocuments=item_id in documents)  # fmt: skip
     return ours
 
 

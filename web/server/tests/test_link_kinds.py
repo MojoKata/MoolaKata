@@ -37,8 +37,8 @@ def _jane_id(server) -> str:
         return next(u.id for u in s.query(User).all() if u.username == "jane")
 
 
-def _change(server, *shared, receipts=(), have: int = 0) -> list[dict]:
-    link_id = _to_bart(server, *shared, receipts=receipts)
+def _change(server, *shared, receipts=(), documents=(), have: int = 0) -> list[dict]:
+    link_id = _to_bart(server, *shared, receipts=receipts, documents=documents)
     return _whole_change(server, link_id, _paired(server, link_id), have)
 
 
@@ -1061,3 +1061,63 @@ def test_a_projection_sends_no_records(server, jane):  # noqa: F811
     opened = _change(server, ("projection", pr))
     assert not _rows(opened)
     assert any(d["path"] == f"/projections/{pr}" for p in opened for d in p["docs"])
+
+
+@pytest.mark.parametrize(("receipts", "others"), [(False, False), (True, False), (False, True),
+                                                  (True, True)])  # fmt: skip
+def test_a_shares_ticks_send_the_documents_of_their_kinds_alone(server, jane, receipts, others):  # noqa: F811
+    """S11.5.1 (#184): Include receipts sends the receipts an account's screens name (one on a
+    transaction), Include documents every other kind (a contract kept on the account); with
+    neither nothing crosses. Each file names its kind."""
+    from edits import attach, edit
+
+    a = _account(jane)
+    receipt = _document(jane, 21)
+    attach(jane, receipt, _txn(jane, a))
+    contract = _document(jane, 22)
+    assert edit(jane, "Docmt", f"/ui/api/documents/{contract}", kind="contract").status_code == 200
+    attach(jane, contract, a, kind="account")
+    files = _files(_change(server, ("account", a), receipts=(a,) if receipts else (),
+                           documents=(a,) if others else ()))  # fmt: skip
+    assert set(files) == {d for d, on in ((receipt, receipts), (contract, others)) if on}
+    assert {f["meta"]["kind"] for f in files.values()} <= {"receipt", "contract"}
+    if receipts:
+        assert files[receipt]["meta"]["transactionId"].startswith("Txn_")
+
+
+def test_a_ticks_kind_taken_off_takes_back_its_files_alone(server, jane):  # noqa: F811
+    """S11.5.1: with both ticks a receipt and a contract cross; Include documents taken off
+    takes back the contract, and the receipt stays."""
+    from edits import attach, edit
+
+    from moolakata.store.entities.sharing import SHARE_ENTITIES
+
+    a = _account(jane)
+    receipt = _document(jane, 23)
+    attach(jane, receipt, _txn(jane, a))
+    contract = _document(jane, 24)
+    edit(jane, "Docmt", f"/ui/api/documents/{contract}", kind="contract")
+    attach(jane, contract, a, kind="account")
+    link_id = _to_bart(server, ("account", a), receipts=(a,), documents=(a,))
+    peer = _paired(server, link_id)
+    (first,) = _whole_change(server, link_id, peer, 0)
+    assert set(_files([first])) == {receipt, contract}
+    with server.db.tx(unscoped="test") as s:
+        for g in s.query(SHARE_ENTITIES["account"]).all():
+            g.includeDocuments = False
+    later = _whole_change(server, link_id, peer, first["upTo"])
+    assert _removed(later) == {contract} and receipt not in _removed(later)
+
+
+def test_a_filed_document_shared_with_a_linked_person_crosses_file_and_all(server, jane):  # noqa: F811
+    """S9.10, S11.5.1: a filed document is an item a link can share: shared with Bart, its file
+    crosses with no tick, named by its kind, its item itself."""
+    from edits import edit
+
+    doc = _document(jane, 25)
+    edit(jane, "Docmt", f"/ui/api/documents/{doc}", kind="certificate", filed=True)
+    opened = _change(server, ("document", doc))
+    assert [it["kind"] for p in opened for it in p["items"]] == ["document"]
+    files = _files(opened)
+    assert set(files) == {doc}
+    assert files[doc]["itemId"] == doc and files[doc]["meta"]["kind"] == "certificate"
