@@ -31,8 +31,27 @@
       source's release (S11.10.1.1) takes its scripts, styles and fonts from that release's
       path alone, its requests to this server's API and those files, and its pictures from
       them and the copy's documents, with `default-src 'none'`.
-   4. **Size budget**: under 150 KB compressed for the first screen; every other screen is a
-      module loaded by a native `import()` on first visit.
+   4. **The first paint loads only what it draws.** The first paint of an address is the frame
+      (the entry point, the stylesheets the page links and what they import) and that screen's
+      own static import graph. Everything else is loaded by a native `import()` after the
+      screen renders, at the first quiet moment, so it is usually there before its first use;
+      a use that comes sooner loads it at once and waits for it: the kit's fields, dialogs,
+      menus and pickers, the question asked before a destructive action, the help pane's
+      Markdown, sign-in once signed in, and a screen's dialogs, forms and other tabs' bodies.
+      The entry point imports none of the kit's fields, dialogs, menus or pickers; the frame's
+      own menu loads the kit's at its first open; a screen that draws a form at once imports
+      its fields. Every screen is a module of its own, loaded by `import()` on its first visit,
+      and the data grid loads only the TanStack Table features it uses, each from its own
+      module.
+      1. **The first screen** (sign-in, the Dashboard) is under 150 KB compressed.
+      2. **Held per screen.** `web/ui/first-screen.json` records the frame's first-paint
+         modules and gzipped size, and for each screen the router and the entry point name
+         the modules it adds and its first paint's size. A test fails when a screen's first
+         paint gains a module the file does not list (named, with the module that imports
+         it), when it grows more than 2 KB over its recorded size, and past a backstop of 400
+         KB (the frame and the data grid alone come to some 208 KB). `web/dev.sh first-screen`
+         writes the file, in the change that adds to a first paint, so the growth shows in its
+         diff; CI prints each screen's size and its change.
    5. **Cache-busting**: the app is served under `/ui/v/<version>/`, with a one-year cache
       in a release. A build between releases (a `-dev` version, S17.10.2.2) and the dev server
       serve the same paths with `no-cache`, since their files change under one version.

@@ -6,7 +6,7 @@ import { useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { api } from '../api/client.js';
 import { useResult } from './result.js';
-import { ApiImg, KIND } from './document.js';
+import { ApiImg, KIND } from './document-files.js';
 import { date } from '../kit/format.js';
 import { Amt } from '../kit/amount.js';
 import { Dialog } from '../kit/dialog.js';

@@ -15,14 +15,8 @@ import {
   Schedule,
   TermsCard,
 } from '../components/loan.js';
-import { Payoff } from '../components/payoff.js';
-import { ACCEPT, DocumentDialog } from '../components/document.js';
-import { UploadDialog } from '../components/upload-dialog.js';
-import { Closed, Open } from './positions.js';
-import { kindHeld, TradeDialog } from './trade-dialog.js';
-import { Items, ItemsSummary } from '../components/items.js';
+import { ACCEPT } from '../components/document-files.js';
 import { WalletCard } from '../components/wallet.js';
-import { SyncCard } from '../components/connections.js';
 import {
   Contributions,
   EduPlanRec,
@@ -47,7 +41,6 @@ import { confirmAction } from '../kit/confirm.js';
 import { Dialog, openDialog } from '../kit/dialog.js';
 import { useDialogGuide } from '../components/help.js';
 import { errAt, Field, FormError, Switch, SwitchRow, TypedInput } from '../kit/fields.js';
-import { ShareDialog } from '../components/share.js';
 import { TxActions, TxGrid, useTxResult } from '../components/txtable.js';
 import { DocumentsList } from '../components/documents-list.js';
 import { HoldingsGrid } from '../components/holdings-grid.js';
@@ -55,9 +48,8 @@ import { asNumber, ListGrid } from '../components/listgrid.js';
 import { ReloadTool } from '../kit/grid/reload.js';
 import { toast } from '../kit/toast.js';
 import { RANGES, TimeChart } from '../charts/chart.js';
-import { BY_TYPE } from '../account-types/index.js';
+import { BY_TYPE, kindHeld } from '../account-types/index.js';
 import { ShareMarks } from './accounts.js';
-import { ImportDialog } from './import.js';
 import { AcctRec, KEPT_BY, KeptBy, LOT_METHODS } from './new-account.js';
 import {
   DraftDialog,
@@ -67,11 +59,26 @@ import {
   saveOne,
   useDraft,
 } from '../components/draft-form.js';
-import { TransactionDialog, Txn } from './transaction-dialog.js';
+import { Txn } from '../components/txn-record.js';
 import { Record as Rec, whyNotAdd, whyRead } from '../app/draft.js';
 import { FIELDS } from '../api/fields.js';
 import { Dec, dec } from '../kit/dec.js';
 import { Action, Answers, Attention, StatePill } from '../kit/state.js';
+import { later } from '../app/later.js';
+
+// Drawn or opened only after the first paint: loaded by import() (S17.3.4).
+const DocumentDialog = later(() => import('../components/document.js'), 'DocumentDialog');
+const UploadDialog = later(() => import('../components/upload-dialog.js'), 'UploadDialog');
+const ShareDialog = later(() => import('../components/share.js'), 'ShareDialog');
+const TransactionDialog = later(() => import('./transaction-dialog.js'), 'TransactionDialog');
+const ImportDialog = later(() => import('./import.js'), 'ImportDialog');
+const TradeDialog = later(() => import('./trade-dialog.js'), 'TradeDialog');
+const Closed = later(() => import('./positions.js'), 'Closed');
+const Open = later(() => import('./positions.js'), 'Open');
+const Payoff = later(() => import('../components/payoff.js'), 'Payoff');
+const Items = later(() => import('../components/items.js'), 'Items');
+const ItemsSummary = later(() => import('../components/items.js'), 'ItemsSummary');
+const SyncCard = later(() => import('../components/connections.js'), 'SyncCard');
 
 /** @param {{ id: string, tab?: string }} p */
 export default function Account({ id, tab }) {

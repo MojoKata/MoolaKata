@@ -7,6 +7,17 @@
     "htm": "../../vendor/htm/dist/htm.mjs",
     "@tanstack/store": "../../vendor/tanstack-store/dist/index.js",
     "@tanstack/table-core": "../../vendor/tanstack-table/dist/index.js",
+    "@tanstack/table-core/core/table/constructTable.js": "../../vendor/tanstack-table/dist/core/table/constructTable.js",
+    "@tanstack/table-core/features/cell-selection/cellSelectionFeature.js": "../../vendor/tanstack-table/dist/features/cell-selection/cellSelectionFeature.js",
+    "@tanstack/table-core/features/cell-spanning/cellSpanningFeature.js": "../../vendor/tanstack-table/dist/features/cell-spanning/cellSpanningFeature.js",
+    "@tanstack/table-core/features/column-ordering/columnOrderingFeature.js": "../../vendor/tanstack-table/dist/features/column-ordering/columnOrderingFeature.js",
+    "@tanstack/table-core/features/column-pinning/columnPinningFeature.js": "../../vendor/tanstack-table/dist/features/column-pinning/columnPinningFeature.js",
+    "@tanstack/table-core/features/column-resizing/columnResizingFeature.js": "../../vendor/tanstack-table/dist/features/column-resizing/columnResizingFeature.js",
+    "@tanstack/table-core/features/column-sizing/columnSizingFeature.js": "../../vendor/tanstack-table/dist/features/column-sizing/columnSizingFeature.js",
+    "@tanstack/table-core/features/column-visibility/columnVisibilityFeature.js": "../../vendor/tanstack-table/dist/features/column-visibility/columnVisibilityFeature.js",
+    "@tanstack/table-core/features/row-sorting/rowSortingFeature.js": "../../vendor/tanstack-table/dist/features/row-sorting/rowSortingFeature.js",
+    "@tanstack/table-core/helpers/tableFeatures.js": "../../vendor/tanstack-table/dist/helpers/tableFeatures.js",
+    "@tanstack/table-core/utils.js": "../../vendor/tanstack-table/dist/utils.js",
     "@tanstack/virtual-core": "../../vendor/tanstack-virtual/dist/esm/index.js",
     "@tanstack/table-core/store-reactivity-bindings": "../../vendor/tanstack-table/dist/store-reactivity-bindings.js"
   }

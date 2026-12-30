@@ -10,7 +10,10 @@ import { Avatar, Failed, Loading } from '../kit/bits.js';
 import { Tile } from '../components/groups.js';
 import { Icon } from '../kit/icon.js';
 import { openDialog } from '../kit/dialog.js';
-import { PortfolioDialog } from './portfolio-dialog.js';
+import { later } from '../app/later.js';
+
+// Drawn or opened only after the first paint: loaded by import() (S17.3.4).
+const PortfolioDialog = later(() => import('./portfolio-dialog.js'), 'PortfolioDialog');
 
 export default function Portfolios() {
   useTitle('Portfolios');

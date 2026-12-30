@@ -13,7 +13,7 @@ import { Avatar, Loading } from '../kit/bits.js';
 import { Tile } from './groups.js';
 import { saveNow } from './draft-form.js';
 import { shareRec } from './share.js';
-import { uploadAll } from './document.js';
+import { uploadAll } from './document-files.js';
 
 const ALLOWS =
   /** @type {[string, string][]} */ ([['none', 'None'], ['read', 'Read'], ['write', 'Write']]);

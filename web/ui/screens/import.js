@@ -11,7 +11,6 @@ import { finished } from '../api/jobs.js';
 import { changes } from '../app/stream.js';
 import { cents, date, fromCents, money, symbol } from '../kit/format.js';
 import { Dialog, openDialog } from '../kit/dialog.js';
-import { TransactionDialog } from './transaction-dialog.js';
 import { useDialogGuide } from '../components/help.js';
 import { errAt, Field, FormError, Input, Select, Switch, TypedInput } from '../kit/fields.js';
 import { Icon } from '../kit/icon.js';
@@ -19,6 +18,10 @@ import { toast } from '../kit/toast.js';
 import { StatePill } from '../kit/state.js';
 import { asNumber, ListGrid, useTyped } from '../components/listgrid.js';
 import { isTicked } from '../kit/grid/selection.js';
+import { later } from '../app/later.js';
+
+// Drawn or opened only after the first paint: loaded by import() (S17.3.4).
+const TransactionDialog = later(() => import('./transaction-dialog.js'), 'TransactionDialog');
 
 const LATE = 'The import is taking too long; it carries on, and its result shows later.';
 

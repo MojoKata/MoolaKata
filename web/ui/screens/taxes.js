@@ -15,7 +15,6 @@ import { openDialog } from '../kit/dialog.js';
 import { Field, ReadValue, Seg, Select, SwitchRow, TypedInput } from '../kit/fields.js';
 import { Icon } from '../kit/icon.js';
 import { RowActions } from '../kit/list-actions.js';
-import { ShareDialog } from '../components/share.js';
 import { toast } from '../kit/toast.js';
 import { ACCEPT, uploadAll } from '../components/document.js';
 import { book as bookPref } from '../store/prefs.js';
@@ -35,6 +34,10 @@ import {
 import { confirmAction } from '../kit/confirm.js';
 import { choicesOf, editTool, ListGrid } from '../components/listgrid.js';
 import { rowActions } from '../kit/grid/row-actions.js';
+import { later } from '../app/later.js';
+
+// Drawn or opened only after the first paint: loaded by import() (S17.3.4).
+const ShareDialog = later(() => import('../components/share.js'), 'ShareDialog');
 
 export const TABS = /** @type {[string, string][]} */ ([
   ['summary', 'Summary'],
@@ -246,7 +249,6 @@ function Summary({ b, done }) {
               {
                 glyph: 'minus',
                 tip: 'Leave Out',
-                label: `Leave ${a.name} Out`,
                 why: whyNot(b, 'configurable'),
                 onClick: () => count.run(a, false).catch(() => {}),
               },
@@ -264,7 +266,6 @@ function Summary({ b, done }) {
                 {
                   glyph: 'plus',
                   tip: 'Count It',
-                  label: `Count ${a.name}`,
                   why: whyNot(b, 'configurable'),
                   onClick: () => count.run(a, null).catch(() => {}),
                 },

@@ -14,8 +14,12 @@ import { RowActions } from '../kit/list-actions.js';
 import { toast } from '../kit/toast.js';
 import { Action } from '../kit/state.js';
 import { saveNow } from './draft-form.js';
-import { ACCEPT, DocumentDialog, DocumentLinkRec } from './document.js';
-import { UploadDialog } from './upload-dialog.js';
+import { ACCEPT, DocumentLinkRec } from './document-files.js';
+import { later } from '../app/later.js';
+
+// Drawn or opened only after the first paint: loaded by import() (S17.3.4).
+const DocumentDialog = later(() => import('./document.js'), 'DocumentDialog');
+const UploadDialog = later(() => import('./upload-dialog.js'), 'UploadDialog');
 
 /**
  * @param {{ kind: 'account' | 'person', id: string, why: string | null, list: string,

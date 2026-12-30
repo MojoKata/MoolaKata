@@ -25,20 +25,23 @@ import { ModelsChart } from '../charts/chart.js';
 import { useDialogGuide, useGuide } from '../components/help.js';
 import { loadSession, session } from '../store/session.js';
 import { AccessTokens } from '../components/tokens.js';
-import { Connections } from '../components/connections.js';
 import { NOT_AN_IMAGE, squareAvatar } from '../components/avatar-pick.js';
 import { copied, num } from '../kit/dec.js';
 import { Draft, Record as Rec } from '../app/draft.js';
-import { openMenu } from '../kit/menu.js';
 import { Icon } from '../kit/icon.js';
 import { DraftForm, RecField, saveNow, useDraft } from '../components/draft-form.js';
-import { asFields, birthdayError, DAY } from './gifts.js';
+import { asFields, birthdayError, DAY } from './gift-parts.js';
+import { MODEL_NAMES } from '../app/models.js';
 import { FIELDS } from '../api/fields.js';
 import { confirmAction } from '../kit/confirm.js';
 import { Action, Attention, Empty, StatePill } from '../kit/state.js';
 import { RowActions } from '../kit/list-actions.js';
 import { startAgain } from '../store/prefs.js';
 import { ListGrid } from '../components/listgrid.js';
+import { later, openMenu } from '../app/later.js';
+
+// Drawn or opened only after the first paint: loaded by import() (S17.3.4).
+const Connections = later(() => import('../components/connections.js'), 'Connections');
 
 /** The user's own assumptions (S6.3), as their form's draft edits them. */
 class AsmRec extends Rec {
@@ -923,14 +926,6 @@ function Assumptions() {
               </${DraftForm}>
   `;
 }
-
-export const MODEL_NAMES = /** @type {Record<string, string>} */ ({
-  powerLaw: 'Power law',
-  logRegression: 'Log regression',
-  stockToFlow: 'Stock-to-flow',
-  saylor: 'Saylor base',
-  ark: 'ARK base',
-});
 
 /** Compare models (S6.3.1.1): their median paths and figures, with their sources and records. */
 function BitcoinModels({ close }) {

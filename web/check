@@ -92,6 +92,9 @@ fi
 if want static; then
 timing=static
 step "OpenAPI and typedef drift" py python -m moolakata.contract check
+# Each screen's first paint and its change from first-screen.json (S17.3.4), printed for the
+# run's log; test_first_screen is what holds them.
+step "each screen's first paint" py python -m moolakata.dev.firstscreen report
 timing=""
 fi
 # The mockup generated from the app (S12.9): built, then opened screen by screen; CI keeps it as

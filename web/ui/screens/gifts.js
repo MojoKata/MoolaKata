@@ -22,20 +22,23 @@ import { whyRead } from '../app/draft.js';
 import { Action, Attention, RowTool, StatePill } from '../kit/state.js';
 import { asNumber, editTool, ListGrid } from '../components/listgrid.js';
 import {
-  GiftDialog,
   giverNames,
   named,
-  PersonDialog,
   personOf,
-  PlanDialog,
   STATUS,
   StatusPill,
   useChoices,
   within,
-} from './gift-dialogs.js';
+} from './gift-parts.js';
 import { rowActions } from '../kit/grid/row-actions.js';
+import { later } from '../app/later.js';
 
-export { asFields, birthdayError, DAY, STATUS } from './gift-dialogs.js';
+// Drawn or opened only after the first paint: loaded by import() (S17.3.4).
+const GiftDialog = later(() => import('./gift-dialogs.js'), 'GiftDialog');
+const PersonDialog = later(() => import('./gift-dialogs.js'), 'PersonDialog');
+const PlanDialog = later(() => import('./gift-dialogs.js'), 'PlanDialog');
+
+export { asFields, birthdayError, DAY, STATUS } from './gift-parts.js';
 
 /** What an occasion's pill inside its lead time means (S12.19.3). */
 const LEAD_WHY = 'Inside its Remind us time, so it shows on its givers’ Dashboards.';

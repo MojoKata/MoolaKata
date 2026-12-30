@@ -16,7 +16,7 @@ import { Field, Input, Select, TypedInput } from '../kit/fields.js';
 import { Reads } from './reads.js';
 import { Icon } from '../kit/icon.js';
 import { toast } from '../kit/toast.js';
-import { ACCEPT, uploadAll } from './document.js';
+import { ACCEPT, uploadAll } from './document-files.js';
 import { BY_TYPE } from '../account-types/index.js';
 import { Dec, dec, num } from '../kit/dec.js';
 import { READ_ONLY, Record, whyNotAdd, whyRead } from '../app/draft.js';

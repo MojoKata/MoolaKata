@@ -16,13 +16,11 @@ import { Icon } from '../kit/icon.js';
 import { Dialog, openDialog } from '../kit/dialog.js';
 import { errAt, Field, FormError, Input, Select, SwitchRow, TypedInput } from '../kit/fields.js';
 import { toast } from '../kit/toast.js';
-import { ShareDialog } from '../components/share.js';
 import { BarChart, FlowChart } from '../charts/chart.js';
 import { Dec, dec, num } from '../kit/dec.js';
 import { READ_ONLY, Record, whyNot, whyNotAdd, whyRead } from '../app/draft.js';
 import { DraftDialog, RecField, saveNow, saveOne, useDraft } from '../components/draft-form.js';
 import { FIELDS } from '../api/fields.js';
-import { TransactionDialog } from './transaction-dialog.js';
 import { changes } from '../app/stream.js';
 import { spreadByBalance } from '../app/reserves.js';
 import { Amt, said } from '../kit/amount.js';
@@ -38,6 +36,11 @@ import {
 } from '../components/listgrid.js';
 import { rowActions } from '../kit/grid/row-actions.js';
 import { RowActions } from '../kit/list-actions.js';
+import { later } from '../app/later.js';
+
+// Drawn or opened only after the first paint: loaded by import() (S17.3.4).
+const ShareDialog = later(() => import('../components/share.js'), 'ShareDialog');
+const TransactionDialog = later(() => import('./transaction-dialog.js'), 'TransactionDialog');
 
 /** Money drawn as an amount, blurred in privacy mode (S12.3). @param {any} v @param {any} [o] */
 const shownMoney = (v, o) => html`<span class="amt">${money(v, o)}</span>`;
@@ -756,7 +759,6 @@ function BudgetList({ budgets, reload }) {
           x.active ? null : {
             glyph: 'star',
             tip: 'Make Active',
-            label: `Make ${x.name} Active`,
             asks: true,
             onClick: () =>
               openDialog(MakeActiveDialog, { b: x, from: active }).then((y) => y && reload()),
@@ -764,7 +766,6 @@ function BudgetList({ budgets, reload }) {
           {
             glyph: 'copy',
             tip: 'Copy as Scenario',
-            label: `Copy ${x.name} as Scenario`,
             asks: true,
             onClick: () =>
               openDialog(CopyDialog, { b: x }).then((y) => {

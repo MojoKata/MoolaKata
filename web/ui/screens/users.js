@@ -77,7 +77,6 @@ export default function Users() {
                 {
                   glyph: 'play',
                   tip: 'Make Active',
-                  label: `Make ${x.displayName} Active`,
                   tone: 'accent',
                   why: busy === x.id ? 'Working…' : null,
                   onClick: () => setActive(x, true),

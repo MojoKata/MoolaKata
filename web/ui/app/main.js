@@ -1,7 +1,7 @@
 // The browser app's entry point: the session decides between the locked screen (or a new
 // server's welcome), the first admin's setup, sign-in, and the frame with its screens.
 import { options, render } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect } from 'preact/hooks';
 import { lazy, LocationProvider, Route, Router, useLocation } from 'preact-iso';
 import { html } from './html.js';
 import { said } from '../kit/amount.js';
@@ -12,22 +12,21 @@ import { ended, loadSession, lostChanges, session } from '../store/session.js';
 import { connect, disconnect } from './stream.js';
 import { PUBLIC_PATHS, PublicScreens, Screens, SetupScreen } from './router.js';
 import { Frame } from '../components/frame.js';
-import { dialogHasChanges, DialogHost, placeDialogs } from '../kit/dialog.js';
-import { MenuHost } from '../kit/menu.js';
-import { PickerHost } from '../kit/picker.js';
+import { checkOnSubmit, linkRecords, placeDialogs } from '../kit/setup.js';
 import { Toasts } from '../kit/toast.js';
 import { installTooltips, TooltipHost } from '../kit/tooltip.js';
-import { checkOnSubmit, linkRecords } from '../kit/fields.js';
 import { Formats } from '../kit/formats.js';
 import { homeEndInText } from '../kit/keys.js';
 import { formChanges, installGuard } from './guard.js';
 import { endTour } from '../store/tour.js';
 import { paneWidth } from '../components/help.js';
 import { pageOf } from './pages.js';
+import { hosts, loadHosts, loadLater } from './later.js';
 
 // What the ui-kit is told of the app (S17.3.10.1): a record's page, for a list's read link; and
 // where dialogs sit: beside the guide, which stays in reach, over the rest of the frame, and
-// what else may hold changes not saved (a screen's form).
+// what else may hold changes not saved (a screen's form). Said here, before the kit's fields and
+// dialogs load, after the first paint (S17.3.4).
 linkRecords(pageOf);
 placeDialogs({
   beside: () => document.querySelector('.app > .help'),
@@ -58,19 +57,24 @@ const LinkedWindow = lazy(() => import('../screens/linked.js'));
 // new server, the welcome that makes the key (S15.4.4).
 const LockedScreen = lazy(() => import('../screens/locked.js'));
 
-// The question asked before a destructive action (S12.16), loaded after the first paint:
-// the first screen asks none (S17.3.4), and one asked before it loads waits for it.
-const confirms = () => import('../kit/confirm.js');
-function LaterConfirmHost() {
-  const [Host, setHost] = useState(/** @type {any} */ (null));
-  useEffect(() => {
-    confirms().then((m) => setHost(() => m.ConfirmHost));
-  }, []);
-  return Host ? html`<${Host} />` : null;
+// The kit's dialogs, menus, pickers and the question asked before a destructive action
+// (S12.16), loaded after the first paint, at a quiet moment, with the kit's fields: a screen
+// draws without them (S17.3.4), and one used before they load waits for them.
+function LaterHosts() {
+  useEffect(() => loadLater([() => import('../kit/fields.js')]), []);
+  const h = hosts.value;
+  if (!h) return null;
+  return html`
+    <${h.dialog.DialogHost} />
+    <${h.confirm.ConfirmHost} />
+    <${h.menu.MenuHost} />
+    <${h.picker.PickerHost} />
+  `;
 }
 
 function signOutLocally(/** @type {string} */ why) {
-  lostChanges.value = dialogHasChanges();
+  // No dialog is open before the dialogs' module has loaded.
+  lostChanges.value = hosts.value?.dialog.dialogHasChanges() ?? false;
   endTour(); // a tour lasts while the session does (S12.17.2)
   disconnect();
   session.value = null;
@@ -127,10 +131,7 @@ function Root() {
     <${Formats.Provider} value=${formats}>
       <${LocationProvider}>
         <${App} />
-        <${DialogHost} />
-        <${LaterConfirmHost} />
-        <${MenuHost} />
-        <${PickerHost} />
+        <${LaterHosts} />
         <${TooltipHost} />
         <${Toasts} />
         </${LocationProvider}>
@@ -158,8 +159,8 @@ installGuard();
 whenSignedOut((code) => signOutLocally(code === 'account-disabled' ? 'disabled' : 'expired'));
 // A route that would move a filed year's gains asks first (S2.8.2), as the save does.
 whenClosedYear((problem) =>
-  confirms().then((m) =>
-    m.confirmAction({
+  loadHosts().then(({ confirm }) =>
+    confirm.confirmAction({
       title: 'Change a Filed Year?',
       detail: said(
         problem?.amounts?.length

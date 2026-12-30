@@ -81,3 +81,10 @@ export const TYPES = [
 
 /** @type {Record<string, AccountType>} */
 export const BY_TYPE = Object.fromEntries(TYPES.map((t) => [t.type, t]));
+
+/**
+ * The kind of shares an account of this type holds, which its own **Add Trade** opens on
+ * (S12.2.5): coins in a crypto exchange or a wallet, a stock, ETF or fund in any other.
+ * @param {string} type
+ */
+export const kindHeld = (type) => (BY_TYPE[type]?.group === 'crypto' ? 'crypto' : 'stock');

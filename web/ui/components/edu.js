@@ -13,9 +13,8 @@ import { Field, Select } from '../kit/fields.js';
 import { Icon } from '../kit/icon.js';
 import { RowActions } from '../kit/list-actions.js';
 import { toast } from '../kit/toast.js';
-import { ACCEPT, DocumentLinkRec, uploadAll } from './document.js';
+import { ACCEPT, DocumentLinkRec, uploadAll } from './document-files.js';
 import { FanChart } from '../charts/chart.js';
-import { EducationAnswer } from '../screens/projections.js';
 import { num } from '../kit/dec.js';
 import { canAdd, READ_ONLY, Record, whyNotAdd } from '../app/draft.js';
 import { FIELDS } from '../api/fields.js';
@@ -24,6 +23,10 @@ import { openDialog } from '../kit/dialog.js';
 import { useDialogGuide } from './help.js';
 import { Action, StatePill } from '../kit/state.js';
 import { asNumber, ListGrid, useTyped } from './listgrid.js';
+import { later } from '../app/later.js';
+
+// Drawn or opened only after the first paint: loaded by import() (S17.3.4).
+const EducationAnswer = later(() => import('../screens/projections.js'), 'EducationAnswer');
 
 /** A 529's plan (S1.8.1), in its account's draft. */
 export class EduPlanRec extends Record {

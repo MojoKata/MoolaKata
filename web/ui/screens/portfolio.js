@@ -12,12 +12,16 @@ import { Chips, Empty, Failed, Loading, Tabs } from '../kit/bits.js';
 import { Tile } from '../components/groups.js';
 import { Icon } from '../kit/icon.js';
 import { openDialog } from '../kit/dialog.js';
-import { ShareDialog } from '../components/share.js';
 import { AllocationChart, RANGES, TimeChart } from '../charts/chart.js';
-import { BENCHMARKS, PortfolioDialog } from './portfolio-dialog.js';
+import { BENCHMARKS } from './portfolio-dialog.js';
 import { whyNot, whyRead } from '../app/draft.js';
 import { Action, StatePill } from '../kit/state.js';
 import { asNumber, ListGrid } from '../components/listgrid.js';
+import { later } from '../app/later.js';
+
+// Drawn or opened only after the first paint: loaded by import() (S17.3.4).
+const ShareDialog = later(() => import('../components/share.js'), 'ShareDialog');
+const PortfolioDialog = later(() => import('./portfolio-dialog.js'), 'PortfolioDialog');
 
 const TABS = /** @type {[string, string][]} */ ([
   ['performance', 'Performance'],

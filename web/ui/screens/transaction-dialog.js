@@ -11,11 +11,13 @@ import { Amt, said } from '../kit/amount.js';
 import { api } from '../api/client.js';
 import { FIELDS } from '../api/fields.js';
 import { canAdd, Draft, READ_ONLY, Record, whyRead } from '../app/draft.js';
+import { TRADE, Txn } from '../components/txn-record.js';
+
+export { Txn };
 import { transferLotsLine } from '../app/warnings.js';
 import { Dec } from '../kit/dec.js';
 import { DraftDialog, RecField, useDraft } from '../components/draft-form.js';
 import { useDialogGuide } from '../components/help.js';
-import { NewRuleDialog } from '../components/rules.js';
 import { Field, NumberInput, Seg, Switch, SwitchRow, TypedInput } from '../kit/fields.js';
 import { Reads, useReadWhy } from '../components/reads.js';
 import { Icon } from '../kit/icon.js';
@@ -28,6 +30,10 @@ import { confirmAction } from '../kit/confirm.js';
 import { Dialog, openDialog } from '../kit/dialog.js';
 import { Action } from '../kit/state.js';
 import { GivenLots, isBitcoin, LotPicks, Pick } from '../components/lot-picks.js';
+import { later } from '../app/later.js';
+
+// Drawn or opened only after the first paint: loaded by import() (S17.3.4).
+const NewRuleDialog = later(() => import('../components/rules.js'), 'NewRuleDialog');
 
 const BANK_KINDS = /** @type {[string, string][]} */ ([
   ['withdrawal', 'Money out'],
@@ -51,7 +57,6 @@ const TRADE_KINDS = /** @type {[string, string][]} */ ([
   ['withdrawal', 'Cash out'],
   ['fee', 'Fee'],
 ]);
-const TRADE = ['buy', 'sell', 'reinvest', 'transfer-in', 'transfer-out', 'reward'];
 // The other half of a pair its reader doesn't see: never sent, only changed to none.
 const UNSEEN_HALF = 'unseen';
 // A physical asset's items carry their purchase, improvements and sale: its account takes
@@ -63,19 +68,6 @@ const ASSET_KINDS = /** @type {[string, string][]} */ ([['transfer', 'Transfer']
  * @param {any} type
  */
 const kindsFor = (type) => type.investing ? TRADE_KINDS : type.physical ? ASSET_KINDS : BANK_KINDS;
-
-/**
- * The owner's own contribution to a traditional IRA, which is deductible or not (S8.6): money
- * in, not an employer's, a rollover's or a conversion's.
- * @param {Txn} r
- */
-const contributes = (r) => {
-  const amount = r.get('amount');
-  return r.typeOf(r.get('accountId')) === 'ira' &&
-    ['deposit', 'transfer'].includes(r.get('kind')) &&
-    amount != null && !Dec.of(amount).isNegative() && !Dec.of(amount).isZero() &&
-    [null, '', 'employee'].includes(r.get('contributionSource') ?? null);
-};
 
 const DEDUCTIBLE = /** @type {[string, string][]} */ ([
   ['', 'Not decided'],
@@ -103,65 +95,6 @@ function Deductible({ rec, label, id }) {
  * A transaction as its dialog's draft edits it (S2.6, S12.15). Its parts are records of their
  * own (`Part`), so each keeps its id, and what pays it back with it (S2.9).
  */
-export class Txn extends Record {
-  /** @override */
-  static prefix = 'Txn';
-  /** @override */
-  static fields = FIELDS.TxnRecord;
-  /** @override */
-  static defaults = {
-    kind: 'withdrawal',
-    payee: null,
-    memo: null,
-    categoryId: null,
-    tagIds: [],
-    leftOutOf: [],
-    cleared: false,
-  };
-  /** @override */
-  static rules = {
-    // A transfer-in's basis and lots are typed with it (S2.6); the one paid back is named
-    // (S2.9). What a kind doesn't have goes when it is switched: the save refuses it (R3.11).
-    costBasis: { when: (/** @type {Txn} */ r) => r.get('kind') === 'transfer-in' },
-    transferLots: { when: (/** @type {Txn} */ r) => r.get('kind') === 'transfer-in' },
-    owedBy: { when: (/** @type {Txn} */ r) => r.get('reimbursable') != null },
-    // A trade's shares, price and fees, 0 for none; other money has none (R3.11).
-    quantity: { when: (/** @type {Txn} */ r) => TRADE.includes(r.get('kind')) },
-    price: { when: (/** @type {Txn} */ r) => TRADE.includes(r.get('kind')) },
-    fees: { when: (/** @type {Txn} */ r) => TRADE.includes(r.get('kind')) },
-    // A dividend's type (S2.5), and money paid in as a contribution (S8.6).
-    dividendType: {
-      when: (/** @type {Txn} */ r) => ['dividend', 'reinvest'].includes(r.get('kind')),
-    },
-    contributionYear: {
-      when: (/** @type {Txn} */ r) => ['deposit', 'transfer'].includes(r.get('kind')),
-    },
-    contributionSource: {
-      when: (/** @type {Txn} */ r) => ['deposit', 'transfer'].includes(r.get('kind')),
-    },
-    // Only a contribution to a traditional IRA is deductible or not (S8.6).
-    deductible: { when: contributes },
-  };
-  /** The kinds an account's type takes. @type {(accountId: string) => string[]} */
-  kindsOf = () => [];
-  /** An account's type. @type {(accountId: string) => string | undefined} */
-  typeOf = () => undefined;
-
-  /**
-   * A new transaction's account takes a kind its type has: its first, otherwise. A kind that
-   * is a trade starts its fees at 0, filled in as if typed: cleared, they stay blank and are
-   * refused, never read as none (R3.11). @override
-   */
-  onSet(/** @type {string} */ name) {
-    if (name === 'accountId') {
-      const kinds = this.kindsOf(this.get('accountId'));
-      if (!kinds.includes(this.get('kind'))) this.set('kind', kinds[0], 'accountId');
-    }
-    if ((name === 'accountId' || name === 'kind') && TRADE.includes(this.get('kind'))) {
-      if (this.get('fees') == null) this.set('fees', '0', name);
-    }
-  }
-}
 
 /** A part of a transaction's amount with its own category (S2.6). */
 class Part extends Record {

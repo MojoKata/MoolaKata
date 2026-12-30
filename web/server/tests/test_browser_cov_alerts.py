@@ -65,8 +65,11 @@ def test_leave_them_out_from_the_alert_resolves_it(browser, household, left_out)
         .inner_text()
         .startswith("alerted.ofx · added 0, matched 0 · opened ")
     )
-    fix = page.locator(row).get_by_role("link", name="Move Start")
-    assert fix.get_attribute("href") == left_out["link"]
+    # Its row actions (S12.20.19): the place that fixes it, named as the place, opens it.
+    page.locator(row).get_by_role("button", name="Move Start").click()
+    page.wait_for_url(f"**{left_out['link']}")
+    page.go_back()
+    wait(page, row, problems)
     page.locator(row).get_by_role("button", name="Leave Them Out").click()
     wait(page, '.toast:has-text("Done")', problems)
     done = f'{RESOLVED} .list-item:has-text("{left_out["title"]}")'

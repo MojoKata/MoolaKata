@@ -4,7 +4,6 @@
 // the grid's Reset and Columns. The header's tools are drawn by the grid (`tooled`), the ⋮ among them.
 import { useRef, useState } from 'preact/hooks';
 import { html } from '../html.js';
-import { openMenu } from '../menu.js';
 import { dragGhost, dropPlace } from './order.js';
 
 /**
@@ -32,7 +31,9 @@ export function siblings(column, shown) {
  *       sorting: (() => void) | null } } }} o
  */
 export function columnMenu(e, column, o) {
-  openMenu(/** @type {any} */ (e), () => columnItems(column, o));
+  // The kit's menus load at their first use, not with the grid (S17.3.4).
+  const at = /** @type {any} */ ({ currentTarget: e.currentTarget });
+  import('../menu.js').then((m) => m.openMenu(at, () => columnItems(column, o)));
 }
 
 /** @param {any} column @param {Parameters<typeof columnMenu>[2]} o */

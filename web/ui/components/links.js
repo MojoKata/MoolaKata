@@ -26,7 +26,7 @@ import {
 } from '../kit/fields.js';
 import { Failed, Loading } from '../kit/bits.js';
 import { Icon } from '../kit/icon.js';
-import { openMenu } from '../kit/menu.js';
+import { openMenu } from '../app/later.js';
 import { toast } from '../kit/toast.js';
 import { rowActions } from '../kit/grid/row-actions.js';
 import { DraftForm } from './draft-form.js';

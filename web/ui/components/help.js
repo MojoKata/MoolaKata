@@ -7,7 +7,6 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { guides, shots } from '../app/config.js';
 import { helpOpen, helpWidth } from '../store/prefs.js';
-import { assemble, glossary, render } from './markdown.js';
 import { Icon } from '../kit/icon.js';
 
 /** The guide of the screen in view: its key, and values its parts need (the account type). */
@@ -63,8 +62,14 @@ function load(name) {
   return cache.get(name);
 }
 
+// The guides' Markdown, loaded when the pane first shows one, after the first paint (S17.3.4).
+/** @type {Promise<typeof import('./markdown.js')> | null} */
+let markdownModule = null;
+const markdown = () => (markdownModule ??= import('./markdown.js'));
+
 export function HelpPane() {
   const ref = useRef(/** @type {HTMLElement | null} */ (null));
+  const [mdm, setMdm] = useState(/** @type {typeof import('./markdown.js') | null} */ (null));
   // The guide drawn, with its key: `data-guide` names the guide shown, not the one asked for,
   // so whatever reads the pane after a change waits for the new guide's text.
   const [shown, setShown] = useState(
@@ -78,13 +83,16 @@ export function HelpPane() {
 
   // Without the terms or the forms a guide still shows, its acronyms and forms plain.
   useEffect(() => {
-    load('terms').then((text) => setTerms(glossary(text)), () => {});
-    load('forms').then((text) => setForms(glossary(text)), () => {});
+    markdown().then((m) => {
+      setMdm(m);
+      load('terms').then((text) => setTerms(m.glossary(text)), () => {});
+      load('forms').then((text) => setForms(m.glossary(text)), () => {});
+    });
   }, []);
 
   useEffect(() => {
     let live = true;
-    load(key).then((text) => assemble(text, load, vars)).then(
+    Promise.all([load(key), markdown()]).then(([text, m]) => m.assemble(text, load, vars)).then(
       (text) => live && setShown({ key, md: text }),
       () => live && setShown({ key, md: `# ${key}\n\nThis screen's guide is missing.` }),
     );
@@ -158,7 +166,7 @@ export function HelpPane() {
         tabindex="0" onPointerDown=${drag} onKeyDown=${keys}></div>
       <button type="button" class="icon-btn help-close" aria-label="Close help (F1)"
         onClick=${() => (helpOpen.value = false)}><${Icon} name="x" /></button>
-      <div class="guide" data-guide=${shown?.key}>${md === null ? null : render(
+      <div class="guide" data-guide=${shown?.key}>${md === null || !mdm ? null : mdm.render(
         md,
         (src) =>
           /^https?:|^\//.test(src)

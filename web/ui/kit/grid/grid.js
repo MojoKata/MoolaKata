@@ -11,19 +11,19 @@
 // caller passes none, the grid keeps its own. Its rows come from a source (source.js).
 import './env.js';
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
-import {
-  cellSelectionFeature,
-  cellSpanningFeature,
-  columnOrderingFeature,
-  columnPinningFeature,
-  columnResizingFeature,
-  columnSizingFeature,
-  columnVisibilityFeature,
-  constructTable,
-  functionalUpdate,
-  rowSortingFeature,
-  tableFeatures,
-} from '@tanstack/table-core';
+// TanStack Table's features each from its own module, not its index, which loads every one:
+// a grid's first paint loads only those it uses (S17.3.4).
+import { constructTable } from '@tanstack/table-core/core/table/constructTable.js';
+import { cellSelectionFeature } from '@tanstack/table-core/features/cell-selection/cellSelectionFeature.js';
+import { cellSpanningFeature } from '@tanstack/table-core/features/cell-spanning/cellSpanningFeature.js';
+import { columnOrderingFeature } from '@tanstack/table-core/features/column-ordering/columnOrderingFeature.js';
+import { columnPinningFeature } from '@tanstack/table-core/features/column-pinning/columnPinningFeature.js';
+import { columnResizingFeature } from '@tanstack/table-core/features/column-resizing/columnResizingFeature.js';
+import { columnSizingFeature } from '@tanstack/table-core/features/column-sizing/columnSizingFeature.js';
+import { columnVisibilityFeature } from '@tanstack/table-core/features/column-visibility/columnVisibilityFeature.js';
+import { rowSortingFeature } from '@tanstack/table-core/features/row-sorting/rowSortingFeature.js';
+import { tableFeatures } from '@tanstack/table-core/helpers/tableFeatures.js';
+import { functionalUpdate } from '@tanstack/table-core/utils.js';
 import { storeReactivityBindings } from '@tanstack/table-core/store-reactivity-bindings';
 import {
   elementScroll,

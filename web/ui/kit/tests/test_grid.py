@@ -1514,6 +1514,8 @@ def test_a_columns_menu_reads_in_sentence_case_its_grids_items_last(page, kit):
     open_page(page, kit, "grid")
     cell(page, "held", -1, QUANTITY).locator(".grid-hmenu").click()
     menu = page.get_by_role("menu").first
+    # The menus load at their first use (S17.3.4): read it once it is drawn.
+    expect(menu).to_be_visible()
     items = [t.strip().rstrip("›").strip() for t in menu.locator(":scope > *").all_inner_texts()]
     assert items == ["Sort ascending", "Sort descending", "Move", "", "Filter", "Filters", "",
                      "Reset", "Columns"]  # fmt: skip
