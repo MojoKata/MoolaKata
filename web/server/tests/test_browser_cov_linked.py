@@ -403,10 +403,11 @@ def test_a_document_on_a_gift_or_a_donation_names_it_and_none_at_all_says_so(pag
 
 
 def test_a_persons_document_is_about_them_in_the_window_and_on_their_page(page, link):
-    """S11.5.1.2: a document shared on its own that is about a user of its server is named
-    *about* them on the window's Documents screen, and listed, read only, on the page of the
-    person they are here, opening its file; a locked copy's card says where to open it. The
-    answers are changed in the page."""
+    """S11.5.1.2: a document shared on its own that is about users of its server is named
+    *about* them, in a list, on the window's Documents screen, and listed, read only, on the
+    page of each person they are here, opening its file, one not arrived by what came with it;
+    a locked copy's card says where to open it, and one that shares nothing about them says
+    so. The answers are changed in the page."""
     candace = next(p for p in api_items(page, "/ui/api/persons") if p["name"] == "Candace Doe")
     doc = "Docmt_aboutcandace"
 
@@ -421,16 +422,22 @@ def test_a_persons_document_is_about_them_in_the_window_and_on_their_page(page, 
         got = pass_on(route)
         body = got.json()
         body["items"].append({"id": doc, "itemId": doc, "contentType": "image/png", "length": 1,
-                              "thumbnail": None, "about": "Candace Doe",
-                              "aboutPersonId": candace["id"],
+                              "thumbnail": None,
+                              "about": [{"name": "Candace Doe", "personId": candace["id"]},
+                                        {"name": "Bill Doe", "personId": "Persn_bill"}],
                               "meta": {"kind": "certificate", "payee": "Passport"}})  # fmt: skip
         route.fulfill(response=got, json=body)
 
     card = {"linkId": link, "serverName": "doe-parents", "locked": False,
             "files": [{"id": doc, "itemId": doc, "contentType": "image/png", "length": 1,
-                       "thumbnail": None, "about": "Candace Doe", "aboutPersonId": candace["id"],
+                       "thumbnail": None,
+                       "about": [{"name": "Candace Doe", "personId": candace["id"]}],
                        "meta": {"kind": "certificate", "payee": "Passport",
-                                "date": "2026-05-14"}}]}  # fmt: skip
+                                "date": "2026-05-14"}},
+                      {"id": "Docmt_later", "itemId": "Docmt_later", "contentType": "image/png",
+                       "length": 1, "thumbnail": None, "arrived": False,
+                       "about": [{"name": "Candace Doe", "personId": candace["id"]}],
+                       "meta": {"kind": "certificate", "date": "2026-01-03"}}]}  # fmt: skip
     answer = {"cards": [card]}
 
     def theirs(route):
@@ -447,13 +454,19 @@ def test_a_persons_document_is_about_them_in_the_window_and_on_their_page(page, 
             ".content .card", has=page.locator("h3", has_text="Certificate")
         )
         expect(certificates.locator(".list-item", has_text="Passport")).to_contain_text(
-            "about Candace Doe"
+            "about Candace Doe and Bill Doe"
         )
         visit(page, f"/ui/gifts/people/{candace['id']}")
         linked = page.locator('main .card:has(h3:has-text("Documents on doe-parents"))')
         row = linked.locator("a.list-item", has_text="Passport")
         expect(row).to_contain_text("Certificate · May 14, 2026")
         assert row.get_attribute("href") == f"/ui/api/linked/{link}/files/{doc}"
+        later = linked.locator(".list-item", has_text="not arrived")
+        expect(later).to_contain_text("Certificate · Jan 3, 2026")
+        assert later.evaluate("e => e.tagName") == "DIV"
+        answer["cards"] = [{**card, "files": []}]
+        visit(page, f"/ui/gifts/people/{candace['id']}")
+        expect(linked).to_contain_text("Nothing shared about them")
         answer["cards"] = [{**card, "locked": True, "files": []}]
         visit(page, f"/ui/gifts/people/{candace['id']}")
         expect(linked).to_contain_text("Locked: open doe-parents to enter its access key")

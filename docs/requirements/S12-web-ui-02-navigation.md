@@ -163,7 +163,8 @@
       **Documents** card as an account's (S12.2.2, S9.3), its documents seen as the person
       is (S9.6); and for a person who is a linked server's user, a read-only **Documents**
       card a link, under its server's name, of the documents it shares with the reader
-      about them, each opening its file, or saying the copy is locked (S11.5.1.2);
+      about them, each opening its file, saying the copy is locked, or that nothing is shared
+      about them (S11.5.1.2.1);
    9. **Giving**: the year's target and progress, donations, organizations and the DAF
       (S7.9);
    10. **Taxes**: the tax-book picker (year and filers), **New tax book** and **Share**, then

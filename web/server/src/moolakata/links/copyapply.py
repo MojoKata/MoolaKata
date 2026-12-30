@@ -140,6 +140,12 @@ def shape(c: dict) -> None:
         and texts(c.get("filesRemoved") or [])
         and rows(c.get("files") or [], "id", "itemId", "sha256")
         and all(whole(f.get("length")) for f in c.get("files") or [])
+        # Whom a person's document is about: the sender's users, by id (link-protocol.md §4.4).
+        and all(
+            texts(f["meta"]["about"])
+            for f in c.get("files") or []
+            if isinstance(f.get("meta"), dict) and "about" in f["meta"]
+        )
     )
     if not ok:
         raise ChangeError(f"Change {seq_of(c)} is not in the shape of a change.")

@@ -422,7 +422,10 @@ WELL_FORMED = {
         {"itemId": "Acct_1", "path": "log", "viewer": "", "append": True, "body": {"items": []}},
     ],
     "filesRemoved": ["File_0"],
-    "files": [{"id": "File_1", "itemId": "Acct_1", "sha256": "ab", "length": 5}],
+    "files": [
+        {"id": "File_1", "itemId": "Acct_1", "sha256": "ab", "length": 5},
+        {"id": "File_2", "itemId": "File_2", "sha256": "cd", "meta": {"about": ["User_1"]}},
+    ],
     "rows": [{"table": "Transaction", "itemId": "Acct_1", "key": "Txn_1", "row": {"changeSeq": 7}}],
     "totals": [],
 }
@@ -462,6 +465,8 @@ def test_a_change_with_every_part_in_its_shape_is_let_through():
         {"files": [{k: v for k, v in FILE.items() if k != "itemId"}]},
         {"files": [{k: v for k, v in FILE.items() if k != "sha256"}]},
         {"files": [{**FILE, "length": "5"}]},
+        {"files": [{**FILE, "meta": {"about": "User_1"}}]},
+        {"files": [{**FILE, "meta": {"about": [1]}}]},
         {"from": "6"},
         {"rows": [{k: v for k, v in ROW.items() if k != "key"}]},
         {"rows": [{**ROW, "row": {"changeSeq": "7"}}]},
