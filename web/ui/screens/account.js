@@ -42,6 +42,7 @@ import { Amt } from '../kit/amount.js';
 import { Chips, Empty, Failed, Loading, Tabs } from '../kit/bits.js';
 import { Tile } from '../components/groups.js';
 import { Icon } from '../kit/icon.js';
+import { RowActions } from '../kit/list-actions.js';
 import { confirmAction } from '../kit/confirm.js';
 import { Dialog, openDialog } from '../kit/dialog.js';
 import { useDialogGuide } from '../components/help.js';
@@ -496,10 +497,17 @@ function Reconcile({ a, all, reload }) {
               )} and ${date(
                 g[1],
               )}.</div>
-            <${Action} class="btn sm" why=${whyNotAdd('Txn', a)} onClick=${() =>
-              openDialog(ImportDialog, { accounts: all, accountId: a.id }).then(
-                again,
-              )}>Import File</${Action}></div>
+            <${RowActions} actions=${[
+              {
+                glyph: 'upload',
+                tip: 'Import File',
+                asks: true,
+                why: whyNotAdd('Txn', a),
+                onClick: () =>
+                  openDialog(ImportDialog, { accounts: all, accountId: a.id }).then(again),
+              },
+            ]} />
+          </div>
         `
       )}
       ${v.overlaps.map((/** @type {string[]} */ o) =>
@@ -574,6 +582,7 @@ function Reconcile({ a, all, reload }) {
 
 /** @param {{ a: any, check: any, all: any[], again: () => void }} p */
 function Mismatch({ a, check, all, again }) {
+  const { route } = useLocation();
   const s = check.suspects;
   // The first row where the file's running balance parts is named and opened (S1.11.3).
   const parting = useApi(s.firstParting ? `/transactions/${s.firstParting}` : null);
@@ -599,9 +608,20 @@ function Mismatch({ a, check, all, again }) {
               <div
                 class="grow"><span class="row-name">Possible duplicate</span>: ${ids
                   .length} identical rows on one day, or rows the file gave the same id.</div>
-              <${Action} class="btn sm" why=${whyRead(a)} onClick=${() =>
-                both.run(ids[0])}>Both Are Real</${Action}>
-                  <a class="btn sm" href=${`/ui/accounts/${a.id}/transactions`}>Remove One</a></div>
+              <${RowActions} actions=${[
+                {
+                  glyph: 'check',
+                  tip: 'Both Are Real',
+                  why: whyRead(a) || (both.busy ? 'Working…' : null),
+                  onClick: () => both.run(ids[0]).catch((e) => toast(e.message)),
+                },
+                {
+                  glyph: 'arrow-right',
+                  tip: 'Remove One',
+                  onClick: () => route(`/ui/accounts/${a.id}/transactions`),
+                },
+              ]} />
+            </div>
           `
         )}
         ${s.changed.length
@@ -625,10 +645,17 @@ function Mismatch({ a, check, all, again }) {
                 class="grow"><span class="row-name">Gap</span>: ${date(
                   g[0],
                 )} to ${date(g[1])} has no imports.</div>
-              <${Action} class="btn sm" why=${whyNotAdd('Txn', a)} onClick=${() =>
-                openDialog(ImportDialog, { accounts: all, accountId: a.id }).then(
-                  again,
-                )}>Import File</${Action}></div>
+              <${RowActions} actions=${[
+                {
+                  glyph: 'upload',
+                  tip: 'Import File',
+                  asks: true,
+                  why: whyNotAdd('Txn', a),
+                  onClick: () =>
+                    openDialog(ImportDialog, { accounts: all, accountId: a.id }).then(again),
+                },
+              ]} />
+            </div>
           `
         )}
         ${row
@@ -640,10 +667,17 @@ function Mismatch({ a, check, all, again }) {
                   row.date,
                 )} · ${row.payee || row.payeeRaw || 'no payee'} · <${Amt} v=${row
                   .amount} signed />.</div>
-              <button type="button" class="btn sm" onClick=${() =>
-                openDialog(TransactionDialog, { txn: row, accounts: all }).then((x) =>
-                  x && again()
-                )}>Open</button>
+              <${RowActions} actions=${[
+                {
+                  glyph: 'pencil',
+                  tip: 'Open',
+                  asks: true,
+                  onClick: () =>
+                    openDialog(TransactionDialog, { txn: row, accounts: all }).then((x) =>
+                      x && again()
+                    ),
+                },
+              ]} />
             </div>
           `
           : null}

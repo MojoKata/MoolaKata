@@ -7,9 +7,10 @@ import { useFormats } from '../kit/formats.js';
 import { useTitle } from '../components/frame.js';
 import { useGuide } from '../components/help.js';
 import { Empty, Failed, Loading } from '../kit/bits.js';
+import { useLocation } from 'preact-iso';
 import { Icon } from '../kit/icon.js';
+import { RowActions } from '../kit/list-actions.js';
 import { toast } from '../kit/toast.js';
-import { leaveOut } from '../components/loan.js';
 
 const EMAILS = /** @type {Record<string, string>} */ ({
   each: 'each alert',
@@ -19,6 +20,7 @@ const EMAILS = /** @type {Record<string, string>} */ ({
 
 export default function Alerts() {
   const fmt = useFormats();
+  const { route } = useLocation();
   useTitle('Alerts');
   useGuide('alerts');
   const res = useApi('/alerts', {}, ['alert']);
@@ -31,9 +33,9 @@ export default function Alerts() {
       res.reload();
     }, (e) => toast(e.message));
   // A fix made from the alert itself: the records its path lists, deleted in one save (Leave
-  // Them Out, S1.9.3).
+  // Them Out, S1.9.3). The loan's module, which holds it, is loaded only for it (S17.3.4).
   const act = (/** @type {any} */ a) =>
-    leaveOut(a.actPath).then(() => {
+    import('../components/loan.js').then((m) => m.leaveOut(a.actPath)).then(() => {
       toast('Done');
       res.reload();
     }, (e) => toast(e.message));
@@ -49,13 +51,15 @@ export default function Alerts() {
             : ''}</div></div>
         ${a.resolvedAt
           ? html`<span class="pill ok">resolved</span>`
-          : html`${
-            a.link ? html`<a class="btn sm" href=${a.link}>${a.fix || 'See It'}</a>` : null
-          }${
-            a.act
-              ? html`<button type="button" class="btn sm" onClick=${() => act(a)}>${a.act}</button>`
-              : null
-          }<button type="button" class="btn sm" onClick=${() => dismiss(a)}>Dismiss</button>`}
+          // Its row actions (S12.20.19), each in its place down the list: the page that fixes
+          // it, the fix made from here, and Dismiss.
+          : html`<${RowActions} actions=${[
+            a.link
+              ? { glyph: 'arrow-right', tip: a.fix || 'See It', onClick: () => route(a.link) }
+              : null,
+            a.act ? { glyph: 'check', tip: a.act, tone: 'accent', onClick: () => act(a) } : null,
+            { glyph: 'x', tip: 'Dismiss', onClick: () => dismiss(a) },
+          ]} />`}
       </div>
     `;
   return html`

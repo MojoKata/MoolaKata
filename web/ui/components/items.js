@@ -25,6 +25,7 @@ import { DraftDialog, RecField, useDraft } from './draft-form.js';
 import { Action, Attention, StatePill } from '../kit/state.js';
 import { asNumber, editTool, ListGrid } from './listgrid.js';
 import { rowActions } from '../kit/grid/row-actions.js';
+import { RowActions } from '../kit/list-actions.js';
 
 export const METALS = /** @type {[string, string][]} */ ([
   ['gold', 'Gold'],
@@ -693,15 +694,24 @@ function ResidencePeriods({ rec, draft, why }) {
               [...new Set(errors)].map((e, i) => html`${i ? ' ' : ''}${said(e)}`)
             }</div>`
             : null}</div>
-          <${Action} class="icon-btn" why=${why} aria-label=${'Change ' + line}
-            onClick=${() => change(ps)}>
-            <${Icon} name="pencil" />
-            </${Action}>
-            <${Action} class="icon-btn" why=${why} aria-label=${'Remove ' + line}
-              onClick=${() => ps.forEach((p) => draft.remove(p))}>
-              <${Icon} name="x" />
-              </${Action}>
-              </div>
+          <${RowActions} actions=${[
+            {
+              glyph: 'pencil',
+              tip: 'Change',
+              label: 'Change ' + line,
+              why,
+              onClick: () => change(ps),
+            },
+            {
+              glyph: 'x',
+              tip: 'Remove',
+              label: 'Remove ' + line,
+              tone: 'deny',
+              why,
+              onClick: () => ps.forEach((p) => draft.remove(p)),
+            },
+          ]} />
+        </div>
       `;
     })}
     ${why
@@ -783,11 +793,16 @@ function Valuations({ it, rec, draft }) {
             }</div>`
             : null
         }</div></div>${html`
-          <${Action} class="icon-btn" why=${whyRead(it)} aria-label=${`Remove the ${
-            date(v.get('date'))
-          } valuation`} onClick=${() => draft.remove(v)}>
-            <${Icon} name="x" />
-            </${Action}>
+          <${RowActions} actions=${[
+            {
+              glyph: 'x',
+              tip: 'Remove',
+              label: `Remove the ${date(v.get('date'))} valuation`,
+              tone: 'deny',
+              why: whyRead(it),
+              onClick: () => draft.remove(v),
+            },
+          ]} />
         `}</div>`
       )
       : html`<${Empty}>No valuations yet</${Empty}>`}
@@ -843,12 +858,17 @@ function Improvements({ it, rec, draft }) {
             }</div>`
             : null}</div></div>
           <${Amt} v=${m.get('amount')} cents=${false} />
-          <${Action} class="icon-btn" why=${whyRead(it)}
-            aria-label=${'Remove ' + m.get('description')} onClick=${() => draft.remove(m)}>
-            <${Icon}
-              name="x" />
-            </${Action}>
-            </div>
+          <${RowActions} actions=${[
+            {
+              glyph: 'x',
+              tip: 'Remove',
+              label: 'Remove ' + m.get('description'),
+              tone: 'deny',
+              why: whyRead(it),
+              onClick: () => draft.remove(m),
+            },
+          ]} />
+        </div>
       `
     )}
     ${!it.access.writable
@@ -908,10 +928,16 @@ function Documents({ it, rec }) {
           <div
             class="list-item"><span class="grow"><${Icon} name="clip" /> ${names[
               id
-            ]}</span><${Action} class="icon-btn" why=${whyRead(it)}
-              aria-label=${'Remove ' + names[id]}
-              onClick=${() => rec.set('documentIds', ids.filter((x) => x !== id))}><${Icon}
-              name="x" /></${Action}></div>
+            ]}</span><${RowActions} actions=${[
+              {
+                glyph: 'x',
+                tip: 'Remove',
+                label: 'Remove ' + names[id],
+                tone: 'deny',
+                why: whyRead(it),
+                onClick: () => rec.set('documentIds', ids.filter((x) => x !== id)),
+              },
+            ]} /></div>
         `
       )
       : html`<${Empty}>No documents yet</${Empty}>`}

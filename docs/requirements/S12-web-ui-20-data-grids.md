@@ -253,8 +253,10 @@
            only where it reaches a row not yet read (S13.8.5.4).
     19. **Row actions.** What a row's own buttons do to it (open it, S12.19.5; Remove, Pull Now,
         Resend Invitation) are its row actions, the same on every grid and every list of
-        records (a list's rows: Users' requests, a person's relationships, a loan's saved plans,
-        the ignored statement lines):
+        records (a list's rows: Users' requests, a person's relationships, a loan's saved plans
+        and the payments it looks like, the ignored statement lines, alerts, a budget's moves
+        and loose ends, Connections, access tokens, a tax book's issues, an import's gaps, an
+        item's valuations, periods and documents, a record's documents):
         1. **Icon-only buttons**, each named by its tooltip in the words a button would show
            (*Pull Now*, *Edit Whole Foods…*, *Pause…*), its name for a screen reader too. The
            name ends in "…" exactly when pressing it opens a dialog or asks first (*Pause…*,

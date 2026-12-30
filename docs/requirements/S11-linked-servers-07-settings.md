@@ -7,9 +7,10 @@
    refused by *<peer's server name>*, broken, ended; until when a pause lasts, since when it
    is unreachable, and what was refused and why in the state's tooltip), the last pull, and
    what flows each way, with its row actions (S12.20.19), each in its place on every row and
-   shown off, its tooltip saying why, while the link's state keeps it: *Approve* a request, or
-   *Accept Certificate* once its certificate changed (S11.1); *Pull Now*; *Pause…*, or *Resume
-   Now* on a paused link; and *End Link…*, which is *Reject* on a request and *Withdraw…* on an
+   shown off, its tooltip saying why, while the link's state keeps it: *Approve* a request (a
+   thumb up, as on a sign-up request, S10.1.4.2), or in its place *Accept Certificate* (a check)
+   once its certificate changed (S11.1); *Pull Now*; *Pause…*, or *Resume Now* on a paused
+   link; and *End Link…*, which is *Reject* (a thumb down) on a request and *Withdraw…* on an
    invitation. **Unreachable** is a peer
    that doesn't answer; **refusing** is one that answers but whose data this server refuses:
    a directory that doesn't fit (`docs/link-protocol.md` §4.2), a change that doesn't check,

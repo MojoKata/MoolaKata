@@ -5,9 +5,9 @@ column's tools give a text button or a row's tool (`row-tool`, an `editTool`), a
 of row tools is made by hand. A row action's name ends in "…" exactly when it opens a dialog or
 asks first: its `asks` adds it, so none writes it, and one whose press opens a dialog or a
 question (`openDialog`, `confirmAction`) says it asks. The lists of records converted draw
-their rows' actions with the kit's `RowActions`, and no button styled as one in a row. A list's
-row can't be told from a row of a value and its label (both `list-item`) by its source, so the
-lists are named."""
+their rows' actions with the kit's `RowActions`, and no button styled as one, nor an icon button
+made by hand, in a row. A list's row can't be told from a row of a value and its label (both
+`list-item`) by its source, so the lists are named."""
 
 import re
 
@@ -113,12 +113,36 @@ CLOSES = (")", "]", "}")
 ASKING = re.compile(r"\b(?:openDialog|confirmAction)\(")
 # A row action's words written with their "…", which `asks` adds.
 WRITTEN = re.compile(r"\b(?:tip|label): (['\"`])[^'\"`\n]*…\1")
+# An icon button written into a row rather than given to the kit's RowActions, which names it
+# by its tooltip and draws it off with why.
+HAND_ICON = re.compile(r"""class=(?:"|\$\{['"`])icon-btn\b""")
 # The lists of records whose rows' actions are the kit's (S12.20.19): (file, function).
 LISTS = (
     ("screens/users.js", "SignupRequest"),
+    ("screens/users.js", "Users"),
     ("screens/profile.js", "Relations"),
     ("screens/profile.js", "IgnoredLines"),
     ("components/payoff.js", "Saved"),
+    ("screens/alerts.js", "Alerts"),
+    ("screens/budgets.js", "ThisMonth"),
+    ("screens/budgets.js", "Review"),
+    ("screens/budgets.js", "BudgetList"),
+    ("screens/budgets.js", "WhereMoneyIs"),
+    ("components/loan.js", "Candidates"),
+    ("components/connections.js", "Connections"),
+    ("components/tokens.js", "AccessTokens"),
+    ("components/items.js", "ResidencePeriods"),
+    ("components/items.js", "Valuations"),
+    ("components/items.js", "Improvements"),
+    ("components/items.js", "Documents"),
+    ("components/document.js", "DocumentDialog"),
+    ("components/documents-card.js", "DocumentsCard"),
+    ("components/edu.js", "Expense"),
+    ("components/taxpanels.js", "Issues"),
+    ("screens/account.js", "Reconcile"),
+    ("screens/account.js", "Mismatch"),
+    ("screens/gifts.js", "Upcoming"),
+    ("screens/taxes.js", "Summary"),
 )
 
 
@@ -208,7 +232,7 @@ def test_each_row_actions_name_ends_in_an_ellipsis_exactly_when_it_asks():
 
 
 def _function(src: str, name: str) -> str:
-    m = re.search(rf"^(?:export )?(?:async )?function {name}\(", src, re.M)
+    m = re.search(rf"^(?:export )?(?:default )?(?:async )?function {name}\(", src, re.M)
     assert m, name
     nxt = re.search(r"^(?:export |async |function |const |class |/\*\*)", src[m.end() :], re.M)
     return src[m.start() : m.end() + (nxt.start() if nxt else len(src))]
@@ -225,6 +249,8 @@ def test_the_lists_rows_actions_are_the_kits():
             row = body[start : uitext._template_end(body, start)]
             if STYLED.search(row):
                 wrong.append(f"{name} {fn}: a button styled as one in a row")
+            if HAND_ICON.search(row):
+                wrong.append(f"{name} {fn}: an icon button made by hand in a row")
     assert not wrong, "a list's row actions are the kit's (S12.20.19):\n" + "\n".join(wrong)
 
 

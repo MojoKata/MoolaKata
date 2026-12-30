@@ -201,19 +201,22 @@ function linkActions(l, act, pause) {
   const run = (/** @type {string} */ what) => act.run(l.id, what).catch(() => {});
   const busy = act.busy ? 'Working…' : null;
   const asked = l.state === 'requested';
+  // Approve and Reject are a thumb up and down, as a sign-up request's are (S11.7, S10.1.4.2);
+  // Accept Certificate, in the same place, keeps its check.
   const accept = asked
-    ? { tip: 'Approve', why: busy, onClick: () => run('approve') }
+    ? { glyph: 'thumbs-up', tip: 'Approve', why: busy, onClick: () => run('approve') }
     : l.certificateOffered
     ? {
+      glyph: 'check',
       tip: 'Accept Certificate',
       why: busy,
       help: 'certificate-changed',
       onClick: () => run('accept-certificate'),
     }
-    : { tip: 'Approve', why: WAITS[l.state] ?? 'The link is approved' };
+    : { glyph: 'thumbs-up', tip: 'Approve', why: WAITS[l.state] ?? 'The link is approved' };
   const pulls = ['active', 'pending'].includes(l.state);
   const paused = l.state === 'paused';
-  const ends = asked ? { glyph: 'x', tip: 'Reject', onClick: () => run('end') } : {
+  const ends = asked ? { glyph: 'thumbs-down', tip: 'Reject', onClick: () => run('end') } : {
     glyph: l.state === 'invited' ? 'x' : 'unlink',
     tip: l.state === 'invited' ? 'Withdraw' : 'End Link',
     asks: true,
@@ -225,7 +228,6 @@ function linkActions(l, act, pause) {
   };
   return [
     {
-      glyph: 'check',
       cls: accept.onClick ? 'row-tool tone-accent' : 'row-tool',
       ...accept,
       disabled: !accept.onClick || !!busy,

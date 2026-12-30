@@ -14,6 +14,7 @@ import { Empty, Failed, Loading, Tabs } from '../kit/bits.js';
 import { openDialog } from '../kit/dialog.js';
 import { Field, ReadValue, Seg, Select, SwitchRow, TypedInput } from '../kit/fields.js';
 import { Icon } from '../kit/icon.js';
+import { RowActions } from '../kit/list-actions.js';
 import { ShareDialog } from '../components/share.js';
 import { toast } from '../kit/toast.js';
 import { ACCEPT, uploadAll } from '../components/document.js';
@@ -241,8 +242,16 @@ function Summary({ b, done }) {
             class="list-item">
             <div class="grow">${a.name}<div class="small dim">${a
               .ownerName}</div></div>
-            <${Action} class="btn sm" why=${whyNot(b, 'configurable')}
-              onClick=${() => count.run(a, false).catch(() => {})}>Leave Out</${Action}></div>
+            <${RowActions} actions=${[
+              {
+                glyph: 'minus',
+                tip: 'Leave Out',
+                label: `Leave ${a.name} Out`,
+                why: whyNot(b, 'configurable'),
+                onClick: () => count.run(a, false).catch(() => {}),
+              },
+            ]} />
+          </div>
         `
       )}
         ${b.leftOut.length
@@ -250,9 +259,16 @@ function Summary({ b, done }) {
             <h4 style=${{ margin: '12px 0 6px' }}>Left Out</h4>${b.leftOut.map((
               /** @type {any} */ a,
             ) =>
-              html`<div class="list-item"><span class="grow dim">${a.name}</span><${Action}
-                class="btn sm" why=${whyNot(b, 'configurable')} onClick=${() =>
-                count.run(a, null).catch(() => {})}>Count It</${Action}></div>`
+              html`<div class="list-item"><span class="grow dim">${a.name}</span><${RowActions}
+                actions=${[
+                {
+                  glyph: 'plus',
+                  tip: 'Count It',
+                  label: `Count ${a.name}`,
+                  why: whyNot(b, 'configurable'),
+                  onClick: () => count.run(a, null).catch(() => {}),
+                },
+              ]} /></div>`
             )}
           `
           : null}

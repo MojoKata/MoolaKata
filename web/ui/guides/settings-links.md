@@ -9,7 +9,7 @@ preparer's. Admins only.
 answers one: this server connects to the address in the code, checks the server's key against the
 fingerprint in it, and asks to link. The inviting side then lists it as a **request**: compare
 the fingerprint shown with what the other admin sees for their own server (by phone, in person)
-and **Approve** or **Reject** it.
+and **Approve** (the thumb up) or **Reject** (the thumb down) it.
 
 ## This server's link address {#link-address}
 

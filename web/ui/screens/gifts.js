@@ -16,6 +16,7 @@ import { Chips, Empty, Failed, Loading, Tabs } from '../kit/bits.js';
 import { openDialog } from '../kit/dialog.js';
 import { Switch } from '../kit/fields.js';
 import { Icon } from '../kit/icon.js';
+import { RowActions } from '../kit/list-actions.js';
 import { num } from '../kit/dec.js';
 import { whyRead } from '../app/draft.js';
 import { Action, Attention, RowTool, StatePill } from '../kit/state.js';
@@ -138,8 +139,16 @@ function Upcoming() {
               <div
                 class="num small"><b><${Amt} v=${u.planned} /></b><div class="dim">${u.budget
                   ? html`of <${Amt} v=${u.budget} cents=${false} />`
-                  : 'no budget'}</div><button class="btn sm mt" onClick=${() =>
-                  add(u)} aria-label=${`Add a gift to ${u.title}`}>Add Gift</button></div>
+                  : 'no budget'}</div></div>
+              <${RowActions} actions=${[
+                {
+                  glyph: 'plus',
+                  tip: 'Add Gift',
+                  label: `Add a gift to ${u.title}`,
+                  asks: true,
+                  onClick: () => add(u),
+                },
+              ]} />
             </div>
           `
         )

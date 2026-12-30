@@ -10,6 +10,7 @@ import { Empty, Failed, Loading } from '../kit/bits.js';
 import { openDialog } from '../kit/dialog.js';
 import { Select } from '../kit/fields.js';
 import { Icon } from '../kit/icon.js';
+import { RowActions } from '../kit/list-actions.js';
 import { toast } from '../kit/toast.js';
 import { Action } from '../kit/state.js';
 import { saveNow } from './draft-form.js';
@@ -83,9 +84,16 @@ export function DocumentsCard({ kind, id, why, list, tip }) {
           html`
             <div class="list-item"><span class="grow"><button type="button" class="link-btn"
               onClick=${() => openDialog(DocumentDialog, { id: r.id }).then(docs.reload)}><${Icon}
-              name="clip" /> ${r.fileName}</button></span><${Action}
-              class="icon-btn" why=${why} aria-label=${'Detach ' + r.fileName}
-              onClick=${() => detach(r)}><${Icon} name="x" /></${Action}></div>
+              name="clip" /> ${r.fileName}</button></span><${RowActions} actions=${[
+                {
+                  glyph: 'unlink',
+                  tip: 'Detach',
+                  label: 'Detach ' + r.fileName,
+                  tone: 'deny',
+                  why,
+                  onClick: () => detach(r),
+                },
+              ]} /></div>
           `
         )
         : html`<${Empty}>No documents yet</${Empty}>`}

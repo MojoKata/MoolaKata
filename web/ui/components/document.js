@@ -9,6 +9,7 @@ import { date, money } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
 import { useDialogGuide } from './help.js';
 import { Icon } from '../kit/icon.js';
+import { RowActions } from '../kit/list-actions.js';
 import { openDialog } from '../kit/dialog.js';
 import { ShareDialog } from './share.js';
 import { toast } from '../kit/toast.js';
@@ -556,9 +557,16 @@ export function DocumentDialog({ close, id, account }) {
                   `
                   : l.label
               }</div>${html`
-                <${Action} class="btn sm" why=${whyRead(r) ||
-                  (l.rec || l.access?.deletable ? null : 'Only its owner detaches it')}
-                  onClick=${() => detach(l)}>Detach</${Action}>
+                <${RowActions} actions=${[
+                  {
+                    glyph: 'unlink',
+                    tip: 'Detach',
+                    tone: 'deny',
+                    why: whyRead(r) ||
+                      (l.rec || l.access?.deletable ? null : 'Only its owner detaches it'),
+                    onClick: () => detach(l),
+                  },
+                ]} />
               `}</div>`
             )
             : r.alsoKeptWith

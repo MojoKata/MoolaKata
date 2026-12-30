@@ -234,7 +234,8 @@
        It is a comparison, not advice, and says so (R1.16).
     5. **Saved plans** are kept per loan, each listed with its payoff month and interest saved
        as shortened, and its row actions (S12.20.19): **Show** puts its inputs in the
-       planner, **Follow** (a toggle) marks it **the plan I'm following**, and **Delete**
+       planner, **Follow** (a toggle, named *Stop Following* while on) marks it **the plan
+       I'm following**, and **Delete**
        removes it. The loan's screen then
        shows whether actual overpayments since it was chosen are ahead of it or behind. The *Payoff* tab opens on that plan.
     6. Rates for an ARM's future resets are the user's assumption, shown as such.

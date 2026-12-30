@@ -524,8 +524,9 @@ function Saved({ a, canWrite, f, plans, reload, load, refused }) {
                 },
                 {
                   glyph: 'bookmark',
-                  tip: 'Follow',
-                  label: `Follow ${p.name}`,
+                  // Its name says what a press does, its state in aria-pressed (S6.10.5).
+                  tip: p.following ? 'Stop Following' : 'Follow',
+                  label: `${p.following ? 'Stop Following' : 'Follow'} ${p.name}`,
                   pressed: !!p.following,
                   tone: p.following ? 'accent' : undefined,
                   why: canWrite ? null : READ_ONLY,

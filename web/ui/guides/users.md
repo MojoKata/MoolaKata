@@ -6,8 +6,9 @@ For admins: who uses this server and the groups shares are given to.
 
 ## Requests
 
-People who asked for an account from the sign-in screen and confirmed their email. **Approve** makes
-the user, in the group chosen beside it if any; **Reject** turns the request down. They get an email
+People who asked for an account from the sign-in screen and confirmed their email. **Approve** (the thumb
+up) makes the user, in the group chosen beside it if any; **Reject** (the thumb down) turns the
+request down. They get an email
 either way.
 
 ## Group {#request-group}
