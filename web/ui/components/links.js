@@ -43,7 +43,19 @@ const KIND = /** @type {Record<string, string>} */ ({
   'giving-plan': 'A giving plan',
   'tax-book': 'A tax book',
   projection: 'A projection',
+  document: 'A document',
 });
+/** What of its documents an item sends with it, by its share's ticks (S11.5.1). */
+const withFiles = (/** @type {any} */ x) =>
+  x.kind === 'document'
+    ? ''
+    : x.includeReceipts && x.includeDocuments
+    ? ', with its documents'
+    : x.includeReceipts
+    ? ', with its receipts'
+    : x.includeDocuments
+    ? ', with its documents but no receipts'
+    : '';
 /** A certificate key's fingerprint in groups of four, for two admins to read out. */
 const grouped = (/** @type {string} */ fp) => (fp.match(/.{1,4}/g) || []).join(' ');
 
@@ -670,7 +682,7 @@ export function LinksSection() {
             KIND[x.kind] || 'An item'
           }</span> <span
             class="row-more">of ${x.ownerName} since ${fmt.day(x.sharedAt)}${
-            x.includeReceipts ? ', with its documents' : ''
+            withFiles(x)
           }</span></div><span class="small">to ${x.names.join(', ')}</span></div>`
         )
       }</div>`
@@ -683,10 +695,7 @@ export function LinksSection() {
             KIND[x.kind] || 'An item'
           }</span> <span
             class="row-more">shared by ${x.ownerName} on ${fmt.day(x.sharedAt)}${
-            x
-                .includeReceipts
-              ? ', with its documents'
-              : ''
+            withFiles(x)
           }</span></div><span class="small">with ${
             x.names.join(', ') ||
             'no one here'

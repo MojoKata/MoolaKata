@@ -113,6 +113,7 @@ class GiftPlanRow(Model):
     leadDays: int
     notes: str | None
     includeReceipts: bool
+    includeDocuments: bool
     receivers: list[str]
     givers: list[str]
     giverGroups: list[str]
@@ -178,6 +179,7 @@ def plan_row(s, x: gifts.Plan, budgets: list[GiftBudget], spent: Decimal) -> Gif
         leadDays=gp.leadDays,
         notes=gp.notes,
         includeReceipts=gp.includeReceipts,
+        includeDocuments=gp.includeDocuments,
         receivers=x.receivers,
         givers=x.givers,
         giverGroups=x.groups,
@@ -759,6 +761,7 @@ class PlanRecord(Model):
     leadDays: int = 14
     notes: str | None = None
     includeReceipts: bool = False
+    includeDocuments: bool = False
     receivers: list[IdOf("Persn")] = Field(  # type: ignore[valid-type]
         default_factory=list, json_schema_extra={"uniqueItems": True}
     )
@@ -774,7 +777,7 @@ class PlanRecord(Model):
 
 
 PLAN_FIELDS = ("occasion", "holiday", "name", "month", "day", "year", "leadDays", "notes",
-               "includeReceipts")  # fmt: skip
+               "includeReceipts", "includeDocuments")  # fmt: skip
 PLAN_SETS = ("receivers", "givers", "giverGroups", "readers")
 PLAN_WORDS = {
     "occasion": "the occasion",
@@ -786,6 +789,7 @@ PLAN_WORDS = {
     "leadDays": "the lead time",
     "notes": "the notes",
     "includeReceipts": "Include receipts",
+    "includeDocuments": "Include documents",
     "receivers": "the receivers",
     "givers": "the givers",
     "giverGroups": "the giver groups",
@@ -837,6 +841,7 @@ def _plan_values(body: PlanRecord) -> dict:
         "leadDays": body.leadDays,
         "notes": body.notes or None,
         "includeReceipts": body.includeReceipts,
+        "includeDocuments": body.includeDocuments,
     }
 
 

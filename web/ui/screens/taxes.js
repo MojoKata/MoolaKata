@@ -1321,7 +1321,7 @@ function TaxDocumentDialog({ close, b, start, doc, fromRow }) {
                 const picked = ev.currentTarget.files[0];
                 if (!picked) return;
                 // Uploaded at once, as a document of its own (S12.15.7); kept with it on Save.
-                const made = (await uploadAll([picked]))[0];
+                const made = (await uploadAll([picked], { kind: 'tax-form' }))[0];
                 if (made) {
                   setFile({ name: made.fileName || picked.name });
                   rec.set('documentId', made.id);

@@ -156,7 +156,11 @@ export function ShareDialog({ close, kind, id, name }) {
       includeDocuments: !!(l && tickOn(l, 'includeDocuments')),
     });
   };
-  const setTick = (/** @type {any} */ l, /** @type {string} */ field, /** @type {boolean} */ on) => {
+  const setTick = (
+    /** @type {any} */ l,
+    /** @type {string} */ field,
+    /** @type {boolean} */ on,
+  ) => {
     for (const u of l.users) {
       const r = grant('userId', u.id);
       if (r && !r.removed) r.set(field, on);
@@ -289,7 +293,9 @@ export function ShareDialog({ close, kind, id, name }) {
                 ${FILES[kind] && l.users.some((/** @type {any} */ u) => users[u.id] === 'read')
                   ? TICKS.map(([field, label, i]) =>
                     html`<div class="list-item"><span class="grow">${label}<div
-                      class="small dim">${FILES[kind][i]} cross to ${l.serverName} too.</div></span><${Switch}
+                      class="small dim">${
+                      FILES[kind][i]
+                    } cross to ${l.serverName} too.</div></span><${Switch}
                       label=${label + ' for ' + l.serverName} id=${l.linkId + '-' + field}
                       help=${field === 'includeReceipts' ? 'include-receipts' : 'include-documents'}
                       on=${tickOn(l, field)}

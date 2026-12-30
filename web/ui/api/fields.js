@@ -30,6 +30,7 @@ export const FIELDS = {
     groupId: {"type": "ref", "prefix": "Group", "nullable": true},
     allow: {"type": "choice", "choices": ["read", "write"]},
     includeReceipts: {"type": "bool"},
+    includeDocuments: {"type": "bool"},
   },
   AnchorRecord: {
     accountId: {"type": "ref", "prefix": "Acct"},
@@ -76,6 +77,7 @@ export const FIELDS = {
     groupId: {"type": "ref", "prefix": "Group", "nullable": true},
     allow: {"type": "choice", "choices": ["read", "write"]},
     includeReceipts: {"type": "bool"},
+    includeDocuments: {"type": "bool"},
   },
   Carried: {
     agi: {"type": "money", "nullable": true},
@@ -145,10 +147,12 @@ export const FIELDS = {
   },
   DocumentLinkRecord: {
     documentId: {"type": "ref", "prefix": "Docmt"},
-    kind: {"type": "choice", "choices": ["transaction", "account", "item", "expense", "gift", "donation"]},
+    kind: {"type": "choice", "choices": ["transaction", "account", "person", "item", "expense", "gift", "donation"]},
     itemId: {"type": "text"},
   },
   DocumentRecord: {
+    kind: {"type": "choice", "choices": ["receipt", "statement", "contract", "correspondence", "appraisal", "certificate", "photo", "tax-form", "other"]},
+    filed: {"type": "bool"},
     date: {"type": "date", "nullable": true},
     amount: {"type": "money", "nullable": true},
     tax: {"type": "money", "nullable": true},
@@ -157,6 +161,14 @@ export const FIELDS = {
     tagIds: {"type": "list", "items": {"type": "ref", "prefix": "Tag"}, "set": true},
     keep: {"type": "bool"},
     totalChecked: {"type": "bool", "nullable": true},
+  },
+  DocumentShareRecord: {
+    targetId: {"type": "ref", "prefix": "Docmt"},
+    userId: {"type": "ref", "prefix": "User", "nullable": true},
+    groupId: {"type": "ref", "prefix": "Group", "nullable": true},
+    allow: {"type": "choice", "choices": ["read", "write"]},
+    includeReceipts: {"type": "bool"},
+    includeDocuments: {"type": "bool"},
   },
   DonationRecord: {
     date: {"type": "date"},
@@ -260,6 +272,7 @@ export const FIELDS = {
     groupId: {"type": "ref", "prefix": "Group", "nullable": true},
     allow: {"type": "choice", "choices": ["read", "write"]},
     includeReceipts: {"type": "bool"},
+    includeDocuments: {"type": "bool"},
   },
   GroupRecord: {
     name: {"type": "text"},
@@ -430,6 +443,7 @@ export const FIELDS = {
     groupId: {"type": "ref", "prefix": "Group", "nullable": true},
     allow: {"type": "choice", "choices": ["read", "write"]},
     includeReceipts: {"type": "bool"},
+    includeDocuments: {"type": "bool"},
   },
   PlanIn: {
     monthly: {"type": "money"},
@@ -454,6 +468,7 @@ export const FIELDS = {
     leadDays: {"type": "int"},
     notes: {"type": "text", "nullable": true},
     includeReceipts: {"type": "bool"},
+    includeDocuments: {"type": "bool"},
     receivers: {"type": "list", "items": {"type": "ref", "prefix": "Persn"}, "set": true},
     givers: {"type": "list", "items": {"type": "ref", "prefix": "User"}, "set": true},
     giverGroups: {"type": "list", "items": {"type": "ref", "prefix": "Group"}, "set": true},
@@ -471,6 +486,7 @@ export const FIELDS = {
     groupId: {"type": "ref", "prefix": "Group", "nullable": true},
     allow: {"type": "choice", "choices": ["read", "write"]},
     includeReceipts: {"type": "bool"},
+    includeDocuments: {"type": "bool"},
   },
   ProjectionRecord: {
     name: {"type": "text"},
@@ -485,6 +501,7 @@ export const FIELDS = {
     groupId: {"type": "ref", "prefix": "Group", "nullable": true},
     allow: {"type": "choice", "choices": ["read", "write"]},
     includeReceipts: {"type": "bool"},
+    includeDocuments: {"type": "bool"},
   },
   Recast: {
     date: {"type": "date"},
@@ -556,6 +573,7 @@ export const FIELDS = {
     groupId: {"type": "ref", "prefix": "Group", "nullable": true},
     allow: {"type": "choice", "choices": ["read", "write"]},
     includeReceipts: {"type": "bool"},
+    includeDocuments: {"type": "bool"},
   },
   TaxDocumentRecord: {
     direction: {"type": "text"},
@@ -673,6 +691,7 @@ export const CREATES = {
   CorpA: {"via": "accountId", "needs": "writable"},
   DcLin: {"via": "documentId", "needs": "writable"},
   DcLnk: {"allOf": [{"via": "documentId", "needs": "writable"}, {"via": "itemId", "byKind": "kind", "needs": "writable"}]},
+  DcShr: {"via": "targetId", "needs": "shareable"},
   Dnatn: {"who": "code"},
   Docmt: {"who": "anyone"},
   EdPln: {"via": "accountId", "needs": "writable"},

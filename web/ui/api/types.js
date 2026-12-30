@@ -144,6 +144,7 @@
  * @property {(string | null)} [groupId]
  * @property {("read" | "write")} allow
  * @property {boolean} [includeReceipts]
+ * @property {boolean} [includeDocuments]
  */
 
 /**
@@ -400,6 +401,22 @@
 /**
  * @typedef {Object} Body_upload_ui_api_documents_post
  * @property {string} file
+ * @property {boolean} [receipt]
+ * @property {(
+ *   | (
+ *       | "receipt"
+ *       | "statement"
+ *       | "contract"
+ *       | "correspondence"
+ *       | "appraisal"
+ *       | "certificate"
+ *       | "photo"
+ *       | "tax-form"
+ *       | "other"
+ *     )
+ *   | null
+ * )} [kind]
+ * @property {boolean} [filed]
  */
 
 /**
@@ -579,6 +596,7 @@
  * @property {(string | null)} [groupId]
  * @property {("read" | "write")} allow
  * @property {boolean} [includeReceipts]
+ * @property {boolean} [includeDocuments]
  */
 
 /**
@@ -1142,6 +1160,18 @@
 /**
  * @typedef {Object} DocumentDetail
  * @property {string} id
+ * @property {(
+ *   | "receipt"
+ *   | "statement"
+ *   | "contract"
+ *   | "correspondence"
+ *   | "appraisal"
+ *   | "certificate"
+ *   | "photo"
+ *   | "tax-form"
+ *   | "other"
+ * )} kind
+ * @property {boolean} filed
  * @property {string} fileName
  * @property {string} mediaType
  * @property {number} size
@@ -1220,7 +1250,15 @@
  * its own, never changed. `itemId` names a record of the kind's table.
  * @typedef {Object} DocumentLinkRecord
  * @property {string} documentId
- * @property {("transaction" | "account" | "item" | "expense" | "gift" | "donation")} kind
+ * @property {(
+ *   | "transaction"
+ *   | "account"
+ *   | "person"
+ *   | "item"
+ *   | "expense"
+ *   | "gift"
+ *   | "donation"
+ * )} kind
  * @property {string} itemId
  */
 
@@ -1235,6 +1273,7 @@
  * @property {(string | null)} filingId
  * @property {(string | null)} documentId
  * @property {(string | null)} fileName
+ * @property {(string | null)} fileKind
  * @property {(string | null)} notes
  * @property {number} version
  */
@@ -1244,6 +1283,18 @@
  * kept for ever. It is made by uploading its file; what it is attached to are pairs of their
  * own (S13.8.6).
  * @typedef {Object} DocumentRecord
+ * @property {(
+ *   | "receipt"
+ *   | "statement"
+ *   | "contract"
+ *   | "correspondence"
+ *   | "appraisal"
+ *   | "certificate"
+ *   | "photo"
+ *   | "tax-form"
+ *   | "other"
+ * )} [kind]
+ * @property {boolean} [filed]
  * @property {(string | null)} [date]
  * @property {(import('../kit/dec.js').Dec | null)} [amount]
  * @property {(import('../kit/dec.js').Dec | null)} [tax]
@@ -1257,6 +1308,18 @@
 /**
  * @typedef {Object} DocumentRow
  * @property {string} id
+ * @property {(
+ *   | "receipt"
+ *   | "statement"
+ *   | "contract"
+ *   | "correspondence"
+ *   | "appraisal"
+ *   | "certificate"
+ *   | "photo"
+ *   | "tax-form"
+ *   | "other"
+ * )} kind
+ * @property {boolean} filed
  * @property {string} fileName
  * @property {string} mediaType
  * @property {number} size
@@ -1282,6 +1345,20 @@
  * @property {(string | null)} filePrunedAt
  * @property {number} version
  * @property {number} versionBackEnd
+ */
+
+/**
+ * A grant as the share dialog's draft saves it (S10.4): an item shared with one user or
+ * one group, at Read or Write; with a linked server's person, at Read, with Include receipts
+ * their images and text cross too (S11.5.1). It stays with its item and its grantee. Each
+ * shareable kind saves its own (`AccountShareRecord`, …), its item a `targetId` of that kind.
+ * @typedef {Object} DocumentShareRecord
+ * @property {string} targetId
+ * @property {(string | null)} [userId]
+ * @property {(string | null)} [groupId]
+ * @property {("read" | "write")} allow
+ * @property {boolean} [includeReceipts]
+ * @property {boolean} [includeDocuments]
  */
 
 /**
@@ -1659,6 +1736,7 @@
  * @property {number} leadDays
  * @property {(string | null)} notes
  * @property {boolean} includeReceipts
+ * @property {boolean} includeDocuments
  * @property {Array<string>} receivers
  * @property {Array<string>} givers
  * @property {Array<string>} giverGroups
@@ -1764,6 +1842,7 @@
  * @property {(string | null)} [groupId]
  * @property {("read" | "write")} allow
  * @property {boolean} [includeReceipts]
+ * @property {boolean} [includeDocuments]
  */
 
 /**
@@ -1801,6 +1880,12 @@
  * @property {string} id
  * @property {(string | null)} [deletedAt]
  * @property {(number | null)} [version]
+ */
+
+/**
+ * @typedef {Object} Grantees
+ * @property {Array<UserGrant>} users
+ * @property {Array<GroupGrant>} groups
  */
 
 /**
@@ -2027,6 +2112,7 @@
  * @property {string} sharedAt
  * @property {Array<string>} names
  * @property {boolean} includeReceipts
+ * @property {boolean} includeDocuments
  */
 
 /**
@@ -2359,6 +2445,7 @@
  * @property {string} serverName
  * @property {(string | null)} householdName
  * @property {boolean} includeReceipts
+ * @property {boolean} includeDocuments
  * @property {Array<UserGrant>} users
  */
 
@@ -3674,6 +3761,7 @@
  * @property {(string | null)} [groupId]
  * @property {("read" | "write")} allow
  * @property {boolean} [includeReceipts]
+ * @property {boolean} [includeDocuments]
  */
 
 /**
@@ -3750,6 +3838,7 @@
  * @property {number} [leadDays]
  * @property {(string | null)} [notes]
  * @property {boolean} [includeReceipts]
+ * @property {boolean} [includeDocuments]
  * @property {Array<string>} [receivers]
  * @property {Array<string>} [givers]
  * @property {Array<string>} [giverGroups]
@@ -3865,6 +3954,7 @@
  * @property {(string | null)} [groupId]
  * @property {("read" | "write")} allow
  * @property {boolean} [includeReceipts]
+ * @property {boolean} [includeDocuments]
  */
 
 /**
@@ -5301,6 +5391,7 @@
  * @property {(string | null)} [groupId]
  * @property {("read" | "write")} allow
  * @property {boolean} [includeReceipts]
+ * @property {boolean} [includeDocuments]
  */
 
 /**
@@ -6308,6 +6399,7 @@
  * @property {(string | null)} [groupId]
  * @property {("read" | "write")} allow
  * @property {boolean} [includeReceipts]
+ * @property {boolean} [includeDocuments]
  */
 
 /**
@@ -6731,6 +6823,7 @@
  * @property {(string | null)} [shareId]
  * @property {number} [version]
  * @property {boolean} [includeReceipts]
+ * @property {boolean} [includeDocuments]
  */
 
 /**
@@ -6989,8 +7082,8 @@
 
 /**
  * A transaction it supports, the account it is kept on (a statement), or what else it is
- * kept with: an item, a qualified expense, a gift, a donation, a tax document. `id` and
- * `version` are the link's own (`DocumentLink`); a tax document's file has none.
+ * kept with: a person, an item, a qualified expense, a gift, a donation, a tax document. `id`
+ * and `version` are the link's own (`DocumentLink`); a tax document's file has none.
  * @typedef {Object} moolakata__ui__documents__LinkOut
  * @property {(string | null)} id
  * @property {(number | null)} version

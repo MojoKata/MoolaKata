@@ -958,6 +958,11 @@
             "default": null,
             "title": "Groupid"
           },
+          "includeDocuments": {
+            "default": false,
+            "title": "Includedocuments",
+            "type": "boolean"
+          },
           "includeReceipts": {
             "default": false,
             "title": "Includereceipts",
@@ -2243,6 +2248,38 @@
             "contentMediaType": "application/octet-stream",
             "title": "File",
             "type": "string"
+          },
+          "filed": {
+            "default": false,
+            "title": "Filed",
+            "type": "boolean"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "receipt",
+                  "statement",
+                  "contract",
+                  "correspondence",
+                  "appraisal",
+                  "certificate",
+                  "photo",
+                  "tax-form",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "receipt": {
+            "default": true,
+            "title": "Receipt",
+            "type": "boolean"
           }
         },
         "required": [
@@ -3200,6 +3237,11 @@
             ],
             "default": null,
             "title": "Groupid"
+          },
+          "includeDocuments": {
+            "default": false,
+            "title": "Includedocuments",
+            "type": "boolean"
           },
           "includeReceipts": {
             "default": false,
@@ -6616,6 +6658,10 @@
             ],
             "title": "Fileprunedat"
           },
+          "filed": {
+            "title": "Filed",
+            "type": "boolean"
+          },
           "filled": {
             "items": {
               "type": "string"
@@ -6680,6 +6726,21 @@
               }
             ],
             "title": "Keptwhy"
+          },
+          "kind": {
+            "enum": [
+              "receipt",
+              "statement",
+              "contract",
+              "correspondence",
+              "appraisal",
+              "certificate",
+              "photo",
+              "tax-form",
+              "other"
+            ],
+            "title": "Kind",
+            "type": "string"
           },
           "linesAddUp": {
             "anyOf": [
@@ -6882,6 +6943,8 @@
         },
         "required": [
           "id",
+          "kind",
+          "filed",
           "fileName",
           "mediaType",
           "size",
@@ -7144,6 +7207,7 @@
             "enum": [
               "transaction",
               "account",
+              "person",
               "item",
               "expense",
               "gift",
@@ -7215,6 +7279,17 @@
             ],
             "title": "Documentid"
           },
+          "fileKind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filekind"
+          },
           "fileName": {
             "anyOf": [
               {
@@ -7282,6 +7357,7 @@
           "filingId",
           "documentId",
           "fileName",
+          "fileKind",
           "notes",
           "version"
         ],
@@ -7321,10 +7397,31 @@
             "default": null,
             "title": "Date"
           },
+          "filed": {
+            "default": false,
+            "title": "Filed",
+            "type": "boolean"
+          },
           "keep": {
             "default": false,
             "title": "Keep",
             "type": "boolean"
+          },
+          "kind": {
+            "default": "receipt",
+            "enum": [
+              "receipt",
+              "statement",
+              "contract",
+              "correspondence",
+              "appraisal",
+              "certificate",
+              "photo",
+              "tax-form",
+              "other"
+            ],
+            "title": "Kind",
+            "type": "string"
           },
           "notes": {
             "anyOf": [
@@ -7449,6 +7546,10 @@
             ],
             "title": "Fileprunedat"
           },
+          "filed": {
+            "title": "Filed",
+            "type": "boolean"
+          },
           "filled": {
             "items": {
               "type": "string"
@@ -7467,6 +7568,21 @@
           "keep": {
             "title": "Keep",
             "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "receipt",
+              "statement",
+              "contract",
+              "correspondence",
+              "appraisal",
+              "certificate",
+              "photo",
+              "tax-form",
+              "other"
+            ],
+            "title": "Kind",
+            "type": "string"
           },
           "linesAddUp": {
             "anyOf": [
@@ -7584,6 +7700,8 @@
         },
         "required": [
           "id",
+          "kind",
+          "filed",
           "fileName",
           "mediaType",
           "size",
@@ -7612,6 +7730,75 @@
         ],
         "title": "DocumentRow",
         "type": "object"
+      },
+      "DocumentShareRecord": {
+        "additionalProperties": false,
+        "description": "A grant as the share dialog's draft saves it (S10.4): an item shared with one user or\none group, at Read or Write; with a linked server's person, at Read, with Include receipts\ntheir images and text cross too (S11.5.1). It stays with its item and its grantee. Each\nshareable kind saves its own (`AccountShareRecord`, …), its item a `targetId` of that kind.",
+        "properties": {
+          "allow": {
+            "enum": [
+              "read",
+              "write"
+            ],
+            "title": "Allow",
+            "type": "string"
+          },
+          "groupId": {
+            "anyOf": [
+              {
+                "pattern": "^Group_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+                "type": "string",
+                "x-prefix": "Group"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Groupid"
+          },
+          "includeDocuments": {
+            "default": false,
+            "title": "Includedocuments",
+            "type": "boolean"
+          },
+          "includeReceipts": {
+            "default": false,
+            "title": "Includereceipts",
+            "type": "boolean"
+          },
+          "targetId": {
+            "pattern": "^Docmt_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+            "title": "Targetid",
+            "type": "string",
+            "x-prefix": "Docmt"
+          },
+          "userId": {
+            "anyOf": [
+              {
+                "pattern": "^User_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+                "type": "string",
+                "x-prefix": "User"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Userid"
+          }
+        },
+        "required": [
+          "targetId",
+          "allow"
+        ],
+        "title": "DocumentShareRecord",
+        "type": "object",
+        "x-creates": {
+          "needs": "shareable",
+          "via": "targetId"
+        },
+        "x-entity": "DcShr"
       },
       "DonationOut": {
         "additionalProperties": false,
@@ -9943,6 +10130,10 @@
             "title": "Id",
             "type": "string"
           },
+          "includeDocuments": {
+            "title": "Includedocuments",
+            "type": "boolean"
+          },
           "includeReceipts": {
             "title": "Includereceipts",
             "type": "boolean"
@@ -10073,6 +10264,7 @@
           "leadDays",
           "notes",
           "includeReceipts",
+          "includeDocuments",
           "receivers",
           "givers",
           "giverGroups",
@@ -10582,6 +10774,11 @@
             "default": null,
             "title": "Groupid"
           },
+          "includeDocuments": {
+            "default": false,
+            "title": "Includedocuments",
+            "type": "boolean"
+          },
           "includeReceipts": {
             "default": false,
             "title": "Includereceipts",
@@ -10850,6 +11047,31 @@
           "id"
         ],
         "title": "Gone",
+        "type": "object"
+      },
+      "Grantees": {
+        "additionalProperties": false,
+        "properties": {
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/GroupGrant"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "users": {
+            "items": {
+              "$ref": "#/components/schemas/UserGrant"
+            },
+            "title": "Users",
+            "type": "array"
+          }
+        },
+        "required": [
+          "users",
+          "groups"
+        ],
+        "title": "Grantees",
         "type": "object"
       },
       "GroupGrant": {
@@ -12175,6 +12397,10 @@
         "additionalProperties": false,
         "description": "A share crossing the link, either way, as an admin here sees it (S11.3, S11.7): its\nkind, owner, date and who it names, never its name or figures.",
         "properties": {
+          "includeDocuments": {
+            "title": "Includedocuments",
+            "type": "boolean"
+          },
           "includeReceipts": {
             "title": "Includereceipts",
             "type": "boolean"
@@ -12205,7 +12431,8 @@
           "ownerName",
           "sharedAt",
           "names",
-          "includeReceipts"
+          "includeReceipts",
+          "includeDocuments"
         ],
         "title": "Incoming",
         "type": "object"
@@ -14382,6 +14609,10 @@
             ],
             "title": "Householdname"
           },
+          "includeDocuments": {
+            "title": "Includedocuments",
+            "type": "boolean"
+          },
           "includeReceipts": {
             "title": "Includereceipts",
             "type": "boolean"
@@ -14407,6 +14638,7 @@
           "serverName",
           "householdName",
           "includeReceipts",
+          "includeDocuments",
           "users"
         ],
         "title": "LinkedPeople",
@@ -21539,6 +21771,11 @@
             "default": null,
             "title": "Groupid"
           },
+          "includeDocuments": {
+            "default": false,
+            "title": "Includedocuments",
+            "type": "boolean"
+          },
           "includeReceipts": {
             "default": false,
             "title": "Includereceipts",
@@ -21946,6 +22183,11 @@
             ],
             "default": null,
             "title": "Holiday"
+          },
+          "includeDocuments": {
+            "default": false,
+            "title": "Includedocuments",
+            "type": "boolean"
           },
           "includeReceipts": {
             "default": false,
@@ -22670,6 +22912,11 @@
             ],
             "default": null,
             "title": "Groupid"
+          },
+          "includeDocuments": {
+            "default": false,
+            "title": "Includedocuments",
+            "type": "boolean"
           },
           "includeReceipts": {
             "default": false,
@@ -24749,6 +24996,11 @@
             ],
             "default": null,
             "title": "Groupid"
+          },
+          "includeDocuments": {
+            "default": false,
+            "title": "Includedocuments",
+            "type": "boolean"
           },
           "includeReceipts": {
             "default": false,
@@ -29805,6 +30057,11 @@
             "default": null,
             "title": "Groupid"
           },
+          "includeDocuments": {
+            "default": false,
+            "title": "Includedocuments",
+            "type": "boolean"
+          },
           "includeReceipts": {
             "default": false,
             "title": "Includereceipts",
@@ -32239,6 +32496,11 @@
             "title": "Id",
             "type": "string"
           },
+          "includeDocuments": {
+            "default": false,
+            "title": "Includedocuments",
+            "type": "boolean"
+          },
           "includeReceipts": {
             "default": false,
             "title": "Includereceipts",
@@ -33640,7 +33902,7 @@
       },
       "moolakata__ui__documents__LinkOut": {
         "additionalProperties": false,
-        "description": "A transaction it supports, the account it is kept on (a statement), or what else it is\nkept with: an item, a qualified expense, a gift, a donation, a tax document. `id` and\n`version` are the link's own (`DocumentLink`); a tax document's file has none.",
+        "description": "A transaction it supports, the account it is kept on (a statement), or what else it is\nkept with: a person, an item, a qualified expense, a gift, a donation, a tax document. `id`\nand `version` are the link's own (`DocumentLink`); a tax document's file has none.",
         "properties": {
           "access": {
             "anyOf": [
@@ -39177,6 +39439,33 @@
             }
           },
           {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "receipt",
+                    "statement",
+                    "contract",
+                    "correspondence",
+                    "appraisal",
+                    "certificate",
+                    "photo",
+                    "tax-form",
+                    "other"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
             "description": "the grid's column filters, a query document (S13.8.5.3)",
             "in": "query",
             "name": "filter",
@@ -39262,7 +39551,7 @@
         ]
       },
       "post": {
-        "description": "One file per request; a batch is many requests. The same file again gives back the\ndocument it made (200).",
+        "description": "One file per request; a batch is many requests (S9.1.1). `receipt`: a receipt, read for\nits fields (S9.8), else of a kind guessed from its text, *other* until then (S9.9.1); `kind`:\nthe kind a dialog gives its files (a tax document's file is a tax form), over `receipt`;\n`filed`: kept on its own, out of the inbox (S9.10). The same file again gives back the\ndocument it made (200), as it is.",
         "operationId": "upload_ui_api_documents_post",
         "requestBody": {
           "content": {
@@ -39364,6 +39653,33 @@
                 }
               ],
               "title": "Account"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "receipt",
+                    "statement",
+                    "contract",
+                    "correspondence",
+                    "appraisal",
+                    "certificate",
+                    "photo",
+                    "tax-form",
+                    "other"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
             }
           },
           {
@@ -42260,6 +42576,87 @@
         "summary": "Ask To Share",
         "tags": [
           "people"
+        ]
+      }
+    },
+    "/ui/api/persons/{person_id}/documents": {
+      "get": {
+        "description": "The documents kept on a person (S9.3), oldest kept first: seen as the person is (S9.6).",
+        "operationId": "person_documents_ui_api_persons__person_id__documents_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "title": "Person Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_DocumentRow_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Person Documents",
+        "tags": [
+          "documents"
         ]
       }
     },
@@ -46032,6 +46429,31 @@
         ]
       }
     },
+    "/ui/api/shares/grantees": {
+      "get": {
+        "description": "Who an upload's *Shared with* offers (S9.1.1): the Share dialog's local users and groups,\nbefore there is an item; Everyone first.",
+        "operationId": "grantees_ui_api_shares_grantees_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Grantees"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Grantees",
+        "tags": [
+          "sharing"
+        ]
+      }
+    },
     "/ui/api/shares/{kind}/{item_id}": {
       "get": {
         "operationId": "get_shares_ui_api_shares__kind___item_id__get",
@@ -46048,7 +46470,8 @@
                 "projection",
                 "person",
                 "giving-plan",
-                "tax-book"
+                "tax-book",
+                "document"
               ],
               "title": "Kind",
               "type": "string"

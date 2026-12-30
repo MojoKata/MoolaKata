@@ -430,6 +430,7 @@ class PlanRec extends Rec {
     leadDays: 14,
     notes: null,
     includeReceipts: false,
+    includeDocuments: false,
     receivers: [],
     givers: [],
     giverGroups: [],
@@ -757,6 +758,7 @@ export function PlanDialog({ close, plan: row }) {
                     noun=${['reader', 'readers']} placeholder="ex: Candace Doe" />
                   </${Field}>
                   <${RecField} rec=${plan} name="includeReceipts" label="Include receipts" />
+                  <${RecField} rec=${plan} name="includeDocuments" label="Include documents" />
                 </${Reads}>
         `
         : null}

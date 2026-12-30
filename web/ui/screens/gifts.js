@@ -371,13 +371,16 @@ function PlanPage({ id }) {
         html`<div class="list-item"><span class="grow">${n}</span></div>`
       )}</div>
       <div class="card"><h3>Linked Readers</h3>${x.readers.length
-        ? html`${
-          x.readers.map((/** @type {string} */ r) =>
+        ? html`
+          ${x.readers.map((/** @type {string} */ r) =>
             html`<div class="list-item"><span class="grow">${who.name(r)}</span></div>`
-          )
-        }<div class="list-item"><span class="grow small dim">Include receipts</span><${Switch}
-          on=${x.includeReceipts} label="Include receipts" readonly=${true}
-          onChange=${() => {}} /></div>`
+          )}<div class="list-item"><span class="grow small dim">Include receipts</span><${Switch}
+                    on=${x.includeReceipts} label="Include receipts" readonly=${true}
+                    onChange=${() => {}} /></div><div
+            class="list-item"><span class="grow small dim">Include documents</span><${Switch}
+                    on=${x.includeDocuments} label="Include documents" readonly=${true}
+                    onChange=${() => {}} /></div>
+        `
         : html`<${Empty}>None</${Empty}>`}</div>
     </div>
     <div class="grid g-main mt">

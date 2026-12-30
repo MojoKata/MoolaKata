@@ -9,6 +9,8 @@ import { date, money } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
 import { useDialogGuide } from './help.js';
 import { Icon } from '../kit/icon.js';
+import { openDialog } from '../kit/dialog.js';
+import { ShareDialog } from './share.js';
 import { toast } from '../kit/toast.js';
 import { Record as Rec, whyNot, whyRead } from '../app/draft.js';
 import { DraftDialog, RecField, useDraft } from './draft-form.js';
@@ -31,21 +33,8 @@ export const KIND = /** @type {Record<string, string>} */ ({
   'image/webp': 'WebP',
   'image/heic': 'HEIC',
 });
-
-/** A document's kinds (S9.9), in the order they are offered, by what they are called. */
-export const KINDS = /** @type {[string, string][]} */ ([
-  ['receipt', 'Receipt'],
-  ['statement', 'Statement'],
-  ['contract', 'Contract'],
-  ['correspondence', 'Correspondence'],
-  ['appraisal', 'Appraisal'],
-  ['certificate', 'Certificate'],
-  ['photo', 'Photo'],
-  ['tax-form', 'Tax form'],
-  ['other', 'Other'],
-]);
-/** A kind as a document names it. @param {string} k */
-export const kindName = (k) => KINDS.find(([x]) => x === k)?.[1] || 'Other';
+export { kindName, KINDS } from './document-kinds.js';
+import { KINDS } from './document-kinds.js';
 
 /**
  * Uploads files one request each, so a batch works through them; returns what was made.
@@ -411,6 +400,8 @@ export function DocumentDialog({ close, id, account }) {
     if (x) draft.remove(x);
   };
   const canEdit = r.access.writable;
+  // Only a receipt is read for its fields and lines, and matched to a transaction (S9.9).
+  const receipt = rec.get('kind') === 'receipt';
   const reading = r.readStatus === 'waiting' || r.readStatus === 'reading';
   /** "Read from the receipt" under a field still holding what was read from it. */
   const hint = (/** @type {string} */ field, /** @type {string} */ key) =>
@@ -462,7 +453,9 @@ export function DocumentDialog({ close, id, account }) {
           ${r.text
             ? html`
               <details class="mt">
-                <summary class="small">Text read from the receipt</summary>
+                <summary class="small">${receipt
+                  ? 'Text read from the receipt'
+                  : 'Text read from it'}</summary>
                 <div class="ocr-text mt">${r.text}</div>
               </details>
             `
@@ -492,6 +485,17 @@ export function DocumentDialog({ close, id, account }) {
           )} KB · uploaded ${fmt.day(r.uploadedAt)}${!r.access.mine ? ` by ${r.ownerName}` : ''}</p>
         </div>
         <div style=${{ flex: '0 1 280px' }}>
+          <${RecField} rec=${rec} name="kind" label="Kind" id="document-kind" options=${KINDS}
+            disabled=${!canEdit} />
+          <div class="list-item"><span class="grow" data-help="filed">Filed</span><${Switch}
+            id="document-filed" label="Filed" on=${!!rec.get('filed')} why=${whyRead(r)}
+            onChange=${(/** @type {boolean} */ v) => rec.set('filed', v)} /></div>
+          ${r.access.shareable
+            ? html`<div class="toolbar"><button type="button" class="btn sm" data-help="share"
+                onClick=${() =>
+              openDialog(ShareDialog, { kind: 'document', id, name: r.fileName })}><${Icon}
+                name="share" /> Share</button></div>`
+            : null}
           ${reading
             ? html`
               <${Attention} tone="info" icon=${html`<${Icon} name="refresh" />`}>Being read on the
@@ -566,7 +570,9 @@ export function DocumentDialog({ close, id, account }) {
                   : 'things'} not shared with you.</p>
             `
             : null}
-          ${r.matches.length && !added.some((/** @type {any} */ l) => l.transactionId)
+          ${!receipt
+            ? null
+            : r.matches.length && !added.some((/** @type {any} */ l) => l.transactionId)
             ? html`
               <div class="notice mt">
                 <${Icon} name="clip" />
@@ -593,8 +599,12 @@ export function DocumentDialog({ close, id, account }) {
             : null}
         </div>
       </div>
-      <${LinesAddUp} rows=${linesIn(draft, id)} rec=${rec} />
-      <${DocumentLines} draft=${draft} id=${id} canEdit=${canEdit} why=${whyRead(r)} />
+      ${receipt
+        ? html`
+          <${LinesAddUp} rows=${linesIn(draft, id)} rec=${rec} />
+          <${DocumentLines} draft=${draft} id=${id} canEdit=${canEdit} why=${whyRead(r)} />
+        `
+        : null}
       </${DraftDialog}>
   `;
 }

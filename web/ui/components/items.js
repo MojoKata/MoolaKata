@@ -893,7 +893,7 @@ function Documents({ it, rec }) {
   const send = async (/** @type {FileList} */ files) => {
     setBusy(true);
     try {
-      const made = await uploadAll(files);
+      const made = await uploadAll(files, { receipt: 'false' });
       setNames({ ...names, ...Object.fromEntries(made.map((r) => [r.id, r.fileName])) });
       rec.set('documentIds', [...ids, ...made.map((r) => r.id)]);
     } finally {

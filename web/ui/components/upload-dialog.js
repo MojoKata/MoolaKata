@@ -66,32 +66,29 @@ export function UploadDialog({ close, files, sharing = false }) {
     <${Dialog} title=${n === 1 ? `Upload ${files[0].name}` : `Upload ${n} Files`} close=${close}
       footer=${html`
         <button type="button" class="btn" onClick=${() => close()}>Cancel</button>
-        <button type="button" class="btn primary" disabled=${busy} onClick=${go}>${busy
-          ? 'Uploading…'
-          : 'Upload'}</button>
+        <button type="button" class="btn primary" disabled=${busy}
+          onClick=${go}>${busy ? 'Uploading…' : 'Upload'}</button>
       `}>
       <div class="list-item"><span class="grow" data-help="receipts">${n === 1
         ? 'Receipt?'
         : 'Receipts?'}</span><${Switch} id="f-upload-receipt" label=${n === 1
-          ? 'Receipt?'
-          : 'Receipts?'} on=${receipt} onChange=${setReceipt} /></div>
+        ? 'Receipt?'
+        : 'Receipts?'} on=${receipt} onChange=${setReceipt} /></div>
       ${sharing
         ? html`
           <h4 data-help="shared-with">Shared with</h4>
-          ${!who
-            ? html`<${Loading} />`
-            : html`
-              ${who.groups.map((/** @type {any} */ g) =>
-                row(`groupId:${g.id}`, g.name, html`<${Tile} group="physical-assets" icon="users" />`)
-              )}
-              ${who.users.map((/** @type {any} */ u) =>
-                row(
-                  `userId:${u.id}`,
-                  u.displayName,
-                  html`<${Avatar} name=${u.displayName} image=${u.avatar} id=${u.id} />`,
-                )
-              )}
-            `}
+          ${!who ? html`<${Loading} />` : html`
+            ${who.groups.map((/** @type {any} */ g) =>
+              row(`groupId:${g.id}`, g.name, html`<${Tile} group="physical-assets" icon="users" />`)
+            )}
+            ${who.users.map((/** @type {any} */ u) =>
+              row(
+                `userId:${u.id}`,
+                u.displayName,
+                html`<${Avatar} name=${u.displayName} image=${u.avatar} id=${u.id} />`,
+              )
+            )}
+          `}
         `
         : null}
     </${Dialog}>

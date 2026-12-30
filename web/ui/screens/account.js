@@ -199,8 +199,12 @@ function AccountDocuments({ a }) {
  */
 function KeptOnAccount({ a }) {
   return html`
-    <${DocumentsCard} kind="account" id=${a.id} why=${whyRead(a)} list=${`/accounts/${a.id}/documents`}
-      tip=${BY_TYPE[a.type]?.loan ? 'Upload and attach a loan document' : 'Upload and attach a document of the account'} />
+    <${DocumentsCard} kind="account" id=${a.id} why=${whyRead(
+      a,
+    )} list=${`/accounts/${a.id}/documents`}
+      tip=${BY_TYPE[a.type]?.loan
+        ? 'Upload and attach a loan document'
+        : 'Upload and attach a document of the account'} />
   `;
 }
 
@@ -235,7 +239,12 @@ function Overview({ a, reload }) {
           </div>
         `
         : BY_TYPE[a.type]?.physical
-        ? html`<div><${ItemsSummary} a=${a} /><${KeptOnAccount} a=${a} /></div>`
+        ? html`
+          <div>
+            <${ItemsSummary} a=${a} />
+            <${KeptOnAccount} a=${a} />
+          </div>
+        `
         : BY_TYPE[a.type]?.education
         ? html`
           <div class="grid" style=${{ alignContent: 'start' }}>
@@ -245,7 +254,12 @@ function Overview({ a, reload }) {
             <${KeptOnAccount} a=${a} />
           </div>
         `
-        : html`<div><${Details} a=${a} /><${KeptOnAccount} a=${a} /></div>`}
+        : html`
+          <div>
+            <${Details} a=${a} />
+            <${KeptOnAccount} a=${a} />
+          </div>
+        `}
     </div>
   `;
 }

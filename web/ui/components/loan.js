@@ -22,7 +22,6 @@ import { dec, num } from '../kit/dec.js';
 import { Action, StatePill } from '../kit/state.js';
 import { asNumber, ListGrid } from './listgrid.js';
 
-
 export const METHODS = /** @type {[string, string][]} */ ([
   ['amortized', 'Monthly amortization'],
   ['daily', 'Simple interest, daily'],
