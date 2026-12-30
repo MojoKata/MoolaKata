@@ -1,8 +1,9 @@
 """Budgets (requirements S7), in headless Chromium, on a budget of the tests' own beside the
 household's: the toolbar (month, budget, Refresh), New Budget with its accounts and a plan from
-history, a scenario made active and copied, spending outside the plan, a transfer sorted, a
-move made and deleted, the month reviewed and changed after, what recurs, a payback paired,
-the budget's accounts changed from a month, and each tab's failed state."""
+history, a scenario made active and copied, spending outside the plan, a transfer sorted (and
+one of an account not shared with the viewer summed, its Sort shown off), a move made and
+deleted, the month reviewed and changed after, what recurs, a payback paired, the budget's
+accounts changed from a month, and each tab's failed state."""
 
 import re
 from decimal import Decimal
@@ -21,7 +22,7 @@ from browser import (
     value_of,
     wait,
 )
-from edits import change, make, remove, saved
+from edits import change, make, remove, saved, share
 from playwright.sync_api import expect
 from test_budgets import save_plan
 
@@ -608,5 +609,39 @@ def test_one_with_a_single_budget_has_nothing_to_compare(browser, household):
     page.locator("main .card h3").get_by_role("button", name="Estimate from History…").click()
     wait(page, f'{DIALOG} .empty:has-text("Nothing to go by yet")', problems)
     page.click(".dialog-x")
+    assert problems == []
+    page.close()
+
+
+def test_a_transfer_of_an_account_not_shared_is_summed_with_sort_shown_off(browser, household):
+    """S7.1.1: a budget shared with someone who cannot see one of its accounts lists that
+    account's transfers out as one sum, no transaction behind it, and its Sort shown off, why
+    its tooltip."""
+    from joined import join, signed_in_as, their_client
+
+    h = household
+    join(h, "di", "Di Owner")
+    viewer = join(h, "ed", "Ed Viewer")
+    di = their_client(h, "di")
+    mine = made(make(di, "Acct", name="Di checking", type="checking"))
+    away = made(make(di, "Acct", name="Di savings", type="savings"))
+    b = made(make(di, "Bdgt", name="Di budget", accountIds=[mine["id"]]))
+    made(make(di, "Txn", accountId=mine["id"], date=f"{months_back(0)}-01", amount="-25.00",
+              payee="To savings", kind="withdrawal"))  # fmt: skip
+    made(make(di, "Txn", accountId=away["id"], date=f"{months_back(0)}-01", amount="25.00",
+              payee="From checking", kind="deposit"))  # fmt: skip
+    made(share(di, "budget", b["id"], users={viewer["id"]: "read"}))
+    di.close()
+    moved = '.card:has(h3:text-is("Left or Entered the Budget"))'
+    page, problems = signed_in_as(browser, h, "ed", f"/ui/budgets/{b['id']}/month", moved)
+    row = page.locator(f"{moved} .list-item")
+    expect(row).to_have_count(1)
+    assert "left the budget" in row.inner_text()
+    assert "$25.00" in row.inner_text()
+    sort = row.get_by_role("button", name="Sort…", exact=True)
+    assert sort.get_attribute("aria-disabled") == "true"
+    assert sort.get_attribute("data-tip") == (
+        "Only someone this account is shared with can sort its transfers"
+    )
     assert problems == []
     page.close()
