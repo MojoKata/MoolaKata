@@ -19,6 +19,7 @@ user's row.
 ## Asked to Be Made Active Again
 
 People whose account is inactive and who asked, from the sign-in screen, to be made active.
+**Activate** makes them active again, as their **Active** switch does, and they are told by email.
 
 ## Show
 

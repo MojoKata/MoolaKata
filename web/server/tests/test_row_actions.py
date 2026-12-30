@@ -7,7 +7,8 @@ asks first: its `asks` adds it, so none writes it, and one whose press opens a d
 question (`openDialog`, `confirmAction`) says it asks. The lists of records converted draw
 their rows' actions with the kit's `RowActions`, and no button styled as one, nor an icon button
 made by hand, in a row. A list's row can't be told from a row of a value and its label (both
-`list-item`) by its source, so the lists are named."""
+`list-item`) by its source, so the lists are named. The play glyph is Resume's alone; a budget's
+Make Active is a star and a user's Activate a check."""
 
 import re
 
@@ -262,3 +263,43 @@ def test_a_rows_buttons_are_its_row_actions():
         for at, what in found(src)
     ]
     assert not wrong, "a row's own buttons go in its row actions (S12.20.19):\n" + "\n".join(wrong)
+
+
+# An action's glyph and its words (S12.20.19.1): the first glyph given in an object, and the tip
+# that follows it there.
+GLYPH_TIP = re.compile(r"""\bglyph: ['"]([\w-]+)['"],\s*tip: (['"`])(.*?)\2""", re.S)
+# A glyph that means one thing, and the words of its action, which no other glyph is given:
+# play resumes, a star makes a budget the one followed, a check makes a user active again.
+ONE_MEANING = {"play": ("Resume",), "star": ("Make Active",)}
+SAID_BY = {"Resume": "play", "Make Active": "star", "Activate": "check"}
+
+
+def glyphs_misused(src: str) -> list[tuple[int, str]]:
+    out = []
+    for m in GLYPH_TIP.finditer(src):
+        glyph, tip = m[1], m[3]
+        if glyph in ONE_MEANING and not tip.startswith(ONE_MEANING[glyph]):
+            out.append((_line(src, m.start()), f"{glyph} is {ONE_MEANING[glyph][0]}'s, not {tip}"))
+        said = next((w for w in SAID_BY if tip == w or tip.startswith(w + " ")), None)
+        if said and glyph != SAID_BY[said]:
+            out.append((_line(src, m.start()), f"{tip} is drawn as {SAID_BY[said]}, not {glyph}"))
+    return out
+
+
+def test_a_glyph_given_another_meaning_is_found():
+    src = """[
+  { glyph: 'play', tip: 'Make Active', onClick: go },
+  { glyph: 'play', tip: 'Resume Now', onClick: go },
+  { glyph: 'check', tip: 'Activate', onClick: go },
+  { glyph: 'star', tip: 'Make Active', asks: true, onClick: go },
+  { glyph: 'check', tip: 'Keep It', onClick: go },
+]"""
+    assert glyphs_misused(src) == [
+        (2, "play is Resume's, not Make Active"),
+        (2, "Make Active is drawn as star, not play"),
+    ]
+
+
+def test_play_is_only_resume_and_each_activation_has_its_own_glyph():
+    wrong = [f"{name}:{at} {what}" for name, src in sources() for at, what in glyphs_misused(src)]
+    assert not wrong, "a glyph means one thing (S12.20.19.1):\n" + "\n".join(wrong)

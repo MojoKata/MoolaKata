@@ -94,7 +94,10 @@ def test_the_active_switch_ends_a_users_sessions_and_brings_them_back(browser, h
     wait(page, asked, problems)
     assert page.locator(f"{asked} .pill.warn").inner_text() == "1"
     assert "Otto Off · otto@home.lan" in page.locator(asked).inner_text()
-    page.locator(asked).get_by_role("button", name="Make Active").click()
+    # Activate, a check: the star is a budget's Make Active, the play glyph Resume's alone.
+    activate = page.locator(asked).get_by_role("button", name="Activate", exact=True)
+    assert activate.locator("use").get_attribute("href").endswith("#i-check")
+    activate.click()
     wait(page, f'{SAVED_TOAST}:has-text("Otto Off is active again")', problems)
     wait(page, asked, problems, state="detached")
     assert user(h, "otto")["active"] is True
