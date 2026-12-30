@@ -1239,6 +1239,7 @@ def upgrade() -> None:
         sa.Column("sha256", sa.Text(), nullable=False),
         sa.Column("fileId", sa.Text(), nullable=False),
         sa.Column("kind", sa.Text(), server_default=sa.text("'receipt'"), nullable=False),
+        sa.Column("guessKind", sa.Boolean(), server_default=sa.text("0"), nullable=False),
         sa.Column("filed", sa.Boolean(), server_default=sa.text("0"), nullable=False),
         sa.Column("thumbnail", sa.LargeBinary(), nullable=True),
         sa.Column("date", moolakata.store.types.Day(), nullable=True),

@@ -241,11 +241,19 @@ def prepared(server, owner_id: str, name: str, data: bytes) -> Iterator[Prepared
 
 
 def record(
-    s: Session, server, owner_id: str, p: Prepared, *, kind: str = "receipt", filed: bool = False
+    s: Session,
+    server,
+    owner_id: str,
+    p: Prepared,
+    *,
+    kind: str = "receipt",
+    filed: bool = False,
+    guess: bool = False,
 ) -> Stored:
     """The document's row, in the caller's transaction: quick, its file already written. A
-    receipt is queued to be read; any other kind too, its kind guessed from its text when it is
-    *other* (S9.9.1); a file its owner has already is given back as it is."""
+    receipt is queued to be read; any other kind too, its kind guessed from its text when
+    `guess` (an upload with Receipt(s)? off naming no kind, S9.9.1); a file its owner has
+    already is given back as it is."""
     mine = s.scalars(
         select(Document).where(
             Document.sha256 == p.digest,
@@ -269,6 +277,7 @@ def record(
         fileId=p.fileId,
         thumbnail=p.thumbnail,
         kind=kind,
+        guessKind=guess and kind == "other",
         filed=filed,
         readStatus="waiting" if settings.get(s, "readReceipts") else "off",
     )

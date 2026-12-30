@@ -507,9 +507,10 @@ async def upload(
 ):
     """One file per request; a batch is many requests (S9.1.1). `receipt`: a receipt, read for
     its fields (S9.8), else of a kind guessed from its text, *other* until then (S9.9.1); `kind`:
-    the kind a dialog gives its files (a tax document's file is a tax form), over `receipt`;
-    `filed`: kept on its own, out of the inbox (S9.10). The same file again gives back the
-    document it made (200), as it is."""
+    the kind a dialog gives its files (a tax document's file is a tax form, an item's the kind
+    its picker names, S1.10.1), over `receipt`, kept as it is; `filed`: kept on its own, out of
+    the inbox (S9.10). The same file again gives back the document it made (200), as it is."""
+    guess = kind is None and not receipt
     if kind is None:
         kind = "receipt" if receipt else "other"
     srv = server(request)
@@ -529,7 +530,7 @@ async def upload(
         documents.prepared(srv, c.id, file.filename or "document", data) as ready,
         srv.db.tx(user=c.id) as s,
     ):
-        stored = documents.record(s, srv, c.id, ready, kind=kind, filed=filed)
+        stored = documents.record(s, srv, c.id, ready, kind=kind, filed=filed, guess=guess)
         if not stored.existing:
             activity.record(s, "document.uploaded", actor=c.id, owner=c.id)
         out = row(s, stored.document, documents.perms_for(s, c.id, stored.document), c.id)

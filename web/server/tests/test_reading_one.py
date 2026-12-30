@@ -375,12 +375,17 @@ def test_a_file_uploaded_as_not_a_receipt_has_its_kind_guessed_and_no_fields(
     assert got.suggested == "{}"
 
 
-def test_a_kind_a_person_gave_is_never_guessed_over(server, jane):
-    """S9.9.1: only a document still *other* and never read has its kind guessed."""
+@pytest.mark.parametrize("kind", ["contract", "other", "appraisal"])
+def test_a_kind_a_person_gave_is_never_guessed_over(server, jane, kind):
+    """S9.9.1, S1.10.1: only a document uploaded with Receipt(s)? off naming no kind, still
+    *other* and never read, has its kind guessed; a kind the upload named (an item's picker),
+    Other among them, is kept."""
     r = jane.post(
-        "/ui/api/documents", files={"file": ("c.png", png((61, 62, 63)))}, data={"kind": "contract"}
+        "/ui/api/documents",
+        files={"file": ("c.png", png((61, 62, len(kind))))},
+        data={"kind": kind},
     ).json()
     w = Worker()
     w.read = asking([], ["Form 1099-B"])
     Reader(server, workers=1).read_one(r["id"], w)
-    assert row(server, r["id"]).kind == "contract"
+    assert row(server, r["id"]).kind == kind

@@ -399,9 +399,10 @@ class Reader:
             owner = r.ownerId
             statement = is_statement(s, r) or r.kind == "statement"
             # Only a receipt is read for its fields and lines (S9.8); any other kind for its
-            # text, and one uploaded as other, never read before, for its kind (S9.9.1).
+            # text, and one uploaded with Receipt(s)? off, never read before, for its kind
+            # (S9.9.1): never one whose kind its upload named.
             receipt = r.kind == "receipt" and not statement
-            guess = r.kind == "other" and r.readAt is None
+            guess = r.guessKind and r.kind == "other" and r.readAt is None
             drawn = r.thumbnail is not None
             file = SimpleNamespace(fileId=r.fileId, sha256=r.sha256)
         srv.events.publish("document", {"id": rid}, users=[owner])

@@ -44,9 +44,12 @@ Document = record(
     Column("sha256", Text, nullable=False),
     # documents/<fileId>.mkr: shared by every document with the same hash.
     Column("fileId", Text, nullable=False),
-    # What it is (S9.9): set at upload, guessed there for one that is not a receipt
+    # What it is (S9.9): set at upload, guessed there for one uploaded with Receipt(s)? off
     # (S9.9.1), changed by whoever changes the document.
     Column("kind", Text, nullable=False, server_default=text("'receipt'")),
+    # Uploaded with Receipt(s)? off and no kind given: its first reading guesses its kind
+    # (S9.9.1). A kind an upload names (an item's picker, S1.10.1) is kept, Other too.
+    Column("guessKind", Boolean, nullable=False, server_default=text("0"), info=BACK_END),
     # Kept on its own, out of the inbox, seen by its owner and its shares (S9.10).
     Column("filed", Boolean, nullable=False, server_default=text("0")),
     Column("thumbnail", LargeBinary, info=BACK_END),
