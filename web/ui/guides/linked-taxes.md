@@ -6,7 +6,8 @@ out again here.
 ## Documents
 
 The book's documents, each by its form and issuer. A document's file opens here when the book was
-shared with **Include receipts** and the file has arrived; otherwise it stays home.
+shared with **Include documents** (a tax form), or **Include receipts** for a receipt, and the file has
+arrived; otherwise it stays home.
 
 ## The header strip {#strip}
 
