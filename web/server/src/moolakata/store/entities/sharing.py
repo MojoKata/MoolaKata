@@ -49,6 +49,7 @@ class ItemShare(Record):
     groupId: str | None = None
     createdById: str
     includeReceipts: bool = False
+    includeDocuments: bool = False
 
 
 def _share(name: str, kind: str) -> type[ItemShare]:
@@ -66,6 +67,7 @@ SHARE_ENTITIES: dict[str, type[ItemShare]] = {
         ("person", "PersonShare"),
         ("giving-plan", "GivingPlanShare"),
         ("tax-book", "TaxBookShare"),
+        ("document", "DocumentShare"),
     )
 }
 

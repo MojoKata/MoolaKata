@@ -225,20 +225,20 @@ def test_a_home_with_improvements_a_mortgage_and_its_equity(jane):
     assert items[0]["loans"][0]["name"] == "Mortgage" and items[0]["equity"] == "192445.99"
 
 
-def test_documents_are_receipts_kept_with_the_item(jane):
+def test_documents_are_documents_kept_with_the_item(jane):
     coll = new_account(jane, name="Collectibles", type="collectibles")
     watch = item(jane, coll["id"], name="Watch")
     up = jane.post(
-        "/ui/api/receipts",
+        "/ui/api/documents",
         files={"file": ("appraisal.pdf", b"%PDF-1.4 appraisal", "application/pdf")},
     )
     rid = up.json()["id"]
     path = f"/ui/api/items/{watch['id']}"
-    r = edit(jane, "Item", path, receiptIds={"add": [rid], "remove": []})
+    r = edit(jane, "Item", path, documentIds={"add": [rid], "remove": []})
     assert [d["id"] for d in saved(r)["documents"]] == [rid]
-    links = jane.get(f"/ui/api/receipts/{rid}").json()["links"]
+    links = jane.get(f"/ui/api/documents/{rid}").json()["links"]
     assert links[0]["payee"] == "Watch"
-    r = edit(jane, "Item", path, receiptIds={"add": [], "remove": [rid]})
+    r = edit(jane, "Item", path, documentIds={"add": [], "remove": [rid]})
     assert saved(r)["documents"] == []
 
 
@@ -1297,18 +1297,18 @@ def test_a_loan_is_secured_by_an_unsold_item_of_property_a_vehicle_or_another_as
 def test_an_items_documents_come_with_it_and_a_change_to_them_changes_its_version(jane):
     coll = new_account(jane, name="Coll", type="collectibles")
     ids_ = []
-    for name in ("receipt.pdf", "appraisal.pdf"):
+    for name in ("document.pdf", "appraisal.pdf"):
         up = jane.post(
-            "/ui/api/receipts",
+            "/ui/api/documents",
             files={"file": (name, b"%PDF-1.4 " + name.encode(), "application/pdf")},
         )
         ids_.append(up.json()["id"])
     first, second = ids_
-    watch = item(jane, coll["id"], name="Watch", receiptIds=[first])
+    watch = item(jane, coll["id"], name="Watch", documentIds=[first])
     assert [x["id"] for x in watch["documents"]] == [first]
     clock.fix(T0 + dt.timedelta(minutes=1))
     path = f"/ui/api/items/{watch['id']}"
-    out = saved(edit(jane, "Item", path, receiptIds={"add": [second], "remove": [first]}))
+    out = saved(edit(jane, "Item", path, documentIds={"add": [second], "remove": [first]}))
     assert [x["id"] for x in out["documents"]] == [second]
     assert out["version"] == watch["version"] + 1
 

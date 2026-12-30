@@ -14,7 +14,7 @@ const Portfolio = screen('portfolio');
 const Positions = screen('positions');
 const Activity = screen('activity');
 const Budgets = screen('budgets');
-const Receipts = screen('receipts');
+const Documents = screen('documents');
 const Watchlist = screen('watchlist');
 const Projections = screen('projections');
 const Gifts = screen('gifts');
@@ -52,7 +52,7 @@ export function Screens() {
       <${Route} path="/ui/giving/:tab" component=${Giving} />
       <${Route} path="/ui/taxes" component=${Taxes} />
       <${Route} path="/ui/taxes/:tab" component=${Taxes} />
-      <${Route} path="/ui/receipts" component=${Receipts} />
+      <${Route} path="/ui/documents" component=${Documents} />
       <${Route} path="/ui/watchlist" component=${Watchlist} />
       <${Route} path="/ui/activity" component=${Activity} />
       <${Route} path="/ui/alerts" component=${Alerts} />

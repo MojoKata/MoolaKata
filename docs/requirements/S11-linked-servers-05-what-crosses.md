@@ -1,16 +1,26 @@
 # S11.5. What crosses a link, and what never does
 
 5. **What crosses a link, and what never does**:
-   1. **Receipts** cross only when the owner ticks **Include receipts** on the share to that
-      link, or a gift plan's giver ticks it for its linked readers (off by default). Receipts
-      are large and personal, so sending them is a choice made per share. They then travel
-      with their dates, amounts, payees, public tags (S9.6.1) and the text read from them (S9.8),
-      so the receiving side never runs OCR on them. Without the tick, the other side sees only
-      how many receipts a transaction has, and a gift's documents (their file names, notes and
-      links) stay home too. A tax book shared with the tick sends its document files
-      the same way (a W-2, a 1099), each named by its form and issuer, opened from the linked
-      book's **Documents** tab; without it they stay home, and the tab lists the documents
-      alone.
+   1. **Documents** cross by their kind (S9.9), each by its own tick on the share to that
+      link (a gift plan's givers tick them for its linked readers), both off by default:
+      **Include receipts** sends the documents of kind receipt, **Include documents** every
+      other kind. Documents are large and personal, so sending them is a choice made per
+      share. A tick sends every document of its kinds that the shared item's screens name:
+      an account's, kept on it or on its transactions (a loan's and a physical-asset
+      account's items' among them), a gift plan's gifts', a giving plan's donations', and a
+      tax book's (its tax forms with Include documents, its receipts with Include receipts).
+      Each travels with its kind, date, amount, payee, public tags (S9.6.1), the text read
+      from it (S9.8) and what it is kept with, so the receiving side never runs OCR on it.
+      Without its tick, no document of those kinds crosses, not its file, name, notes or
+      link: the other side sees only how many documents a transaction has, and a tax book's
+      document list crosses with no file name or file for them. A tax book's files (a W-2, a
+      1099) are named by their form and issuer and open from the linked book's
+      **Documents** tab.
+      1. **A filed document is an item a link can share** (S9.10): its owner shares it with
+         people of a linked server in its Share dialog, as any item (S10.3.3), and it is
+         sent file and all, with no tick, listed in Settings › Linked Servers' *Shared from
+         Here* beside the accounts and the rest, and shown on the copy's **Documents**
+         screen (S11.9).
    2. **Never**: secrets, categorization rules, imports and their mappings and layouts,
       groups, private tags (S2.6.1), a self-custody wallet's keys and addresses, a gift plan
       for a person who is a user of that server, and one to anyone there it doesn't name as a

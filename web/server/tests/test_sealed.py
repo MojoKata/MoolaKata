@@ -75,7 +75,7 @@ def test_a_changed_cut_reordered_or_renamed_file_fails():
     first, second = blob[sealed.HEADER : sealed.HEADER + one], blob[sealed.HEADER + one :][:one]
     swapped = blob[: sealed.HEADER] + second + first + blob[sealed.HEADER + 2 * one :]
     assert not opens(swapped)
-    assert not opens(blob, name="r2"), "copied onto another receipt"
+    assert not opens(blob, name="r2"), "copied onto another document"
     assert not opens(blob, link="Link_y")
     assert not opens(blob, key=keypair()[0]), "not this copy's"
     assert not opens(b"MKR0" + blob[4:])
@@ -179,7 +179,7 @@ def _private(modes: dict[str, int]) -> dict[str, int]:
 
 
 def test_a_copys_files_are_0600_in_0700_folders(server, setup, tmp_path):  # noqa: F811
-    """S14.2: a linked copy's files are the server's own as receipts are, 0600 in folders of
+    """S14.2: a linked copy's files are the server's own as documents are, 0600 in folders of
     0700 (its hand-off and its inbox, its worker's folder and database, this server's own), set
     when written, and a folder made looser (by an image or a restore) set back at the next
     write into it."""
@@ -282,7 +282,7 @@ def test_an_inbox_at_its_cap_discards_nothing_and_waits_for_an_unlock(server, se
 
 
 def test_every_label_a_file_is_sealed_under_is_the_one_the_requirements_name():
-    """S11.9.6.2: each kind of file, a linked copy's and the household's own receipts (S9.2),
+    """S11.9.6.2: each kind of file, a linked copy's and the household's own documents (S9.2),
     is sealed under the label written for it, so a file can be checked against the text."""
     import re
 
@@ -292,7 +292,7 @@ def test_every_label_a_file_is_sealed_under_is_the_one_the_requirements_name():
     text = (paths.ROOT / "docs/requirements/S11-linked-servers-09-linked-copies.md").read_text()
     item = text[text.index("2. **Key**: HKDF-SHA256") : text.index("3. **Chunks**")]
     named = set(re.findall(r"`(moolakata [a-z ]+)`", re.sub(r"\s+", " ", item)))
-    labels = {files.RECEIPT, *(x.decode() for x in (sealed.FILE, sealed.CHANGE, sealed.ENTRY))}
+    labels = {files.DOCUMENT, *(x.decode() for x in (sealed.FILE, sealed.CHANGE, sealed.ENTRY))}
     assert named == labels
 
 
@@ -346,7 +346,7 @@ def test_a_file_that_doesnt_open_says_why_in_the_words_the_link_shows():
     the words of the file's failure: not a sealed file, an unknown chunk size, or a chunk
     that fails its check."""
     priv, pub = keypair()
-    blob, _ = roundtrip(priv, pub, b"a receipt")
+    blob, _ = roundtrip(priv, pub, b"a document")
 
     def why(b: bytes) -> str:
         with pytest.raises(sealed.SealError) as e:
@@ -363,7 +363,7 @@ def test_a_file_that_doesnt_open_says_why_in_the_words_the_link_shows():
 
 
 def test_a_file_is_written_under_a_temporary_name_and_renamed_once_whole(tmp_path):
-    """S11.9.6.6: written under the name and `.tmp`, the suffix the receipts' sweeper and a
+    """S11.9.6.6: written under the name and `.tmp`, the suffix the documents' sweeper and a
     failed fetch remove, and renamed once whole; every piece is written, whatever its size,
     and the bytes written counted."""
     path = tmp_path / "files" / "a.mkr"
@@ -404,7 +404,7 @@ def test_two_contents_under_one_file_id_never_share_a_key_or_a_nonce():
     # content under the same id, the same copy and direction has another key and other nonces,
     # so AES-GCM never seals two plaintexts under one key and nonce.
     priv, pub = keypair()
-    secret, way, fid = b"s" * 32, "ab" * 8, "Rcpt_1"
+    secret, way, fid = b"s" * 32, "ab" * 8, "Docmt_1"
     one, other = b"first content" * 9000, b"other content" * 9000
     sha = {d: hashlib.sha256(d).hexdigest() for d in (one, other)}
 
@@ -447,7 +447,7 @@ def test_a_files_sealing_is_derived_as_written_a_known_answer():
     assert secret.hex() == "1810a3619efcc89ebe66df27cc7b182d4e39d539d344b325b1b1e444bacd1439"
     assert secret != link_key
     data = bytes(i % 251 for i in range(70_000))
-    way, fid, sha = "ab" * 8, "Rcpt_kat", hashlib.sha256(data).hexdigest()
+    way, fid, sha = "ab" * 8, "Docmt_kat", hashlib.sha256(data).hexdigest()
     out = b"".join(sealed.seal_file(pub, way, fid, sha, secret, [data]))
     label = b"moolakata link file seal"
     info = _fields(label, pub, way.encode(), fid.encode(), sha.encode())
@@ -479,44 +479,44 @@ def test_bytes_not_their_stored_hash_are_never_sealed():
     data = b"the file as it is now" * 1000
     stored = hashlib.sha256(b"the file as it was").hexdigest()
     with pytest.raises(sealed.SealError):
-        sealed.seal_file(pub, "ab", "Rcpt_1", stored, b"s" * 32, [data])
+        sealed.seal_file(pub, "ab", "Docmt_1", stored, b"s" * 32, [data])
     got = []
     with pytest.raises(sealed.SealError):
-        got.extend(sealed.seal_file(pub, "ab", "Rcpt_1", stored, b"s" * 32, iter([data])))
+        got.extend(sealed.seal_file(pub, "ab", "Docmt_1", stored, b"s" * 32, iter([data])))
     assert got == []
 
 
-def test_a_receipt_changed_on_disk_is_never_sealed_for_a_link(monkeypatch):
-    # S11.9.6: the source reads a receipt whole and checks it before sealing (`receipts.whole`
+def test_a_document_changed_on_disk_is_never_sealed_for_a_link(monkeypatch):
+    # S11.9.6: the source reads a document whole and checks it before sealing (`documents.whole`
     # raises the file's error), so no sealed bytes are made, named or sent.
     from types import SimpleNamespace
 
-    from moolakata import receipts
+    from moolakata import documents
     from moolakata.keys.files import FileError
     from moolakata.links import serve
 
     def changed(srv, r):
-        raise FileError("the receipt's file is not the one uploaded")
+        raise FileError("the document's file is not the one uploaded")
 
-    monkeypatch.setattr(receipts, "whole", changed)
+    monkeypatch.setattr(documents, "whole", changed)
     _, pub = keypair()
-    r = SimpleNamespace(id="Rcpt_1", fileId="f1", sha256="0" * 64)
+    r = SimpleNamespace(id="Docmt_1", fileId="f1", sha256="0" * 64)
     with pytest.raises(FileError):
         serve._sealed_of(object(), r, pub, "ab", b"s" * 32)
     serve._DIGESTS.clear()
-    entry = {"id": "Rcpt_1", "sha256": "0" * 64}
+    entry = {"id": "Docmt_1", "sha256": "0" * 64}
     assert serve.sealed_digest(object(), (pub, "ab", b"s" * 32), entry, {"fileId": "f1"}) is None
 
 
 def test_the_sealed_digests_are_kept_by_the_sealing_secret_too(monkeypatch):
     # link-protocol.md §4.4: a digest worked out under one secret is never named for another.
-    from moolakata import receipts
+    from moolakata import documents
     from moolakata.links import serve
 
-    data = b"a receipt"
-    monkeypatch.setattr(receipts, "whole", lambda srv, r: data)
+    data = b"a document"
+    monkeypatch.setattr(documents, "whole", lambda srv, r: data)
     _, pub = keypair()
-    entry, stored = {"id": "Rcpt_1", "sha256": hashlib.sha256(data).hexdigest()}, {"fileId": "f"}
+    entry, stored = {"id": "Docmt_1", "sha256": hashlib.sha256(data).hexdigest()}, {"fileId": "f"}
     serve._DIGESTS.clear()
     one = serve.sealed_digest(object(), (pub, "ab", b"1" * 32), entry, stored)
     other = serve.sealed_digest(object(), (pub, "ab", b"2" * 32), entry, stored)
@@ -555,7 +555,7 @@ def test_a_low_order_copy_key_sent_by_a_peer_is_none(bad):
 def test_a_staged_files_name_is_its_id():
     # S11.9.1: a staged file is named by its id, so a name on disk leads to its record; an id
     # that could name something outside the folder is no name at all.
-    fid = "Rcpt_01kd8m3v5b0000000000000000"
+    fid = "Docmt_01kd8m3v5b0000000000000000"
     assert sealed.staged_name(fid) == fid + ".mkr"
     for bad in ("", "../x", "a/b", "a.b", "x" * 65, None):
         with pytest.raises(sealed.SealError):

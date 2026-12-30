@@ -329,7 +329,7 @@ class Paging:
         return out
 
     def listed(self, rows: list, model) -> tuple[list, int]:
-        """A page of rows worked out in Python, in their order (receipts, S13.8.5): marked as a
+        """A page of rows worked out in Python, in their order (documents, S13.8.5): marked as a
         SELECT's result is, by the highest id at its first read, and its later blocks only the
         rows that read found. `model` gives the ids' prefix."""
         if self.cursor is None:

@@ -69,7 +69,7 @@ class Field:
     none: Callable[[], ColumnElement] | None = None
     match: Callable[[str, str, bool], ColumnElement] | None = None
     zone: tzinfo | None = None
-    # A row worked out in Python (a receipt's): its value, read by `predicate` (a list, of
+    # A row worked out in Python (a document's): its value, read by `predicate` (a list, of
     # several; a moment, by its day in `zone`).
     get: Callable[[Any], Any] | None = None
 
@@ -116,7 +116,7 @@ def where(text: str | None, fields: dict[str, Field], today: dt.date) -> ColumnE
 
 def predicate(text: str | None, fields: dict[str, Field], today: dt.date):
     """`where`'s rules for rows already worked out in Python (a list whose rows aren't one
-    table's, receipts): a test of a row, or None with no filter sent; refused alike."""
+    table's, documents): a test of a row, or None with no filter sent; refused alike."""
     if text is None or text.strip() == "":
         return None
     if len(text) > MAX_LENGTH:

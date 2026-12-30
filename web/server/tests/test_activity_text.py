@@ -172,7 +172,7 @@ def test_a_kind_without_words_reads_as_its_actor_and_kind():
 # What every writer of a kind records, by key, for the kinds whose words name it.
 RECORDED = {"count": 2, "allow": "read", "added": 3, "source": "Tiingo", "fingerprint": "ab12",
             "from": "Food", "to": "Groceries", "name": "Rent", "tool": "list_accounts",
-            "why": "restart", "files": 1200, "key": "cd34", "receipts": 2, "secrets": 1,
+            "why": "restart", "files": 1200, "key": "cd34", "documents": 2, "secrets": 1,
             "subject": "Welcome", "gift": "Kite", "budget": "the budget from 2026",
             "plan": "Lisa's birthday", "changes": [["the status", "idea", "bought"]],
             "note": "Bank fee refunded", "granteeKind": "user", "granteeId": "usr_jo",
@@ -189,17 +189,17 @@ def test_every_kinds_words_are_filled_from_what_its_entry_records(kind):
 
 
 @pytest.mark.parametrize(
-    ("receipts", "secrets", "said"),
+    ("documents", "secrets", "said"),
     [
-        (0, 0, "0 receipts and 0 secrets"),
-        (1, 1, "1 receipt and 1 secret"),
-        (2, 3, "2 receipts and 3 secrets"),
+        (0, 0, "0 documents and 0 secrets"),
+        (1, 1, "1 document and 1 secret"),
+        (2, 3, "2 documents and 3 secrets"),
     ],
 )
-def test_a_restores_check_says_how_many_receipts_and_secrets_dont_open(receipts, secrets, said):
-    """S15.6.8: the unlock after a restore records how many receipts and secrets it can't
+def test_a_restores_check_says_how_many_documents_and_secrets_dont_open(documents, secrets, said):
+    """S15.6.8: the unlock after a restore records how many documents and secrets it can't
     open, each count with its noun, one said singular (GH #832)."""
-    got = _entry("db.restore-checked", receipts=receipts, secrets=secrets, setAside=0)
+    got = _entry("db.restore-checked", documents=documents, secrets=secrets, setAside=0)
     assert got == f"After the restore: {said} do not open"
 
 

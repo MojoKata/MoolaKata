@@ -11,7 +11,7 @@ listening on port 37373. It needs three things from the host, and one thing from
 
 | On the host     | In the container          | Holds                                          |
 |-----------------|---------------------------|------------------------------------------------|
-| `data/`         | `/var/lib/moolakata`      | the database, its keyring, receipts, linked copies, copies made before upgrades |
+| `data/`         | `/var/lib/moolakata`      | the database, its keyring, documents, linked copies, copies made before upgrades |
 | `backups/`      | `/var/backups/moolakata`  | the daily backups                               |
 | `moolakata.toml`| `/etc/moolakata.toml` (read only) | the configuration; never a secret       |
 
@@ -72,7 +72,7 @@ The app itself (`/ui`) stays reachable only on the household's own network or ov
 
    `web/install/smoke.sh [linux/arm64]` builds the three images for a platform and runs them
    once, as a release's gate does (S17.8.1): a refused start, the welcome's key and first
-   admin, a locked restart and its unlock, health, a sign-in, a receipt read, Courier's
+   admin, a locked restart and its unlock, health, a sign-in, a document read, Courier's
    pairing and the server's unlocks of it, the connector's vault and unlock, and clean stops. Another
    platform than the machine's own runs under QEMU (`docker run --privileged --rm
    tonistiigi/binfmt --install arm64`, once).
@@ -83,7 +83,7 @@ The app itself (`/ui`) stays reachable only on the household's own network or ov
    ```
 
    Keep `backups/` inside what the host backs up, beside `data/` (S14.6): a backup here is the
-   database only, and the host's own backup of both is what keeps the receipts. A further copy
+   database only, and the host's own backup of both is what keeps the documents. A further copy
    off the host is welcome, as long as the phrase never goes with it.
 3. **Start it**: `docker compose up -d`, then point the reverse proxy at it and set
    `trusted_proxies` in `moolakata.toml` to the proxy's own address, never a whole range
@@ -117,7 +117,7 @@ The app itself (`/ui`) stays reachable only on the household's own network or ov
   and runs a test server on it in `tls` mode; for real use, the same VM runs §2's steps, with
   `compose.yaml` behind your reverse proxy, or `compose.tls.yaml` given a certificate (§1). Give
   the VM 4 GB of memory, as `DEPLOY.md` §1 says: the server stays under 1 GB and the reader of
-  receipts and statements may hold 1.5 GB more (S9); 2 GB with both turned off (Settings › Receipts,
+  documents and statements may hold 1.5 GB more (S9); 2 GB with both turned off (Settings › Documents,
   Settings › Imports).
 - **In an LXC container** (*not yet tried on a real host*): turn on **nesting** (Options ›
   Features), install Docker inside, then as above.
@@ -197,7 +197,7 @@ unlock with a `refusing to unlock:` line, staying locked (§5.1).
 
 ## 4. Backups
 
-- **The host backs up the files.** MoolaKata's own backup never copies the receipt files,
+- **The host backs up the files.** MoolaKata's own backup never copies the document files,
   the linked copies or anything else in `data/`: your backup of the host does (snapshots,
   replication, any backup tool), and `data/` is safe to back up whole, since nothing in it
   opens without the phrase. Put `backups/` inside what the host backs up too.
@@ -237,7 +237,7 @@ unlock with a `refusing to unlock:` line, staying locked (§5.1).
 - **Logs**: one line per event on the container's output, `docker compose logs -f moolakata`.
   They never hold amounts, names of accounts or payees, secrets or passwords. The example
   compose files keep five files of 10 MB each.
-- **Space**: Settings › Storage shows the size of the database and the receipts, and what
+- **Space**: Settings › Storage shows the size of the database and the documents, and what
   could be removed by file pruning (S14.10).
 
 ### 5.1 When it won't start
@@ -272,7 +272,7 @@ phrase, or the keyring from another server: the line names its fingerprint).
 3. Restore it: `docker compose run --rm moolakata db restore /var/backups/moolakata/<backup>`,
    with the phrase. It checks the backup again, refuses one from a newer release, and moves
    what it replaces (the database, its keyring and the linked copies) into
-   `data/before-restore-<time>/` rather than deleting it. The receipt files stay where they
+   `data/before-restore-<time>/` rather than deleting it. The document files stay where they
    are; when a re-encryption came after the backup, the restore re-wraps them to the backup's
    key, asking for the replaced keyring's phrase if it is another. A backup made under an
    earlier phrase restores under that phrase: the restore names it and asks first. Settings ›
@@ -291,8 +291,8 @@ phrase, or the keyring from another server: the line names its fingerprint).
 1. Install the image and make the folders as in §2, but don't start it: a server started on
    an empty `data/` would welcome a new admin and make a new key, and the backup brings its own
    keyring, under its phrase.
-2. Put `data/receipts/` back from the host's own backup, taken as near the backup's time as it
-   has: a backup here holds no receipts (§4).
+2. Put `data/documents/` back from the host's own backup, taken as near the backup's time as it
+   has: a backup here holds no documents (§4).
 3. Copy the backup folder into the new `backups/`, then restore, start and unlock as in §6.1,
    steps 3 and 4. The restore checks the phrase opens the backup before it changes anything.
 

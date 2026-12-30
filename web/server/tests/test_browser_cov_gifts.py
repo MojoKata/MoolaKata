@@ -5,7 +5,7 @@ a custom date refused at its field, a birthday's one receiver, the last giver ke
 holding a receiver, this year's budget and each receiver's, the active budget's own Gifts line
 taken out, deleted with its gifts); a plan's page and a person's page; a gift's dialog (its plan
 and who will see it, only its maker taking it out, an idea given a year, a purchase and a
-receipt, received with its receivers and the thank-you ticked by another); the person's own
+document, received with its receivers and the thank-you ticked by another); the person's own
 dialog (a private person asked to be shared, deleted); the gift above the annual exclusion
 flagged on Spending; each tab empty, and failed."""
 
@@ -587,8 +587,8 @@ def test_an_idea_given_a_year_is_planned_and_planned_again_as_an_idea_has_none(b
     page.close()
 
 
-def test_a_gift_is_paid_with_a_purchase_given_a_receipt_and_deleted(browser, household, max_plan):
-    from test_receipts import png  # a color of its own: the same file is the same receipt
+def test_a_gift_is_paid_with_a_purchase_given_a_document_and_deleted(browser, household, max_plan):
+    from test_documents import png  # a color of its own: the same file is the same document
 
     h = household
     made(make(h.c, "Txn", accountId=h.checking["id"], date=f"{TODAY - dt.timedelta(days=2)}",
@@ -624,7 +624,7 @@ def test_a_gift_is_paid_with_a_purchase_given_a_receipt_and_deleted(browser, hou
         "#f-gift-files",
         files=[{"name": "train.png", "mimeType": "image/png", "buffer": png((90, 60, 200))}],
     )
-    wait(page, f'{DIALOG} label[for=f-gift-files]:has-text("Attach Receipt (1)")', problems)
+    wait(page, f'{DIALOG} label[for=f-gift-files]:has-text("Attach Document (1)")', problems)
     page.click(SAVE)
     wait(page, f'{SAVED_TOAST}:has-text("Gift saved")', problems)
     g = gift_named(h.c, "Train set")

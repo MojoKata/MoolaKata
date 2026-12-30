@@ -613,15 +613,15 @@ def test_a_record_only_admins_make_is_refused_to_anyone_else(admin_client, serve
 
 
 def test_a_kind_of_no_table_is_left_to_the_records_own_checks():
-    """schema.md §7.9: a receipt's link names what it is attached to by a kind and an id; a
+    """schema.md §7.9: a document's link names what it is attached to by a kind and an id; a
     kind of none of its tables names no record to ask about, so the create's check lets it by
     for the record's own checks to refuse, rather than failing the save."""
     import dataclasses
 
-    from moolakata.store.entities.receipts import ReceiptLink
+    from moolakata.store.entities.documents import DocumentLink
 
-    kind = dataclasses.replace(ORG, entity=ReceiptLink)
-    # No receipt is named, so only the kind's rule is asked; neither needs the caller.
+    kind = dataclasses.replace(ORG, entity=DocumentLink)
+    # No document is named, so only the kind's rule is asked; neither needs the caller.
     assert save.may_create(None, kind, {"kind": "nonsense", "itemId": new("Txn")}) is None
 
 

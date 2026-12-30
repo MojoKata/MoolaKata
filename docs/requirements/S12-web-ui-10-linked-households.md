@@ -40,10 +40,16 @@
           Portfolios, Positions (an account's holdings), Transactions, Projections (with their
           charts), Budgets (with cash flow and recurring payments, and the month list its
           source has, `?month=YYYY-MM` opening one further back, S12.2.6), Gifts, Giving (with its
-          months and organizations), Taxes and Receipts. The source sends what each screen
-          needs (S11.3.1). A receipt still on its way (S11.4) is listed, *not arrived*, with
-          what came with it (its date, amount and payee), and opens once it has. A receipt
-          or a document opens from the copy's worker, as everything else in the window does
+          months and organizations), Taxes and Documents. The source sends what each screen
+          needs (S11.3.1). **Documents** is read only: the documents that crossed (S11.5.1),
+          by kind, each opening its file and naming what it is kept with in the copy, else
+          *not shared with you*; it has no inbox, no upload and no reading, since the copy
+          runs no OCR (what the source read crosses with it). The documents cards of the
+          copy's records (an account's, a person's, a gift's) list what crossed for them, and
+          are not drawn when nothing could (the share ticks neither Include receipts nor
+          Include documents). A document still on its way (S11.4) is listed, *not arrived*,
+          with what came with it (its kind, date, amount and payee), and opens once it has.
+          A document opens from the copy's worker, as everything else in the window does
           (S11.10.1); this server is the window's reverse proxy, with a guard: for each read it
           checks that the person is signed in, the copy is unlocked and this server's own
           records of the shares name them (S11.9.7), names them to the worker, and on the way

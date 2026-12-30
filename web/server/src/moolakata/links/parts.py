@@ -5,7 +5,7 @@ carried, in a read transaction of its own, so this server holds nothing between 
 restart on either side carries on from the cursor.
 
 A part holds, in turn, the change's records (found by their `changeSeq`, `records.py`), the
-receipts' files it sends, and the documents this server works out, each document stamped with
+documents' files it sends, and the documents this server works out, each document stamped with
 the data version and day it was worked out at and sent only when its hash differs from the one
 the peer has. Nothing counts as sent until the peer says it has it: what a change sends waits
 in `LinkSent` as pending until a later `have` reaches its `upTo` (§4.4.5)."""
@@ -26,8 +26,8 @@ from ..store.sortings import ordered
 from . import changes, files, keys, records, serve
 
 ITEM = "#item"  # what was sent of an item to one of the peer's people: its registry entry
-FILE = "file:"  # a receipt's file, by its id
-RECEIPTS = "#receipts"  # an item's files were sent: its share includes receipts
+FILE = "file:"  # a document's file, by its id
+DOCUMENTS = "#documents"  # an item's files were sent: its share includes receipts
 SENT = "sent"  # an item's entry the peer has
 PHASES = ("rows", "files", "docs")
 # The kinds whose rows hang on the other items shared and their people (records.py).
@@ -287,7 +287,7 @@ def first_part(
         for (item, path, viewer), r in sent.items():
             if path == ITEM and r.hash == SENT:
                 had.setdefault(item, set()).add(viewer)
-        ticked = {i for (i, path, _), r in sent.items() if path == RECEIPTS and r.hash == SENT}
+        ticked = {i for (i, path, _), r in sent.items() if path == DOCUMENTS and r.hash == SENT}
         # An item goes whole, the copy clearing its rows first, when it is new to the peer, names
         # other people than it did, or its share's Include receipts changed: what it sends then
         # differs (a relationship, a gift's documents), and the copy holds only what is shared
@@ -567,7 +567,7 @@ def _docs_part(srv, link_id: str, plan: Plan, part: _Part, items, docs: dict) ->
         known = set(keyed)
         for k, r in sent.items():
             if (
-                k[1] not in (ITEM, RECEIPTS)
+                k[1] not in (ITEM, DOCUMENTS)
                 and not k[1].startswith(FILE)
                 and k[0] in items
                 and k not in known
@@ -576,7 +576,7 @@ def _docs_part(srv, link_id: str, plan: Plan, part: _Part, items, docs: dict) ->
                 _removed(part, k)
         for k in sent:
             if (
-                k[1] not in (ITEM, RECEIPTS)
+                k[1] not in (ITEM, DOCUMENTS)
                 and not k[1].startswith(FILE)
                 and k[0] in items
                 and k not in known
@@ -662,14 +662,14 @@ def _record(srv, link_id: str, plan: Plan, part: _Part, items, removed, last: bo
             # Whether its files were sent: an item whose share stops including receipts takes
             # them back, and one that starts sends them whole (S11.5.1).
             if e["includeReceipts"]:
-                _pend(s, link_id, (e["id"], RECEIPTS, ""), SENT, plan.upTo)
+                _pend(s, link_id, (e["id"], DOCUMENTS, ""), SENT, plan.upTo)
             else:
                 _take_back(
                     s,
                     plan.upTo,
                     LinkSent.linkId == link_id,
                     LinkSent.itemId == e["id"],
-                    LinkSent.path == RECEIPTS,
+                    LinkSent.path == DOCUMENTS,
                 )
             # Those it no longer names had it: once the peer has this change, they don't.
             _take_back(

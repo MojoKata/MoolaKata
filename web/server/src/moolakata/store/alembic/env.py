@@ -4,7 +4,7 @@ the database opens only with its key."""
 from alembic import context
 
 from moolakata.store.tables import metadata
-from moolakata.store.tables.receipts import is_search_table
+from moolakata.store.tables.documents import is_search_table
 
 VERSION_TABLE = "SchemaRevision"
 

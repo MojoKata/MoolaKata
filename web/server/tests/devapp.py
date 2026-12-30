@@ -37,7 +37,7 @@ SETTINGS_SECTIONS = (
     "links",
     "connector",
     "courier",
-    "receipts",
+    "documents",
     "tax-tables",
     "bitcoin-models",
     "backups",

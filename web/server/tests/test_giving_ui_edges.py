@@ -1,7 +1,7 @@
 """Charitable giving's screens at their edges (requirements S7.9, S10.3): a donation read back
 counted as its own year's plan says, the refusals of what is added to a plan shown and of a
 plan or donation changed by someone who may not, what a writer reads back, the activity a
-donation leaves, a donation's receipts as its draft changes them, and what else of a recorded
+donation leaves, a donation's documents as its draft changes them, and what else of a recorded
 donation changes after the fact."""
 
 from types import SimpleNamespace
@@ -180,22 +180,22 @@ def test_a_donation_recorded_into_a_plan_is_its_owners_activity_and_its_recorder
         assert seen == [("donation.recorded", john_id, "John recorded a donation")]
 
 
-def test_a_receipt_taken_off_a_donation_is_no_longer_kept_with_it(jane):
-    """S9.6, S7.9.2: the draft's set of receipts is the donation's: one taken away is
+def test_a_document_taken_off_a_donation_is_no_longer_kept_with_it(jane):
+    """S9.6, S7.9.2: the draft's set of documents is the donation's: one taken away is
     detached, the one left stays."""
     food = org(jane, "Food Bank")
     rids = [
         jane.post(
-            "/ui/api/receipts", files={"file": (f"{n}.pdf", b"%PDF-1.4 " + n, "application/pdf")}
+            "/ui/api/documents", files={"file": (f"{n}.pdf", b"%PDF-1.4 " + n, "application/pdf")}
         ).json()["id"]
         for n in (b"one", b"two")
     ]
     d = made(make(jane, "Dnatn", date="2026-04-01", kind="cash", organizationId=food["id"],
-                  amount="300", receiptIds=rids))  # fmt: skip
-    saved(change(jane, "Dnatn", d, receiptIds={"add": [], "remove": [rids[0]]}))
+                  amount="300", documentIds=rids))  # fmt: skip
+    saved(change(jane, "Dnatn", d, documentIds={"add": [], "remove": [rids[0]]}))
 
     def kept(rid):
-        links = jane.get(f"/ui/api/receipts/{rid}").json()["links"]
+        links = jane.get(f"/ui/api/documents/{rid}").json()["links"]
         return [(x["kind"], x["itemId"]) for x in links]
 
     assert kept(rids[0]) == []

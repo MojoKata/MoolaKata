@@ -410,14 +410,14 @@ def test_a_statement_saved_adds_its_lines_by_sign_and_name_and_its_balances_and_
 
 
 def test_a_statement_is_kept_dated_by_its_periods_end_and_read_as_it_was(server, jane, statement):
-    """S1.3.3.6: the statement saved is kept as a receipt dated by the last day of its period,
-    its text kept as the reader read it (here a scan's OCR), so the receipt says how."""
+    """S1.3.3.6: the statement saved is kept as a document dated by the last day of its period,
+    its text kept as the reader read it (here a scan's OCR), so the document says how."""
     a = new_account(jane, institution="UMB Bank")
     job, _ = statement(a["ownerId"], a["id"], UMB, method="ocr")
     review = job.result
     r = jane.post(f"/ui/api/imports/{review['uploadId']}/statement", json=_body(review))
     assert r.status_code == 200, r.text
-    rc = jane.get(f"/ui/api/receipts/{r.json()['result']['receiptId']}").json()
+    rc = jane.get(f"/ui/api/documents/{r.json()['result']['documentId']}").json()
     assert (rc["date"], rc["readMethod"]) == ("2026-09-30", "ocr")
 
 
@@ -455,7 +455,7 @@ def test_a_statement_saved_by_one_who_now_only_reads_the_account_writes_nothing(
         "share-read-only",
         "You can read this account but not change it.",
     )
-    kept = server.config.receipts_dir
+    kept = server.config.documents_dir
     assert not kept.exists() or [p for p in kept.rglob("*") if p.is_file()] == []
 
 
@@ -891,7 +891,7 @@ def test_a_parts_line_past_what_was_read_is_refused_and_a_part_left_out_isnt_loo
 
 def test_a_statement_of_several_accounts_saved_with_parts_left_out(server, jane):
     """S1.3.3.5: a part left out adds nothing; with every part left out nothing is kept."""
-    from moolakata.store.entities.receipts import Receipt
+    from moolakata.store.entities.documents import Document
 
     checking = new_account(jane, name="Free Checking", institution="UMB Bank", mask="4821")
     for leave in ((1,), (0, 1)):
@@ -905,9 +905,9 @@ def test_a_statement_of_several_accounts_saved_with_parts_left_out(server, jane)
         assert done["leftOutParts"] == list(leave)
         assert [p["part"] for p in done["parts"]] == [i for i in (0, 1) if i not in leave]
         if len(leave) == 2:
-            assert done["receiptId"] is None, "nothing saved, nothing kept"
+            assert done["documentId"] is None, "nothing saved, nothing kept"
     with server.db.read(unscoped="test") as s:
-        assert s.query(Receipt).count() == 1, "kept once, by the save that kept a part"
+        assert s.query(Document).count() == 1, "kept once, by the save that kept a part"
 
 
 def test_a_statements_part_is_refused_as_it_is_decided_without_an_account_it_may_write(server):
@@ -947,7 +947,7 @@ def test_a_statements_parts_are_saved_with_the_last_counting_each_line_already_t
     the last decided saves every part to its account, a line already in the account counting
     towards the part's closing balance though the person unticked it, never added again (both
     as each part is decided and as all are saved). The answer names each part's account, what
-    it added and left out, the parts left out, the receipt and the account the statement was
+    it added and left out, the parts left out, the document and the account the statement was
     uploaded to; the upload is let go and the person's live stream told of each account
     filled."""
     from sqlalchemy import select
@@ -974,14 +974,14 @@ def test_a_statements_parts_are_saved_with_the_last_counting_each_line_already_t
     r = jane.post(url, json=_body(parts[1], part=1, accountId=savings["id"]))
     assert r.status_code == 200, r.text
     job = r.json()
-    receipt = job["result"]["receiptId"]
-    assert receipt and job["result"] == {
+    document = job["result"]["documentId"]
+    assert document and job["result"] == {
         "parts": [
             {"part": 0, "accountId": checking["id"], "added": 1, "leftOutLines": []},
             {"part": 1, "accountId": savings["id"], "added": 2, "leftOutLines": []},
         ],
         "leftOutParts": [],
-        "receiptId": receipt,
+        "documentId": document,
         "accountId": checking["id"],
     }
     assert review["uploadId"] not in imports._held
@@ -1303,7 +1303,7 @@ def statement(server, monkeypatch):
     its boundary, and, given a `method`, says it read the file that way (a photo's OCR); given
     `keep`, it runs as a statement to keep (S1.3.3.6), read unless `reads` is off, as Settings ›
     Imports' statement reading may be."""
-    from moolakata.receipts import reading
+    from moolakata.documents import reading
 
     now = {"asked": [], "method": None}
 
@@ -1348,9 +1348,9 @@ def test_a_statement_to_keep_is_read_for_its_period_and_kept_as_it_was_read(
     """S1.3.3.6: a statement to keep is read in a worker as one to import is, its job running
     while it is; the job's answer is what the person checks before keeping it: the period and
     institution read, that it was read, its file's name and the account it goes on. Kept, its
-    receipt holds the text as the reader read it (here a scan's OCR), and its import is listed
+    document holds the text as the reader read it (here a scan's OCR), and its import is listed
     under the file's name."""
-    from moolakata.receipts import ocr, reading
+    from moolakata.documents import ocr, reading
 
     a = new_account(jane, institution="UMB Bank")
     me = a["ownerId"]
@@ -1373,7 +1373,7 @@ def test_a_statement_to_keep_is_read_for_its_period_and_kept_as_it_was_read(
         json={"periodStart": "2026-09-01", "periodEnd": "2026-09-30"},
     )
     assert r.status_code == 200, r.text
-    rc = jane.get(f"/ui/api/receipts/{r.json()['result']['receiptId']}").json()
+    rc = jane.get(f"/ui/api/documents/{r.json()['result']['documentId']}").json()
     # The reader gives each line with its runs of spaces as one.
     read = "\n".join(" ".join(x.split()) for x in UMB.splitlines())
     assert (rc["readStatus"], rc["readMethod"], rc["text"]) == ("read", "ocr", read)
@@ -1386,7 +1386,7 @@ def test_a_statement_to_keep_with_reading_off_is_kept_unread_for_the_period_type
 ):
     """S1.3.3.6: with Settings › Imports' statement reading off, a statement to keep isn't read:
     no worker is asked, and its job's answer says it wasn't read, with no period or
-    institution, for the person to type the period. Kept, its receipt is not read and waits
+    institution, for the person to type the period. Kept, its document is not read and waits
     for no reader (`off`)."""
     a = new_account(jane, institution="UMB Bank")
     job, asked = statement(a["ownerId"], a["id"], UMB, keep=True, reads=False)
@@ -1408,7 +1408,7 @@ def test_a_statement_to_keep_with_reading_off_is_kept_unread_for_the_period_type
         json={"periodStart": "2026-09-01", "periodEnd": "2026-09-30"},
     )
     assert r.status_code == 200, r.text
-    rc = jane.get(f"/ui/api/receipts/{r.json()['result']['receiptId']}").json()
+    rc = jane.get(f"/ui/api/documents/{r.json()['result']['documentId']}").json()
     assert (rc["readStatus"], rc["readMethod"], rc["text"]) == ("off", None, None)
 
 
@@ -1430,7 +1430,7 @@ def test_a_card_statement_with_no_period_is_read_dated_by_today_and_on_the_cards
     from test_accounts import add
     from test_statements import CARD
 
-    from moolakata.receipts import ocr, reading
+    from moolakata.documents import ocr, reading
 
     monkeypatch.setattr(clock, "_fixed", dt.datetime(2026, 10, 13, 12, tzinfo=dt.UTC))
     card = new_account(jane, name="Card", type="credit-card", institution="Example Card Co")
@@ -2078,7 +2078,7 @@ def test_a_statement_whose_read_breaks_ends_its_job_failed_for_an_admin(
     """S13.8.7: a statement's job, read to import or to keep, ends however its read stops: one
     that breaks ends failed, in words that send an admin to the log, where it is (#726). The
     reader's worker is the boundary made to break."""
-    from moolakata.receipts import reading
+    from moolakata.documents import reading
 
     def broken(*_args, **_kwargs):
         raise RuntimeError("the worker broke")

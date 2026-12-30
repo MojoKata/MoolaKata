@@ -63,10 +63,10 @@ CROSSES = frozenset(
         "TransactionTags",
         "TransferMatch",
         "TypedPrice",
-        # receipts and their tags (S11.5.1, S9.6.1)
-        "Receipt",
-        "ReceiptLink",
-        "ReceiptTags",
+        # documents and their tags (S11.5.1, S9.6.1)
+        "Document",
+        "DocumentLink",
+        "DocumentTags",
         # a person (`person`)
         "Person",
         "Relationship",

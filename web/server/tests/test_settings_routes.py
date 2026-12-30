@@ -361,9 +361,9 @@ def test_a_sign_in_over_none_saved_before_lets_other_settings_save(server, admin
     assert e["code"] == "sign-in-needs-tls"
 
 
-def test_re_read_all_queues_every_receipt_for_the_reader(server, admin_client, monkeypatch):
-    """S9.8.6: Re-read all hands every receipt to the reader at once."""
-    from test_receipts import png, upload
+def test_re_read_all_queues_every_document_for_the_reader(server, admin_client, monkeypatch):
+    """S9.8.6: Re-read all hands every document to the reader at once."""
+    from test_documents import png, upload
 
     make_user(server, "jane")
     rid = upload(sign_in(server, "jane"), png((1, 2, 3))).json()["id"]
@@ -371,7 +371,7 @@ def test_re_read_all_queues_every_receipt_for_the_reader(server, admin_client, m
     monkeypatch.setattr(
         server, "reader", type("R", (), {"queue": lambda self, x: queued.append(x)})()
     )
-    r = admin_client.post("/ui/api/settings/receipts/reread")
+    r = admin_client.post("/ui/api/settings/documents/reread")
     assert r.status_code == 200, r.text
     assert queued == [rid]
 
@@ -415,8 +415,8 @@ def test_key_storage_shows_every_part_of_the_restore_schedule_and_re_encryption_
         {
             "at": "2026-10-01T03:00:00+00:00",
             "source": "b1.db",
-            "receiptsSetAside": ["r1.mkr"],
-            "receiptsUnopened": ["r2.mkr"],
+            "documentsSetAside": ["r1.mkr"],
+            "documentsUnopened": ["r2.mkr"],
             "secretsUnopened": ["Setting/smtpPassword"],
         },
     )
@@ -427,7 +427,7 @@ def test_key_storage_shows_every_part_of_the_restore_schedule_and_re_encryption_
                 "why": "rotation",
                 "finishedAt": "2026-10-03T03:00:00+00:00",
                 "backup": "b3.db",
-                "receiptsSetAside": ["r3.mkr"],
+                "documentsSetAside": ["r3.mkr"],
                 "secretsSetAside": ["Setting/smtpPassword"],
                 "copies": {"b3.db": "reencrypted"},
                 "rotationUnfinished": "e5f6-a7b8",
@@ -438,8 +438,8 @@ def test_key_storage_shows_every_part_of_the_restore_schedule_and_re_encryption_
     assert v["lastRestore"] == {
         "at": "2026-10-01T03:00:00Z",
         "source": "b1.db",
-        "receiptsSetAside": ["r1.mkr"],
-        "receiptsUnopened": ["r2.mkr"],
+        "documentsSetAside": ["r1.mkr"],
+        "documentsUnopened": ["r2.mkr"],
         "secretsUnopened": ["Setting/smtpPassword"],
     }
     assert {k: v["scheduled"][k] for k in ("why", "copies", "started")} == {
@@ -450,7 +450,7 @@ def test_key_storage_shows_every_part_of_the_restore_schedule_and_re_encryption_
     assert v["lastReencryption"] == {
         "finishedAt": "2026-10-03T03:00:00Z",
         "why": "rotation",
-        "receiptsSetAside": ["r3.mkr"],
+        "documentsSetAside": ["r3.mkr"],
         "secretsSetAside": ["Setting/smtpPassword"],
         "copies": {"b3.db": "reencrypted"},
         "rotationUnfinished": "e5f6-a7b8",
@@ -584,11 +584,11 @@ def test_backups_pass_over_a_copy_they_cant_read_and_backup_now_starts(
 def test_re_read_all_needs_reading_on(admin_client):
     """S9.8.7: with Read receipts off, Re-read all is refused, never queued for later."""
     assert save_settings(admin_client, {"readReceipts": False}).status_code == 200
-    r = admin_client.post("/ui/api/settings/receipts/reread")
+    r = admin_client.post("/ui/api/settings/documents/reread")
     assert r.status_code == 409 and r.json()["code"] == "reading-off"
     assert (
         r.json()["detail"]
-        == "Cannot read the receipts again while Read receipts is off: turn it on first."
+        == "Cannot read the documents again while Read receipts is off: turn it on first."
     )
 
 
@@ -710,21 +710,21 @@ def test_bitcoin_shows_its_tasks_last_run_the_live_wallets_and_both_certificates
     assert "password" not in v and v["courier"] is False
 
 
-def test_the_reading_queue_counts_every_users_live_receipts_by_state_and_the_last_read(
+def test_the_reading_queue_counts_every_users_live_documents_by_state_and_the_last_read(
     server, admin_client
 ):
-    """S16.10: Settings › Receipts' reading queue counts every user's receipts, not only the
+    """S16.10: Settings › Documents' reading queue counts every user's documents, not only the
     admin's, each state its own, none deleted, zero for a state none is in; and the reader's
-    last run is the latest moment a receipt was read, a deleted one's too, none before any
+    last run is the latest moment a document was read, a deleted one's too, none before any
     was."""
     import datetime as dt
 
-    from test_receipts import png, upload
+    from test_documents import png, upload
 
-    from moolakata.store.entities.receipts import Receipt
+    from moolakata.store.entities.documents import Document
 
     def queue() -> dict:
-        q = admin_client.get("/ui/api/settings/receipts").json()
+        q = admin_client.get("/ui/api/settings/documents").json()
         return {k: q[k] for k in ("waiting", "reading", "failed", "read", "lastRun")}
 
     assert queue() == {"waiting": 0, "reading": 0, "failed": 0, "read": 0, "lastRun": None}
@@ -733,7 +733,7 @@ def test_the_reading_queue_counts_every_users_live_receipts_by_state_and_the_las
     ids = [upload(jane, png((10 * n, 20, 30))).json()["id"] for n in range(7)]
     first = dt.datetime(2026, 10, 13, 8, 0, tzinfo=dt.UTC)
     last = dt.datetime(2026, 10, 14, 9, 30, 15, tzinfo=dt.UTC)
-    # The reader's writes, by hand: each receipt's state, when it was read, whether deleted.
+    # The reader's writes, by hand: each document's state, when it was read, whether deleted.
     rows = [
         ("waiting", None, False),
         ("reading", None, False),
@@ -745,17 +745,17 @@ def test_the_reading_queue_counts_every_users_live_receipts_by_state_and_the_las
     ]
     with server.db.tx(unscoped="test") as s:
         for rid, (state, at, deleted) in zip(ids, rows, strict=True):
-            r = s.get(Receipt, rid)
+            r = s.get(Document, rid)
             r.readStatus, r.readAt = state, at
             if deleted:
                 r.mark_deleted(SYSTEM)
     got = queue()
     assert dt.datetime.fromisoformat(got.pop("lastRun")) == last
     assert got == {"waiting": 1, "reading": 2, "failed": 1, "read": 1}
-    # The reader last ran when it last read any receipt, one deleted since included: it did
+    # The reader last ran when it last read any document, one deleted since included: it did
     # read it then.
     with server.db.tx(unscoped="test") as s:
-        s.get(Receipt, ids[4]).mark_deleted(SYSTEM)
+        s.get(Document, ids[4]).mark_deleted(SYSTEM)
     assert dt.datetime.fromisoformat(queue()["lastRun"]) == last
 
 

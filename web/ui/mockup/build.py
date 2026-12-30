@@ -85,7 +85,7 @@ SETTINGS = (
     "connector",
     "courier",
     "imports",
-    "receipts",
+    "documents",
     "tax-tables",
     "bitcoin-models",
     "backups",
@@ -102,7 +102,7 @@ DIALOGS = (
     ("/ui/portfolios", "New portfolio", "dialog-portfolio"),
     ("/ui/budgets", "New budget", "dialog-budget"),
     ("/ui/budgets", "Edit plan", "dialog-plan"),
-    ("/ui/receipts", "Receipt Blue Bottle Coffee", "dialog-receipt"),
+    ("/ui/documents", "Document Blue Bottle Coffee", "dialog-document"),
     ("/ui/projections", "New projection", "dialog-new-projection"),
     ("/ui/gifts/plans", "New gift plan", "dialog-gift-plan"),
     ("/ui/gifts/people", "Add person", "dialog-person"),
@@ -404,7 +404,7 @@ class Recorder:
         r = fetch(route)
         kind = r.headers.get("content-type", "")
         if not kind.startswith("application/json") and r.status == 200 and r.body():
-            # A picture (a receipt's thumbnail): kept as it came, for the page's fetch.
+            # A picture (a document's thumbnail): kept as it came, for the page's fetch.
             body = r.body()
             answer = {"status": r.status, "type": kind, "binary": base64.b64encode(body).decode()}
         else:
@@ -481,7 +481,7 @@ class Recorder:
             "/ui/positions/gains",
             "/ui/activity",
             "/ui/alerts",
-            "/ui/receipts",
+            "/ui/documents",
             "/ui/watchlist",
             "/ui/projections",
             "/ui/gifts/upcoming",

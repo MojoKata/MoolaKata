@@ -395,7 +395,7 @@ const copyColumns = (fmt, act, reload, pick) => [
     value: (/** @type {any} */ l) => l.linkedCopy.sizeBytes,
     cell: (/** @type {any} */ l) => {
       const c = l.linkedCopy;
-      const files = c.receipts ? ` · ${c.receipts} file${c.receipts === 1 ? '' : 's'}` : '';
+      const files = c.documents ? ` · ${c.documents} file${c.documents === 1 ? '' : 's'}` : '';
       const worker = `its worker: ${size(c.workerBytes || 0)}`;
       const large = c.workerLarge
         ? html`
@@ -670,7 +670,7 @@ export function LinksSection() {
             KIND[x.kind] || 'An item'
           }</span> <span
             class="row-more">of ${x.ownerName} since ${fmt.day(x.sharedAt)}${
-            x.includeReceipts ? ', with its receipts' : ''
+            x.includeReceipts ? ', with its documents' : ''
           }</span></div><span class="small">to ${x.names.join(', ')}</span></div>`
         )
       }</div>`
@@ -685,7 +685,7 @@ export function LinksSection() {
             class="row-more">shared by ${x.ownerName} on ${fmt.day(x.sharedAt)}${
             x
                 .includeReceipts
-              ? ', with its receipts'
+              ? ', with its documents'
               : ''
           }</span></div><span class="small">with ${
             x.names.join(', ') ||

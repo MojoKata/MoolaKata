@@ -261,7 +261,7 @@ def test_the_protocols_a_peer_says_it_speaks_are_quoted_only_as_shown():
     assert client.refusal("protocol-unsupported", 426, ["<b>2</b>"]) == alone
 
 
-def test_a_receipt_refused_or_unsigned_is_never_taken(peer):
+def test_a_document_refused_or_unsigned_is_never_taken(peer):
     import hashlib
 
     import httpx
@@ -271,12 +271,12 @@ def test_a_receipt_refused_or_unsigned_is_never_taken(peer):
     srv, k, public, answer = peer
     answer(lambda r: httpx.Response(404, json={"code": "not-shared"}))
     with pytest.raises(client.LinkError) as e:
-        list(client.iter_file(srv, ADDRESS, public, "Rcpt_x", []))
+        list(client.iter_file(srv, ADDRESS, public, "Docmt_x", []))
     assert (e.value.code, e.value.message) == ("file-refused", "The file was refused (404).")
     answer(lambda r: httpx.Response(200, content=b"sealed"))
     got: list[str] = []
     with pytest.raises(client.LinkError) as e:
-        list(client.iter_file(srv, ADDRESS, public, "Rcpt_x", got))
+        list(client.iter_file(srv, ADDRESS, public, "Docmt_x", got))
     assert (e.value.code, e.value.message) == (
         "answer-unsigned",
         "The linked server's answer was not signed.",
@@ -288,11 +288,11 @@ def test_a_receipt_refused_or_unsigned_is_never_taken(peer):
             200, content=b"sealed", headers=_signed_answer(k, r, 200, b"", digest)
         )
     )
-    assert b"".join(client.iter_file(srv, ADDRESS, public, "Rcpt_x", got)) == b"sealed"
+    assert b"".join(client.iter_file(srv, ADDRESS, public, "Docmt_x", got)) == b"sealed"
     assert got == [digest]
 
 
-def test_a_receipt_sent_to_a_peer_unreachable_limiting_or_not_signing_is_refused(peer, tmp_path):
+def test_a_document_sent_to_a_peer_unreachable_limiting_or_not_signing_is_refused(peer, tmp_path):
     import hashlib
 
     import httpx
@@ -306,7 +306,7 @@ def test_a_receipt_sent_to_a_peer_unreachable_limiting_or_not_signing_is_refused
 
     def send():
         with pytest.raises(client.LinkError) as e:
-            client.send_file(srv, ADDRESS, public, "Rcpt_x", sealed, digest)
+            client.send_file(srv, ADDRESS, public, "Docmt_x", sealed, digest)
         return e.value.code, e.value.message
 
     def down(r):
@@ -328,8 +328,8 @@ def test_a_receipt_sent_to_a_peer_unreachable_limiting_or_not_signing_is_refused
         )
 
     answer(kept)
-    client.send_file(srv, ADDRESS, public, "Rcpt_x", sealed, digest)
-    assert seen == [["Rcpt_x"]]
+    client.send_file(srv, ADDRESS, public, "Docmt_x", sealed, digest)
+    assert seen == [["Docmt_x"]]
 
 
 # ---------- the routes a peer calls (link-protocol.md §4, §7)
@@ -343,17 +343,17 @@ def _post(side, path: str, data: dict):
     return r.status_code, r.json()
 
 
-def test_a_receipt_not_shared_or_not_sealable_is_refused_not_shared(link_side, monkeypatch):  # noqa: F811
+def test_a_document_not_shared_or_not_sealable_is_refused_not_shared(link_side, monkeypatch):  # noqa: F811
     # S11.5.1: `not-shared`, in this server's words, when no share includes it, and when the
     # peer's copy has no key to seal it to yet.
     from moolakata.links import serve
 
-    assert _post(link_side, "/link/v1/file", {"id": "Rcpt_x"}) == (
+    assert _post(link_side, "/link/v1/file", {"id": "Docmt_x"}) == (
         403,
-        {"code": "not-shared", "message": "That receipt is not shared."},
+        {"code": "not-shared", "message": "That document is not shared."},
     )
     monkeypatch.setattr(serve, "allowed_file", lambda srv, link_id, rid: True)
-    assert _post(link_side, "/link/v1/file", {"id": "Rcpt_x"}) == (
+    assert _post(link_side, "/link/v1/file", {"id": "Docmt_x"}) == (
         403,
         {
             "code": "not-shared",

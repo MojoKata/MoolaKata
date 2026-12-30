@@ -3,7 +3,7 @@
 # (requirements S17.8.1, docs/test-plan.md): the server refuses a keyring it can't read; starts
 # uninitialized, locked down as compose runs it, and alive to its health check; makes its key
 # and first admin through the welcome's routes; stops cleanly, starts again locked, is unlocked
-# with `keys unlock`, answers /healthz and a sign-in, reads an uploaded receipt as a running
+# with `keys unlock`, answers /healthz and a sign-in, reads an uploaded document as a running
 # server does (its worker, in that worker's sandbox), and stops cleanly; the
 # connector starts with no vault, its page's welcome makes one, it stops cleanly, starts again
 # locked, is unlocked with its words, and stops cleanly; Courier starts locked and unpaired,
@@ -123,7 +123,7 @@ signin() {
 signin
 get() { curl -sf -H "Cookie: $SESSION" "$URL$1"; }
 echo "   signed in"
-echo "== the server: a receipt uploaded and read, as the server reads one (S9.8.4)"
+echo "== the server: a document uploaded and read, as the server reads one (S9.8.4)"
 # Read by the server's own worker under this architecture's seccomp filter, Landlock, -I and no
 # environment, on the read-only root: a filter that refuses what the reader needs fails the
 # read, and one that refuses nothing fails the worker's self-test below.
@@ -134,27 +134,27 @@ img = Image.new("RGB", (420, 130), "white")
 pen = ImageDraw.Draw(img)
 for i, text in enumerate(["CORNER STORE", "OCT 9, 2026", "TOTAL 12.34"]):
     pen.text((24, 20 + i * 30), text, fill=(20, 20, 20), font=ImageFont.load_default(size=20))
-img.save(sys.stdout.buffer, "PNG")' > "$WORK/receipt.png"
+img.save(sys.stdout.buffer, "PNG")' > "$WORK/document.png"
 RID="$(curl -sf -H "Cookie: $SESSION" -H "Origin: $URL" \
-  -F "file=@$WORK/receipt.png;filename=receipt.png" "$URL/ui/api/receipts" \
+  -F "file=@$WORK/document.png;filename=document.png" "$URL/ui/api/documents" \
   | python3 -c 'import json, sys; print(json.load(sys.stdin)["id"])')" \
   || { echo "FAILED: the upload was refused"; exit 1; }
 for i in $(seq 1 300); do
-  READ="$(get "/ui/api/receipts/$RID" | python3 -c 'import json, sys
+  READ="$(get "/ui/api/documents/$RID" | python3 -c 'import json, sys
 r = json.load(sys.stdin)
 print(r["readStatus"], r["amount"], r["readMethod"], r["readError"] or "")')"
   [[ "$READ" == waiting* || "$READ" == reading* ]] || break
   sleep 1
 done
 [[ "$READ" == "read 12.34 ocr"* ]] || {
-  echo "FAILED: the receipt read as: $READ"; docker logs mk-smoke 2>&1 | tail -20; exit 1; }
+  echo "FAILED: the document read as: $READ"; docker logs mk-smoke 2>&1 | tail -20; exit 1; }
 echo "   read by OCR in the server's worker after ${i}s, total 12.34"
-SANDBOX="$(get /ui/api/settings/receipts | python3 -c 'import json, sys; print(json.load(sys.stdin)["fileSandbox"])')"
-echo "   Settings › Receipts: the reader kept out of the data directory: $SANDBOX"
+SANDBOX="$(get /ui/api/settings/documents | python3 -c 'import json, sys; print(json.load(sys.stdin)["fileSandbox"])')"
+echo "   Settings › Documents: the reader kept out of the data directory: $SANDBOX"
 # The worker's self-test in the running container: no socket, no signal to the server, no
 # environment, no core, and the data directory closed wherever Landlock holds (S9.8.4.2).
 docker exec mk-smoke python -I -c '
-from moolakata.receipts.reading import Worker
+from moolakata.documents.reading import Worker
 w = Worker("/var/lib/moolakata")
 try:
     out = w.call("selftest", path="/var/lib/moolakata")

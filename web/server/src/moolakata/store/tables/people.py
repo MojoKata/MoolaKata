@@ -99,8 +99,10 @@ GiftPlan = record(
     Column("year", Integer),  # the year a custom occasion began, when known
     Column("leadDays", Integer, nullable=False, server_default=text("14")),
     Column("notes", Text),
-    # Whether its gifts' receipts and documents go to its linked readers (S11.5.1).
+    # Whether its gifts' documents go to its linked readers, by kind: its receipts, and every
+    # other kind (S11.5.1).
     Column("includeReceipts", Boolean, nullable=False, server_default=text("0")),
+    Column("includeDocuments", Boolean, nullable=False, server_default=text("0")),
     CheckConstraint("occasion IN ('birthday', 'wedding', 'holiday', 'custom')", name="occasion"),
     CheckConstraint("(occasion = 'holiday') = (holiday IS NOT NULL)", name="holiday"),
     CheckConstraint("(occasion = 'custom') = (name IS NOT NULL)", name="name"),
@@ -212,13 +214,13 @@ Gift = record(
     sortings={"default": ("createdAt", "id"), "by description": (folded("description"), "id")},
 )
 
-# A receipt's line a gift's cost is made of, and how many of it (S7.8.9): another gift from the
-# same receipt is offered only what is left, and a re-reading keeps the line (S9.8.6).
+# A document's line a gift's cost is made of, and how many of it (S7.8.9): another gift from the
+# same document is offered only what is left, and a re-reading keeps the line (S9.8.6).
 GiftLine = record(
     "GiftLine",
     "GfLin",
     Column("giftId", Text, ForeignKey("Gift.id", ondelete="CASCADE"), nullable=False),
-    Column("lineId", Text, ForeignKey("ReceiptLine.id", ondelete="CASCADE"), nullable=False),
+    Column("lineId", Text, ForeignKey("DocumentLine.id", ondelete="CASCADE"), nullable=False),
     Column("quantity", Dec, nullable=False),
     Index("ix_GiftLine_lineId", "lineId"),
     seen=Seen.child("giftId"),

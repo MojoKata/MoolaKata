@@ -6,7 +6,7 @@
    its own pull of that link runs refuses it as busy, never waiting on the peer, so two
    servers pulling each other at once never hold each other up; the refused side asks again
    at its next exchange, unalerted. A pull brings each shared item as S11.3.1 says, and
-   receipts and documents when the share includes them, and only what changed travels:
+   its documents when the share includes them (S11.5.1), and only what changed travels:
    1. **What changed** is found by the write it came from. Every record carries the number of
       the last write that touched it (`changeSeq`, schema.md §8). Each change says how far it
       reaches, and the receiver sends back the last one it took, so the next change holds

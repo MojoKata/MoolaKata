@@ -295,7 +295,7 @@ export function ImportDialog({ close, accounts, accountId }) {
 
 /**
  * A statement kept on its account as it is (S1.3.3.6): its period, read where it could be,
- * checked, and the file kept as a receipt named by it.
+ * checked, and the file kept as a document named by it.
  * @param {{ kept: any, close: (v?: any) => void }} p
  */
 function KeepReview({ kept, close }) {

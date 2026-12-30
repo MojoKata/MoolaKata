@@ -12,7 +12,7 @@ from PIL import Image
 from sqlalchemy import false, select
 from sqlalchemy import text as sql
 from test_accounts import FIX, add, new_account, upload
-from test_receipts import upload as upload_receipt
+from test_documents import upload as upload_document
 
 from moolakata.ids import SYSTEM
 from moolakata.ledger import rules as match
@@ -236,17 +236,17 @@ def test_a_rule_changed_keeps_its_place_and_sets_what_it_says(server, jane):
     assert r.json()["errors"][0]["code"] == "rule-sets-nothing"
 
 
-def test_a_receipts_merchant_is_renamed_by_the_rules(server, jane):
-    from moolakata.receipts.reading import save_reading
-    from moolakata.store.entities.receipts import Receipt
+def test_a_documents_merchant_is_renamed_by_the_rules(server, jane):
+    from moolakata.documents.reading import save_reading
+    from moolakata.store.entities.documents import Document
 
     make(jane, "Rule", payeeMatch="re:blue ?bottle", payee="Blue Bottle")
     buf = io.BytesIO()
     Image.new("RGB", (40, 40), "white").save(buf, "PNG")
-    rid = upload_receipt(jane, buf.getvalue()).json()["id"]
+    rid = upload_document(jane, buf.getvalue()).json()["id"]
     with server.db.tx(unscoped="test") as s:
-        save_reading(s, s.get(Receipt, rid), ["BLUEBOTTLE CAFE", "TOTAL 5.75"], "text", "test")
-    assert jane.get(f"/ui/api/receipts/{rid}").json()["payee"] == "Blue Bottle"
+        save_reading(s, s.get(Document, rid), ["BLUEBOTTLE CAFE", "TOTAL 5.75"], "text", "test")
+    assert jane.get(f"/ui/api/documents/{rid}").json()["payee"] == "Blue Bottle"
 
 
 def test_user_text_reaches_a_regular_expression_only_through_a_rule():

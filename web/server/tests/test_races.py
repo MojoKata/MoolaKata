@@ -10,12 +10,12 @@ import time
 
 import pytest
 from conftest import make_user, sign_in
-from test_links import _shared_receipt, admins, links_of, pair  # noqa: F401
+from test_links import _shared_document, admins, links_of, pair  # noqa: F401
 
 from moolakata import checkpoints
+from moolakata.documents import retention
 from moolakata.links import copies, copy
 from moolakata.links import manage as link_manage
-from moolakata.receipts import retention
 
 # Every background task (S13.4), what it touches, and the operations it could race outside one
 # transaction, each with its test below; "" where it works in single transactions only.
@@ -33,15 +33,15 @@ INVENTORY = {
         "test_two_servers_pulling_each_other_at_once"
     ),
     "linked-copies": (
-        "copies' receipts folders: test_the_sweep_during_a_pull, "
-        "test_the_sweep_during_an_unlocks_apply, test_the_sweep_while_a_receipt_is_delivered"
+        "copies' documents folders: test_the_sweep_during_a_pull, "
+        "test_the_sweep_during_an_unlocks_apply, test_the_sweep_while_a_document_is_delivered"
     ),
     "alerts": "alert rows, in transactions: none",
     "host-events": "the host's events, read: none",
     "alert-summaries": "emails queued, in transactions: none",
     "courier": "the Courier row and its credentials, each write one transaction: none",
 }
-# And what admins start by hand on the same data: the main receipts folder.
+# And what admins start by hand on the same data: the main documents folder.
 BY_HAND = {
     "Settings › Storage › Remove orphans": "test_remove_orphans_during_an_upload",
     "Settings › Storage › Prune": "test_a_prune_while_an_upload_reuses_the_file",
@@ -75,7 +75,7 @@ def age(folder):
         os.utime(f, (hour_ago, hour_ago))
 
 
-def receipts_of(srv, link_id):
+def documents_of(srv, link_id):
     """The copy's staged files, in its hand-off."""
     return copy.handoff(srv.config.data_dir, link_id, "files")
 
@@ -93,7 +93,7 @@ def opened(bart, b_id, image):
 
 
 def shared_account(src, c_src, c_dst):
-    """Jane on `src` shares an account, its receipts included, with Bart on the other
+    """Jane on `src` shares an account, its documents included, with Bart on the other
     server, whose copy has its access key; nothing pulled yet. Returns Jane, the words, the
     other side's link id and the account's id."""
     from edits import make, share
@@ -109,22 +109,22 @@ def shared_account(src, c_src, c_dst):
     return jane, " ".join(words), dst_id, acct["id"]
 
 
-def add_receipt(jane, acct_id: str, payee: str = "Blue Bottle") -> bytes:
-    """A transaction on the account with a receipt of its own; the receipt's bytes."""
+def add_document(jane, acct_id: str, payee: str = "Blue Bottle") -> bytes:
+    """A transaction on the account with a document of its own; the document's bytes."""
     from edits import attach, saved
     from test_accounts import add
-    from test_receipts import png
+    from test_documents import png
 
     t = add(jane, acct_id, amount="-12.50", payee=payee)
     image = png((len(payee) * 7 % 256, 90, 160))  # its own bytes, so never one already kept
     rid = jane.post(
-        "/ui/api/receipts", files={"file": ("r.png", image, "application/octet-stream")}
+        "/ui/api/documents", files={"file": ("r.png", image, "application/octet-stream")}
     ).json()["id"]
     saved(attach(jane, rid, t["id"]))
     return image
 
 
-# ---------- a linked copy's receipts
+# ---------- a linked copy's documents
 
 
 def test_the_sweep_during_an_unlocks_apply(admins, monkeypatch):  # noqa: F811
@@ -132,9 +132,9 @@ def test_the_sweep_during_an_unlocks_apply(admins, monkeypatch):  # noqa: F811
     the sweep, run as the unlock's apply begins, keeps it."""
     a, b, ca, cb, _ = admins
     make_user(b, "bart")
-    _jane, words, b_id, image = _shared_receipt(a, ca, cb)
+    _jane, words, b_id, image = _shared_document(a, ca, cb)
     cb.post(f"/ui/api/settings/links/{b_id}/pull")  # waits in the inbox: the copy is locked
-    age(receipts_of(b, b_id))
+    age(documents_of(b, b_id))
     swept = []
     ran = at(monkeypatch, "apply.opened", lambda: swept.append(copies.orphans(b, b_id)))
     bart = sign_in(b, "bart")
@@ -152,11 +152,11 @@ def test_the_sweep_during_a_pull(admins, monkeypatch):  # noqa: F811
     cb.post(f"/ui/api/settings/links/{b_id}/pull")
     bart = sign_in(b, "bart")
     assert bart.post(f"/ui/api/linked/{b_id}/unlock", json={"words": words}).is_success
-    image = add_receipt(jane, acct)
+    image = add_document(jane, acct)
     swept = []
 
     def sweep():
-        age(receipts_of(b, b_id))
+        age(documents_of(b, b_id))
         swept.append(copies.orphans(b, b_id))
 
     ran = at(monkeypatch, "file.fetched", sweep)
@@ -165,8 +165,8 @@ def test_the_sweep_during_a_pull(admins, monkeypatch):  # noqa: F811
     opened(bart, b_id, image)
 
 
-def test_the_sweep_while_a_receipt_is_delivered(admins, monkeypatch):  # noqa: F811
-    """A receipt the peer delivers with its change is kept, then named for the change that
+def test_the_sweep_while_a_document_is_delivered(admins, monkeypatch):  # noqa: F811
+    """A document the peer delivers with its change is kept, then named for the change that
     follows it: the sweep between the two keeps it."""
     a, b, ca, cb, _ = admins
     make_user(a, "bart")
@@ -176,11 +176,11 @@ def test_the_sweep_while_a_receipt_is_delivered(admins, monkeypatch):  # noqa: F
     cb.post(f"/ui/api/settings/links/{b_id}/pull")
     bart = sign_in(a, "bart")
     assert bart.post(f"/ui/api/linked/{a_id}/unlock", json={"words": words}).is_success
-    image = add_receipt(jane, acct)
+    image = add_document(jane, acct)
     swept = []
 
     def sweep():
-        age(receipts_of(a, a_id))
+        age(documents_of(a, a_id))
         age(incoming_of(a, a_id))
         swept.append(copies.orphans(a, a_id))
 
@@ -190,14 +190,14 @@ def test_the_sweep_while_a_receipt_is_delivered(admins, monkeypatch):  # noqa: F
     opened(bart, a_id, image)
 
 
-def test_a_receipt_whose_file_is_gone_by_the_unlock_is_asked_for_again(admins):  # noqa: F811
+def test_a_document_whose_file_is_gone_by_the_unlock_is_asked_for_again(admins):  # noqa: F811
     """Whatever took the file, it is one not yet arrived, and the next exchange fetches it,
     never a record naming a missing file."""
     a, b, ca, cb, _ = admins
     make_user(b, "bart")
-    _jane, words, b_id, image = _shared_receipt(a, ca, cb)
+    _jane, words, b_id, image = _shared_document(a, ca, cb)
     cb.post(f"/ui/api/settings/links/{b_id}/pull")
-    for f in receipts_of(b, b_id).iterdir():
+    for f in documents_of(b, b_id).iterdir():
         f.unlink()
     bart = sign_in(b, "bart")
     assert bart.post(f"/ui/api/linked/{b_id}/unlock", json={"words": " ".join(words)}).is_success
@@ -207,7 +207,7 @@ def test_a_receipt_whose_file_is_gone_by_the_unlock_is_asked_for_again(admins): 
     opened(bart, b_id, image)
 
 
-# ---------- the main receipts folder
+# ---------- the main documents folder
 
 
 def test_remove_orphans_during_an_upload(server, monkeypatch):
@@ -217,7 +217,7 @@ def test_remove_orphans_during_an_upload(server, monkeypatch):
 
     make_user(server, "jane")
     jane = sign_in(server, "jane")
-    folder = server.config.receipts_dir
+    folder = server.config.documents_dir
     folder.mkdir(parents=True, exist_ok=True)
     leftover = folder / ("0" * 32 + ".mkr")
     leftover.write_bytes(b"left by a restore")
@@ -230,48 +230,48 @@ def test_remove_orphans_during_an_upload(server, monkeypatch):
         with server.db.read(unscoped="test") as s:
             removed.append(retention.remove_orphans(server, s))
 
-    ran = at(monkeypatch, "receipt.written", remove)
-    from test_receipts import png
+    ran = at(monkeypatch, "document.written", remove)
+    from test_documents import png
 
     image = png()
-    r = jane.post("/ui/api/receipts", files={"file": ("r.png", image, "application/octet-stream")})
+    r = jane.post("/ui/api/documents", files={"file": ("r.png", image, "application/octet-stream")})
     assert r.status_code == 201, r.text
     assert ran and removed[0][0] == 1, "the leftover went, the upload's file stayed"
     assert not leftover.exists()
-    got = jane.get(f"/ui/api/receipts/{r.json()['id']}/file")
+    got = jane.get(f"/ui/api/documents/{r.json()['id']}/file")
     assert got.status_code == 200 and got.content == image
     assert new_client  # the upload went through the app, as a browser's does
 
 
 def test_a_prune_while_an_upload_reuses_the_file(server, monkeypatch):
-    """John uploads the bytes of Jane's receipt as it is pruned: the file John's receipt reuses
+    """John uploads the bytes of Jane's document as it is pruned: the file John's document reuses
     stays, though Jane's no longer needs it."""
-    from test_receipts import png
+    from test_documents import png
 
-    from moolakata.store.entities.receipts import Receipt
+    from moolakata.store.entities.documents import Document
 
     make_user(server, "jane")
     make_user(server, "john")
     jane, john = sign_in(server, "jane"), sign_in(server, "john")
     image = png()
     first = jane.post(
-        "/ui/api/receipts", files={"file": ("r.png", image, "application/octet-stream")}
+        "/ui/api/documents", files={"file": ("r.png", image, "application/octet-stream")}
     )
     freed = []
     with server.db.read(unscoped="test") as s:
-        name = f"{s.get(Receipt, first.json()['id']).fileId}.mkr"
+        name = f"{s.get(Document, first.json()['id']).fileId}.mkr"
 
     def prune():
-        # What remove_pruned does with the file once no live receipt needs it (S14.10.5).
-        freed.append(server.files.of(server.config.receipts_dir).remove(name))
+        # What remove_pruned does with the file once no live document needs it (S14.10.5).
+        freed.append(server.files.of(server.config.documents_dir).remove(name))
 
-    ran = at(monkeypatch, "receipt.reused", prune)
+    ran = at(monkeypatch, "document.reused", prune)
     second = john.post(
-        "/ui/api/receipts", files={"file": ("r.png", image, "application/octet-stream")}
+        "/ui/api/documents", files={"file": ("r.png", image, "application/octet-stream")}
     )
     assert second.status_code == 201, second.text
-    assert ran and freed == [0], "held for John's receipt"
-    got = john.get(f"/ui/api/receipts/{second.json()['id']}/file")
+    assert ran and freed == [0], "held for John's document"
+    got = john.get(f"/ui/api/documents/{second.json()['id']}/file")
     assert got.status_code == 200 and got.content == image
 
 
@@ -290,7 +290,7 @@ def test_the_hourly_pull_and_pull_now_on_one_link(admins, monkeypatch):  # noqa:
     cb.post(f"/ui/api/settings/links/{b_id}/pull")
     bart = sign_in(b, "bart")
     assert bart.post(f"/ui/api/linked/{b_id}/unlock", json={"words": words}).is_success
-    image = add_receipt(jane, acct)
+    image = add_document(jane, acct)
     errors, threads = [], []
 
     def run():
@@ -326,7 +326,7 @@ def test_two_servers_pulling_each_other_at_once(admins, monkeypatch):  # noqa: F
     jane, _words, b_id, acct = shared_account(a, ca, cb)
     a_id = links_of(ca)["links"][0]["id"]
     cb.post(f"/ui/api/settings/links/{b_id}/pull")
-    add_receipt(jane, acct)
+    add_document(jane, acct)
     refused = []
 
     def a_pulls():

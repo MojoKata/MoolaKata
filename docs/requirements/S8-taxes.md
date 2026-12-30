@@ -74,7 +74,7 @@ produces worksheets and exports. It never files, and says so (R1.16).
    coverage's (self-only or family, set on the account; unset, the family limit, and the panel
    asks), $1,000 more at 55, and the employer's money counts against it with the owner's.
 7. **Deductions and credits**: totals of tax-tagged categories (S7.2) with their
-   transactions and how many of them have a **receipt** attached; a charitable gift's
+   transactions and how many of them have a **document** attached; a charitable gift's
    written acknowledgment, which any single gift of $250 or more needs, shows on the
    Giving panel (S8.9). Medical, childcare, education, HSA, and estimated tax payments by
    quarter.
@@ -89,7 +89,7 @@ produces worksheets and exports. It never files, and says so (R1.16).
    non-deductible organizations are listed apart, as not deductible.
 10. **Education (529)** (S1.8): contributions per beneficiary and per contributor (with what
     the owner noted about the state deduction), distributions from Form 1099-Q against the
-    qualified expenses and their receipts and what was rolled over (S1.8.3), and the part not
+    qualified expenses and their documents and what was rolled over (S1.8.3), and the part not
     covered, whose earnings may be taxable with a 10% additional tax. MoolaKata shows the figures. The preparer applies the
     rules, and the coordination with education credits.
 11. **Gifts** (S7.8.7): each person who received more than the annual exclusion in the
@@ -197,7 +197,7 @@ produces worksheets and exports. It never files, and says so (R1.16).
     corrected since, a backup restored) is listed in the Issues on its own, with the accounts
     it is in, so the return can be checked.
 16. **Tax documents**: each has its form, who issued it, the account it is for (if any, a
-    filed one's too), notes, and its file, which is kept as a receipt (S9) with the same
+    filed one's too), notes, and its file, which is kept as a document (S9) with the same
     storage and protection. One kept opens to change any of these, its file given later among
     them, or to remove it; a filer or a helper with write changes one another filer attached
     a file to.

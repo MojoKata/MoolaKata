@@ -131,7 +131,7 @@ def test_an_option_value_for_what_isnt_an_option_is_none(unscoped):
     assert valuation.intrinsic(s, "Instr_not_an_option", dt.date(2026, 1, 2), owner) is None
 
 
-@pytest.mark.parametrize("kind", ["receipt", "transaction", ""])
+@pytest.mark.parametrize("kind", ["document", "transaction", ""])
 def test_a_kind_that_isnt_shared_is_not_found(unscoped, kind):
     from moolakata import sharing
 

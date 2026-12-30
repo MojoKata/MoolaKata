@@ -110,9 +110,9 @@ def test_uploads_in_flight_are_capped_per_caller(server, monkeypatch):
     make_user(server, "jane")
     c = sign_in(server, "jane")
     monkeypatch.setattr(middleware, "IN_FLIGHT", 1000)
-    r = c.post("/ui/api/receipts", files={"file": ("big.png", b"x" * 5000)})
+    r = c.post("/ui/api/documents", files={"file": ("big.png", b"x" * 5000)})
     assert r.status_code == 413 and r.json()["code"] == "too-large", "alone past it: its size"
-    r = c.post("/ui/api/receipts", files={"file": ("small.png", b"x" * 100)})
+    r = c.post("/ui/api/documents", files={"file": ("small.png", b"x" * 100)})
     assert r.status_code not in (413, 429), "the count is let go when a request ends"
 
 
@@ -209,15 +209,15 @@ def test_the_connectors_uploads_count_as_read_and_everyones_have_a_ceiling(monke
         assert call("/connector/v1/accounts/x/files", 900, key) == 403
     # Elsewhere, a declared length is held; past everyone's ceiling, refused at once.
     mw.in_flight = {"user:u2": 900}
-    assert call("/ui/api/receipts", 700) == 503  # everyone's ceiling
+    assert call("/ui/api/documents", 700) == 503  # everyone's ceiling
     mw.in_flight = {"user:u1": 900}
-    assert call("/ui/api/receipts", 200) == 429  # the user's own
+    assert call("/ui/api/documents", 200) == 429  # the user's own
     # An upload to /ui/api without a live session is refused on its headers.
     mw.in_flight = {}
-    assert call("/ui/api/receipts", 500, token="forged") == 401
+    assert call("/ui/api/documents", 500, token="forged") == 401
     assert mw.in_flight == {}
     mw.in_flight = {}
-    assert call("/ui/api/receipts", 700) == 403
+    assert call("/ui/api/documents", 700) == 403
 
 
 @pytest.mark.parametrize("mb", [1, 19, 20, 100])
@@ -267,9 +267,9 @@ def test_an_upload_is_counted_in_flight_whatever_its_size_limit(monkeypatch, mb)
         asyncio.run(mw(scope, receive, sent))
         return answered[-1]
 
-    assert call("/ui/api/receipts", 600) == 200 and held[-1] == {"user:u1": 600}
+    assert call("/ui/api/documents", 600) == 200 and held[-1] == {"user:u1": 600}
     mw.in_flight = {"user:u1": 900}
-    assert call("/ui/api/receipts", 200) == 429, "the user's own 100 MB"
+    assert call("/ui/api/documents", 200) == 429, "the user's own 100 MB"
     mw.in_flight = {}
     assert call("/connector/v1/accounts/x/files", 600) == 200
     assert held[-1] == {"connector": 600}, "the connector's, counted as read"
@@ -281,7 +281,7 @@ def test_an_upload_is_counted_in_flight_whatever_its_size_limit(monkeypatch, mb)
 
 
 def test_a_file_of_the_largest_size_fits_in_flight_and_one_past_it_is_refused_for_its_size():
-    """S13.7.6, S16.8, S16.10: a statement or receipt may be up to 100 MB, and one of that size,
+    """S13.7.6, S16.8, S16.10: a statement or document may be up to 100 MB, and one of that size,
     with its form, fits in the 100 MB one user may have in flight; one past it is refused 413
     for its size, never 429 *wait*, which could never succeed: declared, or counted as it is
     read, as the connector's are."""
@@ -290,8 +290,8 @@ def test_a_file_of_the_largest_size_fits_in_flight_and_one_past_it_is_refused_fo
     from moolakata import middleware, settings
 
     assert settings.DEFINITIONS["importMaxMb"].check(settings.FILE_MAX_MB) == 100
-    assert settings.DEFINITIONS["receiptMaxMb"].check(settings.FILE_MAX_MB) == 100
-    for key in ("importMaxMb", "receiptMaxMb"):
+    assert settings.DEFINITIONS["documentMaxMb"].check(settings.FILE_MAX_MB) == 100
+    for key in ("importMaxMb", "documentMaxMb"):
         with pytest.raises(settings.Invalid):
             settings.DEFINITIONS[key].check(settings.FILE_MAX_MB + 1)
 
@@ -366,8 +366,8 @@ def test_an_upload_without_a_live_session_is_refused_before_its_body_is_read(ser
     scope = {
         "type": "http",
         "method": "POST",
-        "path": "/ui/api/receipts",
-        "raw_path": b"/ui/api/receipts",
+        "path": "/ui/api/documents",
+        "raw_path": b"/ui/api/documents",
         "query_string": b"",
         "scheme": "http",
         "server": ("mk.test", 80),
@@ -419,7 +419,7 @@ def test_a_bodiless_post_without_a_length_needs_no_session():
     assert call([(b"transfer-encoding", b"chunked")]) == 401
 
 
-def _asgi(mw, path="/ui/api/receipts", headers=(), body=(b"",), client=("10.0.0.5", 1)):
+def _asgi(mw, path="/ui/api/documents", headers=(), body=(b"",), client=("10.0.0.5", 1)):
     """One request through a middleware, its body in the parts given: the response starts
     sent back, and the body sent after them."""
     import asyncio
@@ -546,7 +546,7 @@ def test_a_body_past_its_limit_or_its_callers_once_answered_sends_nothing_more(m
 
 
 def test_an_upload_to_a_link_counts_against_its_key_or_else_its_address():
-    """S13.7.6: a sealed receipt to /link with no key header counts against the address it came
+    """S13.7.6: a sealed document to /link with no key header counts against the address it came
     from, or none named when there is none."""
     from moolakata import middleware
 
@@ -560,9 +560,9 @@ def test_an_upload_to_a_link_counts_against_its_key_or_else_its_address():
 
     mw = middleware.BodyLimit(app, lambda: 10_000)
     sealed = [("content-type", "application/octet-stream"), ("content-length", "5")]
-    _asgi(mw, "/link/v1/receipts", sealed, [b"12345"])
-    _asgi(mw, "/link/v1/receipts", sealed, [b"12345"], client=None)
-    _asgi(mw, "/link/v1/receipts", [*sealed, ("mk-link-key", "k1")], [b"12345"])
+    _asgi(mw, "/link/v1/documents", sealed, [b"12345"])
+    _asgi(mw, "/link/v1/documents", sealed, [b"12345"], client=None)
+    _asgi(mw, "/link/v1/documents", [*sealed, ("mk-link-key", "k1")], [b"12345"])
     # Declared lengths are held for an address; a key's is counted as it is read.
     assert held == [{"address:10.0.0.5": 5}, {"address:-": 5}, {"key:k1": 5}]
     assert mw.in_flight == {}
@@ -868,7 +868,7 @@ def test_a_statement_sent_by_the_connector_is_held_to_the_imports_size_and_other
     mw = BodyLimit(None, upload_limit=lambda: 10_000, import_limit=lambda: 30_000)
     multipart = "multipart/form-data; boundary=x"
     assert mw.limit_for("/connector/v1/accounts/x/files", multipart) == (30_000, True)
-    assert mw.limit_for("/ui/api/receipts", multipart) == (10_000, True)
+    assert mw.limit_for("/ui/api/documents", multipart) == (10_000, True)
 
 
 def test_an_upload_without_a_session_cookie_is_no_ones_whatever_the_lookup_says():
@@ -939,12 +939,12 @@ def test_an_upload_holds_its_declared_length_at_once_unless_it_is_counted_as_it_
     sealed = ("content-type", "application/octet-stream")
     six = [b"x" * 300, b"x" * 300]
     cases = [
-        ("/ui/api/receipts", [UPLOAD, signed_in, ("content-length", "600")], "user:u1", 600),
-        ("/ui/api/receipts", [UPLOAD, signed_in, ("transfer-encoding", "chunked")], "user:u1", 0),
+        ("/ui/api/documents", [UPLOAD, signed_in, ("content-length", "600")], "user:u1", 600),
+        ("/ui/api/documents", [UPLOAD, signed_in, ("transfer-encoding", "chunked")], "user:u1", 0),
         ("/connector/v1/accounts/x/files", [UPLOAD, ("content-length", "600")], "connector", 0),
-        ("/link/v1/receipts", [sealed, ("content-length", "600"), ("mk-link-key", "k1")],
+        ("/link/v1/documents", [sealed, ("content-length", "600"), ("mk-link-key", "k1")],
          "key:k1", 0),
-        ("/link/v1/receipts", [sealed, ("content-length", "600")], "address:10.0.0.5", 600),
+        ("/link/v1/documents", [sealed, ("content-length", "600")], "address:10.0.0.5", 600),
     ]  # fmt: skip
     for path, headers, who, before in cases:
         held.clear()
@@ -1047,7 +1047,7 @@ def test_two_uploads_of_one_user_at_once_each_let_go_only_what_it_held():
 
     def scope(headers):
         encoded = [(k.encode(), v.encode()) for k, v in headers]
-        return {"type": "http", "method": "POST", "path": "/ui/api/receipts",
+        return {"type": "http", "method": "POST", "path": "/ui/api/documents",
                 "client": ("10.0.0.5", 1), "headers": encoded}  # fmt: skip
 
     def body(parts):
@@ -1362,13 +1362,13 @@ def test_a_routes_own_security_header_is_kept_and_never_doubled():
 
 def test_a_first_upload_of_all_a_caller_may_have_in_flight_is_taken():
     """S13.7.6: a caller with nothing in flight may send one upload of exactly the 100 MB (or
-    largest receipt's) they may have in flight at once; it is held for them while it runs and
+    largest document's) they may have in flight at once; it is held for them while it runs and
     let go after."""
     from moolakata import middleware
 
     mw = middleware.BodyLimit(_reading_app(), lambda: middleware.IN_FLIGHT)
     starts, _ = _asgi(
-        mw, path="/link/receipts", headers=[UPLOAD, ("content-length", str(middleware.IN_FLIGHT))]
+        mw, path="/link/documents", headers=[UPLOAD, ("content-length", str(middleware.IN_FLIGHT))]
     )
     assert [m["status"] for m in starts] == [200]
     assert mw.in_flight == {}

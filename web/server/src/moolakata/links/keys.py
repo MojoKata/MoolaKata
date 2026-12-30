@@ -85,7 +85,7 @@ def public_of(s, secrets_key: bytes) -> bytes:
 
 
 def direction(sender_fp: str, receiver_fp: str) -> str:
-    """What a sealed change or receipt's associated data names as its link: the sending and
+    """What a sealed change or document's associated data names as its link: the sending and
     receiving servers' fingerprints, which both sides know, so a file sealed for one direction
     or one link opens for no other."""
     return f"{sender_fp}>{receiver_fp}"

@@ -1,6 +1,6 @@
 // An account's page (requirements S12.2.2): Overview (its balance chart), Holdings (investing),
 // Positions (investing, but a 529's and a DAF's), Transactions, Reconcile (every account kept
-// from files or statements, never a loan, S1.11), Receipts, Sharing and Settings, with the tabs
+// from files or statements, never a loan, S1.11), Documents, Sharing and Settings, with the tabs
 // its type adds.
 import { useMemo, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
@@ -16,7 +16,7 @@ import {
   TermsCard,
 } from '../components/loan.js';
 import { Payoff } from '../components/payoff.js';
-import { ACCEPT, ReceiptDialog, uploadAll } from '../components/receipt.js';
+import { ACCEPT, DocumentDialog, uploadAll } from '../components/document.js';
 import { Closed, Open } from './positions.js';
 import { kindHeld, TradeDialog } from './trade-dialog.js';
 import { Items, ItemsSummary } from '../components/items.js';
@@ -47,7 +47,7 @@ import { useDialogGuide } from '../components/help.js';
 import { errAt, Field, FormError, Switch, SwitchRow, TypedInput } from '../kit/fields.js';
 import { ShareDialog } from '../components/share.js';
 import { TxActions, TxGrid, useTxResult } from '../components/txtable.js';
-import { ReceiptsList } from '../components/receipts-list.js';
+import { DocumentsList } from '../components/documents-list.js';
 import { HoldingsGrid } from '../components/holdings-grid.js';
 import { asNumber, ListGrid } from '../components/listgrid.js';
 import { ReloadTool } from '../kit/grid/reload.js';
@@ -90,7 +90,7 @@ export default function Account({ id, tab }) {
       : []),
     ['transactions', 'Transactions'],
     ...(a.reconcilable ? [['reconcile', 'Reconcile']] : []),
-    ['receipts', 'Receipts'],
+    ['documents', 'Documents'],
     ['sharing', 'Sharing'],
     ['settings', 'Settings'],
   ]);
@@ -127,7 +127,7 @@ export default function Account({ id, tab }) {
     ${current === 'goal' ? html`<${Goal} a=${a} />` : null}
     ${current === 'holdings' ? html`<${Holdings} a=${a} />` : null}
     ${current === 'positions' ? html`<${AccountPositions} a=${a} />` : null}
-    ${current === 'receipts' ? html`<${AccountReceipts} a=${a} />` : null}
+    ${current === 'documents' ? html`<${AccountDocuments} a=${a} />` : null}
     ${current === 'transactions' ? html`<${Transactions} a=${a} all=${all} />` : null}
     ${current === 'reconcile'
       ? html`<${Reconcile} a=${a} all=${all} reload=${res.reload} />`
@@ -159,33 +159,33 @@ function AccountPositions({ a }) {
   `;
 }
 
-/** The receipts kept with the account (its statements), its transactions or what it holds
- * (S12.2.2), with upload as on the Receipts screen. @param {{ a: any }} p */
-function AccountReceipts({ a }) {
+/** The documents kept with the account (its statements), its transactions or what it holds
+ * (S12.2.2), with upload as on the Documents screen. @param {{ a: any }} p */
+function AccountDocuments({ a }) {
   const [fresh, setFresh] = useState(0);
   const send = async (/** @type {FileList} */ files) => {
     const made = await uploadAll(files);
     setFresh((n) => n + 1);
     if (made.length === 1) {
-      openDialog(ReceiptDialog, { id: made[0].id, account: { id: a.id, name: a.name } }).then(
+      openDialog(DocumentDialog, { id: made[0].id, account: { id: a.id, name: a.name } }).then(
         () => setFresh((n) => n + 1),
       );
     }
   };
   const params = useMemo(() => ({ account: a.id }), [a.id]);
   return html`
-    <label class="drop" for="f-receipt-files"><${Icon} name="upload" />
+    <label class="drop" for="f-document-files"><${Icon} name="upload" />
       <div style=${{ marginTop: '6px' }}><b>Drop PDFs or photos here</b>, or click to choose.</div>
-      <input id="f-receipt-files" class="sr-only" type="file" multiple accept=${ACCEPT}
+      <input id="f-document-files" class="sr-only" type="file" multiple accept=${ACCEPT}
         onChange=${(/** @type {any} */ e) => {
           send(e.currentTarget.files);
           e.currentTarget.value = '';
         }} /></label>
-    <${ReceiptsList} params=${params} name="account-receipts" label=${`Receipts of ${a.name}`}
+    <${DocumentsList} params=${params} name="account-documents" label=${`Documents of ${a.name}`}
       fresh=${fresh}
       onOpen=${(/** @type {any} */ r, /** @type {() => void} */ reload) =>
-        openDialog(ReceiptDialog, { id: r.id }).then(reload)}
-      empty="No receipts yet" />
+        openDialog(DocumentDialog, { id: r.id }).then(reload)}
+      empty="No documents yet" />
   `;
 }
 

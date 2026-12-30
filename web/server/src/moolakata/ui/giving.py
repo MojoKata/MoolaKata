@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import Field
 from sqlalchemy import false, select
 
-from .. import access, activity, clock, exactjson, giving, ids, receipts
+from .. import access, activity, clock, documents, exactjson, giving, ids
 from ..access import Perms
 from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all
 from ..ledger.lots import long_term as held_long
@@ -825,30 +825,30 @@ def _org_update(ctx, o: Organization, body: OrganizationRecord) -> None:
 
 class DonationRecord(DonationIn):
     """A donation as a draft saves it (S7.9.2): recorded whole; afterwards only what changes
-    after the fact does, the acknowledgment arriving (its file among `receiptIds`), a grant
+    after the fact does, the acknowledgment arriving (its file among `documentIds`), a grant
     paid, the organization, notes."""
 
-    receiptIds: list[IdOf("Rcpt")] = Field(  # type: ignore[valid-type]
+    documentIds: list[IdOf("Docmt")] = Field(  # type: ignore[valid-type]
         default_factory=list, json_schema_extra={"uniqueItems": True}
     )
     # The plan shown, to add it to: one shared with the caller; none, their own (S7.9.1).
     planId: IdOf("GvPln") | None = None  # type: ignore[valid-type]
 
 
-AFTER = ("acknowledged", "granted", "notes", "organizationId", "receiptIds")
+AFTER = ("acknowledged", "granted", "notes", "organizationId", "documentIds")
 
 
 def _donation_create(ctx, record_id: str, body: DonationRecord) -> None:
     s, c = ctx.s, ctx.caller
     d = _record(s, c, body, record_id)
-    if body.receiptIds:
-        receipts.keep_set(s, c.id, "donation", d.id, [], body.receiptIds)
+    if body.documentIds:
+        documents.keep_set(s, c.id, "donation", d.id, [], body.documentIds)
     activity.record(s, "donation.recorded", actor=c.id, owner=d.ownerId)
 
 
 def _donation_current(ctx, d: Donation) -> dict:
     out = {f: getattr(d, f, None) for f in DonationIn.model_fields}
-    out["receiptIds"] = [r.id for r in receipts.of_item(ctx.s, d.id, "donation")]
+    out["documentIds"] = [r.id for r in documents.of_item(ctx.s, d.id, "donation")]
     out["planId"] = None  # where it was added: nothing to change once it is
     return out
 
@@ -873,9 +873,9 @@ def _donation_update(ctx, d: Donation, body: DonationRecord) -> None:
     d.notes = body.notes or None
     if body.organizationId != current["organizationId"]:
         d.organizationId = _org_of(s, d.ownerId, body.organizationId).id
-    if body.receiptIds != current["receiptIds"]:
-        receipts.keep_set(s, c.id, "donation", d.id, current["receiptIds"], body.receiptIds)
-        if set(body.receiptIds) - set(current["receiptIds"]):
+    if body.documentIds != current["documentIds"]:
+        documents.keep_set(s, c.id, "donation", d.id, current["documentIds"], body.documentIds)
+        if set(body.documentIds) - set(current["documentIds"]):
             d.acknowledged = True  # the acknowledgment's file: it has arrived
 
 

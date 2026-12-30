@@ -42,7 +42,7 @@ def release_csp(origin: str, base: str, link_id: str, nonce: str) -> str:
     """A linked window drawn by its source's release (S11.10.1, S17.3.3): its scripts, styles
     and fonts from that release's files alone, so this server's own never load in it; its
     requests to this server's API and those files; its pictures from them and the copy's
-    receipts. A source with a path is matched by its prefix, and on its origin whether the
+    documents. A source with a path is matched by its prefix, and on its origin whether the
     page is http or https."""
     files = f"{origin}{base}/"
     return (

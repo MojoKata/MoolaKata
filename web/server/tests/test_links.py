@@ -674,8 +674,8 @@ def test_a_reset_copy_is_pulled_again_in_full(admins):
     assert set(items) == {acct["id"]}
 
 
-def test_receipts_cross_only_when_included_and_open_through_decryption(admins):
-    from test_receipts import png
+def test_documents_cross_only_when_included_and_open_through_decryption(admins):
+    from test_documents import png
 
     a, b, ca, cb, _ = admins
     make_user(b, "bart")
@@ -686,7 +686,7 @@ def test_receipts_cross_only_when_included_and_open_through_decryption(admins):
     t = add(jane, acct["id"], amount="-12.50", payee="Blue Bottle")
     image = png()
     rid = jane.post(
-        "/ui/api/receipts", files={"file": ("r.png", image, "application/octet-stream")}
+        "/ui/api/documents", files={"file": ("r.png", image, "application/octet-stream")}
     ).json()["id"]
     saved(attach(jane, rid, t["id"]))
     bart_here = next(u for u in links_of(ca)["links"][0]["users"] if u["username"] == "bart")
@@ -744,28 +744,28 @@ def test_sharing_with_a_linked_server_needs_the_password_again(admins):
     assert jane.post("/ui/api/session/reauth", json={"password": pw}).status_code == 204
     assert share(jane, "account", acct["id"], users=to_bart).status_code == 200
     stale(a)
-    # The same share saved again asks nothing; its receipts turned on do.
+    # The same share saved again asks nothing; its documents turned on do.
     assert share(jane, "account", acct["id"], users=to_bart).status_code == 200
     r = share(jane, "account", acct["id"], users=to_bart, receipts={a_id: True})
     assert r.status_code == 403 and r.json()["errors"][0]["code"] == "reauth-required"
 
 
-def test_a_linked_receipts_type_comes_from_its_bytes(tmp_path):
+def test_a_linked_documents_type_comes_from_its_bytes(tmp_path):
     """What a source calls a file never decides how it is shown (S11.9.6.5): a page with a
     script is unknown, a PNG a PNG, once the copy opens what its source sealed; and a thumbnail
     is kept only as an image."""
     import hashlib
 
     from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
-    from test_receipts import png
+    from test_documents import png
 
     from moolakata.links import sealed
 
     copy = X25519PrivateKey.generate()
     public = copy.public_key().public_bytes_raw()
     for fid, data, kind in (
-        ("Rcpt_a", b"<html><script src=/ui/api/linked/x/files/y></script></html>", None),
-        ("Rcpt_b", png(), "image/png"),
+        ("Docmt_a", b"<html><script src=/ui/api/linked/x/files/y></script></html>", None),
+        ("Docmt_b", png(), "image/png"),
     ):
         path = tmp_path / f"{fid}.mkr"
         sha = hashlib.sha256(data).hexdigest()
@@ -954,7 +954,7 @@ def test_only_link_ended_ends_a_link_and_not_linked_marks_it_broken(admins):
 
 def test_what_crosses_a_link_is_sealed_to_the_receiving_copy(admins):
     """S11.9.6, link-protocol.md §4.4: in transit, a change shows its registry only; its items'
-    names and figures, and its receipts, open only with the receiving copy's key."""
+    names and figures, and its documents, open only with the receiving copy's key."""
     from test_accounts import add
 
     a, b, ca, cb, wire = admins
@@ -1373,13 +1373,13 @@ def test_an_unsigned_limit_or_locked_answer_is_taken_as_it_says(pair, monkeypatc
         assert e.value.code == code
 
 
-# ---------- one receipt never holds a change back (S11.4)
+# ---------- one document never holds a change back (S11.4)
 
 
-def _shared_receipt(a, ca, cb):
-    """Jane on A shares an account with Bart on B, its receipts included; Bart's copy has
-    its access key. Returns Jane, Bart, B's link id and the receipt's bytes."""
-    from test_receipts import png
+def _shared_document(a, ca, cb):
+    """Jane on A shares an account with Bart on B, its documents included; Bart's copy has
+    its access key. Returns Jane, Bart, B's link id and the document's bytes."""
+    from test_documents import png
 
     make_user(a, "jane")
     jane = sign_in(a, "jane")
@@ -1388,7 +1388,7 @@ def _shared_receipt(a, ca, cb):
     t = add(jane, acct["id"], amount="-12.50", payee="Blue Bottle")
     image = png()
     rid = jane.post(
-        "/ui/api/receipts", files={"file": ("r.png", image, "application/octet-stream")}
+        "/ui/api/documents", files={"file": ("r.png", image, "application/octet-stream")}
     ).json()["id"]
     saved(attach(jane, rid, t["id"]))
     bart_here = next(u for u in links_of(ca)["links"][0]["users"] if u["username"] == "bart")
@@ -1397,20 +1397,20 @@ def _shared_receipt(a, ca, cb):
     return jane, words, b_id, image
 
 
-def test_a_receipt_that_cant_be_fetched_holds_nothing_back_and_comes_later(admins):
+def test_a_document_that_cant_be_fetched_holds_nothing_back_and_comes_later(admins):
     import httpx
 
     from moolakata.store.entities.links import LinkFile
 
     a, b, ca, cb, wire = admins
     make_user(b, "bart")
-    _jane, words, b_id, image = _shared_receipt(a, ca, cb)
-    # Every receipt file the source sends is cut off, as one past a ceiling would be.
+    _jane, words, b_id, image = _shared_document(a, ca, cb)
+    # Every document file the source sends is cut off, as one past a ceiling would be.
     wire.fail = lambda m, url, kw: httpx.ReadError("cut off") if url.endswith("/file") else None
     cb.post(f"/ui/api/settings/links/{b_id}/pull")
     bart = sign_in(b, "bart")
     assert bart.post(f"/ui/api/linked/{b_id}/unlock", json={"words": " ".join(words)}).is_success
-    # The change arrived without it: the account is there, the receipt marked not arrived.
+    # The change arrived without it: the account is there, the document marked not arrived.
     assert bart.get(f"/ui/api/linked/{b_id}/items").json()["items"]
     (f,) = bart.get(f"/ui/api/linked/{b_id}/files").json()["items"]
     assert f["arrived"] is False
@@ -1433,12 +1433,12 @@ def test_a_receipt_that_cant_be_fetched_holds_nothing_back_and_comes_later(admin
         assert (row.missedAt, row.tries, row.error) == (None, 0, None), "staged"
 
 
-def test_a_receipt_fetched_while_the_copy_is_locked_reaches_it_at_the_unlock(admins):
+def test_a_document_fetched_while_the_copy_is_locked_reaches_it_at_the_unlock(admins):
     import httpx
 
     a, b, ca, cb, wire = admins
     make_user(b, "bart")
-    _jane, words, b_id, image = _shared_receipt(a, ca, cb)
+    _jane, words, b_id, image = _shared_document(a, ca, cb)
     wire.fail = lambda m, url, kw: httpx.ReadError("cut off") if url.endswith("/file") else None
     cb.post(f"/ui/api/settings/links/{b_id}/pull")
     wire.fail = None
@@ -1474,15 +1474,15 @@ def test_a_failure_after_the_exchange_call_is_recorded_on_the_link(admins):
     assert link["lastError"] is None and link["failingSince"] is None
 
 
-def test_the_limits_fit_the_paths_a_receipt_travels(pair, monkeypatch):
-    """S17.5: the largest receipt Settings allows fits every path it takes across a link: a
+def test_the_limits_fit_the_paths_a_document_travels(pair, monkeypatch):
+    """S17.5: the largest document Settings allows fits every path it takes across a link: a
     `deliver` body and a `file` answer are bounded by it sealed, and the uploads in flight hold one.
     Statements against the uploads in flight are not covered here yet (See GH #237)."""
     from moolakata import middleware, net, settings
     from moolakata.links import sealed
 
     biggest = settings.FILE_MAX_MB * 1024 * 1024
-    assert sealed.max_receipt() == sealed.sealed_size(biggest) > biggest > net.MAX_RESPONSE
+    assert sealed.max_document() == sealed.sealed_size(biggest) > biggest > net.MAX_RESPONSE
     from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
     from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
@@ -1490,16 +1490,16 @@ def test_the_limits_fit_the_paths_a_receipt_travels(pair, monkeypatch):
     for n in (0, 1, sealed.CHUNK - 1, sealed.CHUNK, sealed.CHUNK + 1, 3 * sealed.CHUNK + 7):
         out = b"".join(sealed.seal(key, sealed.FILE, "l", "f", [b"x" * n]))
         assert len(out) == sealed.sealed_size(n), n
-    assert sealed.max_receipt() <= middleware.IN_FLIGHT
-    # A linked server's receipt body may be the largest, whatever this server's own setting.
+    assert sealed.max_document() <= middleware.IN_FLIGHT
+    # A linked server's document body may be the largest, whatever this server's own setting.
     mw = middleware.BodyLimit(None, lambda: 1024 * 1024)
     assert mw.limit_for("/link/v1/deliver", "application/octet-stream") == (
-        sealed.max_receipt(),
+        sealed.max_document(),
         True,
     )
     assert mw.limit_for("/link/v1/deliver", "application/json") == (middleware.LINK_LIMIT, False)
-    assert mw.limit_for("/ui/api/receipts", "multipart/form-data") == (1024 * 1024, True)
-    # A receipt's file answer is read up to it; every other answer up to 20 MB.
+    assert mw.limit_for("/ui/api/documents", "multipart/form-data") == (1024 * 1024, True)
+    # A document's file answer is read up to it; every other answer up to 20 MB.
     seen = []
 
     def fake_client(srv, pins, max_bytes=net.MAX_RESPONSE):
@@ -1508,9 +1508,9 @@ def test_the_limits_fit_the_paths_a_receipt_travels(pair, monkeypatch):
 
     monkeypatch.setattr(client, "_client", fake_client)
     with pytest.raises(client.LinkError):
-        list(client.iter_file(pair[0], "https://b.test", bytes(32), "Rcpt_x", []))
-    assert seen == [sealed.max_receipt()]
-    check = settings.DEFINITIONS["receiptMaxMb"].check
+        list(client.iter_file(pair[0], "https://b.test", bytes(32), "Docmt_x", []))
+    assert seen == [sealed.max_document()]
+    check = settings.DEFINITIONS["documentMaxMb"].check
     assert check(settings.FILE_MAX_MB) == settings.FILE_MAX_MB
     with pytest.raises(settings.Invalid):
         check(settings.FILE_MAX_MB + 1)
@@ -1523,7 +1523,7 @@ def test_a_locked_copys_inbox_names_no_one(admins):
 
     a, b, ca, cb, _ = admins
     make_user(b, "bart")
-    jane, words, b_id, _image = _shared_receipt(a, ca, cb)
+    jane, words, b_id, _image = _shared_document(a, ca, cb)
     cb.post(f"/ui/api/settings/links/{b_id}/pull")
     inbox = lcopy.handoff(b.config.data_dir, b_id, "inbox")
     files = list(inbox.iterdir())
@@ -1545,7 +1545,7 @@ def test_a_locked_copys_inbox_names_no_one(admins):
 def test_a_tax_books_document_files_cross_when_included(admins):
     """A tax book shared with Include receipts sends its documents' files, each named by its form
     and issuer; without the tick they stay home (S11.5.1)."""
-    from test_receipts import png
+    from test_documents import png
 
     a, b, ca, cb, _ = admins
     make_user(b, "bart")
@@ -1556,9 +1556,9 @@ def test_a_tax_books_document_files_cross_when_included(admins):
     book = make(jane, "TaxBk", year=2026, filers=[me]).json()
     image = png()
     rid = jane.post(
-        "/ui/api/receipts", files={"file": ("w2.png", image, "application/octet-stream")}
+        "/ui/api/documents", files={"file": ("w2.png", image, "application/octet-stream")}
     ).json()["id"]
-    r = make(jane, "TxDoc", bookId=book["id"], form="W-2", issuer="Acme Corp", receiptId=rid)
+    r = make(jane, "TxDoc", bookId=book["id"], form="W-2", issuer="Acme Corp", documentId=rid)
     assert r.status_code == 200, r.text
     bart_here = next(u for u in links_of(ca)["links"][0]["users"] if u["username"] == "bart")
     words = cb.post(f"/ui/api/settings/links/{b_id}/copy-key").json()["words"]
@@ -1578,8 +1578,12 @@ def test_a_tax_books_document_files_cross_when_included(admins):
         book_doc = next(
             json.loads(body) for path, body in docs if path == f"/tax-books/{book['id']}"
         )
-        listed = [d for d in json.dumps(book_doc).split('"receiptId": ')[1:]]
-        return row["receiptId"], {x.split(",")[0] for x in listed}, "w2.png" in json.dumps(book_doc)
+        listed = [d for d in json.dumps(book_doc).split('"documentId": ')[1:]]
+        return (
+            row["documentId"],
+            {x.split(",")[0] for x in listed},
+            "w2.png" in json.dumps(book_doc),
+        )
 
     assert crossed() == (None, {"null"}, False)
     share(jane, "tax-book", book["id"], users={bart_here["id"]: "read"}, receipts={a_id: True})
@@ -1596,9 +1600,9 @@ def test_a_tax_books_document_files_cross_when_included(admins):
 
 def test_a_paused_link_takes_removals_both_ways_and_never_data_or_files(admins):
     """A pause stops data and files both ways, never a removal: shares taken back on either
-    side cross a paused link, whichever side calls; a changed record and a receipt wait for the
+    side cross a paused link, whichever side calls; a changed record and a document wait for the
     resume, and an item shared again while paused comes back whole then."""
-    from test_receipts import png
+    from test_documents import png
 
     a, b, ca, cb, wire = admins
     make_user(a, "anna")
@@ -1636,7 +1640,7 @@ def test_a_paused_link_takes_removals_both_ways_and_never_data_or_files(admins):
     make_user(b, "carl")  # nor does a directory cross while paused
     t = add(jane, checking, amount="-40.00", payee="Pharmacy")
     rid = jane.post(
-        "/ui/api/receipts", files={"file": ("r.png", png(), "application/octet-stream")}
+        "/ui/api/documents", files={"file": ("r.png", png(), "application/octet-stream")}
     ).json()["id"]
     saved(attach(jane, rid, t["id"]))
     assert share(jane, "account", brokerage, users=gone_bart).status_code == 200
@@ -1651,7 +1655,7 @@ def test_a_paused_link_takes_removals_both_ways_and_never_data_or_files(admins):
     items, docs = docs_in(b, b_id)
     assert set(items) == {checking, ira}, "Jane's share taken back reaches B's copy"
     assert docs[balance]["balance"] == "1200.00", "no data crosses"
-    assert bart.get(f"/ui/api/linked/{b_id}/files").json()["items"] == [], "nor a receipt"
+    assert bart.get(f"/ui/api/linked/{b_id}/files").json()["items"] == [], "nor a document"
     # The other side's exchange with the paused one: the same, and it isn't alerted; a locked
     # copy takes the removal at its unlock.
     assert share(jane, "account", ira, users=gone_bart).status_code == 200
@@ -1683,7 +1687,7 @@ def test_a_paused_link_takes_removals_both_ways_and_never_data_or_files(admins):
 
 
 def test_a_paused_side_refuses_data_and_takes_nothing_but_removals(admins):
-    """link-protocol.md §4.3.6: a paused side refuses `next`, `file`, a receipt's `deliver` and
+    """link-protocol.md §4.3.6: a paused side refuses `next`, `file`, a document's `deliver` and
     a delivered change holding more than removals with `link-paused`; a change from a paused
     link that holds more than its removals is refused, and one that holds them moves no
     sequence."""
@@ -1705,7 +1709,7 @@ def test_a_paused_side_refuses_data_and_takes_nothing_but_removals(admins):
         {"upTo": 1, "asOf": when, "removed": [], "items": [{"id": "x", "kind": "account"}]},
         {"upTo": 1, "asOf": when, "removed": [], "sealed": "AAAA"},
         {"upTo": 1, "asOf": when, "removed": [], "full": True},
-        {"upTo": 1, "asOf": when, "removed": [], "fetch": ["Rcpt_x"]},
+        {"upTo": 1, "asOf": when, "removed": [], "fetch": ["Docmt_x"]},
         {"upTo": 1, "asOf": when, "removed": [7]},
         {"upTo": 1, "asOf": when, "removed": [], "narrowed": [{"id": "x"}]},
         {"upTo": 1, "asOf": when, "removed": [], "narrowed": [{"id": "x", "viewers": [7]}]},
@@ -1713,7 +1717,7 @@ def test_a_paused_side_refuses_data_and_takes_nothing_but_removals(admins):
     )
     for path, body in (
         ("/link/v1/next", {"have": 0}),
-        ("/link/v1/file", {"id": "Rcpt_" + "0" * 26}),
+        ("/link/v1/file", {"id": "Docmt_" + "0" * 26}),
         *(("/link/v1/deliver", {"change": changes.sign(own_b, c)}) for c in beyond),
     ):
         with pytest.raises(client.LinkError) as e:
@@ -1723,7 +1727,7 @@ def test_a_paused_side_refuses_data_and_takes_nothing_but_removals(admins):
     sealed_file.write_bytes(b"sealed")
     digest = hashlib.sha256(b"sealed").hexdigest()
     with pytest.raises(client.LinkError) as e:
-        client.send_file(b, url_a, key_a, "Rcpt_" + "0" * 26, sealed_file, digest)
+        client.send_file(b, url_a, key_a, "Docmt_" + "0" * 26, sealed_file, digest)
     assert e.value.code == "link-paused"
     # The other side takes a paused link's change only when it holds removals alone.
     for c in beyond:
@@ -1908,7 +1912,7 @@ def test_a_file_that_came_unsigned_is_named_only_as_shown(server, monkeypatch):
     with server.db.tx(unscoped="test") as s:
         s.get(Link, link_id).copyPublicKey = keys.b64(bytes(32))
     monkeypatch.setattr(lclient, "iter_file", lambda *a, **k: iter([b"sealed"]))
-    entry = {"id": "Rcpt_1", "sealedLength": 6, "sealedSha256": "0" * 64}
+    entry = {"id": "Docmt_1", "sealedLength": 6, "sealedSha256": "0" * 64}
     said = []
     for name in ("<b>r1</b>", "r" * 201, "<<b>b>"):
         with pytest.raises(changes.ChangeError) as e:
@@ -1989,15 +1993,15 @@ def test_a_change_refused_from_an_answer_shows_refused_by_on_the_side_that_answe
     assert mine["peerRefusal"] is None
 
 
-def test_receipts_delivered_ahead_of_a_part_that_never_came_wait_until_the_next_exchange(admins):
-    """link-protocol.md §4.3.4, S11.9.6.6: a receipt delivered ahead of its part waits for it,
+def test_documents_delivered_ahead_of_a_part_that_never_came_wait_until_the_next_exchange(admins):
+    """link-protocol.md §4.3.4, S11.9.6.6: a document delivered ahead of its part waits for it,
     the sweep sparing its file, only while its change is under way: the caller's next exchange
     reads the change again and delivers it again, so it waits no longer."""
     from moolakata.links.routes import DELIVERED
 
     _a, _b, ca, cb, _ = admins
     a_id, b_id = linked(ca, cb)
-    DELIVERED.put(a_id, "Rcpt_" + "0" * 26, "kept.mkr")
+    DELIVERED.put(a_id, "Docmt_" + "0" * 26, "kept.mkr")
     assert DELIVERED.names(a_id) == {"kept.mkr"}, "it waits for its part, the sweep sparing it"
     cb.post(f"/ui/api/settings/links/{b_id}/pull")
     assert DELIVERED.names(a_id) == set()

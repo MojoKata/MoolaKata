@@ -31,7 +31,7 @@
          day the parts taken so far reach.
       2. **By records**: the records taken so far of the change's whole, an exact count the
          source makes as it reads the change's first part (`docs/link-protocol.md` §4.4).
-      3. **By file bytes**: the bytes of the change's receipts and documents that have arrived
+      3. **By file bytes**: the bytes of the change's documents that have arrived
          of all it sends, exact, the source counting them at the first part too. It shows only
          while files are due: not for a change that sends none, and gone once they have all
          arrived, or once the change is taken and those still missing wait as *not arrived*

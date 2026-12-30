@@ -96,7 +96,7 @@ def build(h) -> World:
     def upload(name):
         return made(
             c.post(
-                "/ui/api/receipts",
+                "/ui/api/documents",
                 files={"file": (name, b"%PDF-1.4 " + name.encode(), "application/pdf")},
             )
         )["id"]
@@ -173,14 +173,14 @@ def build(h) -> World:
     stu = w.acct("student", "TP student loan", "student-loan")
     saved(terms(c, stu, principal="20000", startDate=f"{y}-01-01", termMonths=120, rate="5"))
     saved(loan_payment(c, stu, f"{y}-02-01", "212.13"))
-    # Deductions: two doctor's bills, one with its receipt; childcare with its receipt.
+    # Deductions: two doctor's bills, one with its document; childcare with its document.
     card = w.acct("card", "TP card", "credit-card")
     bill = w.txn(card, f"{y}-04-02", "-240.00", payee="TP clinic", categoryId=w.cats["medical"])
     w.txn(card, f"{y}-05-02", "-60.00", payee="TP clinic", categoryId=w.cats["medical"])
     care = w.txn(card, f"{y}-06-02", "-500.00", payee="TP daycare", categoryId=w.cats["childcare"])
     for t in (bill, care):
         rid = upload(f"tp-bill-{t['id']}.pdf")
-        saved(create(c, "RcLnk", receiptId=rid, kind="transaction", itemId=t["id"]))
+        saved(create(c, "DcLnk", documentId=rid, kind="transaction", itemId=t["id"]))
     # Retirement: contributions over the IRAs' limit together, a distribution, a conversion,
     # a rollover, an HSA with its employer's money.
     ira = w.acct("ira", "TP IRA", "ira")
@@ -272,11 +272,11 @@ def build(h) -> World:
               form="City return", dueDate=f"{y + 1}-04-18", resultKind="none"))  # fmt: skip
 
     made(make(c, "TxDoc", bookId=b["id"], form="1099-INT", issuer="TP Ally", accountId=sav,
-              receiptId=upload("tp-1099-int.pdf")))  # fmt: skip
+              documentId=upload("tp-1099-int.pdf")))  # fmt: skip
     made(make(c, "TxDoc", bookId=b["id"], form="1098-T", issuer="TP University"))
     made(make(c, "TxDoc", bookId=b["id"], direction="filed", form="Return as filed",
               filingId=fed["id"], issuer="IRS", notes="as e-filed",
-              receiptId=upload("tp-1040.pdf")))  # fmt: skip
+              documentId=upload("tp-1040.pdf")))  # fmt: skip
     return w
 
 
@@ -488,7 +488,7 @@ def test_the_retirement_panel_shows_limits_distributions_and_moves(browser, worl
 
 
 def test_the_deductions_panel_shows_tags_payments_and_dependents(browser, world):
-    """S8.7, S8.17, S8.14.5.3: tax-tagged categories with their receipts, the loans' interest
+    """S8.7, S8.17, S8.14.5.3: tax-tagged categories with their documents, the loans' interest
     and escrowed tax among them; the estimated payments beside last year's tax; dependents'
     ages, one unknown."""
     page, problems = opened(

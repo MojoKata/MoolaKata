@@ -156,7 +156,7 @@ def test_a_staged_change_is_the_change_as_it_came_sealed_to_the_copy(tmp_path):
         [{k: v for k, v in FETCH.items() if k != "name"}],
         [{**FETCH, "id": ""}],
         [{**FETCH, "id": "../../server/x"}],
-        [{**FETCH, "id": "Rcpt_1.mkr"}],
+        [{**FETCH, "id": "Docmt_1.mkr"}],
         [{**FETCH, "id": "x" * 65}],
         ["f1"],
         "f1",

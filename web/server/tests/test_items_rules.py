@@ -1,6 +1,6 @@
 """The item routes' rules a mutation run found unpinned (S1.10): what one item's page says of
 its loans and its history, the account's totals with nothing held, what is kept as typed, who
-an item's activity is told to, and the field a refused receipt names."""
+an item's activity is told to, and the field a refused document names."""
 
 import datetime as dt
 from decimal import Decimal as D
@@ -90,14 +90,14 @@ def test_an_items_activity_is_its_accounts_owners(server, jane):
         assert [(r.ownerId, r.subjectId) for r in rows] == [(owner, coll["id"])]
 
 
-def test_a_receipt_shared_to_read_is_refused_at_the_items_receipts(server, jane):
-    """A read share shows a receipt and attaches it nowhere (S9.6): the refusal names the
+def test_a_document_shared_to_read_is_refused_at_the_items_documents(server, jane):
+    """A read share shows a document and attaches it nowhere (S9.6): the refusal names the
     item's field."""
     coll = new_account(jane, name="Coll", type="collectibles")
-    up = jane.post("/ui/api/receipts",
+    up = jane.post("/ui/api/documents",
                     files={"file": ("a.pdf", b"%PDF-1.4 a", "application/pdf")})  # fmt: skip
     rid = up.json()["id"]
-    item(jane, coll["id"], name="Watch", receiptIds=[rid])
+    item(jane, coll["id"], name="Watch", documentIds=[rid])
     make_user(server, "john")
     john = sign_in(server, "john")
     john_id = {
@@ -107,10 +107,10 @@ def test_a_receipt_shared_to_read_is_refused_at_the_items_receipts(server, jane)
     assert share(jane, "account", coll["id"], users={john_id: "read"}, groups={}).status_code == 200
     his = new_account(john, name="His", type="collectibles")["id"]
     r = make(john, "Item", accountId=his, name="Clock", acquiredOn="2024-01-10",
-             costBasis="10", receiptIds=[rid])  # fmt: skip
+             costBasis="10", documentIds=[rid])  # fmt: skip
     assert r.status_code == 403, r.text
     (e,) = r.json()["errors"]
-    assert (e["field"], e["code"]) == ("receiptIds", "receipt-read-only")
+    assert (e["field"], e["code"]) == ("documentIds", "document-read-only")
 
 
 def test_a_stale_items_current_has_no_purity_when_not_at_spot(jane):
@@ -141,15 +141,15 @@ def test_a_spot_price_on_a_months_last_day_values_that_month(server, jane):
     assert (day, str(v)) == ("2026-08-31", "2997.00")
 
 
-def test_an_items_receipt_is_listed_as_its_owner_holds_it_with_their_tags(jane):
-    """An item's documents (S9.6) are its receipts as the reader holds them: its owner may
+def test_an_items_document_is_listed_as_its_owner_holds_it_with_their_tags(jane):
+    """An item's documents (S9.6) are its documents as the reader holds them: its owner may
     change and delete one, and sees their own tags on it."""
     coll = new_account(jane, name="Coll", type="collectibles")
     pdf = {"file": ("a.pdf", b"%PDF-1.4 a", "application/pdf")}
-    rid = jane.post("/ui/api/receipts", files=pdf).json()["id"]
+    rid = jane.post("/ui/api/documents", files=pdf).json()["id"]
     tid = tag(jane, "Insurance")
-    saved(edit(jane, "Rcpt", f"/ui/api/receipts/{rid}", tagIds=[tid]))
-    watch = item(jane, coll["id"], name="Watch", receiptIds=[rid])
+    saved(edit(jane, "Docmt", f"/ui/api/documents/{rid}", tagIds=[tid]))
+    watch = item(jane, coll["id"], name="Watch", documentIds=[rid])
     (doc,) = jane.get(f"/ui/api/items/{watch['id']}").json()["documents"]
     assert (doc["id"], doc["tags"], doc["tagIds"]) == (rid, ["insurance"], [tid])
     assert doc["access"]["writable"] and doc["access"]["deletable"]

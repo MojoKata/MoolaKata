@@ -775,7 +775,7 @@ def test_the_windows_routes_wait_for_the_copy_and_answer_for_the_person_named(tm
     api = window.app()
     c = TestClient(api)
     jane = {"mk-viewer": "User_jane"}
-    paths = ("items", "doc?path=/accounts/Acct_x", "files", "files/Rcpt_a")
+    paths = ("items", "doc?path=/accounts/Acct_x", "files", "files/Docmt_a")
     for p in paths:
         r = c.get(f"/ui/api/linked/L/{p}", headers=jane)
         assert (r.status_code, r.json()["code"]) == (423, "copy-locked")
@@ -792,10 +792,10 @@ def test_the_windows_routes_wait_for_the_copy_and_answer_for_the_person_named(tm
         conn.execute(
             insert(copydb.File),
             [
-                {"id": "Rcpt_a", "itemId": "Acct_x", "fileName": "", "meta": '{"payee": "Shop"}',
+                {"id": "Docmt_a", "itemId": "Acct_x", "fileName": "", "meta": '{"payee": "Shop"}',
                  **file},
-                {"id": "Rcpt_b", "itemId": "Acct_y", "fileName": "f.mkr", "meta": "{}", **file},
-                {"id": "Rcpt_c", "itemId": "Acct_x", "fileName": "a" * 24 + ".mkr", "meta": "{}",
+                {"id": "Docmt_b", "itemId": "Acct_y", "fileName": "f.mkr", "meta": "{}", **file},
+                {"id": "Docmt_c", "itemId": "Acct_x", "fileName": "a" * 24 + ".mkr", "meta": "{}",
                  **file},
             ],
         )  # fmt: skip
@@ -806,18 +806,18 @@ def test_the_windows_routes_wait_for_the_copy_and_answer_for_the_person_named(tm
         r = c.get("/ui/api/linked/L/doc", params={"path": "/budgets/Bdgt_x/month"}, headers=jane)
         assert (r.status_code, r.json()["code"]) == (404, "not-shared")
         got = c.get("/ui/api/linked/L/files", headers=jane).json()
-        assert [(f["id"], f["arrived"]) for f in got] == [("Rcpt_a", False), ("Rcpt_c", True)]
+        assert [(f["id"], f["arrived"]) for f in got] == [("Docmt_a", False), ("Docmt_c", True)]
         assert got[0]["meta"] == {"payee": "Shop"}
         john = c.get("/ui/api/linked/L/files", headers={"mk-viewer": "User_john"}).json()
         assert john == [], "only what is shared with the person named"
-        r = c.get("/ui/api/linked/L/files/Rcpt_b", headers=jane)
+        r = c.get("/ui/api/linked/L/files/Docmt_b", headers=jane)
         assert (r.status_code, r.json()["code"]) == (404, "not-shared")
-        r = c.get("/ui/api/linked/L/files/Rcpt_a", headers=jane)
+        r = c.get("/ui/api/linked/L/files/Docmt_a", headers=jane)
         assert (r.status_code, r.json()["code"]) == (404, "not-arrived")
-        r = c.get("/ui/api/linked/L/files/Rcpt_c", headers=jane)
+        r = c.get("/ui/api/linked/L/files/Docmt_c", headers=jane)
         assert (r.status_code, r.json()["code"]) == (404, "not-arrived"), "no keys to open it"
         api.state.files["L"] = lambda blob, fid: iter(())
-        r = c.get("/ui/api/linked/L/files/Rcpt_c", headers=jane)
+        r = c.get("/ui/api/linked/L/files/Docmt_c", headers=jane)
         assert (r.status_code, r.json()["code"]) == (415, "file-type"), "empty: no type"
 
         def unreadable(blob, fid):
@@ -825,7 +825,7 @@ def test_the_windows_routes_wait_for_the_copy_and_answer_for_the_person_named(tm
             yield b""
 
         api.state.files["L"] = unreadable
-        r = c.get("/ui/api/linked/L/files/Rcpt_c", headers=jane)
+        r = c.get("/ui/api/linked/L/files/Docmt_c", headers=jane)
         assert (r.status_code, r.json()["code"]) == (500, "file-unreadable")
     finally:
         engine.dispose()
@@ -1044,7 +1044,7 @@ def test_an_iphone_photo_is_shown_as_jpeg_or_refused_when_it_cannot_be(tmp_path,
     cannot be turned is refused."""
     from fastapi.testclient import TestClient
 
-    from moolakata import receipts
+    from moolakata import documents
 
     copy, copies, api = _opened_copies(tmp_path)
     heic = b"\x00\x00\x00\x18ftypheic\x00\x00" + b"h" * 100
@@ -1057,7 +1057,7 @@ def test_an_iphone_photo_is_shown_as_jpeg_or_refused_when_it_cannot_be(tmp_path,
             )
         )  # fmt: skip
     seen = []
-    monkeypatch.setattr(receipts, "as_jpeg", lambda data: seen.append(data) or b"\xff\xd8jpeg")
+    monkeypatch.setattr(documents, "as_jpeg", lambda data: seen.append(data) or b"\xff\xd8jpeg")
     c = TestClient(api)
     jane = {"mk-viewer": "User_jane"}
     got = c.get("/ui/api/linked/L/files/F1", headers=jane)
@@ -1071,7 +1071,7 @@ def test_an_iphone_photo_is_shown_as_jpeg_or_refused_when_it_cannot_be(tmp_path,
     def unreadable(data):
         raise ValueError("not a photo")
 
-    monkeypatch.setattr(receipts, "as_jpeg", unreadable)
+    monkeypatch.setattr(documents, "as_jpeg", unreadable)
     got = c.get("/ui/api/linked/L/files/F1", headers=jane)
     assert (got.status_code, got.json()["detail"]) == (415, "That photo cannot be shown.")
     copies.close("L")

@@ -29,7 +29,7 @@ import re
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 
-from ..receipts.parser import MONTHS
+from ..documents.parser import MONTHS
 from .parsed import ReadError
 
 # CR and DR in either case, as `parse_amount` and `_explicit` read them: a line's own sign comes

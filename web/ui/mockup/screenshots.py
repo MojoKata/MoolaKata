@@ -45,7 +45,7 @@ SETTINGS = (
     "connector",
     "courier",
     "imports",
-    "receipts",
+    "documents",
     "tax-tables",
     "bitcoin-models",
     "backups",
@@ -67,7 +67,7 @@ UNDRAWN = {
         f"linked-{k}"
         for k in (
             "account", "accounts", "budgets", "cant-show", "dashboard", "gifts", "giving",
-            "locked", "portfolios", "positions", "projections", "receipts", "taxes",
+            "locked", "portfolios", "positions", "projections", "documents", "taxes",
             "transactions",
         )
     ),
@@ -134,7 +134,7 @@ def routes(page) -> dict[str, str]:
         "positions-gains": "/ui/positions/gains",
         "activity": "/ui/activity",
         "alerts": "/ui/alerts",
-        "receipts": "/ui/receipts",
+        "documents": "/ui/documents",
         "watchlist": "/ui/watchlist",
         "projections": "/ui/projections",
         **{f"budgets-{t}": f"/ui/budgets/{budget}/{t}" for t in BUDGET_TABS},
@@ -147,7 +147,7 @@ def routes(page) -> dict[str, str]:
         "account-settings": f"/ui/accounts/{checking}/settings",
         "account-holdings": f"/ui/accounts/{brokerage}/holdings",
         "account-positions": f"/ui/accounts/{brokerage}/positions",
-        "account-receipts": f"/ui/accounts/{checking}/receipts",
+        "account-documents": f"/ui/accounts/{checking}/documents",
         "account-schedule": f"/ui/accounts/{by_type['mortgage']}/schedule",
         "account-payoff": f"/ui/accounts/{by_type['mortgage']}/payoff",
         "account-items": f"/ui/accounts/{by_type['precious-metals']}/items",

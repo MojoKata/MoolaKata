@@ -26,7 +26,7 @@ What raises one, by whom it is for:
   for 15 minutes, each opening Settings › Courier, and Courier reaching its daily send cap of 200
   emails, which opens Settings › Email; a failed backup; the yearly check of the master
   key's recovery phrase, and its rotation once due; a break-glass code asked for on the host; and
-  the receipt reader running without its file sandbox on a host that does not offer Landlock.
+  the document reader running without its file sandbox on a host that does not offer Landlock.
 - **An account's owner**: their wallets' explorer or node failing; the next statement or import
   overdue; a balance that has disagreed with the institution's for a week (a loan's with the
   servicer's balance typed on its Overview); a Connection that keeps their accounts current

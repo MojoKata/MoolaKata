@@ -60,7 +60,7 @@ def test_an_unknown_kind_or_a_missing_or_deleted_item_is_not_found(server):
 
 def test_a_share_made_outside_the_save_names_who_made_it_and_its_receipts_only_when_asked():
     """S10.4, S10.3: a grant a seed makes is in its kind's table, names who made it (the audit
-    trail) and carries the receiver's receipts only when asked to."""
+    trail) and carries Include receipts only when asked to."""
     admin = "User_a"
     plain = sharing.new_share("budget", "Bdgt_x", "read", user_id=admin, by=admin)
     receipts = sharing.new_share("account", "Acct_x", "write", group_id="Group_x", by=admin,

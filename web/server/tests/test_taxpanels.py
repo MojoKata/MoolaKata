@@ -246,7 +246,7 @@ def test_deductions_loans_and_issues(jane):
     p = panels(jane, b)
     tags = {d["label"]: d for d in p["deductions"]}
     assert tags["Medical and dental"]["total"] == "240.00"
-    assert tags["Medical and dental"]["withReceipts"] == 0
+    assert tags["Medical and dental"]["withDocuments"] == 0
     assert tags["Loan interest"]["total"] == "1500.00"
     assert p["loans"][0]["interest"] == "1500.00" and p["loans"][0]["form"] == "1098"
     kinds = {i["kind"] for i in p["issues"]}

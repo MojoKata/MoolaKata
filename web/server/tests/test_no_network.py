@@ -1,6 +1,6 @@
 """The server with no network (requirements S17.2.1, S13.5): run by `web/dev.sh audit` inside
 `unshare -U -n`, a network namespace with no interface, under strace, which follows every
-process it starts. The server starts in-process, reads a receipt in its worker, refreshes prices
+process it starts. The server starts in-process, reads a document in its worker, refreshes prices
 from the stubs, makes a backup and runs every task. A call out fails at once there and leaves
 nothing to find afterwards, so the audit judges the trace (moolakata.dev.audit run): any connect
 or send by Python or native code, in this process or the worker, to a destination that is
@@ -37,11 +37,11 @@ def test_nothing_leaves_the_server_with_no_network(server, admin_client):
     _canary()
     with server.db.tx(unscoped="test") as s:
         settings.put(s, "readReceipts", True, SYSTEM)
-    # A receipt read in the worker process (native OCR), a price refresh (the stub source
+    # A document read in the worker process (native OCR), a price refresh (the stub source
     # only), a backup, and every alert check.
     from test_reading import _png, draw
 
-    from moolakata.receipts.reading import Worker
+    from moolakata.documents.reading import Worker
 
     w = Worker()
     try:

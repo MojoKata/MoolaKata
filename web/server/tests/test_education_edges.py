@@ -956,33 +956,33 @@ def test_an_expense_is_changed_and_deleted_by_writers_of_its_529_only(server, ja
     assert saved(change(john, "QExpn", e, amount="4100"))["amount"] == "4100.00"
 
 
-def test_an_expenses_document_reads_as_it_does_among_the_readers_receipts(jane):
-    """S1.8.3, S9.3: a receipt kept with an expense is listed with it, and with the expense's
-    save, as the reader's receipts list it: what they may do with it and its link, and their
+def test_an_expenses_document_reads_as_it_does_among_the_readers_documents(jane):
+    """S1.8.3, S9.3: a document kept with an expense is listed with it, and with the expense's
+    save, as the reader's documents list it: what they may do with it and its link, and their
     own tags on it."""
     acct, _, _ = plan(jane)
     e = made(make(jane, "QExpn", accountId=acct["id"], date="2026-08-15", kind="tuition",
                   description="Fall tuition", amount="4000"))  # fmt: skip
     rid = jane.post(
-        "/ui/api/receipts", files={"file": ("bill.pdf", b"%PDF-1.4 bill", "application/pdf")}
+        "/ui/api/documents", files={"file": ("bill.pdf", b"%PDF-1.4 bill", "application/pdf")}
     ).json()["id"]
     saved(attach(jane, rid, e["id"], "expense"))
-    saved(edit(jane, "Rcpt", f"/ui/api/receipts/{rid}", tagIds=[tag(jane, "school")]))
+    saved(edit(jane, "Docmt", f"/ui/api/documents/{rid}", tagIds=[tag(jane, "school")]))
 
-    def receipt() -> dict:
-        items = jane.get("/ui/api/receipts").json()["items"]
+    def document() -> dict:
+        items = jane.get("/ui/api/documents").json()["items"]
         return next(r for r in items if r["id"] == rid)
 
     [doc] = jane.get(f"/ui/api/accounts/{acct['id']}/withdrawals").json()["expenses"][0][
         "documents"
     ]
-    assert doc == receipt()
+    assert doc == document()
     assert (doc["tags"], doc["access"]["writable"]) == (["school"], True)
     assert [(x["kind"], x["itemId"], x["access"] is not None) for x in doc["links"]] == [
         ("expense", e["id"], True)
     ]
     e = jane.get(f"/ui/api/accounts/{acct['id']}/withdrawals").json()["expenses"][0]
-    assert saved(change(jane, "QExpn", e, amount="4100"))["documents"] == [receipt()]
+    assert saved(change(jane, "QExpn", e, amount="4100"))["documents"] == [document()]
 
 
 def test_the_goal_is_the_active_education_projection_for_the_beneficiary_else_the_first(jane):

@@ -1,6 +1,6 @@
 // Transactions › Tags (requirements S12.2.3.3): the user's private tags and the household's
 // public ones, by name, each as its chip with its kind, its color and how many transactions and
-// receipts it is on, and what may be done with it: Make Public on a private tag, Rename and
+// documents it is on, and what may be done with it: Make Public on a private tag, Rename and
 // Delete on one the user may change (S2.6.1.3), and its color picker button (S2.6.1.5.2).
 import { html } from '../app/html.js';
 import { useList, useSubmit } from '../app/hooks.js';
@@ -62,9 +62,9 @@ export function TagsTab() {
       title: `Make “${t.name}” Public?`,
       detail: twin
         ? `A public ${t.name} is there already: your ${count(t.transactions, 'transaction')} and ${
-          count(t.receipts, 'receipt')
+          count(t.documents, 'document')
         } take that one, and its color, and your private tag goes. It cannot be undone.`
-        : 'A public tag is the household’s: everyone who can see a transaction or receipt sees it, and anyone who can change it sets it. It cannot be made private again.',
+        : 'A public tag is the household’s: everyone who can see a transaction or document sees it, and anyone who can change it sets it. It cannot be made private again.',
     });
     if (sure) {
       act.run(() =>
@@ -78,7 +78,7 @@ export function TagsTab() {
     const sure = await confirmAction({
       title: `Delete “${t.name}”?`,
       detail: `It comes off ${count(t.transactions, 'transaction')} and ${
-        count(t.receipts, 'receipt')
+        count(t.documents, 'document')
       }${t.public ? ', everyone’s' : ''}, and cannot be put back.`,
     });
     if (sure) act.run(() => saveNow((d) => d.remove(d.load(TagRec, t))));
@@ -129,13 +129,13 @@ export function TagsTab() {
       cell: (/** @type {any} */ t) => t.transactions,
     },
     {
-      id: 'receipts',
-      header: 'Receipts',
+      id: 'documents',
+      header: 'Documents',
       width: 90,
       num: true,
       sortable: true,
-      value: (/** @type {any} */ t) => t.receipts,
-      cell: (/** @type {any} */ t) => t.receipts,
+      value: (/** @type {any} */ t) => t.documents,
+      cell: (/** @type {any} */ t) => t.documents,
     },
     // Make Public is a private tag's, shown off on a public one (S12.2.3.3); Rename and Delete
     // off, with why, on another's public tag (S2.6.1.3).

@@ -41,7 +41,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .. import clock, exactjson
-from ..receipts.reading import Worker as _Pipe
+from ..documents.reading import Worker as _Pipe
 from ..releases import catalog, machine_arch, published_kind, this_arch
 from .changes import MAX_BYTES, MAX_CHANGES, waiting
 from .copy import folders as copy_folders

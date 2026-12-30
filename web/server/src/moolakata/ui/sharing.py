@@ -325,7 +325,7 @@ def _grantee(s, c: Caller, body: ShareFields):
     return s.get(Group, g.id)
 
 
-def _receipts_for(body: ShareFields, grantee) -> None:
+def _documents_for(body: ShareFields, grantee) -> None:
     """Include receipts is a linked server's person's (S11.5.1): sent with a grant to a local
     user or a group, refused at it (R3.11)."""
     if not (isinstance(grantee, User) and grantee.linkId):
@@ -393,7 +393,7 @@ def _share_create(kind: str, entity: type[ItemShare], ctx, record_id: str, body)
             "Already shared with them: change what it allows.",
             409,
         )
-    _receipts_for(body, grantee)
+    _documents_for(body, grantee)
     _reaches(ctx, grantee)
     row = entity(
         id=record_id,
@@ -434,7 +434,7 @@ def _share_update(kind: str, ctx, row: ItemShare, body) -> None:
     if fixed:
         raise refuse(fixed[0], "share-fixed", "Cannot move a grant to another item or grantee.")
     grantee = _grantee(ctx.s, ctx.caller, body)
-    _receipts_for(body, grantee)
+    _documents_for(body, grantee)
     if body.includeReceipts and not row.includeReceipts:
         _reaches(ctx, grantee)
     row.includeReceipts = body.includeReceipts

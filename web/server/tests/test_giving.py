@@ -187,9 +187,9 @@ def test_giving_transactions_count_and_acknowledgments_are_flagged(jane):
     )
     assert d["amount"] == "300.00"
     up = jane.post(
-        "/ui/api/receipts", files={"file": ("ack.pdf", b"%PDF-1.4 thank you", "application/pdf")}
+        "/ui/api/documents", files={"file": ("ack.pdf", b"%PDF-1.4 thank you", "application/pdf")}
     )
-    r = change(jane, "Dnatn", d, receiptIds={"add": [up.json()["id"]], "remove": []})
+    r = change(jane, "Dnatn", d, documentIds={"add": [up.json()["id"]], "remove": []})
     assert saved(r)["acknowledged"]
     assert jane.get("/ui/api/giving").json()["missingAcks"] == 0
     assert len(jane.get("/ui/api/giving/donations").json()["items"]) == 1, "counted once"

@@ -34,11 +34,11 @@ are. They can only **Read**. What you share reaches their server at its next exc
 only in that household's window there, only to the people you name; nobody else there sees its
 name or figures, and it cannot be shared on from there.
 
-## Include receipts {#include-receipts}
+## Include receipts {#include-documents}
 
-Off by default: receipts are large and personal. On, the item's receipts (an account's, a gift
+Off by default: documents are large and personal. On, the item's documents (an account's, a gift
 plan's, a giving plan's, or a tax book's document files) cross to that server with the text read
-from them; off, they see only how many receipts a transaction has. Shown only for what has files
+from them; off, they see only how many documents a transaction has. Shown only for what has files
 to send, and only for a linked server's people: a user here or a group has none.
 
 ## Share These Accounts Too

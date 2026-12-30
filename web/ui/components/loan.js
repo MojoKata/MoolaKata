@@ -21,7 +21,7 @@ import { CategoryField, useCategories } from './categories.js';
 import { dec, num } from '../kit/dec.js';
 import { Action, StatePill } from '../kit/state.js';
 import { asNumber, ListGrid } from './listgrid.js';
-import { ACCEPT, ReceiptDialog, ReceiptLinkRec, uploadAll } from './receipt.js';
+import { ACCEPT, DocumentDialog, DocumentLinkRec, uploadAll } from './document.js';
 
 export const METHODS = /** @type {[string, string][]} */ ([
   ['amortized', 'Monthly amortization'],
@@ -891,22 +891,22 @@ const ADD_DOCUMENT = 'Upload and attach a loan document';
 
 /**
  * A loan's documents other than its statements (S9.3): a closing disclosure, a note. Each is a
- * receipt kept on the loan's account, uploaded or attached from the inbox here, and detached
+ * document kept on the loan's account, uploaded or attached from the inbox here, and detached
  * again; kept until the loan is paid off, then the statements' period (S14.10.1.2).
  * @param {{ a: any }} p
  */
 export function LoanDocuments({ a }) {
-  const docs = useList(`/accounts/${a.id}/documents`, {}, ['receipt']);
-  const inbox = useList('/receipts', { show: 'inbox' }, ['receipt']);
+  const docs = useList(`/accounts/${a.id}/documents`, {}, ['document']);
+  const inbox = useList('/documents', { show: 'inbox' }, ['document']);
   const [busy, setBusy] = useState(false);
   const why = whyRead(a);
   const rows = /** @type {any[]} */ (docs.data) || [];
   const free = /** @type {any[]} */ (inbox.data) || [];
-  /** Each receipt kept on the loan, saved at once. @param {string[]} ids */
+  /** Each document kept on the loan, saved at once. @param {string[]} ids */
   const keep = async (ids) => {
     await saveNow((draft) => {
       for (const id of ids) {
-        draft.add(ReceiptLinkRec, { receiptId: id, kind: 'account', itemId: a.id });
+        draft.add(DocumentLinkRec, { documentId: id, kind: 'account', itemId: a.id });
       }
     });
     docs.reload();
@@ -931,10 +931,10 @@ export function LoanDocuments({ a }) {
       l.kind === 'account' && l.itemId === a.id && !l.statement
     );
     await saveNow((draft) => {
-      const x = draft.load(ReceiptLinkRec, {
+      const x = draft.load(DocumentLinkRec, {
         id: ln.id,
         version: ln.version,
-        receiptId: r.id,
+        documentId: r.id,
         kind: 'account',
         itemId: a.id,
       });
@@ -955,7 +955,7 @@ export function LoanDocuments({ a }) {
         ? rows.map((r) =>
           html`
             <div class="list-item"><span class="grow"><button type="button" class="link-btn"
-              onClick=${() => openDialog(ReceiptDialog, { id: r.id }).then(docs.reload)}><${Icon}
+              onClick=${() => openDialog(DocumentDialog, { id: r.id }).then(docs.reload)}><${Icon}
               name="clip" /> ${r.fileName}</button></span><${Action}
               class="icon-btn" why=${why} aria-label=${'Detach ' + r.fileName}
               onClick=${() => detach(r)}><${Icon} name="x" /></${Action}></div>

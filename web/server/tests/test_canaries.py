@@ -1,6 +1,6 @@
 """Nothing of a household is readable on the disk (requirements S11.9.1, S11.9.10, S15.7):
 one scenario puts distinctive strings (canaries) in the fields that carry a person's data, runs
-what writes files (a link and a share with receipts, a pull while the copy is locked, a receipt
+what writes files (a link and a share with documents, a pull while the copy is locked, a document
 upload, an OFX import, a CSV held for its mapping, a backup), then reads every file under the
 data and backups folders, and the logs, for each canary. Nothing may hold one: S15.7 leaves
 only the `tls/` pair plain, and emails are kept in the database (S16.2); and every file must be
@@ -15,8 +15,8 @@ from conftest import make_user, sign_in
 from edits import attach, make, saved, share
 from linkpair import linked
 from test_accounts import add, upload
+from test_documents import png
 from test_links import admins, links_of, pair  # noqa: F401
-from test_receipts import png
 
 from moolakata.links import copy as lcopy
 from moolakata.store.entities.users import User
@@ -29,7 +29,7 @@ CANARIES = {
     "memo": "Marmalade Invoice",
     "ofx payee": "Wombat Hardware",
     "csv payee": "Narwhal Bakery",
-    "receipt file": "zanzibar-receipt",
+    "document file": "zanzibar-document",
 }
 AMOUNT = "31415.92"
 AMOUNT_FORMS = ("31415.92", "3141592", "31,415.92")
@@ -95,8 +95,8 @@ def test_no_canary_is_readable_on_the_disk_or_in_the_logs(admins, caplog):  # no
     acct = make(jane, "Acct", name=CANARIES["account"], type="checking").json()
     t = add(jane, acct["id"], amount=f"-{AMOUNT}", payee=CANARIES["payee"], memo=CANARIES["memo"])
     rid = jane.post(
-        "/ui/api/receipts",
-        files={"file": (CANARIES["receipt file"] + ".png", png(), "application/octet-stream")},
+        "/ui/api/documents",
+        files={"file": (CANARIES["document file"] + ".png", png(), "application/octet-stream")},
     ).json()["id"]
     saved(attach(jane, rid, t["id"]))
     # An OFX download and a CSV waiting for its mapping, each naming a canary payee.
@@ -109,7 +109,7 @@ def test_no_canary_is_readable_on_the_disk_or_in_the_logs(admins, caplog):  # no
         f"Date,Description,Amount\n2026-09-05,{CANARIES['csv payee']},-12.00\n".encode(),
     )
     assert held["result"]["needsMapping"], "held, waiting for its mapping"
-    # Shared with receipts across the link, pulled while Bart's copy is locked.
+    # Shared with documents across the link, pulled while Bart's copy is locked.
     bart = next(u for u in links_of(ca)["links"][0]["users"] if u["username"] == "bart")
     cb.post(f"/ui/api/settings/links/{b_id}/copy-key")
     share(jane, "account", acct["id"], users={bart["id"]: "read"}, receipts={a_id: True})

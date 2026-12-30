@@ -1,5 +1,5 @@
 // Tags (requirements S2.6.1): the user's private ones and the household's public ones, each a
-// record (`Tag`) that transactions, receipts and rules refer to by id, chosen as chips
+// record (`Tag`) that transactions, documents and rules refer to by id, chosen as chips
 // (S12.18.12) in confirmed-add (S17.3.10.8): only a tag's exact name becomes a chip, and a name
 // no tag has waits for New Tag, private while Private is on, made in the same draft and saved
 // with the rest. Each tag shows in its color, a private one with its padlock (S2.6.1.5).

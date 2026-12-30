@@ -102,7 +102,7 @@ SERVER = paths.PACKAGE
 CALLS = {"refuse", "FieldError", "Refused", "Invalid"}
 RULES = {"Via", "ByKind"}
 # A typed duration's refusal, handed on as its words (S12.13), and a file that cannot be read,
-# its words said as they are (an import's, a receipt's), and a linked server's change or
+# its words said as they are (an import's, a document's), and a linked server's change or
 # file refused, its words recorded on the link and told to its source (S11.7).
 WORDS_FIRST = {"DurationError", "ReadError", "ChangeError"}
 # A problem's detail, its third: (status, code, detail, …), the words of every other rejection.
@@ -326,7 +326,7 @@ def test_the_server_refusals_are_gathered(server_refusals):
         ("host.py", "The server is locked: unlock it first."),  # a problem's detail
         ("ui/deps.py", "You are not signed in: sign in to continue."),
         ("importers/ofx.py", "The file holds no statement."),  # a file that cannot be read
-        ("receipts/ocr.py", "the image is too large (over 40 million pixels)"),
+        ("documents/ocr.py", "the image is too large (over 40 million pixels)"),
     ]:
         assert (f, w) in got, (f, w)
 

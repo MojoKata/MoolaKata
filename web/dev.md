@@ -162,5 +162,5 @@ real backend against them (`test_mocks.py`); the live nodes are in `docs/test-pl
 `web/install/smoke.sh linux/arm64` builds the server's and the connector's images for arm64
 under QEMU and runs them once (requirements S17.8.1). The build machine needs the emulator
 registered once: `docker run --privileged --rm tonistiigi/binfmt --install arm64`. Under
-emulation the server starts in about half a minute and reads a receipt in about a minute;
+emulation the server starts in about half a minute and reads a document in about a minute;
 its speed on real hardware is the test plan's T7.

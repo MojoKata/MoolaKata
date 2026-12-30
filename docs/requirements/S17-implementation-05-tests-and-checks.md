@@ -234,15 +234,15 @@
       gate (`links/gate.py`), and the gate is tested on its axes (`tests/test_gate.py`): each
       way a call fails its checks (no signature, a forged one naming a real key, an unknown
       key, a nonce again, a stale time, a body past its size, a body other than the one
-      signed) × each protocol × each kind of body (JSON, a receipt's sealed bytes, a
+      signed) × each protocol × each kind of body (JSON, a document's sealed bytes, a
       multipart file). Each is refused before a byte of its body is read and leaves no trace:
       nothing counted against the key it names, no upload held, no file written, no row
       added. A body whose pieces move the server's clock past a minute is still taken. A test
       reads both routers and fails on a signed route that skips the gate, and a forged call
       naming a real key leaves no trace on any route. While one call's work runs, held on an
       event, another is answered.
-   10. **Races**: an operation that writes files or rows in more than one step (a receipt's
-      upload, a pull, a delivered receipt, an unlock's apply) has named checkpoints
+   10. **Races**: an operation that writes files or rows in more than one step (a document's
+      upload, a pull, a delivered document, an unlock's apply) has named checkpoints
       (`moolakata/checkpoints.py`), and a test runs what could race it at each, every run
       (`tests/test_races.py`): the linked copies' sweep during a pull, a delivery and an apply,
       *Remove orphans* during an upload, a prune while an upload reuses the file, two pulls
@@ -250,8 +250,8 @@
       transaction, and fails when a task is added without its row.
    11. **Nothing readable on the disk** (S11.9.10, S15.7): one scenario puts distinctive
       strings in the fields that carry a person's data (an owner's name, an account, a payee,
-      a memo, an amount, an imported payee, a receipt's file name), runs what writes files (a
-      link and a share with receipts, a pull while the copy is locked, an upload, an OFX
+      a memo, an amount, an imported payee, a document's file name), runs what writes files (a
+      link and a share with documents, a pull while the copy is locked, an upload, an OFX
       import, a CSV held for its mapping, a backup), and reads every file under the data and
       backups folders, and the logs, for each, as UTF-8, UTF-16 and JSON escapes
       (`tests/test_canaries.py`). None may hold one; and every file must be

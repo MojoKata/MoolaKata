@@ -1,6 +1,6 @@
 # Cost from Lines
 
-A gift's cost from the receipt kept with it: the lines that are the gift, and how many of each.
+A gift's cost from the document kept with it: the lines that are the gift, and how many of each.
 Nothing is saved until the gift is.
 
 ## Tick {#tick}

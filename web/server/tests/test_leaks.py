@@ -30,7 +30,7 @@ PARAMS = {
     "book_id": "TaxBook",
     "link_id": "Link",
     "portfolio_id": "Portfolio",
-    "receipt_id": "Receipt",
+    "document_id": "Document",
     "person_id": "Person",
     "plan_id": "GiftPlan",
     "gift_id": "Gift",
@@ -111,7 +111,7 @@ def test_no_answer_names_what_its_reader_cant_read(household, who):  # noqa: F81
                 filled[p] = used_most  # uses must name only what the reader reads
                 continue
             mine = {i for i, u in views[PARAMS[p]] if u == uid}
-            # The household's own edge cases first (a receipt kept on both sides of a share),
+            # The household's own edge cases first (a document kept on both sides of a share),
             # else the first the user reads.
             picks = [i for i in named.values() if i in mine] or sorted(mine)[:1]
             if not picks:
@@ -387,7 +387,7 @@ def test_a_views_row_takes_a_value_for_each_column_no_more_no_fewer():
 
 def test_the_base_views_name_their_columns_as_every_rule_reads_them(store):
     """AccessUser, AccessMember and AccessAdmin, which every view reads (schema.md §7.3), and
-    ReceiptTarget, which the receipt views read (S11.5): their columns as named, read by name
+    DocumentTarget, which the document views read (S11.5): their columns as named, read by name
     by whatever reads them raw. On a store of its own, opened for this test, so the views are
     made here and not in a module's shared household."""
     with store.db.read(unscoped="test") as s:
@@ -399,5 +399,5 @@ def test_the_base_views_name_their_columns_as_every_rule_reads_them(store):
         "AccessUser": ["userId", "local", "linkId", "personId"],
         "AccessMember": ["userId", "groupId", "builtIn"],
         "AccessAdmin": ["userId"],
-        "ReceiptTarget": ["linkId", "receiptId", "userId", "writable", "carried"],
+        "DocumentTarget": ["linkId", "documentId", "userId", "writable", "carried"],
     }

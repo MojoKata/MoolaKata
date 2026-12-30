@@ -145,7 +145,7 @@ def test_a_transaction_filed_under_giving_is_recorded_as_a_donation(browser, hou
 
 
 def test_shares_are_given_from_a_lot_with_an_acknowledgment(browser, household):
-    from test_receipts import png  # a color of its own: the same file is the same receipt
+    from test_documents import png  # a color of its own: the same file is the same document
 
     h = household
     page, problems = signed_in(browser, h, "/ui/giving/donations", "main [role=grid]")

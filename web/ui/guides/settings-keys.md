@@ -11,7 +11,7 @@ A short name for the key that reveals nothing about it, such as `mk-3f9a…c21e`
 
 ## Encrypted under it
 
-The database, the receipt files and the secrets this server keeps, with their sizes and counts.
+The database, the document files and the secrets this server keeps, with their sizes and counts.
 Passwords are hashed, not encrypted.
 
 ## Recovery phrase
@@ -69,7 +69,7 @@ restarts, and the unlock with the new phrase re-encrypts everything before it se
 
 ## Re-encrypt Now
 
-A new data key for the database, the receipt files and every secret, the phrase unchanged. It
+A new data key for the database, the document files and every secret, the phrase unchanged. It
 never runs while the server serves: this server restarts at once, locked, and the unlock runs it
 first, after a verified backup, with the phrase given there wrapping the new key, its progress
 on the locked screen. It asks for your password again. Once asked for, it runs at that unlock;
@@ -92,10 +92,10 @@ How old the master key may get before admins are alerted to rotate it: 12 months
 
 ## After a restore {#after-restore}
 
-The first unlock after a restore opens every receipt file and secret with the restored keys,
-and lists here what does not open: receipts to put back from the host's own backup of the same
-moment, and secrets to enter again. A receipt file that opened under no key was set aside in
-`receipts-set-aside/` in the data directory.
+The first unlock after a restore opens every document file and secret with the restored keys,
+and lists here what does not open: documents to put back from the host's own backup of the same
+moment, and secrets to enter again. A document file that opened under no key was set aside in
+`documents-set-aside/` in the data directory.
 
 ## The copies on this host {#copies-at-re-encryption}
 

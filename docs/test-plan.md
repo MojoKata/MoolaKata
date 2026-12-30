@@ -59,12 +59,12 @@ descriptor) and a few of whose transactions are known. Mainnet.
    fingerprints by phone, Approve. Passing: both show *active* within a minute (A's approval
    calls B at once), with the other's household name, users and version.
 3. On A, share an account, a budget and a tax book with a named user of B; tick Include
-   receipts on the account. On B, Create the access key, open the linked window, enter the
-   words. Passing: every shared screen shows as the owner sees it, read only; receipts open;
+   documents on the account. On B, Create the access key, open the linked window, enter the
+   words. Passing: every shared screen shows as the owner sees it, read only; documents open;
    nothing shared appears in B's own lists or totals.
 4. Make the two servers reach each other one way only (close the forwarded port on one side).
    Passing: the link keeps syncing from the side that can reach, and Settings says so.
-5. Pause on B for `1h`. Passing: both show paused until then; no data or receipts cross
+5. Pause on B for `1h`. Passing: both show paused until then; no data or documents cross
    either way, but a share removed on A leaves B at the next exchange (Pull now on either
    side); Resume now ends it early.
 6. End the link on A. Passing: B learns at its next call; B's copy is deleted; A keeps its
@@ -80,8 +80,8 @@ with `--platform linux/amd64,linux/arm64`.
 1. Load the three images; install as `operations.md` §2; start; make the key in the welcome;
    see Courier pair by itself (`DEPLOY.md` §9.2); restart and unlock with the phrase. Passing: `/healthz` says `locked` first, `docker compose ps` shows healthy within
    two minutes of the unlock, and the welcome makes the first admin.
-2. Upload a receipt photo and a statement PDF. Passing: both are read; note the seconds each
-   took (S9.8.4.5 expects 3–10 s a receipt on a Pi 5).
+2. Upload a document photo and a statement PDF. Passing: both are read; note the seconds each
+   took (S9.8.4.5 expects 3–10 s a document on a Pi 5).
 3. Run a day of use: imports, a backup at its time, a price refresh. Passing: no `unhealthy`,
    no restart, and memory stays under 2 GB with reading on (1 GB with it off).
 4. Start the connector image, make its vault on its page and pair it there. Passing: it
@@ -201,10 +201,10 @@ Never download an ISO into this repository's folders. MoolaKata uses no shared V
 
 ## T12: a restore onto a new host
 
-Follow `operations.md` §6.2 with the phrase read from its offline copy, the receipts directory
+Follow `operations.md` §6.2 with the phrase read from its offline copy, the documents directory
 restored from the host's own backup. Passing: the restore refuses a changed backup, a wrong
 phrase, and accepts the real one with the real phrase; the server starts locked and unlocks
-with the phrase; every account is there, every receipt opens, Settings › Storage counts no
+with the phrase; every account is there, every document opens, Settings › Storage counts no
 file no record names (or only those written after the backup), and linked copies pull
 again. Record the time it took.
 

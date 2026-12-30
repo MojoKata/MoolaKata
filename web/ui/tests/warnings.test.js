@@ -16,7 +16,7 @@ Deno.test('a written acknowledgment is needed from $250, read exactly (S8.9)', (
   equal([249, 250].map(ackNeeded), [false, true], 'a whole number');
 });
 
-Deno.test('receipts kept under 7 years warn; a blank and 7 or more do not (S14.10.1.1)', () => {
+Deno.test('documents kept under 7 years warn; a blank and 7 or more do not (S14.10.1.1)', () => {
   equal([null, undefined, 0, 1, 6, 7, 8].map(keptUnderSeven), [
     false,
     false,

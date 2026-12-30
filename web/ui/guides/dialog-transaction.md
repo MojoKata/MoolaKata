@@ -99,8 +99,8 @@ One transaction across several categories; the parts must add up to its amount.
 
 ## Split by Lines… {#split-by-lines}
 
-Splits the transaction by the lines of its receipt: each line gets a category, and the lines of a
-category make one part, with their share of the receipt's tax. It is offered when a receipt
+Splits the transaction by the lines of its document: each line gets a category, and the lines of a
+category make one part, with their share of the receipt's tax. It is offered when a document
 attached to the transaction has lines that add up to its total, and that total is the
 transaction's amount; otherwise its tooltip says what is missing.
 
@@ -162,14 +162,14 @@ own, for a one-off such as a car bought outright: it then counts nowhere in that
 Activity records it. The category is the transaction's, the same in every budget: changing it changes every budget that
 counts it.
 
-## Receipts
+## Documents
 
-The receipts attached to it; each opens its file. **Attach Receipt…** picks one or more you
+The documents attached to it; each opens its file. **Attach Document…** picks one or more you
 have uploaded and attaches them here when you save. Whoever can read this account can see its
-receipts.
+documents.
 
-## Attach Receipt… {#attach-receipt}
+## Attach Document… {#attach-document}
 
-Lists the receipts you have uploaded on **Receipts**, the inbox first; **All** lists every one.
+Lists the documents you have uploaded on **Documents**, the inbox first; **All** lists every one.
 Those you tick are attached to this transaction when you save; ✕ leaves one where it was. Upload a
-new one on Receipts first.
+new one on Documents first.

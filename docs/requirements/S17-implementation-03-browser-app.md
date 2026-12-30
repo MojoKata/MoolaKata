@@ -30,7 +30,7 @@
       third-party requests: no CDN, no web fonts, no analytics. A linked window drawn by its
       source's release (S11.10.1.1) takes its scripts, styles and fonts from that release's
       path alone, its requests to this server's API and those files, and its pictures from
-      them and the copy's receipts, with `default-src 'none'`.
+      them and the copy's documents, with `default-src 'none'`.
    4. **Size budget**: under 150 KB compressed for the first screen; every other screen is a
       module loaded by a native `import()` on first visit.
    5. **Cache-busting**: the app is served under `/ui/v/<version>/`, with a one-year cache

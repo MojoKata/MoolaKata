@@ -160,7 +160,7 @@ Adds MoolaKata and the MoolaKata Connector to the community train.
 
 MoolaKata is a self-hosted personal finance server for a household: bank, card, brokerage,
 retirement, 529 and bitcoin accounts in one place, with portfolios, projections, budgets,
-gifts, receipts and tax books. The MoolaKata Connector is its companion: it keeps accounts
+gifts, documents and tax books. The MoolaKata Connector is its companion: it keeps accounts
 current from the household's institutions and holds their credentials itself, apart from the
 server. Each is an app of its own, so the connector can run on another machine. MoolaKata's
 app runs a second container, MoolaKata Courier, which makes the server's calls to the internet

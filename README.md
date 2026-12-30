@@ -4,7 +4,7 @@ A self-hosted personal finance server for a household: bank, card, brokerage, re
 529 and bitcoin accounts in one place, kept current from files the household downloads
 (OFX/QFX, CSV, PDF statements and photos of them, read on the server). It charts portfolios,
 tracks options, projects retirement and education goals, keeps budgets, gifts, giving,
-receipts and tax books, and prepares the numbers a tax return needs. Several people share one
+documents and tax books, and prepares the numbers a tax return needs. Several people share one
 server, and households on other MoolaKata servers can share with named people here, read
 only, in a window of their own.
 

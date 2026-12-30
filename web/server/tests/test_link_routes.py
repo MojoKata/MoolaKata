@@ -120,15 +120,15 @@ def test_a_refusal_for_the_links_state_has_words_and_a_pause_says_until_when(ser
         assert "until" not in e.message
 
 
-def test_receipts_delivered_ahead_are_held_by_link_until_their_change_takes_them():
-    """§4.3.4: each link's receipts delivered before their change are held as their ids and the
+def test_documents_delivered_ahead_are_held_by_link_until_their_change_takes_them():
+    """§4.3.4: each link's documents delivered before their change are held as their ids and the
     names they were kept under; the change takes them all at once, leaving nothing for that
     link, while another link's stay, their names kept from the sweeper meanwhile."""
     held = routes.Delivered()
-    held.put("Link_a", "Rcpt_1", "one.mkr")
-    held.put("Link_a", "Rcpt_2", "two.mkr")
-    held.put("Link_b", "Rcpt_1", "other.mkr")
+    held.put("Link_a", "Docmt_1", "one.mkr")
+    held.put("Link_a", "Docmt_2", "two.mkr")
+    held.put("Link_b", "Docmt_1", "other.mkr")
     assert held.names("Link_a") == {"one.mkr", "two.mkr"}
-    assert held.take("Link_a") == {"Rcpt_1": "one.mkr", "Rcpt_2": "two.mkr"}
+    assert held.take("Link_a") == {"Docmt_1": "one.mkr", "Docmt_2": "two.mkr"}
     assert (held.take("Link_a"), held.names("Link_a")) == (None, set())
     assert held.names("Link_b") == {"other.mkr"}

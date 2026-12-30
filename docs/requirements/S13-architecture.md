@@ -56,7 +56,7 @@
          mode; `[tls] names`, the names and addresses the self-signed certificate carries.
 4. **Background tasks** in the server process: price refresh and the Watchlist's quotes (S4.4), bitcoin wallet reads
    (S1.6), link pulls (S11.4), option expiry (S3.6), backups (S14.6), sending email (S16.2),
-   alerts and their daily summary (S12.11), receipt and statement reading (S9.8, S1.3, in its
+   alerts and their daily summary (S12.11), document and statement reading (S9.8, S1.3, in its
    own worker process), the linked copies' sweeper (S11.9.4), and the check for statements
    overdue (S1.11.7) and a silent connector (S18.5), Courier's status every minute and the
    credentials waiting for it (S19.8, S19.6.2), the events host commands queue, taken
@@ -192,10 +192,10 @@
          it counted has lapsed.
    6. **Request limits**: JSON bodies up to 1 MB (a linked server's up to 20 MB,
       `docs/link-protocol.md` §1.4); uploads up to the sizes in Settings (25 MB by default): a
-      receipt up to S16.10's, a statement or other import file up to S16.8's, and a file the
-      connector posts, a statement, up to S16.8's; a receipt a linked server delivers up to the
-      largest receipt Settings allows, sealed (link protocol §1.4); at most 100 MB of uploads in
-      flight per user (never less than that largest sealed receipt), past which 429, while one
+      document up to S16.10's, a statement or other import file up to S16.8's, and a file the
+      connector posts, a statement, up to S16.8's; a document a linked server delivers up to the
+      largest document Settings allows, sealed (link protocol §1.4); at most 100 MB of uploads in
+      flight per user (never less than that largest sealed document), past which 429, while one
       upload past it alone is refused for its size (413), never told to wait, and
       256 MB for every caller together, past which 503 with `Retry-After: 30`; and request
       headers up to 16 KB. An upload to the app's API (a form's file, or any body past
@@ -219,7 +219,7 @@
       `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`,
       `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Resource-Policy: same-origin`,
       `Permissions-Policy` denying camera, microphone, geolocation and payment, and
-      `frame-ancestors 'none'`. In `tls` mode, `Strict-Transport-Security` for a year. Receipt
+      `frame-ancestors 'none'`. In `tls` mode, `Strict-Transport-Security` for a year. Document
       and statement files, a linked household's among them, are served with
       `Content-Disposition`, their checked type, and a `sandbox` CSP, so a PDF can't run script
       in the app's origin. `/demo` has a CSP of its own: `sandbox allow-scripts allow-popups`,
@@ -238,7 +238,7 @@
       kept in the log, never copied into an alert or an email, but for its reason for refusing
       a change this server sent, shown with its HTML tags stripped and only as one printable
       line of up to 200 characters (S11.7, `docs/link-protocol.md` §7). A value it sent that
-      this server's own reasons quote (a change's sequence, a receipt's id, the protocols it
+      this server's own reasons quote (a change's sequence, a document's id, the protocols it
       speaks, an error's words) is quoted by the same rule, or not at all.
    10. **TLS** (in `tls` mode): TLS 1.2 and 1.3 only, with the server's default modern cipher
        suites; HTTP/2.
@@ -262,7 +262,7 @@
       (S13.8.11): a kind of record it takes has only its reads and its actions, an action
       that is not a change of fields being a `POST` to a verb under the resource
       (`/ui/api/links/{id}/pull`). A `POST` makes something of its own only where no
-      record's draft can: an upload (a receipt, a statement), signing in and the first
+      record's draft can: an upload (a document, a statement), signing in and the first
       start's steps, pairing a linked server or the connector. The app is the API's only
       caller.
       1. **`DELETE`** soft-deletes (`schema.md` §4) and answers 200 with

@@ -3,7 +3,7 @@
 8. **Packaging: one Docker (OCI) image for the server** (the connector and Courier each have
    an image of their own, S18.10, S19.10) holding its own Python and venv, the browser app, RapidOCR's models and the
    `moolakata` command, running as an unprivileged user (uid 10001). It serves on port 37373
-   and takes two mounts: the **data directory** (database, keyring, receipts, linked copies)
+   and takes two mounts: the **data directory** (database, keyring, documents, linked copies)
    and the **backup directory**. `moolakata.toml` is mounted too, at `/etc/moolakata.toml`;
    where mounting a file is awkward, the same TOML is given in the environment variable
    `MOOLAKATA_CONFIG`, read when `--config` names no file. The configuration holds no secret
@@ -14,7 +14,7 @@
    S14.9.2), and keeps the logs Docker holds to five files of 10 MB. The example
    `moolakata.toml` trusts only the proxy's own address (S13.3). `docs/operations.md` is the
    runbook: installing, upgrading, backups, health, logs, restoring and drills. The image is
-   about 600 MB, most of it the receipt reader (ONNX Runtime, OpenCV and the models); the
+   about 600 MB, most of it the document reader (ONNX Runtime, OpenCV and the models); the
    reader's worker takes about 350 MB more while it runs, which a host too small for it avoids
    by turning reading off (S9.8.7).
    1. **Architectures**: one multi-architecture image for **amd64** and **arm64**. A release
@@ -24,7 +24,7 @@
       pi-heif, sqlcipher3 among them), so nothing is compiled in the image; a check fails
       when one has no arm64 wheel. Each architecture's release gate is `web/install/smoke.sh`
       on its own runner (a refused start, the welcome's key and first admin, a locked restart and
-      its unlock, health, a sign-in, a receipt read, the connector's vault made on its page and
+      its unlock, health, a sign-in, a document read, the connector's vault made on its page and
       its unlock after a restart, clean stops); the trial on household hardware
       (a Raspberry Pi, an arm64 NAS), which alone measures the reader's speed there
       (S9.8.4.5), is in the manual test plan (`docs/test-plan.md`), and a release says whether it was

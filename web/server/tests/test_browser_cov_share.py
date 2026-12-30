@@ -95,7 +95,7 @@ def test_a_linked_servers_people_read_and_include_receipts(browser, household):
     assert switch.get_attribute("aria-checked") == "false"
     switch.click()
     assert switch.get_attribute("aria-checked") == "true"
-    # One more of theirs reading is given the receipts as the others have them.
+    # One more of theirs reading is given the documents as the others have them.
     seg(page, "Lou Lake", "Read")
     switch.click()
     assert switch.get_attribute("aria-checked") == "false"

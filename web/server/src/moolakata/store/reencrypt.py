@@ -6,12 +6,12 @@ choices among them; the new data key's keyring is written beside the keyring as
 `keyring.next`, and the old one kept as `keyring.old` until the store has opened under the new
 one (`tidy`). Every step is safe to take again, so an interrupted run carries on from the journal
 at the next unlock, with the phrase given then, redoing nothing; once the journal names the new
-data key, no other is ever made. A receipt that opens under neither key, or is damaged
-past its first chunk, goes to `receipts-set-aside/`, a secret that opens under neither stays as
+data key, no other is ever made. A document that opens under neither key, or is damaged
+past its first chunk, goes to `documents-set-aside/`, a secret that opens under neither stays as
 it is, and both are reported, never fatal. A `keyring.next` the journal doesn't explain is set
 aside, never deleted.
 
-The same per-file re-wrap serves a restore (S15.6.8), whose receipts may be under the key a
+The same per-file re-wrap serves a restore (S15.6.8), whose documents may be under the key a
 re-encryption replaced."""
 
 import datetime as dt
@@ -33,9 +33,9 @@ log = logging.getLogger("moolakata.store")
 JOURNAL = "reencrypt.json"
 REPORT = "reencrypt-report.json"
 OLD = "keyring.old"
-SET_ASIDE = "receipts-set-aside"
+SET_ASIDE = "documents-set-aside"
 CHOICES = ("reencrypt", "delete", "leave")
-# How often the receipts' count moves on the locked screen while they are re-wrapped: an
+# How often the documents' count moves on the locked screen while they are re-wrapped: an
 # interval chosen here, which no requirement names (S15.7.2 has the count move).
 COUNT_EVERY = 25  # pragma: no mutate
 
@@ -137,7 +137,7 @@ def _step(config: Config, j: dict, name: str, value) -> None:
 
 
 def opens(path: Path, key, name: str) -> bool:
-    """Whether a receipt file opens under a key: its first chunk decides."""
+    """Whether a document file opens under a key: its first chunk decides."""
     try:
         next(files.open_stream(path, key, name))
         return True
@@ -146,9 +146,9 @@ def opens(path: Path, key, name: str) -> bool:
 
 
 def rewrap_files(folder: Path, old_key, new_key, progress: Progress | None = None) -> list[str]:
-    """Each receipt file under the new receipts key: one already under it is left, one under
+    """Each document file under the new documents key: one already under it is left, one under
     the old key rewritten, and one under neither, or damaged past its first chunk,
-    moved to `receipts-set-aside/`. Returns the names set aside. Safe to run again after an
+    moved to `documents-set-aside/`. Returns the names set aside. Safe to run again after an
     interruption."""
     aside: list[str] = []
     if not folder.is_dir():
@@ -156,7 +156,7 @@ def rewrap_files(folder: Path, old_key, new_key, progress: Progress | None = Non
     paths = sorted(folder.glob("*.mkr"))
     for i, path in enumerate(paths):
         if progress is not None and i % COUNT_EVERY == 0:
-            progress.set("receipts", i, len(paths))
+            progress.set("documents", i, len(paths))
         name = path.stem
         if opens(path, new_key, name):
             continue
@@ -173,9 +173,9 @@ def rewrap_files(folder: Path, old_key, new_key, progress: Progress | None = Non
         target.mkdir(mode=0o700, exist_ok=True)
         os.replace(path, target / path.name)
         aside.append(path.name)
-        log.warning("receipt file %s %s: set aside", path.name, why)
+        log.warning("document file %s %s: set aside", path.name, why)
     if progress is not None:
-        progress.set("receipts", len(paths), len(paths))
+        progress.set("documents", len(paths), len(paths))
     return aside
 
 
@@ -306,7 +306,7 @@ def run(config: Config, master_key: bytes, progress: Progress | None = None) -> 
             _step(config, j, "backup", None)  # already re-keyed: the backup came before
     if new_ring is None:
         if steps.get("next"):
-            # Never a second new data key: the database or receipts may already be under the
+            # Never a second new data key: the database or documents may already be under the
             # one the journal names.
             raise RefuseStart(
                 f"the re-encryption's new keyring {nxt.name} is missing, and {JOURNAL} names its "
@@ -337,12 +337,12 @@ def run(config: Config, master_key: bytes, progress: Progress | None = None) -> 
             _step(config, j, "secrets", _rewrap_secrets(db, old_keys.secrets, new_keys.secrets))
         finally:
             db.dispose()
-    if "receipts" not in steps:
+    if "documents" not in steps:
         _step(
             config,
             j,
-            "receipts",
-            rewrap_files(config.receipts_dir, old_keys.receipts, new_keys.receipts, progress),
+            "documents",
+            rewrap_files(config.documents_dir, old_keys.documents, new_keys.documents, progress),
         )
     if not steps.get("keyring"):
         if not old_ring_path.exists():
@@ -372,7 +372,7 @@ def run(config: Config, master_key: bytes, progress: Progress | None = None) -> 
         "why": j.get("why"),
         "finishedAt": clock.now().isoformat(),
         "backup": steps.get("backup"),
-        "receiptsSetAside": steps.get("receipts") or [],
+        "documentsSetAside": steps.get("documents") or [],
         "secretsSetAside": steps.get("secrets") or [],
         "copies": outcomes,
     }
@@ -408,7 +408,7 @@ def _copy(c: copies.Copy, choice: str, master_key: bytes, old: bytes, new: bytes
     try:
         copies.reencrypt_with(c, held, new, master_key)
     except WrongKey:
-        # Never fatal, as a receipt or a secret under neither key isn't: the copy stays as it
+        # Never fatal, as a document or a secret under neither key isn't: the copy stays as it
         # is, and the report says so.
         return "left: its database does not open under its keyring"
     return "re-encrypted"

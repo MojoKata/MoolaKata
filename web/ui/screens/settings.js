@@ -67,7 +67,7 @@ const SECTIONS = /** @type {[string, string][]} */ ([
   ['links', 'Linked Servers'],
   ['connector', 'Connector'],
   ['courier', 'Courier'],
-  ['receipts', 'Receipts'],
+  ['documents', 'Documents'],
   ['tax-tables', 'Tax Tables'],
   ['bitcoin-models', 'Bitcoin Models'],
   ['backups', 'Backups'],
@@ -160,7 +160,7 @@ const KEYS = /** @type {{ [section: string]: string[] }} */ ({
   sessions: ['sessionIdleMinutes', 'sessionAbsoluteMinutes', 'lockoutFailures', 'lockoutMinutes'],
   signup: ['signupEnabled', 'signupDomains'],
   network: ['networkAppRanges', 'networkLinkRanges', 'networkConnectorRanges'],
-  receipts: ['receiptMaxMb', 'readReceipts', 'receiptReadJobs'],
+  documents: ['documentMaxMb', 'readReceipts', 'receiptReadJobs'],
   alerts: ['alertSourceMinutes', 'alertSummaryTime'],
   passwords: ['passwordMinLength'],
   imports: ['importMaxMb', 'readStatements'],
@@ -375,15 +375,18 @@ function Plain({ section }) {
       `,
     );
   }
-  if (section === 'receipts') {
+  if (section === 'documents') {
     return html`
       ${form(
-        ['receiptMaxMb', 'readReceipts', 'receiptReadJobs'],
+        ['documentMaxMb', 'readReceipts', 'receiptReadJobs'],
         html`
-          <h3>Receipts</h3>
-          <${Field} label="Largest file (MB)" id="receipt-max-mb" error=${errAt(e, 'receiptMaxMb')}>
-            <${SpinInput} min=${1} max=${100} value=${f.receiptMaxMb} onInput=${set(
-              'receiptMaxMb',
+          <h3>Documents</h3>
+          <${Field} label="Largest file (MB)" id="document-max-mb" error=${errAt(
+            e,
+            'documentMaxMb',
+          )}>
+            <${SpinInput} min=${1} max=${100} value=${f.documentMaxMb} onInput=${set(
+              'documentMaxMb',
               true,
             )} />
             </${Field}>
@@ -933,11 +936,11 @@ function BitcoinModels() {
 
 /** The reading queue (S9.8.7): its state, and Re-read all receipts. */
 function ReadingQueue() {
-  const res = useApi('/settings/receipts', {}, ['receipt']);
+  const res = useApi('/settings/documents', {}, ['document']);
   const q = /** @type {any} */ (res.data);
   const reread = useSubmit(async () => {
-    await api.post('/settings/receipts/reread');
-    toast('Every receipt is queued to be read again');
+    await api.post('/settings/documents/reread');
+    toast('Every document is queued to be read again');
     res.reload();
   });
   if (!q) return null;
@@ -1946,7 +1949,7 @@ function Keys() {
             `
             : null}</div>
         <div class="list-item"><span class="grow dim">Encrypted under it</span>the database (${(v
-          .databaseBytes / 1048576).toFixed(1)} MB), ${v.receipts} receipt file${v.receipts === 1
+          .databaseBytes / 1048576).toFixed(1)} MB), ${v.documents} document file${v.documents === 1
           ? ''
           : 's'}, ${v.secrets} secret${v.secrets === 1 ? '' : 's'}</div>
         <div class="list-item"><span class="grow dim">Previous keys</span>${v.previous.length
@@ -1997,14 +2000,14 @@ function Keys() {
                         ? ', with a rotation'
                         : last.why === 'host'
                         ? ', on the host'
-                        : ', from Settings'}${last.receiptsSetAside.length ||
+                        : ', from Settings'}${last.documentsSetAside.length ||
                           last.secretsSetAside.length
                         ? html`
-                          ${''}: set aside ${last.receiptsSetAside
-                            .length} receipt files and left ${last
+                          ${''}: set aside ${last.documentsSetAside
+                            .length} document files and left ${last
                             .secretsSetAside
                             .length} secrets that opened under neither key (the files are in <code
-                          >receipts-set-aside/</code> in the data directory)${''}
+                          >documents-set-aside/</code> in the data directory)${''}
                         `
                         : ': everything opened'}.</div>
                       ${last.rotationUnfinished
@@ -2052,15 +2055,15 @@ function Keys() {
             </div>
           `
           : null}${v.lastRestore &&
-            (v.lastRestore.receiptsUnopened.length || v.lastRestore.secretsUnopened.length ||
-              v.lastRestore.receiptsSetAside.length)
+            (v.lastRestore.documentsUnopened.length || v.lastRestore.secretsUnopened.length ||
+              v.lastRestore.documentsSetAside.length)
           ? html`
             <div class="mt" data-help="after-restore">
               <${Attention} tone="bad"
                 icon=${html`<${Icon} name="alert" />`}>After the restore of${' '}
-              <code>${v.lastRestore.source}</code>: ${v.lastRestore.receiptsUnopened.length}${' '}
-              receipts' files do not open, ${v.lastRestore.secretsUnopened.length} secrets do not
-              open, ${v.lastRestore.receiptsSetAside.length} files set aside</${Attention}></div>
+              <code>${v.lastRestore.source}</code>: ${v.lastRestore.documentsUnopened.length}${' '}
+              documents' files do not open, ${v.lastRestore.secretsUnopened.length} secrets do not
+              open, ${v.lastRestore.documentsSetAside.length} files set aside</${Attention}></div>
           `
           : null}
         <div class="toolbar mt"><button type="button" class="btn" onClick=${() =>

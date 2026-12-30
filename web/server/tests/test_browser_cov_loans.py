@@ -7,9 +7,9 @@ import json
 
 import pytest
 from browser import months_back, pass_on, signed_in, wait
-from test_browser_cov_receipts import uploaded  # noqa: F401 (a fixture)
+from test_browser_cov_documents import uploaded  # noqa: F401 (a fixture)
 from test_browser_loans import new_loan  # noqa: F401 (a fixture)
-from test_receipts import png
+from test_documents import png
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_loans")]
 

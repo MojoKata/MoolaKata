@@ -53,4 +53,4 @@ or accepted there.
 
 What you correct is remembered for the institution: which section means money in or out. Lines that
 are never transactions are ignored only when you ask, with **Remember…**. The next statement from it needs fewer corrections. The statement
-itself is kept as a receipt on the account.
+itself is kept as a document on the account.

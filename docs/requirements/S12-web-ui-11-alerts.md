@@ -28,7 +28,7 @@
           key's rotation, due after the period Settings › Key Storage sets (S15.8.4), which
           opens Key storage's **Rotate**; a break-glass code asked for on the host, for two
           days, so one nobody here asked for is noticed (S15.5.2); and the
-          receipt reader running without its file sandbox, on a host that doesn't offer
+          document reader running without its file sandbox, on a host that doesn't offer
           Landlock (S9.8.4.2). An admin's alert about someone else's account names its owner and source, never the
           account's name or figures (S10.2);
        2. **for an account's owner**: their wallet's explorer or node failing for longer than

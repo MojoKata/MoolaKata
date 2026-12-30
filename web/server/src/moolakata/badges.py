@@ -6,12 +6,12 @@ Dashboard's line shows, and the live stream sends `badges` to whoever's counts a
 from sqlalchemy.orm import Session
 
 # The records whose write may move a count, by their entity's name or one it is a kind of: the
-# transactions, their accounts and who may change them (Transactions, Taxes' gains), receipts
-# and what keeps them (Receipts), the tax books, their filings, dependents and changes (Taxes),
+# transactions, their accounts and who may change them (Transactions, Taxes' gains), documents
+# and what keeps them (Documents), the tax books, their filings, dependents and changes (Taxes),
 # gift plans and gifts (Gifts), and alerts opened, resolved or dismissed (Alerts).
 MOVES = frozenset({
     "Transaction", "Split", "Account", "Lot", "LotPick", "WashSale", "Relationship",
-    "ItemShare", "UserGroup", "Receipt", "ReceiptLink", "TaxDocument", "TaxBook",
+    "ItemShare", "UserGroup", "Document", "DocumentLink", "TaxDocument", "TaxBook",
     "TaxBookFiler", "TaxBookAccount", "TaxBookChange", "TaxBookDependent", "Filing",
     "GiftPlan", "GiftPlanGiver", "GiftPlanReceiver", "GiftPlanGroup", "Gift", "GiftReceiver",
     "GiftPerson", "Person", "Alert", "AlertState",
@@ -20,7 +20,7 @@ MOVES = frozenset({
 
 def counts(srv, user_id: str, admin: bool) -> dict[str, int]:
     """The entries' counts, keyed by their labels lowercased; an entry with none is left out."""
-    from . import access, alerts, categories, clock, gifts, receipts
+    from . import access, alerts, categories, clock, documents, gifts
     from .auth import signup
     from .ui.dashboard import taxes_attention
 
@@ -38,7 +38,7 @@ def counts(srv, user_id: str, admin: bool) -> dict[str, int]:
             "transactions": categories.to_categorize(s, writable),
             "gifts": due,
             "taxes": len(taxes_attention(s, user_id, today)) + _to_review(s, user_id),
-            "receipts": receipts.in_inbox(s, user_id),
+            "documents": documents.in_inbox(s, user_id),
             "alerts": open_,
             "users and groups": waiting,
         }

@@ -135,8 +135,8 @@ def reencrypt_offline(
     )
     done = reencrypt.at_once(config, key, choices, "host")
     say("Re-encrypted under a new data key.")
-    for name in done.get("receiptsSetAside") or []:
-        say(f"  receipt file set aside, opening under neither key: {name}")
+    for name in done.get("documentsSetAside") or []:
+        say(f"  document file set aside, opening under neither key: {name}")
     for name, outcome in (done.get("copies") or {}).items():
         say(f"  {name}: {outcome}")
     return done
@@ -290,7 +290,7 @@ def _reencrypt_cmd(args) -> int:
         "keys.reencrypted",
         {
             "why": "host",
-            "receiptsSetAside": len(done.get("receiptsSetAside") or []),
+            "documentsSetAside": len(done.get("documentsSetAside") or []),
             "secretsSetAside": len(done.get("secretsSetAside") or []),
             "copies": done.get("copies") or {},
         },

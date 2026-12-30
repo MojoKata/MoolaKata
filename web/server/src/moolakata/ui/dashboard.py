@@ -7,7 +7,7 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import false, select
 
-from .. import access, budgets, categories, figures, projections, receipts, valuation
+from .. import access, budgets, categories, documents, figures, projections, valuation
 from ..ledger import expected, reconcile
 from ..ledger import types as atypes
 from ..prices import refresh as pricing
@@ -263,13 +263,13 @@ def _attention(
                     link="/ui/positions?basis=none",
                 )
             )
-    if inbox := receipts.in_inbox(s, c.id):
+    if inbox := documents.in_inbox(s, c.id):
         out.append(
             Attention(
-                kind="receipts-inbox",
+                kind="documents-inbox",
                 count=inbox,
-                text=f"{inbox} receipt{'' if inbox == 1 else 's'} in the inbox",
-                link="/ui/receipts?show=inbox",
+                text=f"{inbox} document{'' if inbox == 1 else 's'} in the inbox",
+                link="/ui/documents?show=inbox",
             )
         )
     for a in visible:

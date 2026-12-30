@@ -66,7 +66,7 @@
       the difference is shown and nothing is saved until it is resolved or accepted. What it
       learns about an institution's layout is kept per institution, so the next statement
       needs fewer corrections. Imports are idempotent here too. The statement file is kept as
-      a receipt attached to the account (S9);
+      a document attached to the account (S9);
       1. **What it reads**: bank and card statements of one account, any number of pages, as
          UMB, Schwab Bank and card issuers lay them out. The period comes from a *Statement
          Period* or *Opening/Closing Date* line (else the first and last transaction); the
@@ -83,7 +83,7 @@
          side once; `CR` and `DR` already name the account's side (a payment is a credit),
          and are not turned. An amount written with both a minus (or brackets) and `CR` says
          two signs: the statement is refused, naming its line.
-      2. **Reading** uses the receipt reader's worker (S9.8.4), page by page as a receipt is
+      2. **Reading** uses the document reader's worker (S9.8.4), page by page as a receipt is
          read (S9.8.2.1): a page's text layer when it has one, else OCR of the page, one at a
          time, up to 30 scanned pages within five minutes (a receipt's three pages and one
          minute are too few for a statement). Settings ›
@@ -122,7 +122,7 @@
          statement whose layout isn't read, or one the person only wants archived. MoolaKata
          reads its period and institution where it can (with statement reading off, the
          person types the period), for the person to check, and keeps the PDF on the account
-         as a receipt (S9) named by its period (*UMB statement, Sep 1 – Sep 30, 2026*), as a
+         as a document of kind statement (S9.9) named by its period (*UMB statement, Sep 1 – Sep 30, 2026*), as a
          read statement is kept. Its period is recorded as an import that adds nothing: it
          counts as the statement expected (S1.11.7) but not as coverage (S1.11.1), since its
          lines were never added. A statement whose lines can't be read (none are found, or it

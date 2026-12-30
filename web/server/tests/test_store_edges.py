@@ -78,8 +78,8 @@ def test_each_copy_is_listed_with_its_kind_time_size_and_what_it_is(keyed_config
     ring = keyed_config.keyring_path.read_bytes()
     utc = dt.UTC
     stamped = _folder_copy(keyed_config, "moolakata-20261001-000000")
-    (stamped / "receipts").mkdir()
-    (stamped / "receipts" / "r1").write_bytes(b"x" * 7)
+    (stamped / "documents").mkdir()
+    (stamped / "documents" / "r1").write_bytes(b"x" * 7)
     stamped_manifest = json.dumps({"made": "2026-10-01T09:30:00+00:00"})
     (stamped / "manifest.json").write_text(stamped_manifest)
     _at(stamped, dt.datetime(2026, 9, 1, 8, 0, tzinfo=utc))
@@ -149,18 +149,18 @@ def test_a_copy_says_how_it_opens_by_its_keyring(store, keyed_config, master_key
     )
 
 
-def test_a_copy_rewritten_under_a_new_key_takes_its_receipts_and_keeps_its_manifest_true(
+def test_a_copy_rewritten_under_a_new_key_takes_its_documents_and_keeps_its_manifest_true(
     store, keyed_config, master_key
 ):
-    """S15.7.2, S15.6.8: a before-restore folder's receipt files are rewritten with it; a
+    """S15.7.2, S15.6.8: a before-restore folder's document files are rewritten with it; a
     backup's manifest is signed again, even one whose database is gone; one whose manifest
     can't be read keeps it as it is; a set-aside keyring holds no database to rewrite."""
     old, new = store.keys.data_key, master.new_data_key()
     old_keys, new_keys = master.DataKeys.derive(old), master.DataKeys.derive(new)
     aside = keyed_config.data_dir / "before-restore-20260101-000000"
-    (aside / "receipts").mkdir(parents=True)
+    (aside / "documents").mkdir(parents=True)
     shutil.copy2(keyed_config.keyring_path, aside / "keyring")
-    files.write(aside / "receipts" / "r.mkr", [b"ok"], old_keys.receipts.public_key(), "r")
+    files.write(aside / "documents" / "r.mkr", [b"ok"], old_keys.documents.public_key(), "r")
     no_db = _folder_copy(keyed_config, "moolakata-20261001-000000")  # a backup, its file gone
     (no_db / "manifest.json").write_text(json.dumps({"made": "2026-10-01T00:00:00+00:00"}))
     bad = keyed_config.backup_dir / "moolakata-20260102-000000"
@@ -173,7 +173,7 @@ def test_a_copy_rewritten_under_a_new_key_takes_its_receipts_and_keeps_its_manif
         copies.reencrypt_with(copies.find(keyed_config, name), old, new, master_key)
     from moolakata.store import reencrypt
 
-    assert reencrypt.opens(aside / "receipts" / "r.mkr", new_keys.receipts, "r")
+    assert reencrypt.opens(aside / "documents" / "r.mkr", new_keys.documents, "r")
     for name in (aside.name, no_db.name, bad.name, ring.name):
         assert copies.find(keyed_config, name).ring.data_key_id == master.data_key_id(new)
     manifest = json.loads((no_db / "manifest.json").read_text())
@@ -188,7 +188,7 @@ def test_a_backup_rewritten_under_a_new_key_keeps_its_earlier_phrases_and_a_whol
     """S15.7.2, S14.6: a backup's keyring, wrapped under this phrase, keeps the list of the
     phrases it was under before (S15.7.1); its manifest names each of its files' size and hash
     and the master key it is under, signed under the new data key, so it checks out whole. A
-    receipts folder found in it is no part of a backup, which is the database and its keyring
+    documents folder found in it is no part of a backup, which is the database and its keyring
     only, and is left as it is."""
     # From a folder of the test's own: a database opened by a wrong path would be made in the
     # working directory, where an earlier one could make it fail or pass by chance.
@@ -200,9 +200,9 @@ def test_a_backup_rewritten_under_a_new_key_keeps_its_earlier_phrases_and_a_whol
     earlier = master.Previous(master.key_id(os.urandom(16)), dt.datetime(2026, 9, 1, tzinfo=dt.UTC))
     master.write_keyring(b / "keyring", dataclasses.replace(store.keys.ring, previous=(earlier,)))
     _tiny(b / "moolakata.db", old_keys.sqlcipher_key)
-    (b / "receipts").mkdir()
-    files.write(b / "receipts" / "r.mkr", [b"ok"], old_keys.receipts.public_key(), "r")
-    receipt = (b / "receipts" / "r.mkr").read_bytes()
+    (b / "documents").mkdir()
+    files.write(b / "documents" / "r.mkr", [b"ok"], old_keys.documents.public_key(), "r")
+    document = (b / "documents" / "r.mkr").read_bytes()
     stale = {"bytes": 1, "sha256": "0" * 64}
     made = "2026-10-01T00:00:00+00:00"
     (b / "manifest.json").write_text(
@@ -223,7 +223,7 @@ def test_a_backup_rewritten_under_a_new_key_keeps_its_earlier_phrases_and_a_whol
         "mac": maintenance.manifest_mac(manifest, new),
     }
     maintenance.check_backup(b, master_key)
-    assert (b / "receipts" / "r.mkr").read_bytes() == receipt
+    assert (b / "documents" / "r.mkr").read_bytes() == document
 
 
 def test_a_copy_whose_database_a_stopped_run_rekeyed_only_takes_its_keyring(
@@ -684,15 +684,15 @@ def test_a_restore_onto_a_folder_with_no_keyring_asks_nothing(store, keyed_confi
 
 
 def _sealed(config, keys: master.DataKeys, name: str) -> None:
-    config.receipts_dir.mkdir(parents=True, exist_ok=True)
-    files.write(config.receipts_dir / f"{name}.mkr", [b"a receipt"], keys.receipts.public_key(),
+    config.documents_dir.mkdir(parents=True, exist_ok=True)
+    files.write(config.documents_dir / f"{name}.mkr", [b"a document"], keys.documents.public_key(),
                 name)  # fmt: skip
 
 
-def test_receipts_under_another_key_with_no_replaced_keyring_are_set_aside(
+def test_documents_under_another_key_with_no_replaced_keyring_are_set_aside(
     keyed_config, master_key
 ):
-    """S15.6.8: receipt files the restored key doesn't open, with no keyring replaced to open
+    """S15.6.8: document files the restored key doesn't open, with no keyring replaced to open
     them with, are set aside rather than lost."""
     from moolakata.store import reencrypt
 
@@ -703,7 +703,7 @@ def test_receipts_under_another_key_with_no_replaced_keyring_are_set_aside(
     assert (keyed_config.data_dir / reencrypt.SET_ASIDE / "lost.mkr").exists()
 
 
-def test_receipts_under_a_replaced_keyring_of_another_phrase_take_that_phrase(
+def test_documents_under_a_replaced_keyring_of_another_phrase_take_that_phrase(
     keyed_config, master_key
 ):
     """S15.6.8: the replaced keyring's phrase is asked for by its fingerprint; without a way to
@@ -730,21 +730,21 @@ def test_receipts_under_a_replaced_keyring_of_another_phrase_take_that_phrase(
     )
     assert asked == [f"the replaced keyring's phrase ({master.fingerprint(other)}): "]
     target = master.DataKeys.derive(master.unlock_keys(keyed_config, master_key).data_key)
-    assert reencrypt.opens(keyed_config.receipts_dir / "kept.mkr", target.receipts, "kept")
+    assert reencrypt.opens(keyed_config.documents_dir / "kept.mkr", target.documents, "kept")
 
 
-def test_receipts_the_restored_key_opens_need_no_other_phrase(keyed_config, master_key):
-    """S15.6.8: receipt files already under the restored data key are left as they are, with
+def test_documents_the_restored_key_opens_need_no_other_phrase(keyed_config, master_key):
+    """S15.6.8: document files already under the restored data key are left as they are, with
     nothing asked, even where the keyring the restore replaced is under another phrase."""
     target = master.unlock_keys(keyed_config, master_key)
     _sealed(keyed_config, target.keys, "kept")
-    before = (keyed_config.receipts_dir / "kept.mkr").read_bytes()
+    before = (keyed_config.documents_dir / "kept.mkr").read_bytes()
     aside = keyed_config.data_dir / "before-restore-20261001-000000"
     aside.mkdir()
     ring = master.wrap(os.urandom(16), master.new_data_key(), master.now(), master.now(), ())
     master.write_keyring(aside / "keyring", ring)
     assert maintenance._rewrap_restored(keyed_config, aside, master_key, None) == []
-    assert (keyed_config.receipts_dir / "kept.mkr").read_bytes() == before
+    assert (keyed_config.documents_dir / "kept.mkr").read_bytes() == before
 
 
 def test_a_restore_puts_back_the_backup_it_names_and_sets_aside_a_private_folder(
@@ -779,16 +779,16 @@ def test_a_restore_puts_back_the_backup_it_names_and_sets_aside_a_private_folder
     assert json.loads((keyed_config.data_dir / maintenance.RESTORED_MARK).read_text()) == {
         "aside": aside.name,
         "source": "kept.db",
-        "receiptsSetAside": [],
+        "documentsSetAside": [],
         "at": "2026-10-02T08:15:30+00:00",
     }
     assert not (keyed_config.data_dir / maintenance.RESTORE_JOURNAL).exists()
 
 
-def test_a_restore_stopped_at_the_receipts_is_finished_by_the_next_with_the_phrase_asked(
+def test_a_restore_stopped_at_the_documents_is_finished_by_the_next_with_the_phrase_asked(
     keyed_config, master_key
 ):
-    """S15.6.8: a restore that stops after copying in (here at receipts under the replaced
+    """S15.6.8: a restore that stops after copying in (here at documents under the replaced
     keyring's other phrase, with no way to ask it) keeps a journal naming its folder and
     source; the next restore finishes it into that folder, asking for the phrase."""
     from moolakata.store import reencrypt
@@ -812,7 +812,7 @@ def test_a_restore_stopped_at_the_receipts_is_finished_by_the_next_with_the_phra
     assert maintenance.restore(keyed_config, b, master_key, now, ask=lambda q: other) == aside
     assert not journal.exists()
     target = master.DataKeys.derive(master.unlock_keys(keyed_config, master_key).data_key)
-    assert reencrypt.opens(keyed_config.receipts_dir / "kept.mkr", target.receipts, "kept")
+    assert reencrypt.opens(keyed_config.documents_dir / "kept.mkr", target.documents, "kept")
 
 
 def test_a_restore_of_what_is_neither_a_backup_nor_a_copy_is_refused_by_its_path(
@@ -1090,14 +1090,14 @@ def test_each_copy_is_rewritten_left_or_named_by_what_its_keyring_holds(
     }
 
 
-@pytest.mark.parametrize("stopped_after", ["next", "rekeyed", "receipts", "keyring"])
+@pytest.mark.parametrize("stopped_after", ["next", "rekeyed", "documents", "keyring"])
 def test_a_copy_set_aside_mid_reencryption_still_opens_after_the_next_one(
     tmp_path, keyed_config, master_key, monkeypatch, stopped_after
 ):
     """S15.7.2, S15.6.8 (#841 item 2, #844): a restore while a re-encryption was pending sets
     the run's files aside with what it replaces, at whichever step the run stopped: its new
-    data key made, the database re-keyed under it, the receipt files re-wrapped, or the
-    keyring put in place. The folder's keyring is the one its database is under, the receipt
+    data key made, the database re-keyed under it, the document files re-wrapped, or the
+    keyring put in place. The folder's keyring is the one its database is under, the document
     files come back under the restored key from the key they were under, and a later
     re-encryption leaves the copy opening with this phrase under the key its keyring holds."""
     from moolakata.store import copy as copies_db
@@ -1119,14 +1119,14 @@ def test_a_copy_set_aside_mid_reencryption_still_opens_after_the_next_one(
         master_key, new_key, old_ring.master_created, master.now(), old_ring.previous
     )
     steps = {"backup": b.name, "next": new_ring.data_key_id}
-    order = ["rekeyed", "receipts", "keyring"]
+    order = ["rekeyed", "documents", "keyring"]
     for step in order[: order.index(stopped_after) + 1] if stopped_after != "next" else []:
-        steps[step] = [] if step == "receipts" else True
+        steps[step] = [] if step == "documents" else True
     steps.setdefault("secrets", []) if "rekeyed" in steps else None
     if "rekeyed" in steps:
         copies_db.rekey(keyed_config.db_path, old.sqlcipher_key, new.sqlcipher_key)
-    keyed_config.receipts_dir.mkdir(parents=True)
-    _receipt(keyed_config.receipts_dir, new if "receipts" in steps else old, "r1")
+    keyed_config.documents_dir.mkdir(parents=True)
+    _document(keyed_config.documents_dir, new if "documents" in steps else old, "r1")
     nxt = journaled.next_keyring(keyed_config)
     if "keyring" in steps:
         master.write_keyring(keyed_config.data_dir / journaled.OLD, old_ring)
@@ -1144,7 +1144,7 @@ def test_a_copy_set_aside_mid_reencryption_still_opens_after_the_next_one(
     copy.verify(aside / "moolakata.db", master.DataKeys.derive(held).sqlcipher_key)
     (listed,) = [c for c in copies.copies(keyed_config) if c.name == aside.name]
     assert listed.ring.data_key_id == master.data_key_id(under)
-    assert journaled.opens(keyed_config.receipts_dir / "r1.mkr", old.receipts, "r1")
+    assert journaled.opens(keyed_config.documents_dir / "r1.mkr", old.documents, "r1")
 
     done = journaled.at_once(keyed_config, master_key, {}, "host")
     # Under the restored data key, the one replaced now, it is rewritten; under the pending
@@ -1154,11 +1154,11 @@ def test_a_copy_set_aside_mid_reencryption_still_opens_after_the_next_one(
     copy.verify(aside / "moolakata.db", master.DataKeys.derive(held).sqlcipher_key)
 
 
-def test_receipts_a_run_left_past_its_rekeying_come_back_from_the_key_they_are_under(
+def test_documents_a_run_left_past_its_rekeying_come_back_from_the_key_they_are_under(
     tmp_path, keyed_config, master_key, monkeypatch
 ):
     """S15.6.8, S15.7.2 (#844): a backup from before an earlier re-encryption, restored while
-    a later one was pending past re-keying the database but before re-wrapping the receipt
+    a later one was pending past re-keying the database but before re-wrapping the document
     files. The files are under the key that run's keyring was replacing, which the folder set
     aside keeps as `keyring.old` (its `keyring` now the one its database is under), and they
     come back from that key under the restored one."""
@@ -1179,12 +1179,12 @@ def test_receipts_a_run_left_past_its_rekeying_come_back_from_the_key_they_are_u
         rings.append(master.wrap(master_key, raw, ring.master_created, master.now(), ()))
         keys.append(master.DataKeys.derive(raw))
         copies_db.rekey(keyed_config.db_path, keys[-2].sqlcipher_key, keys[-1].sqlcipher_key)
-    # The earlier run finished: its keyring in place, the receipt under its key. The later
+    # The earlier run finished: its keyring in place, the document under its key. The later
     # one stopped once the database was re-keyed: its new keyring is still keyring.next.
     master.write_keyring(keyed_config.keyring_path, rings[0])
     master.write_keyring(journaled.next_keyring(keyed_config), rings[1])
-    keyed_config.receipts_dir.mkdir(parents=True)
-    _receipt(keyed_config.receipts_dir, keys[1], "r1")
+    keyed_config.documents_dir.mkdir(parents=True)
+    _document(keyed_config.documents_dir, keys[1], "r1")
     _journal(
         keyed_config,
         {"backup": None, "next": rings[1].data_key_id, "rekeyed": True, "secrets": []},
@@ -1196,8 +1196,8 @@ def test_receipts_a_run_left_past_its_rekeying_come_back_from_the_key_they_are_u
     assert [master.read_keyring(aside / n).data_key_id for n in ("keyring", "keyring.old")] == [
         r.data_key_id for r in reversed(rings)
     ]
-    assert journaled.opens(keyed_config.receipts_dir / "r1.mkr", restored.receipts, "r1")
-    assert maintenance.after_restore(keyed_config)["receiptsSetAside"] == []
+    assert journaled.opens(keyed_config.documents_dir / "r1.mkr", restored.documents, "r1")
+    assert maintenance.after_restore(keyed_config)["documentsSetAside"] == []
 
 
 @pytest.mark.parametrize(
@@ -1249,7 +1249,7 @@ def test_opening_the_store_moves_the_progress_it_is_given_through_a_pending_run(
     ring = master.read_keyring(keyed_config.keyring_path)
     master.write_keyring(keyed_config.data_dir / journaled.OLD, ring)
     done = {"backup": None, "next": ring.data_key_id, "rekeyed": True, "secrets": []}
-    _journal(keyed_config, {**done, "receipts": [], "keyring": True})
+    _journal(keyed_config, {**done, "documents": [], "keyring": True})
     progress = journaled.Progress()
     maintenance.open_store(keyed_config, master_key, progress=progress).db.dispose()
     assert progress.as_dict() == {"stage": "done", "done": 0, "total": 0}
@@ -1261,7 +1261,7 @@ def test_a_copy_whose_database_opens_under_neither_key_is_left_and_the_run_goes_
 ):
     """S15.7.2 (#844): a copy whose database opens under neither its keyring's key nor the new
     one is left as it is, its keyring untouched, and reported; the run goes on past it, as it
-    does past a receipt or a secret under neither key."""
+    does past a document or a secret under neither key."""
     from moolakata.store import reencrypt as journaled
 
     folder = _folder_copy(keyed_config, "moolakata-20261001-000000")
@@ -1363,7 +1363,7 @@ def test_a_reencryption_already_pending_is_never_replaced(keyed_config):
 
 
 def test_a_stage_without_counts_shows_none():
-    """S15.7.2: the locked screen shows a count only for a stage that has one (the receipts,
+    """S15.7.2: the locked screen shows a count only for a stage that has one (the documents,
     the copies); the stages after it show none left over."""
     from moolakata.store import reencrypt as journaled
 
@@ -1373,40 +1373,40 @@ def test_a_stage_without_counts_shows_none():
     assert progress.as_dict() == {"stage": "done", "done": 0, "total": 0}
 
 
-def _receipt(folder, keys: master.DataKeys, name: str) -> None:
-    files.write(folder / f"{name}.mkr", [b"a receipt"], keys.receipts.public_key(), name)
+def _document(folder, keys: master.DataKeys, name: str) -> None:
+    files.write(folder / f"{name}.mkr", [b"a document"], keys.documents.public_key(), name)
 
 
-def test_each_receipt_is_left_rewritten_or_set_aside_privately(tmp_path):
-    """S15.7.2, S14.2: a receipt already under the new key is left, one under the old key is
-    rewritten under the new, and one under neither goes to a private `receipts-set-aside/`;
+def test_each_document_is_left_rewritten_or_set_aside_privately(tmp_path):
+    """S15.7.2, S14.2: a document already under the new key is left, one under the old key is
+    rewritten under the new, and one under neither goes to a private `documents-set-aside/`;
     the run goes on past each."""
     from moolakata.store import reencrypt as journaled
 
     old, new = (master.DataKeys.derive(master.new_data_key()) for _ in range(2))
-    folder = tmp_path / "receipts"
+    folder = tmp_path / "documents"
     folder.mkdir()
-    _receipt(folder, new, "a")
-    _receipt(folder, old, "b")
-    _receipt(folder, old, "c")
-    _receipt(folder, master.DataKeys.derive(master.new_data_key()), "d")
+    _document(folder, new, "a")
+    _document(folder, old, "b")
+    _document(folder, old, "c")
+    _document(folder, master.DataKeys.derive(master.new_data_key()), "d")
     (folder / "e.mkr").write_bytes(b"not sealed at all")
     umask = os.umask(0o022)
     try:
-        aside = journaled.rewrap_files(folder, old.receipts, new.receipts)
+        aside = journaled.rewrap_files(folder, old.documents, new.documents)
     finally:
         os.umask(umask)
     assert aside == ["d.mkr", "e.mkr"]
     assert sorted(p.name for p in folder.iterdir()) == ["a.mkr", "b.mkr", "c.mkr"]
     for name in "abc":
-        assert journaled.opens(folder / f"{name}.mkr", new.receipts, name)
+        assert journaled.opens(folder / f"{name}.mkr", new.documents, name)
     target = tmp_path / journaled.SET_ASIDE
     assert sorted(p.name for p in target.iterdir()) == ["d.mkr", "e.mkr"]
     assert target.stat().st_mode & 0o777 == 0o700
 
 
-def test_the_receipts_stage_counts_from_none_done_to_all_of_them(tmp_path):
-    """S15.7.2: the locked screen shows "Receipt files" with how many of how many are done:
+def test_the_documents_stage_counts_from_none_done_to_all_of_them(tmp_path):
+    """S15.7.2: the locked screen shows "Document files" with how many of how many are done:
     none as the stage begins, a count that moves while it runs, and all of them at its end.
     How often the count moves is the run's own choice; only that it does is asserted."""
     from moolakata.store import reencrypt as journaled
@@ -1417,15 +1417,15 @@ def test_the_receipts_stage_counts_from_none_done_to_all_of_them(tmp_path):
             seen.append(self.as_dict())
 
     keys = master.DataKeys.derive(master.new_data_key())
-    folder = tmp_path / "receipts"
+    folder = tmp_path / "documents"
     folder.mkdir()
     for n in range(100):
-        _receipt(folder, keys, f"r{n:03}")
+        _document(folder, keys, f"r{n:03}")
     seen: list[dict] = []
-    journaled.rewrap_files(folder, keys.receipts, keys.receipts, Seen())
-    assert seen[0] == {"stage": "receipts", "done": 0, "total": 100}
-    assert seen[-1] == {"stage": "receipts", "done": 100, "total": 100}
-    assert all(p["stage"] == "receipts" and p["total"] == 100 for p in seen)
+    journaled.rewrap_files(folder, keys.documents, keys.documents, Seen())
+    assert seen[0] == {"stage": "documents", "done": 0, "total": 100}
+    assert seen[-1] == {"stage": "documents", "done": 100, "total": 100}
+    assert all(p["stage"] == "documents" and p["total"] == 100 for p in seen)
     counts = [p["done"] for p in seen]
     assert counts == sorted(counts)
     assert any(0 < c < 100 for c in counts)
@@ -1507,7 +1507,7 @@ def test_a_run_shows_each_stage_on_the_locked_screen_and_reports_in_full(
     tmp_path, keyed_config, master_key, monkeypatch
 ):
     """S15.7.2: the locked screen shows each stage as the run takes it (the verified backup,
-    the database, the secrets, the receipt files and the copies, the last two with how many
+    the database, the secrets, the document files and the copies, the last two with how many
     of how many), then done. The run's own backup is made under the data key being replaced
     and goes last among the copies; a copy the choices don't name and that holds another
     phrase's key is left. The report says why, when it finished, the backup, what was set
@@ -1522,9 +1522,9 @@ def test_a_run_shows_each_stage_on_the_locked_screen_and_reports_in_full(
     st = _tiny_store(keyed_config, master_key)
     Secret.create(st.db.engine)
     st.db.dispose()
-    keyed_config.receipts_dir.mkdir(parents=True)
+    keyed_config.documents_dir.mkdir(parents=True)
     for name in ("r1", "r2"):
-        _receipt(keyed_config.receipts_dir, st.keys.keys, name)
+        _document(keyed_config.documents_dir, st.keys.keys, name)
     other = _other_phrase_copy(keyed_config, "moolakata-20261001-000000")
     later = _folder_copy(keyed_config, "moolakata-20261231-000000")
     own = "moolakata-20261002-081530"
@@ -1536,8 +1536,8 @@ def test_a_run_shows_each_stage_on_the_locked_screen_and_reports_in_full(
         ("backup", 0, 0),
         ("database", 0, 0),
         ("secrets", 0, 0),
-        ("receipts", 0, 2),
-        ("receipts", 2, 2),
+        ("documents", 0, 2),
+        ("documents", 2, 2),
         ("copies", 0, 3),
         ("copies", 1, 3),
         ("copies", 2, 3),
@@ -1548,7 +1548,7 @@ def test_a_run_shows_each_stage_on_the_locked_screen_and_reports_in_full(
         "why": "settings",
         "finishedAt": "2026-10-02T08:15:30+00:00",
         "backup": own,
-        "receiptsSetAside": [],
+        "documentsSetAside": [],
         "secretsSetAside": [],
         "copies": {other.name: "left", later.name: "left", own: "left"},
     }
@@ -1575,8 +1575,8 @@ def test_a_new_servers_run_changes_its_key_and_makes_no_database(keyed_config, m
 def test_a_resumed_run_redoes_no_stage_the_journal_names_and_keeps_what_they_set_aside(
     keyed_config, master_key
 ):
-    """S15.7.2: a run stopped after the receipts carries on from the journal: it takes no
-    stage again (the database, the receipts), and its report keeps the receipts the stopped
+    """S15.7.2: a run stopped after the documents carries on from the journal: it takes no
+    stage again (the database, the documents), and its report keeps the documents the stopped
     run set aside."""
     from moolakata.store import reencrypt as journaled
 
@@ -1586,15 +1586,15 @@ def test_a_resumed_run_redoes_no_stage_the_journal_names_and_keeps_what_they_set
         master_key, new, old_ring.master_created, master.now(), old_ring.previous
     )
     master.write_keyring(journaled.next_keyring(keyed_config), new_ring)
-    keyed_config.receipts_dir.mkdir(parents=True)
-    _receipt(keyed_config.receipts_dir, master.DataKeys.derive(new), "r1")
+    keyed_config.documents_dir.mkdir(parents=True)
+    _document(keyed_config.documents_dir, master.DataKeys.derive(new), "r1")
     steps = {"backup": "moolakata-20261001-000000", "next": new_ring.data_key_id,
-             "rekeyed": True, "secrets": [], "receipts": ["lost.mkr"]}  # fmt: skip
+             "rekeyed": True, "secrets": [], "documents": ["lost.mkr"]}  # fmt: skip
     _journal(keyed_config, steps)
     seen = _Seen()
     done = journaled.run(keyed_config, master_key, seen.progress)
     assert seen.seen == [("copies", 0, 0), ("done", 0, 0)]
-    assert done["receiptsSetAside"] == ["lost.mkr"]
+    assert done["documentsSetAside"] == ["lost.mkr"]
     assert master.read_keyring(keyed_config.keyring_path).data_key_id == new_ring.data_key_id
 
 

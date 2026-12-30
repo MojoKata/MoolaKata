@@ -262,7 +262,7 @@ def test_a_filings_amount_shows_only_with_a_result_that_has_one(browser, househo
 def test_a_document_added_with_its_file_is_removed_again_and_says_so(browser, household):
     """S8.14.6: a received document is kept with its file, uploaded at once; Remove asks
     first, and the toast names what was done."""
-    from test_receipts import png
+    from test_documents import png
 
     h = household
     page, problems = on_tab(browser, h, "documents", "button:has-text('Add Document')")

@@ -299,7 +299,7 @@ def test_reading_without_its_file_sandbox_alerts_admins(server, admin_client, fr
     alerts.evaluate(server)
     (a,) = listed(admin_client)["open"]
     assert a["title"] == "Reading runs without its file sandbox"
-    assert a["link"] == "/ui/settings/receipts" and "Landlock" in a["about"]
+    assert a["link"] == "/ui/settings/documents" and "Landlock" in a["about"]
     parsing.PINNED = True
     alerts.evaluate(server)
     assert listed(admin_client)["open"] == []

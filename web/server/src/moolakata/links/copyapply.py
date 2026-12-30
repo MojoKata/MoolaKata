@@ -208,9 +208,9 @@ def apply_staged(
 def opened_type(private, way: str, file_id: str, path, sha256: str) -> str | None:
     """A staged file's type, from its first bytes once opened, when the whole of it opens and
     matches the hash its change signed (S11.9.6.5); None for one that doesn't, which is not
-    arrived. One that isn't a type a receipt may be is `application/octet-stream`, never
+    arrived. One that isn't a type a document may be is `application/octet-stream`, never
     shown."""
-    from ..receipts import sniff
+    from ..documents import sniff
 
     h = hashlib.sha256()
     first = None

@@ -44,9 +44,9 @@ for them ends once they are added or left out.
 
 The loan's documents other than its statements: a closing disclosure, the note, a payoff letter.
 **Add Document** uploads files and keeps them with the loan, and **Attach from the inbox** keeps a
-receipt already uploaded; × detaches one, back to the inbox. Each is kept while the loan is open,
+document already uploaded; × detaches one, back to the inbox. Each is kept while the loan is open,
 and from the day it is paid off (closed) for as long as statements are kept (Settings › Storage).
-Statements come by an import or the connector, and are listed with the account's receipts.
+Statements come by an import or the connector, and are listed with the account's documents.
 
 @@ settings
 

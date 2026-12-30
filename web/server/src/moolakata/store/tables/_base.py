@@ -42,7 +42,7 @@ class Via:
 
 @dataclass(frozen=True)
 class ByKind:
-    """Made with a permission on the record a kind column and a key name together: a receipt's
+    """Made with a permission on the record a kind column and a key name together: a document's
     link, on whatever it is attached to. `tables` maps each kind to its table."""
 
     kind: str

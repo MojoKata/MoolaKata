@@ -52,8 +52,8 @@ class Config:
         return self.data_dir / "keyring"
 
     @property
-    def receipts_dir(self) -> Path:
-        return self.data_dir / "receipts"
+    def documents_dir(self) -> Path:
+        return self.data_dir / "documents"
 
     @property
     def tls_dir(self) -> Path:

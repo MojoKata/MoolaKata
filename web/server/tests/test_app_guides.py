@@ -52,7 +52,7 @@ def screens(page) -> list[str]:
         "/ui/positions/gains",
         "/ui/activity",
         "/ui/alerts",
-        "/ui/receipts",
+        "/ui/documents",
         "/ui/watchlist",
         "/ui/projections",
         "/ui/projections/compare",
@@ -86,7 +86,7 @@ def screens(page) -> list[str]:
             "positions",
             "transactions",
             "reconcile",
-            "receipts",
+            "documents",
             "sharing",
             "settings",
         ):
@@ -162,7 +162,7 @@ def dialogs(page) -> list[tuple[str, str, str]]:
         ("/ui/budgets/x/categories", "Add Category", "dialog-edit-category"),
         ("/ui/budgets/x/categories", "Edit Food › Groceries", "dialog-edit-category"),
         ("/ui/budgets/x/categories", "Merge Entertainment", "dialog-merge-category"),
-        ("/ui/receipts", "Receipt Blue Bottle Coffee", "dialog-receipt"),
+        ("/ui/documents", "Document Blue Bottle Coffee", "dialog-document"),
         ("/ui/projections", "New Projection", "dialog-new-projection"),
         ("/ui/gifts/plans", "New Gift Plan", "dialog-gift-plan"),
         ("/ui/gifts/people", "Add Person", "dialog-person"),
@@ -376,7 +376,7 @@ def test_every_dialog_reached_through_another_has_its_guide(fresh):
     page.get_by_role("radiogroup", name="Access for Candace Doe").get_by_role(
         "radio", name="Read"
     ).click()
-    page.wait_for_selector(".dialog [data-help=include-receipts]")
+    page.wait_for_selector(".dialog [data-help=include-documents]")
     check_guide(page, ".dialog", "a share with a linked server's people")
     close_dialog(page)
     # An invitation, once this server has a link address.

@@ -155,7 +155,7 @@ def test_documents_expected_received_and_carried_to_next_year(couple):
     d = jane.get(f"/ui/api/tax-books/{last['id']}").json()
     assert {e["form"] for e in d["expected"]} == {"1099 (composite)", "1098"}
     up = jane.post(
-        "/ui/api/receipts", files={"file": ("w2.pdf", b"%PDF-1.4 w2", "application/pdf")}
+        "/ui/api/documents", files={"file": ("w2.pdf", b"%PDF-1.4 w2", "application/pdf")}
     )
     make(
         jane,
@@ -164,7 +164,7 @@ def test_documents_expected_received_and_carried_to_next_year(couple):
         form="1099 (composite)",
         issuer="Fidelity",
         accountId=brk["id"],
-        receiptId=up.json()["id"],
+        documentId=up.json()["id"],
     )
     d = make(jane, "TxDoc", bookId=last["id"], form="W-2", issuer="Acme Corp").parent()
     composite = next(e for e in d["expected"] if e["form"] == "1099 (composite)")
@@ -561,17 +561,17 @@ def test_a_tax_documents_file_opens_for_the_books_filers(server, couple):
     b = book(jane, 2026, [a_id, b_id])
     john.post(f"/ui/api/tax-books/{b['id']}/accept")
     up = jane.post(
-        "/ui/api/receipts", files={"file": ("w2.pdf", b"%PDF-1.4 w2", "application/pdf")}
+        "/ui/api/documents", files={"file": ("w2.pdf", b"%PDF-1.4 w2", "application/pdf")}
     ).json()
-    r = make(jane, "TxDoc", bookId=b["id"], form="W-2", issuer="Acme Corp", receiptId=up["id"])
+    r = make(jane, "TxDoc", bookId=b["id"], form="W-2", issuer="Acme Corp", documentId=up["id"])
     assert r.status_code == 200, r.text
-    assert john.get(f"/ui/api/receipts/{up['id']}/file").status_code == 200
-    got = jane.get(f"/ui/api/receipts/{up['id']}").json()
+    assert john.get(f"/ui/api/documents/{up['id']}/file").status_code == 200
+    got = jane.get(f"/ui/api/documents/{up['id']}").json()
     assert [(x["kind"], x["label"]) for x in got["links"]] == [
         ("tax-document", "W-2 in the 2026 tax book")
     ]
-    assert jane.get("/ui/api/receipts", params={"show": "inbox"}).json()["items"] == []
-    assert remove(jane, "Rcpt", got).status_code == 409
+    assert jane.get("/ui/api/documents", params={"show": "inbox"}).json()["items"] == []
+    assert remove(jane, "Docmt", got).status_code == 409
 
 
 def test_a_document_changed_removed_and_given_its_file_by_a_co_filer(couple):
@@ -581,22 +581,22 @@ def test_a_document_changed_removed_and_given_its_file_by_a_co_filer(couple):
     b = book(jane, 2026, [a_id, b_id])
     assert john.post(f"/ui/api/tax-books/{b['id']}/accept").status_code == 200
     up = jane.post(
-        "/ui/api/receipts", files={"file": ("w2.pdf", b"%PDF-1.4 w2", "application/pdf")}
+        "/ui/api/documents", files={"file": ("w2.pdf", b"%PDF-1.4 w2", "application/pdf")}
     ).json()
     d = make(
-        jane, "TxDoc", bookId=b["id"], form="1099-INT", issuer="Acme Corp", receiptId=up["id"]
+        jane, "TxDoc", bookId=b["id"], form="1099-INT", issuer="Acme Corp", documentId=up["id"]
     ).parent()
     (doc,) = d["received"]
     doc = saved(change(jane, "TxDoc", doc, form="W-2"))
-    assert doc["form"] == "W-2" and doc["receiptId"] == up["id"]
+    assert doc["form"] == "W-2" and doc["documentId"] == up["id"]
     doc = saved(change(john, "TxDoc", doc, notes="corrected copy expected"))
     assert doc["notes"] == "corrected copy expected"
     kept = make(jane, "TxDoc", bookId=b["id"], form="1098", issuer="Rocket").parent()
     later = next(x for x in kept["received"] if x["form"] == "1098")
     pdf = jane.post(
-        "/ui/api/receipts", files={"file": ("1098.pdf", b"%PDF-1.4 1098", "application/pdf")}
+        "/ui/api/documents", files={"file": ("1098.pdf", b"%PDF-1.4 1098", "application/pdf")}
     ).json()
-    assert saved(change(jane, "TxDoc", later, receiptId=pdf["id"]))["fileName"] == "1098.pdf"
+    assert saved(change(jane, "TxDoc", later, documentId=pdf["id"]))["fileName"] == "1098.pdf"
     assert remove(jane, "TxDoc", doc).status_code == 200
     left = jane.get(f"/ui/api/tax-books/{b['id']}").json()["received"]
     assert [x["form"] for x in left] == ["1098"]
@@ -681,15 +681,15 @@ def test_a_tax_documents_file_goes_with_the_book_to_its_helpers(server, couple):
            for n, c in (("dave", dave), ("erin", erin))}  # fmt: skip
     b = book(jane, 2026, [a_id])
     up = jane.post(
-        "/ui/api/receipts", files={"file": ("w2.pdf", b"%PDF-1.4 w2", "application/pdf")}
+        "/ui/api/documents", files={"file": ("w2.pdf", b"%PDF-1.4 w2", "application/pdf")}
     ).json()
-    r = make(jane, "TxDoc", bookId=b["id"], form="W-2", issuer="Acme Corp", receiptId=up["id"])
+    r = make(jane, "TxDoc", bookId=b["id"], form="W-2", issuer="Acme Corp", documentId=up["id"])
     assert r.status_code == 200, r.text
     assert share(jane, "tax-book", b["id"], users={uid["dave"]: "write"}).status_code == 200
     assert share(jane, "tax-book", b["id"], users={uid["erin"]: "read"}).status_code == 200
-    assert dave.get(f"/ui/api/receipts/{up['id']}/file").status_code == 200
-    assert erin.get(f"/ui/api/receipts/{up['id']}/file").status_code == 200
-    assert mallory.get(f"/ui/api/receipts/{up['id']}/file").status_code == 404
+    assert dave.get(f"/ui/api/documents/{up['id']}/file").status_code == 200
+    assert erin.get(f"/ui/api/documents/{up['id']}/file").status_code == 200
+    assert mallory.get(f"/ui/api/documents/{up['id']}/file").status_code == 404
 
 
 def test_an_extension_filed_needs_its_new_due_date(couple):
@@ -1797,19 +1797,19 @@ def test_a_documents_filing_and_file_are_checked_and_kept_as_given(server, coupl
         ]
 
     theirs = john.post(
-        "/ui/api/receipts", files={"file": ("w2.pdf", b"%PDF-1.4 w2", "application/pdf")}
+        "/ui/api/documents", files={"file": ("w2.pdf", b"%PDF-1.4 w2", "application/pdf")}
     ).json()
-    r = make(jane, "TxDoc", bookId=b["id"], form="W-2", receiptId=theirs["id"])
+    r = make(jane, "TxDoc", bookId=b["id"], form="W-2", documentId=theirs["id"])
     assert r.status_code == 404, r.text
 
     up = jane.post(
-        "/ui/api/receipts", files={"file": ("8606.pdf", b"%PDF-1.4 8606", "application/pdf")}
+        "/ui/api/documents", files={"file": ("8606.pdf", b"%PDF-1.4 8606", "application/pdf")}
     ).json()
     made = make(jane, "TxDoc", bookId=b["id"], direction="filed", form="Form 8606",
-                filingId=f["id"], accountId=bank["id"], receiptId=up["id"])  # fmt: skip
+                filingId=f["id"], accountId=bank["id"], documentId=up["id"])  # fmt: skip
     assert made.status_code == 200, made.text
-    doc = saved(change(jane, "TxDoc", made.json(), receiptId=None))
-    keys = ("filingId", "accountId", "issuer", "receiptId")
+    doc = saved(change(jane, "TxDoc", made.json(), documentId=None))
+    keys = ("filingId", "accountId", "issuer", "documentId")
     assert tuple(doc[k] for k in keys) == (f["id"], bank["id"], None, None)
 
 
@@ -2152,15 +2152,15 @@ def test_a_documents_change_keeps_its_file_unchecked(server, couple):
     # newly given; a change keeping the file it has doesn't check it again. Whoever may change
     # a document writes its file through it, so the file is taken off here by hand (a save
     # refuses to take off a file a document holds) to make one that would fail the check.
-    from moolakata.store.entities.receipts import Receipt
+    from moolakata.store.entities.documents import Document
 
     jane, _, a_id, _ = couple
     b = book(jane, 2026, [a_id])
     up = jane.post(
-        "/ui/api/receipts", files={"file": ("w2.pdf", b"%PDF-1.4 w2", "application/pdf")}
+        "/ui/api/documents", files={"file": ("w2.pdf", b"%PDF-1.4 w2", "application/pdf")}
     ).json()
-    doc = make(jane, "TxDoc", bookId=b["id"], form="W-2", receiptId=up["id"]).json()
+    doc = make(jane, "TxDoc", bookId=b["id"], form="W-2", documentId=up["id"]).json()
     with server.db.tx(unscoped="test: a document's file taken off by hand") as s:
-        s.get(Receipt, up["id"]).mark_deleted(a_id)
+        s.get(Document, up["id"]).mark_deleted(a_id)
     got = saved(change(jane, "TxDoc", doc, notes="corrected copy expected"))
-    assert (got["notes"], got["receiptId"]) == ("corrected copy expected", up["id"])
+    assert (got["notes"], got["documentId"]) == ("corrected copy expected", up["id"])

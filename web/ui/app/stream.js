@@ -60,14 +60,14 @@ export function connect(ended) {
       'task',
       'signup',
       'alert',
-      'receipt',
+      'document',
       'category',
       'saved',
     ]
   ) {
     source.addEventListener(kind, () => bump(kind));
   }
-  source.addEventListener('receipt', (e) => {
+  source.addEventListener('document', (e) => {
     const data = parseJson(/** @type {MessageEvent} */ (e).data || '{}');
     if (data?.deleted && data.id) gone(data.id);
   });

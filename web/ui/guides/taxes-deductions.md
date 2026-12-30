@@ -1,6 +1,6 @@
 # Taxes: Deductions
 
-Totals of the tax-tagged categories, with the receipts behind them, and the estimated tax payments.
+Totals of the tax-tagged categories, with the documents behind them, and the estimated tax payments.
 
 ![Deductions](shots/taxes-deductions.png)
 
@@ -12,7 +12,7 @@ out.
 ## Tax-Tagged Categories
 
 Medical, childcare, education, charitable, business and loan interest: each category's total in the
-year, its transactions, and how many have a receipt attached.
+year, its transactions, and how many have a document attached.
 
 ## Estimated Payments
 

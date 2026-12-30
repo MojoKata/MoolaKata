@@ -1,5 +1,5 @@
 """Files parsed in the reader's worker, never in the server (requirements S9.8.4.2): a
-receipt's thumbnail, a HEIC photo as JPEG for display, a PDF's text layer, and the OFX and CSV
+document's thumbnail, a HEIC photo as JPEG for display, a PDF's text layer, and the OFX and CSV
 files of an import. One worker is kept for these quick jobs, beside the reading queue's, and
 started again after a crash, and whenever the next file is another user's than the last, so a
 file that takes it over never sees another user's (S9.8.4.2); what it answers is checked field
@@ -23,7 +23,7 @@ PINNED: bool | None = None
 
 def _call(op: str, data: bytes, user: str | None = None, **params) -> dict:
     global _worker
-    from .receipts.reading import Worker
+    from .documents.reading import Worker
 
     with _lock:
         if _worker is None:

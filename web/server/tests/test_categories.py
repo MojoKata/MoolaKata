@@ -1,5 +1,5 @@
 """The household's categories (requirements S7.2): who adds one, who changes its name, parent,
-kind, tax tag and receipts' keeping, who deletes one, what counts as in use, and the Activity
+kind, tax tag and documents' keeping, who deletes one, what counts as in use, and the Activity
 every change leaves for every user (S7.2.3, S10.8)."""
 
 import json
@@ -15,7 +15,7 @@ from moolakata.categories import SERVER_KEYS
 from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Category
 
-FIELDS = ("name", "parentId", "kind", "taxTag", "keepReceiptsYears")
+FIELDS = ("name", "parentId", "kind", "taxTag", "keepDocumentsYears")
 
 
 def rows(c) -> dict[str, dict]:
@@ -147,16 +147,16 @@ def _value(people, field: str, cat: dict):
         "parentId": rows(people["jane"])["Personal"]["id"],
         "kind": "income",
         "taxTag": "business",
-        "keepReceiptsYears": 3,
+        "keepDocumentsYears": 3,
     }[field]
 
 
 def _allowed(caller: str, origin: str, used: bool, field: str) -> bool:
     """S7.2.3 written out: the name is anyone's; parent, kind and tax tag the maker's while
-    nothing uses it, else an admin's; receipts' keeping an admin's."""
+    nothing uses it, else an admin's; documents' keeping an admin's."""
     if field == "name":
         return True
-    if field == "keepReceiptsYears":
+    if field == "keepDocumentsYears":
         return caller == "admin"
     return caller == "admin" or (caller == "jane" and origin == "jane's" and not used)
 
@@ -367,11 +367,11 @@ def test_every_change_goes_to_activity_for_every_user(people, server):
     vet = saved(change(jane, "Cat", vet, name="Vets"))
     vet = saved(change(jane, "Cat", vet, taxTag="medical"))
     vet = saved(change(jane, "Cat", vet, kind="income"))
-    vet = saved(change(admin, "Cat", vet, keepReceiptsYears=7))
+    vet = saved(change(admin, "Cat", vet, keepDocumentsYears=7))
     saved(remove(jane, "Cat", row(jane, vet["id"])))
     want = [
         "Jane deleted the category Pets › Vets",
-        "Ada Admin set how long Pets › Vets's receipts are kept to 7 years"
+        "Ada Admin set how long Pets › Vets's documents are kept to 7 years"
         " (it was its parent's, or for ever)",
         "Jane made Pets › Vets a income category (it was expense)",
         "Jane changed Pets › Vets's tax tag from none to medical",
@@ -479,7 +479,7 @@ def test_a_category_made_in_a_dialogs_draft_is_made_before_what_names_it(people)
                     "kind": "expense",
                     "parentId": None,
                     "taxTag": None,
-                    "keepReceiptsYears": None,
+                    "keepDocumentsYears": None,
                 },
             },
         ]
@@ -540,32 +540,32 @@ def test_what_a_new_category_is_refused_says(people):
         "tax-tag-invalid",
         "Must be one of the tax tags, or none.",
     )
-    assert made(jane, keepReceiptsYears=5) == (
+    assert made(jane, keepDocumentsYears=5) == (
         403,
-        "keepReceiptsYears",
+        "keepDocumentsYears",
         "admins-only",
         "Only admins can do this.",
     )
-    assert made(admin, keepReceiptsYears=0) == (422, "keepReceiptsYears", "years-invalid", YEARS)
-    assert new(admin, "Kept five", keepReceiptsYears=5)["keepReceiptsYears"] == 5
+    assert made(admin, keepDocumentsYears=0) == (422, "keepDocumentsYears", "years-invalid", YEARS)
+    assert new(admin, "Kept five", keepDocumentsYears=5)["keepDocumentsYears"] == 5
 
 
 @pytest.mark.parametrize("years,ok", [(0, False), (1, True), (100, True), (101, False)])
-def test_how_long_receipts_are_kept_is_from_1_to_100_years(people, years, ok):
+def test_how_long_documents_are_kept_is_from_1_to_100_years(people, years, ok):
     admin = people["admin"]
     cat = new(admin, f"Kept {years}")
-    r = change(admin, "Cat", cat, keepReceiptsYears=years)
+    r = change(admin, "Cat", cat, keepDocumentsYears=years)
     if ok:
-        assert saved(r)["keepReceiptsYears"] == years
+        assert saved(r)["keepDocumentsYears"] == years
         # Emptied again: for ever, or as its parent says.
         assert (
-            saved(change(admin, "Cat", row(admin, cat["id"]), keepReceiptsYears=None))[
-                "keepReceiptsYears"
+            saved(change(admin, "Cat", row(admin, cat["id"]), keepDocumentsYears=None))[
+                "keepDocumentsYears"
             ]
             is None
         )
     else:
-        assert answer(r) == (422, "keepReceiptsYears", "years-invalid", YEARS)
+        assert answer(r) == (422, "keepDocumentsYears", "years-invalid", YEARS)
 
 
 def test_what_a_change_refused_says(people):
@@ -640,8 +640,8 @@ def test_what_a_change_refused_says(people):
         (
             admin,
             have["Travel"],
-            {"keepReceiptsYears": 0},
-            (422, "keepReceiptsYears", "years-invalid", YEARS),
+            {"keepDocumentsYears": 0},
+            (422, "keepDocumentsYears", "years-invalid", YEARS),
         ),
         (admin, have["Travel"], {"name": "food"}, (422, "name", "name-taken", TOP_TAKEN)),
     ]
@@ -726,9 +726,9 @@ def test_each_change_names_its_category_and_tells_every_page(people, server, mon
     pets = new(jane, "Pets")
     vet = new(jane, "Vet", parentId=pets["id"])
     vet = saved(change(jane, "Cat", vet, parentId=rows(jane)["Health"]["id"]))
-    vet = saved(change(admin, "Cat", vet, keepReceiptsYears=7))
-    saved(change(admin, "Cat", row(admin, vet["id"]), keepReceiptsYears=3))
-    saved(change(admin, "Cat", row(admin, vet["id"]), keepReceiptsYears=1))
+    vet = saved(change(admin, "Cat", vet, keepDocumentsYears=7))
+    saved(change(admin, "Cat", row(admin, vet["id"]), keepDocumentsYears=3))
+    saved(change(admin, "Cat", row(admin, vet["id"]), keepDocumentsYears=1))
     saved(change(jane, "Cat", row(jane, pets["id"]), taxTag="medical"))
     saved(change(jane, "Cat", row(jane, pets["id"]), taxTag=None))
     assert told.count("category") == 8
@@ -739,17 +739,17 @@ def test_each_change_names_its_category_and_tells_every_page(people, server, mon
     texts = [a["text"] for a in cats]
     assert "Jane moved the category Vet from Pets to Health" in texts
     assert (
-        "Ada Admin set how long Health › Vet's receipts are kept to 1 year (it was 3 years)"
+        "Ada Admin set how long Health › Vet's documents are kept to 1 year (it was 3 years)"
         in texts
     )
     assert "Jane changed Pets's tax tag from medical to none" in texts
     assert "Jane changed Pets's tax tag from none to medical" in texts
     assert (
-        "Ada Admin set how long Health › Vet's receipts are kept to 3 years (it was 7 years)"
+        "Ada Admin set how long Health › Vet's documents are kept to 3 years (it was 7 years)"
         in texts
     )
     assert (
-        "Ada Admin set how long Health › Vet's receipts are kept to 7 years"
+        "Ada Admin set how long Health › Vet's documents are kept to 7 years"
         " (it was its parent's, or for ever)" in texts
     )
 
@@ -771,7 +771,7 @@ def test_two_new_categories_naming_each_other_are_refused_not_lost(people):
                 "kind": "expense",
                 "parentId": b,
                 "taxTag": None,
-                "keepReceiptsYears": None,
+                "keepDocumentsYears": None,
             },
         },
         {
@@ -783,7 +783,7 @@ def test_two_new_categories_naming_each_other_are_refused_not_lost(people):
                 "kind": "expense",
                 "parentId": a,
                 "taxTag": None,
-                "keepReceiptsYears": None,
+                "keepDocumentsYears": None,
             },
         },
     ]

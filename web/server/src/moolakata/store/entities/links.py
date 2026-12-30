@@ -73,6 +73,7 @@ class LinkedItem(Kept):
     createdAt: dt.datetime
     viewers: str = "[]"
     includeReceipts: bool = False
+    includeDocuments: bool = False
 
 
 @dataclass(kw_only=True, eq=False)

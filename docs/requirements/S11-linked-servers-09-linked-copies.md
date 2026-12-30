@@ -13,7 +13,7 @@
         handoff/                  this server writes it; the copy's worker only reads it
           inbox/<sequence>.mkc    changes waiting to be applied, each as it came, sealed
                                   to the copy's key (S11.9.5)
-          files/<file id>.mkr     files fetched (receipts, documents), each sealed as its
+          files/<file id>.mkr     files fetched (documents), each sealed as its
                                   source sealed it, checked, then moved in whole (S11.9.6),
                                   named by its id at the source
         worker/                   the worker's own: it makes, writes and removes anything
@@ -148,17 +148,17 @@
          S12.10.6), or, for an unlocked copy whose release is ready, *… · inbox full: its
          worker could not apply it*.
    6. **Encrypted files** (the copy's files and its inbox's changes) use one streaming
-      format, so a 25 MB receipt is never held whole in memory as it crosses, is fetched or is
+      format, so a 25 MB document is never held whole in memory as it crosses, is fetched or is
       kept; it is held whole only where its hash is checked before any of it is used: when
-      its source seals it, and when the copy's worker shows it. A household's own receipts use
-      it too (S9.2), under the receipts key (S15.3.2.2) in place of the copy's key.
+      its source seals it, and when the copy's worker shows it. A household's own documents use
+      it too (S9.2), under the documents key (S15.3.2.2) in place of the copy's key.
       1. **Header**: magic and version (`MKR1`), a one-time X25519 public key, a random 32-byte
          salt, a 7-byte nonce prefix, and the chunk size (64 KiB).
       2. **Key**: HKDF-SHA256 over the X25519 exchange between the one-time key and the copy's
          key, with the salt, under a label for what the file is: `moolakata link file`,
          `moolakata link change`, or `moolakata link inbox entry` for a change as the inbox
-         keeps it (S11.9.1); a household's own receipt, under the receipts key, takes
-         `moolakata receipt`. Every file therefore has its own key. A file a source sends
+         keeps it (S11.9.1); a household's own document, under the documents key, takes
+         `moolakata receipt`, a label that stays as it is. Every file therefore has its own key. A file a source sends
          takes its one-time key, salt and nonce prefix from a sealing secret of the source's
          (derived from its link key for this alone), the copy's key, the direction, the file's
          id and the SHA-256 of its bytes, each field length-prefixed, so it is sealed the same
@@ -167,9 +167,9 @@
          key or copy key of low order is refused, never taken as a key.
       3. **Chunks**: each 64 KiB chunk is sealed with AES-256-GCM. Its nonce is the prefix, a
          4-byte chunk counter and a last-chunk flag, so a chunk cannot be reordered, dropped or
-         cut off unnoticed. The associated data names the link, the receipt or change, and the
-         chunk's number; a household's own receipt's names its file's id and the chunk's number;
-         each field length-prefixed. So a file renamed or copied onto another receipt fails to
+         cut off unnoticed. The associated data names the link, the document or change, and the
+         chunk's number; a household's own document's names its file's id and the chunk's number;
+         each field length-prefixed. So a file renamed or copied onto another document fails to
          open.
       4. This server keeps each file's name and the length and SHA-256 of its sealed blob,
          from the registry (S11.9.1), and checks each blob against them as it arrives; it

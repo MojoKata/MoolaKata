@@ -235,9 +235,9 @@ def test_a_plans_gifts_documents_cross_only_with_include_receipts(doe):
     p = plan(doe.jane, [doe.lisa], readers=[there["ann"]])
     g = gift(doe.jane, planId=p["id"], people=[doe.lisa], status="given", occasionYear=2026)
     up = doe.jane.post(
-        "/ui/api/receipts", files={"file": ("r.pdf", b"%PDF-1.4 r", "application/pdf")}
+        "/ui/api/documents", files={"file": ("r.pdf", b"%PDF-1.4 r", "application/pdf")}
     ).json()
-    saved(change(doe.jane, "Gift", g, receiptIds={"add": [up["id"]], "remove": []}))
+    saved(change(doe.jane, "Gift", g, documentIds={"add": [up["id"]], "remove": []}))
     path = (p["id"], f"/gifts?plan={p['id']}", "r-ann")
     assert _sent(doe.server, there["link"])[1][path]["items"][0]["documents"] == []
     saved(change(doe.jane, "GfPln", read(doe.jane, p["id"]), includeReceipts=True))

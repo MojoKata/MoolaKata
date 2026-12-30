@@ -60,16 +60,16 @@ then categorized Gifts in budgets, unless it already had a category.
 
 ## Cost from Lines… {#cost-from-lines}
 
-Fills the cost from the lines of a receipt kept with the gift: tick the line or lines the gift is,
+Fills the cost from the lines of a document kept with the gift: tick the line or lines the gift is,
 and say how many of a line of several (1 of a line of 3). The cost is those lines' amounts, a
 quantity's share of a line, with any discount under a line in the same share, and their share of
 the receipt's tax in proportion to the lines' amounts. The gift keeps which lines it used, so
-another gift from the same receipt is offered only what is left. Deleting the gift, or detaching
-the receipt from it, leaves its lines for other gifts; the cost stays as it is.
+another gift from the same document is offered only what is left. Deleting the gift, or detaching
+the document from it, leaves its lines for other gifts; the cost stays as it is.
 
-It is off, saying why, until a receipt kept with the gift has lines that add up to its total, and
-while every line is another gift's. Attach the receipt first, and correct its lines in the
-receipt's dialog if they do not add up.
+It is off, saying why, until a document kept with the gift has lines that add up to its total, and
+while every line is another gift's. Attach the document first, and correct its lines in the
+document's dialog if they do not add up.
 
 ## Given in money
 
@@ -89,6 +89,6 @@ Optional: a link to it, for an idea. A web address starting with `https://` or `
 
 Anything else.
 
-## Receipts
+## Documents
 
-A receipt kept with the gift, for a return or a warranty.
+A document kept with the gift, for a return or a warranty.

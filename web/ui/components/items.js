@@ -16,7 +16,7 @@ import { Field, Input, Select, TypedInput } from '../kit/fields.js';
 import { Reads } from './reads.js';
 import { Icon } from '../kit/icon.js';
 import { toast } from '../kit/toast.js';
-import { ACCEPT, uploadAll } from './receipt.js';
+import { ACCEPT, uploadAll } from './document.js';
 import { BY_TYPE } from '../account-types/index.js';
 import { Dec, dec, num } from '../kit/dec.js';
 import { READ_ONLY, Record, whyNotAdd, whyRead } from '../app/draft.js';
@@ -303,7 +303,7 @@ class ItemRec extends Record {
     soldOn: null,
     proceeds: null,
     saleFees: null,
-    receiptIds: [],
+    documentIds: [],
   };
   /** @override */
   static rules = {
@@ -379,7 +379,7 @@ const ITEM_TABS = /** @type {[string, string][]} */ ([
 const ADD_FIRST = 'Its value, valuations and sale follow once it is added.';
 
 /** The item's fields on the Valuation tab: its sale and documents. */
-const ON_VALUATION = ['soldOn', 'proceeds', 'saleFees', 'receiptIds'];
+const ON_VALUATION = ['soldOn', 'proceeds', 'saleFees', 'documentIds'];
 
 /** The item's fields no tab draws: a refusal there is said in the bar (S12.15.4). */
 const ON_NO_TAB = ['accountId', 'description'];
@@ -418,7 +418,7 @@ export function ItemDialog({ close, a, id }) {
       saleFees: x.sale?.fees ?? null,
       soldOn: x.sale?.soldOn ?? null,
       proceeds: x.sale?.proceeds ?? null,
-      receiptIds: x.documents.map((/** @type {any} */ d) => d.id),
+      documentIds: x.documents.map((/** @type {any} */ d) => d.id),
     });
     for (const v of x.valuations) draft.load(ValuationRec, { ...v, itemId: x.id });
     for (const m of x.improvements) draft.load(ImprovementRec, { ...m, itemId: x.id });
@@ -877,7 +877,7 @@ function Improvements({ it, rec, draft }) {
 }
 
 /**
- * Photos and documents kept with the item: each upload is a receipt of its own, saved at
+ * Photos and documents kept with the item: each upload is a document of its own, saved at
  * once (S12.15.7), and kept with the item when the dialog saves.
  * @param {{ it: any, rec: ItemRec }} p
  */
@@ -889,13 +889,13 @@ function Documents({ it, rec }) {
       it.documents.map((/** @type {any} */ d) => [d.id, d.fileName]),
     )),
   );
-  const ids = /** @type {string[]} */ (rec.get('receiptIds') || []);
+  const ids = /** @type {string[]} */ (rec.get('documentIds') || []);
   const send = async (/** @type {FileList} */ files) => {
     setBusy(true);
     try {
       const made = await uploadAll(files);
       setNames({ ...names, ...Object.fromEntries(made.map((r) => [r.id, r.fileName])) });
-      rec.set('receiptIds', [...ids, ...made.map((r) => r.id)]);
+      rec.set('documentIds', [...ids, ...made.map((r) => r.id)]);
     } finally {
       setBusy(false);
     }
@@ -910,13 +910,13 @@ function Documents({ it, rec }) {
               id
             ]}</span><${Action} class="icon-btn" why=${whyRead(it)}
               aria-label=${'Remove ' + names[id]}
-              onClick=${() => rec.set('receiptIds', ids.filter((x) => x !== id))}><${Icon}
+              onClick=${() => rec.set('documentIds', ids.filter((x) => x !== id))}><${Icon}
               name="x" /></${Action}></div>
         `
       )
       : html`<${Empty}>No documents yet</${Empty}>`}
-    ${rec.error('receiptIds')
-      ? html`<div class="err">${said(rec.error('receiptIds'))}</div>`
+    ${rec.error('documentIds')
+      ? html`<div class="err">${said(rec.error('documentIds'))}</div>`
       : null}
     ${!it.access.writable
       ? html`<${Action} class="btn sm" why=${READ_ONLY}><${Icon} name="upload" /> Add</${Action}>`

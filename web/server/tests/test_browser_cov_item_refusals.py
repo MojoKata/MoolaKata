@@ -9,9 +9,9 @@ import json
 import pytest
 from browser import made, signed_in, wait
 from edits import edit, make
+from test_browser_cov_documents import uploaded  # noqa: F401 (a fixture)
 from test_browser_cov_items import opened, tab
-from test_browser_cov_receipts import uploaded  # noqa: F401 (a fixture)
-from test_receipts import png, upload
+from test_documents import png, upload
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_item_refusals")]
 
@@ -108,7 +108,7 @@ def test_reload_after_a_change_elsewhere_names_each_document(browser, household,
     page.fill("#f-name", "Double eagle 1907")
     r = upload(h.c, png((150, 120, 20)), name="eagle.png")
     assert r.status_code in (200, 201), r.text
-    kept = edit(h.c, "Item", f"/ui/api/items/{coin['id']}", receiptIds=[r.json()["id"]])
+    kept = edit(h.c, "Item", f"/ui/api/items/{coin['id']}", documentIds=[r.json()["id"]])
     assert kept.status_code == 200, kept.text
     page.click(".dialog footer button.primary")
     reload = page.locator(".dialog footer").get_by_role("button", name="Reload")
@@ -120,5 +120,5 @@ def test_reload_after_a_change_elsewhere_names_each_document(browser, household,
     assert page.locator('.dialog button[aria-label="Remove eagle.png"]').count() == 1
     assert [p for p in problems if not p.startswith("412 for")] == []
     page.close()
-    # Let go of the document, so its receipt can be deleted.
-    assert edit(h.c, "Item", f"/ui/api/items/{coin['id']}", receiptIds=[]).status_code == 200
+    # Let go of the document, so its document can be deleted.
+    assert edit(h.c, "Item", f"/ui/api/items/{coin['id']}", documentIds=[]).status_code == 200

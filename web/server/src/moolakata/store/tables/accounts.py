@@ -117,12 +117,12 @@ Category = record(
     # Shipped categories carry a key, so a later release can find and correct them.
     Column("builtIn", Text),
     Column("createdById", Text, ForeignKey("User.id"), nullable=False),
-    # Keep receipts for so many years after their record ended (S14.10.1.1); none: for ever,
+    # Keep documents for so many years after their record ended (S14.10.1.1); none: for ever,
     # or a subcategory takes its parent's.
-    Column("keepReceiptsYears", Integer),
+    Column("keepDocumentsYears", Integer),
     _in("kind", ("expense", "income", "savings", "transfer"), "kind"),
     CheckConstraint(
-        '"keepReceiptsYears" IS NULL OR "keepReceiptsYears" >= 1', name="keep_receipts_years"
+        '"keepDocumentsYears" IS NULL OR "keepDocumentsYears" >= 1', name="keep_documents_years"
     ),
     seen=Seen.household(creates="anyone"),
     sortings={"default": (folded("name"), "id"), "oldest first": ("createdAt", "id")},
@@ -460,7 +460,7 @@ Split = record(
     Column("position", Integer, nullable=False),
     Index("ix_Split_transactionId", "transactionId"),
     seen=Seen.child("transactionId"),
-    # The latest part first: where a receipt line's description last went (S9.8.9.4.1).
+    # The latest part first: where a document line's description last went (S9.8.9.4.1).
     sortings={"default": ("position", "id"), "latest first": ("-createdAt", "-id")},
 )
 
@@ -490,7 +490,7 @@ Reimbursement = record(
 )
 
 # A tag (S2.6.1): public, the household's, or private, its user's alone. `ownerId` is a public
-# tag's maker and a private one's user; transactions, receipts and the tags a rule sets refer to
+# tag's maker and a private one's user; transactions, documents and the tags a rule sets refer to
 # it, so a rename reaches them all. Its color is a key of the palette (S2.6.1.5.1, S12.8.1). A
 # private tag's name is once its user's, a public one's once the household's.
 Tag = record(

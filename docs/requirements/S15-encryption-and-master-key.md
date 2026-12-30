@@ -13,11 +13,11 @@ and what key rotation does.
 | **locked** | the server's state from start until the phrase is entered: serving, but holding no key (S15.4.3). |
 | **data key** | 256 random bits that everything is encrypted under, stored only **wrapped** (encrypted) under the master key. |
 | **keyring** | the file in the data directory that holds the wrapped data key, so it travels with every backup. |
-| **database key, receipts key, secrets key** | the keys derived from the data key, one for each kind of thing (S15.3.2). |
+| **database key, documents key, secrets key** | the keys derived from the data key, one for each kind of thing (S15.3.2). |
 | **fingerprint** | a short name for a master key that reveals nothing about it, `mk-3f9a…c21e` (S15.3.5). |
 | **copy** | anything that holds the data as it was at some moment. **On this host**, where MoolaKata can see and act on it: a backup in the backup directory, a `pre-upgrade/` copy, a `before-restore-*/` folder, each carrying its own keyring. **Elsewhere**, where only the admin can: the host's snapshots, replicas and backups, a VM image, a disk. A copy opens with the keys of its day, for as long as it exists. |
 | **rotation** | a new master key and phrase, and with them a new data key: the keyring is wrapped under the new key and everything is re-encrypted (S15.7.1). |
-| **re-encryption** | a new data key; the database, the receipt files and every secret are encrypted again under it, while the server isn't serving. A rotation brings one; on its own it leaves the master key unchanged (S15.7.2). |
+| **re-encryption** | a new data key; the database, the document files and every secret are encrypted again under it, while the server isn't serving. A rotation brings one; on its own it leaves the master key unchanged (S15.7.2). |
 
 **How the keys fit together.** The phrase, entered at each start, unwraps one data key in the
 data directory, and the data key derives a key for each kind of thing:
@@ -28,7 +28,7 @@ data directory, and the data key derives a key for each kind of thing:
  +---------------------+    unwraps    +----------------+  derives   +---------------+  opens  +-------------+
  | recovery phrase     | ------------> | data key       | ---------> | database key  | ------> | database    |
  | typed at each start |    keyring    | (kept wrapped) |            +---------------+         +-------------+
- +---------------------+               +----------------+            | receipts key  | ------> | receipt     |
+ +---------------------+               +----------------+            | documents key | ------> | document    |
                                                                      +---------------+         | files       |
    knowing this                                                      | secrets key   | ------> | each secret |
    + any copy of that = everything in that copy                      +---------------+         +-------------+
@@ -40,8 +40,8 @@ replica holds only the right-hand side, and a backup can be made of the whole ho
 
 1. **What is encrypted, and what is not.**
    1. **The database**: the whole main database, with SQLCipher, including the full text read
-      from receipts and the thumbnails.
-   2. **The receipt files**: each in its own encrypted file (S9.2).
+      from documents and the thumbnails.
+   2. **The document files**: each in its own encrypted file (S9.2).
    3. **Secrets, each on its own as well**: every *secret* the server holds so it can act for
       its users: price-source API keys, the bitcoin node's credentials, the SMTP password,
       this server's private link key (S11.1), and each user's two-step seed, a seed still
@@ -50,7 +50,7 @@ replica holds only the right-hand side, and a backup can be made of the whole ho
       fingerprint (S1.6.2.4) is not a secret, but its integrity matters, and the encrypted
       database gives it that.
    4. **Backups**, which are copies of the encrypted database with its keyring (S14.6); the
-      receipt files are in the host's own backup of the data directory, encrypted as they
+      document files are in the host's own backup of the data directory, encrypted as they
       are.
    5. **Encrypted under their own access keys, not the master key**: everything a link
       brings in, in its linked copy (S11.9). The master key cannot open it, so neither losing
@@ -90,7 +90,7 @@ replica holds only the right-hand side, and a backup can be made of the whole ho
       travels with every backup. From the data key, HKDF-SHA256 derives, each under its own
       label:
       1. the **database key**, which SQLCipher uses as its raw key;
-      2. the **receipts key**, an X25519 key pair: receipt files use the streaming format of
+      2. the **documents key**, an X25519 key pair: document files use the streaming format of
          S11.9.6 with this key in place of a linked copy's key, under the label `moolakata
          receipt` and with the file's id in the associated data (S11.9.6.2, S11.9.6.3);
       3. the **secrets key**, which wraps the secrets' own data keys.
@@ -148,7 +148,7 @@ replica holds only the right-hand side, and a backup can be made of the whole ho
       browser's autocorrect, autocapitalize, spellcheck and autocomplete, and masks the words
       in every supported browser, with the eye to show them (S12.14).
    3. **What the server holds.** At unlock it unwraps the data key from the keyring and derives
-      the database, receipts and secrets keys (S15.3.2); those, and the data key itself, stay
+      the database, documents and secrets keys (S15.3.2); those, and the data key itself, stay
       in memory for as long as it runs. The master key is dropped as soon as the data key is
       unwrapped, and held again only while it wraps one: at a rotation, which brings the new
       one, and at a re-encryption, which runs with the phrase given at the unlock or typed on
@@ -202,13 +202,13 @@ replica holds only the right-hand side, and a backup can be made of the whole ho
       container cannot open the database.
 5. **What losing it costs.** Everything this server holds is encrypted under the master
    key, which exists only as its phrase, so **losing the recovery phrase loses all of it**:
-   the database, the receipts, every backup and every copy the host holds, and the server
+   the database, the documents, every backup and every copy the host holds, and the server
    cannot even start serving again. There is no back door, and no one can recover it,
    including the people who make MoolaKata.
    1. **The host lost, the phrase kept** (a failed disk, a rebuilt host): install, put the data
-      directory's receipts back from the host's own backup, taken as near the backup's time as
+      directory's documents back from the host's own backup, taken as near the backup's time as
       it has, restore the backup (S15.6.8), start, and unlock with the phrase. Nothing is lost
-      that those two kept: a receipt the restored database names and the host's backup lacks is
+      that those two kept: a document the restored database names and the host's backup lacks is
       reported at the unlock.
    2. **The phrase lost while the server is running**: nothing is lost yet, but the next
       restart will lose everything. **Rotate at once** (S15.7.1), with a **break-glass code** in
@@ -279,7 +279,7 @@ replica holds only the right-hand side, and a backup can be made of the whole ho
       linked copies) aside into `before-restore-<time>/` in the data directory rather than
       deleting it. A re-encryption the replaced database had pending goes with it, its
       journal and keyrings, and the folder's keyring is the one its database is under, so it
-      opens, is listed and is re-encrypted like any copy. The receipt files stay where they
+      opens, is listed and is re-encrypted like any copy. The document files stay where they
       are: when they don't open with the backup's data key (a re-encryption since the backup,
       or one pending past them), the restore re-wraps them from the key they are under to the
       backup's, a journaled step as a re-encryption's is
@@ -287,11 +287,11 @@ replica holds only the right-hand side, and a backup can be made of the whole ho
       under an earlier phrase restores under that phrase: the restore names its fingerprint,
       says the current phrase will no longer unlock the server, and asks before going on. At
       the unlock the server opens the restored database and reports anything it cannot open,
-      receipts and secrets among them, and each link's copy starts again, pulled in full
+      documents and secrets among them, and each link's copy starts again, pulled in full
       (S11.9.9). `operations.md` has the step-by-step runbook, and a check rehearses it.
 7. **Key rotation and re-encryption.**
    1. **Rotating the master key** replaces the recovery phrase, and with it the data key: the
-      keyring is wrapped under the new master key at once, and the database, the receipt files
+      keyring is wrapped under the new master key at once, and the database, the document files
       and every secret are re-encrypted under a new data key (S15.7.2). Re-wrapping alone would
       change only which phrase opens the keyring: an old phrase and any copy made before would
       still give the data key that opens every later copy, so a rotation always re-encrypts. It
@@ -322,7 +322,7 @@ replica holds only the right-hand side, and a backup can be made of the whole ho
          drops the key from the list, and the old phrase's recovery sheet and password-manager
          entry are destroyed.
    2. **Re-encrypting** makes a new data key: the database is re-keyed (`PRAGMA rekey`), every
-      receipt file is encrypted again under it, and every secret gets a fresh data key and
+      document file is encrypted again under it, and every secret gets a fresh data key and
       nonce. It **never runs while the server serves**: it runs at an unlock, before the server
       serves, with its progress on the locked screen and `/healthz` answering 503
       `re-encrypting` (S13.6), or on the host with `moolakata keys reencrypt`, the server
@@ -349,8 +349,8 @@ replica holds only the right-hand side, and a backup can be made of the whole ho
       then, redoing nothing and never making a second new data key once the journal names
       one; a pending one under another phrase is refused at the unlock by name, and a
       `keyring.next` that the journal doesn't explain is set aside, never deleted, and listed
-      among the copies on the host. A receipt or a secret that opens under neither key, or a
-      receipt damaged past its first part, is set aside and reported in Settings › Key
+      among the copies on the host. A document or a secret that opens under neither key, or a
+      document damaged past its first part, is set aside and reported in Settings › Key
       storage, never fatal; the log names it. A copy whose database opens under neither its
       keyring's key nor the new one is left as it is and reported the same way. It is
       for when **the data key may have been read**: a memory dump or a debugging session on the

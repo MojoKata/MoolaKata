@@ -26,7 +26,7 @@ from ..store.entities.accounts import (
     Transaction,
 )
 from ..store.entities.assets import Item
-from ..store.entities.receipts import ReceiptLink
+from ..store.entities.documents import DocumentLink
 from ..store.entities.taxes import EstimatedPayment, TaxBook
 from ..store.entities.users import User
 from ..store.repos import ledger as repo
@@ -1135,7 +1135,7 @@ class TagTotal:
     label: str
     total: Decimal
     count: int
-    withReceipts: int
+    withDocuments: int
 
 
 TAG_LABELS = {
@@ -1151,7 +1151,7 @@ TAG_LABELS = {
 
 
 def deductions(s: Session, book: TaxBook) -> tuple[list[TagTotal], list[tuple[str, int, Decimal]]]:
-    """Totals of tax-tagged categories with how many have receipts; and estimated tax
+    """Totals of tax-tagged categories with how many have documents; and estimated tax
     payments by quarter."""
     first, last = _span(book.year)
     ids = [a.id for a in books.counted(s, book).accounts]
@@ -1205,12 +1205,12 @@ def deductions(s: Session, book: TaxBook) -> tuple[list[TagTotal], list[tuple[st
                     amount = getattr(pay, part)
                     if amount and key in tagged:
                         amounts.append((pay.transactionId, tagged[key], amount))
-        with_receipts = set(
+        with_documents = set(
             s.scalars(
-                select(ReceiptLink.itemId).where(
-                    ReceiptLink.kind == "transaction",
-                    ReceiptLink.deleted == false(),
-                    ReceiptLink.itemId.in_(list(by_id)),
+                select(DocumentLink.itemId).where(
+                    DocumentLink.kind == "transaction",
+                    DocumentLink.deleted == false(),
+                    DocumentLink.itemId.in_(list(by_id)),
                 )
             )
         )
@@ -1218,7 +1218,7 @@ def deductions(s: Session, book: TaxBook) -> tuple[list[TagTotal], list[tuple[st
             row = out.setdefault(tag, TagTotal(tag, TAG_LABELS.get(tag, tag), ZERO, 0, 0))
             row.total += amount
             row.count += 1
-            row.withReceipts += t_id in with_receipts
+            row.withDocuments += t_id in with_documents
     quarters = []
     for f in books.filings(s, book):
         for p in s.scalars(

@@ -1,6 +1,6 @@
 """Gifts (requirements S7.8): a gift within a plan or direct, put into a plan or taken out of
 one only by whoever may, ideas and their year, gifts received and their receivers, who sees
-what (never a receiver), a gift's purchase and receipts, spending, the gift-tax flag, and what
+what (never a receiver), a gift's purchase and documents, spending, the gift-tax flag, and what
 deleting a person leaves (S7.8.6). The holidays' dates (S7.7.2)."""
 
 import datetime as dt
@@ -314,7 +314,7 @@ def test_a_received_gifts_receivers_are_its_recorder_and_local_users(doe):
     assert r.status_code == 422, r.text
 
 
-# ---- A purchase and receipts (S7.8.1, S7.8.4) ----
+# ---- A purchase and documents (S7.8.1, S7.8.4) ----
 
 
 def test_a_linked_purchase_is_categorized_recorded_once_and_read_with_its_account(doe):
@@ -350,18 +350,18 @@ def test_a_gift_paid_from_an_account_its_reader_cant_see_names_no_account(doe):
     }
 
 
-def test_a_gifts_receipt_is_kept_with_it_and_its_plans_givers_see_it(doe):
+def test_a_gifts_document_is_kept_with_it_and_its_plans_givers_see_it(doe):
     p = plan(doe.jane, [doe.lisa], givers=[doe.jane_id, doe.john_id])
     g = gift(doe.jane, planId=p["id"], people=[doe.lisa], status="given", occasionYear=2026)
     up = doe.jane.post(
-        "/ui/api/receipts", files={"file": ("r.pdf", b"%PDF-1.4 r", "application/pdf")}
+        "/ui/api/documents", files={"file": ("r.pdf", b"%PDF-1.4 r", "application/pdf")}
     ).json()
-    saved(change(doe.jane, "Gift", g, receiptIds={"add": [up["id"]], "remove": []}))
+    saved(change(doe.jane, "Gift", g, documentIds={"add": [up["id"]], "remove": []}))
     [seen] = doe.john.get("/ui/api/gifts").json()["items"]
     assert [d["id"] for d in seen["documents"]] == [up["id"]]
-    assert doe.john.get(f"/ui/api/receipts/{up['id']}").status_code == 200
+    assert doe.john.get(f"/ui/api/documents/{up['id']}").status_code == 200
     assert detach(doe.jane, up["id"], g["id"]).status_code == 200
-    assert doe.john.get(f"/ui/api/receipts/{up['id']}").status_code == 404
+    assert doe.john.get(f"/ui/api/documents/{up['id']}").status_code == 404
 
 
 # ---- Listing, history and spending (S7.8.4) ----
@@ -1138,16 +1138,16 @@ def test_a_gifts_purchase_is_its_own_transaction_named_by_its_id(doe):
     assert seen["paid"] is None
 
 
-def test_a_gifts_receipt_is_read_with_what_each_reader_holds_of_it_and_its_link(doe):
-    """S7.8.1, S9: a gift's receipt shows what the reader may do with it: its owner all of it,
+def test_a_gifts_document_is_read_with_what_each_reader_holds_of_it_and_its_link(doe):
+    """S7.8.1, S9: a gift's document shows what the reader may do with it: its owner all of it,
     another giver of the plan writes it but doesn't delete it; and its link to the gift, as
     each may change it."""
     p = plan(doe.jane, [doe.lisa], givers=[doe.jane_id, doe.john_id])
     g = gift(doe.jane, planId=p["id"], people=[doe.lisa], status="given", occasionYear=2026)
     up = doe.jane.post(
-        "/ui/api/receipts", files={"file": ("r.pdf", b"%PDF-1.4 r", "application/pdf")}
+        "/ui/api/documents", files={"file": ("r.pdf", b"%PDF-1.4 r", "application/pdf")}
     ).json()
-    saved(change(doe.jane, "Gift", g, receiptIds={"add": [up["id"]], "remove": []}))
+    saved(change(doe.jane, "Gift", g, documentIds={"add": [up["id"]], "remove": []}))
     held = {}
     for who, c in (("jane", doe.jane), ("john", doe.john)):
         [d] = c.get("/ui/api/gifts").json()["items"][0]["documents"]

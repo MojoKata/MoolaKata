@@ -365,15 +365,15 @@ def test_a_donation_made_with_its_acknowledgment_and_a_grant_paid_later(jane):
     food = org(jane, "Food Bank")
     fund = new_account(jane, name="Giving fund", type="daf")
     rid = jane.post(
-        "/ui/api/receipts", files={"file": ("ack.pdf", b"%PDF-1.4 thanks", "application/pdf")}
+        "/ui/api/documents", files={"file": ("ack.pdf", b"%PDF-1.4 thanks", "application/pdf")}
     ).json()["id"]
     g = made(make(jane, "Dnatn", date="2026-04-01", kind="daf-grant", organizationId=food["id"],
                   dafAccountId=fund["id"], amount="300", granted=False,
-                  receiptIds=[rid]))  # fmt: skip
+                  documentIds=[rid]))  # fmt: skip
     assert g["granted"] is False
     g = saved(change(jane, "Dnatn", g, granted=True))
     assert g["granted"] is True
-    g = saved(change(jane, "Dnatn", g, receiptIds={"add": [], "remove": [rid]}, acknowledged=True))
+    g = saved(change(jane, "Dnatn", g, documentIds={"add": [], "remove": [rid]}, acknowledged=True))
     assert g["acknowledged"]
 
 
@@ -971,7 +971,7 @@ def test_a_donation_is_listed_as_saved_and_counted_as_the_plan_counts(jane):
     brk, lot = _brokerage(jane)
     made(make(jane, "Dnatn", date="2026-02-01", kind="goods", organizationId=food["id"],
               amount="80", description="A winter coat",
-              notes="Receipt in the drawer."))  # fmt: skip
+              notes="Document in the drawer."))  # fmt: skip
     made(make(jane, "Dnatn", date="2026-03-01", kind="securities", organizationId=food["id"],
               fromAccountId=brk["id"], lotId=lot["lotId"], quantity="2",
               amount="600"))  # fmt: skip
@@ -984,7 +984,7 @@ def test_a_donation_is_listed_as_saved_and_counted_as_the_plan_counts(jane):
     keys = ("kind", "name", "counted", "description", "symbol", "quantity", "notes")
     assert _donations(jane, keys) == [
         {"kind": "goods", "name": "Food Bank", "counted": True, "description": "A winter coat",
-         "symbol": None, "quantity": None, "notes": "Receipt in the drawer."},
+         "symbol": None, "quantity": None, "notes": "Document in the drawer."},
         {"kind": "securities", "name": "Food Bank", "counted": True, "description": None,
          "symbol": "VTI", "quantity": "2.0", "notes": None},
         {"kind": "daf-contribution", "name": "Giving fund", "counted": False,

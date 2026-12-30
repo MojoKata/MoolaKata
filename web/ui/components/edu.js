@@ -12,7 +12,7 @@ import { Empty, Failed, Loading } from '../kit/bits.js';
 import { Field, Select } from '../kit/fields.js';
 import { Icon } from '../kit/icon.js';
 import { toast } from '../kit/toast.js';
-import { ACCEPT, ReceiptLinkRec, uploadAll } from './receipt.js';
+import { ACCEPT, DocumentLinkRec, uploadAll } from './document.js';
 import { FanChart } from '../charts/chart.js';
 import { EducationAnswer } from '../screens/projections.js';
 import { num } from '../kit/dec.js';
@@ -553,11 +553,11 @@ function Expense({ x, canWrite, done }) {
     setBusy(true);
     try {
       const made = await uploadAll(files);
-      // Kept with the expense as its receipts, each a link saved at once (S1.8.3, S9.3).
+      // Kept with the expense as its documents, each a link saved at once (S1.8.3, S9.3).
       await saveNow((d) => {
         for (const r of made) {
           if (x.documents.some((/** @type {any} */ y) => y.id === r.id)) continue;
-          d.add(ReceiptLinkRec, { receiptId: r.id, kind: 'expense', itemId: x.id });
+          d.add(DocumentLinkRec, { documentId: r.id, kind: 'expense', itemId: x.id });
         }
       });
     } catch (e) {
@@ -580,22 +580,22 @@ function Expense({ x, canWrite, done }) {
       class="small dim">${x.kindLabel} · ${date(x.date)}${other
         ? ` · counts in ${x.year}`
         : ''}${x.documents.length
-        ? html`${' '}· <${Icon} name="clip" /> ${x.documents.length} receipt${
+        ? html`${' '}· <${Icon} name="clip" /> ${x.documents.length} document${
           x.documents.length === 1 ? '' : 's'
         }`
         : ''}</div></div><${Amt} v=${x.amount} />${!canWrite
         ? html`
           <${Action} class="btn sm"
-            why=${READ_ONLY}><${Icon} name="clip" /> Receipt</${Action}><${Action}
+            why=${READ_ONLY}><${Icon} name="clip" /> Document</${Action}><${Action}
                     class="icon-btn" why=${READ_ONLY} aria-label=${'Remove ' +
                       (x.description || x.kindLabel)}><${Icon} name="x" /></${Action}>
         `
         : html`
           <label class="btn sm" for=${fid}><${Icon} name="clip" /> ${busy
             ? 'Uploading…'
-            : 'Receipt'}</label><input
+            : 'Document'}</label><input
             id=${fid} class="sr-only" type="file" multiple
-            accept=${ACCEPT} data-help="receipts" onChange=${(/** @type {any} */ e) => {
+            accept=${ACCEPT} data-help="documents" onChange=${(/** @type {any} */ e) => {
               send(e.currentTarget.files);
               e.currentTarget.value = '';
             }} /><button type="button"

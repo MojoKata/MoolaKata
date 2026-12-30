@@ -21,7 +21,7 @@
       and names its body's hash in a header, so all of it is checked before a byte of the body
       is read. The receiver refuses a bad signature, a timestamp more than 60 seconds off when
       the call arrives, and a nonce it has seen; a body that then takes minutes to arrive (a
-      large receipt over a slow line) is no clock problem, and an answer's time is held to
+      large document over a slow line) is no clock problem, and an answer's time is held to
       when its headers arrived the same way. A refusal for the clock is named as such on the link, since the fix is NTP
       on one host, not the network (S12.11.1.1). The code's one-time secret crosses once, in
       the join; what makes the link is the key each side records and the fingerprint the admins

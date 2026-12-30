@@ -24,7 +24,7 @@ log = logging.getLogger("moolakata.store")
 BACKUP_PREFIX = "moolakata-"
 LOCK_FILE = "moolakata.lock"
 # What a restore replaces in the data directory. Linked copies go too: they are left out of
-# backups and pulled again from their sources (S11.9.9). The receipts stay in place: a backup
+# backups and pulled again from their sources (S11.9.9). The documents stay in place: a backup
 # is the database and its keyring only, the host backs up the files (S14.6). The TLS pair, the
 # mail folder and the pre-upgrade copies stay.
 RESTORED = (
@@ -180,7 +180,7 @@ def _sha256(path: Path) -> str:
 
 
 def backup(config: Config, store: Store, now: dt.datetime | None = None) -> Path:
-    """One verified, coherent copy of the database with its keyring (S14.6). Never the receipt
+    """One verified, coherent copy of the database with its keyring (S14.6). Never the document
     files: the host backs up the data directory, and this copy exists so that the live
     database the host picks up has a consistent twin beside it. It opens only with the
     phrase."""
@@ -380,7 +380,7 @@ def restore(
     """`moolakata db restore`, with the server stopped (S15.6.8): check the copy opens with
     the phrase typed; name the phrase it restores under, and ask before reviving an earlier
     one; move what it replaces aside into `before-restore-<time>/`; copy it in; and re-wrap the
-    receipt files to its data key when a re-encryption came between, a journaled step, asking
+    document files to its data key when a re-encryption came between, a journaled step, asking
     for the replaced keyring's phrase when it is another. The next unlock opens it, migrates
     it if it is from an earlier release, starts each link's copy again and reports what it
     can't open. Returns the folder the replaced files went to."""
@@ -394,7 +394,7 @@ def restore(
             aside = _copy_in(config, backup_path, master_key, now, confirm)
             j = {"aside": aside.name, "source": backup_path.name}
             journal_path.write_text(json.dumps(j))
-        j["receiptsSetAside"] = _rewrap_restored(config, aside, master_key, ask)
+        j["documentsSetAside"] = _rewrap_restored(config, aside, master_key, ask)
         (config.data_dir / RESTORED_MARK).write_text(
             json.dumps({**j, "at": (now or clock.now()).isoformat()})
         )
@@ -475,7 +475,7 @@ def _keyring_its_database_is_under(aside: Path) -> None:
 
 
 def _rewrap_restored(config: Config, aside: Path, master_key: bytes, ask) -> list[str]:
-    """The receipt files under the restored data key: when they are under the one it replaced
+    """The document files under the restored data key: when they are under the one it replaced
     (a re-encryption since the backup), each is rewritten from that key, asked for by its
     phrase when the one typed doesn't open it (S15.6.8)."""
     from . import reencrypt
@@ -483,24 +483,24 @@ def _rewrap_restored(config: Config, aside: Path, master_key: bytes, ask) -> lis
     target = master.DataKeys.derive(
         master.unwrap(master_key, master.read_keyring(config.keyring_path))
     )
-    folder = config.receipts_dir
+    folder = config.documents_dir
     files = sorted(folder.glob("*.mkr")) if folder.is_dir() else []
-    if all(reencrypt.opens(p, target.receipts, p.stem) for p in files):
+    if all(reencrypt.opens(p, target.documents, p.stem) for p in files):
         return []
     replaced_path = aside / "keyring"
     steps = _pending_steps(aside)
-    if steps is not None and "receipts" not in steps and (aside / "keyring.old").exists():
-        # The replaced run hadn't re-wrapped the receipt files: they are under the key its
+    if steps is not None and "documents" not in steps and (aside / "keyring.old").exists():
+        # The replaced run hadn't re-wrapped the document files: they are under the key its
         # keyring replaced.
         replaced_path = aside / "keyring.old"
     if not replaced_path.exists():
-        return reencrypt.rewrap_files(folder, target.receipts, target.receipts)
+        return reencrypt.rewrap_files(folder, target.documents, target.documents)
     replaced = master.read_keyring(replaced_path)
     key = master_key
     if replaced.master_id != master.key_id(master_key):
         if ask is None:
             raise RefuseStart(
-                f"the receipt files are under the data key the restore replaced, wrapped by "
+                f"the document files are under the data key the restore replaced, wrapped by "
                 f"{master.fingerprint(replaced.master_id)}: its phrase is needed to re-wrap them"
             )
         key = ask(f"the replaced keyring's phrase ({master.fingerprint(replaced.master_id)}): ")
@@ -508,7 +508,7 @@ def _rewrap_restored(config: Config, aside: Path, master_key: bytes, ask) -> lis
         old = master.DataKeys.derive(master.unwrap(key, replaced))
     except ValueError as e:
         raise RefuseStart(f"that phrase does not open the replaced keyring: {e}") from None
-    return reencrypt.rewrap_files(folder, old.receipts, target.receipts)
+    return reencrypt.rewrap_files(folder, old.documents, target.documents)
 
 
 def after_restore(config: Config) -> dict | None:

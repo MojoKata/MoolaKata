@@ -202,8 +202,8 @@ def orphans(srv, link_id: str) -> int:
     return gone + len(fetching.sweep(set, (".tmp",)))
 
 
-# The folders a link's sealed files pass through, by the one sweep rule of every receipts
-# folder (filestore.py): `links-in/`, a receipt the peer delivers, as it streams in, and
+# The folders a link's sealed files pass through, by the one sweep rule of every documents
+# folder (filestore.py): `links-in/`, a document the peer delivers, as it streams in, and
 # `links-out/`, one of this server's sealed to the peer before it is sent. A file a stopped
 # server left half written, or never sent, is swept once half an hour old (S11.9.6.6).
 PASSING = {"links-in": (".tmp",), "links-out": (".mkr", ".tmp")}

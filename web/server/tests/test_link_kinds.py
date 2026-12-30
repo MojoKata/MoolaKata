@@ -8,7 +8,7 @@ from decimal import Decimal
 
 import pytest
 from edits import make, new_id, saved, tag
-from test_link_serve import _giving, _made, _paired, _receipt, _to_bart, jane  # noqa: F401 - fixture
+from test_link_serve import _document, _giving, _made, _paired, _to_bart, jane  # noqa: F401 - fixture
 from test_link_sync_core import _rows, _whole_change
 
 from moolakata import ids
@@ -225,11 +225,11 @@ def test_a_relation_worked_out_through_someone_unseen_isnt_shown_here_either(ser
 
 def _gift_plan(jane, server, name: str, shade: int, account: str | None = None):  # noqa: F811
     plan = _made(make(jane, "GfPln", name=name, sex="female"))
-    doc = _receipt(jane, shade)
+    doc = _document(jane, shade)
     paid = {"transactionId": _txn(jane, account)} if account else {}
     gift = _made(make(jane, "Gift", description=f"For {name}", planId=plan["id"],
                       people=plan["receivers"], status="given", occasionYear=2026, cost="40.00",
-                      receiptIds=[doc], **paid))  # fmt: skip
+                      documentIds=[doc], **paid))  # fmt: skip
     return plan, gift["id"], doc
 
 
@@ -256,9 +256,9 @@ def test_a_gift_plan_sends_its_gifts_and_documents_only_with_include_receipts(
     (paid,) = [r["row"] for r in mine if r["table"] == "Transaction"]
     assert paid["amount"] == "-5.00" and paid["payee"] is None
     assert paid["accountId"] == (a if shared_account else None)
-    receipts = {r["key"] for r in mine if r["table"] == "Receipt"}
-    links = {r["row"]["kind"] for r in mine if r["table"] == "ReceiptLink"}
-    assert (receipts, links) == (({doc}, {"gift"}) if ticked else (set(), set()))
+    documents = {r["key"] for r in mine if r["table"] == "Document"}
+    links = {r["row"]["kind"] for r in mine if r["table"] == "DocumentLink"}
+    assert (documents, links) == (({doc}, {"gift"}) if ticked else (set(), set()))
 
 
 @pytest.mark.parametrize("ticked", [True, False])
@@ -268,18 +268,18 @@ def test_a_tax_book_sends_its_documents_and_their_file_names_only_with_include_r
     ticked,
 ):
     """S11.3.1.3, S11.5.1: the book's own rows and its documents; their file names (the
-    receipts' rows) only with Include receipts, a document's own row holding none."""
+    documents' rows) only with Include receipts, a document's own row holding none."""
     me = jane.get("/ui/api/session").json()["user"]["id"]
     book = _made(make(jane, "TaxBk", year=2026, filers=[me]))["id"]
-    rid = _receipt(jane, 7)
-    d = _made(make(jane, "TxDoc", bookId=book, form="W-2", issuer="Acme Corp", receiptId=rid))
+    rid = _document(jane, 7)
+    d = _made(make(jane, "TxDoc", bookId=book, form="W-2", issuer="Acme Corp", documentId=rid))
     opened = _change(server, ("tax-book", book), receipts=(book,) if ticked else ())
     assert _keys(opened, "TaxBook") == {book} and _keys(opened, "TaxBookFiler")
     (row,) = _rows(opened, "TaxDocument")
     assert row["key"] == d["id"] and "fileName" not in row["row"]
-    assert _keys(opened, "Receipt") == ({rid} if ticked else set())
+    assert _keys(opened, "Document") == ({rid} if ticked else set())
     if ticked:
-        (r,) = _rows(opened, "Receipt")
+        (r,) = _rows(opened, "Document")
         assert r["row"]["fileName"] == "r.png" and r["row"]["mediaType"] is None
 
 
@@ -757,9 +757,9 @@ def _removed(opened) -> set[str]:
     return {fid for p in opened for fid in p["filesRemoved"]}
 
 
-def test_receipts_files_are_found_by_changeseq_and_their_tick(server, jane):  # noqa: F811
-    """S11.4.1, S11.5.1: a later change sends only a receipt attached since, never the files
-    the peer has; a receipt detached is taken back; untick the share and every file it sent
+def test_documents_files_are_found_by_changeseq_and_their_tick(server, jane):  # noqa: F811
+    """S11.4.1, S11.5.1: a later change sends only a document attached since, never the files
+    the peer has; a document detached is taken back; untick the share and every file it sent
     is taken back, tick it again and they go whole."""
     from edits import attach, detach
 
@@ -767,13 +767,13 @@ def test_receipts_files_are_found_by_changeseq_and_their_tick(server, jane):  # 
 
     a = _account(jane)
     t1, t2 = _txn(jane, a), _txn(jane, a, "2026-03-04")
-    r1 = _receipt(jane, 10)
+    r1 = _document(jane, 10)
     attach(jane, r1, t1)
     link_id = _to_bart(server, ("account", a), receipts=(a,))
     peer = _paired(server, link_id)
     (first,) = _whole_change(server, link_id, peer, 0)
     assert set(_files([first])) == {r1}
-    r2 = _receipt(jane, 11)
+    r2 = _document(jane, 11)
     attach(jane, r2, t2)
     (second,) = _whole_change(server, link_id, peer, first["upTo"])
     assert set(_files([second])) == {r2} and not _removed([second])
@@ -793,16 +793,16 @@ def test_receipts_files_are_found_by_changeseq_and_their_tick(server, jane):  # 
     assert set(_files([on])) == {r2}
 
 
-def test_a_receipts_meta_carries_its_public_tags_and_no_type(server, jane):  # noqa: F811
-    """S9.6.1, S11.9.6.5: what was read from a receipt and its public tags cross with it, never
+def test_a_documents_meta_carries_its_public_tags_and_no_type(server, jane):  # noqa: F811
+    """S9.6.1, S11.9.6.5: what was read from a document and its public tags cross with it, never
     a private tag and never its type, which the receiver finds from its bytes."""
     from edits import attach
 
-    from moolakata.store.entities.receipts import Receipt
+    from moolakata.store.entities.documents import Document
 
     a = _account(jane)
     t = _txn(jane, a)
-    rid = _receipt(jane, 12)
+    rid = _document(jane, 12)
     attach(jane, rid, t)
     secret = tag(jane, "secret")
 
@@ -813,12 +813,12 @@ def test_a_receipts_meta_carries_its_public_tags_and_no_type(server, jane):  # n
 
     public = [public_tag(name) for name in ("zoo", "home")]
     with server.db.tx(unscoped="test") as s:
-        s.get(Receipt, rid).payee = "Corner Shop"
+        s.get(Document, rid).payee = "Corner Shop"
         for t_id in (secret, *public):
             s.execute(
-                metadata.tables["ReceiptTags"]
+                metadata.tables["DocumentTags"]
                 .insert()
-                .values(receiptId=rid, tagId=t_id, createdAt=dt.datetime.now(dt.UTC))
+                .values(documentId=rid, tagId=t_id, createdAt=dt.datetime.now(dt.UTC))
             )
     (f,) = _files(_change(server, ("account", a), receipts=(a,))).values()
     assert f["meta"]["payee"] == "Corner Shop" and f["meta"]["transactionId"] == t
@@ -845,8 +845,8 @@ def test_a_tax_books_files_are_named_by_form_and_issuer(server, jane):  # noqa: 
     amount or transaction."""
     me = jane.get("/ui/api/session").json()["user"]["id"]
     book = _made(make(jane, "TaxBk", year=2026, filers=[me]))["id"]
-    rid = _receipt(jane, 14)
-    make(jane, "TxDoc", bookId=book, form="1099-INT", issuer="Bank", receiptId=rid)
+    rid = _document(jane, 14)
+    make(jane, "TxDoc", bookId=book, form="1099-INT", issuer="Bank", documentId=rid)
     (f,) = _files(_change(server, ("tax-book", book), receipts=(book,))).values()
     assert f["meta"]["payee"] == "1099-INT · Bank" and "amount" not in f["meta"]
 
@@ -981,7 +981,7 @@ def test_an_items_files_are_named_removed_when_it_is_unshared(server, jane):  # 
     from edits import attach
 
     a, other = _account(jane), _account(jane, "Savings")
-    rid = _receipt(jane, 13)
+    rid = _document(jane, 13)
     attach(jane, rid, _txn(jane, a))
     copy = _Copy(server)
     copy.share("account", a, "Bart", receipts=True)
@@ -995,14 +995,14 @@ def test_an_items_files_are_named_removed_when_it_is_unshared(server, jane):  # 
 
 def test_an_item_reticked_holds_its_documents_only_while_ticked(server, jane):  # noqa: F811
     """S11.5.1, S11.9.1: a gift's documents' rows leave the copy when its plan stops including
-    receipts, and come back whole when it includes them again."""
+    documents, and come back whole when it includes them again."""
     from moolakata.store.entities.education import GiftPlan
 
     plan, _, doc = _gift_plan(jane, server, "Lisa Doe", 21)
     copy = _Copy(server)
     copy.share("gift-plan", plan["id"], "Bart", receipts=True)
     copy.pull()
-    assert copy.rows("Receipt") == {(plan["id"], doc)}
+    assert copy.rows("Document") == {(plan["id"], doc)}
 
     def tick(on: bool):
         with server.db.tx(unscoped="test") as s:
@@ -1011,11 +1011,11 @@ def test_an_item_reticked_holds_its_documents_only_while_ticked(server, jane):  
     tick(False)
     (off,) = copy.pull()
     assert plan["id"] in off["whole"] and off["filesRemoved"] == [doc]
-    assert copy.rows("Receipt") == set() and copy.rows("ReceiptLink") == set()
+    assert copy.rows("Document") == set() and copy.rows("DocumentLink") == set()
     assert copy.rows("Gift"), "the rest of it is sent again"
     tick(True)
     copy.pull()
-    assert copy.rows("Receipt") == {(plan["id"], doc)}
+    assert copy.rows("Document") == {(plan["id"], doc)}
 
 
 def test_an_unchanged_item_is_never_sent_whole_again(server, jane):  # noqa: F811

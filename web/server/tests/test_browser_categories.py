@@ -3,8 +3,8 @@ Chromium: Budgets › Categories lists the tree and adds one; a category's dialo
 shows what is locked, with why; New category… at the end of a transaction's list makes one in
 the same save, and in a row's list in a dialog of its own; and an admin's merge maps each of the
 category's own categories, starting from the names they share. Settings › Storage's dialog for
-a category warns while its receipts are kept under 7 years, and its Prune offers the expired
-files by category and the deleted receipts' files apart."""
+a category warns while its documents are kept under 7 years, and its Prune offers the expired
+files by category and the deleted documents' files apart."""
 
 import pytest
 from browser import (
@@ -223,19 +223,19 @@ def test_a_merge_maps_each_of_its_categories(browser, household):
     page.close()
 
 
-def test_receipts_kept_under_seven_years_warn_only_while_under(browser, household):
-    """S14.10.1.1, R3.12: Keep receipts for warns at 6 years; the warning goes at 7, and again
+def test_documents_kept_under_seven_years_warn_only_while_under(browser, household):
+    """S14.10.1.1, R3.12: Keep documents for warns at 6 years; the warning goes at 7, and again
     once it is blank. Left unsaved, the category keeps its period."""
     h = household
-    before = cats(h)["Entertainment"]["keepReceiptsYears"]
-    keep = '[role=grid][aria-label="Keep receipts for"]'
+    before = cats(h)["Entertainment"]["keepDocumentsYears"]
+    keep = '[role=grid][aria-label="Keep documents for"]'
     page, problems = signed_in(browser, h, "/ui/settings/storage", f"{keep} {GRID_ROWS}")
     # Its row drawn first: the list holds every category, and draws those in view.
     scrolled_to(page, keep, "Entertainment").get_by_role(
         "button", name="Edit Entertainment"
     ).click()
-    years = ".dialog #f-keep-receipts-years"
-    hint = ".dialog .field:has(#f-keep-receipts-years) .hint"
+    years = ".dialog #f-keep-documents-years"
+    hint = ".dialog .field:has(#f-keep-documents-years) .hint"
     wait(page, years, problems)
     assert page.locator(hint).count() == 0, "a blank keeps them for ever: no warning"
     page.fill(years, "6")
@@ -248,15 +248,15 @@ def test_receipts_kept_under_seven_years_warn_only_while_under(browser, househol
     wait(page, hint, problems, state="detached")
     page.keyboard.press("Escape")  # blank again, it is unchanged: it closes without asking
     wait(page, ".dialog", problems, state="detached")
-    assert cats(h)["Entertainment"]["keepReceiptsYears"] == before
+    assert cats(h)["Entertainment"]["keepDocumentsYears"] == before
     assert problems == []
     page.close()
 
 
-def test_storage_counts_deleted_receipts_files_and_prune_offers_them_on_their_own(
+def test_storage_counts_deleted_documents_files_and_prune_offers_them_on_their_own(
     browser, household
 ):
-    """S14.10.4, S14.10.5: the deleted receipts' files are a part of the pie of their own and
+    """S14.10.4, S14.10.5: the deleted documents' files are a part of the pie of their own and
     a row of Prune's preview; unticked, Prune leaves them, and says so to the server."""
     import json
 
@@ -283,9 +283,9 @@ def test_storage_counts_deleted_receipts_files_and_prune_offers_them_on_their_ow
     page.route("**/ui/api/settings/storage/prune", prune)
     page.reload()
     wait(page, button, problems)
-    assert "Deleted receipts, can be pruned · 3 · 3 KB" in page.inner_text("main")
+    assert "Deleted documents, can be pruned · 3 · 3 KB" in page.inner_text("main")
     page.click(button)
-    row = '.dialog label:has-text("Deleted receipts")'
+    row = '.dialog label:has-text("Deleted documents")'
     wait(page, row, problems)
     wait(page, '.dialog label:has-text("Type 5 to confirm")', problems)
     page.click(f"{row} input")

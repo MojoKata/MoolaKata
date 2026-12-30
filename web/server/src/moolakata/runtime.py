@@ -291,7 +291,7 @@ def _build(server: Server, was_pending: bool) -> None:
 
 def check_restored(server: Server, restored: dict) -> None:
     """The first unlock after a restore (S15.6.8): each link's copy starts again, pulled in
-    full (S11.9.9), and every receipt file and secret the restored keys can't open is reported
+    full (S11.9.9), and every document file and secret the restored keys can't open is reported
     in Settings › Key Storage and in Activity."""
     from sqlalchemy import select as sql_select
 
@@ -299,18 +299,18 @@ def check_restored(server: Server, restored: dict) -> None:
     from .keys import secrets as sealing
     from .store import reencrypt
     from .store.entities.core import Secret
+    from .store.entities.documents import Document
     from .store.entities.links import Link
-    from .store.entities.receipts import Receipt
 
     keys = server.store.keys.keys
-    folder = server.config.receipts_dir
+    folder = server.config.documents_dir
     unopened = []
     with server.db.read(unscoped="runtime: check restored") as s:
         for r in s.scalars(
-            sql_select(Receipt).where(Receipt.deleted.is_(False), Receipt.filePrunedAt.is_(None))
+            sql_select(Document).where(Document.deleted.is_(False), Document.filePrunedAt.is_(None))
         ):
             path = folder / f"{r.fileId}.mkr"
-            if not reencrypt.opens(path, keys.receipts, r.fileId):
+            if not reencrypt.opens(path, keys.documents, r.fileId):
                 unopened.append(r.id)
         secrets = []
         for row in s.scalars(sql_select(Secret)):
@@ -332,8 +332,8 @@ def check_restored(server: Server, restored: dict) -> None:
         report = {
             "at": restored.get("at"),
             "source": restored.get("source"),
-            "receiptsSetAside": restored.get("receiptsSetAside") or [],
-            "receiptsUnopened": unopened,
+            "documentsSetAside": restored.get("documentsSetAside") or [],
+            "documentsUnopened": unopened,
             "secretsUnopened": secrets,
         }
         maintenance.write_restore_report(server.config, report)
@@ -343,9 +343,9 @@ def check_restored(server: Server, restored: dict) -> None:
             actor=ids.SYSTEM,
             for_admins=True,
             detail={
-                "receipts": len(unopened),
+                "documents": len(unopened),
                 "secrets": len(secrets),
-                "setAside": len(report["receiptsSetAside"]),
+                "setAside": len(report["documentsSetAside"]),
             },
         )
 
@@ -366,7 +366,7 @@ def record_reencryption(server: Server) -> None:
             for_admins=True,
             detail={
                 "why": done.get("why"),
-                "receiptsSetAside": len(done.get("receiptsSetAside") or []),
+                "documentsSetAside": len(done.get("documentsSetAside") or []),
                 "secretsSetAside": len(done.get("secretsSetAside") or []),
                 "copies": done.get("copies") or {},
             },
@@ -498,7 +498,7 @@ async def _serve(server: Server, seed: bool) -> None:
         from .dev import devmode
 
         await asyncio.to_thread(devmode.after_start, server, seed)
-    from .receipts.reading import Reader
+    from .documents.reading import Reader
 
     server.reader = Reader(server)
     server.tasks.start()

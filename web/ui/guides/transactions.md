@@ -53,17 +53,17 @@ yet too), then **Categorize…** and choose the category. One row's category cha
 Enter or a double click opens the list; **Save** keeps what you changed, **Discard** puts it
 back.
 
-## Receipt
+## Document
 
-A clip where receipts are attached; its tooltip counts them. On a row you may change, the dim
+A clip where documents are attached; its tooltip counts them. On a row you may change, the dim
 clip attaches one you have uploaded.
 
-## Attach Receipt
+## Attach Document
 
-Attaches receipts you have uploaded on **Receipts** to the rows ticked, those you may change.
-Receipts are not uploaded here: upload them on Receipts, where they wait in the inbox. The list
-starts on the **Inbox**; **All** lists every receipt, since one can go on many things, such as an
-invoice paid in parts. Search finds one by its text, payee or amount. Tick the receipts and
+Attaches documents you have uploaded on **Documents** to the rows ticked, those you may change.
+Documents are not uploaded here: upload them on Documents, where they wait in the inbox. The list
+starts on the **Inbox**; **All** lists every document, since one can go on many things, such as an
+invoice paid in parts. Search finds one by its text, payee or amount. Tick the documents and
 **Attach**; Activity says how many transactions they went on.
 
 ## Out of date

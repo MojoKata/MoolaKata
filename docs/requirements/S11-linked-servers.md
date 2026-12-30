@@ -12,7 +12,7 @@ Each first-level item has a file of its own.
 | **S11.2** | [Reachability](S11-linked-servers-02-reachability.md) | link addresses, and which side reaches the other |
 | **S11.3** | [What a link carries](S11-linked-servers-03-what-a-link-carries.md) | shares with named people, the active users, and each item as its source's release needs it |
 | **S11.4** | [How data moves](S11-linked-servers-04-how-data-moves.md) | pulls of what changed, in parts, sealed to the copy, files beside them, a pause |
-| **S11.5** | [What crosses a link, and what never does](S11-linked-servers-05-what-crosses.md) | receipts and documents with Include receipts, and what never crosses |
+| **S11.5** | [What crosses a link, and what never does](S11-linked-servers-05-what-crosses.md) | documents with Include receipts and Include documents, a filed document, and what never crosses |
 | **S11.6** | [Ending a link](S11-linked-servers-06-ending-a-link.md) | either side ends it, and linking again |
 | **S11.7** | [Settings › Linked Servers](S11-linked-servers-07-settings.md) | each link's state, progress, pause and its copy |
 | **S11.8** | [Audit](S11-linked-servers-08-audit.md) | what Activity records of a link |

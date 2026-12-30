@@ -1,4 +1,4 @@
-"""The navigation's count badges (requirements S12.1.1.1): Transactions, Receipts and Taxes
+"""The navigation's count badges (requirements S12.1.1.1): Transactions, Documents and Taxes
 count what waits on the person, as the Dashboard's lines and the Issues count it, each of what
 the person may change; and a write that moves someone's counts sends them `badges` on the live
 stream (S12.6), and no one else."""
@@ -9,7 +9,7 @@ import pytest
 from conftest import make_user, sign_in
 from edits import attach, change, detach, make, option_trade, remove, saved, share
 from test_accounts import add, new_account
-from test_receipts import png, upload
+from test_documents import png, upload
 from test_taxbooks import book as tax_book
 from test_taxbooks import couple, dependent, person  # noqa: F401 - couple, a fixture
 
@@ -80,39 +80,39 @@ def test_nothing_to_categorize_leaves_the_entry_without_a_badge(two):
     assert "transactions" not in badges(c["jane"])
 
 
-# ---- Receipts ----
+# ---- Documents ----
 
 
-def test_receipts_counts_the_persons_own_inbox_and_never_anothers(two):
-    """Her receipts kept with nothing count, as the Dashboard's line and the Inbox list do;
+def test_documents_counts_the_persons_own_inbox_and_never_anothers(two):
+    """Her documents kept with nothing count, as the Dashboard's line and the Inbox list do;
     one attached leaves the inbox, and detached comes back; John's inbox is his alone, though
-    his receipt is kept with nothing she can see."""
+    his document is kept with nothing she can see."""
     c, _ = two
     jane, john = c["jane"], c["john"]
     t = add(jane, new_account(jane)["id"], "-12.00", "2026-10-02", payee="Shop")
     first = upload(jane, png((1, 2, 3))).json()["id"]
     upload(jane, png((4, 5, 6)))
     upload(john, png((7, 8, 9)))
-    inbox = jane.get("/ui/api/receipts", params={"show": "inbox"}).json()["items"]
-    assert badges(jane)["receipts"] == len(inbox) == 2
+    inbox = jane.get("/ui/api/documents", params={"show": "inbox"}).json()["items"]
+    assert badges(jane)["documents"] == len(inbox) == 2
     [line] = [a for a in jane.get("/ui/api/dashboard").json()["attention"]
-              if a["kind"] == "receipts-inbox"]  # fmt: skip
+              if a["kind"] == "documents-inbox"]  # fmt: skip
     assert (line["count"], line["text"], line["link"]) == (
         2,
-        "2 receipts in the inbox",
-        "/ui/receipts?show=inbox",
+        "2 documents in the inbox",
+        "/ui/documents?show=inbox",
     )
-    assert badges(john)["receipts"] == 1
+    assert badges(john)["documents"] == 1
     saved(attach(jane, first, t["id"]))
-    assert badges(jane)["receipts"] == 1 and attention(jane, "receipts-inbox") == [1]
+    assert badges(jane)["documents"] == 1 and attention(jane, "documents-inbox") == [1]
     saved(detach(jane, first, t["id"]))
-    assert badges(jane)["receipts"] == 2
+    assert badges(jane)["documents"] == 2
 
 
-def test_a_receipt_kept_on_a_tax_document_or_with_a_deleted_record_counts_as_the_inbox_does(
+def test_a_document_kept_on_a_tax_document_or_with_a_deleted_record_counts_as_the_inbox_does(
     two,
 ):
-    """S9.3: a receipt filed on a tax document is out of the inbox; one kept only with a
+    """S9.3: a document filed on a tax document is out of the inbox; one kept only with a
     transaction since deleted is back in it."""
     c, ids_ = two
     jane = c["jane"]
@@ -122,12 +122,12 @@ def test_a_receipt_kept_on_a_tax_document_or_with_a_deleted_record_counts_as_the
     saved(attach(jane, kept, t["id"]))
     book = make(jane, "TaxBk", year=2026, filers=[ids_["jane"]]).json()
     doc = make(jane, "TxDoc", bookId=book["id"], form="1099-INT", issuer="Bank",
-               receiptId=filed)  # fmt: skip
+               documentId=filed)  # fmt: skip
     assert doc.status_code == 200, doc.text
-    assert "receipts" not in badges(jane)
+    assert "documents" not in badges(jane)
     saved(remove(jane, "Txn", jane.get(f"/ui/api/transactions/{t['id']}").json()))
-    inbox = jane.get("/ui/api/receipts", params={"show": "inbox"}).json()["items"]
-    assert [r["id"] for r in inbox] == [kept] and badges(jane)["receipts"] == 1
+    inbox = jane.get("/ui/api/documents", params={"show": "inbox"}).json()["items"]
+    assert [r["id"] for r in inbox] == [kept] and badges(jane)["documents"] == 1
 
 
 # ---- Taxes ----
@@ -404,7 +404,7 @@ def test_a_write_sends_badges_to_those_whose_counts_it_moved_and_no_one_else(two
     assert "transactions" not in badges(john)
 
 
-def test_receipts_uploaded_attached_detached_and_deleted_send_badges_to_their_owner(two, heard):
+def test_documents_uploaded_attached_detached_and_deleted_send_badges_to_their_owner(two, heard):
     c, ids_ = two
     jane = c["jane"]
     t = add(jane, new_account(jane)["id"], "-12.00", "2026-10-02", payee="Shop")
@@ -412,7 +412,7 @@ def test_receipts_uploaded_attached_detached_and_deleted_send_badges_to_their_ow
     rid = upload(jane, png((3, 3, 3))).json()["id"]
     saved(attach(jane, rid, t["id"]))
     saved(detach(jane, rid, t["id"]))
-    saved(remove(jane, "Rcpt", jane.get(f"/ui/api/receipts/{rid}").json()))
+    saved(remove(jane, "Docmt", jane.get(f"/ui/api/documents/{rid}").json()))
     assert heard == [[ids_["jane"]]] * 4
 
 

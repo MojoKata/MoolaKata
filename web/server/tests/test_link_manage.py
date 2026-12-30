@@ -1309,9 +1309,11 @@ def test_a_pull_cut_short_carries_on_from_its_cursor_at_the_next_exchange(server
     assert (_row(server, link_id).gotUpTo, _row(server, link_id).pullCursor) == (5, None)
 
 
-def test_a_receipt_that_cant_be_fetched_is_asked_for_once_in_an_exchange(server, peer, monkeypatch):
-    """§4.3.5, S11.4: a receipt a part names that can't be fetched is kept as not arrived and
-    holds nothing back; the receipts not yet arrived are asked for again at the end of the
+def test_a_document_that_cant_be_fetched_is_asked_for_once_in_an_exchange(
+    server, peer, monkeypatch
+):
+    """§4.3.5, S11.4: a document a part names that can't be fetched is kept as not arrived and
+    holds nothing back; the documents not yet arrived are asked for again at the end of the
     pull, but not one already tried in the same exchange, whichever part named it: the next
     exchange asks for it again."""
     src = Source()
@@ -1399,7 +1401,7 @@ def test_a_part_the_peer_missed_stops_this_sides_change_there(server, peer, monk
 # ---------- what an exchange sends, and says it sent (S11.4, S11.8, link-protocol.md §4.3)
 
 
-def _shared_with_kim(srv, link_id: str, **receipts) -> tuple[object, dict, str]:
+def _shared_with_kim(srv, link_id: str, **documents) -> tuple[object, dict, str]:
     """Jane here shares a brokerage account with the peer's Kim. Returns Jane's client, the
     account, and Kim's id here."""
     _apply(srv, link_id, [KIM])
@@ -1407,7 +1409,7 @@ def _shared_with_kim(srv, link_id: str, **receipts) -> tuple[object, dict, str]:
     jane = sign_in(srv, "jane")
     acct = make(jane, "Acct", name="Brokerage", type="brokerage").json()
     kim = _remote_users(srv, link_id)["u1"]["id"]
-    assert share(jane, "account", acct["id"], users={kim: "read"}, **receipts).status_code == 200
+    assert share(jane, "account", acct["id"], users={kim: "read"}, **documents).status_code == 200
     return jane, acct, kim
 
 
@@ -1478,16 +1480,16 @@ def test_a_peers_copy_key_is_kept_only_as_32_bytes_in_base64url(server, peer):
     assert kept == [good, None, None, None, None, None, good]
 
 
-def test_a_receipt_goes_sealed_to_the_peers_copy_over_the_pinned_certificate_then_is_gone(
+def test_a_document_goes_sealed_to_the_peers_copy_over_the_pinned_certificate_then_is_gone(
     server, peer, monkeypatch
 ):
-    """§4.3, S11.9.5.2: a receipt a share includes goes ahead of the change naming it, sealed
+    """§4.3, S11.9.5.2: a document a share includes goes ahead of the change naming it, sealed
     to the peer's copy key and written aside only while it is sent: over the certificate keys
     the link pins (S11.6), its digest the sealed bytes', and the sealed file gone after."""
     from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
     from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
     from test_accounts import add
-    from test_receipts import png
+    from test_documents import png
 
     from moolakata.links import sealed
 
@@ -1495,7 +1497,7 @@ def test_a_receipt_goes_sealed_to_the_peers_copy_over_the_pinned_certificate_the
     jane, acct, kim = _shared_with_kim(server, link_id)
     t = add(jane, acct["id"], amount="-12.50", payee="Blue Bottle")
     rid = jane.post(
-        "/ui/api/receipts", files={"file": ("r.png", png(), "application/octet-stream")}
+        "/ui/api/documents", files={"file": ("r.png", png(), "application/octet-stream")}
     ).json()["id"]
     saved(attach(jane, rid, t["id"]))
     r = share(jane, "account", acct["id"], users={kim: "read"}, receipts={link_id: True})
@@ -1705,10 +1707,10 @@ def test_a_change_delivered_to_a_link_paused_here_is_taken_for_its_removals_alon
     assert (_row(server, link_id).gotUpTo, _row(server, link_id).needsFull) == (3, False)
 
 
-def test_a_receipt_delivered_ahead_of_its_change_is_taken_with_it_and_not_fetched(
+def test_a_document_delivered_ahead_of_its_change_is_taken_with_it_and_not_fetched(
     server, peer, monkeypatch
 ):
-    """§4.3.4, S11.4: a receipt the peer sent before the change naming it is the change's,
+    """§4.3.4, S11.4: a document the peer sent before the change naming it is the change's,
     under the name it was kept by; it is neither fetched nor waited for, and nothing is held
     for the link once the change is taken. The answer is the change's `have`."""
     from moolakata.links import receive, routes
@@ -1717,7 +1719,7 @@ def test_a_receipt_delivered_ahead_of_its_change_is_taken_with_it_and_not_fetche
     link_id = _link(server, peerKey=src.public, copyPublicKey="Y29weQ")
     monkeypatch.setattr(routes, "DELIVERED", routes.Delivered())
     data = b"sealed by the peer"
-    routes.DELIVERED.put(link_id, "Rcpt_1", receive.keep_delivered(server, link_id, [data]))
+    routes.DELIVERED.put(link_id, "Docmt_1", receive.keep_delivered(server, link_id, [data]))
     fetched = []
 
     def iter_file(srv, address, peer_key, file_id, digest_out, pins=None):
@@ -1725,16 +1727,16 @@ def test_a_receipt_delivered_ahead_of_its_change_is_taken_with_it_and_not_fetche
         raise UNREACHABLE
 
     monkeypatch.setattr(client, "iter_file", iter_file)
-    entry = {"id": "Rcpt_1", "name": "r.png", "sealedLength": len(data)}
+    entry = {"id": "Docmt_1", "name": "r.png", "sealedLength": len(data)}
     entry["sealedSha256"] = hashlib.sha256(data).hexdigest()
     change = src.change(1, fetch=[entry])
     assert _delivered(server, link_id, {"change": change}) == {"have": 1}
     assert fetched == []
     with server.db.read(unscoped="test") as s:
         (row,) = s.scalars(select(LinkFile).where(LinkFile.linkId == link_id))
-        assert (row.fileId, row.name, row.tries, row.missedAt) == ("Rcpt_1", "r.png", 0, None)
+        assert (row.fileId, row.name, row.tries, row.missedAt) == ("Docmt_1", "r.png", 0, None)
         staged = lcopy.handoff(server.config.data_dir, link_id, "files")
-        assert (staged / sealed.staged_name("Rcpt_1")).is_file(), "staged for the copy's worker"
+        assert (staged / sealed.staged_name("Docmt_1")).is_file(), "staged for the copy's worker"
     assert routes.DELIVERED.take(link_id) is None
 
 

@@ -101,13 +101,13 @@ def test_a_counter_is_governed_by_none():
     counters = [c for t in metadata.tables.values() for c in t.c if c.name.startswith(COUNTER)]
     assert {f"{c.table.name}.{c.name}" for c in counters} >= {
         "User.version",
-        "Receipt.versionBackEnd",
+        "Document.versionBackEnd",
     }
     assert [c for c in counters if counter_of(c) is not None] == []
 
 
 def _uploaded(server):
-    from test_receipts import png, upload
+    from test_documents import png, upload
 
     make_user(server, "bart")
     c = sign_in(server, "bart")
@@ -115,36 +115,36 @@ def _uploaded(server):
 
 
 def _read(server, rid: str, lines: list[str]) -> None:
-    """What the reader writes once its worker has read the receipt's file (S9.8.4)."""
-    from moolakata.receipts.reading import save_reading
-    from moolakata.store.entities.receipts import Receipt
+    """What the reader writes once its worker has read the document's file (S9.8.4)."""
+    from moolakata.documents.reading import save_reading
+    from moolakata.store.entities.documents import Document
 
-    with server.db.tx(unscoped="receipts.reading: read one") as s:
-        save_reading(s, s.get(Receipt, rid), lines, "ocr", "test")
+    with server.db.tx(unscoped="documents.reading: read one") as s:
+        save_reading(s, s.get(Document, rid), lines, "ocr", "test")
 
 
 def _save(c, rid: str, version: int, **fields):
-    op = {"op": "update", "entity": "Rcpt", "id": rid, "version": version, "fields": fields}
+    op = {"op": "update", "entity": "Docmt", "id": rid, "version": version, "fields": fields}
     return c.post("/ui/api/save", json={"ops": [op]})
 
 
-def test_a_reading_that_lands_while_a_receipt_is_open_never_makes_its_save_stale(server):
+def test_a_reading_that_lands_while_a_document_is_open_never_makes_its_save_stale(server):
     """S9.8.4, S13.8.6: what the reader writes (its status, text and suggestions) is counted
     by `versionBackEnd`; the person's typed fields are kept, so their save, made against the
-    `version` they read, goes in, and the receipt shows the reading."""
+    `version` they read, goes in, and the document shows the reading."""
     c, rid = _uploaded(server)
-    typed = c.get(f"/ui/api/receipts/{rid}").json()
+    typed = c.get(f"/ui/api/documents/{rid}").json()
     r = _save(c, rid, typed["version"], date="2026-10-02", amount="12.50", payee="Blue Bottle")
     assert r.status_code == 200, r.text
-    held = c.get(f"/ui/api/receipts/{rid}").json()
+    held = c.get(f"/ui/api/documents/{rid}").json()
     _read(server, rid, ["BLUE BOTTLE COFFEE #042", "10/02/2026", "TOTAL 12.50"])
-    now = c.get(f"/ui/api/receipts/{rid}").json()
+    now = c.get(f"/ui/api/documents/{rid}").json()
     assert now["version"] == held["version"]
     assert now["versionBackEnd"] > held["versionBackEnd"]
     assert (now["readStatus"], now["readMethod"]) == ("read", "ocr")
     r = _save(c, rid, held["version"], notes="Coffee with Lisa")
     assert r.status_code == 200, r.text
-    after = c.get(f"/ui/api/receipts/{rid}").json()
+    after = c.get(f"/ui/api/documents/{rid}").json()
     assert (after["notes"], after["payee"], after["readStatus"]) == (
         "Coffee with Lisa", "Blue Bottle", "read",
     )  # fmt: skip
@@ -152,10 +152,10 @@ def test_a_reading_that_lands_while_a_receipt_is_open_never_makes_its_save_stale
 
 def test_a_reading_that_fills_a_field_the_person_holds_makes_their_save_stale(server):
     """S9.8.1, S13.8.6: a field a person edits is governed by `version` whoever writes it, so a
-    reading that fills one in tells whoever holds the receipt open: their save is refused with
-    the receipt as it now is."""
+    reading that fills one in tells whoever holds the document open: their save is refused with
+    the document as it now is."""
     c, rid = _uploaded(server)
-    held = c.get(f"/ui/api/receipts/{rid}").json()
+    held = c.get(f"/ui/api/documents/{rid}").json()
     _read(server, rid, ["BLUE BOTTLE COFFEE #042", "TOTAL 12.50"])
     r = _save(c, rid, held["version"], notes="Coffee with Lisa")
     assert r.status_code == 412, r.text
@@ -164,15 +164,15 @@ def test_a_reading_that_fills_a_field_the_person_holds_makes_their_save_stale(se
     assert current["current"]["amount"] == "12.50"
 
 
-def test_a_receipt_read_again_to_what_it_read_before_never_makes_its_save_stale(server):
-    """S9.8.6, S13.8.6: read again, a receipt whose fields still hold what its last reading
+def test_a_document_read_again_to_what_it_read_before_never_makes_its_save_stale(server):
+    """S9.8.6, S13.8.6: read again, a document whose fields still hold what its last reading
     filled in is given them only where they differ, so a draft read since stays good."""
     c, rid = _uploaded(server)
     lines = ["BLUE BOTTLE COFFEE #042", "TOTAL 12.50"]
     _read(server, rid, lines)
-    held = c.get(f"/ui/api/receipts/{rid}").json()
+    held = c.get(f"/ui/api/documents/{rid}").json()
     assert held["amount"] == "12.50"
     _read(server, rid, lines)
-    assert c.get(f"/ui/api/receipts/{rid}").json()["version"] == held["version"]
+    assert c.get(f"/ui/api/documents/{rid}").json()["version"] == held["version"]
     r = _save(c, rid, held["version"], notes="Coffee with Lisa")
     assert r.status_code == 200, r.text

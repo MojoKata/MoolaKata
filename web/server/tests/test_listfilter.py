@@ -265,7 +265,7 @@ def _as_held(kind: str, value):
 
 @pytest.mark.parametrize("case", CASES, ids=[f"{c['kind']}: {c['why']}" for c in CASES])
 def test_a_case_holds_in_python_as_in_sql(case):
-    """S13.8.5.3: rows worked out in Python (receipts) are filtered by the same rules."""
+    """S13.8.5.3: rows worked out in Python (documents) are filtered by the same rules."""
     field = Field(case["kind"], get=lambda r: r)
     test = predicate(json.dumps(case["query"]), {"v": field}, dt.date.fromisoformat(case["today"]))
     assert test(_as_held(case["kind"], case["value"])) == case["expect"], case["why"]

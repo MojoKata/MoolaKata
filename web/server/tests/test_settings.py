@@ -426,7 +426,7 @@ def test_every_setting_is_held_by_its_key_in_its_section_with_a_default_its_chec
     assert all(d.key == k for k, d in defs.items())
     assert {d.section for d in defs.values()} == {
         "general", "email", "sessions", "signup", "passwords", "prices", "bitcoin", "links",
-        "connector", "courier", "network", "imports", "receipts", "storage", "backups", "alerts",
+        "connector", "courier", "network", "imports", "documents", "storage", "backups", "alerts",
         "keys",
     }  # fmt: skip
     assert defs["smtpPort"].section == "email" and defs["smtpPort"].default == 587

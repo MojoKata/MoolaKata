@@ -631,7 +631,7 @@ PEER_PAUSED = client.refusal("link-paused", 403)
 def exchange(srv, link_id: str) -> None:
     """One exchange with the peer (S11.2–S11.4), made by whichever side can reach the other:
     each side's directory and copy key for the other's, the peer's change for this side in its
-    answer, and then this side's change for the peer, its receipts sent ahead of it. A link
+    answer, and then this side's change for the peer, its documents sent ahead of it. A link
     paused on either side exchanges its removals alone (link-protocol.md §4.3.6). Only a
     signed `link-ended` ends the link here (S11.6). One at a time per link (`PULLS`). Whatever
     else fails is recorded as refused (S11.7), the hourly run and Pull now alike, and raised as
@@ -780,8 +780,8 @@ def _exchange(srv, link_id: str) -> None:
 
 def _rest_of_exchange(srv, link_id: str, out: dict) -> None:
     """After the exchange call: the peer's change taken, part by part, each read when `next`
-    asks for it from the cursor the last carried; the receipts not yet arrived asked for
-    again; then this side's change sent, a part at a time, each of its receipts ahead of it."""
+    asks for it from the cursor the last carried; the documents not yet arrived asked for
+    again; then this side's change sent, a part at a time, each of its documents ahead of it."""
     from . import parts, receive
     from .copies import file_store
 
@@ -830,8 +830,8 @@ def _rest_of_exchange(srv, link_id: str, out: dict) -> None:
                 _deliver_file(srv, link_id, f["id"])
             except LinkError as e:
                 # The peer fetches what it lacks, and keeps any it can't as not arrived: one
-                # receipt never holds the change back (S11.4).
-                log.info("delivering a receipt to link %s failed: %s", link_id, e.code)
+                # document never holds the change back (S11.4).
+                log.info("delivering a document to link %s failed: %s", link_id, e.code)
         answer = call(srv, link_id, "/link/v1/deliver", {"change": part})
         if not part.get("cursor"):
             # The last part: the peer has the change once its `have` reaches it.
@@ -913,7 +913,7 @@ def _taken(srv, link_id: str) -> None:
 def _removals_exchanged(srv, link_id: str, out: dict) -> None:
     """After the exchange call on a link paused on either side (S11.4, link-protocol.md
     §4.3.6): the peer's removals taken, and this side's sent, nothing else either way; no
-    further parts, and no receipts delivered or fetched."""
+    further parts, and no documents delivered or fetched."""
     from . import receive, serve
 
     if out.get("change"):
@@ -953,11 +953,11 @@ def _copy_key(value) -> str | None:
 
 
 def _deliver_file(srv, link_id: str, file_id: str) -> None:
-    """One of this side's receipts, sealed to the peer's copy key, sent ahead of the change
+    """One of this side's documents, sealed to the peer's copy key, sent ahead of the change
     that names it (link-protocol.md §4.3)."""
     from . import serve
 
-    path, digest = serve.sealed_receipt(srv, link_id, file_id)
+    path, digest = serve.sealed_document(srv, link_id, file_id)
     with srv.db.read(unscoped="links.manage: deliver file") as s:
         link = _get(s, link_id)
         address, peer, pinned = link.address, keys.unb64(link.peerKey), pins(link)
@@ -998,7 +998,7 @@ def answer_exchange(
     from . import PROTOCOL, parts, receive, serve, workers
     from .routes import DELIVERED
 
-    # Receipts the peer delivered ahead of a part that never came wait no longer: its new
+    # Documents the peer delivered ahead of a part that never came wait no longer: its new
     # exchange reads that change again and delivers them again (link-protocol.md §4.3.4); the
     # sweep takes their files (S11.9.6.6).
     DELIVERED.take(link.id)

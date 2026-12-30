@@ -17,10 +17,10 @@ from .. import (
     activity,
     categories,
     clock,
+    documents,
     ids,
     loans,
     options,
-    receipts,
     reimbursements,
     tags,
     user_zones,
@@ -44,7 +44,7 @@ from ..store.entities.accounts import (
     Transaction,
     TransactionTag,
 )
-from ..store.entities.receipts import ReceiptLink
+from ..store.entities.documents import DocumentLink
 from ..store.repos import ledger as repo
 from ..store.rows import by_key
 from ..store.sortings import ordered, sort_key
@@ -158,7 +158,7 @@ class TxnOut(Model):
     picks: list[PickOut] = Field(default_factory=list)
     tags: list[str]  # those the reader sees, by name (S2.6.1)
     tagIds: list[str]
-    receipts: int
+    documents: int
     access: Access
     # Why its kind, amount, shares, price, day and payee are fixed, for what a corporate
     # action, an assignment or an exercise made (S2.4.7, S3.4); none for any other.
@@ -197,9 +197,9 @@ class Categorize(Ticked):
 
 
 class Attach(Ticked):
-    """Receipts already uploaded, attached to the rows ticked (S12.2.3, S9.3)."""
+    """Documents already uploaded, attached to the rows ticked (S12.2.3, S9.3)."""
 
-    receiptIds: list[IdOf("Rcpt")] = Field(..., min_length=1, max_length=50)  # type: ignore[valid-type]
+    documentIds: list[IdOf("Docmt")] = Field(..., min_length=1, max_length=50)  # type: ignore[valid-type]
 
 
 class Done(Model):
@@ -307,9 +307,9 @@ def shape(
         k: None if any(x.costBasis is None for x in v) else sum(x.costBasis for x in v)
         for k, v in by_move.items()
     }
-    from .. import receipts as receipt_store
+    from .. import documents as document_store
 
-    attached = receipt_store.receipts_of(s, ids_)
+    attached = document_store.documents_of(s, ids_)
     finished = {
         r.id
         for r in s.scalars(
@@ -361,7 +361,7 @@ def shape(
                 picks=[_pick_read(x) for x in picked.get(t.id, [])],
                 tags=[x.name for x in tagged.get(t.id, [])],
                 tagIds=[x.id for x in tagged.get(t.id, [])],
-                receipts=len(attached.get(t.id, [])),
+                documents=len(attached.get(t.id, [])),
                 access=Access.of(held[t.accountId].child()),
                 figuresFixed=_fixed_by_action(s, t),
                 reinvestmentId=t.reinvestmentId,
@@ -1223,23 +1223,24 @@ def categorize(body: Categorize, request: Request, c: Caller = Depends(caller)):
 
 @router.post("/transactions/attach", response_model=Done)
 def attach(body: Attach, request: Request, c: Caller = Depends(caller)):
-    """Receipts already uploaded, attached to the rows ticked, or every row of a result but
+    """Documents already uploaded, attached to the rows ticked, or every row of a result but
     those unticked, of those the caller may change (S12.2.3, S9.3): Transactions upload none.
-    A receipt on a row already is left as it is; `changed` counts the rows given one, and
-    Activity says how many receipts went on how many rows, per account."""
+    A document on a row already is left as it is; `changed` counts the rows given one, and
+    Activity says how many documents went on how many rows, per account."""
     _checked(body)
     srv = server(request)
     with srv.db.tx(user=c.id) as s:
         chosen = [
-            receipts.to_attach(s, c.id, rid, "receiptIds") for rid in dict.fromkeys(body.receiptIds)
+            documents.to_attach(s, c.id, rid, "documentIds")
+            for rid in dict.fromkeys(body.documentIds)
         ]
         per_account: dict[str, int] = {}
         for t, a in _ticked(s, c, body):
             made = 0
             for r in chosen:
-                have = by_key(s, ReceiptLink, receiptId=r.id, kind="transaction", itemId=t.id)
+                have = by_key(s, DocumentLink, documentId=r.id, kind="transaction", itemId=t.id)
                 if have is None or have.deleted:
-                    receipts.link(s, c.id, r, "transaction", t.id, ids.new_id("RcLnk"))
+                    documents.link(s, c.id, r, "transaction", t.id, ids.new_id("DcLnk"))
                     made += 1
             if made:
                 per_account[a.id] = per_account.get(a.id, 0) + 1
@@ -1247,17 +1248,17 @@ def attach(body: Attach, request: Request, c: Caller = Depends(caller)):
             a = s.get(Account, aid)
             activity.record(
                 s,
-                "receipts.attached",
+                "documents.attached",
                 actor=c.id,
                 subject_kind="account",
                 subject_id=aid,
                 owner=a.ownerId,
-                detail={"receipts": len(chosen), "count": n},
+                detail={"documents": len(chosen), "count": n},
             )
     if per_account:
         srv.events.publish("saved", users=[c.id])  # as a save does (S12.6)
         for r in chosen:
-            srv.events.publish("receipt", {"id": r.id}, users=[c.id])
+            srv.events.publish("document", {"id": r.id}, users=[c.id])
     return Done(changed=sum(per_account.values()))
 
 

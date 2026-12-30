@@ -1,7 +1,7 @@
 """Settings (requirements S16), in headless Chromium, as the household's admin: each change is
 put back after it, so the household the other browser tests share is as it was. Sign-up's
 domains and the network's ranges; price sources added, keyed, switched and removed; tax-table
-figures corrected, refused and put back; receipts read again; email's test and its queue;
+figures corrected, refused and put back; documents read again; email's test and its queue;
 backups made, their copies and time; key storage's test, Verify Key, Rotate and Re-encrypt
 refused or cancelled, a copy's removal refused, and the states only a host makes (previous
 keys, a re-encryption's report, a restore's); the rotation reminder; each section failed."""
@@ -418,14 +418,14 @@ def test_a_bitcoin_models_figure_is_corrected_refused_out_of_order_and_put_back(
     page.close()
 
 
-def test_receipts_are_queued_to_be_read_again(browser, household):
+def test_documents_are_queued_to_be_read_again(browser, household):
     # The host's sandbox, and a queue never run, are the test's own (S9.8.7).
     h = household
     page, problems = signed_in(browser, h, "/ui/", "main")
     queue = {"waiting": 1, "reading": 0, "read": 0, "failed": 0, "lastRun": None,
              "fileSandbox": False}  # fmt: skip
-    page.route("**/ui/api/settings/receipts", lambda route: route.fulfill(json=queue))
-    page.goto(h.base + "/ui/settings/receipts")
+    page.route("**/ui/api/settings/documents", lambda route: route.fulfill(json=queue))
+    page.goto(h.base + "/ui/settings/documents")
     wait(page, "main h3:text-is('Reading')", problems)
     assert (
         page.locator("[data-help=file-sandbox]")
@@ -434,7 +434,7 @@ def test_receipts_are_queued_to_be_read_again(browser, household):
     )
     assert page.locator('main .list-item:has-text("Last read")').inner_text().endswith("never")
     page.get_by_role("button", name="Re-read All Receipts").click()
-    wait(page, f'{SAVED_TOAST}:has-text("Every receipt is queued to be read again")', problems)
+    wait(page, f'{SAVED_TOAST}:has-text("Every document is queued to be read again")', problems)
     assert problems == []
     page.close()
 
@@ -845,11 +845,11 @@ def test_what_only_the_host_brings_about_is_said_on_key_storage(browser, househo
             "scheduled": {"at": "2026-01-01T00:00:00Z", "why": "rotation", "copies": {},
                           "started": False},
             "lastReencryption": {"finishedAt": "2026-01-01T00:00:00Z", "why": "host",
-                                 "receiptsSetAside": ["r1"], "secretsSetAside": [],
+                                 "documentsSetAside": ["r1"], "secretsSetAside": [],
                                  "copies": {"db-old.sqlite": "left under an old key"},
                                  "rotationUnfinished": "e5f6-a7b8"},
             "lastRestore": {"at": "2026-01-01T00:00:00Z", "source": "backup-1.tar",
-                            "receiptsSetAside": [], "receiptsUnopened": ["x"],
+                            "documentsSetAside": [], "documentsUnopened": ["x"],
                             "secretsUnopened": []}}  # fmt: skip
     copies = {"copies": [
         {"name": "db-a.sqlite", "what": "a database copy", "made": "2026-01-01T00:00:00Z",
@@ -878,11 +878,11 @@ def test_what_only_the_host_brings_about_is_said_on_key_storage(browser, househo
     assert "and by the host's snapshots until it prunes them" in text
     assert "Last confirmed with moolakata keys verify on " in text
     assert "Without the recovery phrase, nothing here or in a backup opens." in text
-    assert ", on the host: set aside 1 receipt files and left 0 secrets" in text
+    assert ", on the host: set aside 1 document files and left 0 secrets" in text
     assert "The rotation did not finish: re-encrypted under e5f6-a7b8" in text
     expect(page.locator("main .pill.warn:has-text('old key')")).to_have_count(1)
     assert "A re-encryption, brought by a rotation, waits for the restart" in text
-    assert "After the restore of backup-1.tar: 1 receipts' files do not open" in text
+    assert "After the restore of backup-1.tar: 1 documents' files do not open" in text
     # Waiting for the restart, there is nothing to rotate or re-encrypt.
     expect(page.get_by_role("button", name="Rotate", exact=True)).to_have_count(0)
     page.get_by_role("button", name="Forget").click()

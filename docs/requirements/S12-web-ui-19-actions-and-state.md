@@ -5,7 +5,7 @@
     1. **An action not open to them now**, by why:
        1. **Permission on this record** (it is shared with them to read; only its owner shares,
           deletes or changes its settings; another user's category) or **state they could
-          change** (changes are to be saved first; a filing is needed first; the receipt is
+          change** (changes are to be saved first; a filing is needed first; the document is
           being read): the action stays where it is, unavailable. It looks off, reaches the
           keyboard, does nothing when pressed, and its tooltip says why (*Shared with you to
           read*, *Only its owner shares it*, *Save changes first*). It is never replaced by a
@@ -48,7 +48,7 @@
        3. A row's own control stays only for the one field the row is mostly there to set (a
           transaction's category, a plan's amounts); anything else is changed in the dialog.
        4. A row that shows more of itself (a holding's lots) does so from a button on its
-          name. A card or a chip that is one button (a receipt, a gift), and a link to a page,
+          name. A card or a chip that is one button (a document, a gift), and a link to a page,
           open as they are.
     6. **One component each** draws them, the same on every screen. A test fails on an
        action left out because of a permission on its record, on one shown unavailable

@@ -40,7 +40,8 @@
             isn't shown;
          3. **a gift plan**, to the linked readers it names (S7.8.5): the plan, its receivers
             and givers by name, and its gifts, with a gift's documents when **Include
-            receipts** is ticked for them (S11.5.1);
+            receipts** (a receipt) or **Include documents** (any other kind) is ticked for
+            them (S11.5.1);
          4. **a portfolio**: the portfolio and which accounts it holds. It counts only the
             accounts its viewer can see (S5.1.1), and those cross as accounts of their own;
          5. **prices**: the source's daily closes for what its shared accounts hold or watch,

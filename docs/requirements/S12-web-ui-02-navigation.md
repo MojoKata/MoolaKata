@@ -6,7 +6,7 @@
       budget's month (S7.12), upcoming recurring transactions (those due in the next 30 days,
       at most five), occasions inside their reminder time (S7.7.3), giving against its
       target, the **Plans** card of active projections (S6.8), and transactions to
-      categorize, receipts in the inbox (opening Receipts on its Inbox), lots still held,
+      categorize, documents in the inbox (opening Documents on its Inbox), lots still held,
       whole or in part, without a cost basis (opening Positions on them, S12.2.5; one sold
       is its sale's, on the Taxes badge, S12.1.1.1), stale prices, stale valuations, or
       sources and imports that need attention;
@@ -23,8 +23,12 @@
       *Transactions*, *Reconcile* (every account kept from files or statements: banking,
       card, brokerage, retirement, plan, 529, HSA, DAF and exchange accounts, S1.11; a loan
       is checked on its Overview instead, S1.9.4),
-      *Receipts* (those kept with the account, its statements among them, or with its
-      transactions or what it holds, newest first, with upload as on the Receipts screen),
+      *Documents* (those kept with the account, its statements among them, or with its
+      transactions or what it holds, newest first, with upload as on the Documents screen),
+      and its Overview's **Documents** card (what is kept on the account itself but its
+      statements: each opens its dialog and is detached by its ✕; **Add Document**
+      uploads, asking *Receipt(s)?* (S9.1.1), and **Attach from the inbox** attaches one
+      uploaded already),
       *Sharing* and *Settings* (how it is kept current, lot method, import mappings).
       Some types add tabs: a loan *Schedule* and *Payoff* (S1.9, S6.10); a 529
       *Contributions*, *Withdrawals* and *Goal* (S1.8); a physical-asset account *Items*
@@ -32,22 +36,22 @@
    3. **Transactions**, with the tabs *Transactions*, *Rules* and *Tags*:
       1. *Transactions* (`/ui/transactions`): every account's transactions together, searched
          by payee or memo above the grid and filtered by its columns (S12.20.17): Date, Payee,
-         Category, Account, Tags and Amount, with bulk categorize, split, attach receipt, and
+         Category, Account, Tags and Amount, with bulk categorize, split, attach document, and
          **Import**; `?category=<id>` opens it with the Category column filtered to it. The
          list is a data grid (S12.20): Date, Payee, Category, Account, Tags (each a chip,
-         S2.6.1.5), Receipt, Amount, and each
+         S2.6.1.5), Document, Amount, and each
          row's ✎ (👁 on a row read through a share) at its end; sorted by Date, Payee or Amount.
          Rows ticked, every row of the list included (S12.20.10), are categorized together by
          **Categorize…**, the count ticked beside it. A row's category changes in its cell
-         (S12.20.13): a split, a trade or a transfer has none to change. The Receipt column
-         shows a clip where receipts are attached, the count its tooltip, and on a row the
-         person may change, a dim clip that attaches one. **Attach Receipt…**, beside
-         **Categorize…**, attaches receipts to the rows ticked, every row included, those the
+         (S12.20.13): a split, a trade or a transfer has none to change. The Document column
+         shows a clip where documents are attached, the count its tooltip, and on a row the
+         person may change, a dim clip that attaches one. **Attach Document…**, beside
+         **Categorize…**, attaches documents to the rows ticked, every row included, those the
          person may change, and Activity says how many transactions they went on. These and
-         a transaction's dialog attach receipts already uploaded (S9.3), and never upload one:
-         the **receipt picker** is the Receipts list in small, its search and its **Inbox** /
-         **All** switch on Inbox, the receipts ticked attached; with the inbox empty it says
-         so and links to Receipts. An account's
+         a transaction's dialog attach documents already uploaded (S9.3), and never upload one:
+         the **document picker** is the Documents list in small, its search and its **Inbox** /
+         **All** switch on Inbox, the documents ticked attached; with the inbox empty it says
+         so and links to Documents. An account's
          *Transactions* tab is the same grid without the Account column. A
          transaction's dialog marks it reimbursable (S2.9), and its **In budgets** line names
          each budget counting it, what it counts as there, and that budget's **Leave out**
@@ -71,16 +75,16 @@
             first*;
       3. *Tags* (`/ui/transactions/tags`): the user's private tags and the household's public
          ones (S2.6.1), by name, each as its chip (S2.6.1.5) with its kind (*public* or
-         *private*), its color, and how many of the transactions and receipts the user sees
+         *private*), its color, and how many of the transactions and documents the user sees
          it is on, and what may be done with it, its row actions (S12.20.19) but for its color:
          1. **Make Public…**, on a private tag (shown off on a public one, *It is public
             already*), asks first and says it can't be undone; when a
-            public tag has its name, it says the private tag's transactions and receipts take
+            public tag has its name, it says the private tag's transactions and documents take
             that one and the private tag goes.
          2. **Rename…** and **Delete…**, on a tag the user may change: a private tag is its
             user's, a public one its maker's and an admin's. Another's public tag shows them
             off, the tooltip naming who may (*Only Jane or an admin renames it*). Delete asks
-            first, naming how many transactions and receipts it comes off; a public tag comes
+            first, naming how many transactions and documents it comes off; a public tag comes
             off everyone's.
          3. **Color**: the tag's color picker button (S17.3.10.9), a small swatch of its
             color, whose menu holds the palette's twelve colors (S12.8.1), the tag's own
@@ -151,21 +155,25 @@
       plans*), *People*, *Gifts* (ideas to given, and received), and *Spending* by person,
       occasion and year (S7.7, S7.8). A plan's page holds its receivers, givers, gifts and
       spending per year against its budget; a person's page their details, the plans they
-      receive in, the ideas for them and what was given to them over the years;
+      receive in, the ideas for them, what was given to them over the years, and a
+      **Documents** card as an account's (S12.2.2, S9.3), its documents seen as the person
+      is (S9.6);
    9. **Giving**: the year's target and progress, donations, organizations and the DAF
       (S7.9);
    10. **Taxes**: the tax-book picker (year and filers), **New tax book** and **Share**, then
        the panels of S8, with *Filings* and *Documents* (received and filed, S8.14–S8.17);
-   11. **Receipts**: the inbox (`?show=inbox` opens on it) and every receipt, with upload,
-       searched, as **Cards** (a
-       gallery, each receipt's picture with its payee, date, amount and what it is attached to)
-       or as **Rows** (the data grid, S12.20: Picture, Date, Payee, Amount, Attached To, Tags
+   11. **Documents**: **Show** as **Inbox** (`?show=inbox` opens on it), **Filed**
+       (`?show=filed`, S9.10) or **All**, and **Kind** (any, or one kind of S9.9), with
+       **Upload** and files dropped on the screen asking first *Receipt(s)?* and *Shared
+       with* (the upload dialog, S9.1.1); searched, as **Cards** (a
+       gallery, each document's picture with its payee, date, amount and what it is attached to)
+       or as **Rows** (the data grid, S12.20: Picture, Kind, Date, Payee, Amount, Attached To, Tags
        (each a chip, S2.6.1.5) and Uploaded), the switch beside the search and kept in the
        browser. Both are one list read a block at a time (S13.8.5): the gallery wraps the
        cards into rows as the width holds and draws only those in view, its scrollbar covering
-       every receipt. The rows filter by their columns on the server (S12.20.17), and those
+       every document. The rows filter by their columns on the server (S12.20.17), and those
        filters hold in the gallery too, which says how many beside the switch and clears them.
-       An account's Receipts tab is the same, of that account's;
+       An account's Documents tab is the same, of that account's;
    12. **Watchlist** *(small)*: instruments the user follows without holding them, theirs
        alone (S12.10.3.4). **Symbol** and **Add** put one at the end of the list, with
        **Coin** for a coin's ticker (S2.1); a symbol on the list already, or one with no price

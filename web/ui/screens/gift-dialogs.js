@@ -13,8 +13,8 @@ import { Field, Input, NumberInput, Seg, Select, Switch } from '../kit/fields.js
 import { Reads } from '../components/reads.js';
 import { Icon } from '../kit/icon.js';
 import { toast } from '../kit/toast.js';
-import { ACCEPT, GiftLineRec, uploadAll } from '../components/receipt.js';
-import { addsUp, followed, giftCost, leftOf } from '../components/receipt-lines.js';
+import { ACCEPT, GiftLineRec, uploadAll } from '../components/document.js';
+import { addsUp, followed, giftCost, leftOf } from '../components/document-lines.js';
 import { ListGrid, useTyped } from '../components/listgrid.js';
 import { isTicked } from '../kit/grid/selection.js';
 import { Amt, problems } from '../kit/amount.js';
@@ -766,7 +766,7 @@ export function PlanDialog({ close, plan: row }) {
 
 // ---------- a gift (S7.8) ----------
 
-/** A gift (S7.8), as its dialog's draft edits it, its receipts kept with it. */
+/** A gift (S7.8), as its dialog's draft edits it, its documents kept with it. */
 class GiftRec extends Rec {
   /** @override */
   static prefix = 'Gift';
@@ -789,7 +789,7 @@ class GiftRec extends Rec {
     cash: false,
     thankYou: false,
     receivers: [],
-    receiptIds: [],
+    documentIds: [],
   };
   /** @override */
   static rules = {
@@ -858,7 +858,7 @@ export function GiftDialog({ close, gift, start, fromRow }) {
         ),
         people: gift.people.map((/** @type {any} */ x) => x.id),
         transactionId: gift.paid?.transactionId ?? null,
-        receiptIds: gift.documents.map((/** @type {any} */ d) => d.id),
+        documentIds: gift.documents.map((/** @type {any} */ d) => d.id),
       });
       r.recorder = gift.madeBy;
       // The lines its cost is made of, saved and taken away with it (S7.8.9.3).
@@ -934,12 +934,12 @@ export function GiftDialog({ close, gift, start, fromRow }) {
   const users = (who.users || []).map((u) => ({ key: u.id, label: u.name }));
   const recorder = rec?.recorder || self.id;
   const [busy, setBusy] = useState(false);
-  const ids = /** @type {string[]} */ (rec?.get('receiptIds') || []);
+  const ids = /** @type {string[]} */ (rec?.get('documentIds') || []);
   const send = async (/** @type {FileList} */ files) => {
     setBusy(true);
     try {
       const made = await uploadAll(files);
-      rec?.set('receiptIds', [...ids, ...made.map((r) => r.id)]);
+      rec?.set('documentIds', [...ids, ...made.map((r) => r.id)]);
     } finally {
       setBusy(false);
     }
@@ -1090,16 +1090,16 @@ export function GiftDialog({ close, gift, start, fromRow }) {
             ? html`
               <div class="toolbar">
                 <${Action} class="btn sm" why=${readWhy}><${Icon}
-                  name="clip" /> Attach Receipt</${Action}></div>
+                  name="clip" /> Attach Document</${Action}></div>
             `
             : gift
             ? html`
               <div class="toolbar"><label class="btn sm" for="f-gift-files"><${Icon}
                 name="clip" /> ${busy
                   ? 'Uploading…'
-                  : `Attach Receipt${ids.length ? ` (${ids.length})` : ''}`}</label><input
+                  : `Attach Document${ids.length ? ` (${ids.length})` : ''}`}</label><input
                   id="f-gift-files" class="sr-only" type="file" multiple accept=${ACCEPT}
-                  data-help="receipts" onChange=${(/** @type {any} */ ev) => {
+                  data-help="documents" onChange=${(/** @type {any} */ ev) => {
                     send(ev.currentTarget.files);
                     ev.currentTarget.value = '';
                   }} /></div>
@@ -1125,8 +1125,8 @@ function useLinesOffer(ids, saved) {
     let live = true;
     Promise.all(ids.map(async (id) => {
       const [r, l] = await Promise.all([
-        api.get(`/receipts/${id}`),
-        api.get(`/receipts/${id}/lines`),
+        api.get(`/documents/${id}`),
+        api.get(`/documents/${id}/lines`),
       ]);
       return { id, amount: r.amount, tax: r.tax, lines: l.items };
     })).then((x) => live && setGot(x), () => live && setGot([]));

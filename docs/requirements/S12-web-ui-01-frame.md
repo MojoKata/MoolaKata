@@ -30,8 +30,8 @@
             lot, its basis and its day bought are missing: its gain is unknown until its cost
             is typed, and the return's figures wait on it. Once the year's federal return is
             filed, they stop counting;
-         4. **Receipts**: the person's receipts in the inbox, kept with nothing yet (S9.3),
-            as the Dashboard's line and the Receipts list's Inbox count them; another's inbox
+         4. **Documents**: the person's documents in the inbox, kept with nothing yet (S9.3),
+            as the Dashboard's line and the Documents list's Inbox count them; another's inbox
             never counts;
          5. **Alerts**: the open alerts the person hasn't dismissed (S12.11.4);
          6. **Users and Groups** (admins): the sign-up requests waiting (S10.1.4.2).
@@ -42,7 +42,7 @@
          (S12.2.1), since no return waits on them until they are sold and old lots moved in
          would keep the badge high; and Issues that only inform (an account left out of a
          book, Form 8615, a gift's carried-over basis). A write that moves a person's counts
-         (a transaction categorized, a receipt uploaded, attached, detached or deleted, a
+         (a transaction categorized, a document uploaded, attached, detached or deleted, a
          filing saved, a change after filing settled, an alert dismissed) reaches the badges
          of every page they have open through the live stream (S12.6), without a reload; so
          does a count the clock alone moves (a filing falling due, an occasion entering its

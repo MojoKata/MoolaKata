@@ -250,7 +250,7 @@ def test_the_link_address_and_how_long_a_copy_stays_unlocked_are_saved(page):
 def test_an_unlocked_copy_is_locked_now(page):
     """S11.9.4: an unlocked copy says who unlocked it and when it locks; Lock Now locks it."""
     unlocked = {"unlocked": True, "unlockedBy": "Jane", "locksInSeconds": 1790}
-    listed(page, copy=unlocked | {"sizeBytes": 5_000_000, "receipts": 1, "waiting": 0, "items": 1})
+    listed(page, copy=unlocked | {"sizeBytes": 5_000_000, "documents": 1, "waiting": 0, "items": 1})
     r = copy_row(page)
     expect(r).to_contain_text("by Jane · locks in 30 min")
     expect(r).to_contain_text("4.8 MB · 1 file")
@@ -261,7 +261,7 @@ def test_an_unlocked_copy_is_locked_now(page):
     toast(page, "Locked")
     assert len(sent) == 1
     done_routes(page)
-    listed(page, copy={"sizeBytes": 50_000_000, "receipts": 3, "waiting": 2})
+    listed(page, copy={"sizeBytes": 50_000_000, "documents": 3, "waiting": 2})
     expect(copy_row(page)).to_contain_text("48 MB · 3 files")
     expect(copy_row(page)).to_contain_text("2 changes")
     done_routes(page)
@@ -373,7 +373,7 @@ def test_each_links_state_reads_as_its_pill_with_its_reason(page):
     expect(filling.get_by_role("progressbar").first).to_have_attribute("aria-valuenow", "0")
     out = page.locator('.card:has(h3:has-text("Shared from Here with growing-one"))')
     expect(out).to_contain_text("A budget of Jane Doe since")
-    expect(out).to_contain_text(", with its receipts")
+    expect(out).to_contain_text(", with its documents")
     expect(out).to_contain_text("An item of Jane Doe")
     into = page.locator('.card:has(h3:has-text("Shared from growing-one"))')
     expect(into).to_contain_text("A tax book shared by Robert on")

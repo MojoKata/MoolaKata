@@ -81,6 +81,12 @@
       are deactivated rather than deleted.
    8. **Groups**: admins make named groups of users. Being an admin is membership of the
       built-in **Admins** group. The last active admin cannot be removed or deactivated.
+      The built-in **Everyone** group holds every local user of this server, by itself:
+      each user added later joins it as they are made, an inactive user stays a member
+      and still cannot sign in, and a linked server's user is never one (groups hold
+      local users alone, S10.3.3.2). It cannot be renamed, made inactive, deleted or have
+      its members changed, and it is offered in every Share dialog and share picker
+      (S10.4), where sharing with it shares with the whole household.
    9. **Emails** (plain text): invitation, sign-up confirmation and decision, reset,
       email-change confirmation (to the new address) and notice (to the old one, once the
       change took effect, so a change the person didn't make is noticed), a sign-in from an
@@ -117,26 +123,27 @@
    to can reach any account. Opening a written email is recorded in Activity, with the user it
    is addressed to as its owner (S10.8). Users are not deleted: a user who leaves is made
    inactive (S10.1.7), and their data stays.
-3. **What can be shared**: seven kinds of item, each with one owner and its own list of shares
+3. **What can be shared**: eight kinds of item, each with one owner and its own list of shares
    (people are the household's, S10.10.2):
    | Kind | A share includes |
    |---|---|
-   | **Account** | its transactions, holdings, positions and receipts; a loan's payoff plans and a physical-asset account's items |
+   | **Account** | its transactions, holdings, positions and documents; a loan's payoff plans and a physical-asset account's items |
    | **Portfolio** | its charts and the accounts in it, as S5.1 says |
    | **Budget** | its plan (a line per category), moves, leave-outs, actuals, reserves and trends (S7.1) |
    | **Giving plan** | its target, pace, donations and organizations (S7.9.1) |
    | **Tax book** | its panels, filings and documents (S8.14.3) |
    | **Projection** | its inputs, results and tracking (S6) |
    | **Person** | a private person: their name, birthday and relationships (S10.10.2) |
+   | **Document** | its file, what was read from it, its notes and tags (S9.6, S9.10) |
 
    A gift plan is not shared: its givers plan it together, and it names its linked readers
    itself (S7.7.5, S7.8.5).
 
    Each can be shared with a **user** or a **group**, at:
-   1. **read**: see everything about it. A read share cannot change it, attach receipts or
+   1. **read**: see everything about it. A read share cannot change it, attach documents or
       re-share it.
    2. **write**: also change what the item holds: for an account, add and edit transactions,
-      import, categorize and attach receipts; for the other kinds, edit their entries. A
+      import, categorize and attach documents; for the other kinds, edit their entries. A
       write share cannot delete the item, change its sharing, change its settings or what it
       covers (an account's settings are what its Settings tab holds: its name, institution,
       mask, method, opening balance and its date, how it is kept, when it closed and whether
@@ -148,7 +155,7 @@
    table's access view ([`schema.md`](schema.md) §7): read, and the permissions to change
    what it holds, delete it, share it, and change its settings, what it covers and its
    secrets.
-   3. **People on linked servers**: any of the seven kinds can also be shared with named users
+   3. **People on linked servers**: any of the eight kinds can also be shared with named users
       of a linked server (S11), always **read**. Each server sends its peers its list of active
       users (display name, username, email, sex and stable id, S11.3), so they can be chosen
       like local users. Groups are not sent. When a remote user is deactivated, their shares
@@ -179,16 +186,19 @@
       sharing what is built on it; the Share dialog's guide says so (*sharing a budget shows the
       names of the accounts it counts*).
 4. **The Share dialog** lists every active user, then every active group but the built-in
-   Admins group, then the people on each linked server, each list alphabetical under a heading
+   Admins group, the built-in Everyone group (S10.1.8) first, then the people on each linked server, each list alphabetical under a heading
    with a line on what sharing gives; a list with no one in it has no heading (no groups, no
    *Groups*). Admins is never a grantee: a share to it is refused at the group. Local users and groups have a three-way switch **None ·
    Read · Write**. People on a linked server have **None · Read**, under the server's name,
    which notes that it confirms who they are. Each linked server with anyone set to Read has
-   **Include receipts** (off by default, S11.5); a grant to a local user or a group has none,
-   and one sent with it is refused at it (R3.11). A user who has access only through a group is
+   **Include receipts** and **Include documents** (both off by default, S11.5.1): the
+   first sends the documents of kind receipt that the item's screens name, the second every
+   other kind; a document's own Share dialog has neither, since the document is what it
+   sends. A grant to a local user or a group has neither, and one sent with either is
+   refused at it (R3.11). A user who has access only through a group is
    shown *via* it. Nothing changes until **Save** (with **Discard** beside it): each grant is a
    record of the dialog's draft (S12.15), made, changed or removed by its switch, and Include
-   receipts is set on the grants of that server's people. When a share is removed, the
+   receipts and Include documents are set on the grants of that server's people. When a share is removed, the
    receiver's access ends on their next request. Their own annotations, such as their private
    tags on the account's transactions (S2.6.1), are deleted.
 5. **Through a group**: every member holds the share while they are in the group and it is
@@ -205,7 +215,7 @@
    own window (S12.10).
 8. **Activity** lists the changes worth showing, each naming who made it, a user or System
    (S10.1.10), and what it is about,
-   to the people concerned (the owner, the receivers of any of the seven kinds, a gift plan's
+   to the people concerned (the owner, the receivers of any of the eight kinds, a gift plan's
    givers (S7.8.8), and admins for users, groups and links): shares given or taken away,
    accounts created, closed or deleted, imports, balance adjustments with their notes (S1.11.4),
    rule changes, links made or ended, a written email opened (S10.2), changes to the

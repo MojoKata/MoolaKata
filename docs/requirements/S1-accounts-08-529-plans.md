@@ -12,7 +12,7 @@
       the rest is a gift in its own year.
    3. **Withdrawals** are matched with **qualified expenses** (tuition and fees, room and
       board, books, a computer, K-12 tuition, apprenticeships, student-loan repayment), each
-      with its receipts (S9) and counted in the tax year it was paid, unless another year is
+      with its documents (S9) and counted in the tax year it was paid, unless another year is
       given for it (spring tuition paid in December) in its **Year**, beside its date. A given
       year is the year before or after the year paid, no further: one further off is refused at
       its field, as is a change of the date that would leave it so, and a given year is kept,

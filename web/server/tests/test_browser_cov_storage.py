@@ -17,7 +17,7 @@ pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_storage")]
 
 PASSWORD = "moolakata-dev"
 FIGURES = {
-    "databaseBytes": 3_813_376, "receiptsBytes": 451_343,
+    "databaseBytes": 3_813_376, "documentsBytes": 451_343,
     "expired": {"files": 3, "bytes": 2_000_000}, "later": {"files": 1, "bytes": 1000},
     "forever": {"files": 2, "bytes": 4000}, "deleted": {"files": 2, "bytes": 3000},
     "pruned": 5,
@@ -84,7 +84,7 @@ def test_what_expires_each_year_and_files_no_record_names(page):
 
 
 def test_prune_by_category_asks_the_password_again(page):
-    """S14.10.5: each category and the deleted receipts ticked or not, the count typed to
+    """S14.10.5: each category and the deleted documents ticked or not, the count typed to
     confirm; the password given again when the server asks for it."""
     figures(page)
     visit(page, "/ui/settings/storage")
@@ -94,9 +94,9 @@ def test_prune_by_category_asks_the_password_again(page):
     expect(title).to_have_text("Prune 5 Files")
     dialog.get_by_role("checkbox", name="Groceries").uncheck()
     expect(title).to_have_text("Prune 3 Files")
-    dialog.get_by_role("checkbox", name="Deleted receipts").uncheck()
+    dialog.get_by_role("checkbox", name="Deleted documents").uncheck()
     expect(title).to_have_text("Prune 1 Files")
-    dialog.get_by_role("checkbox", name="Deleted receipts").check()
+    dialog.get_by_role("checkbox", name="Deleted documents").check()
     dialog.get_by_role("checkbox", name="Groceries").check()
     expect(title).to_have_text("Prune 5 Files")
     wrong = {"code": "count-wrong", "detail": "Type 5, the files to prune.",
@@ -115,13 +115,13 @@ def test_prune_by_category_asks_the_password_again(page):
     expect(dialog).to_have_count(0)
     assert sent[-1] == {"categories": ["Medical", "Groceries"], "deleted": True, "count": 5}
     page.unroute_all(behavior="ignoreErrors")
-    # With no deleted receipts, the dialog offers none.
+    # With no deleted documents, the dialog offers none.
     figures(page, deleted={"files": 0, "bytes": 0})
     visit(page, "/ui/settings/storage")
     # Its figures drawn again first, so a page that draws others says what it drew instead.
     expect(page.locator(".content")).to_contain_text("Prune 3 Files (1.9 MB)")
     page.locator(CARD).get_by_role("button", name="Prune 3 Files (1.9 MB)").click()
-    expect(dialog.get_by_role("checkbox", name="Deleted receipts")).to_have_count(0)
+    expect(dialog.get_by_role("checkbox", name="Deleted documents")).to_have_count(0)
     dialog.get_by_role("button", name="Close").click()
     page.unroute_all(behavior="ignoreErrors")
     page.problems[:] = [p for p in page.problems if not p.startswith(("403 for ", "422 for "))]
@@ -143,12 +143,12 @@ def test_how_long_statements_are_kept_is_saved_and_blank_again(page):
 
 
 def period_row(page, path: str):
-    """A category's rows in Keep Receipts For, on the grid (#932)."""
+    """A category's rows in Keep Documents For, on the grid (#932)."""
     return page.locator("[role=row]", has=page.locator("[role=gridcell]", has_text=path))
 
 
 def test_a_categorys_period_offers_its_parents(page):
-    """S14.10.1.1: a category whose parent keeps its receipts for 7 years shows the parent's
+    """S14.10.1.1: a category whose parent keeps its documents for 7 years shows the parent's
     period; under 7 years warns of audit windows; saved, the list reads again."""
     cats = api_items(page, "/ui/api/categories")
     child = next(c for c in cats if c.get("parentId") and c["kind"] != "transfer")
@@ -158,7 +158,7 @@ def test_a_categorys_period_offers_its_parents(page):
         v = pass_on(route).json()
         for c in v["items"]:
             if c["id"] == parent_id:
-                c["keepReceiptsYears"] = 7
+                c["keepDocumentsYears"] = 7
         route.fulfill(json=v)
 
     page.route("**/ui/api/categories", with_parent)
@@ -167,7 +167,7 @@ def test_a_categorys_period_offers_its_parents(page):
     expect(row.first).to_contain_text("7 years, its parent's")
     row.first.get_by_role("button").click()
     dialog = page.locator(".dialog")
-    field = dialog.locator("#f-keep-receipts-years")
+    field = dialog.locator("#f-keep-documents-years")
     expect(field).to_have_attribute("placeholder", "its parent's (7 years)")
     field.fill("3")
     expect(dialog).to_contain_text("Under 7 years: shorter than some IRS audit windows.")
@@ -176,10 +176,10 @@ def test_a_categorys_period_offers_its_parents(page):
     expect(dialog).to_have_count(0)
     page.unroute_all(behavior="ignoreErrors")
     expect(row.first).to_contain_text("3 years")
-    # A category with no parent: a blank keeps its receipts for ever.
+    # A category with no parent: a blank keeps its documents for ever.
     top = next(c for c in cats if not c.get("parentId") and c["kind"] != "transfer")
     period_row(page, top["path"]).first.get_by_role("button").click()
-    expect(dialog.locator("#f-keep-receipts-years")).to_have_attribute("placeholder", "for ever")
+    expect(dialog.locator("#f-keep-documents-years")).to_have_attribute("placeholder", "for ever")
     dialog.get_by_role("button", name="Close").click()
     expect(dialog).to_have_count(0)
     assert page.problems == []

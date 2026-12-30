@@ -24,7 +24,7 @@ from moolakata.store.repos import secrets as secret_repo
 from moolakata.store.sortings import By, Sorting, ordered
 from moolakata.store.tables import metadata
 from moolakata.store.tables._base import Seen, pairs, record
-from moolakata.store.tables.receipts import is_search_table
+from moolakata.store.tables.documents import is_search_table
 
 
 def reencrypted(config, store, master_key, choices=None):
@@ -395,11 +395,11 @@ def _a_signup_request(s):
     return req, "passwordHash", (None, "h2")
 
 
-def _a_receipt(s, owner: str | None = None):
-    from moolakata.store.entities.receipts import Receipt
+def _a_document(s, owner: str | None = None):
+    from moolakata.store.entities.documents import Document
 
-    row = Receipt(
-        id=ids.new_id("Rcpt"), ownerId=owner or new_user(s).id, fileName="till.jpg",
+    row = Document(
+        id=ids.new_id("Docmt"), ownerId=owner or new_user(s).id, fileName="till.jpg",
         mediaType="image/jpeg", size=10, sha256="0" * 64, fileId="f",
     )  # fmt: skip
     return row, "payee", ("Blue Bottle", "Blue Bottle Coffee")
@@ -459,22 +459,22 @@ def _an_option_contract(s):
     return row, "multiplier", (10, 1000)
 
 
-def _a_receipt_link(s):
-    from moolakata.store.entities.receipts import ReceiptLink
+def _a_document_link(s):
+    from moolakata.store.entities.documents import DocumentLink
 
     acct, _ = _an_account_and_instrument(s)
-    receipt, _, _ = _a_receipt(s, new_user(s, "bart").id)
-    s.add(receipt)
+    document, _, _ = _a_document(s, new_user(s, "bart").id)
+    s.add(document)
     s.flush()
-    row = ReceiptLink(
+    row = DocumentLink(
         linkedById=SYSTEM,
-        id=ids.new_id("RcLnk"),
-        receiptId=receipt.id,
+        id=ids.new_id("DcLnk"),
+        documentId=document.id,
         kind="account",
         itemId=acct,
         statement=True,
     )
-    return row, "linkedById", (receipt.ownerId, new_user(s, "lisa").id)
+    return row, "linkedById", (document.ownerId, new_user(s, "lisa").id)
 
 
 def _a_tax_book_change(s):
@@ -514,9 +514,9 @@ BACKGROUND = {
     "Setting": _a_setting,
     # The hourly prune clears a lapsed request's password hash (S10.1.4).
     "SignupRequest": _a_signup_request,
-    # The receipt reader's reading: the fields nobody typed (S9.8.4); its status and text are
+    # The document reader's reading: the fields nobody typed (S9.8.4); its status and text are
     # counted by its back-end counter.
-    "Receipt": _a_receipt,
+    "Document": _a_document,
     # The daily alert summary (S12.11.5) and the hourly exchange's linked users (S11.4), with
     # their persons.
     "User": _a_user,
@@ -532,7 +532,7 @@ BACKGROUND = {
     "OptionContract": _an_option_contract,
     # The connector's statements, kept on their accounts (S18.8), and the move of a closed
     # year's gains any write of the server's own records on its book (S2.8).
-    "ReceiptLink": _a_receipt_link,
+    "DocumentLink": _a_document_link,
     "TaxBookChange": _a_tax_book_change,
 }
 
@@ -574,8 +574,8 @@ def _persons(s, owner: str, prefix: str):
         return Setting(
             updatedById=SYSTEM, id=ids.new_id("Setng"), key="householdName", value='"Home"'
         ), "value"
-    if prefix == "Rcpt":
-        return _a_receipt(s, owner)[0], "payee"
+    if prefix == "Docmt":
+        return _a_document(s, owner)[0], "payee"
     if prefix == "Conn":
         connector = Connector(pairedById=SYSTEM, id=ids.new_id("Cnctr"), state="paired")
         s.add(connector)
@@ -601,7 +601,7 @@ def _persons(s, owner: str, prefix: str):
     return row, "memo"
 
 
-@pytest.mark.parametrize("prefix", ["Txn", "Anchr", "Src", "Conn", "Setng", "Rcpt"])
+@pytest.mark.parametrize("prefix", ["Txn", "Anchr", "Src", "Conn", "Setng", "Docmt"])
 def test_a_persons_stale_save_of_a_counted_table_is_still_refused(server, admin_client, prefix):
     """schema.md §2: a counted table's version locks nothing in the store, but a person's save
     names the version its draft read (S13.8.6), and one older than a background write is
@@ -930,8 +930,8 @@ def test_settings_have_defaults_and_are_checked(db):
 def test_backup_is_verified_restorable_and_pruned(store, keyed_config, tmp_path, master_key):
     with store.db.tx(unscoped="test") as s:
         new_user(s)
-    keyed_config.receipts_dir.mkdir(parents=True)
-    (keyed_config.receipts_dir / "abc.mkr").write_bytes(b"sealed bytes")
+    keyed_config.documents_dir.mkdir(parents=True)
+    (keyed_config.documents_dir / "abc.mkr").write_bytes(b"sealed bytes")
     t0 = dt.datetime(2026, 10, 1, tzinfo=dt.UTC)
     made = [maintenance.backup(keyed_config, store, t0 + dt.timedelta(days=i)) for i in range(5)]
     key = master_key
@@ -1004,7 +1004,7 @@ def test_an_interrupted_reencrypt_is_finished_at_start(
     monkeypatch.undo()
     assert maintenance.next_keyring(keyed_config).exists()
     steps = journaled.journal(keyed_config)["steps"]
-    assert steps["rekeyed"] is True and "secrets" in steps and "receipts" not in steps
+    assert steps["rekeyed"] is True and "secrets" in steps and "documents" not in steps
     again = maintenance.open_store(keyed_config, master_key)
     assert not maintenance.next_keyring(keyed_config).exists()
     assert journaled.journal(keyed_config) is None
@@ -1014,7 +1014,7 @@ def test_an_interrupted_reencrypt_is_finished_at_start(
             secret_repo.use(s, again.keys.keys.secrets, "Smtp", "Smtp_x", "password") == "hunter2"
         )
     done = journaled.report(keyed_config)
-    assert done["backup"] and done["receiptsSetAside"] == []
+    assert done["backup"] and done["documentsSetAside"] == []
     again.db.dispose()
 
 
@@ -1023,10 +1023,10 @@ def test_a_file_or_secret_under_neither_key_is_set_aside_not_fatal(store, keyed_
     from moolakata.keys import files
     from moolakata.store import reencrypt as journaled
 
-    keyed_config.receipts_dir.mkdir(parents=True)
-    public = store.keys.keys.receipts.public_key()
-    files.write(keyed_config.receipts_dir / "good.mkr", [b"ok"], public, "good")
-    (keyed_config.receipts_dir / "broken.mkr").write_bytes(b"not sealed at all")
+    keyed_config.documents_dir.mkdir(parents=True)
+    public = store.keys.keys.documents.public_key()
+    files.write(keyed_config.documents_dir / "good.mkr", [b"ok"], public, "good")
+    (keyed_config.documents_dir / "broken.mkr").write_bytes(b"not sealed at all")
     with store.db.tx(unscoped="test") as s:
         secret_repo.put(s, store.keys.keys.secrets, "Smtp", "Smtp_x", "password", "hunter2", SYSTEM)
         from moolakata.store.entities.core import Secret
@@ -1035,15 +1035,17 @@ def test_a_file_or_secret_under_neither_key_is_set_aside_not_fatal(store, keyed_
         row.nonce = bytes(len(row.nonce))  # a secret that opens under no key
     again = reencrypted(keyed_config, store, master_key)
     done = journaled.report(keyed_config)
-    assert done["receiptsSetAside"] == ["broken.mkr"]
+    assert done["documentsSetAside"] == ["broken.mkr"]
     assert done["secretsSetAside"] == ["Smtp/Smtp_x/password"]
-    assert (keyed_config.data_dir / "receipts-set-aside" / "broken.mkr").exists()
-    assert journaled.opens(keyed_config.receipts_dir / "good.mkr", again.keys.keys.receipts, "good")
+    assert (keyed_config.data_dir / "documents-set-aside" / "broken.mkr").exists()
+    assert journaled.opens(
+        keyed_config.documents_dir / "good.mkr", again.keys.keys.documents, "good"
+    )
     again.db.dispose()
 
 
 @pytest.mark.parametrize(
-    "step", ["backup", "next", "rekeyed", "secrets", "receipts", "keyring", "copies"]
+    "step", ["backup", "next", "rekeyed", "secrets", "documents", "keyring", "copies"]
 )
 def test_a_reencryption_stopped_after_any_step_and_before_its_record_resumes(
     store, keyed_config, monkeypatch, master_key, step
@@ -1054,11 +1056,11 @@ def test_a_reencryption_stopped_after_any_step_and_before_its_record_resumes(
     from moolakata.keys import files
     from moolakata.store import reencrypt as journaled
 
-    keyed_config.receipts_dir.mkdir(parents=True)
+    keyed_config.documents_dir.mkdir(parents=True)
     files.write(
-        keyed_config.receipts_dir / "r1.mkr",
-        [b"a receipt"],
-        store.keys.keys.receipts.public_key(),
+        keyed_config.documents_dir / "r1.mkr",
+        [b"a document"],
+        store.keys.keys.documents.public_key(),
         "r1",
     )
     with store.db.tx(unscoped="test") as s:
@@ -1087,7 +1089,7 @@ def test_a_reencryption_stopped_after_any_step_and_before_its_record_resumes(
         assert (
             secret_repo.use(s, again.keys.keys.secrets, "Smtp", "Smtp_x", "password") == "hunter2"
         )
-    assert journaled.opens(keyed_config.receipts_dir / "r1.mkr", again.keys.keys.receipts, "r1")
+    assert journaled.opens(keyed_config.documents_dir / "r1.mkr", again.keys.keys.documents, "r1")
     assert journaled.journal(keyed_config) is None
     # The old keyring stays until the store has opened under the new one (`tidy`).
     journaled.tidy(keyed_config)
@@ -1097,7 +1099,7 @@ def test_a_reencryption_stopped_after_any_step_and_before_its_record_resumes(
     again.db.dispose()
 
 
-def test_a_receipt_damaged_past_its_first_part_is_set_aside_with_no_half_file(
+def test_a_document_damaged_past_its_first_part_is_set_aside_with_no_half_file(
     store, keyed_config, master_key
 ):
     """Its first chunk opens under the old key, a later one doesn't: the file is set aside as
@@ -1105,17 +1107,17 @@ def test_a_receipt_damaged_past_its_first_part_is_set_aside_with_no_half_file(
     from moolakata.keys import files
     from moolakata.store import reencrypt as journaled
 
-    keyed_config.receipts_dir.mkdir(parents=True)
-    path = keyed_config.receipts_dir / "big.mkr"
-    files.write(path, [os.urandom(200_000)], store.keys.keys.receipts.public_key(), "big")
+    keyed_config.documents_dir.mkdir(parents=True)
+    path = keyed_config.documents_dir / "big.mkr"
+    files.write(path, [os.urandom(200_000)], store.keys.keys.documents.public_key(), "big")
     data = bytearray(path.read_bytes())
     data[files.HEADER + files.CHUNK + files.TAG + 10] ^= 1  # a byte in the second chunk
     path.write_bytes(bytes(data))
-    assert journaled.opens(path, store.keys.keys.receipts, "big")
+    assert journaled.opens(path, store.keys.keys.documents, "big")
     again = reencrypted(keyed_config, store, master_key)
-    assert journaled.report(keyed_config)["receiptsSetAside"] == ["big.mkr"]
+    assert journaled.report(keyed_config)["documentsSetAside"] == ["big.mkr"]
     assert (keyed_config.data_dir / journaled.SET_ASIDE / "big.mkr").exists()
-    assert not list(keyed_config.receipts_dir.glob("*.tmp"))
+    assert not list(keyed_config.documents_dir.glob("*.tmp"))
     again.db.dispose()
 
 
@@ -1308,7 +1310,7 @@ def test_revisions_carry_a_database_from_0001_to_head(tmp_path):
             name: conn.exec_driver_sql(f'SELECT count(*) FROM "{name}"').scalar_one()
             for (name,) in conn.exec_driver_sql(
                 "SELECT name FROM sqlite_master WHERE type = 'table' "
-                "AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'ReceiptSearch%'"
+                "AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'DocumentSearch%'"
             )
         }
 
@@ -1367,7 +1369,7 @@ def test_the_tables_checks_and_unique_indexes_refuse_what_each_says(tmp_path):
     scan's total without whether it was checked (S9.8.2.1.1), two accounts with one Bitcoin node
     wallet (S1.6.2.3), two time zones from one day (S14.9.2), a listed symbol twice (S4.2.2), a
     statement link to anything but an account (S9.3), a reinvestment of no transaction (S2.4.8),
-    an expense's year more than one off its date's (S1.8.3), a receipt line's id of another form
+    an expense's year more than one off its date's (S1.8.3), a document line's id of another form
     (S9.8.9), and a color that isn't the palette's (S12.8.1)."""
     from sqlalchemy.exc import IntegrityError
 
@@ -1375,9 +1377,9 @@ def test_the_tables_checks_and_unique_indexes_refuse_what_each_says(tmp_path):
     migrate.upgrade(engine, None, None)
     uid, pid, acct, link = (ids.new_id(p) for p in ("User", "Persn", "Acct", "Link"))
     a, b = sorted(ids.new_id("Persn") for _ in range(2))
-    inst, rid, txn, tag = (ids.new_id(p) for p in ("Instr", "Rcpt", "Txn", "Tag"))
+    inst, rid, txn, tag = (ids.new_id(p) for p in ("Instr", "Docmt", "Txn", "Tag"))
     org, wallet, qexp = ids.new_id("Orgzn"), ids.new_id("Acct"), ids.new_id("QExpn")
-    rlink = ids.new_id("RcLnk")
+    rlink = ids.new_id("DcLnk")
     with engine.begin() as conn:
         _insert(conn, "Person", id=pid, ownerId=SYSTEM, name="Jane", sex="female")
         _insert(conn, "User", id=uid, personId=pid, username="jane", displayName="Jane")
@@ -1388,7 +1390,7 @@ def test_the_tables_checks_and_unique_indexes_refuse_what_each_says(tmp_path):
         _insert(conn, "Account", id=wallet, ownerId=uid, name="W", type="crypto-wallet",
                 bitcoinNodeWallet=node)  # fmt: skip
         _insert(conn, "Instrument", id=inst, symbol="VTI", instrumentClass="etf")
-        _insert(conn, "Receipt", id=rid, ownerId=uid, fileName="r.pdf", size=3, sha256="h",
+        _insert(conn, "Document", id=rid, ownerId=uid, fileName="r.pdf", size=3, sha256="h",
                 mediaType="application/pdf", fileId="f", amount=500)  # fmt: skip
         _insert(conn, "Transaction", id=txn, accountId=acct, date="2026-09-04", kind="reinvest",
                 amount=-5000, quantity="1")  # fmt: skip
@@ -1396,16 +1398,16 @@ def test_the_tables_checks_and_unique_indexes_refuse_what_each_says(tmp_path):
                 pledgeEvery="month", pledgeFrom="2026-09-01")  # fmt: skip
         _insert(conn, "QualifiedExpense", id=qexp, accountId=acct, date="2026-12-28", year=2027,
                 kind="tuition", amount=400000)  # fmt: skip
-        _insert(conn, "ReceiptLink", id=rlink, receiptId=rid, kind="transaction", itemId=txn)
+        _insert(conn, "DocumentLink", id=rlink, documentId=rid, kind="transaction", itemId=txn)
         _insert(conn, "Tag", id=tag, ownerId=uid, name="new")
         _insert(conn, "Link", id=link, state="invited", role="inviter")
         _insert(conn, "UserTimeZone", id=ids.new_id("UsrTz"), userId=uid,
                 timeZone="America/Denver", since="2026-09-01")  # fmt: skip
-        _insert(conn, "ReceiptLine", id=ids.new_id("RcLin"), receiptId=rid, position=0,
+        _insert(conn, "DocumentLine", id=ids.new_id("DcLin"), documentId=rid, position=0,
                 description="Latte", amount=500)  # fmt: skip
         q = conn.exec_driver_sql
         # What a row is given when nothing is said (S9.8.9, S12.8.1).
-        assert q('SELECT quantity, "fromReading" FROM "ReceiptLine"').one() == ("1", 0)
+        assert q('SELECT quantity, "fromReading" FROM "DocumentLine"').one() == ("1", 0)
         assert q('SELECT color FROM "Tag"').scalar_one() == "c1"
         _insert(conn, "LinkColor", id=ids.new_id("LkCol"), userId=uid, linkId=link, color="c12")
     refused = (
@@ -1416,7 +1418,7 @@ def test_the_tables_checks_and_unique_indexes_refuse_what_each_says(tmp_path):
          "person2Id": b, "relation": "friend", "label": "godmother"}),
         ("ck_Organization_pledge_from", "Organization", {"id": ids.new_id("Orgzn"),
          "ownerId": uid, "name": "Shelter", "pledge": 100, "pledgeEvery": "year"}),
-        ("ck_Receipt_scan_total", "Receipt", {"id": ids.new_id("Rcpt"), "ownerId": uid,
+        ("ck_Document_scan_total", "Document", {"id": ids.new_id("Docmt"), "ownerId": uid,
          "fileName": "s.pdf", "mediaType": "application/pdf", "size": 1, "sha256": "s",
          "fileId": "g", "scanTotal": 1234}),
         ("UNIQUE", "Account", {"id": ids.new_id("Acct"), "ownerId": uid, "name": "B",
@@ -1431,7 +1433,7 @@ def test_the_tables_checks_and_unique_indexes_refuse_what_each_says(tmp_path):
         ("ck_QualifiedExpense_year", "QualifiedExpense", {"id": ids.new_id("QExpn"),
          "accountId": acct, "date": "2026-12-28", "year": 2029, "kind": "tuition",
          "amount": 1}),
-        ("ck_ReceiptLine_id", "ReceiptLine", {"id": "Rcpt_x", "receiptId": rid, "position": 1,
+        ("ck_DocumentLine_id", "DocumentLine", {"id": "Docmt_x", "documentId": rid, "position": 1,
          "description": "X", "amount": 1}),
         ("ck_Tag_color", "Tag", {"id": ids.new_id("Tag"), "ownerId": uid, "name": "odd",
          "color": "c13"}),
@@ -1442,7 +1444,7 @@ def test_the_tables_checks_and_unique_indexes_refuse_what_each_says(tmp_path):
         with pytest.raises(IntegrityError, match=match), engine.begin() as conn:
             _insert(conn, table, **values)
     with pytest.raises(IntegrityError, match="CHECK"), engine.begin() as conn:
-        conn.exec_driver_sql('UPDATE "ReceiptLink" SET statement = 1 WHERE id = ?', (rlink,))
+        conn.exec_driver_sql('UPDATE "DocumentLink" SET statement = 1 WHERE id = ?', (rlink,))
     # A listed symbol is a coin's apart from a fund's (S4.2.2); a node wallet none share.
     with engine.begin() as conn:
         _insert(conn, "Instrument", id=ids.new_id("Instr"), symbol="VTI", instrumentClass="crypto")
@@ -1460,21 +1462,21 @@ def test_restore_puts_a_backup_back_and_keeps_what_it_replaced(store, keyed_conf
     the restored database opens at the server's next start."""
     from moolakata.keys import files
 
-    def receipt(name: str, data: bytes) -> None:
-        public = store.keys.keys.receipts.public_key()
-        files.write(keyed_config.receipts_dir / f"{name}.mkr", [data], public, name)
+    def document(name: str, data: bytes) -> None:
+        public = store.keys.keys.documents.public_key()
+        files.write(keyed_config.documents_dir / f"{name}.mkr", [data], public, name)
 
     with store.db.tx(unscoped="test") as s:
         new_user(s, "jane")
-    keyed_config.receipts_dir.mkdir(parents=True)
-    receipt("abc", b"sealed bytes")
+    keyed_config.documents_dir.mkdir(parents=True)
+    document("abc", b"sealed bytes")
     made = maintenance.backup(keyed_config, store)
     assert maintenance.verify_backup(keyed_config, master_key) == made
     with pytest.raises(RefuseStart, match="does not open with that phrase"):
         maintenance.verify_backup(keyed_config, os.urandom(16))
     with store.db.tx(unscoped="test") as s:
         new_user(s, "john")
-    receipt("later", b"after the backup")
+    document("later", b"after the backup")
     store.db.dispose()
 
     held = maintenance.lock_data_dir(keyed_config, "test")
@@ -1483,19 +1485,19 @@ def test_restore_puts_a_backup_back_and_keeps_what_it_replaced(store, keyed_conf
     held.close()
 
     aside = maintenance.restore(keyed_config, made, master_key)
-    # The receipts stay where they are; the database and keyring are set aside (S14.6).
+    # The documents stay where they are; the database and keyring are set aside (S14.6).
     assert sorted(p.name for p in aside.iterdir()) == ["keyring", "moolakata.db"]
     assert (keyed_config.data_dir / "restored.json").exists(), "the next unlock checks it"
-    assert sorted(p.name for p in keyed_config.receipts_dir.iterdir()) == ["abc.mkr", "later.mkr"]
+    assert sorted(p.name for p in keyed_config.documents_dir.iterdir()) == ["abc.mkr", "later.mkr"]
     again = maintenance.open_store(keyed_config, master_key)
     with again.db.read(unscoped="test") as s:
         assert [u.username for u in s.scalars(select(User).where(User.id != SYSTEM))] == ["jane"]
         # A file no record names is counted, for Settings › Storage to offer removing.
-        from moolakata.receipts import retention
+        from moolakata.documents import retention
 
-        assert retention.orphan_files(s, keyed_config.receipts_dir) == [
-            keyed_config.receipts_dir / "abc.mkr",
-            keyed_config.receipts_dir / "later.mkr",
+        assert retention.orphan_files(s, keyed_config.documents_dir) == [
+            keyed_config.documents_dir / "abc.mkr",
+            keyed_config.documents_dir / "later.mkr",
         ]
     again.db.dispose()
 
@@ -1641,10 +1643,10 @@ def test_a_pending_reencryption_under_another_phrase_is_refused_by_name(
         maintenance.open_store(keyed_config, other)
 
 
-def test_a_restore_after_a_reencryption_rewraps_the_receipts_and_resets_the_links(
+def test_a_restore_after_a_reencryption_rewraps_the_documents_and_resets_the_links(
     store, keyed_config, master_key
 ):
-    """S15.6.8: the receipts stay where they are, under the data key a re-encryption made
+    """S15.6.8: the documents stay where they are, under the data key a re-encryption made
     since the backup; the restore re-wraps them to the backup's, and the first unlock after it
     starts each link's copy again and reports what doesn't open."""
     from moolakata import ids
@@ -1654,9 +1656,9 @@ def test_a_restore_after_a_reencryption_rewraps_the_receipts_and_resets_the_link
     from moolakata.store import reencrypt as journaled
     from moolakata.store.entities.links import Link
 
-    keyed_config.receipts_dir.mkdir(parents=True)
-    public = store.keys.keys.receipts.public_key()
-    files.write(keyed_config.receipts_dir / "r1.mkr", [b"one"], public, "r1")
+    keyed_config.documents_dir.mkdir(parents=True)
+    public = store.keys.keys.documents.public_key()
+    files.write(keyed_config.documents_dir / "r1.mkr", [b"one"], public, "r1")
     with store.db.tx(unscoped="test") as s:
         link = Link(
             createdById=SYSTEM,
@@ -1669,12 +1671,12 @@ def test_a_restore_after_a_reencryption_rewraps_the_receipts_and_resets_the_link
         link.copyFolder = "f"
         s.add(link)
     made = maintenance.backup(keyed_config, store)
-    old_receipts = store.keys.keys.receipts
+    old_documents = store.keys.keys.documents
     store = reencrypted(keyed_config, store, master_key, {made.name: "leave"})
-    assert not journaled.opens(keyed_config.receipts_dir / "r1.mkr", old_receipts, "r1")
+    assert not journaled.opens(keyed_config.documents_dir / "r1.mkr", old_documents, "r1")
     store.db.dispose()
     maintenance.restore(keyed_config, made, master_key)
-    assert journaled.opens(keyed_config.receipts_dir / "r1.mkr", old_receipts, "r1")
+    assert journaled.opens(keyed_config.documents_dir / "r1.mkr", old_documents, "r1")
     again = maintenance.open_store(keyed_config, master_key)
     srv = Server(config=keyed_config, store=again, ready=True)
     mark = maintenance.after_restore(keyed_config)
@@ -1683,7 +1685,7 @@ def test_a_restore_after_a_reencryption_rewraps_the_receipts_and_resets_the_link
         link = s.query(Link).one()
         assert link.copyPublicKey is None and link.copyFolder is None and link.needsFull
     report = maintenance.restore_report(keyed_config)
-    assert report["receiptsUnopened"] == [] and report["secretsUnopened"] == []
+    assert report["documentsUnopened"] == [] and report["secretsUnopened"] == []
     again.db.dispose()
 
 

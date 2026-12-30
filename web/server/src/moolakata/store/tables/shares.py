@@ -18,6 +18,7 @@ from . import (  # noqa: F401 - every table a share table may follow, first
     budgets,
     connector,
     core,
+    documents,
     education,
     giving,
     links,
@@ -26,7 +27,6 @@ from . import (  # noqa: F401 - every table a share table may follow, first
     people,
     prices,
     projections,
-    receipts,
     sharing,
     taxes,
     users,
@@ -72,9 +72,11 @@ def _share_table(target: Table) -> Table:
         Column("groupId", Text, ForeignKey("Group.id", ondelete="CASCADE")),
         Column("accessClassId", Text, ForeignKey("AccessClass.id"), nullable=False),
         Column("createdById", Text, ForeignKey("User.id"), nullable=False),
-        # A share with a linked server's user: whether its receipts (and a tax book's document
-        # files) cross too (S11.5.1), the same for every user of that server.
+        # A share with a linked server's user: whether the documents its screens name cross too,
+        # by kind: its receipts, and every other kind (S11.5.1), the same for every user of that
+        # server. A document's own share has neither: the document is what it sends.
         Column("includeReceipts", Boolean, nullable=False, server_default=text("0")),
+        Column("includeDocuments", Boolean, nullable=False, server_default=text("0")),
         CheckConstraint('("userId" IS NULL) != ("groupId" IS NULL)', name="one_grantee"),
         Index(f"ix_{name}_userId", "userId"),
         Index(f"ix_{name}_groupId", "groupId"),

@@ -8,8 +8,8 @@ import json
 import pytest
 from browser import asked_discard, choose, made, pass_on, press_in_dialog, signed_in, wait
 from edits import edit, make
-from test_browser_cov_receipts import uploaded  # noqa: F401 (a fixture)
-from test_receipts import png
+from test_browser_cov_documents import uploaded  # noqa: F401 (a fixture)
+from test_documents import png
 
 from moolakata.dev.waits import until
 
@@ -249,7 +249,7 @@ def test_documents_are_uploaded_kept_with_the_item_and_removed(browser, househol
 
 def test_a_documents_refusal_shows_under_them_and_uploading_says_so(browser, household, uploaded):  # noqa: F811
     """S9.6, S12.15.7: while files upload, the button says so; a refusal of the documents kept
-    (a receipt shared to read, which attaches nowhere) shows under them."""
+    (a document shared to read, which attaches nowhere) shows under them."""
     h = household
     coll = make(h.c, "Acct", name="Cov cards", type="collectibles").json()
     card = made(make(h.c, "Item", accountId=coll["id"], name="Rookie card",
@@ -261,7 +261,7 @@ def test_a_documents_refusal_shows_under_them_and_uploading_says_so(browser, hou
     opened(page, problems, "Rookie card")
     tab(page, problems, "Valuation")
     held = []
-    page.route("**/ui/api/receipts", lambda route: held.append(route))
+    page.route("**/ui/api/documents", lambda route: held.append(route))
     page.locator("#f-item-files").set_input_files(
         {"name": "card.png", "mimeType": "image/png", "buffer": png((20, 160, 90))}
     )
@@ -269,10 +269,10 @@ def test_a_documents_refusal_shows_under_them_and_uploading_says_so(browser, hou
     until(page, lambda: held, what="the upload held")
     held[0].continue_()
     page.locator(".dialog .list-item", has_text="card.png").wait_for()
-    page.unroute("**/ui/api/receipts")
-    why = "That receipt is shared with you to read: it cannot be attached to anything else."
-    refused = {"status": 403, "code": "receipt-read-only", "detail": why,
-               "errors": [{"id": card["id"], "field": "receiptIds", "code": "receipt-read-only",
+    page.unroute("**/ui/api/documents")
+    why = "That document is shared with you to read: it cannot be attached to anything else."
+    refused = {"status": 403, "code": "document-read-only", "detail": why,
+               "errors": [{"id": card["id"], "field": "documentIds", "code": "document-read-only",
                            "message": why}]}  # fmt: skip
     page.route(
         "**/ui/api/save",

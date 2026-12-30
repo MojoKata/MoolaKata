@@ -92,9 +92,9 @@ def test_a_button_in_a_cell_and_a_row_tool_by_hand_are_found():
     tools: (x) => [editTool(x.name, false, () => open(x))],
   },
   {
-    id: 'receipt',
+    id: 'document',
     cell: () => '',
-    tools: (t) => [{ glyph: 'clip', passive: true, tip: 'A receipt' }],
+    tools: (t) => [{ glyph: 'clip', passive: true, tip: 'A document' }],
   },
   rowActions(1, (r) => [{ glyph: 'trash', tip: 'Remove', cls: 'row-tool tone-deny' }]),
 ];"""

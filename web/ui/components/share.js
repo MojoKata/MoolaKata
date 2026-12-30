@@ -57,8 +57,8 @@ function shareRec(kind) {
 /** @param {{ close: (v?: any) => void, kind: string, id: string, name: string }} p */
 /** What *Include receipts* sends, for the kinds that have files to send (S11.5.1). */
 const FILES = /** @type {Record<string, string>} */ ({
-  account: 'Its receipts, their images and the text read from them,',
-  'giving-plan': 'Its donations’ receipts',
+  account: 'Its documents, their images and the text read from them,',
+  'giving-plan': 'Its donations’ documents',
   'tax-book': 'Its documents’ files (a W-2, a 1099) and the text read from them',
 });
 
@@ -108,7 +108,7 @@ export function ShareDialog({ close, kind, id, name }) {
     view?.links.find((/** @type {any} */ l) =>
       l.users.some((/** @type {any} */ u) => u.id === uid)
     );
-  const receiptsOn = (/** @type {any} */ l) =>
+  const documentsOn = (/** @type {any} */ l) =>
     l.users.some((/** @type {any} */ u) => {
       const r = grant('userId', u.id);
       return r && !r.removed && r.get('includeReceipts');
@@ -133,10 +133,10 @@ export function ShareDialog({ close, kind, id, name }) {
       targetId: id,
       [key]: who,
       allow: v,
-      includeReceipts: !!(l && receiptsOn(l)),
+      includeReceipts: !!(l && documentsOn(l)),
     });
   };
-  const setReceipts = (/** @type {any} */ l) => (/** @type {boolean} */ on) => {
+  const setDocuments = (/** @type {any} */ l) => (/** @type {boolean} */ on) => {
     for (const u of l.users) {
       const r = grant('userId', u.id);
       if (r && !r.removed) r.set('includeReceipts', on);
@@ -170,8 +170,8 @@ export function ShareDialog({ close, kind, id, name }) {
   const groups = Object.fromEntries(
     (view?.groups || []).map((/** @type {any} */ g) => [g.id, allowed('groupId', g.id)]),
   );
-  const receipts = Object.fromEntries(
-    (view?.links || []).map((/** @type {any} */ l) => [l.linkId, receiptsOn(l)]),
+  const documents = Object.fromEntries(
+    (view?.links || []).map((/** @type {any} */ l) => [l.linkId, documentsOn(l)]),
   );
   const setUsers = (/** @type {Record<string, string>} */ next) => {
     for (const [uid, v] of Object.entries(next)) if (v !== users[uid]) setAllow('userId', uid)(v);
@@ -180,9 +180,9 @@ export function ShareDialog({ close, kind, id, name }) {
     for (const [gid, v] of Object.entries(next)) if (v !== groups[gid]) setAllow('groupId', gid)(v);
   };
   // Only a linked server's Include receipts calls it, drawn once the shares are read.
-  const setReceiptsFor = (/** @type {Record<string, boolean>} */ next) => {
+  const setDocumentsFor = (/** @type {Record<string, boolean>} */ next) => {
     for (const l of view.links) {
-      if (next[l.linkId] !== receipts[l.linkId]) setReceipts(l)(next[l.linkId]);
+      if (next[l.linkId] !== documents[l.linkId]) setDocuments(l)(next[l.linkId]);
     }
   };
   // A linked server's people are named too (S13.7.2).
@@ -282,10 +282,10 @@ export function ShareDialog({ close, kind, id, name }) {
                   } cross to ${l.serverName} too.</div></span><${Switch} label=${
                     'Include receipts for ' +
                     l.serverName
-                  } id=${l.linkId} help="include-receipts" on=${!!receipts[
+                  } id=${l.linkId} help="include-documents" on=${!!documents[
                     l.linkId
                   ]} onChange=${(/** @type {boolean} */ v) =>
-                    setReceiptsFor({ ...receipts, [l.linkId]: v })} /></div>`
+                    setDocumentsFor({ ...documents, [l.linkId]: v })} /></div>`
                   : null}
               `
             )}

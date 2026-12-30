@@ -103,7 +103,7 @@ def test_the_server_pattern_takes_the_servers_files_and_leaves_the_rest(tmp_path
     assert changes("docs/schema.md", "web/server/uv.lock")
     assert changes("web/check") and changes("web/dev.sh") and changes("web/pins")
     assert changes(".github/workflows/check.yml") and changes("web/install/x.txt")
-    assert not changes("web/ui/components/txtable.js", "docs/requirements/S9-receipts.md")
+    assert not changes("web/ui/components/txtable.js", "docs/requirements/S9-documents.md")
     assert not changes("docs/mockups/MoolaKata-mock.html", "agents", "web/checkers")
     assert not changes(".github/workflows/mutate.yml", "web/server-notes.md")
 

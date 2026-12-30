@@ -24,7 +24,7 @@ from moolakata.store.tables import metadata
 def household(tmp_path_factory):
     """The dev seed (admin, jane, john, the Household group, a linked server), and what it
     doesn't reach: an inactive user, a member of an active and of an inactive group, a filer
-    who hasn't accepted, a gift plan for john given in by a group he is in, a receipt kept with a
+    who hasn't accepted, a gift plan for john given in by a group he is in, a document kept with a
     gift and
     with transactions on both sides of a share, and a linked server's user with and without
     *Include receipts*."""
@@ -64,6 +64,7 @@ def edge_cases(s) -> dict[str, str]:
         WashSale,
     )
     from moolakata.store.entities.budgets import Budget
+    from moolakata.store.entities.documents import Document, DocumentLink
     from moolakata.store.entities.education import (
         Gift,
         GiftPerson,
@@ -73,7 +74,6 @@ def edge_cases(s) -> dict[str, str]:
         GiftPlanReceiver,
     )
     from moolakata.store.entities.links import Link
-    from moolakata.store.entities.receipts import Receipt, ReceiptLink
     from moolakata.store.entities.sharing import SHARE_ENTITIES
     from moolakata.store.entities.taxes import TaxBook, TaxBookFiler
     from moolakata.store.entities.users import Group, User, UserGroup
@@ -184,8 +184,8 @@ def edge_cases(s) -> dict[str, str]:
             .order_by(Transaction.id)
         ).first()
 
-    receipt = Receipt(
-        id=ids.new_id("Rcpt"),
+    document = Document(
+        id=ids.new_id("Docmt"),
         ownerId=jane.id,
         fileName="jeweler.pdf",
         mediaType="application/pdf",
@@ -193,7 +193,7 @@ def edge_cases(s) -> dict[str, str]:
         sha256=hashlib.sha256(b"x").hexdigest(),
         fileId="0" * 32,
     )
-    s.add(receipt)
+    s.add(document)
     s.flush()
     links = {}
     for name, kind, item in (
@@ -201,7 +201,7 @@ def edge_cases(s) -> dict[str, str]:
         ("unshared link", "transaction", txn(unshared).id),
         ("gift link", "gift", surprise.id),
     ):
-        ln = ReceiptLink(receiptId=receipt.id, kind=kind, itemId=item, linkedById=jane.id)
+        ln = DocumentLink(documentId=document.id, kind=kind, itemId=item, linkedById=jane.id)
         s.add(ln)
         links[name] = ln.id
 
@@ -280,7 +280,7 @@ def edge_cases(s) -> dict[str, str]:
         "erin": erin.id,
         "jeremy": remote["r-jeremy"].id,
         "ann": remote["r-ann"].id,
-        "receipt": receipt.id,
+        "document": document.id,
         "gift": surprise.id,
         "plan": plan.id,
         "pats plan": pats_plan.id,
@@ -380,10 +380,10 @@ HOLDS = [
     ("GiftPlan", "pats plan", "john", (W, D)),  # a giver through the group
     ("Gift", "gift", "jane", (W, D)),
     ("Gift", "gift", "john", None),  # the person it is for
-    ("Receipt", "receipt", "jane", (W, D)),
-    ("Receipt", "receipt", "john", (R,)),  # through the shared account
-    ("Receipt", "receipt", "jeremy", None),  # without Include receipts
-    ("Receipt", "receipt", "ann", (R,)),  # with it
+    ("Document", "document", "jane", (W, D)),
+    ("Document", "document", "john", (R,)),  # through the shared account
+    ("Document", "document", "jeremy", None),  # without Include receipts
+    ("Document", "document", "ann", (R,)),  # with it
     ("Tag", "private tag", "jane", (W, D)),  # her own
     ("Tag", "private tag", "john", None),
     ("Tag", "private tag", "admin", None),  # an admin holds no one's private tag
@@ -393,10 +393,10 @@ HOLDS = [
     ("Tag", "public tag", "john", (R,)),
     ("Tag", "public tag", "jeremy", (R,)),  # a linked server's user reads it with its carrier
     ("Tag", "public tag", "bart", None),  # inactive
-    ("ReceiptLink", "shared link", "john", (R,)),
-    ("ReceiptLink", "unshared link", "john", None),  # never the other account's
-    ("ReceiptLink", "gift link", "john", None),
-    ("ReceiptLink", "unshared link", "jane", (W, D)),
+    ("DocumentLink", "shared link", "john", (R,)),
+    ("DocumentLink", "unshared link", "john", None),  # never the other account's
+    ("DocumentLink", "gift link", "john", None),
+    ("DocumentLink", "unshared link", "jane", (W, D)),
     ("Reimbursement", "reimbursement", "jane", (W, D)),
     ("Reimbursement", "reimbursement", "john", (R,)),  # from the side he reads
     ("TransferMatch", "match", "jane", (W, D)),
@@ -440,8 +440,8 @@ MINE = [
     ("TaxBook", "book", "dave", 0),
     ("TaxBookFiler", "erins invitation", "erin", 1),
     ("Gift", "gift", "jane", 1),
-    ("Receipt", "receipt", "jane", 1),
-    ("Receipt", "receipt", "john", 0),
+    ("Document", "document", "jane", 1),
+    ("Document", "document", "john", 0),
     ("Tag", "public tag", "jane", 1),  # its maker's
     ("Tag", "public tag", "admin", 0),
     ("Reimbursement", "reimbursement", "jane", 1),  # both sides hers
@@ -542,9 +542,9 @@ UNTRIED = {
     # (S7.8.5); a 529's qualified expenses: none in the household.
     ("GfBdg", "planId", "GiftPlan", 403),
     # Every donation others read is in a giving plan shared with them to write (S10.3.2).
-    ("RcLnk", "itemId", "Donation", 403),
-    ("RcLnk", "itemId", "QualifiedExpense", 403),
-    ("RcLnk", "itemId", "QualifiedExpense", 404),
+    ("DcLnk", "itemId", "Donation", 403),
+    ("DcLnk", "itemId", "QualifiedExpense", 403),
+    ("DcLnk", "itemId", "QualifiedExpense", 404),
 }
 
 TRIERS = ("john", "dave", "erin", "jane")

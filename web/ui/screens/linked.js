@@ -47,7 +47,7 @@ const SCREENS = /** @type {[string, string, string, string[]][]} */ ([
   ['gifts', 'Gifts', 'gift', ['gift-plan', 'person']],
   ['giving', 'Giving', 'heart', ['giving-plan']],
   ['taxes', 'Taxes', 'tax', ['tax-book']],
-  ['receipts', 'Receipts', 'receipt', ['receipts']],
+  ['documents', 'Receipts', 'receipt', ['documents']],
 ]);
 
 export default function LinkedWindow() {
@@ -110,7 +110,7 @@ function Frame({ id, st, reload, sub, subId, tab }) {
     if (items.error?.status === 423) reload();
   }, [items.error]);
   const kinds = new Set(rows.map((r) => r.kind));
-  if (/** @type {any[]} */ (files.data)?.length) kinds.add('receipts');
+  if (/** @type {any[]} */ (files.data)?.length) kinds.add('documents');
   const nav = SCREENS.filter(([, , , k]) => k.some((x) => kinds.has(x)));
   const base = `/ui/linked/${id}`;
   const lock = useSubmit(async () => {
@@ -370,7 +370,7 @@ function Screen({ id, rows, sub, subId, tab }) {
   }
   if (sub === 'giving') return html`<${Giving} rows=${of('giving-plan')} />`;
   if (sub === 'gifts') return html`<${Gifts} rows=${of('gift-plan')} people=${of('person')} />`;
-  if (sub === 'receipts') return html`<${Receipts} id=${id} />`;
+  if (sub === 'documents') return html`<${Documents} id=${id} />`;
   return html`<${Dashboard} base=${base} rows=${rows} />`;
 }
 
@@ -1151,14 +1151,14 @@ function TaxDocuments({ id, bid }) {
   if (!b.documents.length) return html`<${Empty}>No documents in this book</${Empty}>`;
   /** @param {any} d */
   const file = (d) =>
-    !d.receiptId
+    !d.documentId
       ? null
-      : !sent.has(d.receiptId)
+      : !sent.has(d.documentId)
       ? html`<span class="small dim" title="Its file comes with Include receipts">stays home</span>`
-      : sent.get(d.receiptId).arrived === false
+      : sent.get(d.documentId).arrived === false
       ? html`<span class="small dim" title="Asked for again at the next exchange">not arrived</span>`
       : html`
-        <a class="btn sm" href=${`/ui/api/linked/${id}/files/${d.receiptId}`}
+        <a class="btn sm" href=${`/ui/api/linked/${id}/files/${d.documentId}`}
           target="_blank" rel="noopener">Open</a>
       `;
   return html`<div class="card">${
@@ -1331,21 +1331,21 @@ function PlanGifts({ plan }) {
 }
 
 /** @param {{ id: string }} p */
-function Receipts({ id }) {
-  useGuide('linked-receipts');
+function Documents({ id }) {
+  useGuide('linked-documents');
   const res = useList(`/linked/${id}/files`);
   const v = /** @type {any[]} */ (res.data);
   if (res.error) return html`<${Failed} error=${res.error} />`;
   if (!v) return html`<${Loading} lines=${4} />`;
-  if (!v.length) return html`<${Empty}>No receipts came with what is shared with you</${Empty}>`;
+  if (!v.length) return html`<${Empty}>No documents came with what is shared with you</${Empty}>`;
   return html`<div class="card">${
     v.map((f) =>
-      // A receipt still on its way (S11.4): listed with what came with it, opened once it has.
+      // A document still on its way (S11.4): listed with what came with it, opened once it has.
       f.arrived === false
         ? html`
           <div
             class="list-item"><${Icon} name="receipt" /><span class="grow">${f.meta.payee ||
-              'A receipt'}<div class="small dim">${f.meta.date
+              'A document'}<div class="small dim">${f.meta.date
               ? date(f.meta.date)
               : ''}</div></span>${f.meta.amount ? html`<${Amt} v=${f.meta.amount} />` : null}<span
               class="pill warn" title="Asked for again at the next exchange">not arrived</span></div>
@@ -1360,7 +1360,7 @@ function Receipts({ id }) {
                 borderRadius: '6px',
               }} />`
               : html`<${Icon} name="receipt" />`}<span class="grow">${f.meta.payee ||
-              'A receipt'}<div
+              'A document'}<div
                   class="small dim">${f.meta.date
                     ? date(f.meta.date)
                     : ''}</div></span>${f.meta.amount

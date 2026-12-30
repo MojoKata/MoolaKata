@@ -18,6 +18,7 @@ from .seed_accounts import seed_accounts, seed_rules
 from .seed_assets import seed_assets
 from .seed_budgets import seed_budgets
 from .seed_connector import seed_connector
+from .seed_documents import seed_documents
 from .seed_education import seed_education
 from .seed_gifts import seed_gifts
 from .seed_giving import seed_giving
@@ -25,7 +26,6 @@ from .seed_links import seed_links
 from .seed_loans import seed_loans
 from .seed_options import seed_options
 from .seed_projections import seed_projections
-from .seed_receipts import seed_receipts
 from .seed_sharing import seed_sharing
 from .seed_taxes import seed_taxes
 from .seed_wallets import seed_wallets
@@ -61,7 +61,7 @@ def seed(server) -> None:
         seed_connector(s, people)
         seed_sharing(s, people)
         seed_budgets(s, people)
-        seed_receipts(server, s, people)
+        seed_documents(server, s, people)
         seed_projections(s, people)
         seed_watchlist(s, people)
         seed_alerts(s)

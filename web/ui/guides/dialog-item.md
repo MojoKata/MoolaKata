@@ -135,11 +135,11 @@ latest counts; one over a year old is marked.
 ## Improvements
 
 A property's improvements: a new roof, a remodel. Each adds to the cost basis on its date, with its
-receipts kept as documents.
+documents kept as documents.
 
 ## Photos and Documents
 
-The purchase receipt, an appraisal, a certificate, the title, photos. Kept as receipts, encrypted on
+The purchase document, an appraisal, a certificate, the title, photos. Kept as documents, encrypted on
 this server.
 
 ## Sale

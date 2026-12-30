@@ -409,7 +409,7 @@ Deno.test('Add is offered as the server will judge it: the parent holds what its
       ...o,
     },
   });
-  const Txn = { prefix: 'Txn' }, BookAccount = { prefix: 'TxBkA' }, Link = { prefix: 'RcLnk' };
+  const Txn = { prefix: 'Txn' }, BookAccount = { prefix: 'TxBkA' }, Link = { prefix: 'DcLnk' };
   equal(canAdd(Txn, held({ writable: true })), true);
   equal(canAdd(Txn, held({})), false);
   equal(canAdd(Txn, null), false);
@@ -419,7 +419,7 @@ Deno.test('Add is offered as the server will judge it: the parent holds what its
   equal(canAdd({ prefix: 'Acct' }, null), true);
   equal(canAdd({ prefix: 'Setng' }, null), false);
   equal(canAdd({ prefix: 'Setng' }, null, { admin: true }), true);
-  const both = { receiptId: held({ writable: true }), itemId: held({ writable: true }) };
+  const both = { documentId: held({ writable: true }), itemId: held({ writable: true }) };
   equal(canAdd(Link, both), true);
   equal(canAdd(Link, { ...both, itemId: held({}) }), false);
   let thrown = false;

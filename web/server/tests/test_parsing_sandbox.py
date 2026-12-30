@@ -1,4 +1,4 @@
-"""What the quick worker's sandbox holds, as Settings › Receipts and the admins' alert ask it
+"""What the quick worker's sandbox holds, as Settings › Documents and the admins' alert ask it
 (requirements S9.8.4.2): what the worker said when it started, once its self-test has answered;
 none when it won't; what the host offers while no worker has started. And what it answers for
 a file, checked here as it answers it: a thumbnail, a photo as JPEG, a PDF's text layer, an
@@ -16,8 +16,8 @@ from pathlib import Path
 import pytest
 
 from moolakata import parsing
-from moolakata.receipts import worker
-from moolakata.receipts.reading import Worker
+from moolakata.documents import worker
+from moolakata.documents.reading import Worker
 
 # Distinct values, so a state read from anywhere else, or not copied whole, shows.
 SAID = {"seccomp": True, "landlock": False, "core": True}
@@ -189,7 +189,7 @@ def test_a_photo_is_shown_as_a_jpeg_drawn_by_a_fresh_quick_worker_for_another_us
 
 def test_a_photo_is_a_jpeg_of_at_most_64_mib_sent_as_strict_base64_or_it_cant_be_shown(piped):
     """S9.8.4.2: the worker's answer is checked here; any answer that isn't a JPEG is refused
-    in the words the receipt's page shows ("The photo can't be shown: ..."). The text's length
+    in the words the document's page shows ("The photo can't be shown: ..."). The text's length
     is refused before it is decoded, with a few characters' slack: 64 MiB and 6 bytes is the
     smallest image whose text is past it."""
     from moolakata.importers.parsed import ReadError

@@ -57,4 +57,4 @@ says so once the amount reaches $250.
 
 ## Acknowledgment
 
-The acknowledgment letter or email, kept as a receipt.
+The acknowledgment letter or email, kept as a document.

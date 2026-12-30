@@ -24,7 +24,7 @@ received.
 
 ## File
 
-The PDF or a photo, kept encrypted with your receipts.
+The PDF or a photo, kept encrypted with your documents.
 
 ## Notes
 

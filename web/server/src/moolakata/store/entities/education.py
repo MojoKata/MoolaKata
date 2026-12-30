@@ -43,6 +43,7 @@ class GiftPlan(Record):
     leadDays: int = 14
     notes: str | None = None
     includeReceipts: bool = False
+    includeDocuments: bool = False
 
 
 @dataclass(kw_only=True, eq=False)

@@ -1,6 +1,6 @@
-"""The folders of files that rows name (requirements S9.7, S11.9.6.6): the server's receipts,
+"""The folders of files that rows name (requirements S9.7, S11.9.6.6): the server's documents,
 and each linked copy's. A file is written before the row that names it is committed, and a
-copy's receipts may wait days for theirs, so whatever sweeps a folder for files no row names
+copy's documents may wait days for theirs, so whatever sweeps a folder for files no row names
 goes by one rule, here:
 
 1. a file an operation is still writing is registered with its folder's store

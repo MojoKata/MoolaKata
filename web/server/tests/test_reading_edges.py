@@ -1,6 +1,6 @@
 """The reading queue's and its worker's edges (requirements S9.8.4, S9.8.7): a worker that
 never says it is ready, answers out of turn, too much or nothing, or passes its memory; the
-queue's threads, and a receipt deleted, pruned, turned off or its file lost as it is read. A
+queue's threads, and a document deleted, pruned, turned off or its file lost as it is read. A
 worker here is a pair of pipes with its answers written ahead, never a process."""
 
 import fcntl
@@ -15,12 +15,11 @@ from types import SimpleNamespace
 
 import pytest
 from conftest import make_user, sign_in
-from test_receipts import png, upload
+from test_documents import png, upload
 
 from moolakata import settings
-from moolakata.ids import SYSTEM
-from moolakata.receipts import reading
-from moolakata.receipts.reading import (
+from moolakata.documents import reading
+from moolakata.documents.reading import (
     MAX_ANSWER,
     MAX_LINE,
     MAX_LINES,
@@ -28,7 +27,8 @@ from moolakata.receipts.reading import (
     Reader,
     Worker,
 )
-from moolakata.store.entities.receipts import Receipt
+from moolakata.ids import SYSTEM
+from moolakata.store.entities.documents import Document
 
 READY = {"ready": True, "seccomp": True, "landlock": True, "core": True}
 
@@ -114,7 +114,7 @@ def test_a_worker_that_never_says_it_is_ready_couldnt_start(started, caplog):
     """S9.8.4.2: the person is told only that it couldn't; the log says why (See GH #703)."""
     started(frame({"ready": False}))
     w = Worker()
-    with caplog.at_level("WARNING", logger="moolakata.receipts"):
+    with caplog.at_level("WARNING", logger="moolakata.documents"):
         assert w.call("text", b"x", user="User_a") == {"error": "the reader could not start"}
     assert w.proc is None and w.user is None
     [said] = caplog.messages
@@ -134,7 +134,7 @@ def test_a_worker_that_cant_be_run_logs_no_exit_code(monkeypatch, caplog):
     monkeypatch.setattr(subprocess, "Popen", refused)
     w = Worker()
     w.proc = SimpleNamespace(poll=lambda: 1, stdin=io.BytesIO(), stdout=io.BytesIO())
-    with caplog.at_level("WARNING", logger="moolakata.receipts"):
+    with caplog.at_level("WARNING", logger="moolakata.documents"):
         assert w.call("text", b"x", user="User_a") == {"error": "the reader could not start"}
     [said] = caplog.messages
     assert said.startswith("the reader could not start: OSError('no such file'), exit code None,")
@@ -147,7 +147,7 @@ def test_a_worker_with_no_room_for_its_error_output_logs_it_wrote_nothing(monkey
 
     monkeypatch.setattr(reading.tempfile, "TemporaryFile", full)
     w = Worker()
-    with caplog.at_level("WARNING", logger="moolakata.receipts"):
+    with caplog.at_level("WARNING", logger="moolakata.documents"):
         assert w.call("text", b"x", user="User_a") == {"error": "the reader could not start"}
     [said] = caplog.messages
     assert said.startswith("the reader could not start: OSError('No space left on device'),")
@@ -169,7 +169,7 @@ def test_the_worker_is_this_python_isolated_with_only_its_pipes(
     w = Worker(data_dir)
     w._start()
     [(args, kwargs)] = asked
-    assert args == ([sys.executable, "-I", "-m", "moolakata.receipts.worker", refused],)
+    assert args == ([sys.executable, "-I", "-m", "moolakata.documents.worker", refused],)
     assert kwargs.get("close_fds", True) is True, "Popen's own default closes them too"
     err = kwargs.pop("stderr")
     assert {k: v for k, v in kwargs.items() if k != "close_fds"} == {
@@ -308,13 +308,13 @@ def test_a_job_is_its_head_then_its_file_each_after_its_length(started, job, fie
     ("asked", "extra"),
     [
         ({"pages": 30}, {"pages": 30}),  # a statement: its 30 pages, no check
-        ({"check": True}, {"check": True}),  # a receipt: its pages, its total checked
+        ({"check": True}, {"check": True}),  # a document: its pages, its total checked
     ],
-    ids=["statement", "receipt"],
+    ids=["statement", "document"],
 )
 def test_a_read_asks_for_more_pages_or_a_check_only_when_told(started, asked, extra):
     """S9.8.2.1.1: a receipt's total is checked against the scan; a statement is read for
-    more pages than a receipt's (S1.3.3.2). Neither is asked for otherwise."""
+    more pages than a document's (S1.3.3.2). Neither is asked for otherwise."""
     started(frame(READY) + frame({"lines": [], "method": "text", "engine": "e"}))
     w = Worker()
     try:
@@ -499,7 +499,7 @@ def reads(lines):
 
 def test_jobs_at_a_time_come_from_the_reader_or_the_setting(server):
     assert Reader(server, workers=2)._jobs_at_a_time() == 2
-    assert Reader(server)._jobs_at_a_time() == 1, "Settings › Receipts' default"
+    assert Reader(server)._jobs_at_a_time() == 1, "Settings › Documents' default"
 
 
 def test_starting_queues_what_waits_and_starts_once(server, jane, monkeypatch):
@@ -516,7 +516,7 @@ def test_starting_queues_what_waits_and_starts_once(server, jane, monkeypatch):
 def test_starting_queues_what_waits_or_was_in_hand_oldest_first_and_nothing_else(
     server, jane, monkeypatch
 ):
-    """S9.8.4.1: a receipt waiting, or being read when the server stopped, is read once it
+    """S9.8.4.1: a document waiting, or being read when the server stopped, is read once it
     starts again, oldest upload first; one read, failed, turned off or deleted is not. The
     rows' order and their states' order both differ from the order they came in."""
     import datetime as dt
@@ -533,9 +533,9 @@ def test_starting_queues_what_waits_or_was_in_hand_oldest_first_and_nothing_else
             ("f", "off", 5),
             ("g", "waiting", 6),
         ):
-            r = s.get(Receipt, rid[k])
+            r = s.get(Document, rid[k])
             r.readStatus, r.createdAt = state, day + dt.timedelta(minutes=minutes)
-        s.get(Receipt, rid["g"]).mark_deleted(SYSTEM)
+        s.get(Document, rid["g"]).mark_deleted(SYSTEM)
     reader = Reader(server, workers=1)
     monkeypatch.setattr(Reader, "resize", lambda self: None)  # no thread takes them
     reader.start()
@@ -547,7 +547,7 @@ def test_starting_queues_what_waits_or_was_in_hand_oldest_first_and_nothing_else
 
 def test_each_thread_is_a_daemon_with_a_worker_kept_out_of_the_data_directory(server):
     """S9.8.4.2.2: each worker is given the data directory its sandbox refuses; and a thread
-    waiting for a receipt never keeps the server's process from ending."""
+    waiting for a document never keeps the server's process from ending."""
     reader = Reader(server, workers=2)
     reader.resize()
     try:
@@ -560,8 +560,8 @@ def test_each_thread_is_a_daemon_with_a_worker_kept_out_of_the_data_directory(se
     assert not any(t.is_alive() for t in reader.threads)
 
 
-def test_the_loop_reads_each_receipt_it_takes_with_its_own_worker(server, jane):
-    """Taken in turn from a plain queue here, so the stop comes after the receipt."""
+def test_the_loop_reads_each_document_it_takes_with_its_own_worker(server, jane):
+    """Taken in turn from a plain queue here, so the stop comes after the document."""
     import queue
 
     rid = upload(jane, png((6, 7, 8))).json()["id"]
@@ -577,7 +577,7 @@ def test_the_loop_reads_each_receipt_it_takes_with_its_own_worker(server, jane):
 
 def test_jobs_at_a_time_raised_starts_threads_and_lowered_tells_as_many_to_go(server, monkeypatch):
     """S9.8.7: Jobs at a time raised starts the threads it adds and tells none to go; lowered,
-    it tells exactly as many to go as it drops, once the receipt in hand is read. Threads are
+    it tells exactly as many to go as it drops, once the document in hand is read. Threads are
     stood in for, never started, so the queue holds only what resize put there."""
 
     class Thread:
@@ -620,16 +620,16 @@ def test_a_failed_read_is_logged_and_the_loop_goes_on(server, monkeypatch):
     monkeypatch.setattr(reading.log, "exception", lambda msg, *a: said.append(msg))
 
     def broken(rid, worker):
-        # The stop is taken before any receipt, so it is put once this one is in hand.
+        # The stop is taken before any document, so it is put once this one is in hand.
         reader.jobs.put((reading._STOP, 99, None))
         raise RuntimeError("broken")
 
     monkeypatch.setattr(reader, "read_one", broken)
-    reader.queue("Rcpt_one")
+    reader.queue("Docmt_one")
     reader._loop(Worker())
-    assert said == ["reading a receipt failed"]
+    assert said == ["reading a document failed"]
     assert reader.jobs.empty(), "read to the stop"
-    reader.queue("Rcpt_two")
+    reader.queue("Docmt_two")
     reader.stopping.set()
     reader._loop(Worker())
     assert not reader.jobs.empty(), "a stopped reader takes nothing more"
@@ -637,14 +637,14 @@ def test_a_failed_read_is_logged_and_the_loop_goes_on(server, monkeypatch):
 
 def status(server, rid):
     with server.db.read(unscoped="test") as s:
-        r = s.get(Receipt, rid)
+        r = s.get(Document, rid)
         return r.readStatus, r.readError
 
 
-def test_a_receipt_gone_or_read_already_is_passed_over(server, jane):
+def test_a_document_gone_or_read_already_is_passed_over(server, jane):
     w = Worker()
     w.read = reads(["TOTAL 1.00"])
-    Reader(server, workers=1).read_one("Rcpt_00000000000000000000000000", w)
+    Reader(server, workers=1).read_one("Docmt_00000000000000000000000000", w)
     rid = upload(jane, png((4, 4, 4))).json()["id"]
     Reader(server, workers=1).read_one(rid, w)
     assert status(server, rid) == ("read", None)
@@ -661,54 +661,54 @@ def test_reading_turned_off_before_its_turn_leaves_it_off(server, jane):
     assert status(server, rid) == ("off", None)
 
 
-def test_a_receipt_whose_file_is_lost_fails_saying_so(server, jane):
-    """S9.8.4: a receipt whose file can't be opened fails, saying why; one the upload couldn't
+def test_a_document_whose_file_is_lost_fails_saying_so(server, jane):
+    """S9.8.4: a document whose file can't be opened fails, saying why; one the upload couldn't
     draw is left undrawn."""
-    from moolakata.receipts import file_path
+    from moolakata.documents import file_path
 
     rid = upload(jane, png((6, 6, 6))).json()["id"]
     with server.db.tx(unscoped="test") as s:
-        r = s.get(Receipt, rid)
+        r = s.get(Document, rid)
         r.thumbnail = None  # one the upload couldn't draw: drawn as it is read, if it can be
-        file_path(server.config.receipts_dir, r.fileId).unlink()
+        file_path(server.config.documents_dir, r.fileId).unlink()
     Reader(server, workers=1).read_one(rid, Worker())
     assert status(server, rid) == ("failed", "its file cannot be opened (FileNotFoundError)")
     with server.db.read(unscoped="test") as s:
-        assert s.get(Receipt, rid).thumbnail is None, "nothing drawn, nothing kept"
+        assert s.get(Document, rid).thumbnail is None, "nothing drawn, nothing kept"
 
 
-def test_a_receipt_the_upload_couldnt_draw_is_drawn_as_it_is_read(server, jane, monkeypatch):
+def test_a_document_the_upload_couldnt_draw_is_drawn_as_it_is_read(server, jane, monkeypatch):
     from moolakata import parsing
 
     rid = upload(jane, png((7, 7, 7))).json()["id"]
     with server.db.tx(unscoped="test") as s:
-        s.get(Receipt, rid).thumbnail = None
+        s.get(Document, rid).thumbnail = None
     monkeypatch.setattr(parsing, "thumbnail", lambda data, media, user: b"RIFF....WEBP")
     w = Worker()
     w.read = reads(["TOTAL 1.00"])
     Reader(server, workers=1).read_one(rid, w)
     with server.db.read(unscoped="test") as s:
-        assert s.get(Receipt, rid).thumbnail == b"RIFF....WEBP"
+        assert s.get(Document, rid).thumbnail == b"RIFF....WEBP"
 
 
 def test_a_statement_is_read_again_as_a_statement_and_given_no_amount(server, jane):
     """S9.8.6, S1.3.3.2: a statement kept on its account, read again (Read again, Re-read
-    all), is read with a statement's pages and time, not a receipt's three and one minute; its
+    all), is read with a statement's pages and time, not a document's three and one minute; its
     text is kept and found, and nothing is filled from it: its date and name are its period's,
     and its largest figure is no amount."""
     import datetime as dt
 
     from test_accounts import new_account
 
-    from moolakata import receipts
-    from moolakata.receipts import ocr
+    from moolakata import documents
+    from moolakata.documents import ocr
 
     acct = new_account(jane)
     rid = upload(jane, png((4, 5, 6))).json()["id"]
     name = "UMB statement, Sep 1 – Sep 30, 2026"
     with server.db.tx(unscoped="test") as s:
-        r = s.get(Receipt, rid)
-        receipts.attach_account(s, r.ownerId, r, acct["id"])
+        r = s.get(Document, rid)
+        documents.attach_account(s, r.ownerId, r, acct["id"])
         r.date, r.payee, r.amount, r.filled = dt.date(2026, 9, 30), name, None, "[]"
         reading.read_again(r)
     asked = []
@@ -723,17 +723,17 @@ def test_a_statement_is_read_again_as_a_statement_and_given_no_amount(server, ja
     Reader(server, workers=1).read_one(rid, w)
     assert asked == [(reading.STATEMENT_TIME_LIMIT, ocr.STATEMENT_PAGES, False)]
     with server.db.read(unscoped="test") as s:
-        r = s.get(Receipt, rid)
+        r = s.get(Document, rid)
         assert (r.readStatus, r.amount, r.date, r.payee) == ("read", None, dt.date(2026, 9, 30),
                                                              name)  # fmt: skip
         assert "ENDING BALANCE" in r.text and r.filled == "[]"
         assert reading.search(s, "ending balance") == {rid}
 
 
-def test_a_receipt_deleted_or_pruned_mid_read_keeps_what_was_read_unsearched(server, jane):
+def test_a_document_deleted_or_pruned_mid_read_keeps_what_was_read_unsearched(server, jane):
     """S9.7, S14.10.5: deleted as it is read, its reading is kept on its row, never found by
     search; pruned, its reading is kept and found."""
-    from moolakata.receipts import retention
+    from moolakata.documents import retention
 
     gone = upload(jane, png((8, 8, 8))).json()["id"]
     pruned = upload(jane, png((9, 9, 9))).json()["id"]
@@ -742,7 +742,7 @@ def test_a_receipt_deleted_or_pruned_mid_read_keeps_what_was_read_unsearched(ser
         def read(data, media, *a, user, check=False):
             files = set()
             with server.db.tx(unscoped="test") as s:
-                r = s.get(Receipt, rid)
+                r = s.get(Document, rid)
                 if rid == gone:
                     r.mark_deleted(SYSTEM)
                 else:
@@ -766,7 +766,7 @@ def test_a_reading_with_no_merchant_suggests_no_payee(server, jane):
     w = Worker()
     w.read = reads(["12.50"])
     Reader(server, workers=1).read_one(rid, w)
-    got = jane.get(f"/ui/api/receipts/{rid}").json()
+    got = jane.get(f"/ui/api/documents/{rid}").json()
     assert (got["payee"], got["amount"], got["filled"]) == (None, "12.50", ["amount"])
 
 

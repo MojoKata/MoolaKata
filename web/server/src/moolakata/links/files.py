@@ -1,9 +1,9 @@
-"""The receipts' files a change sends (requirements S11.5.1, link-protocol.md §4.4): an account's
-receipts, a tax book's document files and a gift's documents, each only while its share includes
-receipts, found by `changeSeq` as records are (schema.md §8.6) and read a chunk at a time in
+"""The documents' files a change sends (requirements S11.5.1, link-protocol.md §4.4): an account's
+documents, a tax book's document files and a gift's documents, each only while its share includes
+documents, found by `changeSeq` as records are (schema.md §8.6) and read a chunk at a time in
 order of date then id, so a part holds no more of them than it sends.
 
-A file crosses with what was read from it (`meta`): a receipt's date, amount, payee, text, its
+A file crosses with what was read from it (`meta`): a document's date, amount, payee, text, its
 public tags (never a private one, S9.6.1) and the transaction it is attached to; a tax book
 document's date, form and issuer (as its payee) and text. Never its type: the receiver finds
 that from its bytes (S11.9.6.5)."""
@@ -26,10 +26,10 @@ def T(name: str):
 
 
 def _reach(kind: str, live: bool = True):
-    """The receipts an item of `kind` holds, with the item, the `changeSeq` of the row that
+    """The documents an item of `kind` holds, with the item, the `changeSeq` of the row that
     reaches it, and, for an account, the transaction it is attached to; `live` alone, or every
     row that ever reached one, deleted ones too."""
-    link, txn = T("ReceiptLink"), T("Transaction")
+    link, txn = T("DocumentLink"), T("Transaction")
 
     def alive(*ts):
         return and_(*(t.c.deleted == false() for t in ts)) if live else true()
@@ -37,7 +37,7 @@ def _reach(kind: str, live: bool = True):
     if kind == "account":
         by_txn = (
             select(
-                link.c.receiptId.label("rid"),
+                link.c.documentId.label("rid"),
                 txn.c.accountId.label("item"),
                 link.c[STAMP].label("seq"),
                 link.c.itemId.label("txn"),
@@ -48,7 +48,7 @@ def _reach(kind: str, live: bool = True):
             .where(link.c.kind == "transaction", alive(link, txn))
         )
         own = select(
-            link.c.receiptId,
+            link.c.documentId,
             link.c.itemId,
             link.c[STAMP],
             literal(None, Text),
@@ -59,17 +59,17 @@ def _reach(kind: str, live: bool = True):
     if kind == "tax-book":
         d = T("TaxDocument")
         return select(
-            d.c.receiptId.label("rid"),
+            d.c.documentId.label("rid"),
             d.c.bookId.label("item"),
             d.c[STAMP].label("seq"),
             literal(None, Text).label("txn"),
             d.c.createdAt.label("createdAt"),
             d.c.id.label("id"),
-        ).where(d.c.receiptId.is_not(None), alive(d))
+        ).where(d.c.documentId.is_not(None), alive(d))
     gift = T("Gift")
     return (
         select(
-            link.c.receiptId.label("rid"),
+            link.c.documentId.label("rid"),
             gift.c.planId.label("item"),
             link.c[STAMP].label("seq"),
             literal(None, Text).label("txn"),
@@ -92,22 +92,22 @@ def _ticked(items, ids: list[str]) -> dict[str, list[str]]:
 
 
 def _tags_since(since: int):
-    """A receipt whose public tags changed since `since`: its `meta` changed with them."""
-    rt, tag, r = T("ReceiptTags"), T("Tag"), T("Receipt")
+    """A document whose public tags changed since `since`: its `meta` changed with them."""
+    rt, tag, r = T("DocumentTags"), T("Tag"), T("Document")
     return (
-        select(rt.c.receiptId)
+        select(rt.c.documentId)
         .select_from(rt.join(tag, tag.c.id == rt.c.tagId))
-        .where(rt.c.receiptId == r.c.id, or_(rt.c[STAMP] > since, tag.c[STAMP] > since))
+        .where(rt.c.documentId == r.c.id, or_(rt.c[STAMP] > since, tag.c[STAMP] > since))
         .exists()
     )
 
 
 def due_query(items, whole: list[str], changed: list[str], since: int | None, up_to: int):
     """The files the change sends: every live one of an item sent whole, and of the rest those
-    written, newly attached or retagged after `from`; one row each receipt and item, with
-    its date (`_d`), the transaction its first link names and the receipt's own columns."""
+    written, newly attached or retagged after `from`; one row each document and item, with
+    its date (`_d`), the transaction its first link names and the document's own columns."""
     since = since or 0
-    r = T("Receipt")
+    r = T("Document")
     whole_by, changed_by = _ticked(items, whole), _ticked(items, changed)
     parts = []
     for kind in KINDS:
@@ -115,7 +115,7 @@ def due_query(items, whole: list[str], changed: list[str], since: int | None, up
         if not (w or c):
             continue
         reach = _reach(kind).subquery()
-        # One row a receipt and item, newly attached when every link to it is newer than
+        # One row a document and item, newly attached when every link to it is newer than
         # `from`, as a reached record is (records.py).
         per = (
             select(reach.c.rid, reach.c.item, func.min(reach.c.seq).label("seq"))
@@ -128,7 +128,7 @@ def due_query(items, whole: list[str], changed: list[str], since: int | None, up
             ordered(
                 select(reach.c.txn).where(reach.c.rid == per.c.rid, reach.c.item == per.c.item),
                 "default",
-                model=T("ReceiptLink"),
+                model=T("DocumentLink"),
                 on=reach,
             )
             .limit(1)
@@ -168,7 +168,7 @@ def total(s, items, whole, changed, since, up_to) -> int:
     q = due_query(items, whole, changed, since, up_to)
     if q is None:
         return 0
-    r = T("Receipt")
+    r = T("Document")
     got = s.execute(
         select(func.coalesce(func.sum(r.c.size), 0)).select_from(q.join(r, r.c.id == q.c._k))
     )
@@ -188,7 +188,7 @@ def due(
     q = due_query(items, whole, changed, since, up_to)
     if q is None:
         return
-    r = T("Receipt")
+    r = T("Document")
     at = tuple_(q.c._d, q.c._k, q.c._i)
     while True:
         page = select(q, r).select_from(q.join(r, r.c.id == q.c._k))
@@ -204,17 +204,17 @@ def due(
         after = (last["_d"], last["_k"], last["_i"])
 
 
-def public_tags(s, receipt_ids: list[str]) -> dict[str, list[str]]:
-    """Each receipt's public tags by name (S9.6.1): never a private one."""
-    tag, rt = T("Tag"), T("ReceiptTags")
-    if not receipt_ids:
+def public_tags(s, document_ids: list[str]) -> dict[str, list[str]]:
+    """Each document's public tags by name (S9.6.1): never a private one."""
+    tag, rt = T("Tag"), T("DocumentTags")
+    if not document_ids:
         return {}
     out: dict[str, list[str]] = {}
     rows = s.execute(
-        select(rt.c.receiptId, tag.c.name)
+        select(rt.c.documentId, tag.c.name)
         .select_from(rt.join(tag, tag.c.id == rt.c.tagId))
         .where(
-            rt.c.receiptId.in_(receipt_ids),
+            rt.c.documentId.in_(document_ids),
             rt.c.deleted == false(),
             tag.c.deleted == false(),
             tag.c.public == true(),
@@ -226,7 +226,7 @@ def public_tags(s, receipt_ids: list[str]) -> dict[str, list[str]]:
 
 
 def _thumbnail(raw) -> str | None:
-    """A receipt's thumbnail as it crosses: the WebP it is kept as (S9.5), as a data URL
+    """A document's thumbnail as it crosses: the WebP it is kept as (S9.5), as a data URL
     (S11.9.6.5)."""
     return "data:image/webp;base64," + base64.b64encode(raw).decode() if raw else None
 
@@ -241,7 +241,7 @@ def entry(m, tags: list[str], s, thumbnails: bool = True) -> dict:
         named = s.execute(
             ordered(
                 select(d.c.form, d.c.issuer).where(
-                    d.c.receiptId == m["id"], d.c.bookId == m["_i"], d.c.deleted == false()
+                    d.c.documentId == m["id"], d.c.bookId == m["_i"], d.c.deleted == false()
                 ),
                 "default",
                 model=d,
@@ -275,13 +275,13 @@ STORED = "_stored"
 
 
 def gone(s, items, sent: dict[str, set[str]], since: int | None) -> list[str]:
-    """The files sent for the items that they no longer send (S11.5.1, S14.10.6): a receipt
+    """The files sent for the items that they no longer send (S11.5.1, S14.10.6): a document
     unlinked, deleted or pruned since `from`, one whose share stopped including receipts, and
     every file of an item no longer shared, so the receiving server, which knows a file only by
     its id, deletes it too. `sent`: by item, the files the peer has of it."""
     since = since or 0
     out: set[str] = set()
-    r = T("Receipt")
+    r = T("Document")
     for item, ids in sent.items():
         it = items.get(item)
         if not ids:
@@ -316,17 +316,17 @@ def gone(s, items, sent: dict[str, set[str]], since: int | None) -> list[str]:
     return sorted(out)
 
 
-def allowed(s, items, receipt_id: str) -> bool:
-    """Whether a share to the link includes this receipt: a live one, not pruned, of an item
+def allowed(s, items, document_id: str) -> bool:
+    """Whether a share to the link includes this document: a live one, not pruned, of an item
     whose share includes receipts."""
-    r = T("Receipt")
+    r = T("Document")
     for kind, ids in _ticked(items, list(items)).items():
         live = _reach(kind).subquery()
         hit = s.execute(
             select(live.c.rid)
             .select_from(live.join(r, r.c.id == live.c.rid))
             .where(
-                live.c.rid == receipt_id,
+                live.c.rid == document_id,
                 live.c.item.in_(ids),
                 r.c.deleted == false(),
                 r.c.filePrunedAt.is_(None),
