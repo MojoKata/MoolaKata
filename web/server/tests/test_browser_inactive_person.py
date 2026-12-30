@@ -55,7 +55,7 @@ def _made(base: str, c) -> SimpleNamespace:
         )
     )  # fmt: skip
     made(save_settings(c, {"publicUrl": base}))  # an invitation's links are built from it
-    user = made(make(c, "User", displayName=NAME, username="ivo", email="ivo@home.lan",
+    user = made(make(c, "User", displayName=NAME, username="ivo.smith", email="ivo.smith@home.lan",
                      sex="male"))  # fmt: skip
     ivo = next(p for p in c.get("/ui/api/persons").json()["items"] if p["userId"] == user["id"])
     me = c.get("/ui/api/profile").json()["personId"]
