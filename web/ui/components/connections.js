@@ -1,4 +1,4 @@
-// Profile › Connections and an account's sync (requirements S18.6, S18.7): a user's own
+// Profile › Connections (requirements S18.6, S18.7): a user's own
 // sign-ins at institutions, kept by the MoolaKata Connector. Credentials typed here are sealed
 // in this browser to the connector's key before anything is sent: MoolaKata can't read them.
 import { useEffect, useState } from 'preact/hooks';
@@ -10,7 +10,7 @@ import { canSeal, seal, sealingKeyIsSigned } from '../app/sealed.js';
 import { confirmAction } from '../kit/confirm.js';
 import { Dialog, openDialog } from '../kit/dialog.js';
 import { useDialogGuide } from './help.js';
-import { errAt, Field, FormError, Input, Select, SwitchRow } from '../kit/fields.js';
+import { errAt, Field, FormError, Input, Select } from '../kit/fields.js';
 import { Failed, Loading } from '../kit/bits.js';
 import { Icon } from '../kit/icon.js';
 import { RowActions } from '../kit/list-actions.js';
@@ -20,6 +20,7 @@ import { Record } from '../app/draft.js';
 import { saveNow } from './draft-form.js';
 import { FIELDS } from '../api/fields.js';
 import { Attention, Empty, StatePill } from '../kit/state.js';
+import { accountsOf } from './sync-card.js';
 
 const DRIVER_OPTIONS = /** @type {[string, string][]} */ ([
   ['schwab', 'Schwab'],
@@ -33,13 +34,6 @@ function hostOf(url) {
   } catch {
     return null;
   }
-}
-
-/** @param {any} c */
-function accountsOf(c) {
-  return c.institutionAccounts.map((/** @type {any} */ x) =>
-    `${x.name}${x.last4 ? ` ••${x.last4}` : ''}`
-  );
 }
 
 export function Connections() {
@@ -385,77 +379,4 @@ export function ConnectionDialog({ close, connection }) {
 /** @param {any} c */
 function command(c) {
   return `docker compose exec connector moolakata-connector connect ${c.id}`;
-}
-
-/**
- * Sync using the connector (S18.6.2), on an account's Settings tab, for its owner: which
- * Connection keeps it current and which of its institution accounts this is, fields of the
- * account's draft.
- * @param {{ rec: import('../app/draft.js').Record }} p
- */
-export function SyncCard({ rec }) {
-  const info = useApi('/connector');
-  const res = useList('/profile/connections', {}, ['task']);
-  const rows = /** @type {any[]} */ (res.data) || [];
-  const [on, setOn] = useState(rec.get('connectionId') != null);
-  const cid = rec.get('connectionId') || '';
-  const which = rec.shown('syncAccount');
-  const paired = /** @type {any} */ (info.data)?.paired;
-  if (!info.data) return null;
-  if (!paired) return null;
-  const chosen = rows.find((c) => c.id === cid);
-  const options = [
-    ['', 'Choose…'],
-    ...rows.map((c) => [c.id, c.label]),
-    ['new', 'New connection…'],
-  ];
-  const pick = (/** @type {string} */ v) => {
-    if (v === 'new') {
-      openDialog(ConnectionDialog, {}).then((made) => {
-        if (made) {
-          res.reload();
-          rec.set('connectionId', made.id);
-        }
-      });
-      return;
-    }
-    rec.input('connectionId', v);
-    rec.set('syncAccount', null);
-  };
-  const turn = (/** @type {boolean} */ v) => {
-    setOn(v);
-    if (!v) {
-      rec.set('connectionId', null);
-      rec.set('syncAccount', null);
-    }
-  };
-  const found = chosen ? accountsOf(chosen) : [];
-  return html`
-    <div style=${{ marginTop: '12px' }}>
-      <${SwitchRow} label="Sync using the connector" on=${on} onChange=${turn}
-        hint=${chosen ? `${chosen.label}${which ? ` · ${which}` : ''}` : null} />
-      ${on
-        ? html`
-          <div class="row">
-            <${Field} label="Connection" id="connection" error=${rec.error('connectionId')}>
-              <${Select} value=${cid} onChange=${pick} options=${options} />
-              </${Field}>
-              <${Field} label="Institution account" id="institution-account"
-                error=${rec.error('syncAccount')}>
-              ${found.length
-                ? html`
-                  <${Select} value=${which} onChange=${(/** @type {string} */ v) =>
-                    rec.input('syncAccount', v)}
-                    options=${[['', 'Choose…'], ...found.map((x) => [x, x])]} />
-                `
-                : html`
-                  <${Input} value=${which} onInput=${(/** @type {string} */ v) =>
-                    rec.input('syncAccount', v)} placeholder="ex: Individual ••4417" />
-                `}
-            </${Field}>
-          </div>
-        `
-        : null}
-    </div>
-  `;
 }

@@ -1,11 +1,13 @@
-"""The first paint of each screen (requirements S17.3.4), read from the browser app's source: the
-frame and the screen's own static import graph (moolakata.dev.firstscreen), held to what
-web/ui/first-screen.json records for it. A screen fails when its first paint gains a module the
-file does not list (named, with the module that imports it), when it grows more than 2 KB over
-its recorded size, or when it passes the 400 KB backstop. `web/dev.sh first-screen` writes the
-file, in the change that adds to a first paint, so the growth shows in its diff. The first
-screen (sign-in, the Dashboard) stays under 150 KB, and ECharts is reached only through
-`import()`."""
+"""The first paint of each screen (requirements S17.3.4), read from the browser app's source and
+measured in parts (moolakata.dev.firstscreen): the frame, the grid (the kit's grid and the
+TanStack modules every list screen shares), and each screen's own modules beyond them, each held
+to what web/ui/first-screen.json records for it. A part fails when it gains a module the file
+does not list (named, with the module that imports it), when it grows more than 2 KB over its
+recorded size, or when it passes its own backstop: the frame 100 KB, the grid 150 KB, a
+screen's own 200 KB. A screen whose first paint starts or stops drawing the grid fails until
+the file says so. `web/dev.sh first-screen` writes the file, in the change that adds to a first
+paint, so the growth shows in its diff. The first screen (sign-in, the Dashboard) stays under
+150 KB whole, and ECharts is reached only through `import()`."""
 
 import pytest
 
@@ -26,38 +28,64 @@ def _added(files, base, listed):
     ]
 
 
+def _part(label):
+    """A part's modules as the app has them, and its record."""
+    if label in fs.PARTS:
+        return (fs.frame() if label == "frame" else fs.grid()), RECORD[label]
+    return fs.own(label), RECORD["screens"][label]
+
+
+def _sizes(files):
+    sizes = sorted(((fs.gz(f), fs.name(f)) for f in files), reverse=True)
+    biggest = ", ".join(f"{name} {n // 1000} KB" for n, name in sizes[:8])
+    return sum(n for n, _ in sizes), biggest
+
+
 def test_the_record_names_every_screen_and_no_other():
     assert sorted(RECORD["screens"]) == SCREENS, UPDATE
 
 
-def test_the_frame_loads_only_the_modules_its_record_lists():
-    base = fs.frame()
-    new = _added(base, {}, set(RECORD["frame"]["modules"]))
-    assert not new, "the frame's first paint gains:\n" + "\n".join(new) + f"\n{UPDATE}"
+def test_the_grid_is_every_list_screens_shared_part():
+    """The grid's part is what every screen that draws the grid loads of it: none of its
+    modules is left out of a list screen's first paint, and some screen draws it."""
+    drawn = [s for s in SCREENS if fs.draws_grid(s)]
+    assert drawn, "no screen draws the grid"
+    for s in drawn:
+        missing = set(fs.grid()) - set(fs.first_paint(s))
+        assert not missing, (s, sorted(map(fs.name, missing)))
+
+
+@pytest.mark.parametrize("label", [*fs.PARTS, *SCREENS])
+def test_a_part_loads_only_the_modules_its_record_lists(label):
+    files, record = _part(label)
+    new = _added(files, {}, set(record["modules"]))
+    assert not new, f"{label}'s part gains:\n" + "\n".join(new) + f"\n{UPDATE}"
 
 
 @pytest.mark.parametrize("screen", SCREENS)
-def test_a_screens_first_paint_loads_only_the_modules_its_record_lists(screen):
-    listed = set(RECORD["screens"].get(screen, {}).get("modules", []))
-    new = _added(fs.first_paint(screen), fs.frame(), listed)
-    assert not new, f"{screen}'s first paint gains:\n" + "\n".join(new) + f"\n{UPDATE}"
+def test_a_screen_draws_the_grid_as_its_record_says(screen):
+    drawn = fs.draws_grid(screen)
+    assert drawn == RECORD["screens"][screen]["grid"], (
+        f"{screen}'s first paint {'now draws' if drawn else 'no longer draws'} the grid; {UPDATE}"
+    )
 
 
-@pytest.mark.parametrize("screen", ["frame", *SCREENS])
-def test_a_first_paint_grows_at_most_2_kb_over_its_record(screen):
-    files = fs.frame() if screen == "frame" else fs.first_paint(screen)
-    now = sum(fs.gz(f) for f in files)
-    was = (RECORD["frame"] if screen == "frame" else RECORD["screens"][screen])["total"]
-    assert now <= was + fs.GROWTH, f"{screen}: {now} bytes, {now - was} over its record; {UPDATE}"
+@pytest.mark.parametrize("label", [*fs.PARTS, *SCREENS])
+def test_a_part_grows_at_most_2_kb_over_its_record(label):
+    files, record = _part(label)
+    now, was = sum(fs.gz(f) for f in files), record["total"]
+    assert now <= was + fs.GROWTH, f"{label}: {now} bytes, {now - was} over its record; {UPDATE}"
 
 
-@pytest.mark.parametrize("screen", SCREENS)
-def test_no_first_paint_passes_the_backstop(screen):
-    files = fs.first_paint(screen)
-    sizes = sorted(((fs.gz(f), fs.name(f)) for f in files), reverse=True)
-    total = sum(n for n, _ in sizes)
-    biggest = ", ".join(f"{name} {n // 1000} KB" for n, name in sizes[:8])
-    assert total <= fs.BACKSTOP, f"{total // 1000} KB in {len(files)} files; the largest: {biggest}"
+@pytest.mark.parametrize("label", [*fs.PARTS, *SCREENS])
+def test_no_part_passes_its_backstop(label):
+    files, _ = _part(label)
+    stop = fs.BACKSTOP[label if label in fs.PARTS else "screen"]
+    total, biggest = _sizes(files)
+    assert total <= stop, (
+        f"{label}: {total // 1000} KB in {len(files)} files, past {stop // 1000} KB; "
+        f"the largest: {biggest}"
+    )
 
 
 @pytest.mark.parametrize("screen", FIRST)
@@ -96,6 +124,35 @@ def test_the_walk_follows_every_kind_of_static_import(tmp_path, monkeypatch):
     got = fs.walk([tmp_path / "a.js"])
     assert {f.name for f in got} == {"a.js", "b.js", "c.js", "d.js", "e.js", "f.js", "preact.mjs"}
     assert got[(tmp_path / "c.js").resolve()] == (tmp_path / "a.js").resolve()
+
+
+def test_the_parts_split_a_first_paint_once(tmp_path, monkeypatch):
+    """The parts themselves: a screen that draws the grid has its own part beyond the frame and
+    the grid, which a module both import counts in once, in the frame; one that does not draw
+    it keeps a grid module it imports alone in its own part."""
+    files = {
+        "main.js": "import './shared.js';",
+        "shared.js": "",
+        "kit/grid/grid.js": "import './source.js';\nimport '../../shared.js';",
+        "kit/grid/source.js": "",
+        "screens/list.js": "import '../kit/grid/grid.js';\nimport './mine.js';",
+        "screens/mine.js": "",
+        "screens/plain.js": "import '../kit/grid/source.js';",
+    }
+    for at, text in files.items():
+        (tmp_path / at).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / at).write_text(text)
+    monkeypatch.setattr(fs, "UI", tmp_path)
+    monkeypatch.setattr(fs, "GRID", tmp_path / "kit/grid/grid.js")
+    monkeypatch.setattr(fs, "sheets", dict)
+    monkeypatch.setattr(fs, "frame", lambda: fs.walk([tmp_path / "main.js"]))
+    monkeypatch.setattr(fs, "first_paint", lambda s: fs.walk([tmp_path / "main.js", tmp_path / s]))
+    names = lambda d: sorted(map(fs.name, d))  # noqa: E731
+    assert names(fs.frame()) == ["main.js", "shared.js"]
+    assert names(fs.grid()) == ["kit/grid/grid.js", "kit/grid/source.js"]
+    assert fs.draws_grid("screens/list.js") and not fs.draws_grid("screens/plain.js")
+    assert names(fs.own("screens/list.js")) == ["screens/list.js", "screens/mine.js"]
+    assert names(fs.own("screens/plain.js")) == ["kit/grid/source.js", "screens/plain.js"]
 
 
 def test_a_module_added_is_named_with_its_importer(tmp_path, monkeypatch):

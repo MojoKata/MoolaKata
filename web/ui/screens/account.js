@@ -64,21 +64,20 @@ import { Record as Rec, whyNotAdd, whyRead } from '../app/draft.js';
 import { FIELDS } from '../api/fields.js';
 import { Dec, dec } from '../kit/dec.js';
 import { Action, Answers, Attention, StatePill } from '../kit/state.js';
+import { Items, ItemsSummary } from '../components/items.js';
+import { SyncCard } from '../components/sync-card.js';
 import { later } from '../app/later.js';
 
-// Drawn or opened only after the first paint: loaded by import() (S17.3.4).
+// Opened, or a tab's body drawn, only once chosen: loaded by import() on first use (S17.3.4).
+// A card a part draws with it is imported with that part, so it never pops in after it.
 const DocumentDialog = later(() => import('../components/document.js'), 'DocumentDialog');
 const UploadDialog = later(() => import('../components/upload-dialog.js'), 'UploadDialog');
 const ShareDialog = later(() => import('../components/share.js'), 'ShareDialog');
 const TransactionDialog = later(() => import('./transaction-dialog.js'), 'TransactionDialog');
 const ImportDialog = later(() => import('./import.js'), 'ImportDialog');
 const TradeDialog = later(() => import('./trade-dialog.js'), 'TradeDialog');
-const Closed = later(() => import('./positions.js'), 'Closed');
-const Open = later(() => import('./positions.js'), 'Open');
+const AccountPositions = later(() => import('./positions.js'), 'AccountPositions');
 const Payoff = later(() => import('../components/payoff.js'), 'Payoff');
-const Items = later(() => import('../components/items.js'), 'Items');
-const ItemsSummary = later(() => import('../components/items.js'), 'ItemsSummary');
-const SyncCard = later(() => import('../components/connections.js'), 'SyncCard');
 
 /** @param {{ id: string, tab?: string }} p */
 export default function Account({ id, tab }) {
@@ -144,27 +143,6 @@ export default function Account({ id, tab }) {
     ${current === 'sharing' ? html`<${Sharing} a=${a} reload=${res.reload} />` : null}
     ${current === 'settings' ? html`<${Settings} a=${a} reload=${res.reload} />` : null}
     </${PageBody}>
-  `;
-}
-
-/** The account's own positions (S12.2.2): the Positions screen's tables, for it alone.
- * @param {{ a: any }} p */
-function AccountPositions({ a }) {
-  const [shown, setShown] = useState('open');
-  const res = useApi('/positions', { account: a.id }, ['import', 'prices']);
-  const v = /** @type {any} */ (res.data);
-  return html`
-    <div class="toolbar">
-      <${Chips} label="Show" value=${shown} onChange=${setShown}
-        options=${[['open', 'Open'], ['closed', 'Closed']]} />
-    </div>
-    ${res.error
-      ? html`<${Failed} error=${res.error} />`
-      : !v
-      ? html`<${Loading} lines=${4} />`
-      : shown === 'open'
-      ? html`<${Open} rows=${v.open} reload=${res.reload} compact />`
-      : html`<${Closed} rows=${v.closed} compact />`}
   `;
 }
 
