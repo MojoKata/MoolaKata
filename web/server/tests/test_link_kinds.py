@@ -842,6 +842,31 @@ def test_a_gifts_documents_files_cross_only_with_include_receipts(server, jane, 
         assert meta["kind"] == "receipt" and meta["giftId"].startswith("Gift_")
 
 
+@pytest.mark.parametrize("ticked", [True, False])
+def test_a_giving_plans_donation_documents_cross_with_include_receipts_for_its_year_alone(
+    server,
+    jane,  # noqa: F811
+    ticked,
+):
+    """S11.3.1.4, S11.5.1: a donation's receipt crosses with the giving plan of the donation's
+    year, named by its donation, while the plan's share includes receipts; one on a donation
+    of another year stays home with that year's plan."""
+    plan, _ = _giving(jane, 2026, "1000")
+    church = _made(make(jane, "Orgzn", name="St. Mark's Parish"))["id"]
+    docs, gifts = {}, {}
+    for y in (2025, 2026):
+        docs[y] = _document(jane, 40 + y % 10)
+        made = make(jane, "Dnatn", date=f"{y}-05-01", kind="cash", organizationId=church,
+                    amount="50", documentIds=[docs[y]])  # fmt: skip
+        gifts[y] = _made(made)["id"]
+    files = _files(_change(server, ("giving-plan", plan), receipts=(plan,) if ticked else ()))
+    assert set(files) == ({docs[2026]} if ticked else set())
+    if ticked:
+        f = files[docs[2026]]
+        assert f["itemId"] == plan and f["meta"]["kind"] == "receipt"
+        assert f["meta"]["donationId"] == gifts[2026] and "transactionId" not in f["meta"]
+
+
 def test_a_tax_books_files_are_named_by_form_and_issuer(server, jane):  # noqa: F811
     """S11.5.1: a tax book's document files with the tick, named by form and issuer, with no
     amount or transaction."""

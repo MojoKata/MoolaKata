@@ -212,3 +212,43 @@ def test_a_drawn_entry_not_written_stays_noted_for_the_next_write(
     assert not catalog.drawn_of(server.config.data_dir).pending
     assert _entry(server, "1.6.0-dev").drewAt is not None
     catalog.record_drawn(server)  # nothing held: nothing written
+
+
+def test_the_alerts_run_their_checks_when_the_drawn_entries_cannot_be_written(
+    server,
+    setup,  # noqa: F811
+    tmp_path,
+    monkeypatch,
+    caplog,
+):
+    """S11.7.5, S12.11.2: the evaluation writes the drawn entries before its checks read them;
+    a write that fails is logged, the checks still run, and the next evaluation writes them."""
+    link_id, admin, _, _ = setup
+    data = _bundle(tmp_path, "1.6.0-dev")
+    _set(server, link_id, peerVersion="1.6.0-dev", peerBuild=_build(tmp_path, data))
+    assert _upload(admin, data, unattested=True).status_code == 200
+    entry_id = _entry(server, "1.6.0-dev").id
+    catalog.drew(server, entry_id)
+    tx = server.db.tx
+
+    def locked(*a, **kw):
+        if kw.get("unscoped") == "releases.catalog: drawn":
+            raise RuntimeError("database is locked")
+        return tx(*a, **kw)
+
+    ran = []
+
+    def probe(s, srv):
+        ran.append(srv)
+        return []
+
+    monkeypatch.setattr(alerts, "CHECKS", [*alerts.CHECKS, probe])
+    with monkeypatch.context() as m, caplog.at_level("ERROR", logger=alerts.log.name):
+        m.setattr(server.db, "tx", locked)
+        alerts.evaluate(server)
+    assert ran == [server], "its checks ran all the same"
+    assert "recording the releases that drew copies failed" in caplog.text
+    assert entry_id in catalog.drawn_of(server.config.data_dir).pending
+    assert _entry(server, "1.6.0-dev").drewAt is None
+    alerts.evaluate(server)
+    assert _entry(server, "1.6.0-dev").drewAt is not None, "written by the next"

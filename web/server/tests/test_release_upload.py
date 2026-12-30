@@ -580,6 +580,10 @@ def test_an_upload_is_its_admins_own_for_an_hour_and_one_at_a_time(
     assert (r.status_code, r.json()["code"]) == (404, "upload-gone")
     r = _send(admin, "../x", b"x")
     assert r.status_code == 404
+    # An id no upload is given (not of a token's letters): refused before any folder is read.
+    for bad in ("x.y", f"{up}..", "a~b"):
+        r = _send(admin, bad, b"x")
+        assert (r.status_code, r.json()["code"]) == (404, "upload-gone"), bad
     monkeypatch.setattr(catalog, "MAX_BUNDLE", 10)
     r = _send(admin, up, b"x" * 11)
     assert (r.status_code, _errors(r)) == (413, [("bundle", "bundle-too-large")])

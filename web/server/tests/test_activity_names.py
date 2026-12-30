@@ -9,6 +9,7 @@ from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Account
 from moolakata.store.entities.budgets import Budget
 from moolakata.store.entities.core import Activity
+from moolakata.store.entities.documents import Document
 from moolakata.store.entities.education import Person
 from moolakata.store.entities.giving import GivingPlan
 from moolakata.store.entities.links import Link
@@ -85,6 +86,12 @@ def _household(s, owner: str) -> tuple[dict[str, tuple[str, str]], set[tuple[str
     def tax_book(year, deleted=False):
         return add("tax-book", TaxBook(id=ids.new_id("TaxBk"), ownerId=owner, year=year), deleted)
 
+    def document(name, deleted=False):
+        i = ids.new_id("Docmt")
+        row = Document(id=i, ownerId=owner, fileName=name, mediaType="application/pdf", size=1,
+                       sha256=i, fileId=i, kind="contract", filed=True)  # fmt: skip
+        return add("document", row, deleted)
+
     kim, lee = person("Kim"), person("Lee")
     about = {
         "group": add("group", Group(id=ids.new_id("Group"), name="Family")),
@@ -102,6 +109,8 @@ def _household(s, owner: str) -> tuple[dict[str, tuple[str, str]], set[tuple[str
         "deleted giving plan": giving_plan(2024, deleted=True),
         "tax book": tax_book(2025),
         "deleted tax book": tax_book(2024, deleted=True),
+        "document": document("lease.pdf"),
+        "deleted document": document("old-lease.pdf", deleted=True),
     }
     other = {
         account("Unseen"),
@@ -112,6 +121,7 @@ def _household(s, owner: str) -> tuple[dict[str, tuple[str, str]], set[tuple[str
         link(peerName="unseen"),
         giving_plan(2023),
         tax_book(2023),
+        document("unseen.pdf"),
     }
     s.flush()
     for kind, i in about.values():
@@ -131,8 +141,9 @@ def _named(server):
 def test_each_kind_is_named_as_the_share_dialog_names_it(server):
     """An account, portfolio, projection, budget and person by their names, a group by its
     name, a link as its server (its household before its first directory, "another server"
-    before either: S11.8), a giving plan and a tax book by their year (S10.3). A gift plan's
-    entry names it itself, as it was then (S7.8.8)."""
+    before either: S11.8), a giving plan and a tax book by their year (S10.3), a filed
+    document by its file's name (S9.10). A gift plan's entry names it itself, as it was then
+    (S7.8.8)."""
     about, _, names = _named(server)
     assert {k: names.get(about[k]) for k in about if not k.startswith(("deleted", "closed"))} == {
         "group": "Family",
@@ -146,15 +157,16 @@ def test_each_kind_is_named_as_the_share_dialog_names_it(server):
         "new link": "another server",
         "giving plan": "the giving plan for 2025",
         "tax book": "the tax book for 2025",
+        "document": "lease.pdf",
     }
 
 
 def test_a_deleted_person_or_shared_plan_is_not_named_but_a_deleted_account_is(server):
     """An account an entry is about keeps its name once deleted (as it was named); a person,
-    giving plan or tax book deleted since is not named, so it reads "something"."""
+    giving plan, tax book or document deleted since is not named, so it reads "something"."""
     about, _, names = _named(server)
     assert names[about["closed account"]] == "Old Savings"
-    for k in ("person", "giving plan", "tax book"):
+    for k in ("person", "giving plan", "tax book", "document"):
         assert about["deleted " + k] not in names
 
 

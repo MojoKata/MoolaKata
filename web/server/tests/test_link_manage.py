@@ -1527,6 +1527,40 @@ def test_a_document_goes_sealed_to_the_peers_copy_over_the_pinned_certificate_th
     ]
 
 
+def test_a_document_that_cannot_be_delivered_never_holds_its_change_back(
+    server, peer, monkeypatch, caplog
+):
+    """S11.4: a document refused on its way is logged and left for the peer to fetch, which
+    keeps it as not arrived until it has it; the change naming it is delivered all the same,
+    and taken: the peer's refusal is over, and what it sent recorded (S11.8)."""
+    from test_accounts import add
+    from test_documents import png
+
+    link_id = _link(server, peerRefusal="it refused")
+    jane, acct, kim = _shared_with_kim(server, link_id)
+    t = add(jane, acct["id"], amount="-12.50", payee="Blue Bottle")
+    rid = jane.post(
+        "/ui/api/documents", files={"file": ("r.png", png(), "application/octet-stream")}
+    ).json()["id"]
+    saved(attach(jane, rid, t["id"]))
+    r = share(jane, "account", acct["id"], users={kim: "read"}, receipts={link_id: True})
+    assert r.status_code == 200
+
+    def send_file(*a, **kw):
+        raise client.LinkError("file-refused", "The other server refused the file.")
+
+    monkeypatch.setattr(client, "send_file", send_file)
+    peer.answer = _pulled(_answer(copyKey=COPY_KEY), [])
+    before = _activity_ids(server)
+    with caplog.at_level("INFO", logger=manage.log.name):
+        manage.exchange(server, link_id)
+    assert f"delivering a document to link {link_id} failed: file-refused" in caplog.text
+    fetch = [data["change"]["fetch"] for _, p, data in peer.calls if p == "/link/v1/deliver"]
+    assert [[f["id"] for f in fs] for fs in fetch] == [[rid]], "named for the peer to fetch"
+    assert _row(server, link_id).peerRefusal is None
+    assert [k for k, _ in _served_details(server, before)] == [link_id]
+
+
 # ---------- an exchange answered here, and the parts pulled after it (S11.4, link-protocol.md §4.3)
 
 

@@ -103,9 +103,9 @@ def _cases():
     yield "test", None
 
 
-def _outcome(check, name, values):
+def _outcome(check, name, values, address=ADDRESS):
     try:
-        return "ok", check(name, values, ADDRESS)
+        return "ok", check(name, values, address)
     except (mailcheck.Invalid, T.Invalid) as e:
         return e.code, e.message
 
@@ -120,6 +120,25 @@ def test_the_servers_check_and_couriers_agree_on_every_value():
         seen.add(ours[0])
     assert seen >= {"ok", "mail-template-unknown", "mail-value-missing", "mail-value-extra",
                     "mail-value-invalid", "mail-value-too-long", "mail-link-elsewhere"}  # fmt: skip
+
+
+@pytest.mark.parametrize("address", [None, ""])
+def test_with_no_server_address_every_link_is_refused_alike(address):
+    """S16.1, S19.7.3.4: with no public address set, no link is at the server's address: both
+    checks refuse each template's link, naming the address it lacks, and take a template
+    with none."""
+    linked = 0
+    for name in sorted(T.TEMPLATES):
+        good = _good(name)
+        ours = _outcome(mailcheck.check, name, good, address)
+        assert ours == _outcome(T.check, name, good, address), name
+        if any(isinstance(k, T.Link) for k in T.TEMPLATES[name].values.values()):
+            linked += 1
+            assert ours[0] == "mail-link-elsewhere", name
+            assert ours[1].startswith("Must be a link at the server address: "), name
+        else:
+            assert ours[0] == "ok", name
+    assert linked, "a template with a link"
 
 
 def test_an_email_courier_would_refuse_is_a_fault_where_it_is_made(server):

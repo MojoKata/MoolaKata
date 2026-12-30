@@ -10,7 +10,7 @@ from conftest import make_user, new_client
 from devmode import set_public_url
 from edits import make, save_settings
 from sqlalchemy import select
-from standin_courier import HOST, paired_courier, sealed, set_up_smtp, stand_in
+from standin_courier import HOST, paired_courier, sealed, set_up_smtp, stand_in, written_or_sent
 from told import kinds, mails
 
 from moolakata import settings
@@ -1234,6 +1234,68 @@ def test_a_kept_email_courier_refuses_shows_its_values_and_courier_away_ends_the
     monkeypatch.setattr(server.services.mailer, "db", lambda: None)
     assert server.services.mailer.write_kept(server) == 0, "locked: no outbox"
     assert courier_mail.EML_MOST >= 1024 * 1024
+
+
+def test_a_kept_email_opened_as_its_values_puts_each_entry_of_a_list_on_a_line(server):
+    """S16.2: a list among a kept email's values (an alert summary's alerts) is opened with
+    each entry on a line of its own, its fields joined by a middot."""
+    from moolakata.mail import opened
+    from moolakata.store.entities.core import QueuedEmail
+
+    values = {
+        "name": "Ada",
+        "alerts": [
+            {"title": "Backup overdue", "about": "No backup in 8 days."},
+            {"title": "Checking not synced", "about": "Its connection failed."},
+        ],
+        "more": 0,
+    }
+    (rid,) = _kept(server, Email("ada@x.lan", "alert-digest", values))
+    with server.db.read(unscoped="test") as s:
+        text = opened(s.get(QueuedEmail, rid))
+    assert text == (
+        "To: ada@x.lan\nEmail: Alert summary\n\nname: Ada\nalerts: "
+        "\n  Backup overdue · No backup in 8 days.\n  Checking not synced · Its connection failed."
+        "\nmore: 0\n"
+    )
+
+
+def test_writing_the_kept_emails_ends_when_asked_to_stop_and_skips_one_gone_meanwhile(
+    server, monkeypatch
+):
+    """S19.7.3.4: a run asked to stop (the server shutting down) writes no further email, the
+    rest waiting for the next; an email deleted while Courier wrote it keeps nothing of it, and
+    is not counted."""
+    import threading
+
+    from moolakata import clock
+    from moolakata.store.entities.core import QueuedEmail
+
+    first, second, third = _kept(
+        server, *(Email(f"{n}@x.lan", "account-active", ACTIVE) for n in ("dave", "erin", "fay"))
+    )
+    paired_courier(server)
+    fake = stand_in(monkeypatch)
+    stop = threading.Event()
+
+    def written(body):
+        if body["id"] == first:
+            with server.db.tx(unscoped="test") as s:
+                s.get(QueuedEmail, first).mark_deleted(SYSTEM, clock.now())
+        if body["id"] == second:
+            stop.set()
+        return written_or_sent(body)
+
+    fake.answer = written
+    assert server.services.mailer.write_kept(server, stop) == 1, "the second alone"
+    assert [b["id"] for b in fake.calls] == [first, second], "none after the stop"
+    with server.db.read(unscoped="test") as s:
+        rows = {i: s.get(QueuedEmail, i) for i in (first, second, third)}
+        assert rows[first].eml is None and rows[second].eml is not None
+        assert rows[third].eml is None
+    fake.calls.clear()
+    assert server.services.mailer.write_kept(server) == 1
+    assert [b["id"] for b in fake.calls] == [third], "the next run writes the rest"
 
 
 def test_couriers_written_email_is_taken_only_whole(server, monkeypatch):
