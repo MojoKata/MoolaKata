@@ -3,7 +3,7 @@ S12.16): the dialog reads the document again while Delete asks first, and Yes de
 document as it now stands, saying so."""
 
 import pytest
-from browser import signed_in, wait
+from browser import signed_in, upload_asked, wait
 from playwright.sync_api import expect
 from test_browser_cov_documents import uploaded  # noqa: F401 (a fixture)
 from test_documents import png
@@ -19,6 +19,7 @@ def test_yes_deletes_the_document_read_again_while_delete_asked(browser, househo
     page.locator("#f-document-files").set_input_files(
         {"name": "reread.png", "mimeType": "image/png", "buffer": png((10, 200, 30))}
     )
+    upload_asked(page)
     wait(page, ".dialog footer .btn.danger", problems)
     rid = page.evaluate("new URLSearchParams(location.search).get('document')") or next(
         r["id"]

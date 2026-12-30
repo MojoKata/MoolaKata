@@ -771,8 +771,8 @@ def documents_queue(request: Request, c: Caller = Depends(admin)):
 
 @router.post("/settings/documents/reread", response_model=ReadingQueue)
 def reread_all(request: Request, c: Caller = Depends(admin)):
-    """After a model update: every document read again; only empty or suggested fields are
-    replaced (S9.8.6)."""
+    """After a model update: every receipt read again (S9.8.6, S9.9); only empty or suggested
+    fields are replaced."""
     from ..store.entities.documents import Document
 
     srv = server(request)
@@ -782,13 +782,15 @@ def reread_all(request: Request, c: Caller = Depends(admin)):
             raise Problem(
                 409,
                 "reading-off",
-                "Cannot read the documents again while Read receipts is off: turn it on first.",
+                "Cannot read the receipts again while Read receipts is off: turn it on first.",
             )
         ids = []
         for r in s.scalars(
             ordered(
                 select(Document).where(
-                    Document.deleted == false(), Document.filePrunedAt.is_(None)
+                    Document.deleted == false(),
+                    Document.filePrunedAt.is_(None),
+                    Document.kind == "receipt",
                 ),
                 "oldest first",
             )

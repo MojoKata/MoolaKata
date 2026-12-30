@@ -7,7 +7,7 @@ or deleted, asked first. The shapes a document takes are the server's answers, c
 import json
 
 import pytest
-from browser import pass_on, row_by_id, signed_in, wait
+from browser import pass_on, row_by_id, signed_in, upload_asked, wait
 from test_browser_cov_documents import uploaded  # noqa: F401 (a fixture)
 from test_documents import png
 
@@ -60,7 +60,9 @@ def test_an_upload_that_fails_names_the_file_and_why(browser, household):
     page.locator("#f-document-files").set_input_files(
         {"name": "lunch.png", "mimeType": "image/png", "buffer": png((10, 20, 30))}
     )
+    upload_asked(page)
     page.locator(".toast", has_text="lunch.png: Something broke.").wait_for()
+    page.locator(".dialog:has(#f-upload-receipt)").wait_for(state="detached")
     assert page.locator(DIALOG).count() == 0
     assert [p for p in problems if "500 for" not in p] == []
     done(page)
@@ -239,6 +241,7 @@ def test_a_document_is_deleted_once_asked_and_kept_when_the_delete_fails(
     page.locator("#f-document-files").set_input_files(
         {"name": "gone.png", "mimeType": "image/png", "buffer": png((240, 10, 10))}
     )
+    upload_asked(page)
     wait(page, f"{DIALOG} footer .btn.danger", problems)
     page.locator(f"{DIALOG} footer .btn.danger").click()
     ask = page.get_by_role("alertdialog", name="Delete This Document?")

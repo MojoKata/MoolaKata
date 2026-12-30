@@ -243,6 +243,16 @@ def open_page(browser, url):
 SAVED_TOAST = '.toast:not(:has-text("New alert"))'
 
 
+def upload_asked(page, receipts: bool = True) -> None:
+    """The upload dialog's answer (S9.1.1): Receipt(s)? as given, then Upload."""
+    box = page.locator(".dialog:has(#f-upload-receipt)")
+    box.wait_for()
+    switch = box.locator("#f-upload-receipt")
+    if (switch.get_attribute("aria-checked") == "true") != receipts:
+        switch.click()
+    box.locator("footer .btn.primary").click()
+
+
 def wait(page, selector: str, problems: list, **kw) -> None:
     """Wait for a selector, then for the page to settle (jscoverage.SETTLED), so the test moves
     on from the same state every run (S17.5.8); a timeout names what the page reported on the

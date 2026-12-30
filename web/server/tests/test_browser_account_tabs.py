@@ -7,7 +7,7 @@ accounts in the shared household."""
 import io
 
 import pytest
-from browser import Household, made, months_back, press_in_dialog, signed_in, wait
+from browser import Household, made, months_back, press_in_dialog, signed_in, upload_asked, wait
 from edits import attach, edit, make
 from test_browser_positions import brokerage, trade
 
@@ -127,6 +127,7 @@ def upload_on_tab(browser, h: Household, acct: str, name: str, data: bytes):
     page.set_input_files(
         "#f-document-files", files=[{"name": name, "mimeType": "image/png", "buffer": data}]
     )
+    upload_asked(page)
     wait(page, '.toast:has-text("Uploaded 1 document")', problems)
     wait(page, ".dialog", problems)
     return page, problems

@@ -7,7 +7,7 @@ import base64
 import json
 
 import pytest
-from browser import SAVED_TOAST, pass_on, press_in_dialog, row_by_id, signed_in, wait
+from browser import SAVED_TOAST, pass_on, press_in_dialog, row_by_id, signed_in, upload_asked, wait
 from edits import drop
 from test_documents import png
 
@@ -49,6 +49,7 @@ def test_one_file_chosen_is_uploaded_and_opens_its_document(browser, household, 
     page.locator("#f-document-files").set_input_files(
         {"name": "lunch.png", "mimeType": "image/png", "buffer": png((10, 200, 30))}
     )
+    upload_asked(page)
     # The toast comes with the upload's answer and stays a few seconds; the dialog opens after
     # it, and may take longer than that to load (its lines, S9.8.9), so the toast first.
     page.locator(".toast", has_text="Uploaded 1 document").wait_for()

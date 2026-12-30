@@ -445,6 +445,14 @@ def _names(s, rows: list[Activity], every: bool = False) -> dict[tuple[str, str]
         for i, n, gone in read(e.id, e.name, e.deletedAt, where=among(e, kind)):
             if kind not in ("person",) or gone is None:
                 names[(kind, i)] = n
+    # A document shared (S9.6) by its file's name, as its Share dialog names it.
+    from ..store.entities.documents import Document
+
+    for i, n, gone in read(
+        Document.id, Document.fileName, Document.deletedAt, where=among(Document, "document")
+    ):
+        if gone is None:
+            names[("document", i)] = n
     for i, h, p in read(Link.id, Link.householdName, Link.peerName, where=among(Link, "link")):
         # A link is named as its server, unique among them, as Settings › Linked Servers
         # lists it (S11.8); before its first directory, "another server".

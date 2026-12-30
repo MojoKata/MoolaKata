@@ -6,7 +6,7 @@ added are kept, counted, and a keep that fails says why."""
 import json
 
 import pytest
-from browser import months_back, pass_on, signed_in, wait
+from browser import months_back, pass_on, signed_in, upload_asked, wait
 from test_browser_cov_documents import uploaded  # noqa: F401 (a fixture)
 from test_browser_loans import new_loan  # noqa: F401 (a fixture)
 from test_documents import png
@@ -149,17 +149,19 @@ def test_documents_added_are_kept_and_a_keep_that_fails_says_why(
                  termMonths=60, rate="5")  # fmt: skip
     docs = '.card:has(h3:text("Documents"))'
     page, problems = signed_in(browser, h, f"/ui/accounts/{a['id']}", docs)
-    files = page.locator("#f-loan-files")
+    files = page.locator("#f-account-files")
     files.set_input_files(
         [
             {"name": "note.png", "mimeType": "image/png", "buffer": png((1, 2, 3))},
             {"name": "deed.png", "mimeType": "image/png", "buffer": png((3, 2, 1))},
         ]
     )
+    upload_asked(page)
     page.locator(".toast", has_text="2 documents kept").wait_for()
     wait(page, f'{docs} .list-item:has-text("deed.png")', problems)
     page.route("**/ui/api/save", failing)
     files.set_input_files({"name": "lien.png", "mimeType": "image/png", "buffer": png((9, 9, 9))})
+    upload_asked(page)
     page.locator(".toast", has_text="Something broke.").wait_for()
     assert page.locator(f"{docs} .list-item", has_text="lien.png").count() == 0
     assert [p for p in problems if "500 for" not in p] == []

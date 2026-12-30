@@ -3,7 +3,7 @@ S13.8.6): the dialog shows the reading as it comes, keeping the change, and Save
 the version the dialog read, as the reading moves only the document's back-end counter."""
 
 import pytest
-from browser import signed_in, wait
+from browser import signed_in, upload_asked, wait
 from playwright.sync_api import expect
 from test_browser_cov_documents import uploaded  # noqa: F401 (a fixture)
 from test_documents import png
@@ -32,6 +32,7 @@ def test_a_reading_that_lands_while_a_change_is_open_shows_and_save_goes_in(
     page.locator("#f-document-files").set_input_files(
         {"name": "open.png", "mimeType": "image/png", "buffer": png((30, 60, 200))}
     )
+    upload_asked(page)
     wait(page, ".dialog footer", problems)
     rid = next(r["id"] for r in h.c.get("/ui/api/documents", params={"limit": 500}).json()["items"]
                if r["fileName"] == "open.png")  # fmt: skip

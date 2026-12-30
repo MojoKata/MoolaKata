@@ -46,7 +46,7 @@ opens the dialogs.
 | **S6** | [Projections](S6-projections.md) | Goals (retirement, education, savings), assumptions, the models, scenarios, active plans and the loan payoff planner |
 | **S7** | [Budgets, gifts and giving](S7-budgets-gifts-and-giving.md) | Budgets and categories, recurring transactions, people and occasions, gifts and charitable giving |
 | **S8** | [Taxes](S8-taxes.md) | Tax books, tax documents, what a return needs, and the tax tables |
-| **S9** | [Documents](S9-documents.md) | Upload, encrypted storage, viewing, links, sharing, retention and reading receipts on the server |
+| **S9** | [Documents](S9-documents.md) | Upload, encrypted storage, viewing, links, sharing, retention, reading receipts on the server, kinds and filed documents |
 | **S10** | [Users, groups and sharing](S10-users-and-sharing.md) | Users, sign-in, groups, what can be shared and how, Activity and the MCP endpoint |
 | **S11** | [Linked servers](S11-linked-servers.md) | Read-only sharing between households on separate MoolaKata servers |
 | **S12** | [Web UI](S12-web-ui.md) | The frame, navigation, screens, help pane, tours, typed inputs, actions and state, live updates, linked households' windows and Alerts |

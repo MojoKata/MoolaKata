@@ -940,7 +940,7 @@ function ReadingQueue() {
   const q = /** @type {any} */ (res.data);
   const reread = useSubmit(async () => {
     await api.post('/settings/documents/reread');
-    toast('Every document is queued to be read again');
+    toast('Every receipt is queued to be read again');
     res.reload();
   });
   if (!q) return null;

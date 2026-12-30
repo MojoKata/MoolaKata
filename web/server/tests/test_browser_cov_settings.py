@@ -434,7 +434,7 @@ def test_documents_are_queued_to_be_read_again(browser, household):
     )
     assert page.locator('main .list-item:has-text("Last read")').inner_text().endswith("never")
     page.get_by_role("button", name="Re-read All Receipts").click()
-    wait(page, f'{SAVED_TOAST}:has-text("Every document is queued to be read again")', problems)
+    wait(page, f'{SAVED_TOAST}:has-text("Every receipt is queued to be read again")', problems)
     assert problems == []
     page.close()
 

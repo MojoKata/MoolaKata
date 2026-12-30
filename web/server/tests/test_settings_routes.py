@@ -588,7 +588,7 @@ def test_re_read_all_needs_reading_on(admin_client):
     assert r.status_code == 409 and r.json()["code"] == "reading-off"
     assert (
         r.json()["detail"]
-        == "Cannot read the documents again while Read receipts is off: turn it on first."
+        == "Cannot read the receipts again while Read receipts is off: turn it on first."
     )
 
 
