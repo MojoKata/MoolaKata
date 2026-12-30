@@ -21704,6 +21704,17 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "relation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relation"
           }
         },
         "required": [
@@ -23688,6 +23699,7 @@
               "periods-outside",
               "periods-overlap",
               "person-exists",
+              "person-inactive",
               "person-invalid",
               "person-is-user",
               "person-read-only",
@@ -24381,6 +24393,7 @@
                   "periods-outside",
                   "periods-overlap",
                   "person-exists",
+                  "person-inactive",
                   "person-invalid",
                   "person-is-user",
                   "person-read-only",

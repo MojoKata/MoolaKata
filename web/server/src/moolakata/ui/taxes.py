@@ -810,6 +810,9 @@ def _dependent_values(s, c: Caller, b: TaxBook, body: DependentIn, row_id: str |
         raise refuse(
             "personId", "person-unknown", "Must be one of the household's people."
         ) from None
+    # One the book already claims stays, though no longer offered (R3.14).
+    kept = [d.personId for d in dependents.of_book(s, b) if d.id == row_id]
+    refuse_all(people.unchoosable(s, "personId", [p.id], kept))
     if p.id in dependents.filer_people(s, b):
         raise refuse("personId", "dependent-filer", "A filer is not their own dependent.")
     for d in dependents.of_book(s, b):

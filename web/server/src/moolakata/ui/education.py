@@ -140,6 +140,7 @@ def _plan_values(ctx, body: EducationPlanRecord, current: str | None = None) -> 
         raise refuse(
             "beneficiaryId", "beneficiary-invalid", "Must be one of the household's people."
         )
+    refuse_all(people.unchoosable(ctx.s, "beneficiaryId", [b], [current]))
     return {
         "planState": (body.planState or "").strip() or None,
         "planName": (body.planName or "").strip() or None,
@@ -257,6 +258,8 @@ def _contributor(s, c: Caller, key: str) -> str | None:
     p = _person_of(s, c, kind, ident)
     if p is None:
         raise refuse("contributor", "contributor-invalid", "Must be the owner or a person.")
+    # Asked only of one named anew: one the contribution names already stays (R3.14).
+    refuse_all(people.unchoosable(s, "contributor", [p.id]))
     return p.id
 
 

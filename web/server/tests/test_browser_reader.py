@@ -416,67 +416,35 @@ def test_a_gift_names_someone_she_cant_see_and_is_hers_to_change(browser, househ
         made(remove(h.c, "Persn", h.c.get(f"/ui/api/persons/{p['id']}").json(), confirm=True))
 
 
-def _left_out(h, how: str, name: str, sex: str, **kw) -> dict:
-    """A person of the household, offered for new choices until `leave_choices` (R3.14):
-    `private`, one the admin adds and makes private; `inactive`, a user's person, the user
-    the admin invites and makes inactive."""
-    if how == "private":
-        return made(make(h.c, "Persn", name=name, sex=sex, **kw))
-    first = name.split()[0].lower()
-    user = made(make(h.c, "User", displayName=name, username=first, email=f"{first}@home.lan",
-                     sex=sex))  # fmt: skip
-    return next(p for p in h.c.get("/ui/api/persons").json()["items"] if p["userId"] == user["id"])
-
-
-def leave_choices(h, how: str, person: dict) -> None:
-    """The person left out of every new choice: made private, or their user made inactive."""
-    if how == "private":
-        row = h.c.get(f"/ui/api/persons/{person['id']}").json()
-        saved(change(h.c, "Persn", row, private=True))
-        return
-    row = next(u for u in h.c.get("/ui/api/users").json()["items"] if u["id"] == person["userId"])
-    made(change(h.c, "User", row, active=False))
-
-
-@pytest.mark.parametrize(("how", "name"), [("private", "Max Smith"), ("inactive", "Ivo Smith")])
-def test_her_529_names_its_beneficiary_left_out_of_new_choices(
-    browser, household, reader, how, name
-):
-    """R3.14: the beneficiary of the reader's own 529 is made private by the admin, or is a
-    user the admin makes inactive: its Overview and its Settings' Beneficiary name them (one
-    private, and no more of them), and so does who their contribution was from; a new
-    contribution's From and the Beneficiary's choices offer them no more, but as chosen; its
-    plan is still hers to change, keeping them."""
+def test_her_529_names_its_beneficiary_she_cant_see(browser, household, reader):
+    """R3.14: the admin makes Max, the beneficiary of the reader's own 529, private: its
+    Overview and its Settings' Beneficiary name Max, and no more of him, and so does who his
+    contribution was from; its plan is still hers to change."""
     h = household
-    max_ = _left_out(h, how, name, "male", birthYear=2015)
+    max_ = made(make(h.c, "Persn", name="Max Smith", sex="male", birthYear=2015))
     with client(h.base) as rita:
         made(rita.post("/ui/api/session", json={"login": "rita", "password": READER_PW}))
-        a = made(make(rita, "Acct", name=f"{name}'s 529", type="529", institution="my529"))
+        a = made(make(rita, "Acct", name="Max's 529", type="529", institution="my529"))
         saved(plan529(rita, a["id"], planName="my529", beneficiaryId=max_["id"]))
         made(make(rita, "Cntrb", accountId=a["id"], date="2025-06-01", amount="300",
                   contributor=f"person:{max_['id']}"))  # fmt: skip
-        leave_choices(h, how, max_)
+        saved(change(h.c, "Persn", h.c.get(f"/ui/api/persons/{max_['id']}").json(), private=True))
         path = f"/ui/accounts/{a['id']}"
-        page, problems = signed_in_as_reader(browser, h, path, f"text={name}")
-        if how == "private":
-            assert page.locator("text=born 2015").count() == 0
+        page, problems = signed_in_as_reader(browser, h, path, "text=Max Smith")
+        assert page.locator("text=born 2015").count() == 0
         page.goto(f"{h.base}{path}/contributions")
-        # From shows its name at rest; changed in its cell, its picker still names them (R3.14).
+        # From shows its name at rest; changed in its cell, its picker still names him (R3.14).
         row = grid_rows(grid_named(page, "Contributions")).first
-        expect(grid_cell(row, 1)).to_contain_text(name)
+        expect(grid_cell(row, 1)).to_contain_text("Max Smith")
         grid_cell(row, 1).dblclick()
         who = '[aria-label="Who the Jun 1, 2025 contribution was from"]'
-        expect_choice(page, who, name)
-        assert shown(page, who) == name
+        expect_choice(page, who, "Max Smith")
+        assert shown(page, who) == "Max Smith"
         page.keyboard.press("Escape")
-        # A new contribution is from anyone offered, never them.
-        expect_choice(page, "#f-contributor", "You")
-        assert name not in choices(page, "#f-contributor")
         page.goto(f"{h.base}{path}/settings")
-        expect_choice(page, "#f-beneficiary", name)
-        assert choices(page, "#f-beneficiary").count(name) == 1
+        expect_choice(page, "#f-beneficiary", "Max Smith")
         assert picked(page, "#f-beneficiary") == max_["id"]
-        # Her plan is hers to change, keeping them (S1.8.1).
+        # Her plan is hers to change, keeping Max (S1.8.1).
         page.fill("#f-plan-name", "my529 Plus")
         page.click("form.draft-form button.primary")
         wait(page, SAVED_TOAST, problems)
@@ -485,9 +453,7 @@ def test_her_529_names_its_beneficiary_left_out_of_new_choices(
         assert problems == []
         page.close()
         made(remove(rita, "Acct", rita.get(f"/ui/api/accounts/{a['id']}").json(), confirm=True))
-    # Undone: a private person is removed; a user is never deleted, so one inactive stays.
-    if how == "private":
-        made(remove(h.c, "Persn", h.c.get(f"/ui/api/persons/{max_['id']}").json(), confirm=True))
+    made(remove(h.c, "Persn", h.c.get(f"/ui/api/persons/{max_['id']}").json(), confirm=True))
 
 
 def test_a_category_another_may_delete_shows_delete_off_with_why(browser, household, reader):

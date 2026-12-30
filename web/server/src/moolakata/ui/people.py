@@ -316,9 +316,15 @@ def list_relationships(request: Request, person: str | None = None, c: Caller = 
         return [_rel_out(s, c, r) for r in rows]
 
 
-def _apply(s, c: Caller, r: Relationship, body: RelationshipIn) -> None:
+def _apply(s, c: Caller, r: Relationship, body: RelationshipIn, kept=()) -> None:
+    """`kept`: the people the relationship names already, who stay though no longer offered
+    (R3.14); another is one the caller may choose."""
     for i in (body.person1Id, body.person2Id):
         people.get(s, c.id, i)
+    refuse_all([
+        *people.unchoosable(s, "person1Id", [body.person1Id], kept),
+        *people.unchoosable(s, "person2Id", [body.person2Id], kept),
+    ])  # fmt: skip
     if not people.may_relate(s, c.id, body.person1Id, body.person2Id):
         raise Problem(403, "not-in-it", "Only an admin can add a relationship you are not in.")
     if body.relation != "family":
@@ -415,7 +421,7 @@ def _relationship_update(ctx, r: Relationship, body: RelationshipRecord) -> None
     s, c = ctx.s, ctx.caller
     before = (r.relation, r.person1Id, r.person2Id)
     dates = (r.fromDate, r.toDate)
-    _apply(s, c, r, body)
+    _apply(s, c, r, body, before[1:])
     changed = before != (r.relation, r.person1Id, r.person2Id) or dates != (r.fromDate, r.toDate)
     people.confirm(s, c.id, r, fresh=changed)
     s.flush()

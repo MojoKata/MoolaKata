@@ -15,7 +15,7 @@ from sqlalchemy import false, select
 from .. import access, activity, clock, documents, gifts, people, webaddress
 from ..errors import REQUIRED, FieldError, Problem, not_of_kind, refuse, refuse_all
 from ..gifts import holidays
-from ..people import owners
+from ..people import owners, tree
 from ..store import scoping
 from ..store.entities.accounts import Account, Category, Transaction
 from ..store.entities.education import (
@@ -61,10 +61,25 @@ class PersonRef(Model):
     id: str
     name: str
     deleted: bool = False  # kept by name (S7.8.6)
+    relation: str | None = None  # to the reader (S10.10.5), as the people list says it
 
 
-def _ref(n: gifts.Named) -> PersonRef:
-    return PersonRef(id=n.id, name=n.name, deleted=n.deleted)
+def _relations(s) -> dict[str, str]:
+    """Each person's relation to the reader, the words the people list gives (S10.10.5),
+    worked out once a request: a record's people carry it with their names, so one no longer
+    offered for new choices reads *Bart, son* all the same (R3.14)."""
+    got = s.info.get("relation-words")
+    if got is None:
+        reader = scoping.user_of(s)
+        me = s.get(User, reader).personId if reader else None
+        words = tree.relation_to(s, me) if me else {}
+        got = {**({me: "you"} if me else {}), **{p: r.word for p, r in words.items()}}
+        s.info["relation-words"] = got
+    return got
+
+
+def _ref(s, n: gifts.Named) -> PersonRef:
+    return PersonRef(id=n.id, name=n.name, deleted=n.deleted, relation=_relations(s).get(n.id))
 
 
 # ---- Gift plans (S7.7) ----
@@ -186,7 +201,7 @@ def plan_row(s, x: gifts.Plan, budgets: list[GiftBudget], spent: Decimal) -> Gif
         readers=x.readers,
         title=gifts.plan_name(gp, [whom[p].shown for p in (x.receivers or x.former)]),
         occasionLabel=gifts.occasion_label(gp),
-        people=[_ref(whom[p]) for p in (x.receivers or x.former)],
+        people=[_ref(s, whom[p]) for p in (x.receivers or x.former)],
         past=x.past,
         groupsLeaveOut=_left_out(s, x),
         budgets=[_budget_out(b) for b in budgets],
@@ -342,7 +357,8 @@ def plan_years(plan_id: str, request: Request, c: Caller = Depends(caller)):
                 spent=y.spent,
                 budget=y.budget,
                 receivers=[
-                    ReceiverYear(person=_ref(whom[p]), spent=a, budget=b) for p, a, b in y.receivers
+                    ReceiverYear(person=_ref(s, whom[p]), spent=a, budget=b)
+                    for p, a, b in y.receivers
                 ],
             )
             for y in years
@@ -478,7 +494,7 @@ def _gift_out(
         id=g.id,
         planId=g.planId,
         planTitle=gifts.name_of(s, x) if x is not None else None,
-        people=[_ref(whom[p]) for p in ps if p in whom],
+        people=[_ref(s, whom[p]) for p in ps if p in whom],
         occasion=g.occasion,
         occasionName=g.occasionName,
         occasionLabel=gifts.occasion_label(x.plan) if x is not None else gifts.direct_label(g),
@@ -633,7 +649,10 @@ def list_upcoming(request: Request, c: Caller = Depends(caller)):
                 missing=gifts.what_is_missing(u),
                 receivers=[
                     ReceiverDue(
-                        person=_ref(r.person), planned=r.planned, bought=r.bought, missing=r.missing
+                        person=_ref(s, r.person),
+                        planned=r.planned,
+                        bought=r.bought,
+                        missing=r.missing,
                     )
                     for r in u.receivers
                 ],
@@ -698,10 +717,10 @@ def get_spending(request: Request, year: int | None = None, c: Caller = Depends(
                 for x in plans
                 if x.gives
             ],
-            byPerson=[PersonSpend(person=_ref(p), spent=a) for p, a in sp.byPerson],
+            byPerson=[PersonSpend(person=_ref(s, p), spent=a) for p, a in sp.byPerson],
             byOccasion=[Amount(label=k, amount=v) for k, v in sp.byOccasion],
             byYear=[Amount(label=str(k), amount=v) for k, v in sp.byYear],
-            flagged=[Flag(person=_ref(p), given=a, exclusion=x) for p, a, x in sp.flagged],
+            flagged=[Flag(person=_ref(s, p), given=a, exclusion=x) for p, a, x in sp.flagged],
         )
 
 
@@ -857,6 +876,7 @@ def _plan_sets(ctx, body: PlanRecord, kept: dict[str, list[str]], plan_id: str |
             p = s.get(Person, pid) if people.readable(s, c.id, pid) else None
             if p is None or p.deleted:
                 e.append(FieldError("receivers", "not-found", "Someone not here."))
+    e += people.unchoosable(s, "receivers", rec, kept.get("receivers", []))
     count = {"birthday": (1, 1), "wedding": (2, 2)}.get(body.occasion, (1, 50))
     if not count[0] <= len(rec) <= count[1]:
         words = {
@@ -1445,6 +1465,7 @@ def _check_gift(ctx, body: GiftRecord, g: Gift | None, kept: dict) -> dict:
         for pid in body.people:
             if pid not in kept.get("people", []):
                 people.get(s, c.id, pid)
+        refuse_all(people.unchoosable(s, "people", body.people, kept.get("people", [])))
     if body.status == "received":
         _check_receivers(ctx, body, g, kept)
     if body.transactionId and body.transactionId != (g.transactionId if g else None):

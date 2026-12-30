@@ -3757,6 +3757,7 @@
  * @property {string} id
  * @property {string} name
  * @property {boolean} [deleted]
+ * @property {(string | null)} [relation]
  */
 
 /**
@@ -4437,6 +4438,7 @@
  *   | "periods-outside"
  *   | "periods-overlap"
  *   | "person-exists"
+ *   | "person-inactive"
  *   | "person-invalid"
  *   | "person-is-user"
  *   | "person-read-only"
@@ -5091,6 +5093,7 @@
  *       | "periods-outside"
  *       | "periods-overlap"
  *       | "person-exists"
+ *       | "person-inactive"
  *       | "person-invalid"
  *       | "person-is-user"
  *       | "person-read-only"
