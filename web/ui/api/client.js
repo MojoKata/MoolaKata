@@ -32,7 +32,9 @@ let linked = null;
 export function readLinked(linkId) {
   linked = linkId;
 }
-const OWN = /^\/(linked|session|events|prices\/status|profile|badges)/;
+// This server's own, in the window too: its frame's session, badges and new-alert toast
+// (S12.11.4) are the household's here, never the copy's.
+const OWN = /^\/(linked|session|events|prices\/status|profile|badges|alerts)/;
 
 /** Called when a request finds no session: the frame goes to sign-in. */
 let onSignedOut = (/** @type {string} */ _code) => {};
