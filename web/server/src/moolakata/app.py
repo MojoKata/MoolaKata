@@ -39,7 +39,7 @@ class Server:
     # None while the server is locked: the phrase has not been entered since it started.
     store: Store | None = None
     version: str = field(default_factory=paths.version)
-    # Its build digest beside the version, which a linked server matches a release by
+    # Its build id beside the version, which a linked server matches a release by
     # (S11.10.2): None outside the release image.
     build: str | None = field(default_factory=paths.build)
     ready: bool = False

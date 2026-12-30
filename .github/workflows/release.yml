@@ -107,18 +107,20 @@ jobs:
           cp "$RUNNER_TEMP"/screenshots/guides/shots/*.png web/ui/guides/shots/
           ls web/ui/guides/shots | wc -l
       - name: smoke run, the release gate (S17.8.1)
+        env:
+          SOURCE_COMMIT: ${{ github.sha }}
         run: web/install/smoke.sh
       # A linked server's worker runs this (S11.10.1, S17.10.2): built natively, as the image
       # is, so its wheels are this architecture's.
       - name: the worker's bundle for this architecture
         run: |
           docker buildx build -q -f web/install/Dockerfile --target bundle \
-            --output "type=local,dest=$RUNNER_TEMP/bundle" .
+            --build-arg "SOURCE_COMMIT=$GITHUB_SHA" --output "type=local,dest=$RUNNER_TEMP/bundle" .
           ls -l "$RUNNER_TEMP/bundle"
           test -s "$RUNNER_TEMP/bundle/moolakata-$(cat web/VERSION)-${{ matrix.arch }}.bundle.tar"
-      # The image records its own bundle's build digest (S11.10.2): the bundle published beside
-      # it must have that digest, or a linked server would match neither to the other.
-      - name: the image's build digest is its bundle's
+      # The image records its bundle's build id (S11.10.2): the bundle published beside it
+      # must name that id, or a linked server would match neither to the other.
+      - name: the image's build id is its bundle's
         run: |
           version="$(cat web/VERSION)"
           own="$(docker run --rm --entrypoint cat "moolakata:$version-smoke" /opt/moolakata/web/BUILD)"
@@ -244,6 +246,14 @@ jobs:
           pattern: bundle-*
           path: bundles
           merge-multiple: true
+      # The build id is the release's, from inputs the same on every architecture (S17.10.2):
+      # a source on one and a server on the other match by it.
+      - name: the bundles name one build
+        run: |
+          for b in bundles/*.bundle.tar; do tar -xOf "$b" manifest.json | jq -r .build; done \
+            | sort -u > "$RUNNER_TEMP/builds"
+          cat "$RUNNER_TEMP/builds"
+          test "$(wc -l < "$RUNNER_TEMP/builds")" = 1 && test -s "$RUNNER_TEMP/builds"
       # One attestation names both bundles, each by its file's name and SHA-256: what a linked
       # server checks before it installs one (S11.10.1).
       - name: attest the workers' bundles

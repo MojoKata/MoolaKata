@@ -890,8 +890,9 @@ def upgrade() -> None:
         sa.Column("brokenAt", moolakata.store.types.UtcTimestamp(), nullable=True),
         sa.Column("refusal", sa.Text(), nullable=True),
         sa.Column("peerRefusal", sa.Text(), nullable=True),
-        sa.Column("downloadsAllowedAt", moolakata.store.types.UtcTimestamp(), nullable=True),
-        sa.Column("downloadsAllowedById", sa.Text(), nullable=True),
+        sa.Column("releasePickId", sa.Text(), nullable=True),
+        sa.Column("releasePickedAt", moolakata.store.types.UtcTimestamp(), nullable=True),
+        sa.Column("releasePickedById", sa.Text(), nullable=True),
         sa.Column("refusedRelease", sa.Text(), nullable=True),
         sa.Column("refusedStuck", sa.Boolean(), server_default=sa.text("0"), nullable=False),
         sa.Column("refusedTold", sa.Boolean(), server_default=sa.text("0"), nullable=False),
@@ -924,8 +925,12 @@ def upgrade() -> None:
             '("deletedAt" IS NULL) = ("deletedById" IS NULL)', name=op.f("ck_Link_deleted_by")
         ),
         sa.CheckConstraint(
-            '("downloadsAllowedAt" IS NULL) = ("downloadsAllowedById" IS NULL)',
-            name=op.f("ck_Link_downloads_allowed_by"),
+            '("releasePickId" IS NULL) = ("releasePickedAt" IS NULL)',
+            name=op.f("ck_Link_release_pick"),
+        ),
+        sa.CheckConstraint(
+            '("releasePickedAt" IS NULL) = ("releasePickedById" IS NULL)',
+            name=op.f("ck_Link_release_picked_by"),
         ),
         sa.CheckConstraint('deleted = ("deletedAt" IS NOT NULL)', name=op.f("ck_Link_deleted_at")),
         sa.CheckConstraint(
@@ -944,7 +949,10 @@ def upgrade() -> None:
             ["deletedById"], ["User.id"], name=op.f("fk_Link_deletedById_User")
         ),
         sa.ForeignKeyConstraint(
-            ["downloadsAllowedById"], ["User.id"], name=op.f("fk_Link_downloadsAllowedById_User")
+            ["releasePickId"], ["Release.id"], name=op.f("fk_Link_releasePickId_Release")
+        ),
+        sa.ForeignKeyConstraint(
+            ["releasePickedById"], ["User.id"], name=op.f("fk_Link_releasePickedById_User")
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_Link")),
         sqlite_with_rowid=False,
@@ -2141,9 +2149,9 @@ def upgrade() -> None:
         sa.Column("build", sa.Text(), nullable=False),
         sa.Column("attested", sa.Boolean(), nullable=False),
         sa.Column("publishedAt", moolakata.store.types.UtcTimestamp(), nullable=True),
+        sa.Column("drewAt", moolakata.store.types.UtcTimestamp(), nullable=True),
         sa.Column("source", sa.Text(), nullable=False),
         sa.Column("byId", sa.Text(), nullable=True),
-        sa.Column("linkId", sa.Text(), nullable=True),
         sa.Column("version", sa.Integer(), server_default=sa.text("1"), nullable=False),
         sa.Column("createdAt", moolakata.store.types.UtcTimestamp(), nullable=False),
         sa.Column("updatedAt", moolakata.store.types.UtcTimestamp(), nullable=False),
@@ -2172,16 +2180,13 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(
             ["deletedById"], ["User.id"], name=op.f("fk_Release_deletedById_User")
         ),
-        sa.ForeignKeyConstraint(
-            ["linkId"], ["Link.id"], name=op.f("fk_Release_linkId_Link"), ondelete="SET NULL"
-        ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_Release")),
         sqlite_with_rowid=False,
     )
     with op.batch_alter_table("Release", schema=None) as batch_op:
         batch_op.create_index(
-            "ux_Release_release_arch",
-            ["release", "arch"],
+            "ux_Release_release_build",
+            ["release", "build"],
             unique=True,
             sqlite_where=sa.text("NOT deleted"),
         )

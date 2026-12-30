@@ -380,20 +380,15 @@ def test_a_certificate_with_no_names_is_signed_again_with_them(tmp_path):
     assert tlscert.named(again) == ["courier"]
 
 
-def test_the_pairing_folder_is_shared_only_when_named_or_mounted(tmp_path, monkeypatch):
-    """S19.5.2: the image makes the folder, so a Courier installed on its own has it, empty and
-    its own; it is shared with a server beside it only when it is named for it or a volume is
-    mounted there, which is what its start says."""
-    monkeypatch.delenv("MOOLAKATA_COURIER_PAIRING", raising=False)
+def test_the_start_says_what_it_does_whatever_the_folder(tmp_path, monkeypatch):
+    """S19.5.2: Courier looks in a pairing folder whether or not a server beside it shares it,
+    so its start says that it looks there, or that it serves its page alone when there is none;
+    it never guesses how it was installed."""
     folder = tmp_path / "pairing"
-    folder.mkdir()
-    assert main.shared(None) is False
-    assert main.shared(folder) is False, "the image's own folder, nothing mounted"
-    monkeypatch.setattr(main.os.path, "ismount", lambda p: Path(p) == folder)
-    assert main.shared(folder) is True, "a volume mounted there"
-    monkeypatch.setattr(main.os.path, "ismount", lambda p: False)
     monkeypatch.setenv("MOOLAKATA_COURIER_PAIRING", str(folder))
-    assert main.shared(folder) is True, "named for it, as dev mode does"
+    assert main.pairing_dir() is None
+    folder.mkdir()
+    assert main.pairing_dir() == folder
 
 
 def test_the_version_is_the_servers():

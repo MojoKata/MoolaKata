@@ -82,16 +82,15 @@ class Window:
 
 
 def address_key(host: str | None) -> str:
-    """An address as a limit counts it: an IPv6 one by its /64, which one household is given
-    whole (S13.7.5.1)."""
+    """An address as a limit counts it, written one way: an IPv4 one mapped into IPv6 as
+    itself, and an IPv6 one as its own whole address, never grouped with its neighbors, since
+    IPv6 is not supported (S13.5, S13.7.5.1)."""
     try:
         ip = ipaddress.ip_address(host or "")
     except ValueError:
         return host or "-"
-    if isinstance(ip, ipaddress.IPv6Address):
-        if ip.ipv4_mapped:
-            return str(ip.ipv4_mapped)
-        return str(ipaddress.ip_network(f"{ip}/64", strict=False))
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+        return str(ip.ipv4_mapped)
     return str(ip)
 
 
@@ -109,8 +108,8 @@ LOGIN_MAX = 254
 
 
 class SignInGuard:
-    """Ten failures in 15 minutes lock the **address** they came from for 15 minutes, an IPv6
-    one by its /64, and a username that keeps failing is **slowed**, never locked, so nobody can
+    """Ten failures in 15 minutes lock the **address** they came from for 15 minutes, and a
+    username that keeps failing is **slowed**, never locked, so nobody can
     lock an admin out by typing wrong passwords (S13.7.5.1, S10.1). Lockout length and threshold
     come from Settings. A two-step sign-in is checked one code at a time, and ends after five
     wrong codes, so the password is needed again (S10.1.6.3). What has lapsed is forgotten,

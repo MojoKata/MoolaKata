@@ -204,7 +204,7 @@ and any id names its table and the database it is in.
 | RcLnk  | ReceiptLink      | What a receipt is attached to: a transaction, an account, an item, a gift, a donation.                |
 | Rcpt   | Receipt          | An uploaded file, encrypted on disk, with a date, an amount and what it is attached to.               |
 | Recon  | Reconciliation   | A statement's closing date and balance, ticked off against the transactions.                          |
-| Rels   | Release          | A release a linked copy's worker runs: its version, architecture, build digest, whether attested, and its upload or download. |
+| Rels   | Release          | A release a linked copy's worker runs: its version and build id (one entry per pair), the architecture it was built for, whether attested, and its upload or download. |
 | Rltn   | Relationship     | A dated link between two people: spouse, couple, child, friend, colleague, family.                    |
 | Rmbrs  | Reimbursement    | A deposit paired with reimbursable spending: how much of it pays that spending back.                 |
 | RsPrd  | ResidencePeriod  | One person's span of a home as their main home, for each person's years lived in at its sale.         |

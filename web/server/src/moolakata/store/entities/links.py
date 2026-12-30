@@ -52,8 +52,9 @@ class Link(Record):
     brokenAt: dt.datetime | None = None
     refusal: str | None = None
     peerRefusal: str | None = None
-    downloadsAllowedAt: dt.datetime | None = None
-    downloadsAllowedById: str | None = None
+    releasePickId: str | None = None
+    releasePickedAt: dt.datetime | None = None
+    releasePickedById: str | None = None
     refusedRelease: str | None = None
     refusedStuck: bool = False
     refusedTold: bool = False
@@ -120,6 +121,6 @@ class Release(Record):
     build: str
     attested: bool
     publishedAt: dt.datetime | None = None
+    drewAt: dt.datetime | None = None
     source: str
     byId: str | None = None
-    linkId: str | None = None

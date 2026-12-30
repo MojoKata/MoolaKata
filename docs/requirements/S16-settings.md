@@ -101,9 +101,11 @@ tables, and Courier (20), which follows Connector; 15 is not a section:
 9. **Linked servers** (S11.7): this server's **link address** (its public URL when not set,
    S11.2), the links, and each linked copy's state: changes waiting, its access key (*Create
    the access key*, made when and by whom), locked or unlocked (by whom, and when it will
-   lock), the source's release (with **Allow downloads**, **Upload Release…** and a **dev
-   build** pill for one uploaded, S11.10.2), *Lock now* and *Reset copy*, and **Release linked
-   keys after** (a duration unused, `1h` by default, `5m` to `1d`).
+   lock), the source's release (marked *(uploaded)* or *(missing)*, its dropdown choosing an
+   upload, and a **dev build** pill for one uploaded unattested, S11.7.3, S11.10.2), *Lock
+   now* and *Reset copy*, and **Release linked keys after** (a duration unused, `1h` by
+   default, `5m` to `1d`); and the Releases grid (S11.7.5), with **Upload Release…** and
+   **Download the releases linked servers need** (on by default).
 10. **Receipts**: the size limit (25 MB by default, 1 to 100); **Read receipts** on or off,
     jobs at a time (1 by default, at most 4), the reading queue, and **Re-read all receipts**
     (S9.8.7). On a host without Landlock, the section says that reading runs without its file

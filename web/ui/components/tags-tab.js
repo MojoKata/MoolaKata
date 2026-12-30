@@ -13,7 +13,8 @@ import { Failed, Loading } from '../kit/bits.js';
 import { ColorButton } from '../kit/color.js';
 import { confirmAction } from '../kit/confirm.js';
 import { openDialog } from '../kit/dialog.js';
-import { Action, Empty } from '../kit/state.js';
+import { Empty } from '../kit/state.js';
+import { rowActions } from '../kit/grid/row-actions.js';
 import { Chip } from '../kit/tags.js';
 import { toast } from '../kit/toast.js';
 
@@ -136,25 +137,38 @@ export function TagsTab() {
       value: (/** @type {any} */ t) => t.receipts,
       cell: (/** @type {any} */ t) => t.receipts,
     },
-    {
-      id: 'acts',
-      header: '',
-      label: 'Actions',
-      width: 300,
-      cell: (/** @type {any} */ t) =>
-        html`<span class="tag-acts">${
-          t.public ? null : html`
-            <button type="button" class="btn sm" disabled=${act.busy}
-              onClick=${() => makePublic(t)}>Make Public…</button>${' '}
-          `
-        }<${Action} class="btn sm" why=${notYours(t, 'renames it')}
-          onClick=${() =>
-          openDialog(RenameDialog, { t }).then((x) =>
-            x && list.reload()
-          )}>Rename…</${Action}>${' '}<${Action}
-          class="btn sm danger" why=${notYours(t, 'deletes it')}
-          onClick=${() => remove(t)}>Delete…</${Action}></span>`,
-    },
+    // Make Public is a private tag's, shown off on a public one (S12.2.3.3); Rename and Delete
+    // off, with why, on another's public tag (S2.6.1.3).
+    rowActions(3, (/** @type {any} */ t) => [
+      {
+        glyph: 'globe',
+        tip: 'Make Public',
+        asks: true,
+        help: 'make-public',
+        disabled: t.public || act.busy,
+        why: t.public ? 'It is public already' : 'Working…',
+        onClick: () => makePublic(t),
+      },
+      {
+        glyph: 'pencil',
+        tip: 'Rename',
+        asks: true,
+        help: 'rename-delete',
+        disabled: !!notYours(t, 'renames it'),
+        why: notYours(t, 'renames it') ?? undefined,
+        onClick: () => openDialog(RenameDialog, { t }).then((x) => x && list.reload()),
+      },
+      {
+        glyph: 'trash',
+        tip: 'Delete',
+        asks: true,
+        help: 'rename-delete',
+        cls: 'row-tool tone-deny',
+        disabled: !!notYours(t, 'deletes it'),
+        why: notYours(t, 'deletes it') ?? undefined,
+        onClick: () => remove(t),
+      },
+    ]),
   ];
   return list.error
     ? html`<${Failed} error=${list.error} />`

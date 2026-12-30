@@ -3,10 +3,11 @@ each link's copy, whether it can run here, the workers themselves, the changes t
 the linked window reverse-proxied to them.
 
 1. **Its release** is the source's, as its exchanges name it (`Link.peerVersion`, and its
-   build digest `Link.peerBuild`). This server's own release needs nothing fetched: its worker
+   build id `Link.peerBuild`). This server's own release needs nothing fetched: its worker
    runs this server's own code. Any other runs from the entry of the repository of releases
-   whose build is the source's (`releases.catalog`): uploaded by an admin, or downloaded once
-   the admin has allowed downloads for the link (S11.10.2), however old, if it was published.
+   whose build is the source's (`releases.catalog`), or the one an admin chose for a source
+   that reports no build: uploaded by an admin, or downloaded while *Download the releases
+   linked servers need* is on (S11.10.2), however old, if it was published.
    One published more than 12 months ago is still drawn, with a notice asking its source to
    update (S11.10.5).
 2. **Taking data**: a copy takes everything its pulls bring into its inbox, whether or not it
@@ -41,7 +42,7 @@ from pathlib import Path
 
 from .. import clock, exactjson
 from ..receipts.reading import Worker as _Pipe
-from ..releases import catalog, published_kind, this_arch
+from ..releases import catalog, machine_arch, published_kind, this_arch
 from .changes import MAX_BYTES, MAX_CHANGES, waiting
 from .copy import folders as copy_folders
 
@@ -61,13 +62,18 @@ WORKER_ALERT_BYTES = 2 * 1024**3
 
 # The states of a copy's release, as Settings and the window say them (S11.7.3, S12.10.6).
 READY = "ready"
-NO_CONSENT = "no-consent"
+# Download the releases linked servers need is off (S11.10.2.1).
+DOWNLOADS_OFF = "downloads-off"
 DOWNLOADING = "downloading"
 UNPUBLISHED = "unpublished"
 FAILED = "failed"
 # Its version is here, or could be fetched, but not the build its source runs: an unattested
-# build of a published version, or a source that reports no build (S11.10.2).
+# build of a published version (S11.10.2).
 OTHER_BUILD = "other-build"
+# Its source reports no build (dev mode, a checkout): only an admin's pick draws it (S11.10.2).
+NO_BUILD = "no-build"
+# No release is built for this server's architecture: only an upload built for it draws it.
+NO_ARCH = "no-arch"
 
 
 @dataclass(frozen=True)
@@ -83,39 +89,69 @@ class Release:
     dev: dict | None = None
     # The repository's entry that draws it; None for this server's own release.
     entry: str | None = None
+    # The entry that draws it was uploaded, not downloaded: who, and when (S11.7.3).
+    uploaded: dict | None = None
+    # This server's own release, which its own code draws (S11.10.5).
+    own: bool = False
 
     @property
     def ready(self) -> bool:
         return self.state == READY
 
-    def missing(self) -> str | None:
-        """What the window says is missing (S12.10.6), after *… runs version 1.6, which this
-        server cannot show yet: *; None when it is ready. Upload is named as a way to supply
-        it wherever a download is not (S11.10.2.2)."""
+    @property
+    def mark(self) -> str | None:
+        """What follows its version where the copy names it (S11.7.3): *uploaded* when an
+        attested upload draws it, *missing* when nothing here draws it and it cannot be
+        fetched; none for a download, this server's own release, one on its way, or an
+        unattested upload, which its dev pill marks alone (S11.10.2.3)."""
+        if self.ready:
+            return "uploaded" if self.uploaded is not None and self.dev is None else None
+        return None if self.state == DOWNLOADING else "missing"
+
+    def missing(self, peer_name: str | None = None) -> str | None:
+        """What the window says while no worker can run it (S12.10.6), whole: one problem and
+        its one action, upload named wherever a download is not (S11.10.2.2); None when it is
+        ready."""
+        peer, v = peer_name or "The linked server", self.version
+        where = "in Settings › Linked Servers"
         return {
             READY: None,
-            NO_CONSENT: "allow downloads or upload it in Settings › Linked Servers",
-            DOWNLOADING: "downloading it",
-            UNPUBLISHED: "it is not a published release: upload its build in Settings › Linked "
-            "Servers",
-            OTHER_BUILD: "it runs a build this server does not have: upload that build in "
-            "Settings › Linked Servers",
-            FAILED: f"it could not be fetched: {self.why}"
-            if self.why
-            else "it could not be fetched",
+            DOWNLOADS_OFF: f"{peer} runs version {v}, which this server does not have: upload "
+            f"it, or turn on downloads, {where}.",
+            DOWNLOADING: f"{peer} runs version {v}, which this server is downloading: it shows "
+            "once it is here.",
+            UNPUBLISHED: f"{peer} runs version {v}, which is not a published release: upload "
+            f"its build {where}.",
+            OTHER_BUILD: f"{peer} runs a build of version {v} this server does not have: "
+            f"upload that build {where}.",
+            NO_BUILD: f"{peer} reports no build: upload its build in Releases and choose it "
+            "from its version's (missing) menu.",
+            NO_ARCH: f"{peer} runs version {v}, and no release is built for {machine_arch()}, "
+            f"this server's architecture: upload a build made for it {where}.",
+            FAILED: f"{peer} runs version {v}, which could not be fetched{self._why()}: upload "
+            f"it {where}.",
         }[self.state]
 
+    def _why(self) -> str:
+        return f" ({self.why})" if self.why else ""
+
     def step(self) -> str | None:
-        """What the sync line names as missing at the inbox's cap (S11.10.4), the release by
-        its version: *allow downloads or upload version 1.6 in Settings › Linked Servers*."""
-        where = f"version {self.version} in Settings › Linked Servers"
-        if self.state == NO_CONSENT:
-            return f"allow downloads or upload {where}"
-        if self.state in (UNPUBLISHED, OTHER_BUILD):
-            return f"upload {where}"
-        if self.state == FAILED:
-            return f"{self.missing()}; upload {where}"
-        return self.missing()
+        """What the sync line names as missing at the inbox's cap (S11.10.4), in the window's
+        form, its release by its version: *version 1.6.0 is not here: upload it, or turn on
+        downloads, in Settings › Linked Servers*."""
+        v, where = self.version, "in Settings › Linked Servers"
+        return {
+            READY: None,
+            DOWNLOADS_OFF: f"version {v} is not here: upload it, or turn on downloads, {where}",
+            DOWNLOADING: f"downloading version {v}",
+            UNPUBLISHED: f"version {v} is not a published release: upload its build {where}",
+            OTHER_BUILD: f"its build of version {v} is not here: upload that build {where}",
+            NO_BUILD: "it reports no build: upload its build in Releases and choose it from "
+            "its version's (missing) menu",
+            NO_ARCH: f"no release is built for {machine_arch()}, this server's architecture: "
+            f"upload a build made for it {where}",
+            FAILED: f"version {v} could not be fetched{self._why()}: upload it {where}",
+        }[self.state]
 
     def notice(self, peer_name: str | None) -> str | None:
         """A source on a release published more than 12 months ago, counted back from today:
@@ -128,46 +164,64 @@ class Release:
 
 def own_release(srv, version: str | None, build: str | None) -> bool:
     """Whether a source on `version` and `build` runs this server's own release, which this
-    server's own code draws (S11.10.5): the same version, and the same build where both report
-    one. A server built outside the release workflow reports none, so two of them on one
-    version are taken as one release, as nothing tells their builds apart."""
+    server's own code draws (S11.10.2.4, S11.10.5): the same version, and the same build, both
+    reported. A server that reports no build is never taken for another, as nothing says
+    which build either runs; but for dev mode's, whose sources on its version are its own seeded
+    link's and other checkouts' (S17.7), never a household's."""
     if not version or version != srv.version:
         return False
     own = getattr(srv, "build", None)
-    return own is None or build is None or own == build
+    if own is None and build is None:
+        return bool(getattr(getattr(srv, "config", None), "dev", False))
+    return own is not None and build == own
+
+
+def downloads_on(s) -> bool:
+    """Download the releases linked servers need (S11.10.2.1)."""
+    from .. import settings
+
+    return bool(settings.get(s, "linkDownloads"))
 
 
 def release_of(srv, link, version: str | None = None) -> Release:
     """The release drawing this link's copy (`version`, else the one its source last named),
     and whether a worker can run it (S11.10.4): the repository's entry whose build is the
-    source's, else what is missing."""
+    source's, or the one an admin chose for a source that reports none, else what is
+    missing."""
     version = version or link.peerVersion
     build = getattr(link, "peerBuild", None) if version == link.peerVersion else None
     if not version or own_release(srv, version, build):
         # This server's own: its own code draws it, with nothing to fetch.
-        return Release(version, READY)
+        return Release(version, READY, own=bool(version))
     data_dir = srv.config.data_dir
-    if this_arch() is None:
-        return Release(version, UNPUBLISHED)
     with srv.db.read(unscoped="links.workers: release") as s:
-        there = catalog.entry_of(s, version)
-        if catalog.matches(there, build, link.id):
+        there = catalog.matching(s, version, build, getattr(link, "releasePickId", None))
+        if there is not None:
+            uploaded = {"by": there.byId, "at": there.createdAt} if there.byId else None
             if there.attested:
-                return Release(version, READY, published=there.publishedAt, entry=there.id)
-            dev = {"by": there.byId, "at": there.createdAt, "published": published_kind(version)}
-            return Release(version, READY, dev=dev, entry=there.id)
-        held = there is not None and there.attested
+                return Release(
+                    version, READY, published=there.publishedAt, entry=there.id, uploaded=uploaded
+                )
+            dev = {**(uploaded or {}), "published": published_kind(version)}
+            return Release(version, READY, dev=dev, entry=there.id, uploaded=uploaded)
+        held = build is not None and catalog.attested_here(s, version)
+        allowed = downloads_on(s)
+    at, asked = catalog.known_date(data_dir, version)
+    if build is None:
+        return Release(version, NO_BUILD, published=at)
     if not published_kind(version):
         return Release(version, UNPUBLISHED)
-    at, asked = catalog.known_date(data_dir, version)
-    if held or build is None:
-        # The published build is here, or nothing tells which build it runs: only an upload
+    if this_arch() is None:
+        return Release(version, NO_ARCH)
+    published_build = catalog.known_build(data_dir, version)
+    if held or (published_build is not None and published_build != build):
+        # The published build is here, or known, and the source runs another: only an upload
         # of its own build draws it.
         return Release(version, OTHER_BUILD, published=at)
     if asked and at is None:
         return Release(version, UNPUBLISHED)
-    if link.downloadsAllowedAt is None:
-        return Release(version, NO_CONSENT, published=at)
+    if not allowed:
+        return Release(version, DOWNLOADS_OFF, published=at)
     state = catalog.fetches(data_dir)
     if version in state.failed:
         return Release(version, FAILED, state.failed[version], published=at)
@@ -191,10 +245,10 @@ def blocked(srv, link) -> str | None:
     its exchanges then send `registryOnly` (link-protocol.md §4.3.2). Only an inbox at its cap
     does (S11.9.5.4), until it is applied, which needs the copy unlocked and a worker for its
     release (S11.10.4): each step still missing is named, the unlock first, and drops once it
-    is done (*inbox full: waiting for an unlock, and allow downloads in Settings › Linked
-    Servers*); an unlocked copy whose ready release still left it full has a worker that
-    couldn't apply it. A link with no copy yet is never blocked: a pull without a copy key keeps
-    the registry alone anyway (§4.4.4)."""
+    is done (*inbox full: waiting for an unlock, and version 1.6.0 is not here: upload it, or
+    turn on downloads, in Settings › Linked Servers*); an unlocked copy whose ready release
+    still left it full has a worker that couldn't apply it. A link with no copy yet is never
+    blocked: a pull without a copy key keeps the registry alone anyway (§4.4.4)."""
     if not link.copyPublicKey or not at_cap(srv.config.data_dir, link.id):
         return None
     steps = []
@@ -212,18 +266,20 @@ def ahead(srv, link) -> bool:
     """Fetch the link's release now if it isn't here and may be fetched, so its worker is
     ready before the first change in its schema is applied (S11.10.3); once it is, what waits
     in the copy's inbox is applied (S11.10.4). Only a source that names its build is fetched
-    for: the published bundle draws no other."""
+    for, and only while downloads are on (S11.10.2.1): the published bundle draws no other."""
     version = link.peerVersion
     if (
         not version
         or link.peerBuild is None
         or own_release(srv, version, link.peerBuild)
-        or link.downloadsAllowedAt is None
         or link.state not in ("active", "paused")
         or not published_kind(version)
         or this_arch() is None
     ):
         return False
+    with srv.db.read(unscoped="links.workers: ahead") as s:
+        if not downloads_on(s) or catalog.matching(s, version, link.peerBuild) is not None:
+            return False
     link_id = link.id
 
     def done() -> None:
@@ -231,7 +287,22 @@ def ahead(srv, link) -> bool:
 
         apply_waiting(srv, link_id)
 
-    return catalog.fetch_soon(srv, version, done, link_id)
+    return catalog.fetch_soon(srv, version, done, link.peerBuild)
+
+
+def ahead_all(srv) -> None:
+    """Each live link's release fetched now where it may be: downloads just turned on
+    (S11.10.2.1, S11.10.3)."""
+    from sqlalchemy import false, select
+
+    from ..store.entities.links import Link
+    from ..store.sortings import ordered
+
+    live = select(Link).where(Link.deleted == false(), Link.state.in_(("active", "paused")))
+    with srv.db.read(unscoped="links.workers: ahead all") as s:
+        links = list(s.scalars(ordered(live, "default")))
+    for link in links:
+        ahead(srv, link)
 
 
 def command(srv, version: str | None, entry: str | None = None) -> list[str] | None:
@@ -445,13 +516,17 @@ def opened(srv, link) -> Worker:
     run here yet (S11.10.4), the copy is locked, or its worker couldn't open it."""
     r = release(srv, link)
     if not r.ready:
-        raise WindowError(409, "cant-show", r.missing() or "")
+        raise WindowError(409, "cant-show", r.missing(getattr(link, "peerName", None)) or "")
     o = srv.copies.get(link.id, for_person=False)
     if o is None or o.db_key is None:
         raise WindowError(423, "copy-locked", "This household's copy is locked.")
     w = workers(srv).get(srv, r.version or srv.version, link.id, r.entry)
     if w is None:
-        raise WindowError(409, "cant-show", Release(r.version, DOWNLOADING).missing())
+        raise WindowError(
+            409,
+            "cant-show",
+            Release(r.version, DOWNLOADING).missing(getattr(link, "peerName", None)) or "",
+        )
     if link.id not in w.opened:
         from .copy import private_raw
 
@@ -475,6 +550,9 @@ def opened(srv, link) -> Worker:
         if "error" in out:
             raise WindowError(503, "worker", f"The copy could not be opened: {out['error']}")
         w.opened.add(link.id)
+        if r.entry is not None:
+            # The entry drew a copy: its unused alert may come once it draws none (S11.7.5).
+            catalog.drew(srv, r.entry)
     return w
 
 
@@ -638,22 +716,21 @@ def body_of(pieces) -> bytes:
 
 
 def downloads_allowed(s) -> bool:
-    """Whether a live link has downloads allowed: Courier then reaches GitHub for its copies'
-    releases (S11.10.2.1, S19.9). This server reaches none of GitHub's hosts itself (S13.5)."""
+    """Whether downloads are on and a live link may need one: Courier then reaches GitHub for
+    its copies' releases (S11.10.2.1, S19.9). This server reaches none of GitHub's hosts itself
+    (S13.5)."""
     from sqlalchemy import false, func, select
 
     from ..store.entities.links import Link
 
-    allowed = s.scalar(
+    if not downloads_on(s):
+        return False
+    live = s.scalar(
         select(func.count())
         .select_from(Link)
-        .where(
-            Link.downloadsAllowedAt.is_not(None),
-            Link.deleted == false(),
-            Link.state.in_(("active", "paused")),
-        )
+        .where(Link.deleted == false(), Link.state.in_(("active", "paused")))
     )
-    return bool(allowed)
+    return bool(live)
 
 
 # GitHub's hosts, as Courier reaches them for a release (S19.7.4), for Settings › Courier's list.

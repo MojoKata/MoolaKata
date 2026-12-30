@@ -272,6 +272,11 @@ def _settings_after(ctx) -> None:
         # Courier pins its emails' links to the address its pairing carried: a new one pairs
         # it again, at once (S19.7.3.2).
         ctx.after("courier-address", lambda: srv.tasks.run_now("courier"))
+    if "linkDownloads" in changed and settings.get(s, "linkDownloads"):
+        from ..links import workers
+
+        # Downloads turned on: each copy's missing release fetched at once (S11.10.2.1).
+        ctx.after("link-downloads", lambda: workers.ahead_all(srv))
 
 
 def _box(v) -> tuple[str, str, dt.datetime] | None:

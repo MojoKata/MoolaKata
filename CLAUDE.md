@@ -74,11 +74,10 @@ and never refer to other projects as the source of a design or behavior.
 
 ## US English
 
-MoolaKata is written in US English: its documents, the words on its screens, and its own names
-in code and the API. "cancelled" and "cancelling" are kept. `web/server/tests/test_spelling.py`
-holds the rule by a list of British spellings, and lists each name from outside that keeps its
-own spelling (a standard's attribute, a copied file) with its reason. A British word in any
-file of ours fails it.
+The rule is agents' *Spelling* (`agents/CLAUDE.md`). Here `web/server/tests/test_spelling.py`
+holds it by a list of British spellings, and lists each name from outside that keeps its own
+spelling (a standard's attribute, a copied file) with its reason. A British word in any file
+of ours fails it.
 
 ## Vendored browser libraries
 

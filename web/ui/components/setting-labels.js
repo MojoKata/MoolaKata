@@ -35,6 +35,7 @@ export const SETTING_LABELS = {
   bitcoinPassword: 'Node password',
   linkAddress: "This server's link address",
   linkReleaseMinutes: 'Release linked keys after',
+  linkDownloads: 'Download the releases linked servers need',
   connectorAddress: 'The connector reaches this server at',
   courierAddress: 'The server reaches Courier at',
   networkAppRanges: 'Allowed to use the app',

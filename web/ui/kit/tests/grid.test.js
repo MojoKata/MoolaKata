@@ -14,6 +14,7 @@ import {
   tickMany,
 } from '../grid/selection.js';
 import { dropPlace, moveItem } from '../grid/order.js';
+import { rowActions } from '../grid/row-actions.js';
 import { equal } from './assert.js';
 
 const size = { rows: 100, cols: 5, page: 10 };
@@ -510,4 +511,28 @@ Deno.test('an item moved to a new place, and the place a drop lands at', () => {
     ],
     [0, 1, 2, 3, 1],
   );
+});
+
+Deno.test("a grid's row actions: the last column, as wide as its most, never resized or hidden", () => {
+  const remove = { glyph: 'trash', tip: 'Remove version 1.6.0', disabled: true, why: 'In use' };
+  const one = rowActions(1, () => [remove]);
+  const three = rowActions(3, () => []);
+  equal([one.id, one.header, one.resizable, one.hideable], ['actions', '', false, false]);
+  equal(one.width, one.min, 'its width is fixed');
+  equal(three.width - one.width, 60, 'each action widens it alike');
+  equal(one.tools({}), [{ cls: 'row-tool', ...remove, label: 'Remove version 1.6.0' }]);
+  equal(rowActions(1, () => [{ tip: 'x', label: 'y', cls: 'own' }]).tools({})[0], {
+    cls: 'own',
+    tip: 'x',
+    label: 'y',
+  }, 'its own name and class kept');
+  const gapped = rowActions(2, () => [null, remove]).tools({});
+  equal(gapped[0], { passive: true, cls: 'row-gap' }, 'a place kept empty, passed by the keys');
+  equal(gapped[1].tip, 'Remove version 1.6.0', 'the action after it keeps its place');
+  const asks = rowActions(1, () => [{ glyph: 'pencil', tip: 'Edit Rent', asks: true }]).tools({});
+  equal([asks[0].tip, asks[0].label], ['Edit Rent…', 'Edit Rent…'], 'one that asks ends in …');
+  const own = rowActions(1, () => [{ tip: 'Merge', label: 'Merge Pets', asks: true }]).tools({});
+  equal([own[0].tip, own[0].label], ['Merge…', 'Merge Pets…'], 'its own name asks too');
+  const not = rowActions(1, () => [{ glyph: 'lock', tip: 'Lock Now' }]).tools({});
+  equal([not[0].tip, not[0].label], ['Lock Now', 'Lock Now'], 'one that acts at once has no …');
 });

@@ -52,7 +52,7 @@ document is the protocol's statement; the code that speaks it is `web/server/src
    | `MK-Link-Body-SHA256` | the SHA-256 of the body, hex: the hash the signature covers, named so the receiver checks the signature before it reads the body |
    | `MK-Link-Protocol` | the protocol version the call speaks (section 5) |
    | `MK-Link-Version` | the caller's MoolaKata version, for Settings to show |
-   | `MK-Link-Build` | the caller's build digest, 64 lowercase hex digits: the SHA-256 of the manifest of the bundle built with it (S11.10.2, S17.10.2); absent from a server built outside the release workflow, which reports none |
+   | `MK-Link-Build` | the caller's build id, 64 lowercase hex digits: the SHA-256 of its release's inputs, its source commit, lock file and pages, the same on every architecture (S11.10.2, S17.10.2); absent from a server not built by the Dockerfile (dev mode, a checkout), which reports none |
 
    The signed text is these lines, joined by `\n`:
 
@@ -431,10 +431,10 @@ the two servers have, and the join is refused `already-linked`. The new link pul
 5. **The copy follows the sender's release** (S11.10). Each change names the sender's release
    and schema revision (`release`, section 4.4). The receiver draws the copy, applies its
    changes and migrates it with a worker running that release, its window's pages the
-   release's own (S11.10.1.1), from the entry of its repository of releases whose build
-   digest is the sender's (S11.10.2): one an admin uploaded, or the release's bundle on GitHub
-   (S17.10.2), checked against its attestation, once its admin has allowed downloads for the
-   link. A sender that reports no build is drawn only by a build uploaded for its own link. When
+   release's own (S11.10.1.1), from the entry of its repository of releases whose build id
+   is the sender's (S11.10.2): one an admin uploaded, or the release's bundle on GitHub
+   (S17.10.2), checked against its attestation, while its downloads are on. A sender that
+   reports no build is drawn only by the uploaded build its admin chose for its link. When
    an exchange shows the peer on a release the receiver doesn't have, it fetches it at once. A
    change from a later revision than the copy's is applied after that release's worker
    migrates the copy; one from an earlier revision asks for everything. A release's bundle is

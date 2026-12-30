@@ -468,7 +468,7 @@ def test_two_step_sign_in_through_the_app(page):
     visit(admin, "/ui/users")
     row = admin.locator("[role=row]", has_text="john@")
     assert row.locator(".pill.ok", has_text="two-step").count() == 1
-    row.locator(".row-tool").click()
+    row.locator('.row-tool[aria-label^="Edit "]').click()
     admin.get_by_role("button", name="Reset Two-Step").click()
     admin.get_by_role("button", name="Turn It Off").click()
     admin.wait_for_selector("text=Two-step sign-in is off for")

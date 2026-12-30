@@ -73,14 +73,15 @@ export function Answers({ yes, no, onYes, onNo, busy }) {
  * Opening a record from its row (S12.19.5): an icon-only button at the row's end, never a
  * click on the row. A pencil for a record the person may change, which opens it to edit; an
  * eye for one they may only read, which opens it read (S12.18.6). Its name says which, and
- * whose: "Edit Whole Foods", "View Whole Foods". `why` shows it off, saying why: a row with
- * nothing to read yet that the person may not make (S12.19.1).
+ * whose, and it opens a dialog, so its name ends in "…" (S12.20.19): "Edit Whole Foods…",
+ * "View Whole Foods…". `why` shows it off, saying why: a row with nothing to read yet that the
+ * person may not make (S12.19.1).
  * `label` names a pencil that edits only part of it ("Leave Rent out of your budgets").
  * @param {{ name: string, read?: boolean, why?: string | null, label?: string,
  *   onClick: () => void, [k: string]: any }} p
  */
 export function RowTool({ name, read, why, label: own, onClick, ...rest }) {
-  const label = own || `${read ? 'View' : 'Edit'} ${name}`;
+  const label = `${own || `${read ? 'View' : 'Edit'} ${name}`}…`;
   return html`
     <${Action} class="icon-btn row-tool" aria-label=${label} data-tip=${label} why=${why}
       onClick=${onClick} ...${rest}>

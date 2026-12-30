@@ -14,8 +14,8 @@ from moolakata.app import Server
 NOT_WALKED = {
     "/ui/api/settings/links/join": "a code from another server's invitation (test_links)",
     # An upload waits for its bundle, read nowhere else (S11.10.2.2).
-    "/ui/api/settings/links/{link_id}/release-uploads": "a link whose source runs another "
-    "release (test_release_upload)",
+    "/ui/api/settings/releases/uploads": "a bundle sent after it, read nowhere else "
+    "(test_release_upload)",
 }
 
 # What no route reads, by its id or in a list, so its 201 names no Location (S13.8.4).

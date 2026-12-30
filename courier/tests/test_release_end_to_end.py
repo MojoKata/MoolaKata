@@ -84,7 +84,7 @@ def test_a_release_is_fetched_through_courier_checked_dated_and_installed(
     stand_in(monkeypatch, courier, GitHub(files(made, signer)))
     entry_id = catalog.fetch(server, VERSION, signer.trust)
     with server.db.read(unscoped="test") as s:
-        entry = catalog.entry_of(s, VERSION, ARCH)
+        entry = catalog.entry_of(s, VERSION)
         assert (entry.id, entry.attested, entry.source) == (entry_id, True, "download")
         assert entry.publishedAt == LOGGED, "dated by the log, not by GitHub"
     dest = catalog.folder(server.config.data_dir, entry_id)

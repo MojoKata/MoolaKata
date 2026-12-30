@@ -5460,6 +5460,17 @@
             ],
             "title": "Release"
           },
+          "releaseMark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Releasemark"
+          },
           "releaseMissing": {
             "anyOf": [
               {
@@ -22113,9 +22124,7 @@
               "budget-unknown",
               "built-on-invalid",
               "bundle-arch",
-              "bundle-build",
               "bundle-invalid",
-              "bundle-release",
               "bundle-too-large",
               "bundle-unusable",
               "busy",
@@ -22377,7 +22386,6 @@
               "name-taken",
               "name-too-long",
               "no-address",
-              "no-arch",
               "no-beneficiary",
               "no-certificate",
               "no-connector",
@@ -22546,7 +22554,7 @@
               "relation-invalid",
               "relationship-exists",
               "release-attested",
-              "release-moved",
+              "release-not-offered",
               "release-not-published",
               "release-unknown",
               "replayed",
@@ -22809,9 +22817,7 @@
                   "budget-unknown",
                   "built-on-invalid",
                   "bundle-arch",
-                  "bundle-build",
                   "bundle-invalid",
-                  "bundle-release",
                   "bundle-too-large",
                   "bundle-unusable",
                   "busy",
@@ -23073,7 +23079,6 @@
                   "name-taken",
                   "name-too-long",
                   "no-address",
-                  "no-arch",
                   "no-beneficiary",
                   "no-certificate",
                   "no-connector",
@@ -23242,7 +23247,7 @@
                   "relation-invalid",
                   "relationship-exists",
                   "release-attested",
-                  "release-moved",
+                  "release-not-offered",
                   "release-not-published",
                   "release-unknown",
                   "replayed",
@@ -26096,9 +26101,151 @@
         },
         "x-entity": "Rltn"
       },
+      "ReleaseChoice": {
+        "additionalProperties": false,
+        "description": "An uploaded entry a copy may be drawn by (S11.7.3): the (missing) dropdown's item.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "attested": {
+            "title": "Attested",
+            "type": "boolean"
+          },
+          "build": {
+            "title": "Build",
+            "type": "string"
+          },
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "release": {
+            "title": "Release",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "release",
+          "build",
+          "attested",
+          "by",
+          "at"
+        ],
+        "title": "ReleaseChoice",
+        "type": "object"
+      },
+      "ReleaseLine": {
+        "additionalProperties": false,
+        "description": "The source's release where its copy is named (S11.7.3): in its rows in Settings › Linked\nServers, and while its link waits to be approved. `mark` follows the version: *uploaded*\nwhen an upload draws it (who, when), *missing* when nothing here draws it and it cannot be\nfetched, with the uploaded entries it may be drawn by (`choices`, the same version, and the\nsame build when the source reports one) and, on an architecture no release is built for,\nwhy (`noArch`); none for a download or this server's own release. A source that reports no\nbuild is drawn by the one an admin chose (`picked`: who, when).",
+        "properties": {
+          "build": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Build"
+          },
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/ReleaseChoice"
+            },
+            "title": "Choices",
+            "type": "array"
+          },
+          "mark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mark"
+          },
+          "noArch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Noarch"
+          },
+          "pickedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pickedat"
+          },
+          "pickedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pickedby"
+          },
+          "uploadedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uploadedat"
+          },
+          "uploadedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uploadedby"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "ReleaseLine",
+        "type": "object"
+      },
       "ReleaseOut": {
         "additionalProperties": false,
-        "description": "An entry of the repository of releases (S11.7.5, S11.10.2): its version, architecture\nand build digest, whether it is attested (its date then, when its attestation entered the\ntransparency log), who uploaded it and when, or that it was downloaded, and the links whose\ncopy it draws, by the peer's name. Removable only while none uses it. `release` is its\nversion (1.6.0), `version` the row's, which Remove is made against (S13.8.6).",
+        "description": "An entry of the repository of releases (S11.7.5, S11.10.2): its version, the\narchitecture it was built for (this server's) and its build id, whether it is attested\n(its date then, when its attestation entered the transparency log), who uploaded it and\nwhen, or that it was downloaded, and the links whose copy it draws, by the peer's name.\nRemovable only while none uses it. `release` is its\nversion (1.6.0), `version` the row's, which Remove is made against (S13.8.6).",
         "properties": {
           "arch": {
             "title": "Arch",
@@ -26180,9 +26327,23 @@
         "title": "ReleaseOut",
         "type": "object"
       },
+      "ReleasePickIn": {
+        "additionalProperties": false,
+        "properties": {
+          "releaseId": {
+            "title": "Releaseid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "releaseId"
+        ],
+        "title": "ReleasePickIn",
+        "type": "object"
+      },
       "ReleaseUploadIn": {
         "additionalProperties": false,
-        "description": "Upload Release… begun (S11.7.4): a build with no attestation, of any version, or a\npublished release's attestation, the text of its `.sigstore.json` file.",
+        "description": "Upload Release… begun (S11.7.5): a build with no attestation, of any version, or a\npublished release's attestation, the text of its `.sigstore.json` file.",
         "properties": {
           "attestation": {
             "anyOf": [
@@ -26215,15 +26376,10 @@
           "id": {
             "title": "Id",
             "type": "string"
-          },
-          "version": {
-            "title": "Version",
-            "type": "string"
           }
         },
         "required": [
           "id",
-          "version",
           "expiresAt"
         ],
         "title": "ReleaseUploadOut",
@@ -33905,11 +34061,6 @@
               }
             ]
           },
-          "downloadsAllowed": {
-            "default": false,
-            "title": "Downloadsallowed",
-            "type": "boolean"
-          },
           "inboxFull": {
             "anyOf": [
               {
@@ -34316,6 +34467,16 @@
               }
             ],
             "title": "Refusal"
+          },
+          "release": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReleaseLine"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "role": {
             "title": "Role",
@@ -45161,45 +45322,6 @@
         ]
       }
     },
-    "/ui/api/settings/links/{link_id}/downloads": {
-      "post": {
-        "description": "Allow Downloads (S11.10.2.1): Courier may fetch the peer's releases from GitHub for its\ncopy's worker, once for the link, covering its later releases until the link ends; the one\nit runs now is fetched at once (S11.10.3).",
-        "operationId": "allow_downloads_ui_api_settings_links__link_id__downloads_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "link_id",
-            "required": true,
-            "schema": {
-              "title": "Link Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/moolakata__ui__links__LinkOut"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Allow Downloads",
-        "tags": [
-          "links"
-        ]
-      }
-    },
     "/ui/api/settings/links/{link_id}/end": {
       "post": {
         "description": "End a link, or reject a request, or withdraw an invitation.",
@@ -45372,10 +45494,10 @@
         ]
       }
     },
-    "/ui/api/settings/links/{link_id}/release-uploads": {
+    "/ui/api/settings/links/{link_id}/release-pick": {
       "post": {
-        "description": "Upload Release… (S11.7.4, S11.10.2.2): the release the source runs, its attestation\nchecked for its shape and kept until its bundle arrives; for an unattested build, after its\nconfirmation, the password again (S11.10.2.3, S13.7.2).",
-        "operationId": "start_release_upload_ui_api_settings_links__link_id__release_uploads_post",
+        "description": "An uploaded entry chosen from the (missing) dropdown (S11.7.3, S11.10.2): it draws the\ncopy of a source that reports no build while the source runs its version; who chose it,\nand when, recorded with it and in Activity (S11.8). What waits in the copy's inbox is\napplied once it draws it (S11.10.4).",
+        "operationId": "pick_release_ui_api_settings_links__link_id__release_pick_post",
         "parameters": [
           {
             "in": "path",
@@ -45391,73 +45513,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ReleaseUploadIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReleaseUploadOut"
-                }
-              }
-            },
-            "description": "Successful Response",
-            "headers": {
-              "Location": {
-                "description": "Where what was made is read: its own path, or the list or record that holds it. Left out when nothing reads it.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "422": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Start Release Upload",
-        "tags": [
-          "links"
-        ]
-      }
-    },
-    "/ui/api/settings/links/{link_id}/release-uploads/{upload_id}/bundle": {
-      "post": {
-        "description": "The bundle of an upload begun, as the request's body, written to the link's own folder\nas it arrives, at most 1 GB (S13.7.6), then checked and installed: exactly as a download\nis for an attested release, and stored as the release's entry either way (S11.10.2.2,\nS11.10.2.3).",
-        "operationId": "upload_release_bundle_ui_api_settings_links__link_id__release_uploads__upload_id__bundle_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "link_id",
-            "required": true,
-            "schema": {
-              "title": "Link Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "upload_id",
-            "required": true,
-            "schema": {
-              "title": "Upload Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/octet-stream": {
-              "schema": {
-                "type": "string"
+                "$ref": "#/components/schemas/ReleasePickIn"
               }
             }
           },
@@ -45481,7 +45537,7 @@
             "$ref": "#/components/responses/Problem"
           }
         },
-        "summary": "Upload Release Bundle",
+        "summary": "Pick Release",
         "tags": [
           "links"
         ]
@@ -45704,6 +45760,101 @@
           }
         },
         "summary": "List Releases",
+        "tags": [
+          "links"
+        ]
+      }
+    },
+    "/ui/api/settings/releases/uploads": {
+      "post": {
+        "description": "Upload Release… (S11.7.5, S11.10.2.2): a published release's attestation checked for its\nshape and kept until its bundle arrives; for an unattested build, after its confirmation,\nthe password again (S11.10.2.3, S13.7.2).",
+        "operationId": "start_release_upload_ui_api_settings_releases_uploads_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseUploadIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseUploadOut"
+                }
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "Location": {
+                "description": "Where what was made is read: its own path, or the list or record that holds it. Left out when nothing reads it.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Start Release Upload",
+        "tags": [
+          "links"
+        ]
+      }
+    },
+    "/ui/api/settings/releases/uploads/{upload_id}/bundle": {
+      "post": {
+        "description": "The bundle of an upload begun, as the request's body, written to the upload's own folder\nas it arrives, at most 1 GB (S13.7.6), then checked and installed: exactly as a download\nis for an attested release, and stored as its build's entry either way (S11.10.2.2,\nS11.10.2.3).",
+        "operationId": "upload_release_bundle_ui_api_settings_releases_uploads__upload_id__bundle_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "required": true,
+            "schema": {
+              "title": "Upload Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Upload Release Bundle",
         "tags": [
           "links"
         ]

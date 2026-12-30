@@ -108,9 +108,13 @@ def test_each_tag_is_its_chip_with_its_kind_color_and_counts(browser, household,
         "style", re.compile(rf"--tc:\s*var\(--{key}\)")
     )
     expect(trip).to_contain_text("1")
-    # Make Public is a private tag's alone.
-    expect(desk.get_by_role("button", name="Make Public…")).to_be_visible()
-    expect(trip.get_by_role("button", name="Make Public…")).to_have_count(0)
+    # Make Public is a private tag's alone: a row action, shown off on a public one (S12.20.19).
+    expect(desk.get_by_role("button", name="Make Public…")).not_to_have_attribute(
+        "aria-disabled", "true"
+    )
+    public = trip.get_by_role("button", name="Make Public…")
+    expect(public).to_have_attribute("aria-disabled", "true")
+    expect(public).to_have_attribute("data-tip", "It is public already")
     assert problems == []
     page.close()
 

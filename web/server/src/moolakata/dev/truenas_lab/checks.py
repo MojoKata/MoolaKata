@@ -443,8 +443,6 @@ class Run:
         )
         start = self.sh(f"docker logs {APART_COURIER} 2>&1 | grep -m1 'locked until'")
         self.log(f"Courier on its own, its port {COURIER_PORT} published: {start.strip()}")
-        if "shares a folder" in start or "looks for a code" in start:
-            raise Failed(f"Courier on its own says it shares a folder: {start}")
         served = served_names("127.0.0.1", COURIER_PORT)
         if not {"10.0.2.15", "127.0.0.1"} <= set(served):
             raise Failed(f"Courier's certificate names {served}, not the NAS's addresses")

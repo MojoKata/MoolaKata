@@ -424,8 +424,9 @@ takes back only a plain answer it checks.
       email sent, keeps it waiting for its next try (every five minutes, until its link
       expires, or a day after it was queued for one with no link), or marks it failed, and
       Settings › Email shows the outbox (S16.2).
-   4. **A release's files** (S11.10.2): for a link whose admin allowed downloads, the server
-      asks `release` with the version and this server's architecture. Courier asks GitHub for
+   4. **A release's files** (S11.10.2): while **Download the releases linked servers need** is
+      on (S11.10.2.1), the server asks `release` with the version a copy's source runs and
+      this server's architecture, which is all GitHub learns. Courier asks GitHub for
       the release by its tag (none is answered `not-published`), downloads the bundle and its
       attestation from the release's files (S17.10.2), and streams them to the server in its
       answer, the attestation first and then the bundle, each with its length, keeping
@@ -467,8 +468,8 @@ takes back only a plain answer it checks.
    (Courier's own words in its tooltip), and **the hosts it reaches**, gathered from each source's
    settings, each with the section that sets it, its last call and its outcome: each enabled
    price source's hosts (Settings › Prices), the explorer or node (Settings › Bitcoin), the
-   SMTP host (Settings › Email), and GitHub's, while any link allows downloads (Settings ›
-   Linked Servers). Courier's credentials are shown in the sections that set them, never
+   SMTP host (Settings › Email), and GitHub's, while downloads are on and a link is live
+   (Settings › Linked Servers). Courier's credentials are shown in the sections that set them, never
    here.
 10. **Packaging**:
     1. **The service**: `install/compose.yaml` and `install/compose.tls.yaml` carry the

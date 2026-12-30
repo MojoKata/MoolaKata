@@ -607,10 +607,16 @@ one server alone:
   these networks has it off (`enable_ipv6: false`), whatever Docker turns on for new networks
   (TrueNAS turns IPv6 on for all of them), and the server, Courier and the connector reach
   IPv4 addresses alone.
-- **In TrueNAS's catalog app** the same holds with TrueNAS's own networks: Courier and the
-  server share a network of the app's own that nothing else joins, and with **Host Network**
-  ticked Courier listens on the NAS's loopback alone. TrueNAS makes those networks, with IPv6
-  as it sets it, which the app cannot turn off; the three still reach IPv4 addresses alone.
+- **In TrueNAS's catalog app** TrueNAS makes the networks: Courier and the server share a
+  network of the app's own that nothing else joins, and with **Host Network** ticked Courier
+  listens on the NAS's loopback alone. **The catalog app cannot turn IPv6 off** on them:
+  TrueNAS's app library decides how its networks are made, IPv6 on as TrueNAS turns it on,
+  and no setting of the app's reaches that. Pairing and the egress guard work there all the
+  same. The two pair through their shared volume as anywhere else (§9.2), the server reaching
+  Courier at an IPv4 address; and the guard of the server, of Courier and of the connector
+  reaches IPv4 addresses alone, dropping a name's IPv6 answers and refusing an address typed
+  as IPv6, so none of the three makes a call over IPv6 though its network carries it. Only
+  cutting the server's route out (§9.3) needs the app installed from YAML.
 
 ```
    browsers ──> moolakata:37373 ─────── courier network (internal) ───────> courier:37376

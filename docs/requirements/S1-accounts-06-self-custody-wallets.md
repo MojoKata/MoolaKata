@@ -94,7 +94,8 @@
             shown, it is in the viewer's time zone (S14.9.1).
       7. **A reorganized chain**: a recorded transaction that the explorer or node no longer
          has is never deleted silently. Once two reads in a row miss it, it is marked *no
-         longer on the chain* and the owner alerted, to keep or delete it; a transaction kept
+         longer on the chain* and the owner alerted, to keep it (**Keep It**, a row action of its
+         transactions, S12.20.19) or delete it; a transaction kept
          stays kept. One that reappears, in another block, is unmarked and keeps the moment
          and date it was first recorded with.
    3. The form **refuses anything that looks like a private key or seed phrase** (WIF, 64

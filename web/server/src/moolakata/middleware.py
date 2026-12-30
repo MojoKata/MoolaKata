@@ -38,7 +38,7 @@ JSON_LIMIT = 1024 * 1024
 # A linked server's change (S11.4) may carry an item's transactions: the ceiling of an answer.
 LINK_LIMIT = 20 * 1024 * 1024
 # Upload Release…'s bundle (S11.10.2.2, S13.7.6), as large as a release's can be (S19.3.4).
-RELEASE_BUNDLE = re.compile(r"/ui/api/settings/links/[^/]+/release-uploads/[^/]+/bundle")
+RELEASE_BUNDLE = re.compile(r"/ui/api/settings/releases/uploads/[^/]+/bundle")
 RELEASE_BUNDLE_LIMIT = 1024 * 1024 * 1024
 
 

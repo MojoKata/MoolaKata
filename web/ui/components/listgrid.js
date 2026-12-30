@@ -34,6 +34,7 @@ export const editTool = (name, read, onClick, why = null) => {
     glyph: read ? 'eye' : 'pencil',
     cls: 'row-tool',
     tip: said,
+    asks: true,
     label: said,
     disabled: !!why,
     why: why ?? undefined,

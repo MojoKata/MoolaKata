@@ -296,19 +296,20 @@ def linked_servers(s: Session, server) -> Iterable[Cause]:
 
 @check
 def releases_unused(s: Session, server) -> Iterable[Cause]:
-    """An entry of the repository of releases that no linked copy is drawn by (S11.7.5,
-    S12.11.1): admins remove it, or dismiss the alert to keep it. Raised once its count is 0,
-    from its upload or download on: an entry made for a link is used by it at once."""
-    from .releases import catalog
+    """An entry of the repository of releases whose count of copies drawn dropped to 0 from 1
+    or more (S11.7.5, S12.11.1): admins remove it, or dismiss the alert to keep it. One that
+    never drew a copy (an upload waiting to be chosen, one made ahead of a source's upgrade)
+    raises nothing: the grid's count shows it unused."""
+    from .releases import catalog, short_build
 
     used = catalog.uses(server, s)
     for e in catalog.entries(s):
-        if e.id in used:
+        if e.id in used or e.drewAt is None:
             continue
         yield Cause(
             key=f"release-unused:{e.id}",
             kind="release-unused",
-            title=f"Version {e.release} ({e.arch}) draws no linked copy",
+            title=f"Version {e.release} build {short_build(e.build)} draws no linked copy",
             about="release · remove it in Settings › Linked Servers, or dismiss this to keep it",
             link="/ui/settings/links",
             fix="Linked Servers",
@@ -1098,6 +1099,17 @@ def sweep(server) -> list[Alert]:
     return opened
 
 
+def _releases_drawn(server) -> None:
+    """The releases noted as drawing a copy recorded, before the checks read them (S11.7.5).
+    A failure here leaves them noted for the next evaluation."""
+    from .releases import catalog
+
+    try:
+        catalog.record_drawn(server)
+    except Exception:
+        log.exception("recording the releases that drew copies failed")
+
+
 def evaluate(server) -> list[Alert]:
     """Run every check in a read transaction, then open, update and resolve alerts, writing
     only what changed (S12.11.2). A check that fails leaves its alerts as they are. Returns the
@@ -1105,6 +1117,7 @@ def evaluate(server) -> list[Alert]:
     now = clock.now()
     holding: dict[str, Cause] = {}
     failed: set[str] = set()  # the key stems of the checks that failed
+    _releases_drawn(server)
     with server.db.read(unscoped="alerts: evaluate") as s:
         for fn in CHECKS:
             try:

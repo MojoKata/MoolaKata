@@ -198,7 +198,7 @@ def test_no_release_is_fetched_for_an_architecture_none_is_built_for(server, mon
 def test_a_background_fetch_says_an_unexpected_failure_by_its_kind(
     server, monkeypatch, error, said
 ):
-    def broken(srv, version, link_id=None):
+    def broken(srv, version, trust=None, build=None):
         raise error
 
     monkeypatch.setattr(catalog, "fetch", broken)
@@ -206,7 +206,7 @@ def test_a_background_fetch_says_an_unexpected_failure_by_its_kind(
     assert catalog.fetch_soon(server, "1.7.0", done.set)
     assert done.wait(30)
     assert catalog.fetches(server.config.data_dir).failed["1.7.0"] == said
-    monkeypatch.setattr(catalog, "has_attested", lambda srv, version: True)
+    monkeypatch.setattr(catalog, "has_attested", lambda srv, version, build=None: True)
     assert catalog.fetch_soon(server, "1.7.0") is False, "an attested entry is here already"
 
 

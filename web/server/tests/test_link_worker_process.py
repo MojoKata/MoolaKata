@@ -749,7 +749,8 @@ def test_opening_a_copy_waits_for_a_worker_of_its_release(tmp_path, monkeypatch)
     monkeypatch.setattr(workers.Workers, "get", lambda self, srv, v, lid, dev=False: None)
     with pytest.raises(workers.WindowError) as e:
         workers.opened(srv, LINK)
-    assert (e.value.code, e.value.message) == ("cant-show", "downloading it")
+    assert e.value.code == "cant-show"
+    assert e.value.message.endswith("which this server is downloading: it shows once it is here.")
 
 
 def test_a_workers_own_code_is_kept_only_when_this_server_declares_it():

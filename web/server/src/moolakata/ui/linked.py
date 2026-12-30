@@ -50,6 +50,9 @@ class CopyState(Model):
     # The source's release, what's missing while no worker can run it (S12.10.6), and the
     # notice for one more than 12 months old, which is still shown (S11.10.5).
     release: str | None = None
+    # What follows the version where the window names it (S11.7.3): *uploaded* when an upload
+    # draws it, *missing* when nothing here does and it cannot be fetched.
+    releaseMark: str | None = None
     releaseMissing: str | None = None
     releaseNotice: str | None = None
     # The inbox at its cap, as the sync state says it: *inbox full:* and each step still
@@ -174,7 +177,8 @@ def _state(srv, s, c: Caller, link_id: str) -> CopyState:
     r = workers.release(srv, link)
     return CopyState(
         release=r.version,
-        releaseMissing=r.missing(),
+        releaseMark=r.mark,
+        releaseMissing=r.missing(link.peerName),
         releaseNotice=r.notice(link.peerName),
         devBuild=dev_build_out(s, r.dev),
         inboxFull=workers.blocked(srv, link),

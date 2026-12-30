@@ -38,7 +38,10 @@ cleanup() {
 trap cleanup EXIT
 
 echo "== building for ${PLATFORM:-this host}"
-docker buildx build "${PF[@]}" -q -f "$ROOT/web/install/Dockerfile" -t "moolakata:$TAG" --load "$ROOT" >/dev/null
+# SOURCE_COMMIT, when set (the release workflow's checkout), is one of its build id's inputs
+# (S17.10.2).
+docker buildx build "${PF[@]}" -q -f "$ROOT/web/install/Dockerfile" \
+  --build-arg "SOURCE_COMMIT=${SOURCE_COMMIT:-}" -t "moolakata:$TAG" --load "$ROOT" >/dev/null
 docker buildx build "${PF[@]}" -q -f "$ROOT/connector/Dockerfile" -t "moolakata-connector:$TAG" --load "$ROOT/connector" >/dev/null
 docker buildx build "${PF[@]}" -q -f "$ROOT/courier/Dockerfile" -t "moolakata-courier:$TAG" --load "$ROOT/courier" >/dev/null
 

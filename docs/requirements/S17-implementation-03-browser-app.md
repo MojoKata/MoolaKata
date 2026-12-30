@@ -187,7 +187,8 @@
           whole, grouped under header rows, or fetched a block at a time as they come into
           view, the blocks read last kept and the oldest let go, an answer to a request made
           before a new sort dropped. Its tools (S12.20.15) are laid out by `arrange.js`, which
-          draws nothing, and drawn by `tools.js`; the keyboard's place is a cell and a part of
+          draws nothing, and drawn by `tools.js`; a row's actions (S12.20.19) are one column of
+          them, made by `row-actions.js`, a `null` among them a place kept empty; the keyboard's place is a cell and a part of
           it, its tools before it negative and after it positive, the rows frozen above and at
           the foot rows of the keys like the others. Its ticked rows are ids, or all but ids
           for a list not all fetched (`selection.js`). Each row carries its key as `data-id`,

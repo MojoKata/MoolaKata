@@ -42,8 +42,10 @@ web/dev.sh <command>
                (CI builds it on every run; main's is on the Pages site, S12.9)
   mockup-link PR [hand]
                the address of the generated mockup a pull request's latest CI run built;
-               with hand, of the hand-written mockup it kept
-  kit-link PR  the address of the ui-kit's pages (kit.html) a pull request's latest CI run kept
+               with hand, of the hand-written mockup it kept; for a run passed by the
+               shortcut, which keeps none, the run whose tree it matched
+  kit-link PR  the address of the ui-kit's pages (kit.html) a pull request's latest CI run
+               kept, the same way
   kit-pack OUT pack the ui-kit's pages into OUT/kit.html, a file that opens on its own
   kit-engines [firefox|webkit ...] [-- pytest args]
                the ui-kit's data grid driven in Firefox and WebKit (both unless named), in
@@ -298,20 +300,9 @@ case "$cmd" in
   mockup-link | kit-link)
     # The generated mockup a pull request's latest CI run built (S12.9), or with `hand` the
     # hand-written one it kept; `kit-link`, the ui-kit's pages packed into one file (S17.3.10.4):
-    # its artifact, uploaded as the file itself, for the pull request.
-    pr="${1:?usage: web/dev.sh mockup-link PR [hand] | kit-link PR}"
-    file=MoolaKata-app.html
-    [[ "${2:-}" == hand ]] && file=MoolaKata-mock.html
-    [[ "$cmd" == kit-link ]] && file=kit.html
-    repo=MojoKata/MoolaKata
-    sha=$(gh pr view "$pr" -R "$repo" --json headRefOid -q .headRefOid)
-    run=$(gh run list -R "$repo" --commit "$sha" --workflow check --limit 1 --json databaseId \
-      -q '.[0].databaseId')
-    # A run keeps more artifacts than one page lists (30), so every page is read.
-    id=$(gh api --paginate "repos/$repo/actions/runs/$run/artifacts?per_page=100" \
-      -q ".artifacts[] | select(.name == \"$file\") | .id")
-    [[ -n "$id" ]] || { echo "run $run kept no $file (yet)" >&2; exit 1; }
-    echo "https://github.com/$repo/actions/runs/$run/artifacts/$id"
+    # its artifact, uploaded as the file itself, for the pull request; for a run passed by the
+    # shortcut (S17.10.1), which keeps none, the run it matched.
+    cd "$SERVER" && exec uv run --frozen python -m moolakata.dev.cilink "$cmd" "$@"
     ;;
   make-screenshots | download-screenshots | pr-screenshots)
     # Paths as given, from here, before moving to the server's directory.

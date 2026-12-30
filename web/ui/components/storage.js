@@ -19,6 +19,7 @@ import { useSettingsDraft } from './settings-draft.js';
 import { FIELDS } from '../api/fields.js';
 import { Attention, Empty } from '../kit/state.js';
 import { ListGrid } from './listgrid.js';
+import { rowActions } from '../kit/grid/row-actions.js';
 
 const COLORS = ['var(--c8)', 'var(--c5)', 'var(--c10)', 'var(--c3)', 'var(--c6)', 'var(--c12)'];
 
@@ -258,19 +259,14 @@ const periodColumns = (kept, open) => [
         : html`<span class="dim">for ever</span>`;
     },
   },
-  {
-    id: 'edit',
-    header: '',
-    width: 48,
-    cell: () => '',
-    tools: (/** @type {any} */ c) => [{
-      glyph: 'pencil',
-      cls: 'row-tool',
-      tip: `Edit ${c.path}`,
-      label: `Edit ${c.path}`,
-      onClick: () => open(c),
-    }],
-  },
+  rowActions(1, (/** @type {any} */ c) => [{
+    glyph: 'pencil',
+    cls: 'row-tool',
+    tip: `Edit ${c.path}`,
+    label: `Edit ${c.path}`,
+    asks: true,
+    onClick: () => open(c),
+  }]),
 ];
 
 /** A category (S2.5), as its dialog's draft edits how long its receipts are kept. */

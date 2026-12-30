@@ -497,14 +497,14 @@ def courier(monkeypatch, signer, made):
 
 def _entry(srv):
     with srv.db.read(unscoped="test") as s:
-        return catalog.entry_of(s, VERSION, ARCH)
+        return catalog.entry_of(s, VERSION)
 
 
 def test_a_release_is_fetched_checked_dated_by_its_log_and_installed(
     server, courier, signer, tmp_path
 ):
-    """S11.10.2.1, S11.10.3: a download is an attested entry, dated by its log, its build its
-    bundle's manifest digest."""
+    """S11.10.2.1, S11.10.3: a download is an attested entry, dated by its log, its build the
+    one its bundle's manifest names."""
     entry_id = catalog.fetch(server, VERSION, signer.trust)
     entry = _entry(server)
     assert (entry.id, entry.attested, entry.source, entry.byId) == (
@@ -573,16 +573,67 @@ def test_a_background_fetch_runs_once_and_keeps_why_it_failed(server, courier):
     assert "published" in catalog.fetches(server.config.data_dir).failed[VERSION]
 
 
-def test_the_image_records_the_build_digest_its_bundle_has(tmp_path, capsys):
-    """S17.10.2: the build digest is the SHA-256 of the bundle's manifest, as it holds it; the
-    same inputs make the same bundle, so the image built with it records the same digest."""
+def test_the_build_id_is_the_releases_inputs_the_same_on_every_architecture(tmp_path, capsys):
+    """S17.10.2: the SHA-256 of the release's source commit, its lock file and its pages, which
+    every architecture's bundle of one checkout names alike, though their wheels differ; any
+    other input makes another. The image built with it records the one its bundle names."""
     wheels, lock, ui = _inputs(tmp_path)
-    one = bundle.make(tmp_path / "a", VERSION, ARCH, wheels, lock, ui)
-    two = bundle.make(tmp_path / "b", VERSION, ARCH, wheels, lock, ui)
-    with tarfile.open(one) as tar:
-        manifest = tar.extractfile(bundle.MANIFEST).read()
-    assert bundle.build_of(one) == bundle.build_of(two) == hashlib.sha256(manifest).hexdigest()
-    assert bundle.main(["build", str(one)]) == 0
-    assert capsys.readouterr().out.strip() == bundle.build_of(one)
-    other = bundle.make(tmp_path / "c", "1.6.1", ARCH, wheels, lock, ui)
-    assert bundle.build_of(other) != bundle.build_of(one), "another release, another build"
+    commit = "c0ffee" * 6 + "abcd"
+    amd = bundle.make(tmp_path / "a", VERSION, "amd64", wheels, lock, ui, commit)
+    (wheels / "moolakata-1.6.0-py3-none-any.whl").write_bytes(b"another architecture's")
+    arm = bundle.make(tmp_path / "b", VERSION, "arm64", wheels, lock, ui, commit)
+    assert amd.read_bytes() != arm.read_bytes()
+    assert (
+        bundle.build_of(amd)
+        == bundle.build_of(arm)
+        == bundle.build_id(commit, lock.read_bytes(), ui)
+    )
+    assert bundle.manifest_of(amd)["commit"] == commit
+    assert bundle.main(["build", str(amd)]) == 0
+    assert capsys.readouterr().out.strip() == bundle.build_of(amd)
+    assert bundle.main(["make", str(tmp_path / "c"), VERSION, ARCH, str(wheels), str(lock),
+                        str(ui), commit]) == 0  # fmt: skip
+    capsys.readouterr()
+    pages = {
+        p.relative_to(ui).as_posix(): bundle.sha256_of(p) for p in ui.rglob("*") if p.is_file()
+    }
+    same = bundle.build_id(commit, lock.read_bytes(), pages)
+    assert same == bundle.build_of(amd), "its pages by their hashes, as an install reads them"
+    others = {
+        bundle.build_id("", lock.read_bytes(), ui),
+        bundle.build_id(commit, lock.read_bytes() + b"\n", ui),
+        bundle.build_id(commit, lock.read_bytes(), {**pages, "extra.txt": "0" * 64}),
+    }
+    assert same not in others and len(others) == 3, "another commit, lock or page: another build"
+    with pytest.raises(bundle.BundleError, match="commit"):
+        bundle.build_id("not a commit", b"", {})
+
+
+def test_a_bundle_whose_manifest_claims_another_build_is_not_installed(tmp_path):
+    """S17.10.2: an install works the build id out again from the bundle's own files, so a
+    bundle never names a build it is not."""
+    wheels, lock, ui = _inputs(tmp_path)
+    good = bundle.make(tmp_path / "out", VERSION, ARCH, wheels, lock, ui)
+    with tarfile.open(good) as tar:
+        members = [(m, tar.extractfile(m).read()) for m in tar.getmembers()]
+    bad = tmp_path / "bad.tar"
+    with tarfile.open(bad, "w", format=tarfile.PAX_FORMAT) as tar:
+        for m, data in members:
+            if m.name == bundle.MANIFEST:
+                manifest = json.loads(data)
+                manifest["build"] = "f" * 64
+                data = json.dumps(manifest).encode()
+                m.size = len(data)
+            tar.addfile(m, io.BytesIO(data))
+    assert bundle.build_of(bad) == "f" * 64, "what it claims"
+    with pytest.raises(bundle.BundleError, match="build id"):
+        bundle.install(bad, tmp_path / "dest", VERSION, ARCH)
+    assert not (tmp_path / "dest").exists()
+    manifest["build"] = "not a build"
+    with tarfile.open(tmp_path / "worse.tar", "w") as tar:
+        data = json.dumps(manifest).encode()
+        info = tarfile.TarInfo(bundle.MANIFEST)
+        info.size = len(data)
+        tar.addfile(info, io.BytesIO(data))
+    with pytest.raises(bundle.BundleError, match="not a release bundle"):
+        bundle.manifest_of(tmp_path / "worse.tar")

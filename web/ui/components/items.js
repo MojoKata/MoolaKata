@@ -24,6 +24,7 @@ import { FIELDS } from '../api/fields.js';
 import { DraftDialog, RecField, useDraft } from './draft-form.js';
 import { Action, Attention, StatePill } from '../kit/state.js';
 import { asNumber, editTool, ListGrid } from './listgrid.js';
+import { rowActions } from '../kit/grid/row-actions.js';
 
 export const METALS = /** @type {[string, string][]} */ ([
   ['gold', 'Gold'],
@@ -163,15 +164,9 @@ const itemColumns = (metals, read, open) => [
     filter: { kind: 'amount', value: (/** @type {any} */ i) => i.gain },
     cell: (/** @type {any} */ i) => html`<${Amt} v=${i.gain} signed cents=${false} />`,
   },
-  {
-    id: 'open',
-    header: '',
-    width: 48,
-    cell: () => '',
-    tools: (/** @type {any} */ i) => {
-      return i.foot ? [] : [editTool(i.name, read, () => open(i.id))];
-    },
-  },
+  rowActions(1, (/** @type {any} */ i) => {
+    return i.foot ? [] : [editTool(i.name, read, () => open(i.id))];
+  }),
 ];
 
 /** @param {{ a: any }} p */

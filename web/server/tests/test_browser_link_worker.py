@@ -1,8 +1,9 @@
 """A linked copy's release, as the screens show it, against the seeded dev server (requirements
 S11.7.3, S11.10, S12.10.6): Settings › Linked Servers says whether doe-parents' release runs
-here, with Allow Downloads while downloads aren't allowed, and *inbox full* (waiting for an
-unlock) at the inbox's cap; the household's window says what's missing while no worker can run
-it. The server's answers are changed in the page, so no release is fetched."""
+here, its version marked *(missing)* with its dropdown while nothing draws it, and *inbox
+full* (waiting for an unlock) at the inbox's cap; the household's window says what's missing
+while no worker can run it. The server's answers are changed in the page, so no release is
+fetched."""
 
 import json
 import re
@@ -20,15 +21,15 @@ COPIES = '.card:has(h3:text-is("Linked Copies"))'
 def _unroute(page) -> None:
     """This test's changed answers taken off, so the next test's never meet them. One may still
     be running for a list the page no longer waits for (Settings asks for its list again after
-    Allow Downloads, and the request before it is dropped): its fulfill then finds its request
+    a choice, and the request before it is dropped): its fulfill then finds its request
     handled already, which is no fault of the test's, so it is let fail quietly, as the other
     tests' teardowns do."""
     page.unroute_all(behavior="ignoreErrors")
 
 
-def _links(page, **copy) -> list[str]:
-    """Settings' list of links answered with doe-parents' copy changed; returns what was
-    posted to Allow Downloads."""
+def _links(page, line=None, **copy) -> list[str]:
+    """Settings' list of links answered with doe-parents' copy changed, and its release's line
+    (`line`, S11.7.3); returns what was posted to choose its release."""
     posted: list[str] = []
 
     def listed(route):
@@ -37,36 +38,104 @@ def _links(page, **copy) -> list[str]:
         for link in body["links"]:
             if link.get("linkedCopy") and link["peerName"] == "doe-parents":
                 link["linkedCopy"].update(copy)
+                if line is not None:
+                    link["release"] = {**BLANK_LINE, **line}
         route.fulfill(response=r, body=json.dumps(body))
 
-    def allow(route):
-        posted.append(route.request.url)
-        route.fallback()
+    def pick(route):
+        posted.append(route.request.post_data_json)
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({}))
 
     page.route("**/ui/api/settings/links", listed)
-    page.route("**/ui/api/settings/links/*/downloads", allow)
+    page.route("**/ui/api/settings/links/*/release-pick", pick)
     return posted
 
 
-def test_settings_says_a_release_cant_show_yet_and_allows_downloads(page):
+BLANK_LINE = {"version": "1.6.0", "build": None, "mark": None, "uploadedBy": None,
+              "uploadedAt": None, "pickedBy": None, "pickedAt": None, "choices": [],
+              "noArch": None}  # fmt: skip
+OFF = (
+    "doe-parents runs version 1.6.0, which this server does not have: upload it, or turn on "
+    "downloads, in Settings › Linked Servers."
+)
+STEP = "version 1.6.0 is not here: upload it, or turn on downloads, in Settings › Linked Servers"
+CHOICE = {"id": "Rels_b", "release": "1.6.0-dev", "build": "bbbbbbbb", "attested": False,
+          "by": "Jane", "at": "2026-12-27T15:00:00Z"}  # fmt: skip
+
+
+def test_settings_marks_a_release_missing_and_its_dropdown_chooses_an_upload(page):
+    """S11.7.3: nothing here draws it: *(missing)*, its dropdown the uploads that copy may use,
+    and Releases…; one chosen is posted for the link."""
     posted = _links(
         page,
-        release="1.6.0",
-        releaseState="no-consent",
-        releaseMissing="allow downloads or upload it in Settings › Linked Servers",
-        downloadsAllowed=False,
+        line={"version": "1.6.0-dev", "mark": "missing", "choices": [CHOICE]},
+        release="1.6.0-dev",
+        releaseState="no-build",
+        releaseMissing="doe-parents reports no build: upload its build in Releases and choose "
+        "it from its version's (missing) menu.",
     )
     try:
         visit(page, "/ui/settings/links")
         row = page.locator(f"{COPIES} {GRID_ROWS}", has_text="doe-parents")
         line = row.locator('[data-help="its-release"]')
-        expect(line).to_contain_text("Version 1.6.0")
+        expect(line).to_contain_text("Version 1.6.0-dev (missing)")
         expect(line.locator(".pill")).to_have_text("cannot show yet")
-        line.get_by_role("button", name="Allow Downloads").click()
-        toast(page, "Downloads allowed for doe-parents: fetching version 1.6.0")
-        assert len(posted) == 1
+        mark = line.get_by_role("button", name="(missing)")
+        expect(mark).to_have_attribute(
+            "data-tip", "Nothing here draws it: choose an upload, or open Releases"
+        )
+        mark.click()
+        menu = page.get_by_role("menu")
+        expect(menu.get_by_role("menuitem", name="Releases…")).to_be_visible()
+        menu.get_by_role("menuitem", name="1.6.0-dev · build bbbbbbbb").click()
+        toast(page, "Chosen for the copy from doe-parents")
+        assert posted == [{"releaseId": "Rels_b"}]
     finally:
         _unroute(page)
+    assert page.problems == []
+
+
+def test_a_missing_release_on_an_architecture_none_is_built_for_says_so(page):
+    _links(
+        page,
+        line={
+            "mark": "missing",
+            "noArch": "No release is built for riscv64, this server's "
+            "architecture: upload a build made for it.",
+        },
+        release="1.6.0",
+        releaseState="no-arch",
+        releaseMissing="x",
+    )
+    try:
+        visit(page, "/ui/settings/links")
+        row = page.locator(f"{COPIES} {GRID_ROWS}", has_text="doe-parents")
+        mark = row.get_by_role("button", name="(missing)")
+        expect(mark).to_have_attribute(
+            "data-tip",
+            "No release is built for riscv64, this server's architecture: upload a build made "
+            "for it.",
+        )
+        mark.click()
+        page.get_by_role("menu").get_by_role("menuitem", name="Releases…").click()
+        expect(page.locator("#releases [data-upload]")).to_be_focused()
+    finally:
+        _unroute(page)
+    assert page.problems == []
+
+
+def test_downloads_are_one_switch_saved_at_once(page):
+    """S11.10.2.1: Download the releases linked servers need, on by default, turned off and on
+    again, each saved at once."""
+    visit(page, "/ui/settings/links")
+    switch = page.locator("#releases").get_by_role("switch", name=re.compile("^Download the"))
+    expect(switch).to_have_attribute("aria-checked", "true")
+    switch.click()
+    toast(page, "Downloads off")
+    expect(switch).to_have_attribute("aria-checked", "false")
+    switch.click()
+    toast(page, "Downloads on")
+    expect(switch).to_have_attribute("aria-checked", "true")
     assert page.problems == []
 
 
@@ -76,7 +145,7 @@ def test_settings_says_a_release_runs_here_and_a_full_inbox_waits_for_an_unlock(
         visit(page, "/ui/settings/links")
         row = page.locator(f"{COPIES} {GRID_ROWS}", has_text="doe-parents")
         expect(row.locator('[data-help="its-release"] .pill')).to_have_text("ready")
-        expect(row.get_by_role("button", name="Allow Downloads")).to_have_count(0)
+        expect(row.get_by_role("button", name="(missing)")).to_have_count(0)
         pill = row.locator('[data-help="inbox-full"] .pill')
         expect(pill).to_have_text("inbox full")
         expect(pill).to_have_attribute("data-tip", re.compile(r"^Waiting for an unlock: "))
@@ -88,7 +157,7 @@ def test_settings_says_a_release_runs_here_and_a_full_inbox_waits_for_an_unlock(
 def test_settings_says_a_full_inbox_waits_for_what_its_release_is_missing(page):
     # S11.9.5.4, S11.10.4: at the cap with no worker for its release, unlocked or not, the
     # pill says what applying the inbox needs.
-    full = "inbox full: allow downloads or upload version 1.6.0 in Settings › Linked Servers"
+    full = f"inbox full: {STEP}"
     _links(page, inboxFull=full, waiting=1000)
     try:
         visit(page, "/ui/settings/links")
@@ -97,9 +166,8 @@ def test_settings_says_a_full_inbox_waits_for_what_its_release_is_missing(page):
         expect(pill).to_have_text("inbox full")
         expect(pill).to_have_attribute(
             "data-tip",
-            "No more data is pulled until its changes are applied, which needs the release "
-            "doe-parents runs: allow downloads or upload version 1.6.0 in Settings › Linked "
-            "Servers. What is shared and "
+            "Version 1.6.0 is not here: upload it, or turn on downloads, in Settings › Linked "
+            "Servers. No more data is pulled until its changes are applied. What is shared and "
             "removed still arrives, and the next pull after the changes are applied carries on "
             "from here.",
         )
@@ -132,10 +200,7 @@ def test_settings_says_a_full_inbox_its_worker_couldnt_apply_is_tried_again(page
 def test_settings_says_a_locked_full_inbox_waits_for_an_unlock_and_its_release(page):
     # S11.9.5.5: locked, and no worker for its release, the pill names both steps, the unlock
     # first.
-    both = (
-        "inbox full: waiting for an unlock, and allow downloads or upload version 1.6.0 in "
-        "Settings › Linked Servers"
-    )
+    both = f"inbox full: waiting for an unlock, and {STEP}"
     _links(page, inboxFull=both, waiting=1000)
     try:
         visit(page, "/ui/settings/links")
@@ -143,9 +208,9 @@ def test_settings_says_a_locked_full_inbox_waits_for_an_unlock_and_its_release(p
         pill = row.locator('[data-help="inbox-full"] .pill')
         expect(pill).to_have_attribute(
             "data-tip",
-            "Waiting for an unlock, and for the release doe-parents runs: allow downloads or "
-            "upload version 1.6.0 in "
-            "Settings › Linked Servers. No more data is pulled until its changes are applied. "
+            "Waiting for an unlock. Version 1.6.0 is not here: upload it, or turn on "
+            "downloads, in Settings › Linked Servers. No more data is pulled until its changes "
+            "are applied. "
             "What is shared and removed still arrives, and the next pull after the changes are "
             "applied carries on from here.",
         )
@@ -161,9 +226,15 @@ def test_the_window_says_whats_missing_while_no_worker_can_run_its_release(page)
     def state(route):
         r = pass_on(route)
         body = r.json()
-        missing = "it is not a published release: upload its build in Settings › Linked Servers"
-        body.update(release="1.6.0-dev", releaseMissing=missing)
-        full = "inbox full: upload version 1.6.0-dev in Settings › Linked Servers"
+        missing = (
+            "doe-parents runs version 1.6.0-dev, which is not a published release: upload its "
+            "build in Settings › Linked Servers."
+        )
+        body.update(release="1.6.0-dev", releaseMissing=missing, releaseMark="missing")
+        full = (
+            "inbox full: version 1.6.0-dev is not a published release: upload its build in "
+            "Settings › Linked Servers"
+        )
         body.update(inboxFull=full, waiting=1000)
         route.fulfill(response=r, body=json.dumps(body))
 
@@ -172,14 +243,14 @@ def test_the_window_says_whats_missing_while_no_worker_can_run_its_release(page)
         visit(page, f"/ui/linked/{link}/")
         card = page.locator('.content [data-help="cant-show"]')
         expect(card).to_contain_text(
-            "doe-parents runs version 1.6.0-dev, which this server cannot show yet: "
-            "it is not a published release: upload its build in Settings › Linked Servers."
+            "doe-parents runs version 1.6.0-dev, which is not a published release: upload its "
+            "build in Settings › Linked Servers."
         )
         # Its sync line at the inbox's cap says what applying it needs (S11.9.5.5, S12.10.6).
         expect(card.locator("p.small")).to_have_text(
             re.compile(
-                r"^synced .+ · inbox full: upload version 1\.6\.0-dev in Settings › Linked "
-                r"Servers$"
+                r"^synced .+ · inbox full: version 1\.6\.0-dev is not a published release: "
+                r"upload its build in Settings › Linked Servers$"
             )
         )
         expect(page.locator(".side nav .nav-item")).to_have_count(0)
@@ -251,7 +322,7 @@ def _tar(version: str, arch: str) -> bytes:
     return out.getvalue()
 
 
-def _uploads(page, bundle_answer=None) -> dict:
+def _uploads(page, bundle_answer=None, version: str = "1.6.0") -> dict:
     """Upload Release's two calls answered here: what each was sent."""
     sent: dict = {}
 
@@ -260,7 +331,7 @@ def _uploads(page, bundle_answer=None) -> dict:
         route.fulfill(
             status=201,
             content_type="application/json",
-            body=json.dumps({"id": "up1", "version": "1.6.0", "expiresAt": "2026-12-28T10:00:00Z"}),
+            body=json.dumps({"id": "up1", "expiresAt": "2026-12-28T10:00:00Z"}),
         )
 
     def bundle(route):
@@ -268,10 +339,11 @@ def _uploads(page, bundle_answer=None) -> dict:
         if bundle_answer is not None:
             route.fulfill(**bundle_answer)
             return
-        route.fulfill(status=200, content_type="application/json", body=json.dumps({"id": "x"}))
+        entry = {**ENTRIES[0], "release": version, "links": ["doe-parents"]}
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(entry))
 
-    page.route("**/ui/api/settings/links/*/release-uploads", start)
-    page.route("**/ui/api/settings/links/*/release-uploads/*/bundle", bundle)
+    page.route("**/ui/api/settings/releases/uploads", start)
+    page.route("**/ui/api/settings/releases/uploads/*/bundle", bundle)
     return sent
 
 
@@ -279,8 +351,7 @@ def _dialog(page):
     from devapp import check_guide
 
     visit(page, "/ui/settings/links")
-    row = page.locator(f"{COPIES} {GRID_ROWS}", has_text="doe-parents")
-    row.get_by_role("button", name="Upload Release…").click()
+    page.locator("#releases").get_by_role("button", name="Upload Release…").click()
     dialog = page.locator(".dialog-layer:not([inert]) .dialog")
     dialog.wait_for()
     wait_guide(page, "dialog-upload-release")
@@ -289,16 +360,10 @@ def _dialog(page):
 
 
 def test_upload_release_takes_a_published_release_and_its_attestation(page):
-    _links(
-        page,
-        release="1.6.0",
-        releaseState="no-consent",
-        releaseMissing="allow downloads or upload it in Settings › Linked Servers",
-    )
     sent = _uploads(page)
     try:
         dialog = _dialog(page)
-        expect(dialog).to_contain_text("doe-parents runs" + "version 1.6.0")
+        expect(dialog.locator("#f-dev-build")).not_to_be_checked()
         upload = dialog.get_by_role("button", name="Upload")
         expect(upload).to_have_attribute("aria-disabled", "true")
         bundle = _tar("1.6.0", "amd64")
@@ -312,7 +377,8 @@ def test_upload_release_takes_a_published_release_and_its_attestation(page):
         upload.click()
         toast(
             page,
-            "Checked against its attestation and installed: the copy from doe-parents is ready",
+            "Version 1.6.0 checked against its attestation and installed: it draws the copy from "
+            "doe-parents",
         )
         assert sent["start"] == {"unattested": False, "attestation": proof.decode()}
         assert sent["bundle"] == ("application/octet-stream", bundle)
@@ -324,17 +390,10 @@ def test_upload_release_takes_a_published_release_and_its_attestation(page):
 def test_a_dev_build_is_confirmed_before_it_is_uploaded(page):
     from devapp import check_guide
 
-    _links(
-        page,
-        release="1.6.0-dev",
-        releaseState="unpublished",
-        releaseMissing="it is not a published release: upload its build in Settings › Linked "
-        "Servers",
-    )
-    sent = _uploads(page)
+    sent = _uploads(page, version="1.6.0-dev")
     try:
         dialog = _dialog(page)
-        expect(dialog.locator("#f-dev-build")).to_be_checked()
+        dialog.locator("#f-dev-build").check()
         expect(dialog.locator("#f-release-attestation")).to_have_count(0)
         dialog.locator("#f-release-bundle").set_input_files(
             {"name": "b.tar", "mimeType": "application/x-tar", "buffer": _tar("1.6.0-dev", "amd64")}
@@ -350,7 +409,10 @@ def test_a_dev_build_is_confirmed_before_it_is_uploaded(page):
         assert "start" not in sent, "nothing sent until it is confirmed"
         dialog.get_by_role("button", name="Upload").click()
         page.get_by_role("button", name="Upload Build").click()
-        toast(page, "Uploaded without attestation: the copy from doe-parents is drawn by it")
+        toast(
+            page,
+            "Version 1.6.0-dev uploaded without attestation: it draws the copy from doe-parents",
+        )
         assert sent["start"] == {"unattested": True, "attestation": None}
     finally:
         _unroute(page)
@@ -358,20 +420,19 @@ def test_a_dev_build_is_confirmed_before_it_is_uploaded(page):
 
 
 def test_an_upload_refused_says_so_at_the_file(page):
-    _links(page, release="1.6.0-dev", releaseState="unpublished", releaseMissing="x")
     refused = {
         "status": 422,
         "content_type": "application/problem+json",
         "body": json.dumps(
             {
                 "status": 422,
-                "code": "bundle-release",
-                "detail": "Must be the release doe-parents runs: 1.6.0-dev.",
+                "code": "own-release",
+                "detail": "Not needed: it is this server's own release.",
                 "errors": [
                     {
                         "field": "bundle",
-                        "code": "bundle-release",
-                        "message": "Must be the release doe-parents runs: 1.6.0-dev.",
+                        "code": "own-release",
+                        "message": "Not needed: it is this server's own release.",
                     },
                     {
                         "field": "bundle",
@@ -385,13 +446,14 @@ def test_an_upload_refused_says_so_at_the_file(page):
     _uploads(page, refused)
     try:
         dialog = _dialog(page)
+        dialog.locator("#f-dev-build").check()
         dialog.locator("#f-release-bundle").set_input_files(
             {"name": "b.tar", "mimeType": "application/x-tar", "buffer": b"not a tar"}
         )
         dialog.get_by_role("button", name="Upload").click()
         page.get_by_role("button", name="Upload Build").click()
         err = dialog.locator("#f-release-bundle-err")
-        expect(err).to_contain_text("Must be the release doe-parents runs: 1.6.0-dev.")
+        expect(err).to_contain_text("Not needed: it is this server's own release.")
         expect(err).to_contain_text("Must be built for amd64, this server's architecture.")
         assert [x for x in page.problems if "422" not in x] == []
         page.problems.clear()  # the refusal asked for
@@ -407,14 +469,15 @@ UPLOADED = "A dev build, not a published release: uploaded by Jane on Dec 27, 20
 def test_a_dev_build_is_marked_in_settings_and_its_windows_strip(page):
     from moolakata.dev.seed_links import words
 
-    _links(page, release="1.6.0-dev", devBuild=DEV)
+    # An unattested upload: its dev pill alone, no (uploaded) beside it (S11.10.2.3).
+    _links(page, line={"version": "1.6.0-dev"}, release="1.6.0-dev", devBuild=DEV)
     try:
         visit(page, "/ui/settings/links")
         row = page.locator(f"{COPIES} {GRID_ROWS}", has_text="doe-parents")
         pill = row.locator('[data-help="dev-build"] .pill')
         expect(pill).to_have_text("dev")
         expect(pill).to_have_attribute("data-tip", UPLOADED)
-        expect(row.get_by_role("button", name="Upload Release…")).to_have_count(0)
+        expect(row.locator('[data-help="release-mark"]')).to_have_count(0)
         # An unattested build of a published version number says so (S11.10.2.3).
         _unroute(page)
         _links(page, release="1.6.0", devBuild={**DEV, "published": True})
@@ -431,7 +494,7 @@ def test_a_dev_build_is_marked_in_settings_and_its_windows_strip(page):
     def state(route):
         r = pass_on(route)
         body = r.json()
-        body.update(devBuild=DEV)
+        body.update(devBuild=DEV, release="1.6.0-dev", releaseMark=None)
         route.fulfill(response=r, body=json.dumps(body))
 
     page.route(f"**/ui/api/linked/{link}", state)
@@ -443,6 +506,23 @@ def test_a_dev_build_is_marked_in_settings_and_its_windows_strip(page):
         strip = page.locator(".content .peer-strip")
         expect(strip.locator(".pill")).to_have_text("dev")
         expect(strip.locator(".pill")).to_have_attribute("data-tip", UPLOADED)
+        expect(strip).not_to_contain_text("(uploaded)")
+    finally:
+        _unroute(page)
+    assert page.problems == []
+
+
+def test_an_attested_upload_is_marked_uploaded(page):
+    """S11.7.3: an attested upload draws the copy: *(uploaded)*, who and when in its tooltip."""
+    line = {"mark": "uploaded", "uploadedBy": "Jane", "uploadedAt": "2026-12-27T15:00:00Z"}
+    _links(page, line=line, release="1.6.0")
+    try:
+        visit(page, "/ui/settings/links")
+        row = page.locator(f"{COPIES} {GRID_ROWS}", has_text="doe-parents")
+        mark = row.locator('[data-help="release-mark"]')
+        expect(mark).to_have_text("(uploaded)")
+        expect(mark).to_have_attribute("data-tip", "Uploaded by Jane on Dec 27, 2026")
+        expect(row.locator('[data-help="dev-build"]')).to_have_count(0)
     finally:
         _unroute(page)
     assert page.problems == []
@@ -460,9 +540,10 @@ ENTRIES = [
 
 
 def test_the_releases_grid_shows_each_entry_and_removes_one_no_copy_is_drawn_by(page):
-    """S11.7.5: each entry's version, architecture, whether it is attested, where it came from,
-    when, and the links whose copy it draws; Remove shown off, with why, while a copy is drawn
-    by it, and otherwise asked first, sent against the row's version, and said."""
+    """S11.7.5: each entry's version and build, whether it is attested, where it came from
+    (GitHub, or who uploaded it), when, and the links whose copy it draws; Remove, its row's
+    icon-only action, shown off, with why, while a copy is drawn by it, and otherwise asked
+    first, sent against the row's version, and said."""
     held, removed = list(ENTRIES), []
 
     def answer(route):
@@ -480,32 +561,33 @@ def test_the_releases_grid_shows_each_entry_and_removes_one_no_copy_is_drawn_by(
         card = page.locator(RELEASES)
         attested = card.locator(GRID_ROWS, has_text="1.6.0").filter(has_not_text="dev").first
         dev = card.locator(GRID_ROWS, has_text="1.6.0-dev")
-        expect(attested).to_contain_text("amd64")
+        expect(attested).to_contain_text("build aaaaaaaa")
+        expect(attested).not_to_contain_text("amd64")
         expect(attested.locator(".pill", has_text="attested")).to_have_attribute(
             "data-tip", "Its attestation entered the transparency log on Jun 1, 2026."
         )
-        expect(attested).to_contain_text("Downloaded")
+        expect(attested).to_contain_text("GitHub")
         expect(attested.locator('[data-tip^="Drawing"]')).to_have_attribute(
             "data-tip", "Drawing the copy from doe-parents, doe-kids"
         )
-        keep = attested.get_by_role("button", name="Remove")
+        keep = attested.get_by_role("button", name="Remove version 1.6.0")
         expect(keep).to_have_attribute("aria-disabled", "true")
         expect(keep).to_have_attribute(
-            "data-tip", "The copy from doe-parents, doe-kids is drawn by it"
+            "data-tip", "Cannot be removed while in use by linked servers"
         )
         expect(dev.locator(".pill", has_text="dev")).to_have_attribute(
             "data-tip", "Uploaded without attestation: nothing checks its code."
         )
-        expect(dev).to_contain_text("Uploaded by Jane")
+        expect(dev).to_contain_text("Jane")
         expect(dev).to_contain_text("Dec 27, 2026")
         # Asked first: No keeps it.
-        dev.get_by_role("button", name="Remove").click()
+        dev.get_by_role("button", name="Remove version 1.6.0-dev").click()
         ask = page.get_by_role("alertdialog")
         expect(ask.locator("#confirm-title")).to_have_text("Remove This Release?")
         ask.get_by_role("button", name="No").click()
         expect(ask).to_have_count(0)
         assert removed == []
-        dev.get_by_role("button", name="Remove").click()
+        dev.get_by_role("button", name="Remove version 1.6.0-dev").click()
         ask.get_by_role("button", name="Yes").click()
         toast(page, "Removed version 1.6.0-dev")
         expect(dev).to_have_count(0)

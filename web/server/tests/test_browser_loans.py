@@ -443,9 +443,7 @@ def test_a_plan_saved_followed_shown_again_and_deleted(browser, household, new_l
     (kept,) = h.c.get(f"/ui/api/accounts/{a['id']}/loan/plans").json()["items"]
     item = page.locator(f"{SAVED} .list-item")
     assert plain(kept["headline"]).startswith("Paid off ")
-    assert (
-        flat(item.inner_text()) == f"Extra $200 and a bonus {plain(kept['headline'])} Show Follow"
-    )
+    assert flat(item.inner_text()) == f"Extra $200 and a bonus {plain(kept['headline'])}"
     assert page.locator("#f-plan-name").input_value() == ""
     # Followed from today.
     item.get_by_role("button", name="Follow").click()
@@ -483,9 +481,9 @@ def test_a_plan_saved_followed_shown_again_and_deleted(browser, household, new_l
     worked_out(page, problems, lambda: item.get_by_role("button", name="Show").click())
     assert value(page, "#f-extra-each-month") == 200
     # No longer followed, then deleted.
-    item.get_by_role("button", name="Following").click()
+    item.get_by_role("button", name="Follow", pressed=True).click()
     wait(page, '.toast:has-text("No longer following it")', problems)
-    wait(page, f'{SAVED} button:text-is("Follow")', problems)
+    wait(page, f'{SAVED} button[aria-pressed="false"]', problems)
     page.get_by_role("button", name="Delete Extra $200 and a bonus").click()
     wait(page, '.toast:has-text("Extra $200 and a bonus deleted")', problems)
     wait(page, f'{SAVED} .empty:has-text("No saved plans")', problems)

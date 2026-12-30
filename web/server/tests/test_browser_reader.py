@@ -150,7 +150,7 @@ def test_a_reader_with_a_budget_of_their_own_leaves_a_transaction_out_of_it(
     )
     # The hotel bill, split in two: what it holds beyond its row is one line.
     tool = row_by_id(page, CHECKING_TXNS, h.extra["bill"]["id"]).locator(".row-tool")
-    assert tool.get_attribute("aria-label") == "Leave Grand Hotel out of your budgets"
+    assert tool.get_attribute("aria-label") == "Leave Grand Hotel out of your budgets…"
     tool.click()
     wait(page, ".dialog [role=switch]", problems)
     dialog = page.locator(".dialog")
@@ -189,7 +189,7 @@ def test_a_reader_views_a_transaction_without_what_its_row_shows(browser, househ
         BROKERAGE_TXNS,
     )
     tool = row_by_id(page, BROKERAGE_TXNS, h.extra["moved"]["id"]).locator(".row-tool")
-    assert tool.get_attribute("aria-label") == "View transfer-in VTI"
+    assert tool.get_attribute("aria-label") == "View transfer-in VTI…"
     tool.click()
     wait(page, ".dialog #f-kind", problems)
     dialog = page.locator(".dialog")
@@ -252,7 +252,7 @@ def test_a_readers_item_shows_its_changes_off(browser, household, reader):
         browser, h, f"/ui/accounts/{h.extra['homes']['id']}/items", "text=1428 Elm St"
     )
     off(page, "Add Item")
-    page.click('button[aria-label="View 1428 Elm St"]')
+    page.click('button[aria-label="View 1428 Elm St…"]')
     wait(page, ".dialog", problems)
     dialog = page.locator(".dialog")
     off(dialog, "Save")
@@ -370,7 +370,7 @@ def test_a_gift_plan_for_someone_she_cant_see_names_them_and_is_hers_to_change(
         plan = made(make(rita, "GfPln", receivers=[ann["id"]], budget="40"))
         saved(change(h.c, "Persn", h.c.get(f"/ui/api/persons/{ann['id']}").json(), private=True))
         page, problems = signed_in_as_reader(browser, h, "/ui/gifts/plans", "text=Ann Roe")
-        page.click('button[aria-label="Edit Ann Roe\'s birthday"]')
+        page.click('button[aria-label="Edit Ann Roe\'s birthday…"]')
         wait(page, ".dialog #f-budget", problems)
         dialog = page.locator(".dialog")
         assert dialog.locator('.tag[aria-label="Ann Roe"]').count() == 1
@@ -462,7 +462,7 @@ def test_a_category_another_may_delete_shows_delete_off_with_why(browser, househ
     cat = next(c for c in items if c["shipped"] and not c["inUse"] and not c["serverNamed"])
     page, problems = signed_in_as_reader(browser, h, "/ui/budgets/none/categories", CATEGORIES)
     row_by_id(page, CATEGORIES, cat["id"])
-    page.click(f'button[aria-label="Edit {cat["path"]}"]')
+    page.click(f'button[aria-label="Edit {cat["path"]}…"]')
     wait(page, ".dialog #f-name", problems)
     off(page.locator(".dialog"), "Delete", "Only admins delete a shipped category")
     assert "Only admins delete" not in page.locator(".dialog .body").inner_text()
@@ -557,7 +557,7 @@ def test_a_readers_tax_book_opens_what_holds_more_than_its_row(browser, househol
     notes, and a filing, open read through the eye, leaving out what their row or card shows."""
     h = household
     page, problems = signed_in_as_reader(browser, h, "/ui/taxes/summary", "text=Lisa Doe")
-    assert page.locator('button[aria-label="View Lisa Doe"]').count() == 0
+    assert page.locator('button[aria-label="View Lisa Doe…"]').count() == 0
     page.goto(h.base + "/ui/taxes/documents")
     drawn_row(page, DOCUMENTS, "W-2").get_by_role("button", name="View W-2").click()
     wait(page, ".dialog #f-notes", problems)
@@ -676,7 +676,7 @@ def test_a_group_and_a_kept_email_open_from_their_tools(browser, household, read
     outbox = "main .card:has(h3:text-is('Outbox')) .row-tool"
     eye = page.locator(outbox).first
     wait(page, outbox, problems)
-    assert eye.get_attribute("aria-label").startswith("View ")
+    assert eye.get_attribute("aria-label") == "Open…"
     eye.click()
     wait(page, ".dialog", problems)
     assert problems == []

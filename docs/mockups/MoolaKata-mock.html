@@ -273,6 +273,12 @@ main.folded .page-head .card.kpi .delta { display: none; }
 button.dg-tool { cursor: pointer; }
 .dg-tool.passive { cursor: default; }
 .dg-t td .row-tool svg.i, .dg-tool svg.i { width: 14px; height: 14px; }
+/* A grid's or a list's row actions (S12.20.19): a destructive one in the deny tone, one asked for in the
+   accent; a place kept empty so the actions after it line up. */
+.row-tool.deny, .dg-t td .row-tool.deny { color: var(--deny); }
+.row-tool.accent, .dg-t td .row-tool.accent { color: var(--accent); }
+.row-tool.row-gap { visibility: hidden; }
+.row-actions { display: inline-flex; flex: none; align-items: center; gap: 2px; }
 .dg-t .dg-tickcell { width: 1%; padding: 0 4px 0 12px; }
 .dg-t .dg-tickcell .dg-hc { padding: 0; }
 .dg-tick { margin: 0; vertical-align: middle; }
@@ -747,7 +753,7 @@ mark.typed { background: color-mix(in srgb, var(--accent) 30%, transparent); col
   <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></symbol>
   <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.5-.8 1.5-1.5 0-1.2-1-1.5-1-2.5s.8-1.5 1.8-1.5H17a4 4 0 0 0 4-4c0-4.7-4-8.5-9-8.5z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
-  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol><symbol id="i-calendar" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></symbol><symbol id="i-chevs-up" viewBox="0 0 24 24"><path d="M7 12l5-5 5 5M7 18l5-5 5 5"/></symbol><symbol id="i-chevs-down" viewBox="0 0 24 24"><path d="M7 6l5 5 5-5M7 12l5 5 5-5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></symbol><symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l2 2M14 9l2 2"/></symbol><symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></symbol><symbol id="i-unlink" viewBox="0 0 24 24"><path d="M17 13l3-3a5 5 0 0 0-7-7l-3 3M7 11l-3 3a5 5 0 0 0 7 7l3-3M8 2v3M2 8h3M16 22v-3M22 16h-3"/></symbol><symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></symbol><symbol id="i-merge" viewBox="0 0 24 24"><path d="M6 3v4a6 6 0 0 0 6 6 6 6 0 0 1 6 6v2M18 3v4a6 6 0 0 1-6 6M15 18l3 3 3-3"/></symbol><symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol><symbol id="i-calendar" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></symbol><symbol id="i-chevs-up" viewBox="0 0 24 24"><path d="M7 12l5-5 5 5M7 18l5-5 5 5"/></symbol><symbol id="i-chevs-down" viewBox="0 0 24 24"><path d="M7 6l5 5 5-5M7 12l5 5 5-5"/></symbol>
   <symbol id="i-clip" viewBox="0 0 24 24"><path d="M21 11l-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4"/></symbol>
   <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 1.07-4M4 4v4h4"/></symbol>
@@ -1273,7 +1279,7 @@ const ALERTS = [
   { id: 'a1', for: 'admins', open: true, icon: 'sync', title: 'Bitcoin node unreachable for 2 days', about: 'Fulcrum at 192.168.1.20 · last answer Oct 9, 09:12', since: 'Oct 11, 09:12', go: 'settings', fix: 'Bitcoin settings' },
   { id: 'a2', for: 'admins', open: true, icon: 'lock', title: 'ortiz-cpa’s first share is waiting for its access key', about: 'Linked servers · 1 share arrived', since: 'Oct 10, 16:40', go: 'settings', fix: 'Create the access key' },
   { id: 'a17', for: 'admins', open: true, only: 'courierCap', icon: 'alert', title: 'Courier reached its daily send cap', about: 'Courier · 200 emails sent in a day · 14 waiting in the outbox · more go as the day’s count allows', since: 'Dec 27, 21:30', go: 'settings/email', fix: 'Email settings' },
-  { id: 'a18', for: 'admins', open: true, only: 'releaseUnused', icon: 'link', title: 'Version 0.2.0-dev (amd64) draws no linked copy', about: 'release · remove it in Settings › Linked Servers, or dismiss this to keep it', since: 'Dec 28, 09:00', go: 'settings', fix: 'Linked Servers' },
+  { id: 'a18', for: 'admins', open: true, only: 'releaseUnused', icon: 'link', title: 'Version 0.2.0-dev build 4c1d9e07 draws no linked copy', about: 'release · remove it in Settings › Linked Servers, or dismiss this to keep it', since: 'Dec 28, 09:00', go: 'settings', fix: 'Linked Servers' },
   { id: 'a9', for: 'admins', open: true, icon: 'lock', title: 'The connector is locked', about: 'Connector · restarted Oct 15, 06:02 · unlock it on its page', since: 'Oct 15, 06:02', go: 'settings', fix: 'Connector settings' },
   { id: 'a3', for: 'john', open: true, icon: 'receipt', title: 'Joint Household: the September statement is overdue', about: 'monthly statements · the last ended Aug 31 · overdue from Oct 15', since: 'Oct 15, 07:00', go: 'account/joint', fix: 'Import a statement' },
   { id: 'a4', for: 'jane', open: true, icon: 'gift', title: 'Lisa’s birthday in 9 days', about: 'Lisa’s birthday plan · 1 planned, nothing bought', since: 'Oct 6, 07:00', go: 'gifts/plans/lisa-bday', fix: 'Open the plan' },
@@ -1369,10 +1375,10 @@ function linkSync() {
 }
 // Why a copy's inbox at its cap takes no more data (S11.9.5.4), for its pill's tooltip.
 function linkFullWhy() {
-  const release = `the release doe-parents runs: ${linkMissing()}`;
-  const until = state.locked && linkMissing() ? `Waiting for an unlock, and for ${release}. No more data is pulled until its changes are applied.`
+  const m = linkMissing(), release = m ? `${m[0].toUpperCase()}${m.slice(1)}.` : '';
+  const until = state.locked && m ? `Waiting for an unlock. ${release} No more data is pulled until its changes are applied.`
     : state.locked ? 'Waiting for an unlock: no more data is pulled until someone unlocks the copy.'
-    : linkMissing() ? `No more data is pulled until its changes are applied, which needs ${release}.`
+    : m ? `${release} No more data is pulled until its changes are applied.`
     : 'No more data is pulled until its changes are applied: its worker could not apply them, and each exchange tries again.';
   return `${until} What is shared and removed still arrives, and the next pull after the changes are applied carries on from here.`;
 }
@@ -1389,29 +1395,65 @@ function linkCopySize() {
 const LINK_COPY_REFUSED = 'Change 1,204 cannot be written into the copy at Joint Checking (IntegrityError). doe-parents is told at the next exchange, and everything is asked for once; if that is refused too, nothing more is asked until it runs another release, sends something new, or you press Pull Now.';
 // A source on a release more than 12 months old: still shown, asked to update (S11.10.5).
 const LINK_OLD = 'doe-parents runs version 1.2 from March 2025: ask them to update';
-// Downloads not allowed for the link's release (S11.10.2), its inbox at its cap or not.
-function linkNoConsent() { return !state.linkDevBuild && (!!state.linkNoConsent || !!state.linkFullNoWorker); }
+// Download the releases linked servers need turned off (S11.10.2.1), its inbox at its cap or not.
+function linkNoConsent() { return !state.linkDevBuild && !state.linkNoBuild && !state.linkNoArch && (!!state.linkNoConsent || !!state.linkFullNoWorker); }
 // The copy's inbox at its cap (S11.9.5.4): locked, with no worker for its release, or its
 // worker unable to apply it.
 function linkAtCap() { return !!state.linkCap || !!state.linkFullNoWorker || !!state.linkCantApply; }
 // Why a linked copy cannot be drawn yet (S11.10.4), or none when its source's release can run:
 // downloads or an upload supply it, the sync line naming the release and the window "it".
 function linkMissing(inWindow) {
-  if (linkNoConsent()) return `allow downloads or upload ${inWindow ? 'it' : `version ${linkRel()}`} in Settings › Linked Servers`;
+  if (state.linkNoBuild) return inWindow ? 'doe-parents reports no build: upload its build in Releases and choose it from its version’s (missing) menu.' : 'it reports no build: upload its build in Releases and choose it from its version’s (missing) menu';
+  if (state.linkNoArch) return inWindow ? `doe-parents runs version ${linkRel()}, and no release is built for riscv64, this server’s architecture: upload a build made for it in Settings › Linked Servers.` : 'no release is built for riscv64, this server’s architecture: upload a build made for it in Settings › Linked Servers';
+  if (linkNoConsent()) return inWindow ? `doe-parents runs version ${linkRel()}, which this server does not have: upload it, or turn on downloads, in Settings › Linked Servers.` : `version ${linkRel()} is not here: upload it, or turn on downloads, in Settings › Linked Servers`;
   return null;
 }
 // The release a linked copy's source runs (S11.10): a dev build, uploaded without attestation
 // (S11.10.2.3).
-function linkRel() { return state.linkDevBuild ? '0.2.0-dev' : state.linkTooOld ? '1.2' : '0.1.0'; }
+function linkRel() { return state.linkDevBuild || state.linkNoBuild ? '0.2.0-dev' : state.linkTooOld ? '1.2' : '0.1.0'; }
+// What follows a copy's version where it is named (S11.7.3): (uploaded) when an upload draws it,
+// (missing) when nothing here draws it and it cannot be fetched, which opens a dropdown of the
+// uploads it may use and Releases…; nothing for a download or this server's own release.
+const NO_ARCH_WHY = 'No release is built for riscv64, this server’s architecture: upload a build made for it.';
+// The dev build the MOCK pill's state draws is unattested: its dev pill alone marks it.
+function linkMarkOf() { return state.linkNoBuild || state.linkNoArch || linkNoConsent() ? 'missing' : state.linkUploaded ? 'uploaded' : null; }
+function linkMark() {
+  const m = linkMarkOf();
+  if (m === 'uploaded') return ' <span class="dim" data-help="release-mark" data-tip="Uploaded by Jane on Dec 27">(uploaded)</span>';
+  if (m === 'missing') return ` <button type="button" class="link-btn" data-help="release-mark" aria-haspopup="menu" aria-expanded="false" data-act="mrelmenu" data-tip="${state.linkNoArch ? NO_ARCH_WHY : 'Nothing here draws it: choose an upload, or open Releases'}">(missing)</button>`;
+  return '';
+}
+// The (missing) dropdown (S11.7.3): the uploads of that version this copy may use, each by its
+// build's short id, who uploaded it and when; a divider; and Releases…, which goes to the grid.
+function releaseMenu(anchor) {
+  closeMenu();
+  const m = document.createElement('div'); m.className = 'menu'; m.id = 'menu'; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', 'Releases for doe-parents');
+  const ups = state.linkNoBuild ? '<button type="button" role="menuitem" data-act="mrelpick" title="Uploaded by Jane on Dec 27">0.2.0-dev · build 4c1d9e07</button>'
+    : '<button type="button" role="menuitem" aria-disabled="true" title="No uploads of this release yet">No uploads of this release yet</button>';
+  m.innerHTML = `${ups}<div class="menu-sep" role="separator"></div><button type="button" role="menuitem" data-act="mreleases">Releases…</button>`;
+  document.body.append(m);
+  anchor.setAttribute('aria-expanded', 'true');
+  const r = anchor.getBoundingClientRect();
+  m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + 'px'; m.style.top = r.bottom + 6 + 'px';
+  m.querySelector('button:not([aria-disabled])')?.focus();
+}
+// The MOCK pill's state that shows the (missing) dropdown open.
+function releaseMenuFromState() {
+  if (!state.releaseMenu || $('#menu')) return;
+  const a = $('[data-act=mrelmenu]');
+  if (a) releaseMenu(a);
+}
 // The dev pill (S11.10.2.3): a copy drawn by an unattested build, its tooltip saying what it is.
 const DEV_BUILD_WHY = 'A dev build, not a published release: uploaded by Jane on Dec 27';
 const devBuildPill = () => statePill('dev', DEV_BUILD_WHY, 'warn');
 // The source's release in Settings › Linked Servers › Linked Copies (S11.7.3, S11.10).
 function linkRelease() {
-  if (linkNoConsent()) return `Version 0.1.0 ${statePill('cannot show yet', 'This server needs the release doe-parents runs to show its copy: allow downloads to fetch it from GitHub through Courier, or upload it.', 'warn')}<div class="toolbar mt" style="gap:6px"><button class="btn sm" data-act="mlinkconsent">Allow Downloads</button><button class="btn sm" data-act="dlg" data-v="uploadRelease">Upload Release…</button></div>`;
-  if (state.linkDevBuild) return `Version 0.2.0-dev ${statePill('ready', 'Its release runs here, so its copy is shown as doe-parents shows it.', 'ok')} <span data-help="dev-build">${devBuildPill()}</span>`;
-  if (state.linkTooOld) return `Version 1.2 ${statePill('ready', 'Its release runs here, so its copy is shown as doe-parents shows it.', 'ok')}<div data-help="old-release">${LINK_OLD}</div>`;
-  return `Version 0.1.0 ${statePill('ready', 'Its release runs here, so its copy is shown as doe-parents shows it.', 'ok')}`;
+  const ready = statePill('ready', 'Its release runs here, so its copy is shown as doe-parents shows it.', 'ok');
+  const missing = linkMissing(true);
+  if (missing) return `Version ${linkRel()}${linkMark()} ${statePill('cannot show yet', `${missing} The copy keeps taking what doe-parents sends, and shows once its release runs here.`, 'warn')}`;
+  if (state.linkDevBuild) return `Version 0.2.0-dev${linkMark()} ${ready} <span data-help="dev-build">${devBuildPill()}</span>`;
+  if (state.linkTooOld) return `Version 1.2 ${ready}<div data-help="old-release">${LINK_OLD}</div>`;
+  return `Version 0.1.0${linkMark()} ${ready}`;
 }
 function visibleAccounts() {
   return ACCOUNTS.filter((a) => !a.linked && (a.owner === state.user || a.sharedWith || (state.user === 'john' && a.shares)));
@@ -1572,8 +1614,13 @@ const act = (label, why, cls = 'btn sm', attrs = '') => why
   ? `<button type="button" class="${cls}" aria-disabled="true" title="${esc(why)}" aria-description="${esc(why)}">${label}</button>`
   : `<button type="button" class="${cls}" ${attrs}>${label}</button>`;
 // Opening a record from its row (S12.19.5): a pencil to edit, an eye to view, at the row's end.
-const rowTool = (name, attrs, read = false, label = '') => { const l = label || `${read ? 'View' : 'Edit'} ${name}`; return `<button type="button" class="icon-btn row-tool" ${attrs} aria-label="${esc(l)}" title="${esc(l)}">${icon(read ? 'eye' : 'pencil')}</button>`; };
+const rowTool = (name, attrs, read = false, label = '') => { const l = `${label || `${read ? 'View' : 'Edit'} ${name}`}…`; return `<button type="button" class="icon-btn row-tool" ${attrs} aria-label="${esc(l)}" title="${esc(l)}">${icon(read ? 'eye' : 'pencil')}</button>`; };
 const toolCell = (name, attrs, read = false, label = '') => `<td class="tool">${rowTool(name, attrs, read, label)}</td>`;
+// A grid's row action (S12.20.19): an icon, its tooltip naming it, shown off with why, never
+// hidden; `tone` is deny for one that removes, accent for one asked for. rowGap keeps the place
+// of an action a row has none of, so the actions after it line up.
+const rowAct = (name, ic, attrs = '', why = '', tone = '') => `<button type="button" class="icon-btn row-tool${tone ? ` ${tone}` : ''}" ${why ? `aria-disabled="true" title="${esc(why)}"` : `${attrs} title="${esc(name)}"`} aria-label="${esc(name)}">${icon(ic)}</button>`;
+const rowGap = '<span class="icon-btn row-tool row-gap" aria-hidden="true"></span>';
 // A value read (S12.18.6): the control's box, unframed; a link where it leads somewhere.
 const readVal = (text, o = {}) => `<span class="in read${o.select ? ' select' : ''}${o.rows ? ' multi' : ''}${!text ? ' blank' : ''}" ${o.href ? '' : 'role="textbox" aria-readonly="true" tabindex="0"'}${o.tip ? ` data-tip="${esc(o.tip)}"` : ''}>${o.href && text ? `<a href="${o.href}">${esc(text)}</a>` : esc(text || '—')}</span>`;
 const readSw = (on) => `<span class="switch read${on ? ' on' : ''}" role="switch" aria-readonly="true" aria-checked="${on}" tabindex="0">${icon(on ? 'check' : 'minus')}</span>`;
@@ -1675,7 +1722,7 @@ const ACCOUNT_COLS = [
   { id: 'sharing', h: 'Sharing', v: (a) => (a.linked ? 'linked' : a.owner !== state.user ? 'with me' : a.shares ? 'by me' : ''), cls: 'small', cell: (a) => `<span style="display:inline-block;white-space:normal;max-width:170px">${shareMarks(a)}</span>` },
   { id: 'updated', h: 'Updated', cls: 'small dim', cell: (a) => `${a.linked ? '' : icon('sync') + ' '}${esc(a.sync)}${a.id === 'chk' ? '<div><span class="pill warn" title="A balance anchor does not match: see Reconcile">1 mismatch</span></div>' : ''}` },
   { id: 'bal', h: 'Balance', num: true, kind: 'amount', v: (a) => a.bal, cell: (a) => `<b>${money(a.bal)}</b><div class="small">${signed(a.chg)} <span class="dim">30d</span></div>` },
-  { id: 'tool', h: '', label: 'Share', fixed: 'end', cls: 'tool', cell: (a) => (a.linked ? '' : a.owner === state.user ? `<button class="icon-btn row-tool" data-act="dlg" data-v="share" data-name="${esc(a.name)}" aria-label="Share ${esc(a.name)}" title="Share">${icon('share')}</button>` : act(icon('share'), 'Only its owner shares it', 'icon-btn row-tool', '')) },
+  { id: 'tool', h: '', label: 'Share', fixed: 'end', cls: 'tool', cell: (a) => (a.linked ? '' : a.owner === state.user ? `<button class="icon-btn row-tool" data-act="dlg" data-v="share" data-name="${esc(a.name)}" aria-label="Share ${esc(a.name)}…" title="Share…">${icon('share')}</button>` : act(icon('share'), 'Only its owner shares it', 'icon-btn row-tool', '')) },
 ];
 SCREENS.accounts = () => {
   const f = state.filters.acct || 'All';
@@ -1878,9 +1925,9 @@ function payoffTab(a) {
       ${pfSw('Biweekly payments', 'biweekly')}${field('Round each payment up to', inp('', 'none', 'money'))}${pfSw('Recast after the lump sum', 'recast')}
       ${field('Invest the extra in', sel(['US stocks', 'Bonds', 'Cash'], 'US stocks'))}</div>
       <div class="card"><h3>Saved Plans</h3>
-        <div class="list-item wraps"><div class="grow">Extra $300 a month<div class="small dim">the plan you are following, since Mar 1, 2026 · <span class="up">ahead by $1,240</span></div></div><button class="btn sm">Show</button><button class="btn sm primary" aria-pressed="true">${icon('check')} Following</button></div>
-        <div class="list-item wraps"><div class="grow">$300 a month + $10,000 in Jan 2027<div class="small dim">Paid off Aug 2043 · $121,400 interest saved</div></div><button class="btn sm">Show</button><button class="btn sm" data-act="toast" data-v="Following it from today">Follow</button></div>
-        <div class="list-item wraps"><div class="grow">Biweekly<div class="small dim">Paid off Jan 2048 · $63,900 interest saved</div></div><button class="btn sm">Show</button><button class="btn sm" data-act="toast" data-v="Following it from today">Follow</button></div>
+        <div class="list-item wraps"><div class="grow">Extra $300 a month<div class="small dim">the plan you are following, since Mar 1, 2026 · <span class="up">ahead by $1,240</span></div></div><span class="row-actions">${rowAct('Show Extra $300 a month', 'eye', 'data-act="toast" data-v="Shown in the planner"')}${rowAct('Follow Extra $300 a month', 'bookmark', 'aria-pressed="true" data-act="toast" data-v="No longer following it"', '', 'accent')}${rowAct('Delete Extra $300 a month', 'trash', 'data-act="toast" data-v="Extra $300 a month deleted"', '', 'deny')}</span></div>
+        <div class="list-item wraps"><div class="grow">$300 a month + $10,000 in Jan 2027<div class="small dim">Paid off Aug 2043 · $121,400 interest saved</div></div><span class="row-actions">${rowAct('Show $300 a month + $10,000 in Jan 2027', 'eye', 'data-act="toast" data-v="Shown in the planner"')}${rowAct('Follow $300 a month + $10,000 in Jan 2027', 'bookmark', 'aria-pressed="false" data-act="toast" data-v="Following it from today"')}${rowAct('Delete $300 a month + $10,000 in Jan 2027', 'trash', 'data-act="toast" data-v="Deleted"', '', 'deny')}</span></div>
+        <div class="list-item wraps"><div class="grow">Biweekly<div class="small dim">Paid off Jan 2048 · $63,900 interest saved</div></div><span class="row-actions">${rowAct('Show Biweekly', 'eye', 'data-act="toast" data-v="Shown in the planner"')}${rowAct('Follow Biweekly', 'bookmark', 'aria-pressed="false" data-act="toast" data-v="Following it from today"')}${rowAct('Delete Biweekly', 'trash', 'data-act="toast" data-v="Biweekly deleted"', '', 'deny')}</span></div>
         <div class="row mt">${field('Plan name', inp(''))}<button class="btn primary" style="align-self:end" data-act="toast" data-v="Plan saved">Save Plan</button></div></div></div></div>`;
 }
 function goalCalc() {
@@ -2536,13 +2583,14 @@ const PORTFOLIO_OTHERS = [
 const TX_COLS = [
   { id: 'tick', h: '', label: 'Tick', tick: true, fixed: 'start' },
   { id: 'd', h: 'Date', cls: 'dim', kind: 'date', v: (t) => t.d, cell: (t) => t.d },
-  { id: 'payee', h: 'Payee', grow: true, kind: 'text', v: (t) => t.payee, cell: (t) => `<div>${esc(t.payee)}</div>${t.trade || t.pairNote ? `<div class="small dim">${[t.trade && esc(t.trade), t.pairNote && `${icon('tx')} ${esc(t.pairNote)}`].filter(Boolean).join(' · ')}</div>` : ''}${t.offChain ? `<div class="small">${statePill('gone', 'No longer on the chain: the explorer missed it on two reads in a row, so keep it or delete it.', 'warn')} <button class="btn sm" data-act="toast" data-v="Kept">Keep It</button></div>` : ''}` },
+  { id: 'payee', h: 'Payee', grow: true, kind: 'text', v: (t) => t.payee, cell: (t) => `<div>${esc(t.payee)}</div>${t.trade || t.pairNote ? `<div class="small dim">${[t.trade && esc(t.trade), t.pairNote && `${icon('tx')} ${esc(t.pairNote)}`].filter(Boolean).join(' · ')}</div>` : ''}${t.offChain ? `<div class="small">${statePill('gone', 'No longer on the chain: the explorer missed it on two reads in a row, so keep it or delete it.', 'warn')}</div>` : ''}` },
   { id: 'cat', h: 'Category', kind: 'cats', choices: () => TX.reduce((o, t) => { if (t.cat) { const p0 = t.cat.split(' › ')[0]; o[p0] = o[p0] || []; if (t.cat.includes(' › ') && !o[p0].includes(t.cat)) o[p0].push(t.cat); } return o; }, {}), fv: (t) => (t.cat ? [t.cat, t.cat.split(' › ')[0]] : []), v: (t) => t.cat || '', cell: (t) => (t.trade ? '<span class="dim small">—</span>' : t.cat ? `<span class="pill">${esc(t.cat)}</span>${t.tax ? ' <span class="pill info">tax</span>' : ''}` : `<span class="pill warn">Uncategorized</span>`) },
   { id: 'acct', h: 'Account', cls: 'small dim', kind: 'choice', choices: () => [...new Set(TX.map((t) => t.acct))].sort(), v: (t) => t.acct, cell: (t) => esc(t.acct) },
   { id: 'tags', h: 'Tags', kind: 'tags', choices: tagChoices, look: tagChoiceLook, words: tagChoiceWords, v: (t) => (t.tags || []).join(' '), fv: (t) => (t.tags || []).map(tagKeyOf), cell: (t) => (t.tags || []).map(tagPill).join(' ') },
   { id: 'rc', h: 'Receipt', v: (t) => (t.rc ? 1 : 0), cell: (t) => (t.rc ? `<span class="dg-tool passive" role="img" aria-label="Receipt attached" data-tip="Receipt attached">${icon('clip')}</span>` : `<button type="button" class="dg-tool" data-act="dlg" data-v="receiptPicker" data-n="1" aria-label="Attach a receipt" data-tip="Attach a receipt">${icon('clip', 'dim')}</button>`) },
   { id: 'amt', h: 'Amount', num: true, kind: 'amount', v: (t) => t.amt, cell: (t) => signed(t.amt) },
-  { id: 'tool', h: '', label: 'Edit', fixed: 'end', cls: 'tool', cell: (t) => rowTool(t.payee, `data-act="dlg" data-v="${t.dlg || (t.readOnly ? 'ownTx' : 'editTx')}"`, false, t.readOnly ? `Leave ${t.payee} out of your budgets` : '') },
+  // Keep It on a transaction gone from the chain (S1.6.2.7), before its pencil (S12.20.19).
+  { id: 'tool', h: '', label: 'Edit', fixed: 'end', cls: 'tool', cell: (t) => (t.offChain ? rowAct('Keep It', 'check', 'data-act="toast" data-v="Kept" data-help="keep-it"') : '') + rowTool(t.payee, `data-act="dlg" data-v="${t.dlg || (t.readOnly ? 'ownTx' : 'editTx')}"`, false, t.readOnly ? `Leave ${t.payee} out of your budgets` : '') },
 ];
 function txTable(rows, o = {}) {
   return dgrid({ key: o.key || 'tx', cols: TX_COLS, rows, id: (t) => `${t.d}-${slug(t.payee)}-${t.amt}`, name: (t) => t.payee, sort: ['d', 'desc'], total: o.total, loading: o.loading, h: o.h, empty: o.empty || 'No transactions yet' });
@@ -2754,7 +2802,7 @@ SCREENS.budgets = (param) => {
       { id: 'kind', h: 'Kind', kind: 'choice', choices: () => Object.values(kindOf), v: (c) => kindOf[c.k], cell: (c) => kindOf[c.k] },
       { id: 'tag', h: 'Tax Tag', kind: 'choice', choices: () => ['Charitable gifts', 'Medical and dental', 'Property tax'], v: (c) => c.tag || null, cell: (c) => (c.tag ? `<span class="pill">${c.tag}</span>` : '') },
       { id: 'by', h: 'Added By', cls: 'small dim', kind: 'choice', choices: () => ['shipped', 'you', 'John Doe'], v: (c) => c.by, cell: (c) => c.by },
-      { id: 'tool', h: '', label: 'Merge and Edit', num: true, cls: 'tool', cell: (c) => `${c.merge ? `<button class="btn sm" data-act="dlg" data-v="mergeCategory">Merge…</button> ` : ''}${rowTool(c.path, `data-act="dlg" data-v="${c.name === 'Vet' ? 'editCategory' : c.name === 'Gifts' ? 'editCategoryKept' : 'editCategoryLocked'}"`)}` },
+      { id: 'tool', h: '', label: 'Merge and Edit', fixed: 'end', cls: 'tool', cell: (c) => `${rowAct(`Merge ${c.path}…`, 'merge', 'data-act="dlg" data-v="mergeCategory"', c.merge ? '' : 'Counted by its own rules: it is never merged away')}${rowTool(c.path,`data-act="dlg" data-v="${c.name === 'Vet' ? 'editCategory' : c.name === 'Gifts' ? 'editCategoryKept' : 'editCategoryLocked'}"`)}` },
     ];
     body = `<div class="toolbar"><span class="spacer"></span><button class="btn" data-act="dlg" data-v="newCategory">${icon('plus')} Add Category</button></div>
       ${dgrid({ key: 'categories', cols, rows, id: (c) => c.path, name: (c) => c.path, sort: ['cat', 'asc'], empty: 'No categories yet' })}`;
@@ -2854,9 +2902,9 @@ SCREENS.budgets = (param) => {
     { id: 'state', h: '', label: 'State', cell: (r) => r[4] },
   ] });
   else body = `<h3>Awaiting Reimbursement</h3>${dgrid({ key: 'budget-reimbursements', rows: [
-    { spent: 'Sep 18', d: '2026-09-18', payee: 'Delta Air Lines', cat: 'Travel', owed: 'Acme Corp', amt: 412.6, age: 36, pair: '<button class="btn sm" data-act="dlg" data-v="reimbursePair">Pair Payback</button>' },
-    { spent: 'Oct 6', d: '2026-10-06', payee: 'City Utilities <span class="small dim">(one split)</span>', cat: 'Housing › Utilities', owed: 'Sam', amt: 87.5, age: 18, pair: '' },
-    ...(state.user === 'jane' ? [] : [{ spent: '—', d: null, payee: '—<div class="small dim">HSA</div>', cat: '—', owed: '—', amt: 150, age: null, pair: '<button class="btn sm" disabled title="In an account not shared with you">Pair Payback</button>' }]),
+    { spent: 'Sep 18', d: '2026-09-18', payee: 'Delta Air Lines', cat: 'Travel', owed: 'Acme Corp', amt: 412.6, age: 36, pair: rowAct('Pair Payback…', 'link', 'data-act="dlg" data-v="reimbursePair" data-help="pair"') },
+    { spent: 'Oct 6', d: '2026-10-06', payee: 'City Utilities <span class="small dim">(one split)</span>', cat: 'Housing › Utilities', owed: 'Sam', amt: 87.5, age: 18, pair: rowAct('Pair Payback…', 'link', '', 'No deposit to pair it with yet') },
+    ...(state.user === 'jane' ? [] : [{ spent: '—', d: null, payee: '—<div class="small dim">HSA</div>', cat: '—', owed: '—', amt: 150, age: null, pair: rowAct('Pair Payback…', 'link', '', 'In an account not shared with you') }]),
   ], id: (r) => `${r.d}|${r.amt}`, sort: ['spent', 'asc'], empty: 'Nothing awaits being paid back', cols: [
     { id: 'spent', h: 'Spent', kind: 'date', v: (r) => r.d, cell: (r) => r.spent },
     { id: 'payee', h: 'Payee', grow: true, kind: 'text', fv: (r) => r.payee.replace(/<.*/, ''), cell: (r) => r.payee },
@@ -2864,7 +2912,7 @@ SCREENS.budgets = (param) => {
     { id: 'owed', h: 'Owed By', kind: 'text', v: (r) => (r.owed === '—' ? null : r.owed), cell: (r) => r.owed },
     { id: 'amt', h: 'Awaited', num: true, kind: 'amount', v: (r) => r.amt, cell: (r) => money(r.amt) },
     { id: 'age', h: 'Age', kind: 'number', v: (r) => r.age, cell: (r) => (r.age == null ? '—' : `${r.age} days`) },
-    { id: 'pair', h: '', label: 'Pair Payback', cell: (r) => r.pair },
+    { id: 'pair', h: '', label: 'Pair Payback', fixed: 'end', cls: 'tool', cell: (r) => r.pair },
   ] })}
     <div class="notice mt">${icon('info')}<div>A deposit may pay back the Delta flight: <b>ACME CORP EXPENSE RPT</b>, ${money(412.6)} on Oct 9. <a data-act="dlg" data-v="reimbursePair">Pair it</a></div></div>`;
   const banner = scenario ? `<div style="margin-bottom:12px">${attention('Scenario · not the budget you follow', `<button class="btn sm" data-act="dlg" data-v="makeBudgetActive">Make Active</button><button class="btn sm" data-act="tab" data-k="bud" data-v="Compare">Compare</button>`)}</div>` : '';
@@ -3037,7 +3085,9 @@ const TAX_DOC_COLS = [
   { id: 'doc', h: 'Document', kind: 'text', v: (r) => r[0], cell: (r) => r[0] },
   { id: 'from', h: 'From', cls: 'dim', grow: true, kind: 'text', v: (r) => r[1], cell: (r) => r[1] },
   { id: 'exp', h: 'Expected', cls: 'dim', cell: (r) => r[2] },
-  { id: 'status', h: 'Status', kind: 'choice', choices: () => ['received', 'missing'], v: (r) => r[3], cell: (r) => `${r[3] === 'received' ? statePill(`${icon('check')} received`, 'The document is attached.', 'ok') : `<button class="btn sm" data-act="dlg" data-v="upload">${icon('upload')} Attach</button>`} ${r[4] ? `<span class="small ${r[4].includes('differences') && !r[4].startsWith('Rec') ? 'pill warn' : 'dim'}">${r[4]}</span>` : ''}` },
+  { id: 'status', h: 'Status', kind: 'choice', choices: () => ['received', 'missing'], v: (r) => r[3], cell: (r) => `${r[3] === 'received' ? statePill(`${icon('check')} received`, 'The document is attached.', 'ok') : '<span class="pill warn">missing</span>'} ${r[4] ? `<span class="small ${r[4].includes('differences') && !r[4].startsWith('Rec') ? 'pill warn' : 'dim'}">${r[4]}</span>` : ''}` },
+  // Attach is a missing document's, shown off once it is received; Edit opens one received.
+  { id: 'tool', h: '', label: 'Attach and Edit', fixed: 'end', cls: 'tool', cell: (r) => (r[3] === 'received' ? rowAct('Attach…', 'upload', '', 'It is received') + rowTool(r[0], 'data-act="dlg" data-v="taxDocEdit"') : rowAct('Attach…', 'upload', 'data-act="dlg" data-v="upload" data-help="received"') + rowGap) },
 ];
 SCREENS.taxes = (param) => {
   const bk = taxBook(), fl = FILINGS[bk.id] || [];
@@ -3399,7 +3449,7 @@ SCREENS.watchlist = () => {
     { id: 'y1', h: '1Y', num: true, kind: 'number', v: (x) => x.r[4], cell: (x) => pct(x.r[4]) },
     { id: 'spark', h: '30 Days', num: true, cell: (x) => sparkline(x.i * 13 + 3, x.r[3] >= 0) },
     { id: 'source', h: 'Source', w: 250, cls: 'small dim', cell: (x) => `<span style="white-space:nowrap">${x.r[5]}</span><div>${whence(x.r, x.i)}${stale(x.i)}</div>` },
-    { id: 'tool', h: '', label: 'Remove', fixed: 'end', cls: 'tool', cell: (x) => `<button class="icon-btn row-tool" aria-label="Remove ${x.r[0]}" title="Remove ${x.r[0]}" data-act="confirm" data-v="Remove ${x.r[0]} from Your Watchlist?||${x.r[0]} removed">${icon('x')}</button>` },
+    { id: 'tool', h: '', label: 'Remove', fixed: 'end', cls: 'tool', cell: (x) => `<button class="icon-btn row-tool" aria-label="Remove ${x.r[0]}…" title="Remove ${x.r[0]}…" data-act="confirm" data-v="Remove ${x.r[0]} from Your Watchlist?||${x.r[0]} removed">${icon('x')}</button>` },
   ] })}</div>`;
 };
 
@@ -3429,9 +3479,9 @@ const USER_COLS = [
   { id: 'name', h: 'Name', grow: true, kind: 'text', v: (u) => u.name, cell: (u) => `<div class="acct-row"><span class="avatar av-${u.username}">${u.initials}</span><div><div class="name">${u.name}</div><div class="small">${userGroups(u).map((g) => `<span class="pill">${g}</span>`).join(' ') || '<span class="dim">no groups</span>'}</div></div></div>` },
   { id: 'username', h: 'Username', cls: 'dim', kind: 'text', v: (u) => u.username, cell: (u) => u.username },
   { id: 'email', h: 'Email', cls: 'dim', kind: 'text', v: (u) => u.email, cell: (u) => u.email },
-  { id: 'signin', h: '', label: 'Sign-in', cell: (u) => (u.username === 'dave' ? statePill('invited', 'Their invitation is sent; they have not chosen a password yet.', 'warn') + ' <button class="btn sm">Resend Invitation</button>' : u.username === 'jane' ? statePill('two-step', 'They sign in with a code from an authenticator app after their password.', 'ok') : '') },
+  { id: 'signin', h: '', label: 'Sign-in', cell: (u) => (u.username === 'dave' ? statePill('invited', 'Their invitation is sent; they have not chosen a password yet.', 'warn') : u.username === 'jane' ? statePill('two-step', 'They sign in with a code from an authenticator app after their password.', 'ok') : '') },
   { id: 'active', h: 'Active', num: true, kind: 'bool', choices: () => ['Yes', 'No'], fv: () => 'Yes', cell: () => sw(true) },
-  { id: 'tool', h: '', label: 'Edit', fixed: 'end', cls: 'tool', cell: (u) => rowTool(u.name, `data-act="dlg" data-v="editUser" data-who="${u.username}"`) },
+  { id: 'tool', h: '', label: 'Resend Invitation and Edit', fixed: 'end', cls: 'tool', cell: (u) => rowAct('Resend Invitation', 'mail', 'data-act="toast" data-v="Invitation sent again"', u.username === 'dave' ? '' : 'They have chosen a password: no invitation is waiting') + rowTool(u.name, `data-act="dlg" data-v="editUser" data-who="${u.username}"`) },
 ];
 const GROUP_COLS = [
   { id: 'name', h: 'Name', kind: 'text', v: (g) => g.name, cell: (g) => `<b>${g.name}</b>` },
@@ -3440,7 +3490,7 @@ const GROUP_COLS = [
   { id: 'active', h: 'Active', num: true, kind: 'bool', choices: () => ['Yes', 'No'], fv: () => 'Yes', cell: () => sw(true) },
   { id: 'tool', h: '', label: 'Edit', fixed: 'end', cls: 'tool', cell: (g) => rowTool(g.name, `data-act="dlg" data-v="editGroup" data-g="${g.name}"`) },
 ];
-SCREENS.users = () => `<div class="card"><h3>Requests<span class="pill warn">1</span></h3><div class="list-item"><span class="avatar av-dave">DO</span><div class="grow">Erin Shaw · erin@shaw.family<div class="small dim">erin · sign-up · 2 hours ago</div></div>${sel(['No groups', 'Household', 'Kids'], 'No groups').replace('class="in"', 'class="in" style="max-width:150px" aria-label="Groups"')}<button class="btn sm" data-act="toast" data-v="Erin Shaw’s request was turned down">Reject</button><button class="btn sm primary" data-act="toast" data-v="Erin Shaw can sign in now">Approve</button></div></div>
+SCREENS.users = () => `<div class="card"><h3>Requests<span class="pill warn">1</span></h3><div class="list-item"><span class="avatar av-dave">DO</span><div class="grow">Erin Shaw · erin@shaw.family<div class="small dim">erin · sign-up · 2 hours ago</div></div>${sel(['No groups', 'Household', 'Kids'], 'No groups').replace('class="in"', 'class="in" style="max-width:150px" aria-label="Groups"')}<span class="row-actions">${rowAct('Approve', 'check', 'data-act="toast" data-v="Erin Shaw can sign in now"', '', 'accent')}${rowAct('Reject', 'x', 'data-act="toast" data-v="Erin Shaw’s request was turned down"', '', 'deny')}</span></div></div>
   <div class="toolbar mt"><h3 style="margin:0">Users</h3><span class="spacer"></span>${filterChips('ug', ['All', 'Admins', 'Household', 'Kids'], 'All')}<label class="small dim" style="display:flex;gap:6px;align-items:center">${sw(false)} Show inactive users</label><button class="btn primary" data-act="dlg" data-v="newUser">${icon('plus')} New User</button></div>
   ${dgrid({ key: 'users', cols: USER_COLS, rows: Object.values(USERS), id: (u) => u.username, name: (u) => u.name, empty: 'No users' })}
   <div class="toolbar mt"><h3 style="margin:0">Groups</h3><span class="spacer"></span><button class="btn" data-act="dlg" data-v="newGroup">${icon('plus')} New Group</button></div>
@@ -3466,6 +3516,7 @@ const SRC_COLS = [
   { id: 'key', h: 'Key', cls: 'small', cell: (r) => keyCell(r) },
   { id: 'run', h: 'Last Run', cls: 'small dim', cell: (r) => `<div style="white-space:normal;min-width:120px">${r[3]}</div>` },
   { id: 'enabled', h: 'Enabled', num: true, kind: 'bool', choices: () => ['Yes', 'No'], fv: (r) => (r[4] ? 'Yes' : 'No'), cell: (r) => sw(r[4]) },
+  { id: 'remove', h: '', label: 'Remove', fixed: 'end', cls: 'tool', cell: (r) => rowAct(`Remove ${r[0]}…`, 'trash', `data-act="confirm" data-v="Remove ${r[0]}?||${r[0]} removed"`, '', 'deny') },
 ];
 const UNKNOWN_COLS = [
   { id: 'symbol', h: 'Symbol', grow: true, kind: 'text', v: (r) => r[0], cell: (r) => `<b>${r[0]}</b>` },
@@ -3487,7 +3538,7 @@ const COPY_COLS = [
   { id: 'made', h: 'Made', v: (r) => -HOST_COPIES.indexOf(r), cell: (r) => r[2] },
   { id: 'size', h: 'Size', num: true, v: (r) => parseFloat(r[3]), cell: (r) => r[3] },
   { id: 'opens', h: 'Opens', cls: 'small', kind: 'choice', choices: () => ['opens with this phrase', 'opens with this phrase (an earlier data key)', 'needs a previous phrase'], fv: (r) => r[4].replace(/ <code>.*/, ''), cell: (r) => `<div style="white-space:normal;min-width:140px">${r[4]}</div>` },
-  { id: 'remove', h: '', label: 'Remove', cell: () => '<button class="btn sm" data-act="dlg" data-v="removeCopy">Remove</button>' },
+  { id: 'remove', h: '', label: 'Remove', fixed: 'end', cls: 'tool', cell: (r) => rowAct(`Remove ${r[0]}…`, 'trash', 'data-act="dlg" data-v="removeCopy"', '', 'deny') },
 ];
 // Settings › Connector's Connections (S16.18) and Linked Servers' links and linked copies
 // (S11.1, S11.7): each a list on the grid (S12.20).
@@ -3549,7 +3600,7 @@ const OUTBOX_COLS = [
   { id: 'kind', h: 'Email', grow: true, kind: 'text', fv: (r) => r[0], cell: (r) => `${r[0]}<div class="small dim">to ${r[1]}</div>` },
   { id: 'queued', h: 'Queued', cls: 'small dim', cell: (r) => r[2] },
   { id: 'state', h: 'State', kind: 'choice', choices: () => ['waiting', 'kept', 'sent', 'failed'], fv: (r) => r[3], cell: (r) => (r[3] === 'waiting' && courierDown() ? statePill('waiting', 'Waiting for Courier: Courier is locked. It is sent once Courier answers, tried every five minutes until its time runs out.', 'warn') : r[3] === 'waiting' && state.courierCap ? statePill('waiting', 'Tried 3 times · next at 9:45 PM: the daily send cap of 200 messages is reached: more go from Dec 28, 21:30 UTC.', 'warn') : statePill(r[3], r[5], r[4])) },
-  { id: 'tool', h: '', label: 'Open', fixed: 'end', cls: 'tool', cell: (r) => (r[6] ? rowTool(r[0], `data-act="dlg" data-v="${r[6]}"`, true) : '') },
+  { id: 'tool', h: '', label: 'Open', fixed: 'end', cls: 'tool', cell: (r) => (r[6] ? rowAct('Open…', 'eye', `data-act="dlg" data-v="${r[6]}"`) : '') },
 ];
 // A pull under way (S11.7.1): three thin bars, by date, by records and, while files are due, by
 // their bytes, under a line saying the same.
@@ -3567,31 +3618,51 @@ const LINK_COLS = [
   { id: 'state', h: 'State', attrs: (r) => (r.name === 'doe-parents' ? 'data-help="sync-progress"' : ''), cell: (r) => `<div style="white-space:normal;min-width:150px">${r.state}</div>` },
   { id: 'pull', h: 'Last Pull', cls: 'small dim', cell: (r) => r.pull },
   { id: 'flows', h: 'Flows', cls: 'small', cell: (r) => `<span style="white-space:nowrap">${r.flows}</span>` },
-  { id: 'act', h: '', label: 'Actions', num: true, cell: (r) => `<div style="white-space:normal;min-width:110px">${r.act}</div>` },
+  { id: 'act', h: '', label: 'Actions', fixed: 'end', cls: 'tool', cell: (r) => r.act },
 ];
+// A link's row actions (S11.7, S12.20.19), each in its place on every row, shown off with why
+// while the link's state keeps it: Approve a request, or Accept Certificate on one changed;
+// Pull Now; Pause… or Resume Now; End Link, which is Reject on a request, Withdraw on an
+// invitation.
+const LINK_WAITS = { invited: 'Waiting for the other server to use the code', requested: 'Approve the request first', pending: 'Waiting for the other server to approve the link', paused: 'The link is paused: Resume Now first' };
+const linkActs = (st, o = {}) => {
+  const asked = st === 'requested';
+  const accept = asked ? rowAct('Approve', 'check', 'data-act="toast" data-v="Link active"', '', 'accent')
+    : o.cert ? rowAct('Accept Certificate', 'check', 'data-act="toast" data-v="Its new certificate is accepted (after your password)" data-help="certificate-changed"', '', 'accent')
+    : rowAct('Approve', 'check', '', LINK_WAITS[st] || 'The link is approved');
+  const pull = ['active', 'pending'].includes(st) ? rowAct('Pull Now', 'download', `data-act="toast" data-v="${esc(o.pull || 'Pulling now…')}"`) : rowAct('Pull Now', 'download', '', LINK_WAITS[st]);
+  const pause = st === 'paused' ? rowAct('Resume Now', 'play', 'data-act="toast" data-v="Resumed: pulling now…"') : rowAct('Pause…', 'pause', 'data-act="dlg" data-v="linkPause"', st === 'active' ? '' : LINK_WAITS[st]);
+  const end = asked ? rowAct('Reject', 'x', 'data-act="toast" data-v="Request rejected (mock)"', '', 'deny')
+    : st === 'invited' ? rowAct('Withdraw…', 'x', 'data-act="confirm" data-v="Withdraw this invitation?||Invitation withdrawn (mock)"', '', 'deny')
+    : rowAct('End Link…', 'unlink', 'data-act="confirm" data-v="End this link?||Link ended (mock)"', '', 'deny');
+  return accept + pull + pause + end;
+};
 const COPY_LINK_COLS = [
   { id: 'link', h: 'Link', kind: 'text', fv: (r) => r.name, cell: (r) => `<div style="white-space:nowrap">${r.link}</div>` },
   { id: 'copy', h: 'Copy', cls: 'small', cell: (r) => `<span style="white-space:nowrap">${r.copy}</span>` },
   { id: 'waiting', h: 'Waiting', cls: 'small', attrs: () => 'data-help="waiting"', cell: (r) => `<div style="white-space:nowrap">${r.waiting}</div>` },
   { id: 'key', h: 'Access Key', cls: 'small', cell: (r) => `<div style="white-space:nowrap">${r.key}</div>` },
   { id: 'state', h: 'State', grow: true, cls: 'small', cell: (r) => r.state },
+  { id: 'tool', h: '', label: 'Actions', fixed: 'end', cls: 'tool', cell: (r) => r.act },
 ];
-// The repository of releases (S11.7.5, S11.10.2): one row per version and architecture.
+// A copy's row actions (S11.7.3): each an icon, its tooltip naming it, shown off with why.
+const copyTool = (name, ic, attrs, why) => `<button type="button" class="icon-btn row-tool" ${why ? `aria-disabled="true" title="${why}"` : `${attrs} title="${name}"`} aria-label="${name}">${icon(ic)}</button>`;
+// The repository of releases (S11.7.5, S11.10.2): one row per version and build.
+const RELEASE_IN_USE = 'Cannot be removed while in use by linked servers';
 const RELEASE_COLS = [
-  { id: 'version', h: 'Version', w: 100, kind: 'text', fv: (r) => r.version, cell: (r) => `<b>${r.version}</b>` },
-  { id: 'arch', h: 'Architecture', w: 110, cls: 'small', cell: (r) => r.arch },
-  { id: 'attested', h: 'Attested', w: 90, cell: (r) => (r.attested ? statePill('attested', `Its attestation entered the transparency log on ${r.attested}.`, 'ok') : statePill('dev', 'Uploaded without attestation: nothing checks its code.', 'warn')) },
-  { id: 'from', h: 'From', w: 140, cls: 'small', cell: (r) => r.from },
+  { id: 'version', h: 'Version', w: 130, grow: true, kind: 'text', fv: (r) => r.version, cell: (r) => `<b>${r.version}</b><div class="small dim" data-help="build-id">build <code>${r.build}</code></div>` },
+  { id: 'attested', h: 'Attested', w: 96, cell: (r) => (r.attested ? statePill('attested', `Its attestation entered the transparency log on ${r.attested}.`, 'ok') : statePill('dev', 'Uploaded without attestation: nothing checks its code.', 'warn')) },
+  { id: 'from', h: 'From', w: 100, cls: 'small', kind: 'text', fv: (r) => r.from, cell: (r) => r.from },
   { id: 'at', h: 'When', w: 80, cls: 'small', cell: (r) => r.at },
   { id: 'links', h: 'Links', w: 60, num: true, cls: 'small num', cell: (r) => (r.links.length ? `<span data-tip="Drawing the copy from ${r.links.join(', ')}">${r.links.length}</span>` : '<span class="dim">0</span>') },
-  { id: 'remove', h: '', w: 96, label: 'Remove', cls: 'num', cell: (r) => (r.links.length ? `<button class="btn sm danger" aria-disabled="true" data-tip="The copy from ${r.links.join(', ')} is drawn by it">Remove</button>` : `<button class="btn sm danger" data-act="confirm" data-v="Remove this release?||Removed version ${r.version}">Remove</button>`) },
+  { id: 'tool', h: '', label: 'Remove', fixed: 'end', cls: 'tool', cell: (r) => (r.links.length ? `<button type="button" class="icon-btn row-tool" aria-disabled="true" aria-label="Remove version ${r.version}…" title="${RELEASE_IN_USE}">${icon('trash')}</button>` : `<button type="button" class="icon-btn row-tool" data-act="confirm" data-v="Remove this release?||Removed version ${r.version}" aria-label="Remove version ${r.version}…" title="Remove version ${r.version}…">${icon('trash')}</button>`) },
 ];
 // Its rows as the states the MOCK pill sets show them: the release doe-parents runs, downloaded
-// once downloads are allowed, and a dev build uploaded for it, kept, unused, once it moved on.
+// while downloads are on, and a dev build uploaded, drawing its copy or kept, unused.
 function releaseRows() {
   const rows = [];
-  if (state.linkDevBuild || state.releaseUnused) rows.push({ version: '0.2.0-dev', arch: 'amd64', attested: null, from: 'Uploaded by Jane', at: 'Dec 27', links: state.linkDevBuild ? ['doe-parents'] : [] });
-  if (!linkNoConsent()) rows.push({ version: '0.1.0', arch: 'amd64', attested: 'Jun 1', from: 'Downloaded', at: 'Oct 12', links: state.linkDevBuild ? [] : ['doe-parents'] });
+  if (state.linkDevBuild || state.releaseUnused || state.linkNoBuild) rows.push({ version: '0.2.0-dev', build: '4c1d9e07', attested: null, from: 'Jane', at: 'Dec 27', links: state.linkDevBuild ? ['doe-parents'] : [] });
+  if (!linkNoConsent() && !state.linkNoArch) rows.push({ version: '0.1.0', build: '8f2a61b3', attested: 'Jun 1', from: state.linkUploaded ? 'Jane' : 'GitHub', at: state.linkUploaded ? 'Dec 27' : 'Oct 12', links: state.linkDevBuild || state.linkNoBuild ? [] : ['doe-parents'] });
   return rows;
 }
 SCREENS.settings = () => {
@@ -3633,9 +3704,9 @@ SCREENS.settings = () => {
     <div class="list-item" style="margin-bottom:12px"><span class="grow dim">This server’s fingerprint</span><code>3f9a 21c0 9b7e d4e5</code></div>
     ${field('This server’s link address', inp('https://money.doe.ts.net', 'the public URL (https://money.doe.ts.net)'))}<div class="toolbar" style="margin-bottom:12px"><button class="btn sm" data-act="toast" data-v="Saved">Save</button></div>
     ${dgrid({ key: 'linked-servers', cols: LINK_COLS, rows: [
-      { name: 'doe-parents', server: `<div class="acct-row"><div class="tile t-linked">${icon('server')}</div><div><b>doe-parents</b><div class="small dim">https://money.parents.example · <code>8b1c 44e0 a2f9 0d17</code> · version 0.1.0 · protocol 1</div></div></div>`, state: syncProgress(), pull: `41 min ago`, flows: `↓ 2 in · ↑ 1 out`, act: `<button class="btn sm" data-act="toast" data-v="Pulling now…">Pull Now</button> <button class="btn sm" data-act="dlg" data-v="linkPause">Pause</button> <button class="btn sm danger" data-act="confirm" data-v="End this link?||Link ended (mock)">End Link</button>` },
-      { name: 'ortiz-cpa', server: `<div class="acct-row"><div class="tile t-linked">${icon('server')}</div><div><b>ortiz-cpa</b><div class="small dim">https://books.ortizcpa.lan:8443 · <code>c07e 9a12 55b3 e8f0</code> · certificate <code>5e1a 77c2 0b9d 3f48</code></div></div></div>`, state: `${state.linkBroken ? statePill('broken', 'The other server has no link with this one: end it, or link again.', 'bad') : state.linkCert ? statePill('unreachable', 'Unreachable since Oct 15.', 'warn') + '<div class="small" data-help="certificate-changed">Its certificate changed to <code>9d04 e1b7 22fa 6c03 4b8e 5a19 d7c2 0e66 13af 8b70 c5d9 2e41 76b3 0fa8 e925 4c1d</code>. Compare it with their admin before accepting it.</div>' : state.linkRefusing ? statePill('refusing', 'It answered, but what it sent was refused: its directory lists 214 users, more than 200, so the household and users kept before stay.', 'bad') : state.linkRefusedBy ? statePill('refused by ortiz-cpa', 'It refused what this server sent: Change 12 is not signed by the linked server’s key.', 'bad') : statePill('paused', 'Paused until Oct 16, 09:30: no data crosses either way until then, only shares taken back, people taken off one, and an end, and it resumes on its own.', 'warn')}`, pull: `yesterday`, flows: `↑ 1 out`, act: `${state.linkCert && !state.linkBroken ? '<button class="btn sm primary" data-act="toast" data-v="Its new certificate is accepted (after your password)">Accept It</button> ' : ''}${state.linkBroken || state.linkCert ? '' : state.linkRefusing ? '<button class="btn sm" data-act="toast" data-v="ortiz-cpa answered, but what it sent was refused: its directory lists 214 users, more than 200, so the household and users kept before stay">Pull Now</button> <button class="btn sm" data-act="dlg" data-v="linkPause">Pause</button> ' : state.linkRefusedBy ? '<button class="btn sm" data-act="toast" data-v="ortiz-cpa refused what this server sent: change 12 fails its signature check">Pull Now</button> <button class="btn sm" data-act="dlg" data-v="linkPause">Pause</button> ' : '<button class="btn sm" data-act="toast" data-v="Resumed: pulling now…">Resume Now</button> '}<button class="btn sm danger" data-act="confirm" data-v="End this link?||Link ended (mock)">End Link</button>` },
-      { name: 'shaw-home', server: `<div class="acct-row"><div class="tile t-other">${icon('server')}</div><div><b>shaw-home</b> ${statePill('request', 'The other server asks to link with this one: approve it once the fingerprints match.', 'info')}<div class="small dim">https://shaw-home.tail0c3.ts.net · <code>61d4 f0a8 2c9e 7b35</code></div></div></div>`, state: `Used your code from 2026-10-09. Check the fingerprint with them before approving.`, pull: ``, flows: ``, act: `<button class="btn sm">Reject</button> <button class="btn sm primary">Approve</button>` },
+      { name: 'doe-parents', server: `<div class="acct-row"><div class="tile t-linked">${icon('server')}</div><div><b>doe-parents</b><div class="small dim">https://money.parents.example · <code>8b1c 44e0 a2f9 0d17</code> · version ${linkRel()}${linkMark()} · protocol 1</div></div></div>`, state: syncProgress(), pull: `41 min ago`, flows: `↓ 2 in · ↑ 1 out`, act: linkActs('active') },
+      { name: 'ortiz-cpa', server: `<div class="acct-row"><div class="tile t-linked">${icon('server')}</div><div><b>ortiz-cpa</b><div class="small dim">https://books.ortizcpa.lan:8443 · <code>c07e 9a12 55b3 e8f0</code> · certificate <code>5e1a 77c2 0b9d 3f48</code></div></div></div>`, state: `${state.linkBroken ? statePill('broken', 'The other server has no link with this one: end it, or link again.', 'bad') : state.linkCert ? statePill('unreachable', 'Unreachable since Oct 15.', 'warn') + '<div class="small" data-help="certificate-changed">Its certificate changed to <code>9d04 e1b7 22fa 6c03 4b8e 5a19 d7c2 0e66 13af 8b70 c5d9 2e41 76b3 0fa8 e925 4c1d</code>. Compare it with their admin before accepting it.</div>' : state.linkRefusing ? statePill('refusing', 'It answered, but what it sent was refused: its directory lists 214 users, more than 200, so the household and users kept before stay.', 'bad') : state.linkRefusedBy ? statePill('refused by ortiz-cpa', 'It refused what this server sent: Change 12 is not signed by the linked server’s key.', 'bad') : statePill('paused', 'Paused until Oct 16, 09:30: no data crosses either way until then, only shares taken back, people taken off one, and an end, and it resumes on its own.', 'warn')}`, pull: `yesterday`, flows: `↑ 1 out`, act: linkActs(state.linkBroken || state.linkCert || state.linkRefusing || state.linkRefusedBy ? 'active' : 'paused', { cert: state.linkCert && !state.linkBroken, pull: state.linkRefusing ? 'ortiz-cpa answered, but what it sent was refused: its directory lists 214 users, more than 200, so the household and users kept before stay' : state.linkRefusedBy ? 'ortiz-cpa refused what this server sent: change 12 fails its signature check' : '' }) },
+      { name: 'shaw-home', server: `<div class="acct-row"><div class="tile t-other">${icon('server')}</div><div><b>shaw-home</b> ${statePill('request', 'The other server asks to link with this one: approve it once the fingerprints match.', 'info')}<div class="small dim">https://shaw-home.tail0c3.ts.net · <code>61d4 f0a8 2c9e 7b35</code> · version 0.1.0</div></div></div>`, state: `Used your code from 2026-10-09. Check the fingerprint with them before approving.`, pull: ``, flows: ``, act: linkActs('requested') },
     ], id: (r) => r.name, name: (r) => r.name, empty: 'No links yet' })}</div>
     <div class="card mt"><h3>Users on Linked Servers</h3>
     ${Object.entries(REMOTE).map(([srv, ps]) => `<div class="small dim" style="margin:10px 0 2px">${icon('server')} <b>${srv}</b></div>${ps.map((r) => `<div class="list-item"><span class="avatar av-remote">${r.name.split(' ').map((w) => w[0]).join('')}</span><div class="grow">${r.name}<div class="small dim">${r.email}</div></div>${statePill('remote', 'A user of a linked server: people here can share with them, read only; they never sign in here.')}</div>`).join('')}`).join('')}</div>
@@ -3647,13 +3718,15 @@ SCREENS.settings = () => {
     <div class="list-item"><div class="grow"><span class="row-name">A portfolio</span> <span class="row-more">shared by Candace Doe on 2026-09-14</span></div><span class="small">with Jane Doe</span></div></div>
     <div class="card mt"><h3>Linked Copies</h3>
     ${dgrid({ key: 'linked-copies', cols: COPY_LINK_COLS, rows: [
-      { name: 'doe-parents', link: `<b>doe-parents</b><div class="small" style="margin-top:4px" data-help="its-release">${linkRelease()}</div>`, copy: linkCopySize(), waiting: `${linkAtCap() ? `1,000 changes<div>${statePill('inbox full', linkFullWhy(), 'warn')}</div>` : state.linkCopyRefused ? `none<div>${statePill('refusing', LINK_COPY_REFUSED, 'bad')}</div>` : state.locked || linkMissing() ? '12 changes' : 'none'}`, key: `2026-09-14<div class="dim">by Jane</div>`, state: `${state.locked ? `<span class="pill">${icon('lock')} locked</span>` : `<span class="pill info">unlocked</span><div class="dim">by ${state.unlockedBy} at 14:05 · locks after an hour unused</div><button class="btn sm mt" data-act="lock">Lock Now</button>`}` },
-      { name: 'ortiz-cpa', link: `<b>ortiz-cpa</b>`, copy: `none yet`, waiting: `1 share arrived`, key: `<button class="btn sm primary" data-act="dlg" data-v="copyKey" data-link="ortiz-cpa">${icon('lock')} Create Access Key</button>`, state: `` },
+      { name: 'doe-parents', link: `<b>doe-parents</b><div class="small" style="margin-top:4px" data-help="its-release">${linkRelease()}</div>`, copy: linkCopySize(), waiting: `${linkAtCap() ? `1,000 changes<div>${statePill('inbox full', linkFullWhy(), 'warn')}</div>` : state.linkCopyRefused ? `none<div>${statePill('refusing', LINK_COPY_REFUSED, 'bad')}</div>` : state.locked || linkMissing() ? '12 changes' : 'none'}`, key: `2026-09-14<div class="dim">by Jane</div>`, state: `${state.locked ? `<span class="pill">${icon('lock')} locked</span>` : `<span class="pill info">unlocked</span><div class="dim">by ${state.unlockedBy} at 14:05 · locks after an hour unused</div>`}`,
+        act: copyTool('Create Access Key…', 'key', '', 'Its access key is made: Reset Copy makes a new one') + copyTool('Lock Now', 'lock', 'data-act="lock"', state.locked ? 'The copy is locked' : '') + copyTool('Reset Copy…', 'reset', 'data-act="confirm" data-v="Reset this copy?|copyKey" data-link="doe-parents" data-reset="1"', '') },
+      { name: 'ortiz-cpa', link: `<b>ortiz-cpa</b>`, copy: `none yet`, waiting: `1 share arrived`, key: `<span class="pill warn">not made</span>`, state: ``,
+        act: copyTool('Create Access Key…', 'key', 'data-act="dlg" data-v="copyKey" data-link="ortiz-cpa"', '') + copyTool('Lock Now', 'lock', '', 'The copy is locked') + copyTool('Reset Copy…', 'reset', '', 'The copy has no access key yet') },
     ], id: (r) => r.name, name: (r) => r.name, empty: 'No linked copies yet' })}
-    ${field('Release linked keys after', withWords(inp('1h', 'ex: 1h', 'duration'), [['min', '5m', 'Min: 5m'], ['default', '1h', 'Use the default: 1h'], ['max', '1d', 'Max: 1d']]))}
-    <div class="toolbar mt"><button class="btn sm danger" data-act="confirm" data-v="Reset this copy?|copyKey" data-link="doe-parents" data-reset="1">Reset Copy</button></div></div>
-    <div class="card mt"><h3 data-help="releases">Releases</h3>
-    ${dgrid({ key: 'releases', cols: RELEASE_COLS, rows: releaseRows(), id: (r) => r.version, name: (r) => r.version, empty: 'No releases here yet' })}</div>`;
+    ${field('Release linked keys after', withWords(inp('1h', 'ex: 1h', 'duration'), [['min', '5m', 'Min: 5m'], ['default', '1h', 'Use the default: 1h'], ['max', '1d', 'Max: 1d']]))}</div>
+    <div class="card mt" id="releases"><h3 data-help="releases">Releases<span class="spacer"></span><button class="btn" data-act="dlg" data-v="uploadRelease">${icon('upload')} Upload Release…</button></h3>
+    ${releaseRows().length ? dgrid({ key: 'releases', cols: RELEASE_COLS, rows: releaseRows(), id: (r) => r.version, name: (r) => r.version, empty: 'No releases here yet' }) : '<div class="empty">No releases here yet</div>'}
+    <div class="list-item" data-help="link-downloads"><span class="grow">Download the releases linked servers need</span><button class="switch ${linkNoConsent() ? '' : 'on'}" data-act="mlinkdownloads" role="switch" aria-checked="${!linkNoConsent()}" aria-label="Download the releases linked servers need"></button></div></div>`;
   else if (s === 'tax') {
     // One value a field (S16.11): a phase-out's start and end, the due date's month and day.
     const row = (label, value, src) => `<tr><td>${label}${src ? `<div class="small dim">${src}</div>` : ''}</td><td class="num"><input class="in" style="max-width:180px;text-align:right" value="${value}" aria-label="${label}" data-help="figure"></td></tr>`;
@@ -3746,7 +3819,7 @@ SCREENS.settings = () => {
 SCREENS.profile = () => { const u = USERS[state.user]; return `<div class="grid g2" style="align-items:start"><div class="card" data-form><h3>Profile</h3><div class="acct-row" style="margin-bottom:14px"><span class="avatar av-${u.username}" style="width:56px;height:56px;font-size:18px">${u.initials}</span><button class="btn sm">Change Avatar</button></div>
   ${field('Display name', inp(u.name))}${field('Email address', inp(u.email))}${field('Alert emails', sel(['Each alert', 'Daily summary', 'None'], u.admin ? 'Each alert' : 'Daily summary'))}${field('Bitcoin in', sel(['BTC: 0.12345678 BTC', 'Sats: 12,345,678 sats'], 'BTC: 0.12345678 BTC'))}${field('Time zone', sel(['Auto: the server’s (America/Chicago)', 'Chicago — America', 'Denver — America', 'Los Angeles — America', 'New York — America', 'Other…'], state.zoneChanged ? 'New York — America' : 'Auto: the server’s (America/Chicago)'), 'Your daily summary goes out at 07:00.')}${state.zoneChanged ? field('Since when?', inp('2026-11-26')) : ''}<div class="row">${field('Sex', `<div class="seg">${['Female', 'Male'].map((l) => `<button class="${l === (u.username === 'john' ? 'Male' : 'Female') ? 'on' : ''}" data-act="seg">${l}</button>`).join('')}</div>`)}${field('Birthday', inp('Apr 12, 1979'))}</div><button class="btn primary" data-act="toast" data-v="Saved">Save</button></div>
   <div class="grid"><div class="card"><h3>Relationships<span class="spacer"></span><button class="btn sm" data-act="dlg" data-v="relationship">${icon('plus')} Add</button></h3>
-    ${[[u.username === 'john' ? 'Jane Doe' : 'John Doe', u.username === 'john' ? 'Wife' : 'Husband', 'spouse since Jun 14, 2009', state.spouseWaiting, !state.spouseWaiting ? statePill('confirmed', 'Confirmed: it is used for wash sales and joint tax books.', 'ok') : statePill('waiting', `Waiting for ${u.username === 'john' ? 'you or Jane Doe' : 'you or John Doe'} to confirm: it counts for gifts only until then.`)], ['Lisa Doe', 'Daughter', 'child'], ['Bart Doe', 'Daughter', 'child'], ['John Smith', 'Friend', 'friend since 2015']].map((r) => `<div class="list-item"><div class="grow"><span class="row-name">${r[0]}</span> <span class="row-more">· ${r[1]}</span><div class="row-more">${r[2]}</div>${r[4] ? `<div>${r[4]}</div>` : ''}</div>${r[3] ? '<button class="btn sm primary" data-act="mconfirm">Confirm</button>' : ''}${rowTool(`${r[0]}, ${r[1]}`, 'data-act="dlg" data-v="relationship"')}</div>`).join('')}
+    ${[[u.username === 'john' ? 'Jane Doe' : 'John Doe', u.username === 'john' ? 'Wife' : 'Husband', 'spouse since Jun 14, 2009', state.spouseWaiting, !state.spouseWaiting ? statePill('confirmed', 'Confirmed: it is used for wash sales and joint tax books.', 'ok') : statePill('waiting', `Waiting for ${u.username === 'john' ? 'you or Jane Doe' : 'you or John Doe'} to confirm: it counts for gifts only until then.`)], ['Lisa Doe', 'Daughter', 'child'], ['Bart Doe', 'Daughter', 'child'], ['John Smith', 'Friend', 'friend since 2015']].map((r) => `<div class="list-item"><div class="grow"><span class="row-name">${r[0]}</span> <span class="row-more">· ${r[1]}</span><div class="row-more">${r[2]}</div>${r[4] ? `<div>${r[4]}</div>` : ''}</div><span class="row-actions">${r[4] ? rowAct('Confirm', 'check', 'data-act="mconfirm"', r[3] ? '' : 'Confirmed already', r[3] ? 'accent' : '') : rowGap}${rowTool(`${r[0]}, ${r[1]}`, 'data-act="dlg" data-v="relationship"')}</span></div>`).join('')}
     <h4 style="margin:10px 0 4px">Worked Out from These</h4>
     ${[['Candace Doe', 'Mother-in-law', 'John’s mother'], ['Jeremy Doe', 'Father-in-law', 'John’s father']].map((r) => `<div class="list-item"><div class="grow"><span class="row-name">${r[0]}</span> <span class="row-more">· ${r[1]}</span><div class="row-more">${r[2]}</div></div></div>`).join('')}</div>
   <div class="card"><h3>Password</h3>${field('Current password', inp('', '', 'password'))}${field('New password', inp('', '', 'password'))}<button class="btn">Change Password</button></div>
@@ -3762,8 +3835,8 @@ SCREENS.profile = () => { const u = USERS[state.user]; return `<div class="grid 
     <div class="list-item"><div class="grow"><span class="row-name">Retirement check-ins</span><div class="row-more">Retirement portfolio only · expires Nov 2, 2026 · never used</div></div><button class="btn sm danger" data-act="confirm" data-v="Revoke this token?||Token revoked">Revoke</button></div>
     <p class="small dim mt">MCP: <code>https://money.doe.ts.net/mcp</code></p></div>
   <div class="card"><h3>Ignored Statement Lines</h3>
-    <div class="list-item"><div class="grow">“service charge waived”<div class="small dim">Chase · bank and card statements</div></div><button class="btn sm" data-act="confirm" data-v="Stop ignoring lines starting “service charge waived”?||Lines starting “service charge waived” are read again">Remove</button></div>
-    <div class="list-item"><div class="grow">“sweep to schwab”<div class="small dim">Charles Schwab · brokerage statements</div></div><button class="btn sm" data-act="confirm" data-v="Stop ignoring lines starting “sweep to schwab”?||Lines starting “sweep to schwab” are read again">Remove</button></div></div>
+    <div class="list-item"><div class="grow">“service charge waived”<div class="small dim">Chase · bank and card statements</div></div><span class="row-actions">${rowAct('Remove “service charge waived”…', 'trash', 'data-act="confirm" data-v="Stop ignoring lines starting “service charge waived”?||Lines starting “service charge waived” are read again"', '', 'deny')}</span></div>
+    <div class="list-item"><div class="grow">“sweep to schwab”<div class="small dim">Charles Schwab · brokerage statements</div></div><span class="row-actions">${rowAct('Remove “sweep to schwab”…', 'trash', 'data-act="confirm" data-v="Stop ignoring lines starting “sweep to schwab”?||Lines starting “sweep to schwab” are read again"', '', 'deny')}</span></div></div>
   <div class="card" data-help="this-browser"><h3>This Browser<span class="spacer"></span><button class="btn sm" data-act="confirm" data-v="Reset this browser’s state?||This browser’s state reset (mock)|Every grid’s sort and columns, the theme and the sidebar go back to their defaults.">Reset State</button></h3></div>
   <div class="card"><h3>Two-Step Sign-In <span class="pill ok">on</span></h3><p class="small dim">8 recovery codes left.</p><button class="btn" data-act="dlg" data-v="recoveryCodes">New Recovery Codes</button> <button class="btn danger" data-act="toast" data-v="Two-step sign-in is off">Turn Off</button> <button class="btn" data-act="dlg" data-v="twoStepSetup">Turn On (when off)</button></div>
   </div></div>`; };
@@ -4198,17 +4271,16 @@ name: Fay Doe
 username: fay
 link: https://money.doe.example/ui/reset#Q7mN2pX8rT4vK1sJ
 hours: 1</pre>`, ok: '' });
-// Upload Release (S11.7.4, S11.10.2): a published release's bundle and attestation, checked as a
-// download is, or, ticked, a build without attestation, of any version, which a confirmation
-// follows.
+// Upload Release (S11.7.4, S11.10.2): a release's bundle and attestation, checked as a download
+// is, or, ticked, a build without attestation, of any version, which a confirmation follows;
+// into the repository of releases, for no link of its own.
 DIALOGS.uploadRelease = (d = {}) => {
   const dev = !!d.dev;
-  return { title: 'Upload Release', body: `<div class="list-item" style="margin-bottom:12px"><span class="grow dim">doe-parents runs</span>version ${dev ? '0.2.0-dev' : '0.1.0'}</div>
-    ${field('Bundle', `<input class="in" type="file" accept=".tar">`)}
+  return { title: 'Upload Release', body: `${field('Bundle', `<input class="in" type="file" accept=".tar">`)}
     ${dev ? '' : field('Attestation', `<input class="in" type="file" accept=".json">`)}
     <label class="list-item" style="cursor:pointer"><input type="checkbox" id="f-dev-build" data-act="dlg" data-v="${dev ? 'uploadRelease' : 'uploadReleaseDev'}"${dev ? ' checked' : ''}> <span class="grow">Without attestation</span></label>`,
     ok: dev ? '' : 'Upload', cancel: 'Cancel', more: dev ? `<button class="btn primary" data-act="dlg" data-v="uploadDevBuild">Upload</button>` : '',
-    after: (sc) => (sc.dataset.done = 'Checked against its attestation and installed: the copy from doe-parents is ready') };
+    after: (sc) => (sc.dataset.done = 'Version 0.1.0 checked against its attestation and installed: it draws the copy from doe-parents') };
 };
 DIALOGS.uploadReleaseDev = () => DIALOGS.uploadRelease({ dev: '1' });
 // The confirmation of a build without attestation (S11.10.2.3): it runs as the worker of every
@@ -4742,7 +4814,8 @@ function tagsTab() {
     { id: 'color', h: 'Color', v: (t) => palName(t.c), cell: (t) => `<button type="button" class="swatch sm" style="background:var(--${palKey(t.c)})" aria-label="Color for ${esc(t.name)}: ${palName(t.c)}" ${may(t) ? `title="Color: ${palName(t.c)}" aria-haspopup="menu" aria-expanded="false" data-help="color" data-act="colormenu" data-for="tag" data-name="${esc(t.name)}" data-kind="${t.kind}"` : `aria-disabled="true" title="${why(t, 'changes its color')}" aria-description="${why(t, 'changes its color')}"`}></button>` },
     { id: 'uses', h: 'Transactions', num: true, kind: 'number', v: (t) => t.uses, cell: (t) => t.uses },
     { id: 'rc', h: 'Receipts', num: true, kind: 'number', v: (t) => t.rc, cell: (t) => t.rc },
-    { id: 'acts', h: '', label: 'Actions', w: 300, cell: (t) => `<span style="white-space:nowrap">${t.kind === 'private' ? `<button type="button" class="btn sm" data-act="confirm" data-v="${esc(makePublicAsk(t))}">Make Public…</button> ` : ''}${act('Rename…', why(t, 'renames'), 'btn sm', 'data-act="dlg" data-v="tagRename"')} ${act('Delete…', why(t, 'deletes'), 'btn sm danger', `data-act="confirm" data-v="${esc(deleteAsk(t))}"`)}</span>` },
+    // Its row actions (S12.20.19): Make Public a private tag's, shown off on a public one.
+    { id: 'acts', h: '', label: 'Actions', fixed: 'end', cls: 'tool', cell: (t) => `${rowAct('Make Public…', 'globe', `data-act="confirm" data-v="${esc(makePublicAsk(t))}" data-help="make-public"`, t.kind === 'private' ? '' : 'It is public already')}${rowAct('Rename…', 'pencil', 'data-act="dlg" data-v="tagRename" data-help="rename-delete"', why(t, 'renames'))}${rowAct('Delete…', 'trash', `data-act="confirm" data-v="${esc(deleteAsk(t))}" data-help="rename-delete"`, why(t, 'deletes'), 'deny')}` },
   ] })}</div>`;
 }
 const counted = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
@@ -5651,31 +5724,33 @@ const GUIDES = {
     <h2 id="h-api-key">API key</h2><p>For a source that needs one. Most offer a free key: <b>Get a free key</b> opens the source’s page for one. Paste it as the source gives it: 8 to 200 characters, with no spaces. Courier checks the same when it opens it, and <b>Save</b> says so of one it refuses. It is sealed in this browser for Courier, which fetches the source’s prices and sends the key to that source’s host alone; this server stores only the sealed box until Courier takes it, and never shows the key again: <b>set</b>, with when, by whom and the host it is sealed for; <b>waiting</b> until Courier takes it; <b>refused</b> when Courier could not open it, found it not in a key’s shape, or holds one sealed after it: set it again. Removing the source has Courier forget its key.</p>
     <h2 id="h-key-sealed-for">Sealed for</h2><p>The one host Courier will ever send a source’s key to: the source’s own. It is sealed with the key, so nothing changed later can send it elsewhere.</p>
     <h2>Valued without a Source</h2><p>529 portfolios, 401(k) trusts and individual bonds have no free ticker. Their value comes from a statement, an import or a bank-sync balance. A statement’s value is marked <i>stale</i> once the account’s next statement is overdue.</p>
-    <h2 id="h-linked-servers">Linked Servers</h2><p>Other servers that share read-only with this one. <b>Invite Server</b> makes a code to give the other server’s admin alone: it holds this server’s link address, its key’s fingerprint and a one-time secret, and works once, for 24 hours. When they enter it, their server shows up here as a <b>request</b> with its fingerprint: compare fingerprints with them (by phone, in person) before approving. The code carries this server’s certificate as read at its link address, or, when that cannot be reached and this server serves HTTPS itself, the one it serves. When neither can be read, no code is made, since it would carry no key for the other server to pin: the dialog says <i>This server cannot read its own certificate at its link address</i>, and the link address below is the one to check. A paused link shows <b>paused</b>, until when in its tooltip; one that cannot be reached shows <b>unreachable</b>, since when in its tooltip. One that answers, but whose data this server refuses (a list of users that does not fit, a change that does not check), shows <b>refusing</b>, what was refused and why in its tooltip, and admins are alerted at once; it clears at the first exchange that takes all it sends. A change the copy’s own release cannot apply is refusing too: the other server is told why at the next exchange, and everything is asked for once; if that fails as well, the copy stays as it was until the other server runs another release, sends something new, or you press <b>Pull Now</b>. One that refuses what this server sent shows <b>refused by</b> its name, its reason in the tooltip, and admins are alerted at once; it clears once the other server takes what this one sends.</p>
+    <h2 id="h-linked-servers">Linked Servers</h2><p>Other servers that share read-only with this one. <b>Invite Server</b> makes a code to give the other server’s admin alone: it holds this server’s link address, its key’s fingerprint and a one-time secret, and works once, for 24 hours. When they enter it, their server shows up here as a <b>request</b> with its fingerprint: compare fingerprints with them (by phone, in person) before approving. Each link’s actions are the icons at its row’s end, each named by its tooltip; one the link’s state keeps (a request not yet approved, a link paused) is shown off, its tooltip saying why. The code carries this server’s certificate as read at its link address, or, when that cannot be reached and this server serves HTTPS itself, the one it serves. When neither can be read, no code is made, since it would carry no key for the other server to pin: the dialog says <i>This server cannot read its own certificate at its link address</i>, and the link address below is the one to check. A paused link shows <b>paused</b>, until when in its tooltip; one that cannot be reached shows <b>unreachable</b>, since when in its tooltip. One that answers, but whose data this server refuses (a list of users that does not fit, a change that does not check), shows <b>refusing</b>, what was refused and why in its tooltip, and admins are alerted at once; it clears at the first exchange that takes all it sends. A change the copy’s own release cannot apply is refusing too: the other server is told why at the next exchange, and everything is asked for once; if that fails as well, the copy stays as it was until the other server runs another release, sends something new, or you press <b>Pull Now</b>. One that refuses what this server sent shows <b>refused by</b> its name, its reason in the tooltip, and admins are alerted at once; it clears once the other server takes what this one sends.</p>
     <h2 id="h-link-code">Link code</h2><p>From the other server’s admin. Valid once, for 24 hours. This server connects to the address in the code, checks that server’s key against the fingerprint in it, and sends this server’s address and key; their admin approves it.</p>
     <h2 id="h-this-server-s-link-address">This server’s link address</h2><p>Where other servers reach this one, without a path: this server answers them under <code>/link/</code>. It must be reachable by the other server: a forwarded port, a reverse proxy, or both on Tailscale or WireGuard. Empty, the public URL is used. A link works when either side can reach the other.</p>
     <h2 id="h-sync-progress">Sync progress</h2><p>A first full sync, or a large change, arrives oldest first across everything shared, so the linked household’s copy fills from its earliest records and is usable up to a day while the rest arrives. While it runs, the link shows how far it has come: <i>Up to Jul 1, 2024 · 412,300 of 1,904,112 records · 47 MB of 1.2 GB of files</i>, with three thin bars: by date, from its oldest record to today; by records, of the exact count the other server took when it began; and by the bytes of the receipts and documents it sends, shown only while some are still to arrive. They move at different rates, since recent years usually hold most of the records. A pull cut short carries on where it stopped.</p>
     <h2>Broken</h2><p>The other server answered that it has no link with this one, restored from an older backup, say. End the link, or link again: a new link code, made and entered on either side, replaces this link, and the new link pulls everything afresh. Only the other server ending the link ends it here.</p>
-    <h2 id="h-certificate-changed">Its certificate changed</h2><p>The connection to each server is TLS, checked before anything is sent: a public certificate against the trusted roots, a server’s own certificate by its key, pinned when the link was made. A server whose own key changes tells its peers first; one that presents a key it did not announce is refused until you compare the new key with its admin and <b>Accept It</b>, after your password again. What crosses a link is sealed to the receiving copy’s key, so nothing in between reads it.</p>
+    <h2 id="h-certificate-changed">Its certificate changed</h2><p>The connection to each server is TLS, checked before anything is sent: a public certificate against the trusted roots, a server’s own certificate by its key, pinned when the link was made. A server whose own key changes tells its peers first; one that presents a key it did not announce is refused until you compare the new key with its admin and <b>Accept Certificate</b>, after your password again. What crosses a link is sealed to the receiving copy’s key, so nothing in between reads it.</p>
     <h2 id="h-pause-for">Pause for</h2><p>How long the link stays paused, with no data or receipts crossing either way (a share taken back, a person taken off one, or the link ended, still crosses) and no alert that it is unreachable, then resumes on its own: a duration such as <code>12h</code>, or <code>2w 3d 4h</code> for two weeks, three days and four hours. Units are w, d, h and m, largest first. A pause is at most 52 weeks: a longer stop is what <b>End Link</b> is for. <b>default</b> fills in <code>1d</code> and <b>max</b> <code>52w</code>; a blank is refused. <b>Resume Now</b> ends a pause early.</p>
     <h2>Users on Linked Servers</h2><p>Each linked server’s active users, sent at every pull and updated in place. They can be chosen when sharing, always read only, and never sign in here, join a group or own anything.</p>
     <h2 id="h-outgoing">Shared from Here</h2><p>What this server sends each linked server at its pulls: each item shared with people there, by its kind and its owner here, since when, and the people there it names. They see it read only, and only what changes travels after the first pull.</p>
     <h2>Shared from a Linked Server</h2><p>The owner on the other server chooses who here sees each share, from this server’s list of users, which links exchange. You see only the kind, the owner, the date and who it names: names and amounts stay inside the encrypted copy.</p>
     <h2>Linked Copies</h2><p>Each link’s data is kept in its own encrypted copy, under its own <b>access key</b>: 12 words made here once and kept in the household’s password manager. The master key cannot open it. The first person a share names who opens it enters the words. <b>Copy</b> shows its size, its files and the size of its worker’s own folder. <b>Waiting</b> counts changes pulled while it was locked or its release could not run here, applied once it is unlocked and its release runs. Once someone enters the words, the copy is unlocked for everyone it shares with, until it goes unused.</p>
-    <h2 id="h-waiting">Inbox full</h2><p>A copy keeps at most 1,000 changes or 500 MB waiting. At that point it takes no more data until they are applied, which needs the copy unlocked and its release running here: the pill’s tooltip names each step still missing, an unlock and what its release needs (allowing downloads, or uploading it), each gone once it is done, or says that its worker could not apply them, which each exchange tries again. What is shared and removed still arrives, and the next pull after they are applied carries on from the last change it took, so nothing is lost or sent twice.</p>
-    <h2 id="h-its-release">Its release</h2><p>A linked household’s copy is shown by their own release, which this server runs apart, with no network, so the two servers need not run the same one. <b>ready</b>: it runs here. <b>cannot show yet</b>: downloads are not allowed, it is being downloaded, it could not be fetched, it is not a published release, or it is a build this server does not have; the copy still takes everything the other server sends, waiting to be applied, and shows as soon as its release runs here. A release published more than 12 months ago is still shown, with a note asking the other household to update.</p>
-    <h2>Upload Release</h2><p>Adds the release a linked server runs to this server’s releases from its files, for a server with no Courier or downloads kept off. A published release is uploaded as GitHub holds it: its <b>Bundle</b> and its <b>Attestation</b>, checked exactly as a download is. The upload is your consent for that release alone.</p>
-    <h2 ${hid('Bundle')}>Bundle</h2><p>The release’s bundle for this server’s architecture, such as <code>moolakata-0.1.0-amd64.bundle.tar</code>: its wheels and their lock. Its manifest must name the release the linked server runs and this server’s architecture, and be the very build it runs when it names its build; anything else is refused at the file.</p>
+    <h2 id="h-waiting">Inbox full</h2><p>A copy keeps at most 1,000 changes or 500 MB waiting. At that point it takes no more data until they are applied, which needs the copy unlocked and its release running here: the pill’s tooltip names each step still missing, an unlock and what its release needs (turning on downloads, or uploading it), each gone once it is done, or says that its worker could not apply them, which each exchange tries again. What is shared and removed still arrives, and the next pull after they are applied carries on from the last change it took, so nothing is lost or sent twice.</p>
+    <h2 id="h-its-release">Its release</h2><p>A linked household’s copy is shown by their own release, which this server runs apart, with no network, so the two servers need not run the same one. <b>ready</b>: it runs here. <b>cannot show yet</b>: downloads are off, it is being downloaded, it could not be fetched, it is not a published release, it is a build this server does not have, or its server names no build; the copy still takes everything the other server sends, waiting to be applied, and shows as soon as its release runs here. A release published more than 12 months ago is still shown, with a note asking the other household to update.</p>
+    <h2 id="h-release-mark">Uploaded or missing</h2><p>Beside a linked server’s version, here and while its link waits to be approved: <b>(uploaded)</b>, a release an admin uploaded with its attestation draws its copy, its tooltip saying who and when (one uploaded without is marked by its <b>dev</b> pill alone); <b>(missing)</b>, nothing here draws it and it cannot be downloaded: click it for the uploads of that version this copy may use (of the very build its server runs, when it names one), and <b>Releases…</b> to upload one. A server that names no build (one run from a checkout) is drawn only by the upload you choose here, recorded with who chose it and when. Nothing more: a download draws it, it is on its way, or it is this server’s own release. On a server whose architecture no release is built for, the tooltip says so: upload a build made for it.</p>
+    <h2>Upload Release</h2><p>Adds a release to this server’s releases from its files, for a server with no Courier, downloads kept off, or a linked server that runs a build of its own. A published release is uploaded as GitHub holds it: its <b>Bundle</b> and its <b>Attestation</b>, checked exactly as a download is. It draws every copy whose server runs its build.</p>
+    <h2 ${hid('Bundle')}>Bundle</h2><p>The release’s bundle for this server’s architecture, such as <code>moolakata-0.1.0-amd64.bundle.tar</code>: its wheels, their lock and its pages, at most 1 GB. It must be built for this server’s architecture, and not be this server’s own release; anything else is refused at the file.</p>
     <h2 ${hid('Attestation')}>Attestation</h2><p>The file beside the bundle on the release’s page, ending in <code>.sigstore.json</code>: it proves the bundle was built by the release workflow of MojoKata/MoolaKata from that release’s tag, and when.</p>
-    <h2 ${hid('Without attestation')}>Without attestation</h2><p>For a linked server that runs a build of its own: a build never published, one whose version ends in <code>-dev</code>, or its own build of a published version. Its bundle, built from its source with the Dockerfile’s <code>bundle</code> stage, has no attestation. <b>Upload</b> asks you to confirm that nothing checks its code and that it runs as the worker of every copy whose source runs this build, with that copy’s data, then asks for your password again. Activity records who uploaded it, and each copy it draws is marked <b>dev</b>, here and in its household’s window. It stays in <b>Releases</b> until an admin removes it. A release already here with its attestation is never replaced this way.</p>
+    <h2 ${hid('Without attestation')}>Without attestation</h2><p>For a linked server that runs a build of its own: a build never published, one whose version ends in <code>-dev</code>, or its own build of a published version, or a build made for an architecture no release is built for. Its bundle, built from its source with the Dockerfile’s <code>bundle</code> stage, has no attestation. <b>Upload</b> asks you to confirm that nothing checks its code and that it runs as the worker of every copy whose source runs this build, with that copy’s data, then asks for your password again. Activity records who uploaded it, and each copy it draws is marked <b>dev</b>, here and in its household’s window. A server that names no build is drawn by it once you choose it from its <b>(missing)</b>. It stays in <b>Releases</b> until an admin removes it. A build already here with its attestation is never replaced this way.</p>
     <h2 id="h-dev-build">Dev</h2><p>This copy is drawn by a build an admin of this server uploaded with no attestation, so nothing has checked its code: a dev build, never published, or a build of a published version. Its tooltip says which, and who uploaded it and when. It draws every copy whose source runs that very build.</p>
     <h2 id="h-worker-folder">Its worker’s folder</h2><p>Each copy is applied and shown by the other household’s own release, which keeps its database and whatever else it needs in a folder of its own. This server measures that folder and never reads it; admins are alerted once it passes 2 GB. <b>Reset Copy</b> starts it over, and everything is pulled again.</p>
-    <h2>Allow Downloads</h2><p>Lets Courier fetch a linked server’s release from GitHub for this server, which checks it against its signatures before it shows the copy: Courier only carries the files. Given once for each link, it covers that server’s later releases until the link ends.</p>
+    <h2 id="h-link-downloads">Download the releases linked servers need</h2><p>On by default. Courier fetches from GitHub the published release a linked server runs, when none here draws its copy, and this server checks it against its signatures before it shows the copy: Courier only carries the files, and GitHub learns only the version asked for. Off, only uploads draw the copies of linked servers on other releases than this one.</p>
     <h2 id="h-old-release">An old release</h2><p>A linked server on a release published more than 12 months ago is still shown, with a note here and in its household’s window asking them to update: an old release goes without the fixes made since.</p>
     <h2>Create Access Key</h2><p>When a link’s first share arrives. The linked household’s copy is kept encrypted under 12 words, which this server shows once: save them in the household’s password manager, where the people its shares name can reach them. Whoever opens it first enters them, and the words open only what is shared with each person. Knowing the words opens nothing without a share. If they are lost, <b>Reset Copy</b> makes new ones.</p>
     <h2 id="h-words-saved">I have saved the 12 words</h2><p><b>Done</b> waits for this tick, and then everything shared is pulled into the copy.</p>
     <h2 id="h-release-linked-keys-after">Release linked keys after</h2><p>How long an unlocked copy’s key stays in memory with nobody viewing it: a duration such as <code>30m</code> or <code>4h</code>, <code>5m</code> to <code>1d</code>, <code>1h</code> by default. It is saved when you leave the field or press Enter. Background syncing does not count as viewing. <b>Lock Now</b> and a restart lock it sooner.</p>
-    <h2 id="h-releases">Releases</h2><p>The releases this server keeps for its linked copies, one row for each version and architecture: uploaded by an admin or downloaded through Courier. <b>Attested</b> says whether its attestation checked (its tooltip gives the day it entered the transparency log), or <b>dev</b> for one uploaded without. <b>Links</b> counts the copies it draws, their servers in its tooltip. A copy is drawn by the release whose build is the very one its server runs, which each server names beside its version; a server built outside the release workflow names none, and is drawn only by a build uploaded for its own link. A release with its attestation takes the place of one without; one without never takes the place of one with.</p><p><b>Remove</b> deletes the release and its files, recorded in Activity. It is off while a copy is drawn by it, its tooltip naming which. A release that no copy is drawn by raises an alert to admins, so they remove it, or keep it by dismissing the alert.</p>
+    <h2 id="h-releases">Releases</h2><p>The releases this server keeps for its linked copies, one row for each version and build: uploaded by an admin or downloaded through Courier. <b>Version</b> gives its build’s short id beside it. <b>Attested</b> says whether its attestation checked (its tooltip gives the day it entered the transparency log), or <b>dev</b> for one uploaded without. <b>From</b> is <b>GitHub</b> for a download, or who uploaded it. <b>Links</b> counts the copies it draws, their servers in its tooltip. A copy is drawn by the release of the very build its server runs, which each server names beside its version. A release with its attestation takes the place of one of the same build without; one without never takes the place of one with.</p><p><b>Upload Release…</b> adds a release from its files: its bundle and its attestation, or, <b>Without attestation</b>, a build’s bundle alone. It draws every copy whose server runs its build.</p><p>The trash button removes the release and its files, recorded in Activity. It is off while a copy is drawn by it. A release that drew a copy and draws none now raises an alert to admins, so they remove it, or keep it by dismissing the alert; one that never drew a copy (an upload waiting to be chosen, one made ahead of a linked server’s upgrade) raises nothing, its <b>Links</b> of 0 showing it.</p>
+    <h2 id="h-build-id">Build</h2><p>A release’s build, by the first 8 digits of its id: the SHA-256 of what it was built from, its source commit, its lock file and its pages. Every architecture’s build of one release has the same id, so servers on different machines match.</p>
     <h2 id="h-household-avatar">Household avatar</h2><p>An image, made a small square in your browser before it is saved, or initials on a color; <b>Remove</b> goes back to initials. Shown at the top of the sidebar, and on linked servers, which always show it as you set it.</p><h2 id="h-household-initials">Household initials</h2><p>The household’s avatar while it has no image: one to three letters.</p><h2 id="h-household-color">Household color</h2><p>The color behind the initials, picked from the swatch’s menu: one of the palette’s twelve, the same colors tags, charts and a linked household’s window take. The initials are drawn in the text color that reads on each, in the dark and the light theme alike.</p>
     <h2>Alerts</h2><p>Alerts tell people when something needs them. Each user chooses in Profile whether they are emailed.</p>
     <h2 id="h-alert-when-a-source-has-failed-for">Alert when a source has failed for</h2><p>How long a price source, email, the bitcoin explorer or node, or a linked server may fail before admins, and a wallet’s owner, are alerted: a duration such as <code>12h</code> or <code>1w 3d</code>, <code>1h</code> to <code>2w</code>, <code>2d</code> by default.</p>
@@ -5755,7 +5830,7 @@ const GUIDES = {
      <h2>Lock Now</h2><p>Locks the copy for everyone at once. It also locks after an hour unused and when the server restarts.</p>
     <h2 id="h-color">Color</h2><p>Tints this household’s window for you; other people choose their own. The palette button beside your name opens the colors in a menu, this household’s marked: a click on one, or Enter on the one ↑ and ↓ reach, sets it at once, and Escape leaves it as it was. The name and avatar always come from their server.</p>
     <blockquote>A locked copy keeps syncing. Changes wait, encrypted, and are applied when it opens.</blockquote>
-    <h2 id="h-cant-show">Cannot show yet</h2><p>This household’s copy is shown by their own release, run on this server. Until it can run, the window says why: an admin has not allowed downloads for this link, nor uploaded its release, yet (Settings › Linked Servers), it is still downloading, it could not be fetched, or it is not a published release, which an admin may upload as a dev build. The copy still takes everything the other household sends, waiting to be applied by their release, so it is up to date the moment it can be shown. Once 1,000 changes or 500 MB wait, the sync line says <b>inbox full</b> with what is missing: only what is shared and removed arrives until then, and the next pull carries on from there.</p>
+    <h2 id="h-cant-show">Cannot show yet</h2><p>This household’s copy is shown by their own release, run on this server. Until it can run, the window says the one thing missing and what an admin here does about it: this server does not have it (upload it, or turn on downloads, in Settings › Linked Servers), it is downloading it, it could not be fetched, it is not a published release, which an admin may upload as a dev build, its server reports no build, so an admin uploads its build in Releases and chooses it from its version’s (missing) menu, or no release is built for this server’s architecture. The copy still takes everything the other household sends, waiting to be applied by their release, so it is up to date the moment it can be shown. Once 1,000 changes or 500 MB wait, the sync line says <b>inbox full</b> with what is missing: only what is shared and removed arrives until then, and the next pull carries on from there.</p>
     <h2>Not arrived</h2><p>A receipt or document still on its way: asked for again at the next exchange, and opened once it has come.</p>
     <h2 id="h-dev-build">Dev</h2><p>This window is drawn by a build an admin of this server uploaded with no attestation, so nothing has checked its code. Its tooltip says whether it is a dev build or a build of a published version, and who uploaded it and when.</p>`,
   alerts: `<h1>Alerts</h1><p>What needs you. Activity records what happened; an alert asks for something to be done.</p><div class="shot">screenshot · alerts</div>
@@ -6129,6 +6204,7 @@ document.addEventListener('focusin', (e) => {
 function render() {
   applyTheme();
   setTimeout(colorMenuFromState);
+  setTimeout(releaseMenuFromState);
   const { screen, param } = route();
   // The screens outside the frame: the card alone, with the help pane beside it as in the frame.
   if (state.signedOut || AUTH_SCREENS.includes(screen)) {
@@ -6382,7 +6458,7 @@ function renderLinked() {
   const undrawn = !!state.linkUndrawn && !state.locked && !missing;
   const closed = state.locked || !!missing || undrawn;
   const title = missing ? 'Cannot Show Yet' : state.locked ? 'Locked' : ({ dashboard: 'Dashboard', accounts: 'Accounts', account: 'Account', portfolios: 'Portfolios', positions: 'Positions', transactions: 'Transactions', projections: 'Projections', budgets: 'Budgets', gifts: 'Gifts', giving: 'Giving', taxes: 'Taxes', receipts: 'Receipts' }[sub] || 'Not found');
-  const body = missing ? `<div class="card locked-card" data-help="cant-show">${hhAv(P, 56)}<h3>${P.name}</h3><p class="small dim">${linkSync()}</p><p>${P.id} runs version 0.1.0, which this server cannot show yet: ${linkMissing(true)}.</p></div>`
+  const body = missing ? `<div class="card locked-card" data-help="cant-show">${hhAv(P, 56)}<h3>${P.name}</h3><p class="small dim">${linkSync()}</p><p>${linkMissing(true)}</p></div>`
     : state.locked ? `<div class="card locked-card">${hhAv(P, 56)}<h3>${P.name}</h3><p class="small dim">${linkSync()}</p>${field('Access key', '<textarea class="in" rows="3" autocomplete="off" spellcheck="false"></textarea>')}<button class="btn primary" data-act="unlock">${icon('lock')} Open</button></div>`
     : `<div class="peer-strip">${icon('link')}<b>${P.id}</b><span>read only</span>${state.linkDevBuild ? `<span data-help="dev-build">${devBuildPill()}</span>` : ''}<span class="dim">synced 41 min ago</span><span class="dim">unlocked by ${state.unlockedBy} at 14:05 · locks after an hour unused</span><span class="spacer"></span><button class="btn sm" data-act="lock">${icon('lock')} Lock Now</button></div>${state.linkTooOld ? attention(LINK_OLD) : ''}${undrawn ? `<div class="notice bad" role="alert">${icon('alert')}<div>Version ${linkRel()} could not draw this window: reload the page.</div></div>` : (PEER_SCREENS[sub] || (() => '<div class="empty">Nothing here.</div>'))(P, sp)}`;
   $('#root').innerHTML = `<div class="app peer ${state.collapsed ? 'collapsed' : ''} ${state.help ? 'help-open' : ''}" style="--peer:${peerHue()}">
@@ -6760,7 +6836,10 @@ const MOCK_STATES = [
   ['link-cap-no-worker', 'A locked copy’s inbox full while its release cannot run: inbox full, both steps named', 'Linked Households', () => !!state.linkFullNoWorker, (v) => { state.linkFullNoWorker = v; }],
   ['link-cap-cant-apply', 'An unlocked copy’s inbox full that its worker could not apply: inbox full', 'Settings', () => !!state.linkCantApply, (v) => { state.linkCantApply = v; if (v) state.locked = false; }],
   ['link-no-files', 'A pull with no files due: two progress bars', 'Settings', () => !!state.linkNoFiles, (v) => { state.linkNoFiles = v; }],
-  ['link-no-consent', 'A linked server’s release not allowed yet: cannot show yet', 'Linked Households', () => !!state.linkNoConsent, (v) => { state.linkNoConsent = v; }],
+  ['link-no-consent', 'Downloads off: a linked copy’s release (missing), cannot show yet', 'Linked Households', () => !!state.linkNoConsent, (v) => { state.linkNoConsent = v; }],
+  ['link-no-build', 'A linked server that names no build: (missing) until an upload is chosen', 'Linked Households', () => !!state.linkNoBuild, (v) => { state.linkNoBuild = v; }],
+  ['link-no-arch', 'A server no release is built for (riscv64): its copy’s release (missing)', 'Linked Households', () => !!state.linkNoArch, (v) => { state.linkNoArch = v; }],
+  ['release-menu', 'The (missing) dropdown open, an upload to choose (Settings › Linked Servers)', 'Settings', () => !!state.releaseMenu, (v) => { state.releaseMenu = v; if (v) state.linkNoBuild = true; }],
   ['household-color-menu', 'A linked household’s color menu open (its user tile)', 'Linked Households', () => !!state.hhColorMenu, (v) => { state.hhColorMenu = v; }],
   ['link-too-old', 'A linked server’s release over 12 months old: shown, with a notice', 'Linked Households', () => !!state.linkTooOld, (v) => { state.linkTooOld = v; }],
   ['link-undrawn', 'A linked household’s window its release’s page could not draw', 'Linked Households', () => !!state.linkUndrawn, (v) => { state.linkUndrawn = v; }],
@@ -6774,8 +6853,9 @@ const MOCK_STATES = [
   ['courier-refused', 'Courier refused the last call, in its words: refused (Settings › Courier)', 'Settings', () => !!state.courierRefused, (v) => { state.courierRefused = v; }],
   ['courier-moved', 'The public URL changed since Courier was paired: Links pinned to, pairing again (needs code with Courier installed on its own) (Settings › Courier)', 'Settings', () => !!state.courierMoved, (v) => { state.courierMoved = v; }],
   ['courier-cap', 'Courier reached its daily send cap of 200 emails (Alerts, Settings › Email)', 'Settings', () => !!state.courierCap, (v) => { state.courierCap = v; }],
-  ['link-dev-build', 'A linked copy drawn by a build uploaded without attestation: dev', 'Linked Households', () => !!state.linkDevBuild, (v) => { state.linkDevBuild = v; }],
-  ['release-unused', 'A release no linked copy is drawn by: Remove on, and its alert', 'Settings', () => !!state.releaseUnused, (v) => { state.releaseUnused = v; }],
+  ['link-uploaded', 'A linked copy drawn by a release uploaded with its attestation: (uploaded)', 'Linked Households', () => !!state.linkUploaded, (v) => { state.linkUploaded = v; }],
+  ['link-dev-build', 'A linked copy drawn by a build uploaded without attestation: its dev pill alone', 'Linked Households', () => !!state.linkDevBuild, (v) => { state.linkDevBuild = v; }],
+  ['release-unused', 'A release whose copies moved on (it drew one, now none): its trash button on, and its alert', 'Settings', () => !!state.releaseUnused, (v) => { state.releaseUnused = v; }],
   ['no-landlock', 'A host without Landlock', 'Settings', () => !!state.noLandlock, (v) => { state.noLandlock = v; }],
   ['unlimited', 'A strategy with unlimited risk', 'Positions', () => !!state.unlimitedRisk, (v) => { state.unlimitedRisk = v; }],
   ['btc-unsaved', 'Bitcoin not saved yet (Settings › Bitcoin)', 'Settings', () => !!state.btcUnsaved, (v) => { state.btcUnsaved = v; }],
@@ -7035,7 +7115,10 @@ document.addEventListener('click', (e) => {
     case 'mjoin': state.joinable = !state.joinable; render(); break;
     case 'mlinkcert': state.linkCert = !state.linkCert; render(); break;
     case 'mlinkbroken': state.linkBroken = !state.linkBroken; render(); break;
-    case 'mlinkconsent': state.linkNoConsent = false; state.linkFullNoWorker = false; toast('Downloads allowed for doe-parents: Courier is fetching version 0.1.0'); render(); break;
+    case 'mlinkdownloads': state.linkNoConsent = !linkNoConsent() ? true : false; if (!state.linkNoConsent) state.linkFullNoWorker = false; toast(state.linkNoConsent ? 'Downloads off' : 'Downloads on: Courier is fetching version 0.1.0 for doe-parents'); render(); break;
+    case 'mrelmenu': e.stopPropagation(); $('#menu') ? closeMenu() : releaseMenu(t); break;
+    case 'mrelpick': closeMenu(); state.releaseMenu = false; state.linkNoBuild = false; state.linkDevBuild = true; toast('Chosen for the copy from doe-parents'); render(); break;
+    case 'mreleases': closeMenu(); state.releaseMenu = false; $('#releases')?.scrollIntoView({ block: 'start' }); $('#releases [data-v=uploadRelease]')?.focus(); break;
     case 'mconnmoved': state.connectorMoved = !state.connectorMoved; render(); break;
     case 'mconnaccept': state.connectorMoved = false; toast('203.0.113.77 is the connector’s known address (after your password)'); render(); break;
     case 'mlandlock': state.noLandlock = !state.noLandlock; render(); break;

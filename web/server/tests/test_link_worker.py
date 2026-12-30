@@ -241,14 +241,15 @@ def test_locking_the_copy_closes_it_in_its_worker_and_stops_the_worker(server, s
 
 def test_a_copy_whose_release_cant_run_says_whats_missing(server, setup):  # noqa: F811
     link_id, _, jane, _ = _unlocked(server, setup)
+    _downloads(server, False)
     _set(server, link_id, peerVersion="1.6.0", peerBuild=BUILD)
     r = jane.get(f"/ui/api/linked/{link_id}/items")
     assert r.status_code == 409, r.text
     assert r.json()["code"] == "cant-show"
-    assert "allow downloads or upload it in Settings › Linked Servers" in r.text
+    assert OFF in r.text
     st = jane.get(f"/ui/api/linked/{link_id}").json()
-    assert st["release"] == "1.6.0"
-    assert st["releaseMissing"] == "allow downloads or upload it in Settings › Linked Servers"
+    assert (st["release"], st["releaseMark"]) == ("1.6.0", "missing")
+    assert st["releaseMissing"] == OFF
 
 
 def test_a_worker_answer_in_no_shape_is_refused(server, setup, monkeypatch):  # noqa: F811
@@ -308,7 +309,8 @@ def test_opening_the_copy_in_its_worker_waits_for_a_release_and_an_unlock(server
         workers.opened(server, _link(server, link_id))
     assert (e.value.code, e.value.message) == (
         "cant-show",
-        "allow downloads or upload it in Settings › Linked Servers",
+        "doe-parents runs version 1.6.0, which this server is downloading: it shows once it is "
+        "here.",
     )
 
 
@@ -322,26 +324,50 @@ def dated(server):
     clock.fix(None)
 
 
+OFF = (
+    "doe-parents runs version 1.6.0, which this server does not have: upload it, or turn on "
+    "downloads, in Settings › Linked Servers."
+)
+
+
 def _date(data_dir, version, published):
     catalog._keep_date(data_dir, version, published)
+
+
+def _downloads(server, on: bool) -> None:
+    """Download the releases linked servers need, turned on or off (S11.10.2.1)."""
+    from moolakata import settings
+    from moolakata.ids import SYSTEM
+
+    with server.db.tx(unscoped="test") as s:
+        settings.put(s, "linkDownloads", on, SYSTEM)
 
 
 def test_a_copys_release_runs_only_when_it_may(server, setup, dated):  # noqa: F811
     link_id, *_ = setup
     look = lambda: workers.release(server, _link(server, link_id))  # noqa: E731
     assert look().state == workers.READY, "no release named yet: nothing to draw"
-    _set(server, link_id, peerVersion=server.version)
+    _set(server, link_id, peerVersion=server.version, peerBuild=server.build)
     assert look().state == workers.READY, "this server's own"
-    _set(server, link_id, peerVersion="0.1.5-dev")
+    _set(server, link_id, peerVersion=server.version, peerBuild=None)
+    assert look().state == workers.NO_BUILD, "its version, but nothing says it is its build"
+    _set(server, link_id, peerVersion="0.1.5-dev", peerBuild=BUILD)
     assert look().state == workers.UNPUBLISHED
     _set(server, link_id, peerVersion="1.6.0", peerBuild=BUILD)
-    assert look().state == workers.NO_CONSENT
-    assert look().missing() == "allow downloads or upload it in Settings › Linked Servers"
-    _set(server, link_id, downloadsAllowedAt=clock.now(), downloadsAllowedById=_admin(server))
+    _downloads(server, False)
+    assert look().state == workers.DOWNLOADS_OFF
+    assert look().missing("doe-parents") == OFF
+    _downloads(server, True)
     assert look().state == workers.DOWNLOADING
     catalog.fetches(dated).failed["1.6.0"] = "its attestation is missing"
-    assert look().missing() == "it could not be fetched: its attestation is missing"
+    assert look().missing("doe-parents") == (
+        "doe-parents runs version 1.6.0, which could not be fetched (its attestation is "
+        "missing): upload it in Settings › Linked Servers."
+    )
     catalog.fetches(dated).failed.clear()
+    catalog._keep_date(dated, "1.6.0", dt.datetime(2026, 6, 1, tzinfo=dt.UTC), "c" * 64)
+    assert look().state == workers.OTHER_BUILD, "the published build is known, and another"
+    (dated / "releases" / "published.json").unlink()
     _date(dated, "1.6.0", None)
     assert look().state == workers.UNPUBLISHED, "GitHub has no such release"
     _date(dated, "1.6.0", dt.datetime(2025, 3, 1, tzinfo=dt.UTC))
@@ -405,7 +431,7 @@ def test_a_copy_that_cant_take_data_pulls_the_registry_alone(server, setup):  # 
     assert r.status_code == 200, r.text
     words = " ".join(r.json()["words"])
     assert workers.blocked(server, link()) is None, "no worker yet: it takes everything"
-    _set(server, link_id, peerVersion=server.version)
+    _set(server, link_id, peerVersion=server.version, peerBuild=server.build)
     assert workers.blocked(server, link()) is None
     inbox = handoff(server.config.data_dir, link_id, "inbox")
     inbox.mkdir(parents=True, exist_ok=True)
@@ -438,7 +464,7 @@ def test_a_full_inbox_asks_for_the_registry_alone_and_no_worker_yet_for_everythi
     with pytest.raises(manage.LinkError):
         manage._exchange(server, link_id)
     assert "registryOnly" not in sent["/link/v1/exchange"], "no worker yet: everything (S11.10.4)"
-    _set(server, link_id, peerVersion=server.version)
+    _set(server, link_id, peerVersion=server.version, peerBuild=server.build)
     inbox = handoff(server.config.data_dir, link_id, "inbox")
     inbox.mkdir(parents=True, exist_ok=True)
     for n in range(workers.MAX_CHANGES):
@@ -448,53 +474,56 @@ def test_a_full_inbox_asks_for_the_registry_alone_and_no_worker_yet_for_everythi
     assert sent["/link/v1/exchange"]["registryOnly"] is True, "waiting for an unlock"
 
 
-# --- consent, and fetching ahead -----------------------------------------------------------------
+# --- downloads, and fetching ahead --------------------------------------------------------------
 
 
-def test_allow_downloads_is_given_once_per_link_and_fetches_at_once(server, setup, monkeypatch):  # noqa: F811
-    link_id, admin, jane, _ = setup
+def test_downloads_are_on_by_default_and_turning_them_on_fetches_at_once(
+    server,
+    setup,  # noqa: F811
+    monkeypatch,
+):
+    """S11.10.2.1: one setting for every link, on by default; turned on again, each copy's
+    missing release is fetched at once, and Courier, not the server, reaches GitHub."""
+    link_id, admin, _, _ = setup
     asked = []
     monkeypatch.setattr(
-        catalog, "fetch_soon", lambda srv, v, done=None, link_id=None: asked.append(v) or True
+        catalog, "fetch_soon", lambda srv, v, done=None, build=None: asked.append(v) or True
     )
     _set(server, link_id, peerVersion="1.6.0", peerBuild=BUILD)
-    assert jane.post(f"/ui/api/settings/links/{link_id}/downloads").status_code == 403
-    r = admin.post(f"/ui/api/settings/links/{link_id}/downloads")
-    assert r.status_code == 200, r.text
-    assert r.json()["linkedCopy"]["downloadsAllowed"] is True
-    assert r.json()["linkedCopy"]["releaseState"] == workers.DOWNLOADING
-    assert asked == ["1.6.0"]
-    first = _link(server, link_id).downloadsAllowedAt
-    admin.post(f"/ui/api/settings/links/{link_id}/downloads")
-    assert _link(server, link_id).downloadsAllowedAt == first, "given once"
-    feed = [x["text"] for x in admin.get("/ui/api/activity").json()["items"]]
-    assert feed.count("Ada Admin allowed downloads of the releases doe-parents runs") == 1, feed
+    values = admin.get("/ui/api/settings").json()["values"]
+    assert values["linkDownloads"] is True
+    from edits import save_settings
+
+    assert save_settings(admin, {"linkDownloads": False}).status_code == 200
+    copy = admin.get("/ui/api/settings/links").json()["links"][0]
+    assert copy["linkedCopy"]["releaseState"] == workers.DOWNLOADS_OFF
+    assert copy["release"]["mark"] == "missing"
+    assert admin.get("/ui/api/settings/courier").json()["hosts"] == [], "nothing to reach"
+    assert asked == [], "turned off: nothing fetched"
+    assert save_settings(admin, {"linkDownloads": True}).status_code == 200
+    assert asked == ["1.6.0"], "fetched at once"
     assert "github.com" not in server.guard.snapshot()[0], "Courier reaches GitHub, not the server"
     hosts = admin.get("/ui/api/settings/courier").json()["hosts"]
     assert {h["host"] for h in hosts} >= {"api.github.com", "github.com"}, "listed as Courier's"
     assert {h["section"] for h in hosts} == {"links"}
-    assert admin.post("/ui/api/settings/links/Link_nope/downloads").status_code == 404
-
-
-def test_allow_downloads_is_for_a_live_link(server, setup):  # noqa: F811
-    link_id, admin, _, _ = setup
-    _set(server, link_id, state="ended")
-    assert admin.post(f"/ui/api/settings/links/{link_id}/downloads").status_code == 409
 
 
 def test_a_release_is_fetched_ahead_only_when_it_may_be(server, setup, monkeypatch):  # noqa: F811
     link_id, *_ = setup
     asked = []
     monkeypatch.setattr(
-        catalog, "fetch_soon", lambda srv, v, done=None, link_id=None: asked.append(v) or True
+        catalog, "fetch_soon", lambda srv, v, done=None, build=None: asked.append(v) or True
     )
     ahead = lambda: workers.ahead(server, _link(server, link_id))  # noqa: E731
     _set(server, link_id, peerVersion="1.6.0", peerBuild=BUILD)
-    assert ahead() is False, "not allowed"
-    _set(server, link_id, downloadsAllowedAt=clock.now(), downloadsAllowedById=_admin(server))
+    _downloads(server, False)
+    assert ahead() is False, "downloads off"
+    _downloads(server, True)
     assert ahead() is True and asked == ["1.6.0"]
+    put_release(server, "1.6.0", published=clock.now())
+    assert ahead() is False, "its build is here"
     for version in (server.version, "0.3.0-dev", None):
         _set(server, link_id, peerVersion=version)
         assert ahead() is False
-    _set(server, link_id, peerVersion="1.6.0", peerBuild=BUILD, state="ended")
+    _set(server, link_id, peerVersion="1.7.0", peerBuild=BUILD, state="ended")
     assert ahead() is False

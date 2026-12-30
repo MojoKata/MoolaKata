@@ -37,6 +37,9 @@ COPY docs/mockups/MoolaKata-mock.html docs/mockups/
 #   docker buildx build -f web/install/Dockerfile --target bundle --output type=local,dest=DIR .
 FROM build AS bundle-build
 ARG TARGETARCH
+# The commit it is built from, one of its build id's inputs (S17.10.2): the release workflow's
+# checkout; empty for a build that names none, whose id is then its lock's and pages' alone.
+ARG SOURCE_COMMIT=""
 COPY web/install/bundle-build-requirements.txt /tmp/
 # Its build backend by the hashes pinned for it, never whatever PyPI has newest.
 RUN cd web/server \
@@ -47,7 +50,7 @@ RUN cd web/server \
        -r /bundle/requirements.txt -d /bundle/wheels \
     && cd /opt/moolakata \
     && /opt/moolakata/venv/bin/python -m moolakata.releases.bundle make /out "$(cat web/VERSION)" \
-       "$TARGETARCH" /bundle/wheels /bundle/requirements.txt web/ui \
+       "$TARGETARCH" /bundle/wheels /bundle/requirements.txt web/ui "$SOURCE_COMMIT" \
     && mkdir /build \
     && /opt/moolakata/venv/bin/python -m moolakata.releases.bundle build \
        "/out/moolakata-$(cat web/VERSION)-$TARGETARCH.bundle.tar" > /build/BUILD
@@ -65,8 +68,9 @@ RUN groupadd --gid 10001 moolakata \
     && install -d -o 10001 -g 10001 -m 0755 /var/lib/moolakata-pairing \
     && install -d -o 0 -g 0 -m 0755 /etc/moolakata
 COPY --from=build /opt/moolakata /opt/moolakata
-# Its own build digest, of the bundle built with it from this checkout (S11.10.2, S17.10.2):
-# what a linked server matches the release that draws this server's copies by.
+# Its own build id, the one its bundle's manifest names (S11.10.2, S17.10.2): the SHA-256 of
+# its inputs, the same on every architecture, which a linked server matches the release that
+# draws this server's copies by.
 COPY --from=bundle-build /build/BUILD /opt/moolakata/web/BUILD
 ENV PATH=/opt/moolakata/venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \

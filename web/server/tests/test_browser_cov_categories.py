@@ -26,7 +26,7 @@ def press(page, tool: str, cat: dict) -> None:
     """A category's row tool pressed: the household's categories grow with every test a worker
     runs, so its row is scrolled to first."""
     row_by_id(page, TREE, cat["id"])
-    page.click(f'button[aria-label="{tool} {cat["name"]}"]')
+    page.click(f'button[aria-label="{tool} {cat["name"]}…"]')
 
 
 def new(h, name: str, **kw) -> dict:

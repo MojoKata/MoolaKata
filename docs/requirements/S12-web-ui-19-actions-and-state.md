@@ -35,13 +35,14 @@
        **No** drawn as links (*Possible transfer: Checking ↔ Savings. Pair them as one transfer? Yes No*);
        each answer's name for a screen reader says the whole answer (*Yes, pair them as one transfer*).
     5. **Opening a record** from a list is a tool at the end of its row, an icon-only button,
-       never a click on the row. Its name says what it does and to what (*Edit Whole Foods*,
-       *View Whole Foods*), as its tooltip:
+       never a click on the row: the last of its row actions (S12.20.19). Its name says what
+       it does and to what, with "…" as it opens a dialog (S12.20.19.1): *Edit Whole Foods…*,
+       *View Whole Foods…*, as its tooltip:
        1. A **pencil** when the dialog it opens has anything the person may change. Where
           that is only their own part of a record they read (a transaction they read,
           counted in a budget of their own), the dialog holds just that part, under the
           record named once and one line of what it holds beyond its row (S12.18.6.5), and
-          the pencil says so (*Leave Rent out of your budgets*).
+          the pencil says so (*Leave Rent out of your budgets…*).
        2. An **eye** when it is only to be read, and only where the record holds more than its
           row; a row that shows the whole of what one may only read has no tool.
        3. A row's own control stays only for the one field the row is mostly there to set (a
