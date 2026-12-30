@@ -225,8 +225,8 @@ def test_documents_are_attached_to_every_row_ticked(browser, household, table):
 def test_the_document_pickers_empty_lists_say_where_documents_are_uploaded(
     browser, household, table
 ):
-    """S12.2.3: with the inbox empty the picker says so and links to Documents; All with none
-    says none are uploaded yet."""
+    """S12.2.3: with the inbox empty the picker says so, of the kind it filters by, and links to
+    Documents; All with none says none are uploaded yet."""
     h = household
     _, path = table
     page, problems = signed_in(browser, h, path, ROW.format("Cov baker"))
@@ -237,6 +237,8 @@ def test_the_document_pickers_empty_lists_say_where_documents_are_uploaded(
     )
     page.get_by_role("button", name="Attach a document to Cov baker").click()
     picker = page.get_by_role("dialog", name="Attach Document", exact=True)
+    expect(picker.get_by_text("Nothing of kind Receipt in the inbox.", exact=False)).to_be_visible()
+    choose(picker.locator("#f-picker-kind"), label="Any kind")
     expect(picker.get_by_text("Nothing in the inbox.", exact=False)).to_be_visible()
     picker.get_by_role("radio", name="All", exact=True).click()
     expect(picker.get_by_text("No documents yet.", exact=False)).to_be_visible()

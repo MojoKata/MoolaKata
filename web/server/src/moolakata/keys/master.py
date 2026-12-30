@@ -235,7 +235,7 @@ class DataKeys:
         return DataKeys(
             database=hkdf(data_key, "moolakata database"),
             # Its label is fixed (S15.3.2): a keyring of any day derives the same key.
-            documents=X25519PrivateKey.from_private_bytes(hkdf(data_key, "moolakata receipts")),
+            documents=X25519PrivateKey.from_private_bytes(hkdf(data_key, "moolakata documents")),
             secrets=hkdf(data_key, "moolakata secrets"),
         )
 

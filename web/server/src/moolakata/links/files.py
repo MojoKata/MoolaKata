@@ -8,8 +8,10 @@ it sends.
 
 A file crosses with its kind and what was read from it (`meta`): a document's date, amount,
 payee, text, its public tags (never a private one, S9.6.1) and what it is attached to (the
-transaction, gift or donation); a tax book document's date, form and issuer (as its payee) and
-text. Never its type: the receiver finds that from its bytes (S11.9.6.5)."""
+transaction, gift or donation), and for a document shared as an item of its own whom it is
+about when it is kept on a person who is a user here (`about`, S11.5.1.2); a tax book document's
+date, form and issuer (as its payee) and text. Never its type: the receiver finds that from its
+bytes (S11.9.6.5)."""
 
 import base64
 from collections.abc import Iterator
@@ -172,6 +174,39 @@ def _tags_since(since: int):
     )
 
 
+def _kept_on_a_person_since(since: int):
+    """A document kept on a person, or taken off one, since `since`: whom its `meta` says it is
+    about changed with it (S11.5.1.2)."""
+    link, r = T("DocumentLink"), T("Document")
+    return (
+        select(link.c.id)
+        .where(link.c.documentId == r.c.id, link.c.kind == "person", link.c[STAMP] > since)
+        .exists()
+    )
+
+
+def about(s, document_id: str) -> str | None:
+    """Whom a person's document is about, as a link names them (S11.5.1.2): the user here who
+    is the person it is kept on (the first kept, by the links' order), none when no local user
+    is that person."""
+    link, user = T("DocumentLink"), T("User")
+    return s.execute(
+        ordered(
+            select(user.c.id)
+            .select_from(link.join(user, user.c.personId == link.c.itemId))
+            .where(
+                link.c.documentId == document_id,
+                link.c.kind == "person",
+                link.c.deleted == false(),
+                user.c.linkId.is_(None),
+                user.c.deleted == false(),
+            ),
+            "default",
+            model=link,
+        ).limit(1)
+    ).scalar()
+
+
 def due_query(items, whole: list[str], changed: list[str], since: int | None, up_to: int):
     """The files the change sends: every live one of an item sent whole, and of the rest those
     written, newly attached or retagged after `from`; one row each document and item, with
@@ -207,6 +242,8 @@ def due_query(items, whole: list[str], changed: list[str], since: int | None, up
             else literal(None, Text)
         )
         fresh = (r.c[STAMP] > since) | (per.c.seq > since) | _tags_since(since)
+        if kind == "document":
+            fresh = fresh | _kept_on_a_person_since(since)
         terms = []
         if w:
             terms.append(per.c.item.in_(w))
@@ -331,6 +368,11 @@ def entry(m, tags: list[str], s, thumbnails: bool = True) -> dict:
         }
         if kind in ON:
             meta[ON[kind]] = m["_txn"]
+        if kind == "document":
+            # Shared as an item of its own, a person's document names whom it is about.
+            who = about(s, m["id"])
+            if who is not None:
+                meta["about"] = who
     return {
         "id": m["id"],
         "itemId": m["_i"],

@@ -17,6 +17,7 @@ import { Reads } from './reads.js';
 import { Icon } from '../kit/icon.js';
 import { toast } from '../kit/toast.js';
 import { ACCEPT, uploadAll } from './document-files.js';
+import { kindName } from './document-kinds.js';
 import { BY_TYPE } from '../account-types/index.js';
 import { Dec, dec, num } from '../kit/dec.js';
 import { READ_ONLY, Record, whyNotAdd, whyRead } from '../app/draft.js';
@@ -66,6 +67,10 @@ const SOURCES = /** @type {[string, string][]} */ ([
   ['estimate', 'Estimate'],
 ]);
 const SOURCE = Object.fromEntries(SOURCES);
+/** The kinds an item's upload offers (S1.10.1), a photo first. */
+const ITEM_KINDS = /** @type {[string, string][]} */ (
+  ['photo', 'appraisal', 'certificate', 'receipt', 'other'].map((k) => [k, kindName(k)])
+);
 const METAL = Object.fromEntries(METALS);
 const clean = (/** @type {string} */ s) => (s ? String(s).replace(/[$,%\s]/g, '') : '');
 
@@ -903,6 +908,8 @@ function Improvements({ it, rec, draft }) {
  */
 function Documents({ it, rec }) {
   const [busy, setBusy] = useState(false);
+  // What the next upload's files are (S1.10.1): given to each of them, never guessed.
+  const [kind, setKind] = useState('photo');
   // Each document kept is named: those read with the item, and each one uploaded here.
   const [names, setNames] = useState(
     /** @type {{ [id: string]: string }} */ (Object.fromEntries(
@@ -913,7 +920,7 @@ function Documents({ it, rec }) {
   const send = async (/** @type {FileList} */ files) => {
     setBusy(true);
     try {
-      const made = await uploadAll(files, { receipt: 'false' });
+      const made = await uploadAll(files, { kind });
       setNames({ ...names, ...Object.fromEntries(made.map((r) => [r.id, r.fileName])) });
       rec.set('documentIds', [...ids, ...made.map((r) => r.id)]);
     } finally {
@@ -947,14 +954,24 @@ function Documents({ it, rec }) {
     ${!it.access.writable
       ? html`<${Action} class="btn sm" why=${READ_ONLY}><${Icon} name="upload" /> Add</${Action}>`
       : html`
-        <label class="btn sm" for="f-item-files"><${Icon} name="upload" /> ${busy
-          ? 'Uploading…'
-          : 'Add'}</label><input
-          id="f-item-files" class="sr-only" type="file" multiple
-          accept=${ACCEPT} data-help="photos-and-documents" onChange=${(/** @type {any} */ e) => {
-            send(e.currentTarget.files);
-            e.currentTarget.value = '';
-          }} />
+        <div class="row">
+          <${Field} label="Kind" help="photos-and-documents" id="item-files-kind"><${Select}
+            value=${kind} options=${ITEM_KINDS} onChange=${setKind} /></${Field}>
+          <label class="btn sm" style=${{
+            alignSelf: 'end',
+            flex: '0 0 auto',
+            marginBottom: '14px',
+          }}
+            for="f-item-files"><${Icon}
+            name="upload" /> ${busy ? 'Uploading…' : 'Add'}</label><input
+            id="f-item-files" class="sr-only" type="file" multiple
+            accept=${ACCEPT} data-help="photos-and-documents" onChange=${(
+              /** @type {any} */ e,
+            ) => {
+              send(e.currentTarget.files);
+              e.currentTarget.value = '';
+            }} />
+        </div>
       `}
   `;
 }

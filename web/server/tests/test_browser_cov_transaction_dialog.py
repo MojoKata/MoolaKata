@@ -4,7 +4,7 @@ attached already is not attached again; shares moved in take lots added and remo
 uses an account of its own, taken away after it with what it holds."""
 
 import pytest
-from browser import asked_discard, choose, made, pick_documents, signed_in, wait
+from browser import GRID_ROWS, asked_discard, choose, made, pick_documents, picked, signed_in, wait
 from edits import attach, detach, drop, make
 from playwright.sync_api import expect
 from test_documents import png
@@ -62,14 +62,17 @@ def test_reimbursable_offers_the_money_out_as_what_is_paid_back(browser, househo
 
 
 def test_a_transactions_documents_show_and_one_attached_already_is_not_again(browser, household):
-    """S9.3: the documents attached show as links to their files; one attached already,
-    picked again, is attached once."""
+    """S9.3: the documents attached show, under Receipts, as links to their files; one attached
+    already, picked again, is attached once. The picker starts on receipts, and lists another
+    kind once Kind is changed (S12.2.3)."""
     h = household
     acct = account(h, "Cov with document")
     txn = made(make(h.c, "Txn", accountId=acct["id"], date="2026-09-11", amount="-9.99",
                     payee="Cov stationer"))  # fmt: skip
     data = png((90, 10, 140))
     document = made(h.c.post("/ui/api/documents", files={"file": ("pens.png", data, "image/png")}))
+    paper = {"file": ("cov-lease.png", png((91, 10, 140)), "image/png")}
+    lease = made(h.c.post("/ui/api/documents", data={"kind": "contract"}, files=paper))
     made(attach(h.c, document["id"], txn["id"]))
     page, problems = opened(browser, h, acct, "Cov stationer")
     dialog = page.locator(".dialog")
@@ -77,19 +80,34 @@ def test_a_transactions_documents_show_and_one_attached_already_is_not_again(bro
     pill.first.wait_for()
     assert pill.count() == 1
     assert pill.first.get_attribute("href") == f"/ui/api/documents/{document['id']}/file"
+    assert dialog.locator("#x-documents").inner_text().startswith("Receipts")
     dialog.get_by_role("button", name="Attach Document…").click()
+    picker = page.get_by_role("dialog", name="Attach Document", exact=True)
+    kind = picker.locator("#f-picker-kind")
+    assert picked(kind) == "receipt"
+    picker.get_by_role("radio", name="All", exact=True).click()
+    picker.get_by_label("Search documents").fill("cov-lease")
+    expect(picker.get_by_text("No document matches")).to_be_visible()
+    choose(kind, label="Any kind")
+    expect(picker.locator(GRID_ROWS)).to_have_count(1)
+    choose(kind, label="Contract")
+    expect(picker.locator(GRID_ROWS)).to_have_count(1)
+    picker.get_by_label("Search documents").fill("")
+    choose(kind, label="Receipt")
     pick_documents(page, ["pens.png"], every=True)
     assert dialog.locator("#x-documents .pill.info").count() == 0, "not attached twice"
     page.keyboard.press("Escape")
     wait(page, ".dialog", problems, state="detached")
     assert problems == []
     page.close()
-    path = f"/ui/api/documents/{document['id']}"
-    eventually(lambda: h.c.get(path).json()["readStatus"] not in ("waiting", "reading"),
-               timeout=60, what="the document read")  # fmt: skip
+    for each in (document, lease):
+        path = f"/ui/api/documents/{each['id']}"
+        eventually(lambda p=path: h.c.get(p).json()["readStatus"] not in ("waiting", "reading"),
+                   timeout=60, what="the document read")  # fmt: skip
     made(detach(h.c, document["id"], txn["id"]))
-    r = drop(h.c, "Docmt", path, confirm=True)
-    assert r.status_code == 200, r.text
+    for each in (document, lease):
+        r = drop(h.c, "Docmt", f"/ui/api/documents/{each['id']}", confirm=True)
+        assert r.status_code == 200, r.text
 
 
 def test_shares_moved_in_take_lots_added_and_removed(browser, household):

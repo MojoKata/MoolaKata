@@ -15,16 +15,20 @@ lines (S9.8).
       1. **Receipt(s)?**, a switch, on by default: on, each file is a receipt, read (S9.8)
          and put in the inbox; off, each file's kind is guessed (S9.9.1), else *other*, and
          it is **Filed** at once (S9.10).
-      2. **Shared with**, the share picker of S10.4 with the local users and groups alone,
-         set to **Everyone** (S10.1.8) at Read: who sees the documents, as their shares
-         (S9.6). A receipt put in the inbox is shared the same way.
+      2. **Shared with**, the share picker of S10.4: the local users and groups, set to
+         **Everyone** (S10.1.8) at Read, then each linked server's people under its name, at
+         None or Read: who sees the documents, as their shares (S9.6). A document shared with a
+         linked server's person is an item that link shares, file and all, as one shared in its
+         own **Share** dialog is (S11.5.1). A receipt put in the inbox is shared the same way.
 
       An upload into a record's **Documents** card (an account's, a person's, a loan's) asks
       only **Receipt(s)?**: the record decides who sees it (S9.6). A file a dialog attaches
-      asks nothing, its kind the dialog's: a gift's, a donation's and a 529 expense's file is
-      a receipt; a physical-asset item's photos and papers have their kind guessed (S9.9.1); a
-      tax document's file is a tax form. A file a statement import or the connector brings is
-      a statement, attached to its account (S1.3.3, S18.8), and asks nothing.
+      takes the dialog's kind: a gift's, a donation's and a 529 expense's file is a receipt,
+      asking nothing; a tax document's file is a tax form, asking nothing; a physical-asset
+      item's upload takes the kind its **Kind** picker names (photo, appraisal, certificate,
+      receipt or other; S1.10.1), applied to every file of that upload and kept as given, a
+      receipt read as any is (S9.8). A file a statement import or the connector brings is a
+      statement, attached to its account (S1.3.3, S18.8), and asks nothing.
 2. **Stored on disk**, not in the database, under the data directory as
    `documents/<random-id>.mkr`, **encrypted** (S15.3) and written once, rewritten only by a
    re-encryption. The database holds the metadata: owner, kind, original name, type, size,

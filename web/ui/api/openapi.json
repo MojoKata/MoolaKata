@@ -11059,6 +11059,13 @@
             "title": "Groups",
             "type": "array"
           },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/LinkedPeople"
+            },
+            "title": "Links",
+            "type": "array"
+          },
           "users": {
             "items": {
               "$ref": "#/components/schemas/UserGrant"
@@ -11069,7 +11076,8 @@
         },
         "required": [
           "users",
-          "groups"
+          "groups",
+          "links"
         ],
         "title": "Grantees",
         "type": "object"
@@ -14546,6 +14554,28 @@
       "LinkedFile": {
         "additionalProperties": false,
         "properties": {
+          "about": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "About"
+          },
+          "aboutPersonId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aboutpersonid"
+          },
           "arrived": {
             "default": true,
             "title": "Arrived",
@@ -14642,6 +14672,39 @@
           "users"
         ],
         "title": "LinkedPeople",
+        "type": "object"
+      },
+      "LinkedPersonFiles": {
+        "additionalProperties": false,
+        "description": "A linked server's documents about a person here, one link's (S11.5.1.2): its files, or\nnone while its copy is locked.",
+        "properties": {
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/LinkedFile"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "linkId": {
+            "title": "Linkid",
+            "type": "string"
+          },
+          "locked": {
+            "title": "Locked",
+            "type": "boolean"
+          },
+          "serverName": {
+            "title": "Servername",
+            "type": "string"
+          }
+        },
+        "required": [
+          "linkId",
+          "serverName",
+          "locked",
+          "files"
+        ],
+        "title": "LinkedPersonFiles",
         "type": "object"
       },
       "LinkedRow": {
@@ -19466,6 +19529,48 @@
           "limit"
         ],
         "title": "Page[LinkedFile]",
+        "type": "object"
+      },
+      "Page_LinkedPersonFiles_": {
+        "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LinkedPersonFiles"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "offset",
+          "limit"
+        ],
+        "title": "Page[LinkedPersonFiles]",
         "type": "object"
       },
       "Page_LinkedRow_": {
@@ -39551,7 +39656,7 @@
         ]
       },
       "post": {
-        "description": "One file per request; a batch is many requests (S9.1.1). `receipt`: a receipt, read for\nits fields (S9.8), else of a kind guessed from its text, *other* until then (S9.9.1); `kind`:\nthe kind a dialog gives its files (a tax document's file is a tax form), over `receipt`;\n`filed`: kept on its own, out of the inbox (S9.10). The same file again gives back the\ndocument it made (200), as it is.",
+        "description": "One file per request; a batch is many requests (S9.1.1). `receipt`: a receipt, read for\nits fields (S9.8), else of a kind guessed from its text, *other* until then (S9.9.1); `kind`:\nthe kind a dialog gives its files (a tax document's file is a tax form, an item's the kind\nits picker names, S1.10.1), over `receipt`, kept as it is; `filed`: kept on its own, out of\nthe inbox (S9.10). The same file again gives back the document it made (200), as it is.",
         "operationId": "upload_ui_api_documents_post",
         "requestBody": {
           "content": {
@@ -41901,7 +42006,7 @@
     },
     "/ui/api/linked/{link_id}/files": {
       "get": {
-        "description": "The documents that crossed with items shared with you (S11.5.1), as the copy's worker\nlists them.",
+        "description": "The documents that crossed with items shared with you (S11.5.1), as the copy's worker\nlists them, each named by whom it is about where it is a person's (S11.5.1.2).",
         "operationId": "files_ui_api_linked__link_id__files_get",
         "parameters": [
           {
@@ -42706,6 +42811,87 @@
         "summary": "Join Person",
         "tags": [
           "people"
+        ]
+      }
+    },
+    "/ui/api/persons/{person_id}/linked-documents": {
+      "get": {
+        "description": "The documents a linked server shares with the caller that are about this person, a user\nof that server (S10.10.1, S11.5.1.2): for the person's read-only **Documents** card, one\nentry a link that shares something with the caller, its copy unlocked or not.",
+        "operationId": "person_files_ui_api_persons__person_id__linked_documents_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "title": "Person Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_LinkedPersonFiles_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Person Files",
+        "tags": [
+          "linked"
         ]
       }
     },
@@ -46431,7 +46617,7 @@
     },
     "/ui/api/shares/grantees": {
       "get": {
-        "description": "Who an upload's *Shared with* offers (S9.1.1): the Share dialog's local users and groups,\nbefore there is an item; Everyone first.",
+        "description": "Who an upload's *Shared with* offers (S9.1.1): the Share dialog's local users and groups,\nbefore there is an item, Everyone first; and each linked server's people, at None or Read,\na document shared with one crossing as an item that link shares (S11.5.1).",
         "operationId": "grantees_ui_api_shares_grantees_get",
         "responses": {
           "200": {

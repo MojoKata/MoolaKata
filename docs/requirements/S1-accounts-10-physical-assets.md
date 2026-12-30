@@ -8,7 +8,10 @@
        value at death), the quantity, where it is kept, a serial or certificate number, its
        condition or grade, the insured value and policy, **notes** (Markdown, up to 20,000
        characters, as an account's), and photos and documents (purchase receipt, appraisal,
-       certificate, title), stored as documents (S9). Its dates (acquired, each valuation and improvement, the sale) are never after
+       certificate, title), stored as documents (S9): each upload in the item's dialog names
+       its files' kind by a **Kind** picker beside **Add** (Photo, the default, Appraisal,
+       Certificate, Receipt or Other), and a receipt is read for its date, total and merchant
+       as any receipt is (S9.8). Its dates (acquired, each valuation and improvement, the sale) are never after
        today: a cost or value not yet real isn't counted. A gift kept at the giver's basis
        may carry the day the giver's holding began (**held since**, on or before the date
        acquired; blank, the date acquired): its sale's term counts from it, while its value

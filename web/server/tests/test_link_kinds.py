@@ -8,6 +8,7 @@ from decimal import Decimal
 
 import pytest
 from edits import make, new_id, saved, tag
+from test_documents import png
 from test_link_serve import _document, _giving, _made, _paired, _to_bart, jane  # noqa: F401 - fixture
 from test_link_sync_core import _rows, _whole_change
 
@@ -1146,3 +1147,54 @@ def test_a_filed_document_shared_with_a_linked_person_crosses_file_and_all(serve
     files = _files(opened)
     assert set(files) == {doc}
     assert files[doc]["itemId"] == doc and files[doc]["meta"]["kind"] == "certificate"
+
+
+def test_a_persons_document_names_the_user_it_is_about(server, jane):  # noqa: F811
+    """S11.5.1.2, link-protocol.md §4.4: a document shared on its own and kept on a person who
+    is a user here crosses naming that user (`about`), as their id in the directory; kept on a
+    person who is no user, it names no one; kept on Jane later, a change sends it again naming
+    her."""
+    from edits import attach
+
+    me = _jane_id(server)
+    mine = jane.get("/ui/api/profile").json()["personId"]
+    other = _made(make(jane, "Persn", name="Lisa Doe", sex="female"))["id"]
+    hers, theirs = _document(jane, 28), _document(jane, 29)
+    attach(jane, hers, mine, kind="person")
+    attach(jane, theirs, other, kind="person")
+    link_id = _to_bart(server, ("document", hers), ("document", theirs))
+    peer = _paired(server, link_id)
+    (first,) = _whole_change(server, link_id, peer, 0)
+    files = _files([first])
+    assert files[hers]["meta"]["about"] == me
+    assert "about" not in files[theirs]["meta"]
+    attach(jane, theirs, mine, kind="person")
+    later = _files(_whole_change(server, link_id, peer, first["upTo"]))
+    assert set(later) == {theirs} and later[theirs]["meta"]["about"] == me
+
+
+def test_a_batch_shared_with_a_linked_person_at_upload_crosses_file_and_all(server, jane):  # noqa: F811
+    """S9.1.1, S11.5.1: the upload's Shared With offers each linked server's people beside the
+    local users and groups; a batch shared with one at Read, as the dialog saves it, crosses
+    that link, each document an item of its own, file and all, a receipt in the inbox and a
+    filed paper alike."""
+    from edits import create
+
+    link_id = _to_bart(server)
+    offered = jane.get("/ui/api/shares/grantees").json()
+    (linked,) = offered["links"]
+    assert linked["linkId"] == link_id and [u["displayName"] for u in linked["users"]] == ["Bart"]
+    bart = linked["users"][0]["id"]
+    receipt = _document(jane, 26)
+    paper = jane.post("/ui/api/documents", data={"receipt": "false", "filed": "true"},
+                      files={"file": ("p.png", png((27, 30, 30)))}).json()["id"]  # fmt: skip
+    for doc in (receipt, paper):
+        saved(create(jane, "DcShr", targetId=doc, userId=bart, allow="read"))
+    (first,) = _whole_change(server, link_id, _paired(server, link_id), 0)
+    assert sorted(it["id"] for it in first["items"] if it["kind"] == "document") == sorted(
+        (receipt, paper)
+    )
+    files = _files([first])
+    assert set(files) == {receipt, paper}
+    assert all(files[d]["itemId"] == d for d in files)
+    assert files[receipt]["meta"]["kind"] == "receipt"

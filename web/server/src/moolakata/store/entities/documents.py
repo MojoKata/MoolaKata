@@ -16,6 +16,7 @@ class Document(Record):
     sha256: str
     fileId: str
     kind: str = "receipt"  # S9.9
+    guessKind: bool = False  # its first reading guesses its kind (S9.9.1)
     filed: bool = False  # kept on its own, out of the inbox (S9.10)
     thumbnail: bytes | None = None
     date: dt.date | None = None

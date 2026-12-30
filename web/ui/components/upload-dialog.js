@@ -2,7 +2,8 @@
 // before the files are sent. *Receipt(s)?*: on, each is a receipt, read and put in the inbox;
 // off, its kind is guessed and it is Filed at once (S9.9.1, S9.10). On the Documents screen it
 // asks *Shared with* too, the share picker of the local users and groups, Everyone at Read by
-// default; a record's Documents card asks only Receipt(s)?, the record deciding who sees it.
+// default, and of each linked server's people, a document shared with one crossing that link
+// (S11.5.1); a record's Documents card asks only Receipt(s)?, the record deciding who sees it.
 import { useEffect, useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { api } from '../api/client.js';
@@ -17,6 +18,8 @@ import { uploadAll } from './document-files.js';
 
 const ALLOWS =
   /** @type {[string, string][]} */ ([['none', 'None'], ['read', 'Read'], ['write', 'Write']]);
+/** A linked server's person reads a document, never writes it (S10.4, S11.5.1). */
+const REMOTE = /** @type {[string, string][]} */ ([['none', 'None'], ['read', 'Read']]);
 /** The built-in Everyone group's id (S10.1.8): every database has it. */
 export const EVERYONE = 'Group_00000000000000000000000000';
 
@@ -33,7 +36,9 @@ export function UploadDialog({ close, files, sharing = false }) {
   );
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (sharing) api.get('/shares/grantees').then(setWho, () => setWho({ users: [], groups: [] }));
+    if (sharing) {
+      api.get('/shares/grantees').then(setWho, () => setWho({ users: [], groups: [], links: [] }));
+    }
   }, [sharing]);
   const n = files.length;
   const go = async () => {
@@ -56,10 +61,15 @@ export function UploadDialog({ close, files, sharing = false }) {
     }
     close(made);
   };
-  const row = (/** @type {string} */ key, /** @type {string} */ name, /** @type {any} */ pic) =>
+  const row = (
+    /** @type {string} */ key,
+    /** @type {string} */ name,
+    /** @type {any} */ pic,
+    options = ALLOWS,
+  ) =>
     html`
       <div class="list-item">${pic}<div class="grow">${name}</div><${Seg}
-        label=${'Access for ' + name} value=${allow[key] || 'none'} options=${ALLOWS}
+        label=${'Access for ' + name} value=${allow[key] || 'none'} options=${options}
         onChange=${(/** @type {string} */ v) => setAllow({ ...allow, [key]: v })} /></div>
     `;
   return html`
@@ -87,6 +97,21 @@ export function UploadDialog({ close, files, sharing = false }) {
                 u.displayName,
                 html`<${Avatar} name=${u.displayName} image=${u.avatar} id=${u.id} />`,
               )
+            )}
+            ${(who.links || []).map((/** @type {any} */ l) =>
+              html`
+                <h4>On ${l.serverName}${l.householdName
+                  ? html`${' '}<span class="small dim">${l.householdName}</span>`
+                  : null}</h4>
+                ${l.users.map((/** @type {any} */ u) =>
+                  row(
+                    `userId:${u.id}`,
+                    u.displayName,
+                    html`<${Avatar} name=${u.displayName} id=${u.id} />`,
+                    REMOTE,
+                  )
+                )}
+              `
             )}
           `}
         `
