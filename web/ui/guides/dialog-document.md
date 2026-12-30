@@ -3,7 +3,7 @@
 The document, its fields, and what it is attached to. A photo opens full size; a PDF opens in the
 browser's own viewer.
 
-When it was uploaded, this server read it: its date, total, tax and merchant fill the
+When a receipt was uploaded, this server read it: its date, total, tax and merchant fill the
 empty fields, marked _read from the receipt_ with how sure the reader was. Check them; anything you type
 stays yours and is never replaced. **Read Again** reads it once more.
 
@@ -17,6 +17,25 @@ letter with a scanned document behind it is read whole.
 A transaction of the document's amount within five days of its date is offered to attach it to; one
 that has not arrived is attached from the transaction when it does. A document without a date and
 amount is attached from the transaction itself.
+
+## Kind {#document-kind}
+
+What the document is: Receipt, Statement, Contract, Correspondence, Appraisal, Certificate,
+Photo, Tax form or Other. Only a receipt is read for its date, total and lines and offered a
+transaction to attach to; made a receipt, it is read. Made another kind, it keeps what was read
+and typed. The kind decides what a share to a linked server sends of it: a receipt with
+**Include receipts**, any other with **Include documents**.
+
+## Filed {#filed}
+
+Kept on its own: out of the inbox and its count, listed under **Filed**. A filed document is seen
+by you and those you share it with; attached to something, it stays filed.
+
+## Share {#share}
+
+Shares the document itself with users, groups (**Everyone** among them) or people on a linked
+server, as any item is shared. Only its owner shares it. Shared with a linked server's people,
+it crosses file and all.
 
 ## The text and the scan disagree
 

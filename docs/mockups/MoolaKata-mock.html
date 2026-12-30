@@ -738,6 +738,7 @@ mark.typed { background: color-mix(in srgb, var(--accent) 30%, transparent); col
   <symbol id="i-trend" viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></symbol>
   <symbol id="i-tax" viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6z"/><path d="M15 2v5h5M9.5 17l5-6"/><circle cx="9.5" cy="11.5" r=".8"/><circle cx="14.5" cy="16.5" r=".8"/></symbol>
   <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M5 2h14v20l-3-2-2.5 2-2.5-2-2.5 2L6 20l-1 1z"/><path d="M9 7h6M9 11h6M9 15h4"/></symbol>
+  <symbol id="i-document" viewBox="0 0 24 24"><path d="M6 2h8l5 5v15H6z"/><path d="M14 2v5h5M9 12h7M9 16h7"/></symbol>
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
   <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3.2 3.9M6.6 6.6C3.9 8.4 2 12 2 12s4 7 10 7a9.6 9.6 0 0 0 5.4-1.6"/></symbol>
   <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></symbol>
@@ -825,6 +826,7 @@ const USERS = {
 };
 const GROUPS = [
   { name: 'Admins', members: ['jane'], created: '2026-01-04' },
+  { name: 'Everyone', members: ['jane', 'john', 'bart', 'dave'], created: '2026-01-04', builtIn: true },
   { name: 'Household', members: ['jane', 'john'], created: '2026-01-04' },
   { name: 'Kids', members: ['bart'], created: '2026-02-11' },
 ];
@@ -1084,16 +1086,18 @@ const FILINGS = {
 const CARRIED_2025 = [['Refund', 1240, 'the filing’s result'], ['Adjusted gross income', 214380, 'to sign the 2026 e-filed return'], ['Total tax', 31920, 'beside this year’s estimated payments'], ['Capital-loss carryover (long term)', 2100, 'counted in the Summary'], ['Form 8606 basis, Jane', 0, 'used in her conversions’ figures'], ['Form 8606 basis, John', 6500, 'used in his conversions’ figures'], ['Charitable carryover', 0, ''], ['Overpayment applied to 2026', 0, '']];
 const GIVING_PACE = (() => { const target = (GIVING.income * GIVING.pct) / 100, pace = (target * 284) / 365; return { target, pace, behind: Math.max(0, pace - GIVEN), pct: Math.round((GIVEN / target) * 100) }; })();
 const DOCUMENTS = [
-  { name: 'IMG_2304.jpg', kind: 'JPG', d: '2026-10-10', amt: null, payee: '', link: null, status: 'reading' },
-  { name: 'chipotle-1220.jpg', kind: 'JPG', tags: ['dining'], d: '2024-12-20', amt: 14.85, payee: 'Chipotle', link: 'Transaction', status: 'read', method: 'OCR', conf: { date: 96, total: 97, merchant: 93 }, kept: 'Kept until Dec 2026', soon: true, keepWhy: 'Dining › Restaurants keeps documents 2 years' },
-  { name: 'wholefoods-1009.jpg', kind: 'JPG', tags: ['household'], d: '2026-10-09', kept: 'Kept until Oct 2029', keepWhy: 'Food › Groceries keeps documents 3 years', amt: 142.18, payee: 'Whole Foods Market', link: 'Transaction', also: 1, status: 'read', method: 'OCR', conf: { date: 97, total: 98, merchant: 91 }, card: '4471', text: 'WHOLE FOODS MARKET\n1440 N STATE ST\n10/09/2026  17:42\nORG BANANAS        2.38\nOAT MILK           4.99\n...\nSUBTOTAL         134.20\nTAX                7.98\nTOTAL            142.18\nVISA XXXX4471' },
-  { name: 'IMG_2291.heic', kind: 'HEIC', d: '2026-09-30', amt: 7.5, payee: 'Blue Bottle Coffee', link: null, status: 'read', method: 'OCR', conf: { date: 94, total: 96, merchant: 88 }, card: '1009', suggested: true, match: 'SQ *BLUE BOTTLE · −$7.50 · Sep 30 · Blue Cash Preferred', alts: ['Venmo — J. Doe · −$120.00 · Sep 29'], text: 'BLUE BOTTLE COFFEE\nCHICAGO\nSep 30, 2026 8:12 AM\nCAPPUCCINO         6.50\nTIP                1.00\nTOTAL              7.50\nAMEX ****1009' },
-  { name: 'redcross-donation.pdf', kind: 'PDF', d: '2026-10-04', amt: 500.0, payee: 'American Red Cross', link: 'The donation to American Red Cross', detach: true, status: 'read', method: 'text layer', conf: { date: 100, total: 100, merchant: 99 }, text: 'American Red Cross\nThank you for your gift\nDate: October 4, 2026\nAmount: $500.00\nNo goods or services were provided.' },
-  { name: 'dental-invoice.pdf', kind: 'PDF', tags: ['medical'], d: '2026-10-02', amt: 240.0, payee: 'Dr. Patel Family Dental', link: 'Tax · Medical', status: 'read', method: 'text layer', conf: { date: 100, total: 100, merchant: 97 }, text: 'Dr. Patel Family Dental\nInvoice 20431  2026-10-02\nCleaning and exam   240.00\nAMOUNT DUE          240.00' },
-  { name: 'utilities-sep.pdf', kind: 'PDF', d: '2026-10-06', amt: 188.32, payee: 'City Utilities', link: 'Transaction', status: 'read', method: 'text layer', conf: { date: 100, total: 100, merchant: 99 }, text: 'CITY UTILITIES\nStatement date 10/06/2026\nBALANCE DUE  $188.32' },
-  { name: 'scan-0042.pdf', kind: 'PDF', d: '2026-10-08', amt: null, payee: '', link: null, status: 'failed', reason: 'No text found: the scan is too blurry. Type the fields, or scan it again.' },
-  { name: '1099-B-fidelity-2025.pdf', kind: 'PDF', d: '2026-02-14', amt: null, payee: 'Fidelity', link: 'Tax doc · 2025', status: 'read', method: 'text layer', conf: { date: 100, total: 0, merchant: 99 }, text: 'Form 1099-B 2025\nFidelity Brokerage Services LLC\n...' },
-  { name: 'goodwill-dropoff.jpg', kind: 'JPG', d: '2026-08-21', amt: 85.0, payee: 'Goodwill', link: 'Tax · Charity', status: 'read', method: 'OCR', conf: { date: 92, total: 81, merchant: 95 }, text: 'GOODWILL DONATION DOCUMENT\n08/21/2026\nClothing, 2 bags   est. 85.00' },
+  { name: 'IMG_2304.jpg', dk: 'Receipt', kind: 'JPG', d: '2026-10-10', amt: null, payee: '', link: null, status: 'reading' },
+  { name: 'chipotle-1220.jpg', dk: 'Receipt', kind: 'JPG', tags: ['dining'], d: '2024-12-20', amt: 14.85, payee: 'Chipotle', link: 'Transaction', status: 'read', method: 'OCR', conf: { date: 96, total: 97, merchant: 93 }, kept: 'Kept until Dec 2026', soon: true, keepWhy: 'Dining › Restaurants keeps documents 2 years' },
+  { name: 'wholefoods-1009.jpg', dk: 'Receipt', kind: 'JPG', tags: ['household'], d: '2026-10-09', kept: 'Kept until Oct 2029', keepWhy: 'Food › Groceries keeps documents 3 years', amt: 142.18, payee: 'Whole Foods Market', link: 'Transaction', also: 1, status: 'read', method: 'OCR', conf: { date: 97, total: 98, merchant: 91 }, card: '4471', text: 'WHOLE FOODS MARKET\n1440 N STATE ST\n10/09/2026  17:42\nORG BANANAS        2.38\nOAT MILK           4.99\n...\nSUBTOTAL         134.20\nTAX                7.98\nTOTAL            142.18\nVISA XXXX4471' },
+  { name: 'IMG_2291.heic', dk: 'Receipt', kind: 'HEIC', d: '2026-09-30', amt: 7.5, payee: 'Blue Bottle Coffee', link: null, status: 'read', method: 'OCR', conf: { date: 94, total: 96, merchant: 88 }, card: '1009', suggested: true, match: 'SQ *BLUE BOTTLE · −$7.50 · Sep 30 · Blue Cash Preferred', alts: ['Venmo — J. Doe · −$120.00 · Sep 29'], text: 'BLUE BOTTLE COFFEE\nCHICAGO\nSep 30, 2026 8:12 AM\nCAPPUCCINO         6.50\nTIP                1.00\nTOTAL              7.50\nAMEX ****1009' },
+  { name: 'redcross-donation.pdf', dk: 'Receipt', kind: 'PDF', d: '2026-10-04', amt: 500.0, payee: 'American Red Cross', link: 'The donation to American Red Cross', detach: true, status: 'read', method: 'text layer', conf: { date: 100, total: 100, merchant: 99 }, text: 'American Red Cross\nThank you for your gift\nDate: October 4, 2026\nAmount: $500.00\nNo goods or services were provided.' },
+  { name: 'dental-invoice.pdf', dk: 'Receipt', kind: 'PDF', tags: ['medical'], d: '2026-10-02', amt: 240.0, payee: 'Dr. Patel Family Dental', link: 'Tax · Medical', status: 'read', method: 'text layer', conf: { date: 100, total: 100, merchant: 97 }, text: 'Dr. Patel Family Dental\nInvoice 20431  2026-10-02\nCleaning and exam   240.00\nAMOUNT DUE          240.00' },
+  { name: 'utilities-sep.pdf', dk: 'Statement', kind: 'PDF', d: '2026-10-06', amt: 188.32, payee: 'City Utilities', link: 'Transaction', status: 'read', method: 'text layer', conf: { date: 100, total: 100, merchant: 99 }, text: 'CITY UTILITIES\nStatement date 10/06/2026\nBALANCE DUE  $188.32' },
+  { name: 'scan-0042.pdf', dk: 'Receipt', kind: 'PDF', d: '2026-10-08', amt: null, payee: '', link: null, status: 'failed', reason: 'No text found: the scan is too blurry. Type the fields, or scan it again.' },
+  { name: '1099-B-fidelity-2025.pdf', dk: 'Tax form', kind: 'PDF', d: '2026-02-14', amt: null, payee: 'Fidelity', link: 'Tax doc · 2025', status: 'read', method: 'text layer', conf: { date: 100, total: 0, merchant: 99 }, text: 'Form 1099-B 2025\nFidelity Brokerage Services LLC\n...' },
+  { name: 'goodwill-dropoff.jpg', dk: 'Receipt', kind: 'JPG', d: '2026-08-21', amt: 85.0, payee: 'Goodwill', link: 'Tax · Charity', status: 'read', method: 'OCR', conf: { date: 92, total: 81, merchant: 95 }, text: 'GOODWILL DONATION RECEIPT\n08/21/2026\nClothing, 2 bags   est. 85.00' },
+  { name: 'home-insurance-2026.pdf', dk: 'Contract', kind: 'PDF', d: '2026-03-02', amt: null, payee: 'State Farm', link: null, filed: true, status: 'read', method: 'text layer', conf: {}, text: 'State Farm\nHomeowners Policy\nPolicy period 03/02/2026 to 03/02/2027' },
+  { name: 'passport-john.jpg', dk: 'Certificate', kind: 'JPG', d: '2026-05-14', amt: null, payee: '', link: 'John Doe', filed: true, status: 'read', method: 'OCR', conf: {}, text: 'PASSPORT\nUNITED STATES OF AMERICA' },
 ];
 
 /* months for charts */
@@ -1126,7 +1130,7 @@ function go(path) { location.hash = '#/' + path; }
 const NAV = [
   ['dashboard', 'Dashboard', 'dashboard'], ['accounts', 'Accounts', 'bank'], ['transactions', 'Transactions', 'tx', 3],
   ['portfolios', 'Portfolios', 'pie'], ['positions', 'Positions', 'candles'], ['budgets', 'Budgets', 'target'],
-  ['projections', 'Projections', 'trend'], ['gifts', 'Gifts', 'gift', 1], ['giving', 'Giving', 'heart'], ['taxes', 'Taxes', 'tax', () => taxesWaiting()], ['documents', 'Receipts', 'receipt', () => inboxCount()],
+  ['projections', 'Projections', 'trend'], ['gifts', 'Gifts', 'gift', 1], ['giving', 'Giving', 'heart'], ['taxes', 'Taxes', 'tax', () => taxesWaiting()], ['documents', 'Documents', 'document', () => inboxCount()],
   ['watchlist', 'Watchlist', 'star'],
 ];
 // A badge counts what waits on the person (S12.1.1.1). Taxes: 2025's gains changed after its
@@ -1791,7 +1795,7 @@ SCREENS.account = (id) => {
       ${loan ? loanDetails(a) : phys ? physDetails(a) : edu ? eduDetails() : invest ? `<div class="list-item"><span class="grow dim">Lot method</span>FIFO</div><div class="list-item"><span class="grow dim">Unrealized gain</span>${signed(a.bal * 0.21)}</div><div class="list-item"><span class="grow dim">Realized ${state.year}</span>${signed(a.id === 'sch' ? 825 : 1840.22)}</div>${a.id === 'sch' ? `<div class="list-item"><span class="grow dim">Options’ market value</span>${signed(-1005)}</div><div class="list-item"><span class="grow dim">Capital at risk</span>${money(73043)} <span class="small dim">&nbsp;at open ${money(72293)}</span></div>` : ''}` : a.type === 'cash' ? '' : `<div class="list-item"><span class="grow dim">Interest YTD</span>${money(a.id === 'sav' ? 1311.4 : 2.18)}</div>`}
       ${a.id === 'cold' ? `<div class="notice mt">${icon('sync')}<div>A transfer in of <b>0.05000000 BTC</b> on Oct 3 looks like your transfer out of <b>Coinbase</b> on Oct 2, less a 2,140-sat fee. Pair them as one transfer? ${answers('Yes, pair them as one transfer', 'No, it is not a transfer', 'data-act="toast" data-v="Matched: they carry their lots"', 'data-act="toast" data-v="Not a transfer between your accounts"')}</div></div>` : ''}
       ${a.linked ? `<div class="notice mt">${icon('link')}<div>Read-only copy from <b>doe-parents</b>, shared by Candace Doe. Pulled 2 hours ago. <a data-act="lock">Lock now</a></div></div>` : ''}
-    </div></div>${PROJ.filter((x) => x.active && x.onGo === 'account/' + a.id && x.type !== 'education').map((x) => `<div class="card mt"><h3>Projection</h3>${planRow(x)}</div>`).join('')}`;
+    </div>${loan ? '' : loanDocuments(a)}</div>${PROJ.filter((x) => x.active && x.onGo === 'account/' + a.id && x.type !== 'education').map((x) => `<div class="card mt"><h3>Projection</h3>${planRow(x)}</div>`).join('')}`;
   } else if (cur === 'Holdings') body = `<div class="toolbar"><span class="spacer"></span><button class="btn sm" data-act="dlg" data-v="trade">Add Trade</button></div>${holdingsTable()}`;
   // The account's own positions (S12.2.2): the Positions screen's tables, without its account column.
   else if (cur === 'Positions') body = `<div class="toolbar">${filterChips('acctpos', ['Open', 'Closed'], 'Open')}</div>${positionsTable(true, state.filters.acctpos || 'Open')}`;
@@ -1858,13 +1862,16 @@ function loanLeftOut(a) {
     ${[['ROCKET MORTGAGE', 'Feb 1, 2023', 2876.97], ['ROCKET MORTGAGE', 'Feb 15, 2023', 150]].map((r) => `<div class="list-item"><div class="grow">${r[0]}<div class="small dim">${r[1]}</div></div>${money(r[2])}${before}</div>`).join('')}
     <div class="toolbar mt">${ro ? off('Move Start', why) : '<button class="btn sm" data-act="toast" data-v="Opens the loan’s terms in Settings">Move Start</button>'}${off('Add Them', ro ? why : 'Dated before the loan starts: move the start first')}${ro ? off('Leave Them Out', why) : '<button class="btn sm" data-act="leaveout">Leave Them Out</button>'}</div></div>`;
 }
-// A loan's documents other than its statements (S9.3): uploaded or attached from the inbox,
-// detached again; kept until the loan is paid off, then the statements' period (S14.10.1.2).
+// A record's Documents card (S9.3): what is kept on an account (a loan's closing disclosure)
+// or a person (a passport's copy) but its statements; uploaded, asking Receipt(s)? alone, or
+// attached from the inbox; detached again.
 function loanDocuments(a) {
-  const docs = a.id === 'mort' ? ['Closing disclosure.pdf', 'Promissory note.pdf'] : [];
-  return `<div class="card mt"><h3>Documents</h3>
+  return documentsCard({ mort: ['Closing disclosure.pdf', 'Promissory note.pdf'], chk: ['Account agreement.pdf'] }[a.id] || [], a.type === 'mortgage' || a.loan ? 'Upload and attach a loan document' : 'Upload and attach a document of the account');
+}
+function documentsCard(docs, tip) {
+  return `<div class="card mt"><h3 data-help="documents">Documents</h3>
     ${docs.length ? docs.map((n) => `<div class="list-item"><span class="grow"><button type="button" class="link-btn" data-act="dlg" data-v="document">${icon('clip')} ${n}</button></span><button type="button" class="icon-btn" aria-label="Detach ${n}" title="Detach" data-act="toast" data-v="Document detached">${icon('x')}</button></div>`).join('') : empty('No documents yet')}
-    <div class="toolbar mt"><button class="btn sm" data-act="toast" data-v="Document kept" data-tip="Upload and attach a loan document">${icon('upload')} Add Document</button><select class="in" aria-label="Attach from the inbox" data-help="documents" style="width:auto"><option>Attach from the inbox…</option><option>IMG_2310.jpg</option><option>Appraisal.pdf</option></select></div></div>`;
+    <div class="toolbar mt"><button class="btn sm" data-act="dlg" data-v="uploadCard" data-tip="${tip}">${icon('upload')} Add Document</button><select class="in" aria-label="Attach from the inbox" data-help="documents" style="width:auto"><option>Attach from the inbox…</option><option>IMG_2310.jpg</option><option>Appraisal.pdf</option></select></div></div>`;
 }
 function physDetails(a) {
   const m = { metals: 'spot × fine weight · Oct 11 close', collect: 'latest valuation of each item', house: 'valuations · last 2026-09-20', subaru: '12% a year from $33,900, until a valuation' }[a.id] || 'valuations';
@@ -3195,6 +3202,7 @@ function documentStatus(r) {
   if (r.status === 'reading') return `<span class="pill info reading">${icon('refresh')} Reading…</span>`;
   if (r.status === 'failed') return statePill('unreadable', 'Open it to see why; type its fields, or read it again.', 'bad');
   if (r.link) return `<span class="pill ok">${icon('clip')} ${esc(r.link)}</span>`;
+  if (r.filed) return statePill('filed', 'Kept on its own, out of the inbox.', '');
   return statePill('inbox', 'Attached to nothing yet.', 'warn');
 }
 function documentCard(r) {
@@ -3202,26 +3210,30 @@ function documentCard(r) {
     <div class="meta"><div style="font-weight:550;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.payee || r.name)}</div><div class="dim">${r.status === 'reading' ? 'uploaded just now' : r.d + (r.amt ? ' · ' + money(r.amt) : '')}</div><div style="margin-top:4px">${documentStatus(r)}</div>
     ${r.suggested && !r.link ? `<div class="small ocr" style="margin-top:6px">${icon('info')} Attach to ${esc(r.match.split(' · ')[0])}?</div>` : ''}</div></div>`;
 }
-// Documents' columns as Rows (S12.2.11): its picture, what it says, what it is attached to.
+// A document's kinds (S9.9), in the order they are offered.
+const DOC_KINDS = ['Receipt', 'Statement', 'Contract', 'Correspondence', 'Appraisal', 'Certificate', 'Photo', 'Tax form', 'Other'];
+// Documents' columns as Rows (S12.2.11): its picture, kind, what it says, what it is attached to.
 const RC_COLS = [
   { id: 'pic', h: 'Picture', v: (r) => r.kind, cell: (r) => `<span class="pill">${r.kind}</span>` },
+  { id: 'dk', h: 'Kind', kind: 'choice', choices: () => DOC_KINDS, v: (r) => r.dk, cell: (r) => `<span class="small">${r.dk}</span>` },
   { id: 'd', h: 'Date', cls: 'dim small', kind: 'date', v: (r) => r.d, cell: (r) => (r.status === 'reading' ? '—' : r.d) },
   { id: 'payee', h: 'Payee', grow: true, kind: 'text', v: (r) => r.payee || r.name, cell: (r) => esc(r.payee || r.name) },
   { id: 'amt', h: 'Amount', num: true, kind: 'amount', v: (r) => r.amt, cell: (r) => (r.amt == null ? '' : money(r.amt)) },
-  { id: 'att', h: 'Attached To', kind: 'choice', choices: () => ['Transaction', 'Tax document', 'Inbox'], fv: (r) => (r.link ? (r.link.startsWith('Tax') ? 'Tax document' : 'Transaction') : 'Inbox'), v: (r) => r.link || '', cell: (r) => (r.link ? `<span class="pill ok">${esc(r.link)}</span>` : '<span class="pill warn">inbox</span>') },
+  { id: 'att', h: 'Attached To', kind: 'choice', choices: () => ['Transaction', 'Tax document', 'Inbox', 'Filed'], fv: (r) => (r.link ? (r.link.startsWith('Tax') ? 'Tax document' : 'Transaction') : r.filed ? 'Filed' : 'Inbox'), v: (r) => r.link || '', cell: (r) => (r.link ? `<span class="pill ok">${esc(r.link)}</span>` : r.filed ? '<span class="pill">filed</span>' : '<span class="pill warn">inbox</span>') },
   { id: 'tags', h: 'Tags', kind: 'tags', choices: tagChoices, look: tagChoiceLook, words: tagChoiceWords, v: (r) => (r.tags || []).join(' '), fv: (r) => (r.tags || []).map(tagKeyOf), cell: (r) => (r.tags || []).map(tagPill).join(' ') },
   { id: 'up', h: 'Uploaded', cls: 'dim small', kind: 'date', v: (r) => r.d, cell: (r) => (r.status === 'reading' ? 'just now' : r.d) },
 ];
 SCREENS.documents = () => {
   const f = state.filters.rc || 'All', view = state.filters.rcv || 'Cards';
-  const list = DOCUMENTS.filter((r) => f === 'All' || (f === 'Inbox' && !r.link) || (f === 'Tax' && r.link && r.link.startsWith('Tax')));
+  const k = state.filters.rck || 'Any kind';
+  const list = DOCUMENTS.filter((r) => (f === 'All' || (f === 'Inbox' && !r.link && !r.filed) || (f === 'Filed' && r.filed)) && (k === 'Any kind' || r.dk === k));
   const reading = DOCUMENTS.filter((r) => r.status === 'reading').length;
   // The rows' filters hold in the cards too: said beside the switch, cleared by its ×.
   const g = gridOf('documents', RC_COLS, ['d', 'desc']);
   const on = RC_COLS.filter((c) => gfOf(g, c.id));
   const shown = list.filter((r) => on.every((c) => gfMatch(c, gfOf(g, c.id), r)));
   return `<div class="drop" data-act="dlg" data-v="upload">${icon('upload')}<div style="margin-top:6px"><b>Drop PDFs or photos here</b>, or click to choose.</div></div>
-  <div class="toolbar mt">${filterChips('rc', ['All', 'Inbox', 'Tax'], 'All')}${reading ? `<span class="pill info reading">${reading} reading</span>` : ''}<input class="in" style="max-width:280px" placeholder="Search the documents’ text, payee, amount…" aria-label="Search documents"><span class="spacer"></span>${view === 'Cards' && on.length ? `<button class="btn sm" data-act="rcClear" title="Clear the filters set in the rows">${on.length} Filter${on.length === 1 ? '' : 's'} ×</button>` : ''}${filterChips('rcv', ['Cards', 'Rows'], 'Cards')}</div>
+  <div class="toolbar mt">${filterChips('rc', ['All', 'Inbox', 'Filed'], 'All')}<select class="in" style="width:auto" aria-label="Kind" data-help="kind" data-act="rcKind">${['Any kind', ...DOC_KINDS].map((o) => `<option ${o === k ? 'selected' : ''}>${o}</option>`).join('')}</select>${reading ? `<span class="pill info reading">${reading} reading</span>` : ''}<input class="in" style="max-width:280px" placeholder="Search the documents’ text, payee, amount…" aria-label="Search documents"><span class="spacer"></span>${view === 'Cards' && on.length ? `<button class="btn sm" data-act="rcClear" title="Clear the filters set in the rows">${on.length} Filter${on.length === 1 ? '' : 's'} ×</button>` : ''}${filterChips('rcv', ['Cards', 'Rows'], 'Cards')}</div>
   ${view === 'Rows' ? `<div class="mt">${dgrid({ key: 'documents', cols: RC_COLS, rows: list, id: (r) => r.name, sort: ['d', 'desc'], auto: false, empty: 'No documents yet' })}</div>` : `<div class="documents mt">${shown.map(documentCard).join('')}</div>`}`;
 };
 
@@ -3321,7 +3333,8 @@ function personPage(id) {
     { id: 'status', h: 'Status', kind: 'choice', choices: () => GIFT_STATUSES, v: (g) => g.status, cell: (g) => statusPill(g.status) },
     { id: 'cost', h: 'Cost', num: true, kind: 'amount', v: (g) => g.amt, cell: (g) => money(g.amt) },
   ], rows: given, id: (g) => String(GIFTS.indexOf(g)), name: (g) => g.what, sort: ['year', 'desc'], empty: 'Nothing given yet' })}</div>
-  ${from.length ? `<div class="card mt"><h3>Received from Them</h3>${from.map((g) => `<div class="list-item"><div class="grow">${esc(g.what)}<div class="small dim">${giftOcc(g)}</div></div>${g.thanks ? '<span class="mark">thank-you sent</span>' : ''}${statusPill('received')}</div>`).join('')}</div>` : ''}`;
+  ${from.length ? `<div class="card mt"><h3>Received from Them</h3>${from.map((g) => `<div class="list-item"><div class="grow">${esc(g.what)}<div class="small dim">${giftOcc(g)}</div></div>${g.thanks ? '<span class="mark">thank-you sent</span>' : ''}${statusPill('received')}</div>`).join('')}</div>` : ''}
+  ${documentsCard(x.id === 'john' ? ['passport-john.jpg'] : [], 'Upload and attach a document of the person')}`;
 }
 SCREENS.gifts = (param) => {
   const sub = route().sub;
@@ -3488,7 +3501,8 @@ const GROUP_COLS = [
   { id: 'members', h: 'Members', grow: true, kind: 'number', v: (g) => g.members.length, cell: (g) => g.members.map((m) => `<span class="avatar sm av-${m}" style="display:inline-grid" title="${USERS[m].name}">${USERS[m].initials}</span>`).join(' ') },
   { id: 'made', h: 'Made', cls: 'dim', v: (g) => g.created, cell: (g) => g.created },
   { id: 'active', h: 'Active', num: true, kind: 'bool', choices: () => ['Yes', 'No'], fv: () => 'Yes', cell: () => sw(true) },
-  { id: 'tool', h: '', label: 'Edit', fixed: 'end', cls: 'tool', cell: (g) => rowTool(g.name, `data-act="dlg" data-v="editGroup" data-g="${g.name}"`) },
+  // Everyone holds every user here by itself: nothing of it is changed (S10.1.8).
+  { id: 'tool', h: '', label: 'Edit', fixed: 'end', cls: 'tool', cell: (g) => (g.builtIn ? act(icon('pencil'), 'Built in: every user here is in it, those added later too', 'icon-btn row-tool', '') : rowTool(g.name, `data-act="dlg" data-v="editGroup" data-g="${g.name}"`)) },
 ];
 SCREENS.users = () => `<div class="card"><h3>Requests<span class="pill warn">1</span></h3><div class="list-item"><span class="avatar av-dave">DO</span><div class="grow">Erin Shaw · erin@shaw.family<div class="small dim">erin · sign-up · 2 hours ago</div></div>${sel(['No groups', 'Household', 'Kids'], 'No groups').replace('class="in"', 'class="in" style="max-width:150px" aria-label="Groups"')}<span class="row-actions">${rowAct('Approve', 'check', 'data-act="toast" data-v="Erin Shaw can sign in now"', '', 'accent')}${rowAct('Reject', 'x', 'data-act="toast" data-v="Erin Shaw’s request was turned down"', '', 'deny')}</span></div></div>
   <div class="toolbar mt"><h3 style="margin:0">Users</h3><span class="spacer"></span>${filterChips('ug', ['All', 'Admins', 'Household', 'Kids'], 'All')}<label class="small dim" style="display:flex;gap:6px;align-items:center">${sw(false)} Show inactive users</label><button class="btn primary" data-act="dlg" data-v="newUser">${icon('plus')} New User</button></div>
@@ -3954,15 +3968,17 @@ SCREENS.signin = () => `<div class="auth"><div class="card"><div class="acct-row
 const STORAGE = { db: 48, rc: 1200, expired: 212, expiredFiles: 1284, forever: 610, deleted: 18, deletedFiles: 12, orphans: 2.4, cats: [['Dining', 'var(--c3)', 'Restaurants · 2 years'], ['Groceries', 'var(--c8)', 'Groceries · 3 years'], ['Shopping', 'var(--c6)', 'Shopping · 7 years'], ['Statements', 'var(--c2)', 'Statements · 7 years']],
   years: [{ y: 2027, v: [18, 0, 0, 0] }, { y: 2028, v: [21, 34, 0, 0] }, { y: 2029, v: [24, 38, 0, 0] }, { y: 2030, v: [26, 41, 0, 0] }, { y: 2031, v: [27, 44, 0, 0] }, { y: 2032, v: [29, 46, 22, 9] }, { y: 2033, v: [30, 47, 25, 10] }] };
 const DIALOGS = {};
-// What Include receipts sends, for the kinds with files to send (S11.5.1).
-const SHARE_FILES = { account: 'Its documents, their images and the text read from them,', 'giving-plan': 'Its donations’ documents', 'tax-book': 'Its documents’ files (a W-2, a 1099) and the text read from them' };
+// What Include receipts and Include documents send, for the kinds whose screens name
+// documents (S11.5.1); a document's own share has neither, as it is what crosses.
+const SHARE_FILES = { account: ['Its receipts and its transactions’', 'Its statements, contracts and other documents'], 'giving-plan': ['Its donations’ receipts', 'Its donations’ other documents'], 'tax-book': ['Its receipts', 'Its tax forms’ files (a W-2, a 1099) and other documents'] };
 DIALOGS.share = (d) => {
   const tb = !!d.taxbook;
   const kind = tb ? 'tax-book' : d.kind || 'account';
   const users = Object.values(USERS).filter((u) => u.username !== state.user && !(tb && taxBook().filers.includes(u.username)));
   const lvl = tb ? { dave: 'Write' } : { john: 'Read', dave: 'Read' };
   const pf = d.kind === 'portfolio';
-  // Every active group but Admins, which is never a grantee; none, no Groups heading (S10.4).
+  // Every active group but Admins, which is never a grantee, Everyone first; none, no Groups
+  // heading (S10.4).
   const shareGroups = d.noGroups ? [] : GROUPS.filter((g) => g.name !== 'Admins');
   return { title: `Share “${d.name || 'Individual Brokerage'}”`, body: `${pf ? `<div class="notice" style="margin-bottom:12px">${icon('alert')}<div><b>Household</b> and <b>Candace Doe</b> see 2 accounts in this portfolio by name alone: <b>Rollover IRA</b> and <b>HSA</b>, left out of the figures they see.<div class="toolbar mt" style="margin-bottom:0"><button class="btn sm primary" data-act="toast" data-v="Rollover IRA and HSA shared with Household and Candace (read)">Share These Accounts Too</button></div></div></div>` : ''}<div class="share-list">
     <h4>People</h4>
@@ -3972,12 +3988,12 @@ DIALOGS.share = (d) => {
     <h4>People on Linked Servers</h4>
     ${Object.entries(REMOTE).map(([srv, ps]) => `<div class="small dim" style="margin:10px 0 2px">${icon('server')} <b>${srv}</b> · ${srv === 'doe-parents' ? 'active · pulled 41 min ago' : 'unreachable since 08:10'}</div>
     ${ps.map((r) => `<div class="list-item"><span class="avatar av-remote">${r.name.split(' ').map((w) => w[0]).join('')}</span><div class="grow">${r.name}<div class="small dim">${r.email}</div></div>${segLevel(r.lvl, true)}</div>`).join('')}
-    ${ps.some((r) => r.lvl === 'Read') && SHARE_FILES[kind] ? `<div class="list-item sub-row"><span class="grow">Include receipts</span>${sw(false)}</div>` : ''}`).join('')}
+    ${ps.some((r) => r.lvl === 'Read') && SHARE_FILES[kind] ? `<div class="list-item sub-row"><span class="grow" data-help="include-receipts">Include receipts<div class="small dim">${SHARE_FILES[kind][0]} cross to ${srv} too.</div></span>${sw(false)}</div><div class="list-item sub-row"><span class="grow" data-help="include-documents">Include documents<div class="small dim">${SHARE_FILES[kind][1]} cross to ${srv} too.</div></span>${sw(false)}</div>` : ''}`).join('')}
     </div>`, ok: 'Save' };
 };
 function segLevel(cur, readOnly) { return `<div class="seg" role="radiogroup">${['None', 'Read', 'Write'].map((l) => `<button class="${cur === l ? 'on' : ''}" data-act="seg" ${readOnly && l === 'Write' ? 'disabled title="Links are read-only"' : ''}>${l}</button>`).join('')}</div>`; }
 DIALOGS.newUser = () => ({ title: 'New User', body: `<div class="row">${field('Name', inp(''))}${field('Sex', `<div class="seg">${['Male', 'Female'].map((l) => `<button class="${l === 'Male' ? 'on' : ''}" data-act="seg">${l}</button>`).join('')}</div>`)}</div><div class="row">${field('Username', inp(''))}${field('Email address', inp(''))}</div>
-  <div class="field"><label>Groups</label>${GROUPS.map((g) => `<label class="list-item" style="cursor:pointer"><input type="checkbox"> <span class="grow">${g.name}</span></label>`).join('')}</div>`, ok: 'Send Invitation' });
+  <div class="field"><label>Groups</label>${GROUPS.filter((g) => !g.builtIn).map((g) => `<label class="list-item" style="cursor:pointer"><input type="checkbox"> <span class="grow">${g.name}</span></label>`).join('')}</div>`, ok: 'Send Invitation' });
 // A user, as an admin edits them: their two-step reset is here (S12.19.5).
 DIALOGS.editUser = () => ({ title: 'Jane Doe', body: `<div class="row">${field('Display name', inp('Jane Doe'))}${field('Email address', inp('jane@doe.example'))}</div><div class="field"><label>Groups</label>${GROUPS.map((g) => `<label class="list-item" style="cursor:pointer"><input type="checkbox" ${g.members.includes('jane') ? 'checked' : ''}> <span class="grow">${g.name}</span></label>`).join('')}</div><div class="list-item"><span class="grow">Two-step sign-in<div class="small dim">on since Mar 2, 2026</div></span><button class="btn sm" data-act="dlgover" data-v="resetTwoStep">Reset Two-Step</button></div><div class="list-item"><span class="grow">Active</span>${sw(true)}</div>`, ok: 'Save' });
 // A group, as an admin edits it.
@@ -4300,13 +4316,21 @@ DIALOGS.documentPicker = (d) => {
   <div class="mt">${free.length ? free.map(row).join('') : `<p class="dim">Nothing in the inbox. Upload documents on <a href="#/documents">Documents</a>, or choose <b>All</b>.</p>`}</div>`, ok: 'Attach' };
 };
 DIALOGS.documentPickerEmpty = () => DIALOGS.documentPicker({ n: '14', empty: '1' });
-DIALOGS.upload = () => ({ title: 'Add Documents', body: `<div class="drop">${icon('upload')}<div><b>Drop files</b> or <a>choose</a></div></div>
-  <div class="list-item mt"><div class="tile t-other">${icon('document')}</div><div class="grow">dental-invoice.pdf<div class="small dim">212 KB · checked: PDF · text layer read, no OCR needed</div></div>${statePill('read', 'Read: check its fields, then upload.', 'ok')}</div>
-  <div class="list-item"><div class="tile t-other">${icon('document')}</div><div class="grow">IMG_2310.jpg<div class="small dim">3.1 MB · checked: JPEG · 1 ahead in the queue</div></div><span class="pill info reading">Reading…</span></div>
-  <h4 style="margin:14px 0 8px">dental-invoice.pdf</h4>
-  <div class="row">${field('Date', inp('2026-10-02', '', 'date'), fromDocument(100))}${field('Amount', inp('240.00'), fromDocument(100))}</div>
-  ${field('Payee', inp('Dr. Patel Family Dental'), fromDocument(97))}
-  ${field('Attach to', sel(['Dr. Patel Family Dental · −$240.00 · Oct 2 · Blue Cash Preferred', 'Leave in inbox', 'Tax item…'], 'Dr. Patel Family Dental · −$240.00 · Oct 2 · Blue Cash Preferred'))}`, ok: 'Upload' });
+// The upload dialog (S9.1.1): Receipt(s)? for every file of the upload, and on the Documents
+// screen Shared with, the share picker of the local users and groups, Everyone at Read.
+DIALOGS.upload = (d = {}) => {
+  const card = !!d.card;
+  const lvl = { Everyone: 'Read' };
+  const who = card ? '' : `<h4 data-help="shared-with">Shared With</h4>
+    ${GROUPS.filter((g) => g.name !== 'Admins').map((g) => `<div class="list-item"><div class="tile t-other">${icon('users')}</div><div class="grow">${g.name}<div class="small dim">${g.name === 'Everyone' ? 'every user here' : `${g.members.length} member${g.members.length > 1 ? 's' : ''}`}</div></div>${segLevel(lvl[g.name] || 'None')}</div>`).join('')}
+    ${Object.values(USERS).filter((u) => u.username !== state.user).map((u) => `<div class="list-item"><span class="avatar av-${u.username}">${u.initials}</span><div class="grow">${u.name}</div>${segLevel('None')}</div>`).join('')}`;
+  return { title: 'Upload 2 Files', body: `<div class="list-item"><div class="tile t-other">${icon('document')}</div><div class="grow">dental-invoice.pdf<div class="small dim">212 KB</div></div></div>
+    <div class="list-item"><div class="tile t-other">${icon('document')}</div><div class="grow">IMG_2310.jpg<div class="small dim">3.1 MB</div></div></div>
+    <div class="list-item mt"><span class="grow" data-help="receipts">Receipts?</span>${sw(!d.papers)}</div>
+    ${who}`, ok: 'Upload' };
+};
+DIALOGS.uploadPapers = () => DIALOGS.upload({ papers: true });
+DIALOGS.uploadCard = () => DIALOGS.upload({ card: true });
 // A document whose file was pruned (S14.10.5): its record kept, nothing left to show or read again.
 // Keep (S14.10.3): how long the file is kept and why in its tooltip; a warning pill by it only
 // while the file expires within 90 days.
@@ -4333,6 +4357,8 @@ DIALOGS.documentLines = () => DIALOGS.document({ r: LINES_DOCUMENT });
 // do not add up to the total, flagged until they do (S9.8.9.3).
 const SHORT_DOCUMENT = { ...LINES_DOCUMENT, link: null, match: 'Whole Foods · −$86.40 · Oct 3 · Everyday Checking', used: null, lines: WF_LINES.map((l) => (l[0] === 'SALMON FILLET' ? [l[0], 1, null, 0.99, true] : l[0] === 'Chicken thighs' ? ['CHICKEN THIGHS', 1.32, 8.99, 11.87, true] : l)) };
 DIALOGS.documentLinesShort = () => DIALOGS.document({ r: SHORT_DOCUMENT });
+// A filed contract (S9.9, S9.10): no lines, no transaction offered.
+DIALOGS.documentFiled = () => DIALOGS.document({ name: 'home-insurance-2026.pdf' });
 const sumOf = (lines) => Math.round(lines.reduce((t, l) => t + l[3] * 100, 0)) / 100;
 // The document's Lines grid (S9.8.9.2): values at rest, a cell's editor drawn only on edit
 // (S12.20.13); a line read from the receipt marked so until it is changed; Remove off while
@@ -4357,17 +4383,20 @@ function documentLines(r) {
 DIALOGS.document = (d) => {
   const r = d.r || DOCUMENTS.find((x) => x.name === d.name) || DOCUMENTS.find((x) => x.suggested);
   const c = r.conf || {};
-  const hint = (k) => (r.status === 'read' && c[k] ? fromDocument(c[k]) : '');
+  const receipt = (r.dk || 'Receipt') === 'Receipt';
+  const hint = (k) => (receipt && r.status === 'read' && c[k] ? fromDocument(c[k]) : '');
+  // What it is, whether it is kept on its own, and its own shares (S9.9, S9.10, S9.6).
+  const head = `${field('Kind', sel(DOC_KINDS, r.dk || 'Receipt'))}<div class="list-item"><span class="grow" data-help="filed">Filed</span>${sw(!!r.filed)}</div><div class="toolbar"><button class="btn sm" data-act="dlg" data-v="share" data-kind="document" data-name="${esc(r.name)}">${icon('share')} Share</button></div>`;
   let side;
   if (r.status === 'reading') side = `${attention('Reading this document…', '', 'reading', 'refresh')}${field('Date', inp('', '', 'date'))}<div class="row">${field('Amount', inp(''))}${field('Tax', inp(''))}</div>${field('Payee', inp(''))}`;
   else if (r.status === 'failed') side = `<div class="notice bad">${icon('alert')}<div>${esc(r.reason)}</div></div>${field('Date', inp(r.d, '', 'date'))}<div class="row">${field('Amount', inp(''))}${field('Tax', inp(''))}</div>${field('Payee', inp(''))}<button class="btn sm" data-act="toast" data-v="Queued to read again">${icon('refresh')} Read Again</button>`;
   else side = `${r.disagree ? attention(`The text and the scan disagree: check the total. Text ${money(r.disagree[0])} · scan ${money(r.disagree[1])}<div class="toolbar" style="margin:8px 0 0">${r.disagree.map((v) => `<button class="btn sm" data-act="toast" data-v="Confirmed when you save">Use ${money(v)}</button>`).join('')}</div>`, '', 'warn', 'alert') : ''}${field('Date', inp(r.d, '', 'date'), hint('date'))}<div class="row">${field('Amount', inp(r.amt != null ? r.amt.toFixed(2) : '', '', 'money'), hint('total'))}${field('Tax', inp(r.tax != null ? r.tax.toFixed(2) : '', '', 'money'), hint('tax'))}</div>${field('Payee', inp(r.payee), hint('merchant'))}${r.card ? `<div class="small dim" style="margin:-6px 0 12px">Card ending ${r.card}</div>` : ''}${field('Notes', inp(''))}${field('Tags', tagsBox(r.tags || [], '', { what: 'document', ...(d.tagTyped ? { typed: 'gro', up: true, make: true, list: [['groceries', 31]] } : {}) }))}
-    ${r.link ? `<div class="list-item"><span class="grow small dim">Linked to: ${esc(r.link)}</span>${r.detach ? '<button class="btn sm" data-act="toast" data-v="Detached when you save: it then waits in the inbox">Detach</button>' : ''}</div>${r.also ? `<p class="small dim">Also kept with ${r.also} ${r.also === 1 ? 'thing' : 'things'} not shared with you.</p>` : ''}` : r.match ? `<div class="notice">${icon('clip')}<div><b>Attach to</b> ${esc(r.match)}?<div class="toolbar" style="margin:8px 0 0"><button class="btn sm primary" data-act="toast" data-v="Attached when you save">Attach</button>${(r.alts || []).map((a) => `<button class="btn sm" data-act="toast" data-v="Attached when you save">${esc(a.split(' · ')[0])}</button>`).join('')}</div></div></div>` : ''}
+    ${r.link ? `<div class="list-item"><span class="grow small dim">Linked to: ${esc(r.link)}</span>${r.detach ? '<button class="btn sm" data-act="toast" data-v="Detached when you save: it then waits in the inbox">Detach</button>' : ''}</div>${r.also ? `<p class="small dim">Also kept with ${r.also} ${r.also === 1 ? 'thing' : 'things'} not shared with you.</p>` : ''}` : receipt && r.match ? `<div class="notice">${icon('clip')}<div><b>Attach to</b> ${esc(r.match)}?<div class="toolbar" style="margin:8px 0 0"><button class="btn sm primary" data-act="toast" data-v="Attached when you save">Attach</button>${(r.alts || []).map((a) => `<button class="btn sm" data-act="toast" data-v="Attached when you save">${esc(a.split(' · ')[0])}</button>`).join('')}</div></div></div>` : ''}
     ${r.pruned ? '' : keepRow(r)}
     <div class="toolbar mt"><span class="small dim">${r.method === 'OCR' ? 'Read with OCR' : 'Read from the PDF’s text layer'}</span><span class="spacer"></span>${r.pruned ? '' : `<button class="btn sm" data-act="toast" data-v="Queued to read again">${icon('refresh')} Read Again</button>`}</div>`;
   return { title: r.name, wide: true, body: `<div class="split" style="align-items:flex-start"><div style="flex:1 1 300px">${r.pruned ? attention(r.kept, '', 'info') : `<div style="min-height:300px;background:var(--bg-3);border-radius:8px;display:grid;place-items:center"><div class="paper ${r.status === 'reading' ? 'reading' : ''}" style="width:180px;height:240px;gap:10px;padding:18px"><i></i><i style="width:60%"></i><i></i><i style="width:40%"></i><i></i><i style="width:75%"></i><i></i></div></div>`}
-    ${r.text ? `<details class="mt"><summary class="small">Text read from the receipt</summary><div class="ocr-text mt">${esc(r.text)}</div></details>` : ''}</div>
-    <div style="flex:0 1 260px">${side}</div></div>${r.lines ? documentLines(r) : ''}`, ok: 'Save', after: d.after };
+    ${r.text ? `<details class="mt"><summary class="small">${receipt ? 'Text read from the receipt' : 'Text read from it'}</summary><div class="ocr-text mt">${esc(r.text)}</div></details>` : ''}</div>
+    <div style="flex:0 1 260px">${head}${side}</div></div>${receipt && r.lines ? documentLines(r) : ''}`, ok: 'Save', after: d.after };
 };
 DIALOGS.loanPayment = () => ({ title: 'Add Payment', body: `<div class="row">${field('Paid on', inp('2026-11-01', '', 'date'))}${field('Amount', inp('2,876.97'))}</div>${field('From account', sel(['Joint Household', 'Everyday Checking', 'None: recorded on the loan only'], 'Joint Household'))}
   <div class="row">${field('Principal', inp('1,059.52'))}${field('Interest', inp('1,351.25'))}</div><div class="row">${field('Escrow', inp('466.20'))}${field('PMI', inp('0.00'))}</div>`, ok: 'Save' });
@@ -4574,7 +4603,8 @@ function planDialog(p, o = {}) {
     <div class="row">${field('Budget', inp(p.budget ? String(p.budget) : '', 'none', 'money'))}${field('Remind us', sel(['7 days before', '14 days before', '30 days before'], '14 days before'))}</div>
     ${per}${field('Notes', `<textarea class="in" rows="2">${esc(p.notes || '')}</textarea>`)}
     <h4 style="margin:14px 0 6px">Linked Readers</h4><div class="field">${readers}</div>
-    <div class="list-item"><span class="grow">Include receipts</span>${sw(!!p.documents)}</div>`,
+    <div class="list-item"><span class="grow">Include receipts</span>${sw(!!p.documents)}</div>
+    <div class="list-item"><span class="grow">Include documents</span>${sw(false)}</div>`,
   ok: 'Save', note: o.title ? '' : `<button class="btn danger" data-act="dlgover" data-v="giftPlanDelete" data-plan="${p.id}">Delete Plan</button>` };
 }
 DIALOGS.giftPlan = (d) => planDialog(planById(d.plan || 'xmas-ej'));
@@ -5215,7 +5245,7 @@ const GUIDES = {
     <h2 ${hid('Closed on')}>Closed on</h2><p>The day the account closed; empty while it is open. A closed account counts in your figures up to that day, budgets and returns included, and stays for history and taxes. It closed on or after its latest transaction: an earlier day is refused, and once it is closed, anything that would move money later is refused too: a transaction, an imported row, a donation, a loan payment, a 529 contribution, an option settled or a corporate action. A wallet’s <b>Check Now</b> leaves out what came after and says how many. <b>Delete Account</b> is for one made by mistake: its transactions leave every past figure too.</p>
     <h2 ${hid('Coverage')}>Coverage</h2><p>For an HSA: self-only or family. The year’s contribution limit is the one it says, $1,000 more at 55; unset, contributions are held against the family limit and the Retirement panel asks for it.</p>
     <h2 ${hid('Withdrawals allowed a month')}>Withdrawals allowed a month</h2><p>For a savings or money-market account: the bank’s limit on transfers out, empty for none. Budgets sum the moves back into one transfer and warn before going past it.</p>
-    <h2 id="h-documents">Documents</h2><p>For a loan: its documents other than its statements, a closing disclosure, the note, a payoff letter. <b>Add Document</b> uploads files and keeps them with the loan, and <b>Attach from the inbox</b> keeps a document already uploaded; × detaches one, back to the inbox. Each is kept while the loan is open, and from the day it is paid off (closed) for as long as statements are kept (Settings › Storage). Statements come by an import or the connector, and are listed with the account’s documents.</p>
+    <h2 id="h-documents">Documents</h2><p>What is kept on the account itself, but its statements: a card’s agreement, a letter from the bank, a loan’s closing disclosure, the note, a payoff letter. <b>Add Document</b> uploads files and keeps them with the account, asking first whether they are receipts, and <b>Attach from the inbox</b> keeps a document already uploaded; × detaches one, back to the inbox. A loan’s are kept while the loan is open, and from the day it is paid off (closed) for as long as statements are kept (Settings › Storage). Statements come by an import or the connector, and are listed on the <b>Documents</b> tab.</p>
     <h2 id="h-in-budgets">In budgets</h2><p>For a loan: how its payments count in budgets, at the bank account they come from. <b>Split by the schedule</b> puts each part of a payment in the category the loan names for it below: interest, escrow, PMI and fees as spending, principal as saved. A new loan starts with the shipped ones under <i>Loan payments</i>, so a plan line on <i>Loan payments</i> counts the whole payment until one is changed. <b>The whole payment</b> counts it all in one category; the parts’ categories are kept for a return to the split. Only a mortgage has escrow and PMI: any other loan keeps them in the shipped ones.</p>
     <h2 ${hid('Interest')}>Interest</h2><p>For a loan counted split: the category a payment’s interest counts in, <i>Loan payments › Interest</i> to start with. It cannot be left blank: <b>default</b> fills in that one.</p>
     <h2 ${hid('Escrow')}>Escrow</h2><p>For a mortgage counted split: the category a payment’s escrow counts in, its property tax and insurance together: <i>Loan payments › Escrow</i> to start with, or <i>Housing › Property tax</i> for a household that budgets them there. It cannot be left blank: <b>default</b> fills in <i>Loan payments › Escrow</i>.</p>
@@ -5345,7 +5375,7 @@ const GUIDES = {
     <h2 ${hid('Remind us')}>Remind us</h2><p>How far ahead the occasion reaches its givers’ Dashboards and alerts them.</p>
     <h2 ${hid('Notes')}>Notes</h2><p>A plan’s: sizes, likes, what they already have, seen by its givers. A gift’s go with the gift.</p>
     <h2 ${hid('Linked readers')}>Linked readers</h2><p>People on linked servers who may read the plan, never change it. It is sent to their server with its receivers and givers by name and its gifts, and reaches nobody else there. A linked user whose person is one of its receivers is refused.</p>
-    <h2 ${hid('Include receipts')}>Include receipts</h2><p>One tick for all the plan’s linked readers: its gifts’ documents and documents go to their server only when it is ticked. Off by default.</p>
+    <h2 ${hid('Include receipts')}>Include receipts</h2><p>One tick for all the plan’s linked readers: its gifts’ receipts go to their server only when it is ticked. Off by default.</p><h2 ${hid('Include documents')}>Include documents</h2><p>Its gifts’ other documents (a certificate, a photo) go to their server only when this is ticked. Off by default.</p>
     <h2>Delete Plan</h2><p>Any giver may delete the plan. It asks first: its gifts are deleted with it, for every giver.</p>
     <h2>People</h2><p>The household’s people. A person’s page holds their details, the plans you give in that they receive in, every idea you can see for them, and what was given to them over the years from every plan and direct gift you see, so nothing is given twice.</p>
     <h2>The person</h2><p>Name, sex and birthday belong to the person, seen by the whole household unless its creator keeps it private. Once they sign in here, only they and an admin change them; until then, its creator or an admin. How they are related to you is worked out from relationships.</p>
@@ -5371,7 +5401,8 @@ const GUIDES = {
     <h2 ${hid('Where bought')}>Where bought</h2><p>A shop or a link.</p>
     <h2>Given in money</h2><p>A gift of cash or a check.</p>
     <h2>Spending</h2><p>Per year: by person, everyone spent on with a row; by occasion; and by year.</p>
-    <blockquote>Cash and 529 gifts you give one person in a year, across plans and direct gifts, over the annual exclusion are flagged in Taxes for Form 709.</blockquote>`,
+    <blockquote>Cash and 529 gifts you give one person in a year, across plans and direct gifts, over the annual exclusion are flagged in Taxes for Form 709.</blockquote>
+    <h2 id="h-documents">Documents</h2><p>On a person’s page: papers kept on the person, a birth certificate, a passport’s copy, a will. <b>Add Document</b> uploads files and keeps them with the person, asking first whether they are receipts; <b>Attach from the inbox</b> keeps a document already uploaded; × detaches one. They are seen as the person is, and kept for ever.</p>`,
   giving: `<h1>Giving</h1><p>Charitable donations against a target you set as a percentage of income, by organization, cause and type, with the acknowledgments the tax rules need.</p>
     <h2 ${hid('plan')}>Plan</h2><p>Shown when someone shares their giving plan for the year with you: <b>Mine</b> shows your own giving and plan, which you may keep in any year; their name shows theirs. A donation or organization you add goes into the plan shown; into one shared with you to read, you cannot add.</p>
     <h2>Donations</h2><p>Donations come from spending in a category tagged charitable (Giving and its sub-categories, or any other given the tag; a split transaction’s charitable parts each on its own), or are recorded here. A grant from a donor-advised fund is marked <i>grant</i>: its money was deducted when it went into the fund, so it is not deducted again.</p>
@@ -5655,9 +5686,9 @@ const GUIDES = {
     <h2>Loans and Property</h2><p>Mortgage interest, points (a purchase’s in the year paid, a refinance’s share of the year: a refinance’s are not on the 1098), PMI and escrowed property tax (Form 1098), student-loan interest (1098-E), and physical assets sold, with collectibles marked for their rate. A sold home with residence periods shows its gain, the years owned and each person’s years lived in within the five before the sale; the exclusion is the preparer’s. The escrowed property tax is worked out from the loan’s schedule: compare it with the 1098 when it arrives.</p>
     <h2 id="h-issues">Issues</h2><p>Missing or doubtful data to look at before the return is prepared. An edit made anyway to a year whose federal return is filed is listed first, with how far it moved the realized gains and in which accounts. <b>Add Amended Return</b> goes to Filings: one that amends the federal return settles the edits, and opens the year for edits until it is filed. <b>No Amendment Needed</b> settles them instead. Within 30 days either side, a stock’s loss with an option on it bought or written, or its shares bought back through an option; an option’s loss with another on the same stock opened, or the stock bought; a short sale’s loss with another short sale of the stock; or a loss sale with shares of the stock bought to close a short sale, is a possible wash sale, listed here and on Capital Gains’ Wash Sales for the preparer to decide: this server does not decide it. Lots a statement’s holdings stood in for, whose day bought is not known, are listed too, crypto first, and options whose expiry fell in the year with no end recorded.</p>
     <blockquote>Nothing here computes the tax owed, and none of it is tax advice.</blockquote>`,
-  documents: `<h1>Documents</h1><p>PDFs and photos of documents, attached to transactions and tax items.</p><div class="shot">screenshot · documents</div><h2 id="h-view">Cards and Rows</h2><p><b>Cards</b> shows each document’s picture; <b>Rows</b> lists them on a grid, its columns sorted, moved, hidden and filtered from each column’s <b>⋮</b>. The list is the same in both: a filter set in Rows holds in Cards too, said beside the switch, where <b>×</b> clears it. This browser remembers which you chose.</p>
+  documents: `<h1>Documents</h1><p>The household’s papers: receipts, statements, contracts, letters, appraisals, certificates, photos and tax forms, attached to what they belong to, or filed on their own.</p><div class="shot">screenshot · documents</div><h2 id="h-view">Cards and Rows</h2><p><b>Cards</b> shows each document’s picture; <b>Rows</b> lists them on a grid, its columns sorted, moved, hidden and filtered from each column’s <b>⋮</b>. The list is the same in both: a filter set in Rows holds in Cards too, said beside the switch, where <b>×</b> clears it. This browser remembers which you chose.</p>
     <h2>Adding documents</h2><p>PDF, JPEG, PNG, WebP or HEIC (iPhone photos), up to 25 MB each, read on this server and never sent anywhere.</p>
-    <h2 id="h-inbox">Inbox</h2><p>Documents not attached to anything yet. Attaching suggests transactions with the same amount and date.</p>
+    <h2 id="h-inbox">Inbox</h2><p>Documents not attached to anything yet and not filed. Attaching a receipt suggests transactions with the same amount and date. <b>Filed</b> lists the documents kept on their own.</p><h2 id="h-kind">Kind</h2><p>One kind of document, or any: Receipt, Statement, Contract, Correspondence, Appraisal, Certificate, Photo, Tax form or Other. Only a receipt is read for its date, total and lines; the kind is changed in the document’s dialog.</p><h2 id="h-receipts">Receipts?</h2><p>Asked of every upload, for all its files. On, each is a receipt: read, and put in the inbox to attach. Off, each is filed at once, its kind guessed from what it says: a tax form’s number makes it a tax form, <i>Statement period</i> a statement, a photo with no text a photo, anything else other. A Documents card asks this alone: the record decides who sees what it keeps.</p><h2 id="h-shared-with">Shared With</h2><p>Who sees the documents an upload brings: <b>Everyone</b>, every user here, at Read by default, or any user or group at Read or Write, or None.</p><h2 id="h-filed">Filed</h2><p>Kept on its own: out of the inbox and its count. A filed document is seen by its owner and those it is shared with; attached to something, it stays filed.</p><h2 id="h-share">Share</h2><p>Shares the document itself with users, groups or people on a linked server, as any item is. Shared with a linked server’s people, it crosses file and all, with no tick.</p>
     <h2 id="h-attach-to">Attach to</h2><p>A transaction, a tax item, or a tax document. The best match has the same amount, the same day and a similar payee; nothing is attached until you upload. Attaching and detaching are saved with the document’s other changes, on <b>Save</b>. A document is seen through what it is kept with: a transaction’s by whoever can read the transaction, a gift’s through the gift plans that show the gift, a donation’s by its owner and those who see the giving plan it counts in, an item’s, a loan’s, a 529 expense’s or a statement’s by whoever can read the account, and a tax document’s file by whoever can read the tax book. Its reader sees only what it is kept with that they can see: the rest is counted, <i>Also kept with 1 thing not shared with you</i>, never named.</p>
     <h2 id="h-reading">Reading</h2><p>Each document is read on this server, a PDF page by page: a page’s own text when it has some, otherwise OCR. Nothing is sent anywhere. It fills the empty fields, marked <i>read from the receipt</i> with how sure it is, and suggests the transaction it belongs to. Check them, attach it, then save. While it is being read, the fields fill in when it is done; you can type them meanwhile.</p>
     <h2 id="h-date">Date</h2><p>The date printed on the document.</p><h2 id="h-amount">Amount</h2><p>The total: the amount due, not the subtotal or the tax.</p><h2 id="h-tax">Tax</h2><p>The sales tax printed on the document, part of the amount. It is never a line: the lines and the tax add up to the amount.</p>
@@ -5874,7 +5905,7 @@ const GUIDES = {
     <h2 id="h-code-from-the-app">Code from the app</h2><p>The six digits the app shows. If they are refused, check the phone’s clock is set automatically.</p>
     <h2 id="h-current-password">Current password</h2><p>Needed to change it.</p>
     <h2 id="h-new-password">New password</h2><p>At least the minimum length an admin sets. Common passwords are refused.</p>`,
-  share: `<h1>Share</h1><p>Give people, groups or people on linked servers access to this item. They see it in their lists. When someone loses access, it ends on their next request.</p><p>Sharing a budget shows the names of the accounts it counts; a portfolio, a tax book, a gift plan or a projection shows the names of what it is built from the same way, to everyone you share it with, here and on a linked server. Nothing more of them shows: no transactions, no balances beyond the item’s own figures. If an account’s name should not be seen, do not share what counts it.</p><h2>Read</h2><p>They see everything about it and cannot change it.</p><h2>Write</h2><p>They can also change what it holds: add and import transactions, categorize, and attach documents. They cannot delete it, share it on, or see its keys.</p><h2>Groups</h2><p>The same, for every member while they are in the group. Admins is never one of them: an admin’s reach comes from being one. Shown when there are groups.</p><h2>What can be shared</h2><p>Accounts, portfolios, budgets, people, giving plans, tax books and projections, each shared on its own. A gift plan is not shared: its givers plan it together, and it names its own linked readers.</p><h2>People on Linked Servers</h2><p>Read only, always. You choose the people; their server confirms who they are, keeps it encrypted, opened with that copy’s access key, and shows it in a window of its own.</p><h2>Include receipts</h2><p>Off by default, and only for a linked server’s people: a user here or a group has none. When on, the item’s files go to that server too, stored there as encrypted files. For an account: its documents, their images and the text read from them. For a giving plan: its donations’ documents. For a tax book: its documents’ files (a W-2, a 1099) and the text read from them.</p>
+  share: `<h1>Share</h1><p>Give people, groups or people on linked servers access to this item. They see it in their lists. When someone loses access, it ends on their next request.</p><p>Sharing a budget shows the names of the accounts it counts; a portfolio, a tax book, a gift plan or a projection shows the names of what it is built from the same way, to everyone you share it with, here and on a linked server. Nothing more of them shows: no transactions, no balances beyond the item’s own figures. If an account’s name should not be seen, do not share what counts it.</p><h2>Read</h2><p>They see everything about it and cannot change it.</p><h2>Write</h2><p>They can also change what it holds: add and import transactions, categorize, and attach documents. They cannot delete it, share it on, or see its keys.</p><h2>Groups</h2><p>The same, for every member while they are in the group. <b>Everyone</b>, first, is every user here, those added later too: sharing with it shares with the whole household. Admins is never one of them: an admin’s reach comes from being one. Shown when there are groups.</p><h2>What can be shared</h2><p>Accounts, portfolios, budgets, people, giving plans, tax books and projections, each shared on its own. A gift plan is not shared: its givers plan it together, and it names its own linked readers.</p><h2>People on Linked Servers</h2><p>Read only, always. You choose the people; their server confirms who they are, keeps it encrypted, opened with that copy’s access key, and shows it in a window of its own.</p><h2 id="h-include-receipts">Include receipts</h2><p>Off by default, and only for a linked server’s people: a user here or a group has none. When on, the item’s receipts go to that server too, stored there as encrypted files with the text read from them: an account’s and its transactions’, a giving plan’s donations’, a tax book’s.</p><h2 id="h-include-documents">Include documents</h2><p>Off by default. When on, the item’s documents of every other kind go too: an account’s statements and contracts, its items’ photos and appraisals, a tax book’s tax forms (a W-2, a 1099). A document shared on its own has neither: it is what crosses.</p>
     <h2>Sharing a portfolio</h2><p>People see every account in it by name, and the figures of only those shared with them; the rest are left out of its value. The dialog names them and offers to share them too, at Read, with the group or person the portfolio is shared with: a group’s members hold them while they are in it.</p><h2>A tax book</h2><p>The filers own it; give <b>Write</b> to someone who helps prepare the return: a helper can edit filings, attach documents and resolve issues.</p>`,
 };
 const HELP_ALIAS = {
@@ -6004,6 +6035,9 @@ const HELP_ALIAS = {
   import: 'transactions',
   csvMapping: 'csvMapping',
   upload: 'documents',
+  uploadPapers: 'documents',
+  uploadCard: 'documents',
+  documentFiled: 'documents',
   documentPicker: 'transactions',
   documentPickerEmpty: 'transactions',
   holdingPortfolio: 'portfolios',
@@ -6350,7 +6384,7 @@ function longLists(on) {
 }
 
 /* ---------- linked household window ---------- */
-const PEER_NAV = [['dashboard', 'Dashboard', 'dashboard'], ['accounts', 'Accounts', 'bank'], ['portfolios', 'Portfolios', 'pie'], ['positions', 'Positions', 'candles'], ['transactions', 'Transactions', 'tx'], ['projections', 'Projections', 'trend'], ['budgets', 'Budgets', 'target'], ['gifts', 'Gifts', 'gift'], ['giving', 'Giving', 'heart'], ['taxes', 'Taxes', 'tax'], ['documents', 'Receipts', 'receipt']];
+const PEER_NAV = [['dashboard', 'Dashboard', 'dashboard'], ['accounts', 'Accounts', 'bank'], ['portfolios', 'Portfolios', 'pie'], ['positions', 'Positions', 'candles'], ['transactions', 'Transactions', 'tx'], ['projections', 'Projections', 'trend'], ['budgets', 'Budgets', 'target'], ['gifts', 'Gifts', 'gift'], ['giving', 'Giving', 'heart'], ['taxes', 'Taxes', 'tax'], ['documents', 'Documents', 'document']];
 // A projection the household shares (S12.10.3.4): its list, and each one as its owner sees it,
 // read only, with its chart.
 function peerProjection(P, id) {
@@ -6443,7 +6477,9 @@ const PEER_SCREENS = {
     <div class="card"><h3>Summary</h3><div class="list-item"><span class="grow dim">Dividends</span>${money(9840, { cents: false })}</div><div class="list-item"><span class="grow dim">IRA distributions</span>${money(28800, { cents: false })}</div><div class="list-item"><span class="grow dim">Charitable gifts</span>${money(6400, { cents: false })}</div><div class="list-item"><span class="grow dim">Documents received</span>3 of 6</div></div></div>
     <div class="card mt"><h3>Documents<span class="spacer"></span><span class="small dim" style="font-weight:400">shared with Include receipts</span></h3>${[['W-2', 'Duke University', 'w2-duke.pdf', true], ['1099-DIV', 'Vanguard', '1099-div.pdf', true], ['1099-R', 'Vanguard', '1099-r.pdf', false]].map(([f, iss, file, here]) => `<div class="list-item">${icon('document')}<span class="grow">${f} · ${iss}<div class="small dim">${file}</div></span>${here ? `<a class="btn sm" data-act="toast" data-v="Opens the file that crossed">Open</a>` : '<span class="small dim" title="Asked for again at the next exchange">not arrived</span>'}</div>`).join('')}</div>`,
   // A document still on its way (S11.4): listed with what came with it, opened once it has.
-  documents: () => `<div class="card"><p class="small dim" style="margin-top:0">Candace includes receipts with Joint Checking.</p>${[['2026-10-09', 'Kroger', 142.18, true], ['2026-10-06', 'St. Mark’s Parish', 250], ['2026-10-03', 'Duke Energy', 188.4]].map((r) => `<div class="list-item">${icon('document')}<div class="grow">${r[1]}<div class="small dim">${r[0]}${r[3] ? '' : ' · PDF'}</div></div>${money(r[2])}${r[3] ? ' ' + statePill('not arrived', 'Asked for again at the next exchange.', 'warn') : ''}</div>`).join('')}</div>`,
+  // Read only, by kind: each opening its file and naming what it is kept with in the copy, else
+  // not shared with you; no inbox, no upload, no reading (S12.10, S11.5.1).
+  documents: () => [['Receipt', [['2026-10-09', 'Kroger', 142.18, 'a transaction of Joint Checking', true], ['2026-10-06', 'St. Mark’s Parish', 250, 'a donation of Giving 2026']]], ['Statement', [['2026-10-03', 'Joint Checking statement', null, 'Joint Checking']]], ['Contract', [['2026-03-02', 'Home insurance policy', null, 'filed']]]].map(([k, rows]) => `<div class="card mt"><h3>${k}</h3>${rows.map((r) => `<div class="list-item">${icon('clip')}<div class="grow">${r[1]}<div class="small dim">${r[0]} · ${r[3]}</div></div>${r[2] == null ? '' : money(r[2])}${r[4] ? ' ' + statePill('not arrived', 'Asked for again at the next exchange.', 'warn') : ''}</div>`).join('')}</div>`).join(''),
 };
 function renderLinked() {
   const parts = addrPath().split('/');
@@ -6652,7 +6688,10 @@ const MOCK_DIALOGS= [
   ['optionMark', 'Type an option’s mark'],
   ['import', 'Import'],
   ['csvMapping', 'Name a CSV’s columns (its first file)'],
-  ['upload', 'Add documents'],
+  ['upload', 'Upload documents (receipts, shared with Everyone)'],
+  ['uploadPapers', 'Upload documents, not receipts (filed)'],
+  ['uploadCard', 'Upload on a Documents card (Receipts? alone)'],
+  ['documentFiled', 'A filed document (a contract)'],
   ['documentPicker', 'Attach a document (the picker, Transactions)'],
   ['documentPickerEmpty', 'Attach a document, the inbox empty'],
   ['holding', 'A holding (an account’s)'],
@@ -7027,6 +7066,7 @@ document.addEventListener('click', (e) => {
   if (inMenu && t.getAttribute('aria-disabled') === 'true') return;
   // A submenu opens beside its item; a column's check shows or hides it and stays open (S12.20.4).
   if (t.dataset.act === 'gsub') { gridSub(t, t.dataset.k, t.dataset.col, t.dataset.v); return; }
+  if (t.dataset.act === 'rcKind') return;
   if (t.dataset.act === 'rcClear') { const g = gridOf('documents', RC_COLS, ['d', 'desc']); g.filters = {}; render(); return; }
   if (['gftoggle', 'gfset', 'gfval', 'gfapply', 'gfdel', 'gfsave'].includes(t.dataset.act)) { e.stopPropagation(); gfAct(t); return; }
   if (t.dataset.act === 'gshow') {
@@ -7164,6 +7204,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('change', (e) => {
   const el = e.target, num = +String(el.value).replace(/[^0-9.]/g, '') || 0;
   if (el.dataset.act === 'year') { state.year = +el.value; render(); }
+  if (el.dataset.act === 'rcKind') { state.filters.rck = el.value; setTimeout(render); }
   if (el.matches?.('[data-ack]')) {
     const ok = (el.closest('.dialog') || document).querySelector('[data-act=ok], [data-acked]');
     if (ok && el.checked) { ok.removeAttribute('aria-disabled'); ok.removeAttribute('title'); }

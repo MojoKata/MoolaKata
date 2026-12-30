@@ -28,3 +28,14 @@ Its options' market value, and what they put at risk: the most each strategy can
 each option on its own counted the same way, as a strategy of its shape: a long option its premium,
 a short put its strike less its premium, a short call the account's shares cover as a covered
 call, and an uncovered one *unlimited*. Allocation charts keep market value.
+
+## Documents {#documents}
+
+What is kept on the account itself, but its statements: a card's agreement, a letter from the bank,
+a loan's closing disclosure, the note, a payoff letter. **Add Document** uploads files and keeps
+them with the account, asking first whether they are receipts: a receipt is read for its date,
+total and lines, any other file has its kind guessed. **Attach from the inbox** keeps a document
+already uploaded; × detaches one, back to the inbox. Each is seen by whoever can read the account.
+A loan's are kept while the loan is open, and from the day it is paid off (closed) for as long as
+statements are kept (Settings › Storage). Statements come by an import or the connector, and are
+listed on the **Documents** tab.

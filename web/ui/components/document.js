@@ -47,7 +47,11 @@ export async function uploadAll(list, fields = {}) {
   const made = [];
   for (const f of [...list]) {
     try {
-      made.push(await api.upload('/documents', f, fields));
+      // Built here, not in the client: the Dashboard's first screen loads that (S12.1).
+      const form = new FormData();
+      form.append('file', f);
+      for (const [k, v] of Object.entries(fields)) form.append(k, v);
+      made.push(await api.post('/documents', null, { form }));
     } catch (e) {
       toast(`${f.name}: ${/** @type {any} */ (e).message}`);
     }

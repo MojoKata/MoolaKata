@@ -22,3 +22,10 @@ Every idea for them you can see: your own direct ones, and those within the plan
 ## Given over the Years
 
 What was bought for them or given to them, year by year, from every plan and direct gift you see.
+
+## Documents {#documents}
+
+Papers kept on the person: a birth certificate, a passport's copy, a will. **Add Document**
+uploads files and keeps them with the person, asking first whether they are receipts;
+**Attach from the inbox** keeps a document already uploaded; × detaches one. They are seen as the
+person is, and kept for ever.

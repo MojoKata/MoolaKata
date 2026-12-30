@@ -76,7 +76,7 @@ export function UploadDialog({ close, files, sharing = false }) {
         : 'Receipts?'} on=${receipt} onChange=${setReceipt} /></div>
       ${sharing
         ? html`
-          <h4 data-help="shared-with">Shared with</h4>
+          <h4 data-help="shared-with">Shared With</h4>
           ${!who ? html`<${Loading} />` : html`
             ${who.groups.map((/** @type {any} */ g) =>
               row(`groupId:${g.id}`, g.name, html`<${Tile} group="physical-assets" icon="users" />`)

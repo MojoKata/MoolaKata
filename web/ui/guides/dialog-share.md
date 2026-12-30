@@ -19,6 +19,9 @@ Someone with access through a group is shown with the group's name.
 
 ## Groups
 
+**Everyone** is every user here, those added later too: sharing with it shares with the whole
+household. It cannot be changed or deleted.
+
 The same, for every member while they are in the group. Admins is never one of them: an admin's
 reach comes from being one. Shown when there are groups.
 
@@ -34,12 +37,18 @@ are. They can only **Read**. What you share reaches their server at its next exc
 only in that household's window there, only to the people you name; nobody else there sees its
 name or figures, and it cannot be shared on from there.
 
-## Include receipts {#include-documents}
+## Include receipts {#include-receipts}
 
-Off by default: documents are large and personal. On, the item's documents (an account's, a gift
-plan's, a giving plan's, or a tax book's document files) cross to that server with the text read
+Off by default: documents are large and personal. On, the item's receipts (an account's and its
+transactions', a giving plan's donations', a tax book's) cross to that server with the text read
 from them; off, they see only how many documents a transaction has. Shown only for what has files
 to send, and only for a linked server's people: a user here or a group has none.
+
+## Include documents {#include-documents}
+
+Off by default. On, the item's documents of every other kind cross too: an account's statements
+and contracts, its items' photos and appraisals, a tax book's tax forms. A document shared on its
+own has neither tick: it is what crosses.
 
 ## Share These Accounts Too
 

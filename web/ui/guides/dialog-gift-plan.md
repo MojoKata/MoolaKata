@@ -80,8 +80,13 @@ gifts, and reaches nobody else there. A linked user whose person is one of its r
 
 ## Include receipts
 
-One tick for all the plan's linked readers: its gifts' documents and documents go to their server
-only when it is ticked. Off by default.
+One tick for all the plan's linked readers: its gifts' receipts go to their server only when it is
+ticked. Off by default.
+
+## Include documents
+
+Its gifts' other documents (a certificate, a photo) go to their server only when this is ticked.
+Off by default.
 
 ## Delete Plan
 
