@@ -220,11 +220,10 @@ def drawn(srv, s) -> dict[str, list]:
 
 @dataclass
 class Drawn:
-    """The entries whose copy opened in their worker since the last record (`pending`), and
-    every one noted in this run, which is noted once (`seen`), in memory."""
+    """The entries recorded as drawing a copy in this server's run (`seen`), in memory, so
+    each is written once a run."""
 
     lock: threading.Lock = field(default_factory=threading.Lock)
-    pending: set[str] = field(default_factory=set)
     seen: set[str] = field(default_factory=set)
 
 
@@ -236,36 +235,25 @@ def drawn_of(data_dir: Path) -> Drawn:
 
 
 def drew(srv, entry_id: str) -> None:
-    """An entry that drew a linked copy, its copy opened in the entry's worker, the one place
-    every draw passes through (S11.7.5): noted in memory, as the open may be a GET's, which
-    only reads (S14.1.4); `record_drawn` writes it."""
-    state = drawn_of(srv.config.data_dir)
-    with state.lock:
-        if entry_id not in state.seen:
-            state.seen.add(entry_id)
-            state.pending.add(entry_id)
-
-
-def record_drawn(srv) -> None:
-    """Each entry noted as drawing a copy marked so once (`drewAt`), as its unused alert waits
-    for that (S11.7.5, S12.11.1): by the copies' task each minute, and by the alerts'
-    evaluation before its checks read them. One not written stays noted for the next."""
+    """An entry that drew a linked copy, in its worker, the one place every draw passes
+    through: marked so (`drewAt`) where that becomes true, as its unused alert waits for it
+    (S11.7.5, S12.11.1). The draw may be a GET's: the write is one the request causes, once
+    per entry per run (S14.1.4). One not written is tried again at the next draw."""
     from ..store.entities.links import Release
 
     state = drawn_of(srv.config.data_dir)
     with state.lock:
-        taken, state.pending = state.pending, set()
-    if not taken:
-        return
+        if entry_id in state.seen:
+            return
+        state.seen.add(entry_id)
     try:
-        with srv.db.tx(unscoped="releases.catalog: drawn") as s:
-            for entry_id in sorted(taken):
-                entry = s.get(Release, entry_id)
-                if entry is not None and entry.drewAt is None:
-                    entry.drewAt = clock.now()
+        with srv.db.tx(unscoped="releases.catalog: drew") as s:
+            entry = s.get(Release, entry_id)
+            if entry is not None and entry.drewAt is None:
+                entry.drewAt = clock.now()
     except BaseException:
         with state.lock:
-            state.pending |= taken
+            state.seen.discard(entry_id)
         raise
 
 
