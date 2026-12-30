@@ -1,13 +1,14 @@
 """A document's card and dialog driven in headless Chromium (requirements S9): an upload that
-fails says why; a card names its kind, what it is kept with and what isn't shared; the dialog
-shows a PDF, how it was read or why it couldn't be, what it is kept with that the reader can't
-see, a total the text and the scan disagree on, the matches it may belong to, and is read again
-or deleted, asked first. The shapes a document takes are the server's answers, changed."""
+fails says why; a card names its kind, what it is kept with and what isn't shared, or that it is
+filed; the dialog shows a PDF, how it was read or why it couldn't be, what it is kept with that
+the reader can't see, a total the text and the scan disagree on, the matches it may belong to
+(a receipt's alone), shares a filed document, and is read again or deleted, asked first. The
+shapes a document takes are the server's answers, changed."""
 
 import json
 
 import pytest
-from browser import pass_on, row_by_id, signed_in, upload_asked, wait
+from browser import pass_on, press_in_dialog, row_by_id, signed_in, upload_asked, wait
 from test_browser_cov_documents import uploaded  # noqa: F401 (a fixture)
 from test_documents import png
 
@@ -85,6 +86,10 @@ def test_a_card_names_its_kind_and_what_it_is_kept_with(browser, household):
              "links": [link]},
             {**r, "id": "Docmt_c", "payee": "Card C", "readStatus": "done", "alsoKeptWith": 2,
              "links": []},
+            {**r, "id": "Docmt_d", "payee": "Card D", "readStatus": "done", "alsoKeptWith": 0,
+             "links": [], "filed": True},
+            {**r, "id": "Docmt_e", "payee": "Card E", "readStatus": "done", "alsoKeptWith": 0,
+             "links": [], "filed": False},
         ]  # fmt: skip
         body["total"] = len(body["items"])  # a list read in blocks: its total is its own
         return body
@@ -102,6 +107,9 @@ def test_a_card_names_its_kind_and_what_it_is_kept_with(browser, household):
     assert card("Card A").locator(".pill.kind").inner_text() == ""
     assert card("Card B").locator(".pill.ok").inner_text() == "W-2 2025"
     assert card("Card C").locator(".pill.ok").inner_text() == "+2 not shared"
+    # Kept with nothing: filed on its own (S9.10), else waiting in the inbox.
+    assert card("Card D").locator(".meta .pill").inner_text() == "filed"
+    assert card("Card E").locator(".meta .pill.warn").inner_text() == "inbox"
     assert card("Card A").locator("img").count() == 0
     assert [p for p in problems if "404 for" not in p] == []
     done(page)
@@ -146,6 +154,34 @@ def test_a_pdf_read_from_its_text_kept_with_a_tax_document_and_someone_elses(bro
     assert tx.locator("button").get_attribute("data-tip") == "Only its owner detaches it"
     assert d.locator("#x-also-kept").inner_text() == "Also kept with 1 thing not shared with you."
     assert d.locator("footer .btn.danger").get_attribute("data-tip") == "Detach it first"
+    assert [p for p in problems if "404 for" not in p] == []
+    done(page)
+
+
+def test_a_filed_certificate_offers_no_match_and_shares_from_its_dialog(browser, household):
+    """S9.9, S9.10: a document that is not a receipt is matched to no transaction, even with
+    matches, and has no lines; its text is read from it, not a receipt; Share opens the Share
+    dialog under its file's name (S10.4)."""
+    h = household
+    rid = h.extra["document"]["id"]
+    name = h.c.get(f"/ui/api/documents/{rid}").json()["fileName"]
+
+    def shaped(body):
+        match = {"transactionId": "Txn_x", "payee": "Corner Shop", "amount": "-12.00",
+                 "date": "2026-01-02", "accountName": "Checking"}  # fmt: skip
+        return {**body, "kind": "certificate", "filed": True, "text": "CERTIFICATE OF TITLE",
+                "links": [], "alsoKeptWith": 0, "matches": [match],
+                "access": {**body["access"], "shareable": True}}  # fmt: skip
+
+    page, problems = opened(browser, h, shaped)
+    d = page.locator(DIALOG)
+    assert d.locator("summary", has_text="Text read from it").count() == 1
+    assert d.locator(".notice", has_text="Attach to").count() == 0
+    assert d.get_by_role("button", name="Add Line").count() == 0
+    d.locator('[data-help="share"]').click()
+    wait(page, f'{DIALOG}:has-text("Share “{name}”") footer', problems)
+    press_in_dialog(page, "Escape")
+    wait(page, f'{DIALOG}:has-text("Share “{name}”")', problems, state="detached")
     assert [p for p in problems if "404 for" not in p] == []
     done(page)
 

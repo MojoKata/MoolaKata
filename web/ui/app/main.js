@@ -1,7 +1,7 @@
 // The browser app's entry point: the session decides between the locked screen (or a new
 // server's welcome), the first admin's setup, sign-in, and the frame with its screens.
 import { options, render } from 'preact';
-import { useEffect } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { lazy, LocationProvider, Route, Router, useLocation } from 'preact-iso';
 import { html } from './html.js';
 import { said } from '../kit/amount.js';
@@ -12,7 +12,6 @@ import { ended, loadSession, lostChanges, session } from '../store/session.js';
 import { connect, disconnect } from './stream.js';
 import { PUBLIC_PATHS, PublicScreens, Screens, SetupScreen } from './router.js';
 import { Frame } from '../components/frame.js';
-import { confirmAction, ConfirmHost } from '../kit/confirm.js';
 import { dialogHasChanges, DialogHost, placeDialogs } from '../kit/dialog.js';
 import { MenuHost } from '../kit/menu.js';
 import { PickerHost } from '../kit/picker.js';
@@ -58,6 +57,17 @@ const LinkedWindow = lazy(() => import('../screens/linked.js'));
 // The locked server's one screen (S15.4.3), until an admin enters the recovery phrase; on a
 // new server, the welcome that makes the key (S15.4.4).
 const LockedScreen = lazy(() => import('../screens/locked.js'));
+
+// The question asked before a destructive action (S12.16), loaded after the first paint:
+// the first screen asks none (S17.3.4), and one asked before it loads waits for it.
+const confirms = () => import('../kit/confirm.js');
+function LaterConfirmHost() {
+  const [Host, setHost] = useState(/** @type {any} */ (null));
+  useEffect(() => {
+    confirms().then((m) => setHost(() => m.ConfirmHost));
+  }, []);
+  return Host ? html`<${Host} />` : null;
+}
 
 function signOutLocally(/** @type {string} */ why) {
   lostChanges.value = dialogHasChanges();
@@ -118,7 +128,7 @@ function Root() {
       <${LocationProvider}>
         <${App} />
         <${DialogHost} />
-        <${ConfirmHost} />
+        <${LaterConfirmHost} />
         <${MenuHost} />
         <${PickerHost} />
         <${TooltipHost} />
@@ -148,14 +158,16 @@ installGuard();
 whenSignedOut((code) => signOutLocally(code === 'account-disabled' ? 'disabled' : 'expired'));
 // A route that would move a filed year's gains asks first (S2.8.2), as the save does.
 whenClosedYear((problem) =>
-  confirmAction({
-    title: 'Change a Filed Year?',
-    detail: said(
-      problem?.amounts?.length
-        ? { text: problem.detail, amounts: problem.amounts }
-        : problem?.detail || '',
-    ),
-  })
+  confirms().then((m) =>
+    m.confirmAction({
+      title: 'Change a Filed Year?',
+      detail: said(
+        problem?.amounts?.length
+          ? { text: problem.detail, amounts: problem.amounts }
+          : problem?.detail || '',
+      ),
+    })
+  )
 );
 
 const root = document.getElementById('app');

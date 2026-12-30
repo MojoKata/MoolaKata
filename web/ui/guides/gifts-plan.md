@@ -26,7 +26,12 @@ People on linked servers who may read the plan, never change it.
 
 ## Include receipts
 
-Whether the plan's gifts' documents and documents go to its linked readers' server too.
+Whether the plan's gifts' receipts go to its linked readers' server too.
+
+## Include documents
+
+Whether the plan's gifts' other documents (a certificate, a photo) go to its linked readers'
+server too.
 
 ## Gifts
 

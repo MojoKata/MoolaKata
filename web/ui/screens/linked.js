@@ -1155,10 +1155,11 @@ function TaxDocuments({ id, bid }) {
   if (!b.documents.length) return html`<${Empty}>No documents in this book</${Empty}>`;
   /** @param {any} d */
   const file = (d) =>
-    !d.documentId
-      ? null
-      : !sent.has(d.documentId)
-      ? html`<span class="small dim" title="Its file comes with Include receipts">stays home</span>`
+    !d.documentId ? null : !sent.has(d.documentId)
+      ? html`
+        <span class="small dim"
+          title="Its file comes with Include documents, or Include receipts for a receipt">stays home</span>
+      `
       : sent.get(d.documentId).arrived === false
       ? html`<span class="small dim" title="Asked for again at the next exchange">not arrived</span>`
       : html`

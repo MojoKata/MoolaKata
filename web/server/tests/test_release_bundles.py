@@ -523,6 +523,26 @@ def test_a_release_is_fetched_checked_dated_by_its_log_and_installed(
     assert courier.asked == [(VERSION, ARCH)], "installed once"
 
 
+def test_a_fetch_for_another_build_than_the_published_one_keeps_nothing_and_asks_once(
+    server, courier, signer, tmp_path
+):
+    """S11.10.2: a source running another build of a published version is drawn by no
+    download: the bundle fetched for it is not kept, its build is known from then on, so
+    Courier is not asked again for that source; a source on the published build is drawn."""
+    other = "0" * 64
+    for _ in range(2):
+        with pytest.raises(catalog.FetchError, match=f"another build of {VERSION} than the"):
+            catalog.fetch(server, VERSION, signer.trust, build=other)
+        assert _entry(server) is None
+        assert not list(catalog.root(server.config.data_dir).glob(".fetch-*"))
+    assert courier.asked == [(VERSION, ARCH)], "its published build known: not asked again"
+    (tmp_path / "got.tar").write_bytes(courier.data)
+    published = bundle.build_of(tmp_path / "got.tar")
+    assert catalog.known_build(server.config.data_dir, VERSION) == published
+    entry_id = catalog.fetch(server, VERSION, signer.trust, build=published)
+    assert _entry(server).id == entry_id and _entry(server).build == published
+
+
 @pytest.mark.parametrize(
     "setup,why",
     [

@@ -1,7 +1,7 @@
 /// <reference lib="deno.ns" />
 // A route outside the save that would move a filed year's gains (requirements S2.8.2): the
 // client asks once, and sends the request again confirmed only if the person agrees.
-import { api, CONFIRM_HEADER, whenClosedYear } from '../api/client.js';
+import { api, CONFIRM_HEADER, readLinked, whenClosedYear } from '../api/client.js';
 import { equal } from '../kit/tests/assert.js';
 
 /** @param {{ status: number, body: any }[]} answers */
@@ -46,4 +46,31 @@ Deno.test('on no, nothing is sent again and the refusal stands', async () => {
   }
   equal(code, 'closed-year');
   equal(sent.length, 1);
+});
+
+// A linked household's window (S12.10): a screen's read is answered from the copy, and what the
+// frame reads of this server's own (its badges, a new alert's toast, S12.11.4) is this server's.
+Deno.test('in a linked window a screen reads the copy and the frame reads this server', async () => {
+  /** @type {string[]} */
+  const urls = [];
+  globalThis.fetch = /** @type {any} */ ((/** @type {string} */ url) => {
+    urls.push(url);
+    return Promise.resolve(new Response('{}', { status: 200 }));
+  });
+  readLinked('Link_1');
+  try {
+    for (const p of ['/tax-books/TaxBk_1', '/alerts', '/badges', '/linked/Link_1/files']) {
+      await api.get(p);
+    }
+    await api.post('/alerts/Alert_1/dismiss', {});
+  } finally {
+    readLinked(null);
+  }
+  equal(urls, [
+    '/ui/api/linked/Link_1/doc?path=%2Ftax-books%2FTaxBk_1',
+    '/ui/api/alerts',
+    '/ui/api/badges',
+    '/ui/api/linked/Link_1/files',
+    '/ui/api/alerts/Alert_1/dismiss',
+  ]);
 });

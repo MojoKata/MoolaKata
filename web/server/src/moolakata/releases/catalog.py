@@ -136,12 +136,10 @@ def _of_build(s, version: str, build: str):
     ).first()
 
 
-def matching(s, version: str | None, build: str | None, pick: str | None = None):
+def matching(s, version: str, build: str | None, pick: str | None = None):
     """The entry that draws a copy of `version` whose source runs `build` (S11.10.2): the one of
     that build; for a source that reports none, the entry an admin `pick`ed for its link, while
     the source runs its version. None when nothing here draws it."""
-    if not version:
-        return None
     if build is not None:
         return entry_of(s, version, build)
     if pick is None:

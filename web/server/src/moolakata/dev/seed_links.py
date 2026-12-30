@@ -1,6 +1,7 @@
 """Dev mode's linked server (requirements S17.7): doe-parents, linked and active, with its
 two users so linked people can be shared with, and what it shares with Jane and John waiting in
-its copy. The copy's access key is fixed in dev mode only, so its words are known:
+its copy, documents of several kinds among it; Candace reads a gift plan here. The copy's access
+key is fixed in dev mode only, so its words are known:
 `python -m moolakata.dev.seed_links` prints them. Its address is a reserved name that never
 resolves, so the hourly exchange, which runs without `--stubs`, reaches nothing."""
 
@@ -96,7 +97,12 @@ def seed_links(server, s, people: dict) -> None:
         },
     )
     jane, john = people["jane"].id, people["john"].id
+    way = keys.direction(
+        keys.fingerprint(keys.raw_public(peer.public_key())),
+        keys.fingerprint(keys.raw_public(own.public_key())),
+    )
     change = _change(jane, john)
+    _documents(server, s, link.id, change, way, jane)
     now = clock.now()
     for it in change["items"]:
         s.add(
@@ -112,12 +118,125 @@ def seed_links(server, s, people: dict) -> None:
             )
         )
     s.flush()
-    way = keys.direction(
-        keys.fingerprint(keys.raw_public(peer.public_key())),
-        keys.fingerprint(keys.raw_public(own.public_key())),
-    )
     part = changes.seal_part({"upTo": 1, **change}, keys.unb64(public_of(DEV_COPY_KEY)), way)
     _keep(server, link.id, changes.sign(peer, part))
+    _reader(s)
+
+
+def _reader(s) -> None:
+    """Candace, at doe-parents, a linked reader of Jane and John's plan for Lisa's birthday,
+    with its receipts (S7.8.5)."""
+    from sqlalchemy import select
+
+    from ..store.entities.education import GiftPlan, GiftPlanReader, GiftPlanReceiver, Person
+    from ..store.entities.users import User
+
+    candace = s.scalars(select(User).where(User.linkId.is_not(None), User.username == "candace"))
+    lisa = s.scalars(select(Person).where(Person.name == "Lisa Doe")).one()
+    plan = s.scalars(
+        select(GiftPlan)
+        .join(GiftPlanReceiver, GiftPlanReceiver.planId == GiftPlan.id)
+        .where(GiftPlan.occasion == "birthday", GiftPlanReceiver.personId == lisa.id)
+    ).one()
+    plan.includeReceipts = True
+    s.add(GiftPlanReader(planId=plan.id, userId=candace.one().id, createdAt=clock.now()))
+
+
+# The copy's documents (S11.5.1, S12.10): Joint checking's statement and a receipt on one of its
+# transactions, arrived, with another receipt still on its way; and a birth certificate shared
+# on its own, filed. Their files are sealed as their source seals them, under fixed seeds, so
+# the sample data is the same on every run.
+CHECKING = "Acct_01m4parentschecking0000b"
+CERTIFICATE = "Docmt_01m4parentscertificate0"
+
+
+def _documents(server, s, link_id: str, change: dict, way: str, jane: str) -> None:
+    """The documents that crossed with the change: each file's entry and its registry's name,
+    and the staged blobs of those arrived, recorded as a fetch records them."""
+    import base64
+
+    from ..links import sealed
+    from ..links.copy import private
+    from ..store.entities.links import LinkFile
+    from .seed_documents import _bytes, draw
+
+    today = clock.today()
+    public = keys.unb64(public_of(DEV_COPY_KEY))
+    files_dir = private(server.config.data_dir, link_id, "handoff", "files")
+
+    def thumbnail(img) -> str:
+        small = img.copy()
+        small.thumbnail((96, 96))
+        return "data:image/png;base64," + base64.b64encode(_bytes(small, "PNG")).decode()
+
+    def made(fid, item, name, lines, arrived=True, thumb=False, **meta):
+        img = draw(lines)
+        data = _bytes(img, "PNG")
+        sha = hashlib.sha256(data).hexdigest()
+        seed = sealed.seed_of(b"moolakata dev doe-parents files", public, way, fid, sha)
+        blob = b"".join(sealed.seal(public, sealed.FILE, way, fid, [data], seed))
+        if arrived:
+            (files_dir / sealed.staged_name(fid)).write_bytes(blob)
+        s.add(
+            LinkFile(
+                linkId=link_id,
+                fileId=fid,
+                name=name,
+                sealedLength=len(blob),
+                sealedSha256=hashlib.sha256(blob).hexdigest(),
+                listedUpTo=1,
+                missedAt=None if arrived else clock.now(),
+            )
+        )
+        change.setdefault("fetch", []).append(
+            {
+                "id": fid,
+                "name": name,
+                "sealedLength": len(blob),
+                "sealedSha256": hashlib.sha256(blob).hexdigest(),
+            }
+        )
+        change.setdefault("files", []).append(
+            {
+                "id": fid,
+                "itemId": item,
+                "length": len(data),
+                "sha256": sha,
+                "thumbnail": thumbnail(img) if thumb else None,
+                "meta": {"date": None, "amount": None, "payee": None, "text": None, **meta},
+            }
+        )
+
+    day = (today - dt.timedelta(days=2)).isoformat()
+    made("Docmt_01m4parentskroger00001", CHECKING, "IMG_0412.png",
+         ["KROGER #0117", day, "", "TOTAL         142.18"], thumb=True, kind="receipt",
+         date=day, amount="142.18", payee="Kroger", tags=[],
+         transactionId="Txn_01m4parentskroger00001")  # fmt: skip
+    month = today.replace(day=1).isoformat()
+    made("Docmt_01m4parentsstatement001", CHECKING, "statement.png",
+         ["FIFTH THIRD BANK", "Joint checking", f"Statement {month}"], kind="statement",
+         date=month, payee="Fifth Third", tags=[])  # fmt: skip
+    cvs = (today - dt.timedelta(days=12)).isoformat()
+    made("Docmt_01m4parentscvs00000001", CHECKING, "IMG_0398.png",
+         ["CVS PHARMACY", cvs, "", "TOTAL          36.20"], arrived=False, kind="receipt",
+         date=cvs, amount="36.20", payee="CVS Pharmacy", tags=[],
+         transactionId="Txn_01m4parentscvs00000001")  # fmt: skip
+    made(CERTIFICATE, CERTIFICATE, "birth-certificate.png",
+         ["CERTIFICATE OF BIRTH", "Candace Marie Doe"], kind="certificate",
+         payee="Birth certificate", tags=[])  # fmt: skip
+    shared = (clock.now() - dt.timedelta(days=30)).isoformat()
+    change["items"].append(
+        {
+            "id": CERTIFICATE,
+            "kind": "document",
+            "name": "birth-certificate.png",
+            "ownerName": "Candace Doe",
+            "sharedAt": shared,
+            "viewers": [jane],
+            "includeReceipts": False,
+            "version": 1,
+        }
+    )
 
 
 def _keep(server, link_id: str, change: dict) -> None:
@@ -216,7 +335,7 @@ def _change(jane: str, john: str) -> dict:
     shared = (clock.now() - dt.timedelta(days=30)).isoformat()
     ira, chk, pf, bud, prj, k401 = (
         "Acct_01m4parentsira000000000a",
-        "Acct_01m4parentschecking0000b",
+        CHECKING,
         "Pfol_01m4parentsretirement0c",
         "Budgt_01m4parentshousehold0d",
         "Prjct_01m4parentsincome0000e",
