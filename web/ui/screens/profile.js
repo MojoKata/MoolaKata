@@ -39,6 +39,7 @@ import { Action, Attention, Empty, StatePill } from '../kit/state.js';
 import { RowActions } from '../kit/list-actions.js';
 import { startAgain } from '../store/prefs.js';
 import { ListGrid } from '../components/listgrid.js';
+import { renewing } from '../app/stream.js';
 
 /** The user's own assumptions (S6.3), as their form's draft edits them. */
 class AsmRec extends Rec {
@@ -537,7 +538,9 @@ function Password() {
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const save = useSubmit(async () => {
-    await api.post('/profile/password', { currentPassword: current, newPassword: next });
+    // This browser goes on with the new session the answer sets (S13.7.1).
+    const body = { currentPassword: current, newPassword: next };
+    await renewing(() => api.post('/profile/password', body, { swap: true }));
     toast('Password changed: your other sessions were signed out');
     setCurrent('');
     setNext('');

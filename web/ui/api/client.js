@@ -56,13 +56,46 @@ export function whenClosedYear(fn) {
 /** The header a request confirms a question by (`commit_checks.HEADER` on the server). */
 export const CONFIRM_HEADER = 'X-MoolaKata-Confirm';
 
+/** The requests sent and not yet answered. */
+const sent = new Set();
+/** A session swap under way (S13.7.1): what is asked meanwhile waits for it. */
+let held = /** @type {Promise<void> | null} */ (null);
+
+/**
+ * `opts.swap`: a request whose answer ends this browser's session and sets a new one (a
+ * password change, S13.7.1). It is sent once every request in flight is answered, and every
+ * request asked for meanwhile waits for its answer, so none goes with the ended session.
+ * @param {string} method
+ * @param {string} path
+ * @param {{ body?: any, version?: number, params?: Record<string, any>, idempotent?: boolean | string,
+ *   form?: FormData | Blob, confirmed?: boolean, swap?: boolean }} [opts]
+ */
+export async function call(method, path, opts = {}) {
+  while (held) await held;
+  if (!opts.swap) {
+    const p = send(method, path, opts);
+    sent.add(p);
+    return p.finally(() => sent.delete(p));
+  }
+  /** @type {() => void} */
+  let release = () => {};
+  held = new Promise((r) => (release = r));
+  try {
+    await Promise.allSettled(sent);
+    return await send(method, path, opts);
+  } finally {
+    held = null;
+    release();
+  }
+}
+
 /**
  * @param {string} method
  * @param {string} path
  * @param {{ body?: any, version?: number, params?: Record<string, any>, idempotent?: boolean | string,
- *   form?: FormData | Blob, confirmed?: boolean }} [opts]
+ *   form?: FormData | Blob, confirmed?: boolean }} opts
  */
-export async function call(method, path, opts = {}) {
+async function send(method, path, opts) {
   // A placeholder base: only the path and query are sent, so this works without an origin.
   const url = new URL('/ui/api' + path, 'https://moolakata.invalid');
   for (const [k, v] of Object.entries(opts.params || {})) {
@@ -106,7 +139,8 @@ export async function call(method, path, opts = {}) {
     if (r.status === 401 && !path.startsWith('/session')) onSignedOut(err.code);
     // A filed year moved: asked once, and sent again confirmed if the person says so.
     if (r.status === 409 && err.code === 'closed-year' && !opts.confirmed) {
-      if (await onClosedYear(data)) return call(method, path, { ...opts, confirmed: true });
+      // Sent again as part of this request: a swap waits for both.
+      if (await onClosedYear(data)) return send(method, path, { ...opts, confirmed: true });
     }
     throw err;
   }
@@ -116,7 +150,7 @@ export async function call(method, path, opts = {}) {
 export const api = {
   /** @param {string} path @param {Record<string, any>} [params] */
   get: (path, params) => call('GET', path, { params }),
-  /** @param {string} path @param {any} [body] @param {{ idempotent?: boolean | string, version?: number, params?: Record<string, any> }} [o] */
+  /** @param {string} path @param {any} [body] @param {{ idempotent?: boolean | string, version?: number, params?: Record<string, any>, swap?: boolean }} [o] */
   post: (path, body, o = {}) => call('POST', path, { body, ...o }),
   /** @param {string} path @param {any} body @param {number} [version] @param {Record<string, any>} [params] */
   put: (path, body, version, params) => call('PUT', path, { body, version, params }),

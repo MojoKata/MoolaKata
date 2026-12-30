@@ -74,3 +74,81 @@ Deno.test('in a linked window a screen reads the copy and the frame reads this s
     '/ui/api/alerts/Alert_1/dismiss',
   ]);
 });
+
+// A password change ends this browser's session and sets a new one (S13.7.1): it goes once the
+// requests in flight are answered, and one asked for meanwhile goes with the new cookie.
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+/** @param {(path: string) => { status: number, body?: any }} answer each path's answer */
+function held(answer) {
+  const jar = { cookie: 'old' };
+  /** @type {string[]} */
+  const log = [];
+  /** @type {Record<string, () => void>} */
+  const answers = {};
+  globalThis.fetch = /** @type {any} */ ((/** @type {string} */ url) => {
+    const path = url.slice('/ui/api'.length);
+    log.push(`${path} sent (${jar.cookie})`);
+    return new Promise((resolve) => {
+      answers[path] = () => {
+        const a = answer(path);
+        if (path === '/profile/password' && a.status === 204) jar.cookie = 'new';
+        log.push(`${path} answered`);
+        const body = a.status === 204 ? null : JSON.stringify(a.body ?? {});
+        resolve(new Response(body, { status: a.status }));
+      };
+    });
+  });
+  return { log, answers };
+}
+
+const CHANGE = { currentPassword: 'a', newPassword: 'b' };
+
+Deno.test('a session swap waits for what is in flight and holds what is asked meanwhile', async () => {
+  const { log, answers } = held(() => ({ status: 204 }));
+  const before = api.get('/accounts');
+  const change = api.post('/profile/password', CHANGE, { swap: true });
+  const during = api.get('/budgets');
+  await tick();
+  equal(log, ['/accounts sent (old)'], 'the change waits for the read in flight');
+  answers['/accounts']();
+  await before;
+  await tick();
+  equal(log.at(-1), '/profile/password sent (old)');
+  answers['/profile/password']();
+  await change;
+  await tick();
+  answers['/budgets']();
+  await during;
+  equal(log, [
+    '/accounts sent (old)',
+    '/accounts answered',
+    '/profile/password sent (old)',
+    '/profile/password answered',
+    '/budgets sent (new)',
+    '/budgets answered',
+  ]);
+});
+
+Deno.test('a swap refused, or one in flight that fails, holds nothing back', async () => {
+  const { log, answers } = held((p) =>
+    p === '/accounts' ? { status: 500 } : { status: 422, body: { code: 'invalid' } }
+  );
+  const before = api.get('/accounts').catch((e) => e.status);
+  const change = api.post('/profile/password', CHANGE, { swap: true }).catch((e) => e.code);
+  const during = api.get('/budgets').catch((e) => e.code);
+  await tick();
+  answers['/accounts']();
+  equal(await before, 500);
+  await tick();
+  answers['/profile/password']();
+  equal(await change, 'invalid');
+  await tick();
+  answers['/budgets']();
+  equal(await during, 'invalid');
+  equal(log.filter((l) => l.endsWith(')')), [
+    '/accounts sent (old)',
+    '/profile/password sent (old)',
+    '/budgets sent (old)',
+  ]);
+});
