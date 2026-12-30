@@ -3337,14 +3337,23 @@ function personPage(id) {
   ], rows: given, id: (g) => String(GIFTS.indexOf(g)), name: (g) => g.what, sort: ['year', 'desc'], empty: 'Nothing given yet' })}</div>
   ${from.length ? `<div class="card mt"><h3>Received from Them</h3>${from.map((g) => `<div class="list-item"><div class="grow">${esc(g.what)}<div class="small dim">${giftOcc(g)}</div></div>${g.thanks ? '<span class="mark">thank-you sent</span>' : ''}${statusPill('received')}</div>`).join('')}</div>` : ''}
   ${documentsCard(x.id === 'john' ? ['passport-john.jpg'] : [], 'Upload and attach a document of the person')}
-  ${x.id === 'parents' ? linkedDocumentsCard() : ''}`;
+  ${/ · doe-parents$/.test(x.rel) ? linkedDocumentsCard(x.id) : ''}`;
 }
-// A linked server's documents about a person who is its user (S11.5.1.2): read only, on the page
-// of the person they are here, each opening its file; a locked copy's says where to open it.
-function linkedDocumentsCard() {
+// A linked server's documents about a person who is its user (S11.5.1.2.1): read only, on the
+// page of every person who is one, each opening its file, one not arrived by what came with it;
+// a locked copy's says where to open it, and one that shares nothing about them says so.
+const LINKED_ABOUT = {
+  parents: [['Passport', 'Certificate', 'May 14, 2026'], ['Marriage certificate', 'Certificate', 'Feb 20, 2026'], ['Medicare card', 'Certificate', 'Jan 3, 2026', true]],
+  jeremy: [],
+};
+function linkedDocumentsCard(who) {
+  const docs = LINKED_ABOUT[who] || [];
   const rows = state.locked
     ? empty('Locked: <a href="#/linked/doe-parents" target="mk-linked-doe-parents">open doe-parents</a> to enter its access key')
-    : [['Passport', 'Certificate', 'May 14, 2026'], ['Medicare card', 'Certificate', 'Jan 3, 2026']].map(([n, k, d]) => `<a class="list-item" data-act="toast" data-v="Opens the file that crossed" style="color:inherit">${icon('clip')}<span class="grow">${n}<div class="small dim">${k} · ${d}</div></span></a>`).join('');
+    : !docs.length ? empty('Nothing shared about them')
+    : docs.map(([n, k, d, later]) => (later
+      ? `<div class="list-item">${icon('clip')}<span class="grow">${n}<div class="small dim">${k} · ${d}</div></span>${statePill('not arrived', 'Asked for again at the next exchange.', 'warn')}</div>`
+      : `<a class="list-item" data-act="toast" data-v="Opens the file that crossed" style="color:inherit">${icon('clip')}<span class="grow">${n}<div class="small dim">${k} · ${d}</div></span></a>`)).join('');
   return `<div class="card mt"><h3 data-help="linked-documents">Documents <span class="small dim" style="font-weight:400">on doe-parents</span></h3>${rows}</div>`;
 }
 SCREENS.gifts = (param) => {
@@ -4707,9 +4716,11 @@ DIALOGS.givingPlan = () => ({ title: `Giving Plan ${state.year}`, body: `<div cl
     ${field('Gross income', inp('185,000'))}
     ${field('Count the DAF', sel(['When it is funded', 'When it grants'], 'When it is funded'))}
     ${field('Shared with', sel(['Only me', 'Household (write)'], 'Household (write)'))}`, ok: 'Save' });
-// A physical-asset item (S1.10.6), in three tabs: General, Valuation (its value at each month's
-// end since it was acquired, its valuations, documents and sale) and Notes. A new item's
-// Valuation tab is off until it is added.
+// A physical-asset item (S1.10.6), in three tabs: General (its fields, then its photos and
+// documents), Valuation (its value at each month's end since it was acquired, its valuations
+// and sale) and Notes. A new item's Valuation tab is off until it is added. A read receipt kept
+// with an item bought offers its total and date under a blank Cost basis and Date acquired
+// (S1.10.1): `receipt`, a new item with one.
 DIALOGS.assetItem = (d) => {
   const metal = d.kind === 'metal', val = d.kind === 'valuation', home = d.kind === 'home';
   const m = METALS.find((x) => x.name === d.name), c = COLLECT.find((x) => x.name === d.name);
@@ -4723,32 +4734,36 @@ DIALOGS.assetItem = (d) => {
   const livedIn = `<h4 style="margin:14px 0 8px">Residence Periods</h4>${[['You and John', 'Mar 20, 2023', 'the sale']].map((r) => `<div class="list-item"><div class="grow">${r[0]}, ${r[1]} to ${r[2]}</div><span class="row-actions">${rowAct(`Change ${r[0]}, ${r[1]} to ${r[2]}`, 'pencil', 'data-act="toast" data-v="Opened in Who, Main home from and Until to change (mock)"')}${rowAct(`Remove ${r[0]}, ${r[1]} to ${r[2]}`, 'x', 'data-act="toast" data-v="Removed when you save (mock)"', '', 'deny')}</span></div>`).join('')}
     ${field('Who', `<div class="chips" role="group" aria-label="Who">${['You', 'John', 'Lisa Doe', 'Bart Doe'].map((n, i) => `<button type="button" class="chip${i === 0 ? ' on' : ''}" aria-pressed="${i === 0}" data-act="seg">${n}</button>`).join('')}</div>`)}
     <div class="row">${field('Main home from', inp('', '', 'date'))}${field('Until', inp('', 'the sale', 'date'))}</div><button class="btn sm" data-act="toast" data-v="A period added for each person chosen when you save (mock)">${icon('plus')} Add Period</button>`;
+  const files = d.receipt ? ['receipt-omega.pdf'] : added ? ['document.pdf', 'photo-front.jpg', c ? 'appraisal-2026.pdf' : 'certificate.jpg'] : [];
+  const docs = `<h4 style="margin:14px 0 8px">Photos and Documents</h4>${files.length ? files.map((f) => `<div class="list-item"><span class="grow">${icon('clip')} ${f}</span><span class="row-actions">${rowAct(`Remove ${f}`, 'x', 'data-act="toast" data-v="Removed when you save (mock)"', '', 'deny')}</span></div>`).join('') : empty('No documents yet')}<div class="row">${field('Kind', sel(['Photo', 'Appraisal', 'Certificate', 'Receipt', 'Other'], d.receipt ? 'Receipt' : 'Photo'))}<button class="btn sm" style="align-self:end;flex:0 0 auto;margin-bottom:14px" data-act="toast" data-v="The files chosen are uploaded as the kind picked, and kept with the item when you save (mock)">${icon('upload')} Add</button></div>`;
+  // What the receipt read offers a blank field, filled in by Use alone (S1.10.1).
+  const fromReceipt = (shown, v, what) => (d.receipt ? `From the receipt: ${shown} <button type="button" class="link-btn" data-act="receipt" data-v="${v}" title="Use the receipt’s ${what}" aria-label="Use the receipt’s ${what}">Use</button>` : '');
   const homeFields = `${field('Name', inp('1428 Elm St'))}${field('Address', inp('1428 Elm St'))}
     <div class="row">${field('Date acquired', inp('2023-03-15', '', 'date'))}${field('How acquired', sel(['Bought', 'A gift (carry-over basis)', 'Inherited (value at death)'], 'Bought'))}</div>
     <div class="row">${field('Purchase price', inp('560,000.00'))}${field('Closing costs', inp('8,400.00'))}</div>${livedIn}`;
   const months = MONTHS.slice(-12), values = months.map((_, i) => Math.round(cost + ((worth - cost) * i) / 11));
   const chart = `<h4 style="margin:0 0 8px">Value over time</h4>${lineChart({ labels: months, series: [{ name: 'Value', color: 'var(--accent)', values }], h: 170 })}`;
   const body = tab === 'Valuation' ? `${chart}<div class="mt">${metal ? `<div class="notice">${icon('info')}<div>Valued at spot: ${m ? m.fine.toFixed(2) : '1.00'} fine oz × ${money(SPOT[m ? m.metal : 'Gold'])} = <b>${money((m ? m.fine : 1) * SPOT[m ? m.metal : 'Gold'], { cents: false })}</b></div></div>` : `<h4 style="margin:0 0 8px">Valuations</h4>${c ? `<div class="list-item"><div class="grow">${money(c.val, { cents: false })}<div class="small dim">${c.src} · ${c.vdate}</div></div><span class="row-actions">${rowAct(`Remove the ${c.vdate} valuation`, 'x', 'data-act="toast" data-v="Removed when you save (mock)"', '', 'deny')}</span></div><div class="list-item"><div class="grow">${money(c.basis, { cents: false })}<div class="small dim">Purchase price · ${c.acq}</div></div></div>` : empty('No valuations yet')}<button class="btn sm mt" data-act="dlg" data-v="assetItem" data-kind="valuation">${icon('plus')} Add Valuation</button>`}
-      <h4 style="margin:14px 0 8px">Photos and Documents</h4>${['document.pdf', 'photo-front.jpg', c ? 'appraisal-2026.pdf' : 'certificate.jpg'].map((f) => `<div class="list-item"><span class="grow">${icon('clip')} ${f}</span><span class="row-actions">${rowAct(`Remove ${f}`, 'x', 'data-act="toast" data-v="Removed when you save (mock)"', '', 'deny')}</span></div>`).join('')}<div class="row">${field('Kind', sel(['Photo', 'Appraisal', 'Certificate', 'Receipt', 'Other'], 'Photo'))}<button class="btn sm" style="align-self:end;flex:0 0 auto;margin-bottom:14px" data-act="toast" data-v="The files chosen are uploaded as the kind picked, and kept with the item when you save (mock)">${icon('upload')} Add</button></div>
       <div class="toolbar mt"><button class="btn sm danger" data-act="toast" data-v="Sale recorded: gain flagged as collectible on Form 8949 (mock)">Record Sale…</button></div></div>`
-    : tab === 'General' && home ? homeFields
+    : tab === 'General' && home ? homeFields + docs
     : tab === 'Notes' ? `${field('Notes', `<textarea class="in" rows="12">${c && c.cat === 'Watch' ? 'Box and papers. Serviced 2025-02 at the AD.' : ''}</textarea>`)}`
     : `${d.marks ? field('Name', inp('').replace('class="in"', 'class="in bad" aria-invalid="true"') + '<div class="err">This field is required.</div>') : field('Name', inp(d.name || ''))}
     <div class="row">${metal ? field('Metal', sel(['Gold', 'Silver', 'Platinum', 'Palladium'], m ? m.metal : 'Gold')) + field('Form', sel(['Coin', 'Bar', 'Round', 'Jewelry'], m ? m.form : 'Coin')) : field('Category', sel(['Watch', 'Coin (numismatic)', 'Art', 'Wine & spirits', 'Trading cards', 'Stamps', 'Jewelry', 'Other'], c ? c.cat : 'Watch'))}</div>
     ${metal ? `<div class="row">${field('Weight per unit', inp(m ? m.wt : '1 ozt'))}${field('Purity', inp(m ? m.pur : '.9999'))}${field('Quantity', inp(m ? String(m.qty) : '1'))}</div>` : ''}
-    <div class="row">${field('Date acquired', inp(m ? m.acq : c ? c.acq : '', '', 'date'))}${field('How acquired', sel(['Bought', 'A gift (carry-over basis)', 'Inherited (value at death)'], d.gift ? 'A gift (carry-over basis)' : 'Bought'))}</div>
+    <div class="row">${field('Date acquired', inp(m ? m.acq : c ? c.acq : '', '', 'date'), fromReceipt('Mar 2, 2026', '2026-03-02', 'date'))}${field('How acquired', sel(['Bought', 'A gift (carry-over basis)', 'Inherited (value at death)'], d.gift ? 'A gift (carry-over basis)' : 'Bought'))}</div>
     ${d.gift ? field('Held since', inp('2001-05-01', 'the day acquired', 'date')) : ''}
-    <div class="row">${field('Cost basis', inp(m ? nf.format(m.basis) : c ? nf.format(c.basis) : ''))}${field('Insured value', inp(c ? nf.format(c.val) : ''))}</div>
+    <div class="row">${field('Cost basis', inp(m ? nf.format(m.basis) : c ? nf.format(c.basis) : ''), fromReceipt(money(1240), '1,240.00', 'total'))}${field('Insured value', inp(c ? nf.format(c.val) : ''))}</div>
     ${metal ? field('Selling premium', inp('0')) : ''}
     <div class="row">${field('Where it is kept', inp(metal ? 'Bank box, Chase Elm St' : 'Home safe'))}${field('Serial or certificate', inp(c && c.cat.startsWith('Coin') ? 'PCGS 05764321' : ''))}</div>
     <div class="row">${field('Condition or grade', inp(c && c.cat === 'Watch' ? 'Excellent, box and papers' : ''))}${field('Insurance policy', inp(''))}</div>
-    ${metal ? '' : `<div class="list-item"><span class="grow">Used personally</span>${sw(!!(c && c.cat === 'Watch'))}</div>`}`;
+    ${metal ? '' : `<div class="list-item"><span class="grow">Used personally</span>${sw(!!(c && c.cat === 'Watch'))}</div>`}${docs}`;
   return { title: d.name || (metal ? 'Add Metal Item' : 'Add Item'), wide: true, body: bar + body, ok: added ? 'Save' : 'Add' };
 };
 DIALOGS.itemValuation = () => DIALOGS.assetItem({ kind: 'collectible', name: COLLECT[0].name, tab: 'Valuation' });
 DIALOGS.itemNotes = () => DIALOGS.assetItem({ kind: 'collectible', name: COLLECT[0].name, tab: 'Notes' });
 DIALOGS.itemGift = () => DIALOGS.assetItem({ kind: 'collectible', name: COLLECT[0].name, gift: true });
 DIALOGS.itemHome = () => DIALOGS.assetItem({ kind: 'home', name: '1428 Elm St' });
+DIALOGS.assetItemReceipt = () => DIALOGS.assetItem({ kind: 'collectible', receipt: true });
 // A save refused for the whole item (403), which no field shows: in the bar (S12.15.4).
 // A save refused at the name (General) and the notes (Notes): the first refused tab comes
 // forward once, and each tab holding a refusal is marked until it is put right (S1.10.6).
@@ -5356,7 +5371,7 @@ const GUIDES = {
     <h2 ${hid('Closing costs')}>Closing costs</h2><p>A property’s costs at purchase that add to its basis.</p>
     <h2 ${hid('Main home from')}>Residence Periods</h2><p>When a home was someone’s main home: each period, for each person; no end means up to the sale. Choose who under <i>Who</i>: a period is added for each, and the same span for several people shows as one line. Its ✎ opens a line to change it: the change is made for those left chosen, so when one person moves out first, open the line, leave only them chosen and give their end; everyone else’s period stays as it was. A home with an open period, unsold, is the main home today. Its sale shows each person’s years lived in within the five years before it, beside the years owned; the exclusion is the preparer’s to decide. A person’s periods never overlap, in this home or any other of the household’s, yours or not (one main home at a time: a clash names the other home), and fall within the days you owned it; changing the date acquired or the sale day is refused while a period falls outside them.</p>
     <h2 ${hid('Who')}>Who</h2><p>The household’s people whose main home it was over the period: you, until you choose others. Each gets a period of their own.</p>
-    <h2 ${hid('Cost basis')}>Cost basis</h2><p>What you paid, plus premium, fees and shipping. A gift carries over the giver’s basis; an inherited item takes its value at death.</p>
+    <h2 ${hid('Cost basis')}>Cost basis</h2><p>What you paid, plus premium, fees and shipping. A gift carries over the giver’s basis; an inherited item takes its value at death. While it is blank, a receipt kept with an item bought offers the total it was read for: <b>Use</b> fills it in. A receipt’s total is what was paid at the counter, tax included; add any fees or shipping paid apart.</p>
     <h2 ${hid('How acquired')}>How acquired</h2><p>Bought, received as a gift, or inherited. It decides the basis, and an inherited item is long-term whenever it is sold.</p>
     <h2 ${hid('Held since')}>Held since</h2><p>Only for a gift kept at the giver’s basis: the day the giver’s holding began. A sale’s term counts from it. Blank: the day acquired.</p>
     <h2 ${hid('Value')}>Valuations</h2><p>Dated values with their source. The latest counts, and one over a year old is marked stale.</p>
@@ -5367,7 +5382,7 @@ const GUIDES = {
     <h2 id="h-first-year-of-school">First year of school</h2><p>From the beneficiary’s birth year; change it for an early or late start.</p>
     <h2 id="h-saving-until">Saving until</h2><p>When the monthly contribution stops: when school starts, or earlier, at the beneficiary’s age or on a date.</p>
     <h2 id="h-category">Category</h2><p>What kind of item it is: a coin, a bar, a card, a painting.</p>
-    <h2 id="h-date-acquired">Date acquired</h2><p>When you bought or received it. It starts the holding period for tax.</p>
+    <h2 id="h-date-acquired">Date acquired</h2><p>When you bought or received it. It starts the holding period for tax. While it is blank, a receipt kept with an item bought offers the day it was read for: <b>Use</b> fills it in.</p>
     <h2 id="h-insured-value">Insured value</h2><p>What the item is insured for, for your records.</p>
     <h2 id="h-where-it-is-kept">Where it is kept</h2><p>A safe, a bank box, a room. Only you see it.</p>
     <h2 id="h-serial-or-certificate">Serial or certificate</h2><p>A serial number, grading certificate or registration.</p>
@@ -5417,7 +5432,7 @@ const GUIDES = {
     <h2>Spending</h2><p>Per year: by person, everyone spent on with a row; by occasion; and by year.</p>
     <blockquote>Cash and 529 gifts you give one person in a year, across plans and direct gifts, over the annual exclusion are flagged in Taxes for Form 709.</blockquote>
     <h2 id="h-documents">Documents</h2><p>On a person’s page: papers kept on the person, a birth certificate, a passport’s copy, a will. <b>Add Document</b> uploads files and keeps them with the person, asking first whether they are receipts; <b>Attach from the inbox</b> keeps a document already uploaded; × detaches one. They are seen as the person is, and kept for ever.</p>
-    <h2 id="h-linked-documents">Documents on a linked server</h2><p>When they are a user of a linked server, the documents that server shares with you about them, read only; each opens its file. While the household’s copy is locked, open its window to enter its access key.</p>`,
+    <h2 id="h-linked-documents">Documents on a linked server</h2><p>When they are a user of a linked server, the documents that server shares with you about them, read only; each opens its file, and one marked <b>not arrived</b> opens once its file comes. While the household’s copy is locked, open its window to enter its access key. <i>Nothing shared about them</i>: that server shares no document about them with you.</p>`,
   giving: `<h1>Giving</h1><p>Charitable donations against a target you set as a percentage of income, by organization, cause and type, with the acknowledgments the tax rules need.</p>
     <h2 ${hid('plan')}>Plan</h2><p>Shown when someone shares their giving plan for the year with you: <b>Mine</b> shows your own giving and plan, which you may keep in any year; their name shows theirs. A donation or organization you add goes into the plan shown; into one shared with you to read, you cannot add.</p>
     <h2>Donations</h2><p>Donations come from spending in a category tagged charitable (Giving and its sub-categories, or any other given the tag; a split transaction’s charitable parts each on its own), or are recorded here. A grant from a donor-advised fund is marked <i>grant</i>: its money was deducted when it went into the fund, so it is not deducted again.</p>
@@ -6092,6 +6107,7 @@ const HELP_ALIAS = {
   itemGift: 'account',
   itemHome: 'account',
   assetItemRefused: 'account',
+  assetItemReceipt: 'account',
   assetItemTabsRefused: 'account',
   editTxRefused: 'editTx',
   mortgagePoints: 'account',
@@ -6496,7 +6512,7 @@ const PEER_SCREENS = {
   // Read only, by kind: each opening its file and naming what it is kept with in the copy, else
   // not shared with you, and a person's document whom it is about (S11.5.1.2); no inbox, no upload,
   // no reading (S12.10, S11.5.1).
-  documents: () => [['Receipt', [['2026-10-09', 'Kroger', 142.18, 'a transaction of Joint Checking', true], ['2026-10-06', 'St. Mark’s Parish', 250, 'a donation of Giving 2026']]], ['Statement', [['2026-10-03', 'Joint Checking statement', null, 'Joint Checking']]], ['Contract', [['2026-03-02', 'Home insurance policy', null, 'filed']]], ['Certificate', [['2026-05-14', 'Passport', null, 'about Candace Doe']]]].map(([k, rows]) => `<div class="card mt"><h3>${k}</h3>${rows.map((r) => `<div class="list-item">${icon('clip')}<div class="grow">${r[1]}<div class="small dim">${r[0]} · ${r[3]}</div></div>${r[2] == null ? '' : money(r[2])}${r[4] ? ' ' + statePill('not arrived', 'Asked for again at the next exchange.', 'warn') : ''}</div>`).join('')}</div>`).join(''),
+  documents: () => [['Receipt', [['2026-10-09', 'Kroger', 142.18, 'a transaction of Joint Checking', true], ['2026-10-06', 'St. Mark’s Parish', 250, 'a donation of Giving 2026']]], ['Statement', [['2026-10-03', 'Joint Checking statement', null, 'Joint Checking']]], ['Contract', [['2026-03-02', 'Home insurance policy', null, 'filed']]], ['Certificate', [['2026-05-14', 'Passport', null, 'about Candace Doe'], ['2026-02-20', 'Marriage certificate', null, 'about Candace Doe and Jeremy Doe']]]].map(([k, rows]) => `<div class="card mt"><h3>${k}</h3>${rows.map((r) => `<div class="list-item">${icon('clip')}<div class="grow">${r[1]}<div class="small dim">${r[0]} · ${r[3]}</div></div>${r[2] == null ? '' : money(r[2])}${r[4] ? ' ' + statePill('not arrived', 'Asked for again at the next exchange.', 'warn') : ''}</div>`).join('')}</div>`).join(''),
 };
 function renderLinked() {
   const parts = addrPath().split('/');
@@ -6551,6 +6567,8 @@ const MOCK_SCREENS= [
   ['gifts/plans/lisa-bday', 'Gift plan page (birthday, a linked reader)'],
   ['gifts/plans/xmas-joe', 'Gift plan page (past: its last receiver deleted)'],
   ['gifts/people/lisa', 'Gifts › a person’s page'],
+  ['gifts/people/parents', 'Gifts › a linked server’s user (documents it shares about them)'],
+  ['gifts/people/jeremy', 'Gifts › a linked server’s user (nothing shared about them)'],
   ['giving', 'Giving'],
   ['linked/doe-parents', 'Linked household window'],
   ['linked/doe-parents/portfolios/ret', 'Linked household · portfolio'],
@@ -6559,6 +6577,7 @@ const MOCK_SCREENS= [
   ['linked/doe-parents/projections/income', 'Linked household · a projection (its chart)'],
   ['linked/doe-parents/budgets', 'Linked household · budgets'],
   ['linked/doe-parents/taxes', 'Linked household · a tax book (its documents)'],
+  ['linked/doe-parents/documents', 'Linked household · documents (whom each is about)'],
   ['transactions', 'Transactions'],
   ['transactions/rules', 'Transactions › Rules (none chosen)'],
   ['transactions/rules/1', 'Transactions › Rules · a rule'],
@@ -6760,6 +6779,7 @@ const MOCK_DIALOGS= [
   ['organization', 'Add organization'],
   ['assetItem', 'Physical-asset item'],
   ['assetItemRefused', 'Physical-asset item: its save refused whole (shared to read only)'],
+  ['assetItemReceipt', 'Physical-asset item: a new one’s receipt read, its total and date offered'],
   ['assetItemTabsRefused', 'Physical-asset item: a save refused on two tabs (each marked, the first forward)'],
   ['taxBook', 'New tax book'],
   ['dependent', 'Add tax-book dependent'],
@@ -7147,6 +7167,7 @@ document.addEventListener('click', (e) => {
     case 'scenario': state.scenario = +v; render(); break;
     case 'switch': t.classList.toggle('on'); t.setAttribute('aria-checked', t.classList.contains('on')); formChanged({ target: t }); break;
     case 'seg': $$('button', t.parentElement).forEach((b) => b.classList.toggle('on', b === t)); break;
+    case 'receipt': { const f = t.closest('.field').querySelector('input'); f.value = t.dataset.v; t.closest('.hint').remove(); f.focus(); break; } // a read receipt's figure, filled in (S1.10.1)
     case 'fill': { const f = t.closest('.value-input').querySelector('input'); f.value = t.dataset.v; markIn(f, null); t.closest('.value-bar').querySelectorAll('.link-btn').forEach((b) => (b.disabled = b.dataset.v === f.value)); f.focus(); break; } // min, default, max or all: the focus to the field
     case 'dlg': e.stopPropagation(); showDialog(v, { ...t.dataset }); break;
     case 'tourstart': closeAllDialogs(); state.tour = 'uses'; state.tourDone = false; render(); break;

@@ -133,44 +133,46 @@ export function DocumentsCard({ kind, id, why, list, tip }) {
 
 /**
  * A linked server's documents about a person (S10.10.1, S11.5.1.2), on the page of the person a
- * user of that server is here: read only, a card a link that shares one with the reader, each
- * opening its file; a locked copy says where its access key is entered.
+ * user of that server is here: read only, a card a live link they are a user of, each opening
+ * its file; a locked copy says where its access key is entered, and a link that shares nothing
+ * about them says so.
  * @param {{ id: string }} p the person's
  */
 export function LinkedDocumentsCard({ id }) {
   const res = useList(`/persons/${id}/linked-documents`);
   if (res.error) return html`<${Failed} error=${res.error} retry=${res.reload} />`;
-  const links = /** @type {any[]} */ (res.data || []).filter((l) => l.locked || l.files.length);
-  return links.map((l) =>
+  return /** @type {any[]} */ (res.data || []).map((l) =>
     html`
       <div class="card mt"><h3 data-help="linked-documents">Documents<span
         class="small dim" style=${{ fontWeight: 400 }}>${' '}on ${l.serverName}</span></h3>
         ${l.locked
           ? html`<${Empty}>Locked: <a href=${`/ui/linked/${l.linkId}`}
             target=${`mk-linked-${l.linkId}`}>open ${l.serverName}</a> to enter its access key</${Empty}>`
-          : l.files.map((/** @type {any} */ f) =>
-            f.arrived === false
-              ? html`
-                <div
-                  class="list-item"><${Icon} name="clip" /><span class="grow">${f.meta.payee ||
-                    kindName(
-                      f.meta.kind,
-                    )}</span><span class="pill warn" title="Asked for again at the next exchange"
-                                >not arrived</span></div>
-              `
-              : html`
-                <a class="list-item" href=${`/ui/api/linked/${l.linkId}/files/${f.id}`}
-                  target="_blank" rel="noopener" style=${{ color: 'inherit' }}><${Icon}
-                                name="clip" /><span class="grow">${f.meta.payee ||
-                                  kindName(f.meta.kind)}<div
-                                class="small dim">${[
-                                  kindName(f.meta.kind),
-                                  f.meta.date ? date(f.meta.date) : '',
-                                ].filter(Boolean)
-                                  .join(' · ')}</div></span></a>
-              `
-          )}
+          : !l.files.length
+          ? html`<${Empty}>Nothing shared about them</${Empty}>`
+          : l.files.map((/** @type {any} */ f) => linkedFile(l.linkId, f))}
       </div>
     `
   );
+}
+
+/**
+ * One of them: a file still on its way is listed, *not arrived*, by what came with it (S11.4).
+ * @param {string} linkId @param {any} f
+ */
+function linkedFile(linkId, f) {
+  const name = f.meta.payee || kindName(f.meta.kind);
+  const more = [kindName(f.meta.kind), f.meta.date ? date(f.meta.date) : ''].filter(Boolean)
+    .join(' · ');
+  return f.arrived === false
+    ? html`
+      <div class="list-item"><${Icon} name="clip" /><span class="grow">${name}<div
+        class="small dim">${more}</div></span><span class="pill warn"
+          title="Asked for again at the next exchange">not arrived</span></div>
+    `
+    : html`
+      <a class="list-item" href=${`/ui/api/linked/${linkId}/files/${f.id}`}
+        target="_blank" rel="noopener" style=${{ color: 'inherit' }}><${Icon}
+          name="clip" /><span class="grow">${name}<div class="small dim">${more}</div></span></a>
+    `;
 }

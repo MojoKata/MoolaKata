@@ -9,7 +9,7 @@ it sends.
 A file crosses with its kind and what was read from it (`meta`): a document's date, amount,
 payee, text, its public tags (never a private one, S9.6.1) and what it is attached to (the
 transaction, gift or donation), and for a document shared as an item of its own whom it is
-about when it is kept on a person who is a user here (`about`, S11.5.1.2); a tax book document's
+about, each person it is kept on who is a user here (`about`, S11.5.1.2); a tax book document's
 date, form and issuer (as its payee) and text. Never its type: the receiver finds that from its
 bytes (S11.9.6.5)."""
 
@@ -185,12 +185,11 @@ def _kept_on_a_person_since(since: int):
     )
 
 
-def about(s, document_id: str) -> str | None:
+def about(s, document_id: str) -> list[str]:
     """Whom a person's document is about, as a link names them (S11.5.1.2): the user here who
-    is the person it is kept on (the first kept, by the links' order), none when no local user
-    is that person."""
+    is each person it is kept on, in the links' order; none when no local user is any of them."""
     link, user = T("DocumentLink"), T("User")
-    return s.execute(
+    ids = s.execute(
         ordered(
             select(user.c.id)
             .select_from(link.join(user, user.c.personId == link.c.itemId))
@@ -203,8 +202,9 @@ def about(s, document_id: str) -> str | None:
             ),
             "default",
             model=link,
-        ).limit(1)
-    ).scalar()
+        )
+    ).scalars()
+    return list(dict.fromkeys(ids))
 
 
 def due_query(items, whole: list[str], changed: list[str], since: int | None, up_to: int):
@@ -371,7 +371,7 @@ def entry(m, tags: list[str], s, thumbnails: bool = True) -> dict:
         if kind == "document":
             # Shared as an item of its own, a person's document names whom it is about.
             who = about(s, m["id"])
-            if who is not None:
+            if who:
                 meta["about"] = who
     return {
         "id": m["id"],

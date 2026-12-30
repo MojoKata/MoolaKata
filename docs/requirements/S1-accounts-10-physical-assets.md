@@ -11,7 +11,12 @@
        certificate, title), stored as documents (S9): each upload in the item's dialog names
        its files' kind by a **Kind** picker beside **Add** (Photo, the default, Appraisal,
        Certificate, Receipt or Other), and a receipt is read for its date, total and merchant
-       as any receipt is (S9.8). Its dates (acquired, each valuation and improvement, the sale) are never after
+       as any receipt is (S9.8). Once read, a receipt kept with an item bought offers its total
+       under a blank cost basis and its date under a blank date acquired (*From the receipt:
+       $1,240.00* and **Use**), each from the first receipt kept with it that gives one:
+       **Use** fills the field in, as though typed. Nothing is filled in without it, nothing is
+       offered over a value a field holds, and nothing for a gift or an inherited item, whose
+       basis and date are not the receipt's. Its dates (acquired, each valuation and improvement, the sale) are never after
        today: a cost or value not yet real isn't counted. A gift kept at the giver's basis
        may carry the day the giver's holding began (**held since**, on or before the date
        acquired; blank, the date acquired): its sale's term counts from it, while its value
@@ -50,10 +55,11 @@
        on personal-use property (a car, a home) is shown as not deductible (S8.13).
     6. **An account's chart** is its items' total value over time. The Items tab lists the
        items with cost basis, value, gain and age, and opens each one in three tabs:
-       **General**, its fields; **Valuation**, a chart of its value at each month's end since
-       it was acquired (and today's, or the sale's), its value and basis, the loans it
-       secures, its valuations, a property's improvements, its photos and documents, and its
-       sale; **Notes**, its notes. A new item's Valuation tab is off until it is added. A
+       **General**, its fields, then its photos and documents; **Valuation**, a chart of its
+       value at each month's end since it was acquired (and today's, or the sale's), its value
+       and basis, the loans it secures, its valuations, a property's improvements, and its
+       sale; **Notes**, its notes. A new item's Valuation tab is off until it is added; the
+       documents uploaded in its dialog are kept with it as it is added. A
        save refused at its fields brings forward the tab holding the first of them, once,
        and the person then moves between the tabs as they like; each tab holding a refusal
        carries a red mark in its name until it is put right, and the next refused save brings
