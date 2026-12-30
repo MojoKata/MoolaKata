@@ -135,8 +135,10 @@ class Run:
         self.nas.upload(Path(__file__).with_name("probe.py"), PROBE)
 
     def clean(self) -> None:
-        """What an earlier run left: the lab's apps, the Courier on its own, the rule, the
-        datasets' contents, the images."""
+        """What an earlier run left: the lab's apps, the rule, the datasets' contents, the images;
+        and any container an earlier lab ran by hand rather than as an app (`mk-` and a name,
+        such as the Courier on its own that once held port 37376), with its volume: on this NAS,
+        which is the lab's alone, nothing else is named so."""
         present = {
             a["name"] for a in self.nas.call("app.query", [["name", "in", list(apps.LAB_APPS)]])
         }
@@ -144,6 +146,8 @@ class Run:
             self.log(f"deleting the app {name} an earlier run left")
             self.nas.job("app.delete", name, {"remove_images": False, "remove_ix_volumes": True})
         self.sh(
+            "for c in $(docker ps -aq --filter name=^mk-); do docker rm -f $c >/dev/null; done; "
+            "for v in $(docker volume ls -q --filter name=^mk-); do docker volume rm $v; done; "
             f"while iptables -D DOCKER-USER {RULE} 2>/dev/null; do :; done; "
             "for v in $(docker volume ls -q | "
             "grep -E '^ix-(moolakata|mkcat|mkhost|mkapart|mkcourier)_'); do "

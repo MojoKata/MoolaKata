@@ -337,3 +337,19 @@ def test_both_images_are_tagged_under_every_name_the_install_files_give():
     names = run.names()
     assert names["server"] == ["ghcr.io/mojokata/moolakata:0.1.0"]
     assert names["courier"] == ["ghcr.io/mojokata/moolakata-courier:0.1.0"]
+
+
+def test_the_cleanup_removes_what_an_earlier_lab_ran_by_hand():
+    """A container an earlier lab ran with `docker run` (the Courier on its own, `mk-courier-apart`,
+    which held port 37376) is no app, so deleting the lab's apps leaves it: the cleanup removes
+    every `mk-` container and volume as well, before the apps are installed again."""
+    run = object.__new__(checks.Run)
+    sent, logged = [], []
+    run.nas = type("N", (), {"call": lambda self, *a: [], "job": lambda self, *a: None})()
+    run.sh = lambda command, seconds=900, ok=True: sent.append(command) or ""
+    run.log = logged.append
+    run.clean()
+    (command,) = sent
+    assert "docker ps -aq --filter name=^mk-" in command and "docker rm -f" in command
+    assert "docker volume ls -q --filter name=^mk-" in command
+    assert command.index("name=^mk-") < command.index("iptables")
