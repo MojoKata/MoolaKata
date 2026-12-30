@@ -1,7 +1,7 @@
 /// <reference lib="deno.ns" />
 // A route outside the save that would move a filed year's gains (requirements S2.8.2): the
 // client asks once, and sends the request again confirmed only if the person agrees.
-import { api, CONFIRM_HEADER, readLinked, whenClosedYear } from '../api/client.js';
+import { api, CONFIRM_HEADER, hold, readLinked, whenClosedYear } from '../api/client.js';
 import { equal } from '../kit/tests/assert.js';
 
 /** @param {{ status: number, body: any }[]} answers */
@@ -73,4 +73,58 @@ Deno.test('in a linked window a screen reads the copy and the frame reads this s
     '/ui/api/linked/Link_1/files',
     '/ui/api/alerts/Alert_1/dismiss',
   ]);
+});
+
+// A hold for a session swap (S13.7.1, `api/tabs.js`): what is asked for meanwhile waits for its
+// end, and its drain waits for what was already sent; the request it is for goes through it.
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+function served() {
+  /** @type {string[]} */
+  const log = [];
+  /** @type {Record<string, () => void>} */
+  const answers = {};
+  globalThis.fetch = /** @type {any} */ ((/** @type {string} */ url) => {
+    const path = url.slice('/ui/api'.length);
+    log.push(`${path} sent`);
+    return new Promise((resolve) => {
+      answers[path] = () => {
+        log.push(`${path} answered`);
+        resolve(new Response('{}', { status: 200 }));
+      };
+    });
+  });
+  return { log, answers };
+}
+
+Deno.test('a hold keeps what is asked for until it ends, and drains what was sent', async () => {
+  const { log, answers } = served();
+  const before = api.get('/accounts');
+  const h = hold();
+  let drained = false;
+  h.drained.then(() => (drained = true));
+  const during = api.get('/budgets');
+  const through = api.post('/profile/password', {}, { swap: true });
+  await tick();
+  equal(log, ['/accounts sent', '/profile/password sent'], 'held, but the swap itself');
+  equal(drained, false);
+  answers['/accounts']();
+  await before;
+  await tick();
+  equal(drained, true, 'what was sent is answered');
+  answers['/profile/password']();
+  await through;
+  h.resume();
+  await tick();
+  answers['/budgets']();
+  await during;
+  equal(log.at(-2), '/budgets sent');
+});
+
+Deno.test("a file's answer is a Blob", async () => {
+  globalThis.fetch =
+    /** @type {any} */ (() =>
+      Promise.resolve(new Response(new Uint8Array([1, 2, 3]), { status: 200 })));
+  const b = await api.blob('/documents/Doc_1/thumbnail');
+  equal(b instanceof Blob ? b.size : null, 3);
 });

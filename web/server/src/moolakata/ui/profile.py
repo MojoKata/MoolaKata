@@ -320,8 +320,9 @@ def change(s, u: User, body, sent: set[str]) -> None:
 
 @router.post("/profile/password", status_code=204)
 def change_password(body: PasswordChange, request: Request, c: Caller = Depends(caller)):
-    """Ends every session; this browser gets a fresh one (S13.7.1). A wrong current password
-    counts toward the sign-in's lockout (S13.7.5.1)."""
+    """Ends every session at once, this browser's too, which gets a fresh one: its page holds
+    its other requests until this answer sets it (S13.7.1). A wrong current password counts
+    toward the sign-in's lockout (S13.7.5.1)."""
     srv = server(request)
     with guarded(request, c.user.username) as address:
         with srv.db.read(user=c.id) as s:
@@ -332,15 +333,17 @@ def change_password(body: PasswordChange, request: Request, c: Caller = Depends(
         try:
             with srv.db.tx(user=c.id) as s:
                 u = s.get(User, c.id)
-                accounts.change_password(s, srv.services, u, checked, new, c.session.tokenHash)
+                accounts.change_password(s, srv.services, u, checked, new)
                 token = sessions.create(s, u.id, c.admin)
         except Problem as e:
             if e.code == "password-wrong":
                 with srv.db.tx(user=c.id) as s:
                     count_failure(s, srv.sign_in, c.user.username, address, s.get(User, c.id))
             raise
-    # This browser goes on with its fresh session: its stream follows the fresh one first, then
-    # is spared the word that the others ended, which reaches the streams later, on the loop.
+    # This browser goes on with its fresh session. The page that changed it closed its stream
+    # and opens it again on the fresh one; another page of the browser, which shares its cookie,
+    # has its stream follow the fresh one first, then spared the word that the others ended,
+    # which reaches the streams later, on the loop.
     fresh = digest(token)
     srv.events.follow(c.session.tokenHash, fresh, token)
     srv.events.end_user(c.id, "signed-out", keep=fresh)

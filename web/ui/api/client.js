@@ -56,13 +56,51 @@ export function whenClosedYear(fn) {
 /** The header a request confirms a question by (`commit_checks.HEADER` on the server). */
 export const CONFIRM_HEADER = 'X-MoolaKata-Confirm';
 
+/** The requests sent and not yet answered. */
+const sent = new Set();
+/** The holds in place: a request asked for waits until none is. */
+const holds = new Set();
+
+/**
+ * A hold for a session swap (a password change, S13.7.1; `api/tabs.js`): every request asked
+ * for from now waits until `resume`, so none goes with the ended session; `drained` settles
+ * once those already sent are answered.
+ */
+export function hold() {
+  /** @type {() => void} */
+  let open = () => {};
+  const gate = new Promise((r) => (open = () => r(undefined)));
+  holds.add(gate);
+  return {
+    drained: Promise.allSettled([...sent]).then(() => {}),
+    resume: () => {
+      holds.delete(gate);
+      open();
+    },
+  };
+}
+
+/**
+ * `opts.swap`: the request a hold is for, sent through it. `opts.blob`: its answer as a Blob.
+ * @param {string} method
+ * @param {string} path
+ * @param {{ body?: any, version?: number, params?: Record<string, any>, idempotent?: boolean | string,
+ *   form?: FormData | Blob, confirmed?: boolean, swap?: boolean, blob?: boolean }} [opts]
+ */
+export async function call(method, path, opts = {}) {
+  while (!opts.swap && holds.size) await Promise.all(holds);
+  const p = send(method, path, opts);
+  sent.add(p);
+  return p.finally(() => sent.delete(p));
+}
+
 /**
  * @param {string} method
  * @param {string} path
  * @param {{ body?: any, version?: number, params?: Record<string, any>, idempotent?: boolean | string,
- *   form?: FormData | Blob, confirmed?: boolean }} [opts]
+ *   form?: FormData | Blob, confirmed?: boolean, blob?: boolean }} opts
  */
-export async function call(method, path, opts = {}) {
+async function send(method, path, opts) {
   // A placeholder base: only the path and query are sent, so this works without an origin.
   const url = new URL('/ui/api' + path, 'https://moolakata.invalid');
   for (const [k, v] of Object.entries(opts.params || {})) {
@@ -99,6 +137,7 @@ export async function call(method, path, opts = {}) {
   if (r.status === 204 || r.status === 201 && r.headers.get('content-length') === '0') {
     return null;
   }
+  if (opts.blob && r.ok) return r.blob();
   const text = await r.text();
   const data = text ? parseJson(text) : null;
   if (!r.ok) {
@@ -106,7 +145,8 @@ export async function call(method, path, opts = {}) {
     if (r.status === 401 && !path.startsWith('/session')) onSignedOut(err.code);
     // A filed year moved: asked once, and sent again confirmed if the person says so.
     if (r.status === 409 && err.code === 'closed-year' && !opts.confirmed) {
-      if (await onClosedYear(data)) return call(method, path, { ...opts, confirmed: true });
+      // Sent again as part of this request: a hold's drain waits for both.
+      if (await onClosedYear(data)) return send(method, path, { ...opts, confirmed: true });
     }
     throw err;
   }
@@ -116,7 +156,9 @@ export async function call(method, path, opts = {}) {
 export const api = {
   /** @param {string} path @param {Record<string, any>} [params] */
   get: (path, params) => call('GET', path, { params }),
-  /** @param {string} path @param {any} [body] @param {{ idempotent?: boolean | string, version?: number, params?: Record<string, any> }} [o] */
+  /** @param {string} path a file's, its answer a Blob */
+  blob: (path) => call('GET', path, { blob: true }),
+  /** @param {string} path @param {any} [body] @param {{ idempotent?: boolean | string, version?: number, params?: Record<string, any>, swap?: boolean }} [o] */
   post: (path, body, o = {}) => call('POST', path, { body, ...o }),
   /** @param {string} path @param {any} body @param {number} [version] @param {Record<string, any>} [params] */
   put: (path, body, version, params) => call('PUT', path, { body, version, params }),

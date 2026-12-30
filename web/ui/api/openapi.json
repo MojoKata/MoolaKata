@@ -43659,7 +43659,7 @@
     },
     "/ui/api/profile/password": {
       "post": {
-        "description": "Ends every session; this browser gets a fresh one (S13.7.1). A wrong current password\ncounts toward the sign-in's lockout (S13.7.5.1).",
+        "description": "Ends every session at once, this browser's too, which gets a fresh one: its page holds\nits other requests until this answer sets it (S13.7.1). A wrong current password counts\ntoward the sign-in's lockout (S13.7.5.1).",
         "operationId": "change_password_ui_api_profile_password_post",
         "requestBody": {
           "content": {

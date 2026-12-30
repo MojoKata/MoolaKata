@@ -8,7 +8,17 @@ statement lines ignored, taken back; and the screen's failed state."""
 import re
 
 import pytest
-from browser import SAVED_TOAST, choices, choose, made, picked, signed_in, wait
+from browser import (
+    RESET_RETRIES,
+    SAVED_TOAST,
+    TRACK_FETCHES,
+    choices,
+    choose,
+    made,
+    picked,
+    signed_in,
+    wait,
+)
 from edits import make, remove
 from joined import JOINED_PW, join, signed_in_as, their_client
 from jscoverage import keep
@@ -193,6 +203,98 @@ def test_an_email_address_and_a_password_are_refused_then_changed(browser, house
     expect(page.locator("main h3:text-is('Password')")).to_have_count(1)
     assert [p for p in problems if not p.startswith(("422 for", "403 for", "409 for"))] == []
     page.close()
+
+
+# The page's own API client, the module its app loaded, so its holds are the page's.
+CLIENT = """import(new URL('../api/client.js',
+  document.querySelector('script[type=module][src$="/app/main.js"]').src).href)"""
+# Joined to the other tabs: its channel's module loaded, after the first paint.
+JOINED = "() => performance.getEntriesByType('resource').some((e) => /api.tabs.js$/.test(e.name))"
+
+
+def test_a_request_in_flight_in_another_tab_is_answered_before_a_password_change(
+    browser, household
+):
+    """S13.7.1: two tabs of one browser share its session. Tab A's password change waits for the
+    request tab B has in flight, B holds what it asks for meanwhile and sends it with the new
+    session, and B stays signed in."""
+    h = household
+    join(h, "tia", "Tia Tabs")
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900}, ignore_https_errors=True)
+    ctx.add_init_script(TRACK_FETCHES)
+    r = ctx.request.post(h.base + "/ui/api/session",
+                         data={"login": "tia", "password": JOINED_PW},
+                         headers={"Origin": h.base}, max_retries=RESET_RETRIES)  # fmt: skip
+    assert r.ok, r.text()
+    a, b = ctx.new_page(), ctx.new_page()
+    problems, refused = [], []
+    a.on("pageerror", lambda e: problems.append(f"page error: {e}"))
+    b.on("response", lambda r: r.status >= 400 and refused.append(f"{r.status} for {r.url}"))
+    b.on("pageerror", lambda e: refused.append(f"page error: {e}"))
+    for tab in (a, b):
+        tab.goto(h.base + "/ui/profile")
+        wait(tab, "#f-current-password", problems)
+        tab.wait_for_function(JOINED)
+    order = []
+
+    def noted(what):
+        def note(r):
+            if "/ui/api/" in r.url:
+                order.append((what, "A" if r.frame.page == a else "B", r.url.split("/ui/api")[1]))
+
+        return note
+
+    a.context.on("request", noted("sent"))
+    a.context.on("requestfinished", noted("answered"))
+    b.evaluate(
+        "() => { window.__heard = []; new BroadcastChannel('mk-session').onmessage ="
+        " (e) => window.__heard.push(e.data.kind); }"
+    )
+    held, let_go = [], []
+
+    def badges(route):
+        if let_go:
+            route.continue_()
+        else:
+            held.append(route)
+
+    b.route("**/ui/api/badges", badges)
+    b.evaluate(
+        f"() => {{ window.__inFlight = {CLIENT}.then((m) => m.api.get('/badges'))"
+        ".then(() => 'answered', (e) => e.code); }"
+    )
+    for _ in range(200):
+        if held:
+            break
+        b.wait_for_timeout(50)
+    assert held, "the request in flight in tab B"
+    a.fill("#f-current-password", JOINED_PW)
+    a.fill("#f-new-password", "a newer joined passphrase")
+    a.locator("form.card:has(h3:text-is('Password'))").get_by_role(
+        "button", name="Change Password"
+    ).click()
+    b.wait_for_function("() => window.__heard.includes('changing')")
+    b.evaluate(
+        f"() => {{ window.__meanwhile = {CLIENT}.then((m) => m.api.get('/profile'))"
+        ".then(() => 'answered', (e) => e.code); }"
+    )
+    assert not [o for o in order if o[2] == "/profile/password"], "the change waits for tab B"
+    let_go.append(True)
+    for route in held:
+        route.continue_()
+    words = "Password changed: your other sessions were signed out"
+    wait(a, f'{SAVED_TOAST}:has-text("{words}")', problems)
+    assert b.evaluate("() => window.__inFlight") == "answered"
+    assert b.evaluate("() => window.__meanwhile") == "answered", "sent with the new session"
+    assert order.index(("answered", "B", "/badges")) < order.index(
+        ("sent", "A", "/profile/password")
+    )
+    assert order.index(("answered", "A", "/profile/password")) < order.index(
+        ("sent", "B", "/profile")
+    )
+    expect(b.locator("main h3:text-is('Password')")).to_have_count(1)
+    assert refused == [], "tab B was never signed out"
+    ctx.close()
 
 
 def test_two_step_sign_in_is_turned_on_its_codes_made_again_and_turned_off(browser, household):

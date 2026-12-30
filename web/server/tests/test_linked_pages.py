@@ -348,38 +348,49 @@ def test_the_window_still_reads_through_its_release_once_drawn(server, setup, re
 
 
 @needs_arch
-def test_an_entry_that_draws_a_copy_and_stops_between_two_alert_runs_is_alerted(
+def test_the_first_window_get_that_draws_a_copy_records_it_and_a_restart_loses_nothing(
     server,
     setup,  # noqa: F811
     release,
+    monkeypatch,
 ):
-    """S11.7.5, S12.11.1: an entry counts as having drawn a copy once that copy opened in the
-    entry's worker, the one place every draw passes through, whenever the alerts last ran: one
-    that starts and stops drawing between two runs is alerted at the second."""
+    """S11.7.5, S12.11.1, S14.1.4: an entry has drawn a copy once that copy opened in the
+    entry's worker, the one place every draw passes through. The window's GET that first does
+    so writes `drewAt` there, a listed write of a GET (`test_get_reads.WRITES`), once per entry
+    per run: a second GET opens no write. A restart before the alerts next run loses nothing:
+    one that starts and stops drawing between two runs is alerted at the second."""
     from moolakata import alerts
 
     def unused() -> list[str]:
         with server.db.read(unscoped="test") as s:
             return [c.title for c in alerts.releases_unused(s, server)]
 
+    def drew_at():
+        with server.db.read(unscoped="test") as s:
+            return s.get(catalog._entity(), entry).drewAt
+
+    tx, writes = server.db.tx, []
+
+    def counted(*a, **kw):
+        if kw.get("unscoped") == "releases.catalog: drew":
+            writes.append(kw)
+        return tx(*a, **kw)
+
     link_id, _, jane, _ = _unlocked(server, setup)
     alerts.evaluate(server)
     entry = _key(server)
-    with server.db.read(unscoped="test") as s:
-        assert s.get(catalog._entity(), entry).drewAt is None, "never drawn yet"
+    assert drew_at() is None, "never drawn yet"
     _on(server, link_id)
-    assert jane.get(f"/ui/linked/{link_id}/").status_code == 200, "its worker opens the copy"
-    # The open, a GET's, only notes it (S14.1.4); the background write records it.
-    assert entry in catalog.drawn_of(server.config.data_dir).pending
-    with server.db.read(unscoped="test") as s:
-        assert s.get(catalog._entity(), entry).drewAt is None
+    with monkeypatch.context() as m:
+        m.setattr(server.db, "tx", counted)
+        assert jane.get(f"/ui/linked/{link_id}/").status_code == 200, "its worker opens the copy"
+        assert len(writes) == 1 and drew_at() is not None, "written by the GET itself"
+        first = drew_at()
+        assert jane.get(f"/ui/linked/{link_id}/").status_code == 200
+        assert len(writes) == 1 and drew_at() == first, "once per entry per run"
     _on(server, link_id, server.version)  # the source moves on, before the next run
+    # A restart: what this run held in memory is gone, what the GET wrote is not.
     workers.workers(server).stop_all()
-    assert unused() == [], "not recorded yet"
-    alerts.evaluate(server)  # records what it holds, then its checks read it
-    assert not catalog.drawn_of(server.config.data_dir).pending
-    with server.db.read(unscoped="test") as s:
-        assert s.get(catalog._entity(), entry).drewAt is not None
+    catalog.drawn_of(server.config.data_dir).seen.clear()
+    alerts.evaluate(server)
     assert unused() and unused()[0].endswith("draws no linked copy")
-    assert jane.get(f"/ui/linked/{link_id}/").status_code == 200
-    assert not catalog.drawn_of(server.config.data_dir).pending, "noted once"

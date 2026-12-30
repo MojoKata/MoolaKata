@@ -26,12 +26,6 @@ def _remove(admin, entry, version=None):
     )
 
 
-def _drew(server, entry_id: str) -> None:
-    """A copy opened in the entry's worker (S11.7.5), and the background write after it."""
-    catalog.drew(server, entry_id)
-    catalog.record_drawn(server)
-
-
 def _unused(server) -> list[str]:
     with server.db.read(unscoped="test") as s:
         return [c.title for c in alerts.releases_unused(s, server)]
@@ -69,7 +63,7 @@ def test_an_entry_in_use_is_not_removed_and_one_unused_is_alerted_until_removed(
     _set(server, link_id, peerVersion="1.6.0-dev", peerBuild=_build(tmp_path, data))
     assert _upload(admin, data, unattested=True).status_code == 200
     entry = _entry(server, "1.6.0-dev")
-    _drew(server, entry.id)  # as its worker opens the copy (S11.7.5)
+    catalog.drew(server, entry.id)  # as its worker opens the copy (S11.7.5)
     entry = _entry(server, "1.6.0-dev")
     assert _unused(server) == [], "drawing its link's copy"
     r = _remove(admin, entry)
@@ -104,7 +98,7 @@ def test_an_entry_stays_when_the_link_it_drew_ends(server, setup, tmp_path):  # 
     data = _bundle(tmp_path, "1.6.0-dev")
     _set(server, link_id, peerVersion="1.6.0-dev", peerBuild=_build(tmp_path, data))
     assert _upload(admin, data, unattested=True).status_code == 200
-    _drew(server, _entry(server, "1.6.0-dev").id)  # its worker opened the copy
+    catalog.drew(server, _entry(server, "1.6.0-dev").id)  # its worker opened the copy
     entry = _entry(server, "1.6.0-dev")
     assert admin.post(f"/ui/api/settings/links/{link_id}/end").status_code == 200
     assert _entry(server, "1.6.0-dev").id == entry.id
@@ -156,11 +150,11 @@ def test_an_entry_that_never_drew_a_copy_raises_no_alert(
     _set(server, link_id, peerVersion="1.8.0-dev", peerBuild="d" * 64)
     assert _unused(server) == []
     # Marked once, its first time: a later draw keeps the first.
-    _drew(server, _entry(server, "1.7.0-dev").id)
+    catalog.drew(server, _entry(server, "1.7.0-dev").id)
     first = _entry(server, "1.7.0-dev").drewAt
-    _drew(server, _entry(server, "1.7.0-dev").id)
+    catalog.drew(server, _entry(server, "1.7.0-dev").id)
     assert _entry(server, "1.7.0-dev").drewAt == first
-    _drew(server, "Rels_none")  # gone meanwhile: nothing to mark
+    catalog.drew(server, "Rels_none")  # gone meanwhile: nothing to mark
     words = f"Version 1.7.0-dev build {_entry(server, '1.7.0-dev').build[:8]} draws no linked copy"
     assert _unused(server) == [words]
 
@@ -175,7 +169,7 @@ def test_an_attested_entry_replacing_one_that_drew_a_copy_keeps_that_it_drew(
     _set(server, link_id, peerVersion="1.6.0", peerBuild=_build(tmp_path, data))
     assert _upload(admin, data, unattested=True).status_code == 200
     assert _entry(server, "1.6.0").drewAt is None, "no copy opened in its worker yet"
-    _drew(server, _entry(server, "1.6.0").id)
+    catalog.drew(server, _entry(server, "1.6.0").id)
     path = tmp_path / "again.tar"
     path.write_bytes(data)
     _set(server, link_id, peerVersion="1.6.1", peerBuild="e" * 64)
@@ -185,19 +179,19 @@ def test_an_attested_entry_replacing_one_that_drew_a_copy_keeps_that_it_drew(
     assert len(_unused(server)) == 1
 
 
-def test_a_drawn_entry_not_written_stays_noted_for_the_next_write(
+def test_a_drawn_entry_not_written_is_written_at_the_next_draw(
     server,
     setup,  # noqa: F811
     tmp_path,
     monkeypatch,
 ):
-    """S11.7.5: the background write that fails keeps what it holds, and the next writes it."""
+    """S11.7.5: the draw's write that fails fails its draw, and the next draw writes it; one
+    written is not written again in the same run."""
     link_id, admin, _, _ = setup
     data = _bundle(tmp_path, "1.6.0-dev")
     _set(server, link_id, peerVersion="1.6.0-dev", peerBuild=_build(tmp_path, data))
     assert _upload(admin, data, unattested=True).status_code == 200
     entry_id = _entry(server, "1.6.0-dev").id
-    catalog.drew(server, entry_id)
 
     def locked(*a, **kw):
         raise RuntimeError("database is locked")
@@ -205,50 +199,12 @@ def test_a_drawn_entry_not_written_stays_noted_for_the_next_write(
     with monkeypatch.context() as m:
         m.setattr(server.db, "tx", locked)
         with pytest.raises(RuntimeError):
-            catalog.record_drawn(server)
-    assert entry_id in catalog.drawn_of(server.config.data_dir).pending
+            catalog.drew(server, entry_id)
+    assert entry_id not in catalog.drawn_of(server.config.data_dir).seen
     assert _entry(server, "1.6.0-dev").drewAt is None
-    catalog.record_drawn(server)
-    assert not catalog.drawn_of(server.config.data_dir).pending
-    assert _entry(server, "1.6.0-dev").drewAt is not None
-    catalog.record_drawn(server)  # nothing held: nothing written
-
-
-def test_the_alerts_run_their_checks_when_the_drawn_entries_cannot_be_written(
-    server,
-    setup,  # noqa: F811
-    tmp_path,
-    monkeypatch,
-    caplog,
-):
-    """S11.7.5, S12.11.2: the evaluation writes the drawn entries before its checks read them;
-    a write that fails is logged, the checks still run, and the next evaluation writes them."""
-    link_id, admin, _, _ = setup
-    data = _bundle(tmp_path, "1.6.0-dev")
-    _set(server, link_id, peerVersion="1.6.0-dev", peerBuild=_build(tmp_path, data))
-    assert _upload(admin, data, unattested=True).status_code == 200
-    entry_id = _entry(server, "1.6.0-dev").id
     catalog.drew(server, entry_id)
-    tx = server.db.tx
-
-    def locked(*a, **kw):
-        if kw.get("unscoped") == "releases.catalog: drawn":
-            raise RuntimeError("database is locked")
-        return tx(*a, **kw)
-
-    ran = []
-
-    def probe(s, srv):
-        ran.append(srv)
-        return []
-
-    monkeypatch.setattr(alerts, "CHECKS", [*alerts.CHECKS, probe])
-    with monkeypatch.context() as m, caplog.at_level("ERROR", logger=alerts.log.name):
+    assert entry_id in catalog.drawn_of(server.config.data_dir).seen
+    assert _entry(server, "1.6.0-dev").drewAt is not None
+    with monkeypatch.context() as m:
         m.setattr(server.db, "tx", locked)
-        alerts.evaluate(server)
-    assert ran == [server], "its checks ran all the same"
-    assert "recording the releases that drew copies failed" in caplog.text
-    assert entry_id in catalog.drawn_of(server.config.data_dir).pending
-    assert _entry(server, "1.6.0-dev").drewAt is None
-    alerts.evaluate(server)
-    assert _entry(server, "1.6.0-dev").drewAt is not None, "written by the next"
+        catalog.drew(server, entry_id)  # written in this run: no write is opened

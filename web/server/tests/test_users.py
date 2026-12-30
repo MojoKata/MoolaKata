@@ -506,10 +506,10 @@ def test_password_change_keeps_this_browser_signed_in(server):
     assert there.get("/ui/api/profile").status_code == 401
 
 
-def test_a_password_change_leaves_its_browsers_old_session_a_few_seconds(server):
-    """S13.7.1: a request the browser sent before its fresh cookie reached it (a list read again
-    at a stream's word) is still answered with its old token; the old one ends 10 seconds on,
-    and the user's other sessions at once."""
+def test_a_password_change_ends_its_browsers_old_session_at_once(server):
+    """S13.7.1: the browser that changed it goes on with a new session; its old one ends at
+    once with the user's others, a request with it refused. Its page holds what it would send
+    meanwhile until the new cookie is set (`api/client.js`)."""
     import httpx
 
     from moolakata.auth import sessions
@@ -522,14 +522,12 @@ def test_a_password_change_leaves_its_browsers_old_session_a_few_seconds(server)
         json={"currentPassword": PW, "newPassword": "a fresh passphrase!"},
     )
     assert r.status_code == 204 and here.cookies.get(sessions.COOKIE) != old
+    with server.db.read(unscoped="test") as s:
+        assert sessions.by_hash(s, sessions.digest(old)) is None, "ended, not left to expire"
     stale = httpx.Cookies({sessions.COOKIE: old})
-    assert here.get("/ui/api/profile", cookies=stale).status_code == 200
+    r = here.get("/ui/api/profile", cookies=stale)
+    assert (r.status_code, r.json()["code"]) == (401, "not-signed-in")
     assert there.get("/ui/api/profile").status_code == 401
-    with server.db.tx(unscoped="test") as s:
-        row = sessions.by_hash(s, sessions.digest(old))
-        assert row.expiresAt <= sessions.now() + dt.timedelta(seconds=sessions.REPLACED_SECONDS)
-        row.expiresAt = sessions.now()
-    assert here.get("/ui/api/profile", cookies=stale).status_code == 401
     assert here.get("/ui/api/profile").status_code == 200
 
 

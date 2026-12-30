@@ -38,6 +38,7 @@ import { Action, Attention, Empty, StatePill } from '../kit/state.js';
 import { RowActions } from '../kit/list-actions.js';
 import { startAgain } from '../store/prefs.js';
 import { ListGrid } from '../components/listgrid.js';
+import { renewing } from '../app/stream.js';
 import { later, openMenu } from '../app/later.js';
 
 // Drawn or opened only after the first paint: loaded by import() (S17.3.4).
@@ -540,7 +541,10 @@ function Password() {
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const save = useSubmit(async () => {
-    await api.post('/profile/password', { currentPassword: current, newPassword: next });
+    // This browser goes on with the new session the answer sets, every tab of it (S13.7.1).
+    const body = { currentPassword: current, newPassword: next };
+    const tab = (await import('../api/tabs.js')).install();
+    await renewing(() => tab.changing(() => api.post('/profile/password', body, { swap: true })));
     toast('Password changed: your other sessions were signed out');
     setCurrent('');
     setNext('');
