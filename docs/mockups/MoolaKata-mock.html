@@ -1649,7 +1649,7 @@ const toolCell = (name, attrs, read = false, label = '') => `<td class="tool">${
 const rowAct = (name, ic, attrs = '', why = '', tone = '') => `<button type="button" class="icon-btn row-tool${tone ? ` ${tone}` : ''}" ${why ? `aria-disabled="true" title="${esc(why)}"` : `${attrs} title="${esc(name)}"`} aria-label="${esc(name)}">${icon(ic)}</button>`;
 const rowGap = '<span class="icon-btn row-tool row-gap" aria-hidden="true"></span>';
 // A value read (S12.18.6): the control's box, unframed; a link where it leads somewhere.
-const readVal = (text, o = {}) => `<span class="in read${o.select ? ' select' : ''}${o.rows ? ' multi' : ''}${!text ? ' blank' : ''}" ${o.href ? '' : 'role="textbox" aria-readonly="true" tabindex="0"'}${o.tip ? ` data-tip="${esc(o.tip)}"` : ''}>${o.href && text ? `<a href="${o.href}">${esc(text)}</a>` : esc(text || '—')}</span>`;
+const readVal = (text, o = {}) => `<span class="in read${o.select ? ' select' : ''}${o.rows ? ' multi' : ''}${!text ? ' blank' : ''}" ${o.href ? '' : 'role="textbox" aria-readonly="true" tabindex="0"'}${o.tip ? ` data-tip="${esc(o.tip)}"` : ''}>${o.href && text ? `<a href="${o.href}">${esc(text)}</a>` : esc(text || (o.none ? 'None' : '—'))}</span>`;
 const readSw = (on) => `<span class="switch read${on ? ' on' : ''}" role="switch" aria-readonly="true" aria-checked="${on}" tabindex="0">${icon(on ? 'check' : 'minus')}</span>`;
 // Something needing attention (S12.19.4): one line, its actions after it.
 // A dialog's buttons (S12.15.8): Discard beside Save (and beside Done, saving into another
@@ -3135,7 +3135,7 @@ SCREENS.projections = (id) => {
         ${field('Built on', readVal(state.sharedWritePortfolio ? 'Portfolio: John’s nest egg' : x.on, { select: true }))}
         ${field('Retirement age', readVal(String(x.age)), 'John, born 1977')}
         ${field('Runs to age', readVal('95'))}
-        <h4 style="margin:8px 0" data-help="contributions-per-year">Contributions per Year</h4><div class="row">${field('Taxable', readVal('$' + grouped(contrib * 0.3)))}${field('Tax-deferred', readVal('$' + grouped(contrib * 0.6)))}${field('Tax-free', readVal('$' + grouped(contrib * 0.1)))}</div><div class="row">${field('Grows yearly by (%)', readVal('3'))}</div>
+        <h4 style="margin:8px 0" data-help="contributions-per-year">Contributions per Year</h4><div class="row">${field('Taxable', readVal('$' + grouped(contrib * 0.3)))}${field('Tax-deferred', readVal('$' + grouped(contrib * 0.6)))}${field('Tax-free', readVal('', { none: true }))}</div><div class="row">${field('Grows yearly by (%)', readVal('3'))}</div>
         ${field('Withdrawal', readVal('The 4% rule', { select: true }))}
         ${field('Draw from', readVal(DRAW_ORDERS[0], { select: true }))}
         ${field('Social Security a month', readVal('$2,400.00'), 'From age 67 · 85% taxed')}

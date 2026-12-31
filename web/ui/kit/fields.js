@@ -61,7 +61,7 @@ export function useReading(own) {
  *   rows?: number, id?: string, style?: any, [k: string]: any }} p
  */
 export function ReadValue({ text, href, external, select, rows, id, style, ...rest }) {
-  const blank = text === '—';
+  const blank = text === '—' || text === NONE;
   const cls = 'in read' + (select ? ' select' : '') + (rows ? ' multi' : '') +
     (blank ? ' blank' : '');
   const named = {
@@ -86,6 +86,18 @@ export function ReadValue({ text, href, external, select, rows, id, style, ...re
         ...(rows ? { minHeight: `calc(${rows} * 1.5em + 18px)` } : {}),
       }} ...${named}>${text}</span>
   `;
+}
+
+/** What a blank that means none reads as, as its placeholder says to one who edits (S12.18.6). */
+export const NONE = 'None';
+
+/**
+ * A read value's words: a blank as `—`, or as *None* where the blank means none (its
+ * placeholder, *None*, says so to one who edits it, R3.11).
+ * @param {string} text @param {string | undefined} placeholder
+ */
+export function readBlank(text, placeholder) {
+  return text === '—' && placeholder === NONE ? NONE : text;
 }
 
 /**
@@ -152,7 +164,11 @@ export function Input(
   if (useReading(readonly)) {
     const v = String(value ?? '');
     return html`
-      <${ReadValue} text=${v === '' ? '—' : type === 'password' || secret ? '••••••••' : v}
+      <${ReadValue} text=${v === ''
+        ? readBlank('—', placeholder)
+        : type === 'password' || secret
+        ? '••••••••'
+        : v}
         ...${rest} />
     `;
   }
@@ -487,7 +503,7 @@ export function TypedInput(
     // Read, the value as its kind shows it; a web address is a link. Its controls go: they
     // fill in what is typed.
     const { id, style, 'aria-label': label, 'aria-describedby': described } = rest;
-    const text = readText(kind, value, rest.format);
+    const text = readBlank(readText(kind, value, rest.format), rest.placeholder);
     return html`
       <${ReadValue} text=${text} id=${id} style=${style} aria-label=${label}
         aria-describedby=${described} data-help=${rest['data-help']}
