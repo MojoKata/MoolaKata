@@ -63,10 +63,19 @@ so. This lists the migrations since the last release. Read each one to decide wh
 them needs something from people:
 
 ```sh
-git diff --stat v0.1.0..upstream/main -- web/server/src/moolakata/store/alembic/versions/
+git fetch upstream --tags
+last=$(git describe --tags --abbrev=0 --match 'v[0-9]*' upstream/main)   # the last release's tag
+git diff --stat "$last"..upstream/main -- web/server/src/moolakata/store/alembic/versions/
 ```
 
-The rule holds from 0.1.0 on, with no exception for 0.x. The first upgrade that needs a guide
+**The last release** is the one the compose files name between releases (below), and `$last`,
+here and in §3 and §4, is its tag (`v0.2.0` once 0.2.0 is out). 0.1.0's release and tag were
+deleted (GENESIS.md §6), so for 0.2.0, with no earlier release published, `git describe` finds
+nothing and `$last` is the commit 0.1.0 was built from instead: `last=38397b7c75ad`.
+
+The rule holds from 0.2.0 on, with no exception for 0.x. 0.1.0's database does not migrate to
+0.2.0, since 0.1.0's revisions were folded into 0.2.0's first one: a server at 0.1.0 is
+installed again. The first upgrade that needs a guide
 is 1.0.0, unless 1.0.0 is released earlier by choice. What marks a release for testers is
 being a pre-release on GitHub (§8) and the README's **Release** line, not its number.
 
@@ -99,29 +108,27 @@ an earlier one between releases.
    version, which the app, the API's document and the release workflow all read) and the
    connector's `connector/pyproject.toml` and `connector/moolakata_connector/__init__.py`, and
    Courier's `courier/pyproject.toml` and `courier/moolakata_courier/__init__.py`, go from the
-   `-dev` version (§9) to the release's. The image tags in the four
-   `web/install/compose*.yaml` files, the two TrueNAS catalog apps' `ix_values.yaml` and
+   `-dev` version (§9) to the release's. The image tags in every
+   `web/install/compose*.yaml` file, the two TrueNAS catalog apps' `ix_values.yaml` and
    `app_version`s in `publish/truenas/`, `docs/DEPLOY.md`, `docs/operations.md` and the
-   README's **Release** line go from the last release to this one. From the repository's root:
+   README's **Release** line go from the last release to this one. The last release is read
+   from the compose file, which names it until this step (§2), so no tag is needed for it.
+   From the repository's root:
 
    ```sh
-   git fetch upstream --tags
    dev=$(cat web/VERSION) new=0.2.0                                  # main's -dev version, and this release
-   old=$(git describe --tags --abbrev=0 --match 'v[0-9]*' upstream/main)
-   old=${old#v}                                                      # the last release, 0.1.0
+   old=$(sed -nE 's|.*ghcr\.io/mojokata/moolakata:([0-9]+\.[0-9]+\.[0-9]+)$|\1|p' web/install/compose.yaml)
+   echo "$old"                                                       # the last release, 0.1.0
    sed -i "s/${dev//./\\.}/$new/" web/VERSION connector/pyproject.toml connector/moolakata_connector/__init__.py \
      courier/pyproject.toml courier/moolakata_courier/__init__.py
    git grep -lF "$old" -- web/install publish/truenas docs/DEPLOY.md docs/operations.md README.md |
      xargs sed -i "s/${old//./\\.}/$new/g"
-   git diff --stat        # 16 files
+   git diff --stat        # 17 files
    ```
 
    Then read the diff for the lines that need a person's judgment:
    - `DEPLOY.md`'s second paragraph says which release its steps were run with. Put the old
      version back there until §10 has run them with the new one.
-   - `DEPLOY.md` §9's first paragraph says that 0.1.0's images have no Courier, for an
-     install of 0.1.0. At the first release with Courier, delete that sentence rather than
-     move its version.
    - The README's **Release** line still says *a pre-release for testers*. Keep that
      unless this release is meant for households to rely on.
 
@@ -147,7 +154,7 @@ an earlier one between releases.
    ```
 5. **Bring every document that goes with the release up to date**, in this same pull
    request. Its documents describe the release from the moment it is tagged. Start from
-   what changed since the last release, `git log --oneline v0.1.0..upstream/main`, and
+   what changed since the last release, `git log --oneline "$last"..upstream/main` (§2), and
    check each document against it:
    1. **README**: the **Release** line; **`DEVELOP.md`**: the
       **Status** paragraph.
@@ -160,10 +167,11 @@ an earlier one between releases.
    5. **The app's guides** (`web/ui/guides/`), which ship inside the image. Each screen the
       release changed must still read true. Their screenshots are main's CI's, taken into the
       image from main's check run of the tagged commit; nothing to retake.
-   6. **`docs/api.md`, `docs/connector/protocol.md` and `docs/link-protocol.md`**: every
-      change to the API, the connector's protocol or the link protocol since the last
-      release. The release notes say what each change means for a server and a connector,
-      or for two linked servers, that are at different releases (§4).
+   6. **`docs/api.md`, `docs/connector/protocol.md`, `docs/courier/protocol.md` and
+      `docs/link-protocol.md`**: every change to the API, the connector's or Courier's
+      protocol or the link protocol since the last release. The release notes say what each
+      change means for a server and a connector or Courier, or for two linked servers, that
+      are at different releases (§4).
    7. **`docs/dependencies.md`**: the base image's row (step 3), and any library whose
       **Revisit** has come due.
    8. **`docs/requirements/`**: they carry no versions, so nothing changes for the release
@@ -196,7 +204,7 @@ DEPLOY.md §6, then unlocks.
 (A major release only: what the upgrade needs from you, step by step.)
 
 ## What's new
-- (one line for each pull request merged since v0.1.0)
+- (one line for each pull request merged since the last release)
 
 ## Upgrading
 (A release with a migration:) At its first unlock the server copies its database to
@@ -210,7 +218,7 @@ together, or that both must be upgraded.)
 
 ## Tried by hand (docs/test-plan.md)
 Run: T10 on Proxmox VE 9.2 with a Debian 13 guest; T11 on TrueNAS 25.10.7 (by whom).
-Not run: T1–T9, T12, T13.
+Not run: T1–T9, T12–T15.
 
 ## Images
 ghcr.io/mojokata/moolakata:0.2.0, ghcr.io/mojokata/moolakata-connector:0.2.0 and
@@ -223,15 +231,17 @@ gh attestation verify oci://ghcr.io/mojokata/moolakata:0.2.0 -R MojoKata/MoolaKa
 
 - **Before you upgrade**: a major release's guide (§2), placed first so that nobody
   upgrades without reading it. Leave the section out of any other release.
-- **What's new**: list the pull requests since the last tag with
-  `git log --format='- %s' v0.1.0..upstream/main`. Each squash commit's subject ends in its
-  number, and GitHub links `(#9)` to the pull request. GitHub's own list, with authors,
+- **What's new**: list the pull requests since the last release with
+  `git log --format='- %s' "$last"..upstream/main` (§2). Each squash commit's subject ends in
+  its number, and GitHub links `(#9)` to the pull request. GitHub's own list, with authors,
   comes from `gh api repos/MojoKata/MoolaKata/releases/generate-notes -f tag_name=v0.2.0
-  -f previous_tag_name=v0.1.0 --jq .body`
-  ([generate release notes](https://docs.github.com/en/rest/releases/releases#generate-release-notes-content-for-a-release)).
+  -f previous_tag_name="$last" --jq .body`
+  ([generate release notes](https://docs.github.com/en/rest/releases/releases#generate-release-notes-content-for-a-release))
+  once the last release has a tag. With none, as for 0.2.0, GitHub has no release to start
+  from, so use the `git log` list.
   Add the base image's move from §3 step 3, naming the Debian packages it picked up.
 - **Compatibility**: comes from the protocol changes found in §3 step 5.
-- **Tried by hand**: the manual test plan requires every release to say which of T1–T13
+- **Tried by hand**: the manual test plan requires every release to say which of its tests
   were run, by whom and on what, and which were not ([`test-plan.md`](test-plan.md)). That includes T7, the arm64
   image on household hardware, which no runner replaces.
 - Link to the documents at the tag (`https://github.com/MojoKata/MoolaKata/blob/v0.2.0/docs/DEPLOY.md`),
@@ -329,7 +339,7 @@ request only, so it shows as skipped. The first three took about two minutes in 
    `web/release.sh copy 0.2.0` (§11).
 4. **the release drafted, with the tag's install files**, beside the copy. It drafts the
    release *MoolaKata 0.2.0* and attaches, from the tagged commit:
-   1. the four `compose*.yaml` files;
+   1. the `compose*.yaml` files;
    2. the example `moolakata.toml`;
    3. the proxy examples (`Caddyfile`, `nginx.conf`, `haproxy.cfg`);
    4. each architecture's bundle, with the bundles' attestation beside it as
@@ -419,12 +429,12 @@ release meant for households (`web/release.sh publish 0.2.0 notes-0.2.0.md --hou
 
 ![0.1.0's release page: a pre-release, its tag and commit, its notes and its files](release/release-page.png)
 
-This is 0.1.0, published through GitHub's web form before releases were drafted with their
-files; its eight install files were attached afterwards (`web/release.sh attach`). It shows
-the pre-release badge, the tag and the commit, the notes, and under **Assets** the eight
-files, each with its SHA-256, beside the two source archives GitHub adds to every release.
-Before publishing, check that the draft's **Assets** list all eight install files, and
-from 0.2.0 on the two bundles and their attestations.
+This is 0.1.0 (its release since deleted), published through GitHub's web form before
+releases were drafted with their files; its eight install files were attached afterwards
+(`web/release.sh attach`). It shows the pre-release badge, the tag and the commit, the notes,
+and under **Assets** the eight files, each with its SHA-256, beside the two source archives
+GitHub adds to every release. Before publishing, check that the draft's **Assets** list every
+install file of the tag (§6), and the two bundles and their attestations.
 
 Publishing makes the release immutable. From then on its tag can't be moved or deleted,
 nothing can be attached to it or removed from it, and deleting the release would retire its
