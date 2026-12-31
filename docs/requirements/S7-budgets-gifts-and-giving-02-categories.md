@@ -9,8 +9,9 @@
    who sees it, in every budget (S7.12.6). No item owns a category, and none is shared.
    1. **Savings** is money put away rather than spent: a transfer into an account the budget
       doesn't count (S7.3.2), or a loan's principal (S1.9.7). A plan line in a savings
-      category can name an active projection (S6.7) and shows its monthly contribution, in
-      whole dollars rounded half up, beside the plan (*Retirement: $500 planned, your plan
+      category can name an active projection (S6.7) and shows its monthly contribution (a
+      retirement's, a twelfth of its three yearly amounts together, S6.1.2), in whole
+      dollars rounded half up, beside the plan (*Retirement: $500 planned, your plan
       assumes $650*).
    2. **Shipped with the rest**: *Cash* (expense: cash taken out and spent, S7.3.2),
       *Savings* (savings: *Emergency fund*, *Retirement*, *Investing*, *Education*), and
