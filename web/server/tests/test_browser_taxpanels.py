@@ -39,6 +39,9 @@ from edits import (
     terms,
 )
 
+from moolakata import giving
+from moolakata import words as msg
+
 pytestmark = pytest.mark.browser
 
 YEAR = 2021  # the year with everything in it
@@ -524,8 +527,11 @@ def test_the_giving_panel_shows_acknowledgments_and_what_is_apart(browser, world
     page, problems = opened(browser, world, YEAR, "giving", 'h3:text("Not Deducted")')
     notes = page.locator(".notice").all_inner_texts()
     assert notes == [
-        "Goods given this year come to over $500: Form 8283 goes with the return.",
-        "TP painting to St. Mark's Parish is over $5,000: it needs a qualified appraisal.",
+        msg.text("said-goods-8283", {"at": giving.FORM_8283_AT}),
+        msg.text(
+            "said-goods-appraisal",
+            {"what": "TP painting", "name": "St. Mark's Parish", "at": giving.APPRAISAL_AT},
+        ),
     ]
     deductible = page.locator('.card:has(h3:has-text("Deductible"))')
     assert " ".join(deductible.locator("h3").inner_text().split()) == "Deductible $6,800.00"

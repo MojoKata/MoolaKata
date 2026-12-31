@@ -363,7 +363,7 @@ def test_the_first_window_get_that_draws_a_copy_records_it_and_a_restart_loses_n
 
     def unused() -> list[str]:
         with server.db.read(unscoped="test") as s:
-            return [c.title for c in alerts.releases_unused(s, server)]
+            return [c.title.code for c in alerts.releases_unused(s, server)]
 
     def drew_at():
         with server.db.read(unscoped="test") as s:
@@ -393,4 +393,4 @@ def test_the_first_window_get_that_draws_a_copy_records_it_and_a_restart_loses_n
     workers.workers(server).stop_all()
     catalog.drawn_of(server.config.data_dir).seen.clear()
     alerts.evaluate(server)
-    assert unused() and unused()[0].endswith("draws no linked copy")
+    assert unused() and unused()[0] == "alert-release-unused-title"

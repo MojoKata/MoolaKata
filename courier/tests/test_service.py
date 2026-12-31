@@ -164,6 +164,11 @@ def test_the_commands_reach_the_running_courier(running, capsys):
     said |= {"state": "paired", "locked": "no"}
     assert out.splitlines()[0] == texts.text("status-line", said) and "prices: ok" in out
     assert texts.text("status-wrong-key") in out
+    # Its fields for a script, whatever the table's words.
+    assert main.main(["status", "--json"]) == 0
+    got = json.loads(capsys.readouterr().out)
+    assert (got["state"], got["locked"], got["wrongKey"]) == ("paired", False, True)
+    assert got["fingerprint"] and got["server"] and got["jobs"]["prices"]["outcome"] == "ok"
     assert main.main(["lock"]) == 0 and running.store.open is False
     assert capsys.readouterr().out == texts.text("command-locked") + "\n"
     assert main.main(["reset"]) == 1

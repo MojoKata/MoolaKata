@@ -190,14 +190,23 @@ courier_stop() {
   docker rm mkcr-smoke >/dev/null
   echo "   stopped cleanly"
 }
-# Its state as its own status command says it: unpaired, waiting or paired; locked or unlocked.
-# Read whole before it is looked at: under pipefail a reader that stops early (head, grep -q)
-# fails the pipe when the writer still has lines to give it.
-courier_state() { docker exec mkcr-smoke moolakata-courier status | sed -n '1s/.*: //p'; }
-courier_fingerprint() { docker exec mkcr-smoke moolakata-courier status | sed -n 's/^  fingerprint: //p'; }
-# Whether Courier's log, or its status, holds this text.
+# One field of its status, as its own status command gives its fields (`--json`), never its words,
+# which are its table's (S17.3.11); a field it leaves out, or null, is empty. Read whole before it
+# is looked at: under pipefail a reader that stops early fails the pipe.
+courier_field() {
+  docker exec mkcr-smoke moolakata-courier status --json | python3 -c 'import json, sys
+v = json.load(sys.stdin).get(sys.argv[1])
+print("" if v is None else v)' "$1"
+}
+# Its state: unpaired, waiting or paired; locked or unlocked.
+courier_state() {
+  local state locked
+  state="$(courier_field state)"; locked="$(courier_field locked)"
+  echo "$state, $([[ "$locked" == True ]] && echo locked || echo unlocked)"
+}
+courier_fingerprint() { courier_field fingerprint; }
+# Whether Courier's log holds this text.
 courier_logged() { local log; log="$(docker logs mkcr-smoke 2>&1)"; [[ "$log" == *"$1"* ]]; }
-courier_says() { local said; said="$(docker exec mkcr-smoke moolakata-courier status)"; [[ "$said" == *"$1"* ]]; }
 # Courier's state as Settings › Courier shows it.
 courier_view() {
   get /ui/api/settings/courier | python3 -c 'import json, sys
@@ -254,7 +263,7 @@ done
 [[ "$(courier_state)" == "paired, unlocked" ]] || {
   echo "FAILED: the server did not unlock Courier"; docker logs mkcr-smoke 2>&1 | tail -20; exit 1; }
 echo "   unlocked by the server after ${i}s"
-courier_says "  server: " \
+[[ -n "$(courier_field server)" ]] \
   || { echo "FAILED: its status names no server"; exit 1; }
 # Its status as the server read it, the version among it (S19.8), once the server has written
 # down the unlock it made.

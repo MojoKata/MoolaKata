@@ -4,6 +4,7 @@ of a Courier that is not running. It is paired from the folder it shares with th
 it, or on its page (S19.5.2), never by a command. docs/operations.md lists them."""
 
 import argparse
+import json
 import logging
 import os
 import signal
@@ -106,6 +107,11 @@ def cmd_status(args) -> int:
     answer = sock.ask(socket_path(), {"command": "status"})
     if _say(answer):
         return 1
+    if args.json:
+        # Its fields as the socket answers them, for a script to read (the release's smoke run):
+        # the words below are the table's and change with it (S17.3.11).
+        print(json.dumps(answer, sort_keys=True))
+        return 0
     print(
         texts.text(
             "status-line",
@@ -162,9 +168,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--version", action="version", version=VERSION)
     sub = ap.add_subparsers(dest="command", required=True)
     sub.add_parser("serve", help="run Courier").set_defaults(run=cmd_serve)
-    sub.add_parser("status", help="its state, and each job's last call").set_defaults(
-        run=cmd_status
-    )
+    status = sub.add_parser("status", help="its state, and each job's last call")
+    status.add_argument("--json", action="store_true", help="its fields, as JSON")
+    status.set_defaults(run=cmd_status)
     sub.add_parser("lock", help="lock its store at once").set_defaults(run=cmd_lock)
     sub.add_parser("unpair", help="delete its store, keys and pairing").set_defaults(run=cmd_unpair)
     sub.add_parser("reset", help="clear the volume of a Courier that is stopped").set_defaults(

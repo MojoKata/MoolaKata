@@ -464,7 +464,8 @@ over its socket, `/run/moolakata-courier/sock`.
    it is itself unlocked, hands it the key of its store within a minute. There are no words to
    keep for Courier.
 3. **Status**: `docker compose exec courier moolakata-courier status` says whether it is paired
-   and locked, its fingerprint and the server's, and each job's last call and outcome; Settings
+   and locked, its fingerprint and the server's, and each job's last call and outcome (`status
+   --json` gives the same as fields, for a script); Settings
    › Courier shows the same, and MoolaKata alerts admins when Courier is locked or has not been
    heard from for 15 minutes.
 4. **Lock**: `docker compose exec courier moolakata-courier lock` shuts its store at once;
