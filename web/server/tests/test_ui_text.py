@@ -306,6 +306,8 @@ AROUND_VALUES = {
     ("screens/linked.js", "as of their last sync"),  # a count's state
     ("screens/linked.js", "by a newer release"),  # a state: items this one cannot show
     ("screens/projections.js", "when school starts in"),  # an education answer worked out
+    ("screens/projections.js", "counted as all gain"),  # a state: holdings' gain counted whole
+    ("screens/projections.js", "Taxes on withdrawals and RMDs"),  # a result worked out (S6.5.5)
     ("screens/settings.js", "Do you have the recovery phrase?"),  # a question, Yes and No
     ("screens/settings.js", "the database ("),  # what the key encrypts, counted
     ("screens/signin.js", "has an account here"),  # the answer to Send

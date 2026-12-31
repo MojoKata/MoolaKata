@@ -32,7 +32,7 @@ Left blank, it is none.
 
 ## Tax-free {#typed-free}
 
-The money in a Roth IRA, an HSA or a 401(k)'s Roth part, drawn untaxed. Left blank, it is none.
+The money in a Roth IRA, an HSA or an employer plan's Roth part, drawn untaxed. Left blank, it is none.
 
 ## For {#beneficiary}
 
