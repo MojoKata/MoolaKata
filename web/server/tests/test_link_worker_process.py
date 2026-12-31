@@ -19,6 +19,7 @@ from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from sqlalchemy import insert, select
 
 from moolakata import sandbox
+from moolakata import words as msg
 from moolakata.links import changes, copydb, sealed, worker, workers
 from moolakata.store.db import HeldKey, make_engine
 
@@ -187,12 +188,12 @@ def test_the_loop_applies_each_staged_change_in_order_and_takes_none_twice(monke
     assert by[5] == {"applied": two, "id": 5}
     assert by[6]["done"] == 1 and by[6]["last"]["more"] is True
     assert by[7]["refused"] == three and by[7]["why"].startswith(
-        "Change 4 does not follow the last one applied (1)"
+        msg.text("change-order-invalid", {"seq": "4", "done": "1"})
     )
     assert by[8] == {"error": "no such change", "id": 8}
     assert by[9] == {
         "refused": "0000000009.mkc",
-        "why": "The change waiting next cannot be opened (FileNotFoundError).",
+        "why": msg.text("change-unopened", {}),
         "id": 9,
     }
     engine = make_engine(copy / "worker" / "shared.db", HeldKey(KEY))
@@ -998,11 +999,10 @@ def test_the_worker_refuses_a_change_it_cannot_open_or_write_naming_it(tmp_path)
         )
     ]
     assert [x["why"] for x in said] == [
-        "Change 1 holds more than removals and narrowings: a paused link takes only those.",
-        "Change 2 does not open with this copy's key: it was sealed to another copy, or changed "
-        "on its way.",
-        "Change 3 does not hold a change once opened.",
-        "Change 4 cannot be written into the copy at Savings (OverflowError).",
+        msg.text("change-paused-refused", {"seq": "1"}),
+        msg.text("change-key-other", {"seq": "2"}),
+        msg.text("change-empty", {"seq": "3"}),
+        msg.text("change-item-write-failed", {"seq": "4", "item": "Savings"}),
     ]
     assert copies.applied("L") == {"done": 0, "last": None}, "nothing of any of them written"
     copies.close("L")
@@ -1015,7 +1015,7 @@ def test_a_change_that_fails_before_any_item_is_named_by_itself_alone(tmp_path):
     _, copies, api = _opened_copies(tmp_path)
     with api.state.copies["L"].begin() as conn, pytest.raises(changes.ChangeError) as e:
         copyapply.written(conn, {"change": {"upTo": "x"}, "files": {}}, None)
-    assert str(e.value) == "Change x cannot be written into the copy (ValueError)."
+    assert (e.value.code, e.value.values) == ("change-write-failed", {"seq": "x"})
     copies.close("L")
 
 

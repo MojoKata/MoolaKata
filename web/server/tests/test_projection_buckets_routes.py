@@ -325,9 +325,9 @@ def test_a_holding_whose_basis_is_not_known_is_all_gain_and_named(server, jane):
     assert p["result"]["basisUnknown"] == [
         {"holding": "Vanguard Total Stock Market", "ticker": "VTSAX", "account": "Schwab"}
     ]
-    # Named as the app names a holding: its name, its ticker after it (S6.5.2).
+    # Named by its ticker, its name after it when one is recorded (S6.5.2).
     assert p["basisNote"]["text"] == (
-        "Basis not known: Vanguard Total Stock Market (VTSAX) in Schwab counted as all gain"
+        "Basis not known: VTSAX (Vanguard Total Stock Market) in Schwab counted as all gain"
     )
     _instrument_named(server, "VTSAX", None)
     again = jane.get(f"/ui/api/projections/{p['id']}").json()
@@ -355,7 +355,7 @@ def test_the_basis_note_names_each_holding_and_none_when_there_is_none():
         {"holding": "Gold coin", "ticker": None, "account": "Safe"},
     ]
     assert projections.basis_note({"basisUnknown": two}).plain() == (
-        "Basis not known: Vanguard Total Stock Market (VTSAX) in Schwab and Gold coin in Safe"
+        "Basis not known: VTSAX (Vanguard Total Stock Market) in Schwab and Gold coin in Safe"
         " counted as all gain"
     )
 

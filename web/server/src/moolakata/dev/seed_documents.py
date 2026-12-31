@@ -118,6 +118,7 @@ def read_now(s, server) -> None:
         try:
             got = ocr.read(whole(server, r), r.mediaType)
         except ocr.ReadError as e:
-            r.readStatus, r.readError = "failed", str(e)
+            r.readStatus = "failed"
+            reading.failed(r, e.wire())
             continue
         reading.save_reading(s, r, got.lines, got.method, got.engine)

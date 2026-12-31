@@ -213,7 +213,7 @@ def test_a_photo_is_a_jpeg_of_at_most_64_mib_sent_as_strict_base64_or_it_cant_be
     ):
         with pytest.raises(ReadError) as e:
             shown(answer)
-        assert str(e.value) == "the photo cannot be shown", answer.get("jpeg", "")[:12]
+        assert e.value.code == "photo-unread", answer.get("jpeg", "")[:12]
 
 
 def test_a_text_layer_is_at_most_20000_lines_of_at_most_2000_characters(piped):
@@ -260,7 +260,7 @@ def test_an_import_the_reader_answers_out_of_shape_fails_in_its_own_words(piped)
     ):
         with pytest.raises(ReadError) as e:
             read()
-        assert str(e.value) == "the reader's answer is not in the form expected"
+        assert e.value.code == "reader-answer-invalid"
 
 
 # A trade history with a trailer below a blank line: trade columns to guess, and lines that
@@ -324,4 +324,4 @@ def test_a_csv_proposal_is_at_most_500_headers_and_8_rows_of_500_cells_or_out_of
     ):
         with pytest.raises(ReadError) as e:
             proposed(bad)
-        assert str(e.value) == "the reader's answer is not in the form expected"
+        assert e.value.code == "reader-answer-invalid"

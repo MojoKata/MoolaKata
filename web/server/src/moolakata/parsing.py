@@ -102,13 +102,13 @@ def as_jpeg(data: bytes, *, user: str) -> bytes:
     """A HEIC photo as JPEG for the browser; ReadError when it can't be."""
     out = _call("jpeg", data, user=user)
     if "error" in out:
-        raise ReadError(out["error"])
+        raise ReadError.from_wire(out["error"])
     try:
         jpeg = _bytes(out.get("jpeg"), (b"\xff\xd8\xff",), 64 * 1024 * 1024)
     except Malformed, ValueError:
-        raise ReadError("the photo cannot be shown") from None
+        raise ReadError("photo-unread") from None
     if jpeg is None:
-        raise ReadError("the photo cannot be shown")
+        raise ReadError("photo-unread")
     return jpeg
 
 
@@ -116,22 +116,22 @@ def text_layer(data: bytes, *, user: str) -> list[str] | None:
     """A PDF's text layer as lines, or None when it has none worth reading."""
     out = _call("text", data, user=user)
     if "error" in out:
-        raise ReadError(out["error"])
+        raise ReadError.from_wire(out["error"])
     lines = out.get("lines")
     if lines is None:
         return None
     if not isinstance(lines, list) or not all(isinstance(x, str) and len(x) <= 2000 for x in lines):
-        raise ReadError("the reader's answer is not in the form expected")
+        raise ReadError("reader-answer-invalid")
     return lines[:20_000]
 
 
 def _parsed(out: dict) -> ParsedFile:
     if "error" in out:
-        raise ReadError(out["error"])
+        raise ReadError.from_wire(out["error"])
     try:
         return from_json(out.get("parsed"))
     except Malformed:
-        raise ReadError("the reader's answer is not in the form expected") from None
+        raise ReadError("reader-answer-invalid") from None
 
 
 def read_ofx(data: bytes, *, user: str) -> ParsedFile:
@@ -154,7 +154,7 @@ def propose_csv(data: bytes, trades: bool, *, user: str) -> dict:
     history's columns too for an account that holds instruments."""
     out = _call("csv-propose", data, trades=trades, user=user)
     if "error" in out:
-        raise ReadError(out["error"])
+        raise ReadError.from_wire(out["error"])
     p = out.get("proposal")
     ok = (
         isinstance(p, dict)
@@ -181,7 +181,7 @@ def propose_csv(data: bytes, trades: bool, *, user: str) -> dict:
         )
     )
     if not ok:
-        raise ReadError("the reader's answer is not in the form expected")
+        raise ReadError("reader-answer-invalid")
     return {
         "headers": p["headers"],
         "sample": p["sample"],

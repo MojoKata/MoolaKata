@@ -13,12 +13,12 @@ from test_copies import setup  # noqa: F401
 from test_sealed import signed_change
 
 from moolakata import checkpoints, clock, exactjson
+from moolakata import words as msg
 from moolakata.links import changes, copyapply, copydb, keys, receive
 from moolakata.links import copy as lcopy
 from moolakata.store.entities.links import Link
 
 ITEM = {"id": "Acct_1", "kind": "account", "name": "Mom's IRA", "ownerName": "Jane", "version": 1}
-FOLLOW = "if the other server was restored from a backup, reset the copy."
 
 
 @pytest.fixture
@@ -116,9 +116,7 @@ def test_a_paused_links_removals_holding_anything_more_are_refused(server, locke
         change = _removals(peer, 1, ["Acct_x"], sealed=changes.b64(b"more"))
     with pytest.raises(changes.ChangeError) as e:
         receive.take(server, link_id, change, registry_only=True)
-    assert str(e.value) == (
-        "Change 1 holds more than removals and narrowings: a paused link takes only those."
-    )
+    assert (e.value.code, e.value.values) == ("change-paused-refused", {"seq": "1"})
     assert changes.waiting(server.config.data_dir, link_id) == []
 
 
@@ -131,9 +129,7 @@ def test_a_paused_change_staged_holding_more_is_refused_by_the_worker(server, lo
         public = keys.unb64(s.get(Link, link_id).copyPublicKey)
     changes.keep(d, link_id, "0000000001", _removals(peer, 1, ["Acct_x"], rows=[]), public)
     open_copy()
-    assert _refused(server, link_id) == (
-        "Change 1 holds more than removals and narrowings: a paused link takes only those."
-    )
+    assert _refused(server, link_id) == msg.text("change-paused-refused", {"seq": "1"})
 
 
 def test_this_servers_own_words_are_raised_whole_however_long(server, locked):
@@ -146,7 +142,7 @@ def test_this_servers_own_words_are_raised_whole_however_long(server, locked):
             server, link_id, _removals(peer, seq, ["Acct_x"], full=True), registry_only=True
         )
     why = str(e.value)
-    assert why.startswith(f"Change {seq} holds more than removals") and len(why) > 200
+    assert why == msg.text("change-paused-refused", {"seq": str(seq)}) and len(why) > 200
 
 
 def test_a_worker_reason_past_its_bound_is_cut_to_it(server, locked, monkeypatch):
@@ -175,9 +171,7 @@ def test_a_change_numbered_0_doesnt_follow_an_empty_copy(server, locked):
     link_id, peer, open_copy = locked
     changes.enqueue(server, link_id, signed_change(peer, 0, server, link_id, items=[ITEM]))
     open_copy()
-    assert _refused(server, link_id) == (
-        f"Change 0 does not follow the last one applied (0): {FOLLOW}"
-    )
+    assert _refused(server, link_id) == msg.text("change-order-invalid", {"seq": "0", "done": "0"})
     assert _items(server, link_id) == []
 
 
@@ -191,9 +185,7 @@ def test_a_sequence_too_long_to_show_is_named_as_not_shown(server, locked):
             server, link_id, signed_change(peer, seq, server, link_id, items=[ITEM], full=full)
         )
     open_copy()
-    assert _refused(server, link_id) == (
-        "Change (not shown) cannot be written into the copy (OverflowError)."
-    )
+    assert _refused(server, link_id) == msg.text("change-write-failed", {"seq": "(not shown)"})
 
 
 def _bad_entry(server, link_id, peer) -> None:
@@ -212,8 +204,8 @@ def _long_seq(server, link_id, peer) -> None:
 @pytest.mark.parametrize(
     ("make", "why"),
     [
-        (_bad_entry, "The change waiting next cannot be opened (SealError)."),
-        (_long_seq, f"Change (not shown) does not follow the last one applied (0): {FOLLOW}"),
+        (_bad_entry, msg.text("change-unopened", {})),
+        (_long_seq, msg.text("change-order-invalid", {"seq": "(not shown)", "done": "0"})),
     ],
 )
 def test_another_errors_words_are_recorded_only_by_kind(server, locked, make, why):
@@ -234,9 +226,7 @@ def test_a_change_gone_before_its_apply_sets_the_inbox_aside(server, locked, mon
     first, _ = changes.waiting(server.config.data_dir, link_id)
     open_copy()
     monkeypatch.setitem(checkpoints.HOOKS, "apply.opened", first.unlink)
-    assert _refused(server, link_id) == (
-        "The change waiting next cannot be opened (FileNotFoundError)."
-    )
+    assert _refused(server, link_id) == msg.text("change-unopened", {})
     aside = lcopy.server_folder(server.config.data_dir, link_id, "aside")
     assert sorted(x.name for x in aside.iterdir()) == ["0000000002.mkc"]
     assert _items(server, link_id) == []
@@ -286,8 +276,8 @@ def test_the_sequence_recorded_is_the_sources(server, locked):
     # Refused as it arrives at the unlocked copy, recorded on the link, never raised into the
     # exchange that brought it.
     changes.enqueue(server, link_id, signed_change(peer, 6, server, link_id, items=[ITEM]))
-    assert _link(server, link_id).refusal == (
-        f"Change 6 does not follow the last one applied (7): {FOLLOW}"
+    assert _link(server, link_id).refusal == msg.text(
+        "change-order-invalid", {"seq": "6", "done": "7"}
     )
 
 
@@ -484,7 +474,7 @@ def test_a_change_with_any_part_out_of_its_shape_is_refused_whole(part):
     # number where one is counted, an appended doc's body a list of items.
     with pytest.raises(changes.ChangeError) as e:
         copyapply.shape({**WELL_FORMED, **part})
-    assert str(e.value) == "Change 7 is not in the shape of a change."
+    assert (e.value.code, e.value.values) == ("change-shape-invalid", {"seq": "7"})
 
 
 # ---------- One change applied to the copy's tables, in its worker (`copyapply`, S11.4)

@@ -124,6 +124,13 @@ def known(code: str) -> bool:
     return code in TABLE
 
 
+def fits(code: str | None, values: dict) -> bool:
+    """Whether the table can make the words of a code and values a row stored: it still has
+    the code, and the values give every one its template names. A row that does not fit is
+    read by the words made when it was stored (S17.3.11)."""
+    return bool(code) and known(code) and MESSAGES.names(code) <= values.keys()
+
+
 @functools.cache
 def _typed(code: str) -> dict[str, tuple[str, str | None]]:
     """Each typed value's type and style in the code's template."""

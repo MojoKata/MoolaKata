@@ -32,12 +32,24 @@ import sqlalchemy as sa
 from sqlalchemy import text
 
 from .. import clock, settings
+from ..importers.parsed import ReadError
 from ..store.entities.accounts import Account
 from ..store.entities.documents import Document, DocumentLink
 from ..store.sortings import ordered
 from . import parser
 
 log = logging.getLogger("moolakata.documents")
+
+
+def failed(r: Document, error: dict | None) -> None:
+    """Why a document's reading failed, kept as its code and values, its words made where it
+    is read, and the words made now, read once the table no longer makes them (S17.3.11);
+    none once it is read or waits again."""
+    from .. import said
+
+    kept = said.Said(error["code"], error["values"]) if error else None
+    r.readErrorCode, r.readErrorValues, r.readErrorText = said.kept(kept)
+
 
 TIME_LIMIT = 60
 STATEMENT_TIME_LIMIT = 300  # a scanned statement's every page, at about 10 s a page
@@ -214,7 +226,7 @@ class Worker:
                 self._start()
             except (OSError, ValueError, EOFError, TimeoutError, MemoryError) as e:
                 self._not_started(e)
-                return {"error": "the reader could not start"}
+                return {"error": ReadError("reader-unstarted").wire()}
         head = json.dumps({"op": op, **params, "length": len(data)}).encode()
         # The limit counts from the job's start, its sending included.
         deadline = time.monotonic() + limit
@@ -224,18 +236,18 @@ class Worker:
             out = self._recv(deadline)
         except TimeoutError:
             self.stop()
-            return {"error": f"it took longer than {int(limit)} seconds"}
+            return {"error": ReadError("reader-time-exceeded", seconds=int(limit)).wire()}
         except MemoryError:
             self.stop()
-            return {"error": "it needed more memory than the reader may use"}
+            return {"error": ReadError("reader-memory-exceeded").wire()}
         except EOFError, BrokenPipeError, OSError, ValueError:
             self.stop()
-            return {"error": "the reader stopped while reading it"}
+            return {"error": ReadError("reader-stopped").wire()}
         if not isinstance(out, dict):
             self.stop()
-            return {"error": "the reader's answer is not in the form expected"}
+            return {"error": ReadError("reader-answer-invalid").wire()}
         if "error" in out:
-            return {"error": str(out["error"])[:300]}
+            return {"error": ReadError.from_wire(out["error"]).wire()}
         return out
 
     def read(
@@ -270,7 +282,7 @@ class Worker:
             or not (found is None or _a_check(found))
         ):
             self.stop()
-            return ("error", "the reader's answer is not in the form expected")
+            return ("error", ReadError("reader-answer-invalid").wire())
         return ("ok", lines, method, engine, found)
 
     def stop(self) -> None:
@@ -389,7 +401,8 @@ class Reader:
             if r is None or r.deleted or r.readStatus not in ("waiting", "reading"):
                 return
             if r.filePrunedAt is not None:  # never left *Reading…* for good (S14.10.5)
-                r.readStatus, r.readError, r.readAt = "failed", "its file was pruned", clock.now()
+                r.readStatus, r.readAt = "failed", clock.now()
+                failed(r, ReadError("document-file-pruned").wire())
                 return
             if not settings.get(s, "readReceipts"):
                 r.readStatus = "off"
@@ -419,7 +432,8 @@ class Reader:
             if not drawn:  # one the upload couldn't draw is tried again
                 thumb = parsing.thumbnail(data, media, user=owner)
         except Exception as e:
-            outcome = ("error", f"its file cannot be opened ({type(e).__name__})")
+            log.warning("document %s: its file cannot be opened (%s)", rid, type(e).__name__)
+            outcome = ("error", ReadError("document-file-unread").wire())
         with srv.db.tx(unscoped="documents.reading: read one") as s:
             r = s.get(Document, rid)  # a document row is never removed
             # A picture its file pruned meanwhile took away stays away (S14.10.5).
@@ -436,7 +450,8 @@ class Reader:
                 _, lines, method, engine, found = outcome
                 save_reading(s, r, lines, method, engine, found)
             else:
-                r.readStatus, r.readError, r.readAt = "failed", outcome[1], clock.now()
+                r.readStatus, r.readAt = "failed", clock.now()
+                failed(r, outcome[1])
         srv.events.publish("document", {"id": rid}, users=[owner])
 
 
@@ -480,7 +495,8 @@ def save_reading(
     found = parser.parse(lines, clock.today(), _not_before(s, r))
     r.text = "\n".join(lines)
     r.readMethod, r.readEngine = method, engine
-    r.readStatus, r.readError, r.readAt = "read", None, clock.now()
+    r.readStatus, r.readAt = "read", clock.now()
+    failed(r, None)
     r.suggested = json.dumps(found.as_dict())
     disagree = (
         check is not None
@@ -552,7 +568,8 @@ def save_text(s, r: Document, lines: list[str], method: str, engine: str | None)
     and its largest figure is no amount (S1.3.3.6, S9.8.6)."""
     r.text = "\n".join(lines)
     r.readMethod, r.readEngine = method, engine
-    r.readStatus, r.readError, r.readAt = "read", None, clock.now()
+    r.readStatus, r.readAt = "read", clock.now()
+    failed(r, None)
     index(s, r)
 
 
@@ -563,7 +580,8 @@ def kept_unread(s, r: Document, lines: list[str] | None, method: str | None) -> 
     if lines:
         save_text(s, r, lines, method or "text", None)
     else:
-        r.readStatus, r.readError = "off", None
+        r.readStatus = "off"
+        failed(r, None)
 
 
 def index(s, r: Document) -> None:
@@ -612,4 +630,5 @@ def turned_on(s) -> list[str]:
 
 def read_again(r: Document) -> None:
     """Queue it again: only empty or suggested fields will be replaced (S9.8.6)."""
-    r.readStatus, r.readError = "waiting", None
+    r.readStatus = "waiting"
+    failed(r, None)

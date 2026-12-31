@@ -9,6 +9,7 @@ and moved in whole into the hand-off for the worker; this server never opens one
 import datetime as dt
 import hashlib
 import json
+import logging
 import os
 
 from sqlalchemy import delete, select
@@ -21,6 +22,8 @@ from ..store.entities.users import User
 from ..store.sortings import ordered
 from . import changes
 from .keys import unb64
+
+log = logging.getLogger("moolakata.links")
 
 
 def _row(s, link_id: str, file_id: str):
@@ -226,10 +229,7 @@ def _take_removals(srv, link_id: str, change: dict) -> None:
     carries on from where the last one stopped. Anything more in it is refused. One sent again
     (the source repeats it until the resume) finds nothing left to change and does nothing."""
     if not removals_only(change):
-        raise changes.ChangeError(
-            f"Change {changes.seq_of(change)} holds more than removals and narrowings: a paused "
-            "link takes only those."
-        )
+        raise changes.ChangeError("change-paused-refused", seq=changes.seq_of(change))
     narrowed = {n["id"]: set(n["viewers"]) for n in change.get("narrowed", [])}
     _files_removed(srv, link_id, change.get("filesRemoved") or [])
     with srv.db.tx(unscoped="links.receive: take removals") as s:
@@ -405,12 +405,12 @@ def _files_of(srv, link_id: str, change: dict, delivered: dict[str, str]) -> dic
                 fetch_one(srv, link_id, f)
             stored.append(fid)
         except changes.ChangeError as e:
-            failed[fid] = str(e)
+            failed[fid] = e
     _recorded(srv, link_id, stored, failed)
-    return failed
+    return {fid: str(e) for fid, e in failed.items()}
 
 
-def _recorded(srv, link_id: str, stored: list[str], failed: dict[str, str]) -> None:
+def _recorded(srv, link_id: str, stored: list[str], failed: dict) -> None:
     """What the fetches came to: each file staged, under the name its id gives, arrived, and
     each that wasn't with why, tried again at the next exchange. One that came damaged is the
     peer's data refused here: the link says so, by the file's name (S11.7)."""
@@ -426,17 +426,14 @@ def _recorded(srv, link_id: str, stored: list[str], failed: dict[str, str]) -> N
             row = _row(s, link_id, fid)
             if row is None:
                 continue
-            row.tries, row.error = row.tries + 1, why
+            row.tries, row.error = row.tries + 1, str(why)
             row.missedAt = row.missedAt or clock.now()
-            if why.endswith(DAMAGED):
-                damaged = why
+            if why.code == "file-damaged":
+                damaged = str(why)
         if damaged is not None:
             link = s.get(Link, link_id)
             if link.refusedRelease is None:
                 link.refusal = damaged
-
-
-DAMAGED = "came damaged, not as its registry names it: it is fetched again."
 
 
 def _checked(f: dict, path) -> None:
@@ -449,11 +446,7 @@ def _checked(f: dict, path) -> None:
             h.update(chunk)
             n += len(chunk)
     if n != f["sealedLength"] or h.hexdigest() != f["sealedSha256"]:
-        # The words end as DAMAGED, which `_recorded` knows a damaged file by.
-        raise changes.ChangeError(
-            f"File {changes.file_name(f)} came damaged, not as its registry names it: it is "
-            "fetched again."
-        )
+        raise changes.ChangeError("file-damaged", name=changes.file_name(f))
 
 
 def _moved_in(srv, link_id: str, file_id: str, path) -> None:
@@ -497,20 +490,21 @@ def fetch_one(srv, link_id: str, f: dict) -> None:
     try:
         sealed.write(tmp, client.iter_file(srv, address, peer, f["id"], digest, pins))
         if not digest:
-            raise changes.ChangeError(f"File {changes.file_name(f)} came with no signature.")
+            raise changes.ChangeError("file-unsigned", name=changes.file_name(f))
         _checked(f, tmp)
         _moved_in(srv, link_id, f["id"], tmp)
     except client.LinkError as e:
         tmp.unlink(missing_ok=True)
-        raise changes.ChangeError(e.message or e.code) from None
+        raise changes.ChangeError(
+            "file-fetch-failed", said=e.message or None, name=changes.file_name(f)
+        ) from None
     except changes.ChangeError:
         tmp.unlink(missing_ok=True)
         raise
     except OSError as e:
         tmp.unlink(missing_ok=True)
-        raise changes.ChangeError(
-            f"File {changes.file_name(f)} could not be kept ({type(e).__name__})."
-        ) from None
+        log.warning("a fetched file could not be kept (%s)", type(e).__name__)
+        raise changes.ChangeError("file-unkept", name=changes.file_name(f)) from None
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
@@ -587,7 +581,7 @@ def fetch_missing(srv, link_id: str, tried: set[str] = frozenset()) -> int:
             fetch_one(srv, link_id, f)
             stored.append(r.fileId)
         except changes.ChangeError as e:
-            failed[r.fileId] = str(e)
+            failed[r.fileId] = e
     _recorded(srv, link_id, stored, failed)
     place_arrived(srv, link_id)
     return len(stored)

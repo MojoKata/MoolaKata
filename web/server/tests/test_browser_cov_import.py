@@ -123,7 +123,11 @@ def test_a_csvs_columns_are_asked_for_and_the_import_counted(browser, household)
     fmt.fill("%Y-%m-%d")
     dialog.get_by_role("button", name="Import").click()
     wait(page, ".dialog .notice.bad", problems)
-    assert "the date is not written as %Y-%m-%d." in dialog.locator(".notice.bad").inner_text()
+    assert (
+        dialog.locator(".notice.bad")
+        .inner_text()
+        .startswith(msg.text("row-date-unread", {"row": 2, "format": "%Y-%m-%d"}))
+    )
     fmt.fill("%m/%d/%Y")
     dialog.get_by_role("button", name="Import").click()
     to_title(page, problems, "Imported")
@@ -303,8 +307,10 @@ def test_a_statement_the_reader_refuses_says_why_and_is_offered_to_be_kept(brows
     wait(page, ".dialog .notice.warn", problems, timeout=60_000)
     said = page.locator(".dialog .notice.warn").inner_text()
     assert said.startswith(
-        "The line “09/22 DUKE ENERGY -188.40 CR” cannot be read: -188.40 CR must have a minus or "
-        "CR, not both. It can be kept as it is."
+        msg.text(
+            "line-amount-signed-twice",
+            {"line": "09/22 DUKE ENERGY -188.40 CR", "text": "-188.40 CR"},
+        )
     )
     page.get_by_role("button", name="Keep It without Reading").click()
     to_title(page, problems, "Keep the Statement")
@@ -322,7 +328,7 @@ def test_a_file_the_reader_cant_open_says_why(browser, household):
     upload(page, "broken.pdf", b"%PDF-1.4\n" + b"\x00" * 64, PDF)
     page.locator(".dialog footer button.primary").click()
     wait(page, ".dialog .notice.bad", problems, timeout=60_000)
-    assert page.locator(".dialog .notice.bad").inner_text().startswith("Could not read it: ")
+    assert page.locator(".dialog .notice.bad").inner_text() == msg.text("file-pdf-unread")
     assert title(page) == "Import Transactions"
     assert problems == []
     page.close()

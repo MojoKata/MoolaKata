@@ -170,10 +170,10 @@ class Copies:
             return {"refused": name, "why": str(e)}
         except LookupError:
             raise
-        except Exception as e:
+        except Exception:  # its kind is no reason a peer may read (S13.7.9)
             return {
                 "refused": name,
-                "why": f"The change waiting next cannot be opened ({type(e).__name__}).",
+                "why": str(ChangeError("change-unopened")),
             }
         return {"applied": name}
 

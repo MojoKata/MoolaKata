@@ -83,7 +83,7 @@ def _b64(data: bytes | None) -> str | None:
 
 
 def handle(job: dict, data: bytes) -> dict:
-    """One job; what it found, or why not, in words safe to show."""
+    """One job; what it found, or why not, by its code and values (S17.3.11)."""
     op = job.get("op")
     from .. import documents
     from ..errors import Problem
@@ -112,15 +112,15 @@ def handle(job: dict, data: bytes) -> dict:
             return {"parsed": to_json(csvfile.read(data, job.get("mapping") or {}))}
         if op == "selftest":
             return selftest(job)
-    except (ocr.ReadError, ReadError) as e:
-        return {"error": str(e)}
+    except ReadError as e:
+        return {"error": e.wire()}
     except Problem as e:
-        return {"error": e.away}
+        return {"error": ReadError(e.code, **e.values).wire()}
     except MemoryError:
-        return {"error": "it needed more memory than the reader may use"}
-    except Exception as e:  # anything else a broken file sets off
-        return {"error": f"the reader failed ({type(e).__name__})"}
-    return {"error": f"no such job: {op!r}"}
+        return {"error": ReadError("reader-memory-exceeded").wire()}
+    except Exception:  # anything else a broken file sets off
+        return {"error": ReadError("reader-failed").wire()}
+    return {"error": ReadError("reader-job-unknown").wire()}
 
 
 def selftest(job: dict) -> dict:

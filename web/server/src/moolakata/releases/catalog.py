@@ -58,11 +58,21 @@ class FetchError(Exception):
 
 
 class Refused(Exception):
-    """An entry this repository will not take or give up, in words safe to show an admin."""
+    """An entry this repository will not take or give up, by its code and values, its words
+    the table's (S17.3.11)."""
 
-    def __init__(self, code: str, message: str) -> None:
-        super().__init__(message)
-        self.code, self.message = code, message
+    def __init__(self, code: str, **values) -> None:
+        super().__init__(code)
+        self.code, self.values = code, values
+
+    @property
+    def message(self) -> str:
+        from .. import words
+
+        return words.text(self.code, self.values)
+
+    def __str__(self) -> str:
+        return self.message
 
 
 def floor(today: dt.date) -> dt.date:
@@ -268,7 +278,7 @@ def store(srv, path: Path, version: str, arch: str, *, published: dt.datetime | 
 
     attested = published is not None
     build = bundle.build_of(path)
-    refused = Refused("release-attested", f"Version {version} (attested) is already uploaded.")
+    refused = Refused("release-attested", version=version)
     with srv.db.read(unscoped="releases.catalog: store") as s:
         there = _of_build(s, version, build)
         if there is not None and there.attested and not attested:
@@ -321,12 +331,12 @@ def remove(srv, entry_id: str, by: str, version: int | None = None) -> dt.dateti
     with srv.db.tx(user=by) as s:
         entry = s.get(Release, entry_id)
         if entry is None or entry.deleted:
-            raise Refused("not-found", "No such release.")
+            raise Refused("release-not-found")
         if version is not None and entry.version != version:
-            raise Refused("stale", "This release changed since you read it: reload and try again.")
+            raise Refused("release-stale")
         users = uses(srv, s).get(entry_id)
         if users:
-            raise Refused("release-in-use", in_use(users))
+            raise Refused("release-in-use", **in_use(users))
         at = entry.deletedAt = clock.now()
         entry.deletedById = by
         picked = ordered(select(Link).where(Link.releasePickId == entry_id), "default")
@@ -344,13 +354,12 @@ def remove(srv, entry_id: str, by: str, version: int | None = None) -> dt.dateti
     return at
 
 
-def in_use(names: list[str]) -> str:
-    """Why an entry cannot be removed, its links named: *Must be unused: the copy from
-    doe-parents is drawn by it.*"""
-    if len(names) == 1:
-        return f"Must be unused: the copy from {names[0]} is drawn by it."
-    listed = ", ".join(names[:-1]) + f" and {names[-1]}"
-    return f"Must be unused: the copies from {listed} are drawn by it."
+def in_use(names: list[str]) -> dict:
+    """Why an entry cannot be removed, its links named, as the refusal's values: *Release not
+    removed: the copy from doe-parents is drawn by it*."""
+    from .. import words
+
+    return {"n": len(names), "names": [words.entry("said-name", name=n) for n in names]}
 
 
 # ---------- dates ----------
@@ -534,7 +543,7 @@ def fetch_soon(srv, version: str, done=None, build: str | None = None) -> bool:
         except (FetchError, attest.AttestError, bundle.BundleError) as e:
             state.failed[version] = str(e)
         except Refused as e:
-            state.failed[version] = e.message.rstrip(".")
+            state.failed[version] = e.message
         except Exception as e:  # the network, the disk: said by kind, logged here
             log.warning("fetching release %s failed: %s", version, e)
             state.failed[version] = f"it could not be downloaded ({type(e).__name__})"

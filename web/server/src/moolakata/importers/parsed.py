@@ -4,10 +4,51 @@ import datetime as dt
 import re
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
+from typing import Any
 
 
 class ReadError(ValueError):
-    """The file can't be read; the message is safe to show (no amounts or names)."""
+    """A file that cannot be read, by its code and values (S17.3.11), never words: the words
+    are the message table's, made where it is said. Its values are text and whole numbers, so
+    the reader's worker sends it as it is (`wire`), and a date its ISO day."""
+
+    def __init__(self, code: str, **values: Any) -> None:
+        super().__init__(code)
+        self.code = code
+        self.values = {k: v.isoformat() if isinstance(v, dt.date) else v for k, v in values.items()}
+
+    def __str__(self) -> str:
+        from .. import words
+
+        return words.text(self.code, self.values)
+
+    def wire(self) -> dict[str, Any]:
+        """As the reader's worker answers with it."""
+        return {"code": self.code, "values": {k: _plain(v) for k, v in self.values.items()}}
+
+    @classmethod
+    def from_wire(cls, sent: Any) -> ReadError:
+        """The worker's answer read back: a code of the table and plain values, short; any
+        other answer is the reader's own fault, never shown as it came."""
+        from .. import words
+
+        ok = (
+            isinstance(sent, dict)
+            and isinstance(sent.get("code"), str)
+            and words.known(sent["code"])
+            and isinstance(sent.get("values"), dict)
+            and len(sent["values"]) <= 8
+            and all(
+                isinstance(k, str) and type(v) in (str, int) and len(str(v)) <= 200
+                for k, v in sent["values"].items()
+            )
+            and words.MESSAGES.names(sent["code"]) <= sent["values"].keys()
+        )
+        return cls(sent["code"], **sent["values"]) if ok else cls("reader-answer-invalid")
+
+
+def _plain(v: Any) -> str | int:
+    return v if type(v) in (str, int) else str(v)
 
 
 # An option as brokers' files write it (S3.2): the OCC ticker (`AAPL  250117C00150000`,

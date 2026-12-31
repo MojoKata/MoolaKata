@@ -216,8 +216,8 @@ def unlock(link_id: str, body: Unlock, request: Request, c: Caller = Depends(cal
         copies.unlock(srv, link_id, c.id, body.words)
     except CopyError as e:
         headers = {"Retry-After": str(int(e.wait) + 1)} if e.wait else None
-        status = 429 if e.wait else 422
-        raise Problem(status, e.code, headers=headers, said=e.message) from None
+        status = 429 if e.wait else 404 if e.code == "link-not-found" else 422
+        raise Problem(status, e.code, e.values, headers=headers) from None
     with srv.db.read(user=c.id) as s:
         return _state(srv, s, c, link_id)
 

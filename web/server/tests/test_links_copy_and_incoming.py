@@ -526,13 +526,13 @@ def test_an_access_key_is_refused_for_a_link_not_there_with_one_or_not_active(
     assert refused(ids.new_id("Link")) == (404, "link-not-found", msg.text("link-not-found"))
     assert refused(keyed) == (
         409,
-        "key-exists",
-        "This copy has its access key. Reset copy makes a new one.",
+        "copy-key-exists",
+        msg.text("copy-key-exists", {}),
     )
     assert refused(pending) == (
         422,
-        "link-not-active",
-        "Only an active or paused link's copy has an access key.",
+        "copy-link-inactive",
+        msg.text("copy-link-inactive", {}),
     )
 
 

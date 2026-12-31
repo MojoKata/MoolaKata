@@ -316,16 +316,22 @@ def server_refusals():
     return list(Source(SERVER).refusals())
 
 
-def test_the_server_refusals_still_in_the_source_are_gathered(server_refusals):
-    """Every kind of place words still made outside the table are written is read (S17.3.11):
-    an internal check's own words, followed to the constant or the helper's return."""
+# What the gatherer still finds that is no refusal's words, each with why: a code made after
+# its subject, and a number's digits.
+NOT_WORDS = {
+    ("errors.py", "…-required"): "a typed text's code, after its subject (text_problems)",
+    ("errors.py", "…-too-long"): "a typed text's code, after its subject (text_problems)",
+    ("people/__init__.py", "…-not-one-line"): "a name's code, after its subject",
+    ("exactjson.py", "….0"): "a decimal's digits, written with its point",
+}
+
+
+def test_no_server_refusal_makes_words_outside_the_table(server_refusals):
+    """Every refusal's words are the table's (S17.3.11): an error class takes a code and its
+    values, never words, so the places words were once written (an internal check's own words,
+    followed to the constant or the helper's return) find none."""
     got = {(str(f), w) for f, _, w in server_refusals}
-    assert len(got) > 50
-    for f, w in [
-        ("importers/ofx.py", "The file holds no statement."),  # a file that cannot be read
-        ("documents/ocr.py", "the image is too large (over 40 million pixels)"),
-    ]:
-        assert (f, w) in got, (f, w)
+    assert got == set(NOT_WORDS), sorted(got - set(NOT_WORDS))
 
 
 def table_refusals():

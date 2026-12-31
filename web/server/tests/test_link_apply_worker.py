@@ -11,11 +11,12 @@ import json
 import pytest
 from copyview import copy_engine
 from sqlalchemy import select
-from test_changes_apply import FOLLOW, ITEM, _applied, _items, _link, locked  # noqa: F401
+from test_changes_apply import ITEM, _applied, _items, _link, locked  # noqa: F401
 from test_copies import setup  # noqa: F401
 from test_sealed import signed_change
 
-from moolakata import clock, settings
+from moolakata import alerts, clock, settings
+from moolakata import words as msg
 from moolakata.ids import SYSTEM
 from moolakata.links import changes, copies, copydb, keys, manage, receive, sealed, workers
 from moolakata.links import copy as lcopy
@@ -131,7 +132,7 @@ def test_a_change_refused_is_set_aside_with_those_after_it_and_everything_asked_
     with pytest.raises(changes.ChangeError):
         changes.apply(server, link_id)
     link = _link(server, link_id)
-    assert link.refusal == f"Change 3 does not follow the last one applied (0): {FOLLOW}"
+    assert link.refusal == msg.text("change-order-invalid", {"seq": "3", "done": "0"})
     assert link.needsFull and link.refusedRelease == server.version
     assert not link.refusedStuck and not link.refusedTold
     aside = lcopy.server_folder(server.config.data_dir, link_id, "aside")
@@ -159,7 +160,7 @@ def test_what_comes_of_the_ask_refused_too_asks_nothing_more(server, locked):  #
     )
     link = _link(server, link_id)
     assert link.refusedStuck and not link.needsFull
-    assert link.refusal == "Change 4 is not in the shape of a change."
+    assert link.refusal == msg.text("change-shape-invalid", {"seq": "4"})
     assert _items(server, link_id) == []
 
 
@@ -253,10 +254,7 @@ def test_a_worker_that_dies_on_a_change_three_times_has_it_set_aside(server, loc
         assert len(changes.waiting(server.config.data_dir, link_id)) == 1
     with pytest.raises(changes.ChangeError) as e:
         changes.apply(server, link_id)
-    assert str(e.value) == (
-        "The change waiting next cannot be applied: it stopped its worker 3 times, so it is set "
-        "aside."
-    )
+    assert (e.value.code, e.value.values) == ("change-worker-stopped", {"deaths": 3})
     link = _link(server, link_id)
     assert link.refusal == str(e.value) and link.needsFull and link.applyDeaths == 0
     assert changes.waiting(server.config.data_dir, link_id) == []
@@ -609,7 +607,9 @@ def test_what_waits_applied_reports_a_change_refused_and_applies_nothing(
     _set(server, link_id, peerVersion=server.version, peerBuild=server.build)
     open_copy()
     assert changes.apply_waiting(server, link_id) == 0
-    assert _link(server, link_id).refusal.startswith("Change 0 does not follow")
+    assert _link(server, link_id).refusal == msg.text(
+        "change-order-invalid", {"seq": "0", "done": "0"}
+    )
     assert _items(server, link_id) == [] and _applied(server, link_id) == []
 
 
@@ -638,7 +638,6 @@ def test_a_copy_started_over_loses_its_workers_folder_and_waiting_changes_alone(
 def test_a_workers_folder_past_its_size_is_alerted_to_admins(server, locked, monkeypatch):  # noqa: F811
     # S11.7.3: this server measures each copy's worker folder, never reading it, and alerts
     # admins once it passes WORKER_ALERT_BYTES.
-    from moolakata import alerts
 
     link_id, _, _ = locked
     own = lcopy.private(server.config.data_dir, link_id, "worker")

@@ -25,7 +25,9 @@ class Document(Record):
     payee: str | None = None
     notes: str | None = None
     readStatus: str = "waiting"
-    readError: str | None = None
+    readErrorCode: str | None = None
+    readErrorValues: str = "{}"
+    readErrorText: str | None = None
     readMethod: str | None = None
     readEngine: str | None = None
     readAt: dt.datetime | None = None

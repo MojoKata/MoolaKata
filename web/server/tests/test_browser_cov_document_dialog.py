@@ -12,6 +12,16 @@ from browser import pass_on, press_in_dialog, row_by_id, signed_in, upload_asked
 from test_browser_cov_documents import uploaded  # noqa: F401 (a fixture)
 from test_documents import png
 
+from moolakata import words as msg
+
+# A reading that failed, as the server sends its words (S17.3.11).
+TORN = {
+    "text": msg.text("file-pdf-unread"),
+    "code": "file-pdf-unread",
+    "values": {},
+    "parts": [msg.text("file-pdf-unread")],
+}
+
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_document_dialog")]
 
 FAILED = json.dumps(
@@ -197,7 +207,7 @@ def test_one_that_could_not_be_read_offers_its_matches_and_is_read_again(browser
         m = {"transactionId": "Txn_m1", "payee": None, "amount": "12.00", "date": "2026-01-02",
              "accountName": "Checking"}  # fmt: skip
         return {**body, "mediaType": "application/pdf", "hasThumbnail": False,
-                "readMethod": "both", "readStatus": "failed", "readError": "The file is torn.",
+                "readMethod": "both", "readStatus": "failed", "readError": TORN,
                 "filePrunedAt": None, "alsoKeptWith": 2, "links": [],
                 "matches": [m, {**m, "transactionId": "Txn_m2"}]}  # fmt: skip
 
@@ -205,9 +215,7 @@ def test_one_that_could_not_be_read_offers_its_matches_and_is_read_again(browser
     d = page.locator(DIALOG)
     assert d.locator("a.pdf-open img").count() == 0
     assert "Read from the PDF's text layer and with OCR" in d.locator(".toolbar").first.inner_text()
-    assert "Could not read it: The file is torn." in " ".join(
-        d.locator(".notice.bad").inner_text().split()
-    )
+    assert " ".join(d.locator(".notice.bad").inner_text().split()) == TORN["text"]
     assert d.locator("#x-also-kept").inner_text() == "Also kept with 2 things not shared with you."
     assert d.locator('.list-item button[aria-label="Detach"]').count() == 0
     danger = d.locator("footer .btn.danger")
