@@ -15,8 +15,11 @@ Alert = exception(
     Column("causeKey", Text, nullable=False),
     # Who it is for: one user, or every admin when null.
     Column("userId", Text, ForeignKey("User.id")),
-    Column("title", Text, nullable=False),
-    Column("about", Text, nullable=False, server_default=text("''")),
+    # Its words by their code and values (JSON), made where it is read (S17.3.11).
+    Column("titleCode", Text, nullable=False),
+    Column("titleValues", Text, nullable=False, server_default=text("'{}'")),
+    Column("aboutCode", Text),
+    Column("aboutValues", Text, nullable=False, server_default=text("'{}'")),
     Column("link", Text),
     Column("fix", Text),
     Column("icon", Text, nullable=False, server_default=text("'alert'")),

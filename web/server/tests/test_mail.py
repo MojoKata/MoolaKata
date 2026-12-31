@@ -374,7 +374,7 @@ def test_the_daily_cap_raises_its_alert_once_a_day_with_the_emails_waiting(
         with server.db.read(unscoped="test") as s:
             return sorted(
                 {
-                    (a.causeKey, a.about)
+                    (a.causeKey, alerts.about_of(a))
                     for a in s.scalars(
                         select(Alert).where(Alert.kind == "courier-cap", Alert.resolvedAt.is_(None))
                     )

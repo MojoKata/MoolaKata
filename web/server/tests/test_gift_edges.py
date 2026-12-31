@@ -4,7 +4,7 @@ plan's linked readers (S7.8.5, S11.5)."""
 
 import pytest
 from conftest import make_user, sign_in
-from edits import change, make, remove, saved
+from edits import change, make, plain, remove, saved
 from sqlalchemy import select
 from test_gift_plan_save import doe, frozen, gift, person, plan, read, refused
 
@@ -27,7 +27,7 @@ def occasions(server) -> dict[str, list[str]]:
     with server.db.read(unscoped="test: the alerts") as s:
         for a in s.scalars(select(Alert).where(Alert.kind == "occasion")):
             if a.resolvedAt is None:
-                out.setdefault(a.userId, []).append(f"{a.title}: {a.about}")
+                out.setdefault(a.userId, []).append(f"{alerts.title_of(a)}: {alerts.about_of(a)}")
     return out
 
 
@@ -80,7 +80,7 @@ def test_a_plans_lead_time_alerts_each_giver_and_shows_on_their_dashboard(doe, s
         dash = [
             a for a in c.get("/ui/api/dashboard").json()["attention"] if a["kind"] == "occasion"
         ]
-        assert [(a["text"], a["link"]) for a in dash] == [
+        assert [(plain(a["text"]), a["link"]) for a in dash] == [
             ("Lisa Doe's birthday in 9 days, no gift yet", f"/ui/gifts/plans/{p['id']}")
         ]
         assert c.get("/ui/api/badges").json().get("gifts") == 1

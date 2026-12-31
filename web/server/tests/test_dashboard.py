@@ -414,7 +414,7 @@ def test_an_occasion_inside_its_reminder_with_nothing_bought_needs_a_gift(jane):
     gift(ann)
     gift(plan("Cy Lee", "male", 28), status="bought", cost="35")
     plan("Bob Ray", "male", 1, month=11)  # 42 days off: not yet
-    assert _kinds(jane, "occasion") == [
+    assert [{**a, "text": plain(a["text"])} for a in _kinds(jane, "occasion")] == [
         {"kind": "occasion", "count": 1, "text": f"{who}'s birthday in {n} days, {missing}",
          "link": f"/ui/gifts/plans/{p['id']}"}
         for who, n, missing, p in (("Ann Roe", 7, "1 planned, nothing bought", ann),

@@ -305,7 +305,12 @@ def _attention(
                 Attention(
                     kind="occasion",
                     count=1,
-                    text=f"{gifts.title(up)}, {gifts.what_is_missing(up)}",
+                    text=said(
+                        "said-gift-due",
+                        name=up.name,
+                        days=up.days,
+                        missing=gifts.what_is_missing(up),
+                    ),
                     link=f"/ui/gifts/plans/{up.plan.id}",
                 )
             )

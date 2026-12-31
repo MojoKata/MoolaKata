@@ -2,6 +2,7 @@
 
 import contextlib
 import datetime as dt
+import json
 import time
 
 import courier_words
@@ -12,6 +13,7 @@ from sqlalchemy import delete as sa_delete
 
 from moolakata import alerts, clock, ids, settings
 from moolakata.ids import SYSTEM
+from moolakata.said import said
 from moolakata.store.entities.accounts import Account, Import
 from moolakata.store.entities.core import Activity, TaskRun
 from moolakata.store.entities.prices import PriceSource
@@ -69,7 +71,7 @@ def test_a_failing_source_alerts_admins_after_the_threshold(server, admin_client
     assert listed(admin_client)["open"] == [], "not before 48 hours"
     at(hours=39)
     opened = alerts.evaluate(server)
-    assert [a.title for a in opened] == ["Tiingo failing for 2 days"]
+    assert [alerts.title_of(a) for a in opened] == ["Tiingo failing for 2 days"]
     rows = listed(admin_client)["open"]
     assert rows[0]["forAdmins"] and rows[0]["link"] == "/ui/settings/prices"
     assert admin_client.get("/ui/api/badges").json() == {"alerts": 1}
@@ -96,7 +98,7 @@ def test_the_threshold_is_a_setting(server, admin_client, frozen):
 def test_a_failed_backup_alerts_at_once_and_resolves(server, admin_client, frozen):
     with server.db.tx(unscoped="test") as s:
         s.add(TaskRun(name="backups", startedAt=T0, finishedAt=T0, error="disk full"))
-    assert [a.title for a in alerts.evaluate(server)] == ["Backup failed"]
+    assert [alerts.title_of(a) for a in alerts.evaluate(server)] == ["Backup failed"]
     with server.db.tx(unscoped="test") as s:
         s.get(TaskRun, "backups").error = None
     alerts.evaluate(server)
@@ -215,7 +217,7 @@ def test_an_option_expiring_within_a_week_and_a_pledge_due(server, frozen):
     opt(c, brk["id"], "sell-to-open", "2026-10-01", "1.00", expiry="2026-10-16", fees="0")
     org = make(c, "Orgzn", name="Food Bank", deductible=True, pledge="50.00", pledgeEvery="month")
     assert org.status_code == 200, org.text
-    titles = sorted(a.title for a in alerts.evaluate(server))
+    titles = sorted(alerts.title_of(a) for a in alerts.evaluate(server))
     assert titles == ["MSFT 16 Oct 26 480 P expires in 3 days"], titles
     at(days=13)  # Oct 26: the month's pledge is due; the option has expired
     assert "pledge-due" in [a.kind for a in alerts.evaluate(server)]
@@ -377,7 +379,7 @@ def test_a_failing_check_holds_back_no_other_checks_source_alert(server, admin_c
     """S12.11.2: while the linked servers' check fails, Tiingo's *source failing* alert, which
     the price sources' check raised, still resolves when Tiingo answers again."""
     failing_source(server, ok_hours_ago=50)
-    assert [a.title for a in alerts.evaluate(server)] == ["Tiingo failing for 2 days"]
+    assert [alerts.title_of(a) for a in alerts.evaluate(server)] == ["Tiingo failing for 2 days"]
     set_source_error(server, None)
     with broken_check("linked_servers"):
         alerts.evaluate(server)
@@ -497,8 +499,8 @@ def test_bitcoin_wallets_not_checked_alert_admins_and_each_wallets_owner(server,
         ("bitcoin", None, "/ui/settings/bitcoin"),
         (f"bitcoin:{jane.id}", jane.id, "/ui/accounts"),
     ]
-    assert {c.title for c in causes} == {"Bitcoin wallets not checked for 2 days"}
-    assert {c.about for c in causes} == {"explorer or node · the explorer answered 503"}
+    assert {c.title.plain() for c in causes} == {"Bitcoin wallets not checked for 2 days"}
+    assert {c.about.plain() for c in causes} == {"explorer or node · the explorer answered 503"}
     assert {c.since for c in causes} == {began}
     assert {c.delay for c in causes} == {dt.timedelta(hours=48)}
 
@@ -523,11 +525,14 @@ def test_a_linked_servers_new_certificate_or_its_failing_alerts_admins(server, f
     causes = {c.key: c for c in _causes(server, alerts.linked_servers)}
     assert set(causes) == {f"link-cert:{changed.id}", f"link:{failing.id}"}
     cert = causes[f"link-cert:{changed.id}"]
-    assert (cert.kind, cert.title) == ("link-certificate", "Grandma's certificate changed")
-    assert cert.about == "compare its new fingerprint with its admin, then accept it"
+    assert (cert.kind, cert.title.plain()) == ("link-certificate", "Grandma's certificate changed")
+    assert cert.about.plain() == "compare its new fingerprint with its admin, then accept it"
     down = causes[f"link:{failing.id}"]
-    assert (down.kind, down.title) == ("source-failing", "A linked server not reached for 30 hours")
-    assert (down.about, down.since, down.delay) == (
+    assert (down.kind, down.title.plain()) == (
+        "source-failing",
+        "A linked server not reached for 30 hours",
+    )
+    assert (down.about.plain(), down.since, down.delay) == (
         "linked server · unreachable",
         since,
         dt.timedelta(hours=48),
@@ -551,7 +556,7 @@ def test_email_that_cant_be_sent_alerts_admins_from_the_oldest_waiting(server, f
     ]
     monkeypatch.setattr(server.services.mailer, "waiting", lambda: waiting)
     [cause] = _causes(server, alerts.email)
-    assert (cause.key, cause.title, cause.about) == (
+    assert (cause.key, cause.title.plain(), cause.about.plain()) == (
         "mail",
         "Email cannot be sent: 2 waiting",
         "Courier · Courier is not paired",
@@ -559,7 +564,7 @@ def test_email_that_cant_be_sent_alerts_admins_from_the_oldest_waiting(server, f
     assert (cause.since, cause.link, cause.user_id) == (queued, "/ui/settings/email", None)
     paired_courier(server)
     [cause] = _causes(server, alerts.email)
-    assert cause.about == "SMTP · could not reach it"
+    assert cause.about.plain() == "SMTP · could not reach it"
     monkeypatch.setattr(server.services.mailer, "waiting", lambda: waiting[:1])
     assert _causes(server, alerts.email) == [], "waiting, untried, Courier there to take it"
 
@@ -643,7 +648,8 @@ def test_clearing_a_cause_resolves_its_open_alert_only(server, frozen):
     before = T0 - dt.timedelta(days=9)
 
     def alert(key, resolved=None):
-        return Alert(id=ids.new_id("Alert"), kind="import-left-out", causeKey=key, title=key,
+        return Alert(id=ids.new_id("Alert"), kind="import-left-out", causeKey=key,
+                     titleCode="said-name", titleValues=json.dumps({"name": key}),
                      seenSince=before, resolvedAt=resolved,
                      resolution="the cause cleared" if resolved else None)  # fmt: skip
 
@@ -788,8 +794,9 @@ def test_a_pledges_period_names_its_year_only_when_not_this_one():
 def _alert(key: str, user_id=None, opened=T0, resolved=None):
     from moolakata.store.entities.alerts import Alert
 
-    return Alert(id=ids.new_id("Alert"), kind="source-failing", causeKey=key, title=key,
-                 userId=user_id, seenSince=T0, openedAt=opened, resolvedAt=resolved)  # fmt: skip
+    return Alert(id=ids.new_id("Alert"), kind="source-failing", causeKey=key,
+                 titleCode="said-name", titleValues=json.dumps({"name": key}), userId=user_id,
+                 seenSince=T0, openedAt=opened, resolvedAt=resolved)  # fmt: skip
 
 
 def test_an_admin_who_owns_what_failed_is_told_once_as_its_owner(server, frozen):
@@ -869,9 +876,9 @@ def test_a_cause_with_a_delay_opens_its_alert_once_it_has_held_that_long(server,
     at(hours=37, minutes=59)
     assert alerts.evaluate(server) == []
     (a,) = _stored(server)
-    assert (a.title, a.openedAt) == ("Tiingo failing for 47 hours", None)
+    assert (alerts.title_of(a), a.openedAt) == ("Tiingo failing for 47 hours", None)
     at(hours=38)
-    assert [a.title for a in alerts.evaluate(server)] == ["Tiingo failing for 2 days"]
+    assert [alerts.title_of(a) for a in alerts.evaluate(server)] == ["Tiingo failing for 2 days"]
     (a,) = _stored(server)
     assert a.openedAt == T0 + dt.timedelta(hours=38)
 
@@ -911,7 +918,8 @@ def test_an_alert_resolved_while_the_checks_run_keeps_how_it_ended(server, froze
 
     def alert(key, opened=T0):
         return Alert(id=ids.new_id("Alert"), kind="import-left-out", causeKey=key,
-                     title=f"old {key}", seenSince=T0, openedAt=opened)  # fmt: skip
+                     titleCode="said-name", titleValues=json.dumps({"name": f"old {key}"}),
+                     seenSince=T0, openedAt=opened)  # fmt: skip
 
     def meanwhile(s, server):
         list(s.scalars(select(Alert)))  # the run's read has begun: what it sees is fixed
@@ -920,7 +928,9 @@ def test_an_alert_resolved_while_the_checks_run_keeps_how_it_ended(server, froze
             alerts.resolve(w, "left-out:c", "its rows were added")
             alerts.resolve(w, "left-out:d", "its rows were added")
         for key in ("left-out:a", "left-out:b", "left-out:d"):
-            yield alerts.Cause(key=key, kind="import-left-out", title=f"new {key}")
+            yield alerts.Cause(
+                key=key, kind="import-left-out", title=said("said-name", name=f"new {key}")
+            )
         # left-out:c's cause is cleared.
 
     with server.db.tx(unscoped="test") as s:
@@ -933,7 +943,10 @@ def test_an_alert_resolved_while_the_checks_run_keeps_how_it_ended(server, froze
     finally:
         alerts.CHECKS.remove(meanwhile)
     resolved = T0 + dt.timedelta(hours=1)
-    got = [(a.causeKey, a.title, a.openedAt, a.resolvedAt, a.resolution) for a in _stored(server)]
+    got = [
+        (a.causeKey, alerts.title_of(a), a.openedAt, a.resolvedAt, a.resolution)
+        for a in _stored(server)
+    ]
     assert sorted(got) == [
         ("left-out:a", "old left-out:a", None, resolved, "its rows were added"),
         ("left-out:b", "new left-out:b", T0, None, None),
@@ -1058,14 +1071,15 @@ def test_dismissed_marks_each_persons_own_state_of_that_alert(server, frozen):
         assert alerts.dismiss(s, ada.id, True, older.id)
     dismissed = T0 + dt.timedelta(minutes=2)
     with server.db.read(unscoped="test") as s:
-        titles = {a.id: a.title for a in s.scalars(select(Alert))}
+        titles = {a.id: alerts.title_of(a) for a in s.scalars(select(Alert))}
         states = sorted(
             (users[st.userId], titles[st.alertId], st.emailedAt, st.dismissedAt)
             for st in s.scalars(select(AlertState))
         )
         shown = {
             name: [
-                (a.title, st.dismissedAt) for a, st in s.execute(alerts.visible(uid, True)).all()
+                (alerts.title_of(a), st.dismissedAt)
+                for a, st in s.execute(alerts.visible(uid, True)).all()
             ]
             for uid, name in users.items()
         }
@@ -1085,7 +1099,7 @@ def _shown(server, user_id: str, admin: bool) -> list[str]:
     """The titles of the alerts `user_id` sees, read unscoped as the daily summary reads them
     (S12.11.5): only `visible`'s own filters choose them."""
     with server.db.read(unscoped="test") as s:
-        return [a.title for a, _ in s.execute(alerts.visible(user_id, admin)).all()]
+        return [alerts.title_of(a) for a, _ in s.execute(alerts.visible(user_id, admin)).all()]
 
 
 def test_each_person_sees_their_own_alerts_and_an_admin_the_admins_but_those_they_own(
@@ -1126,7 +1140,9 @@ def test_a_persons_alerts_come_newest_opened_first(server, frozen):
         try:
             for reverse in (0, 1):
                 s.execute(text(f"PRAGMA reverse_unordered_selects = {reverse}"))
-                orders.append([a.title for a, _ in s.execute(alerts.visible(jane.id, False))])
+                orders.append(
+                    [alerts.title_of(a) for a, _ in s.execute(alerts.visible(jane.id, False))]
+                )
         finally:
             s.execute(text("PRAGMA reverse_unordered_selects = 0"))
     assert orders == [["today", "a day", "two days"]] * 2
@@ -1231,7 +1247,7 @@ def _admin_id(s) -> str:
 
 def _opened(title: str, user_id, hours_ago: float, about: str):
     a = _alert(title, user_id, opened=T0 - dt.timedelta(hours=hours_ago))
-    a.about = about
+    a.aboutCode, a.aboutValues = "said-name", json.dumps({"name": about})
     return a
 
 
