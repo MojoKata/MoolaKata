@@ -371,7 +371,9 @@ def test_the_goal_tab_finds_the_projection_for_its_beneficiary(server, jane):
                 "fees": 0.1,
             }
         )
-        made(make(jane, "Prjct", name=name, goal=goal, builtOn=typed, inputs=inputs))
+        # A retirement's typed amount is one per bucket (S6.5.1).
+        on = {"kind": "typed", "taxable": 1000} if goal == "retirement" else typed
+        made(make(jane, "Prjct", name=name, goal=goal, builtOn=on, inputs=inputs))
     v = jane.get(f"/ui/api/accounts/{acct['id']}/goal").json()
     assert v["beneficiary"]["id"] == john_person and v["others"] == 0
     assert v["projection"]["name"] == "John's school"
@@ -994,7 +996,7 @@ def test_the_goal_is_the_active_education_projection_for_the_beneficiary_else_th
     sam = made(make(jane, "Persn", name="Sam", sex="male", birthYear=1980))
     # Named to list ahead of the education ones: the reader's projections come by name.
     made(make(jane, "Prjct", name="A retirement", goal="retirement",
-              builtOn={"kind": "typed", "amount": 1000},
+              builtOn={"kind": "typed", "taxable": 1000},
               inputs={"people": [{"personId": sam["id"], "retireAge": 65}],
                       "contribution": {"amount": 0, "growth": 0}, "horizonAge": 95,
                       "fees": 0.1}))  # fmt: skip

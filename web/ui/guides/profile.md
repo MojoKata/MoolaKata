@@ -149,6 +149,18 @@ For today's dollars and withdrawals that rise with prices. 2.5% by default.
 
 College costs rise faster: 5% by default.
 
+## Income tax rate (%) {#income-tax-rate}
+
+What a retirement's withdrawals from tax-deferred money (a 401(k), 403(b), 457(b) or traditional
+IRA) and its RMDs pay in tax, from 0% to 60%: your own figure, 22% until you save one. Left blank,
+it is refused.
+
+## Gains tax rate (%) {#gains-tax-rate}
+
+What the gain in a withdrawal from taxable money pays, from 0% to 60%: your own figure, 15% until
+you save one. Only the gain's share is taxed: what was paid for the holdings is not. Left blank,
+it is refused.
+
 ## Bitcoin model
 
 For the bitcoin in your projections: your crypto assumption, or a published model. **Compare

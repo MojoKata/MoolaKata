@@ -79,7 +79,7 @@ def test_a_retirement_projection_puts_in_a_twelfth_of_its_yearly_contribution(se
     """S7.2.1: a retirement projection's contribution is yearly; the line shows a month's."""
     c, _, cat, b = setup_budget(server)
     r = make(c, "Prjct", name="Retire at 62", goal="retirement",
-             builtOn={"kind": "typed", "amount": "1000"},
+             builtOn={"kind": "typed", "taxable": "1000"},
              inputs={"people": [{"personId": _ok(make(c, "Persn", name="Sam", sex="male",
                                                    birthYear=1980)).json()["id"],
                                  "retireAge": 65}],

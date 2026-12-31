@@ -57,7 +57,30 @@ each year. Where a bitcoin model is chosen, bitcoin follows it, a model others p
 keep the crypto assumption. Its runs are seeded, so the same inputs give the same figures. The
 money lasts in a run that pays each year's need in full, to the cent, however little is left: with
 nothing to pay, in every run. Shared a projection but not every account it is built on, you see
-the value it starts from, but not their mix: *its mix: not shared with you*.
+the value it starts from, but not their mix: *its mix: not shared with you*. For retirement, it
+also names the two tax rates and the order its needs are drawn in.
+
+## Balance by Bucket {#balance-by-bucket}
+
+A retirement's money in its three buckets, by how it is taxed: **taxable** (brokerage, cash,
+crypto, metals and the rest), **tax-deferred** (a 401(k), 403(b), 457(b) or traditional IRA) and
+**tax-free** (a Roth IRA, an HSA kept for medical costs, a 401(k)'s Roth part). It is the median
+run's: the one in the middle by its final balance, stacked year by year under the fan, which is
+their total. The dashed line marks the first year an RMD is taken. Shown only when every account
+it is built on is shared with you, as its mix is.
+
+## Taxes over retirement (median) {#taxes-over-retirement}
+
+The taxes a run pays on its withdrawals and RMDs over the years, at your two rates, in nominal
+dollars: the median of the runs'.
+
+## RMDs from {#rmds-from}
+
+The first year a required minimum distribution is taken, whose, and at what age. RMDs start at the
+age a birth year sets: 72 born by 1950, 73 born 1951 to 1959, 75 born 1960 or later. Each year's is
+the tax-deferred money at the end of the year before over the Uniform Lifetime Table's period for
+that age, from IRS Publication 590-B. It is taken first, taxed at the income rate, and pays the
+year's need; what is left after tax goes into the taxable money, before retirement too.
 
 ## Left Out {#left-out}
 
@@ -86,6 +109,26 @@ is refused.
 ## Amount {#typed-amount}
 
 The typed amount it starts from.
+
+## Taxable {#typed-taxable}
+
+A retirement's typed amount is three, one per bucket: this is the money in taxable accounts, such
+as a brokerage account or savings. It starts with no gain, so only its growth is taxed. Left blank,
+it is none.
+
+## Tax-deferred {#typed-deferred}
+
+The money in a 401(k), 403(b), 457(b) or traditional IRA: taxed at the income rate when drawn, with
+RMDs from the required age of the first person in it. Left blank, it is none.
+
+## Tax-free {#typed-free}
+
+The money in a Roth IRA, an HSA or a 401(k)'s Roth part: drawn untaxed. Left blank, it is none.
+
+## Roth part (%) {#roth-part}
+
+For a 401(k) it is built on, the share of it that is Roth money, from 0% to 100%: tax-free, with no
+RMDs. The rest is tax-deferred. Left blank, it is none.
 
 ## Retirement age
 
@@ -134,7 +177,15 @@ The age they stop at, the year the person reaches it. Left blank, it is refused.
 
 How much is taken each year in retirement: the **4% rule** (4% of the balance at retirement, then
 rising with inflation), a **fixed amount** rising with inflation, or a **percentage** of each year's
-balance.
+balance. It is what the year needs to spend, after tax: more is drawn to pay the tax on it.
+
+## Draw from
+
+The order a year's need is drawn from the three buckets, after its RMDs: taxable, then
+tax-deferred, then tax-free to start with, or any other order. When one bucket runs out, the next
+pays. Each withdrawal is grossed up for its tax: tax-deferred money at the income rate, taxable
+money at the gains rate on its gain's share, which grows with the returns, and tax-free money
+untaxed.
 
 ## Withdrawal a year, in today's dollars {#withdrawal-amount}
 
@@ -163,7 +214,7 @@ The age it starts at. Left blank, it is refused.
 
 ## A month {#income-monthly}
 
-What it pays a month, in today's dollars. Left blank, it is refused.
+What it pays a month, in today's dollars, after any tax on it. Left blank, it is refused.
 
 ## Rises with inflation {#income-inflates}
 
@@ -247,8 +298,8 @@ fan, and no model named: they follow the bitcoin in its mix.
 
 ## Assumptions
 
-This projection's own figures in place of its set's: an asset class's return or volatility, or
-inflation. A blank one follows the set, and shows its figure.
+This projection's own figures in place of its set's: an asset class's return or volatility,
+inflation, or for retirement a tax rate. A blank one follows the set, and shows its figure.
 
 ## Return (%) {#override-return}
 
@@ -261,6 +312,14 @@ How much a year's return swings, from 0% to 200%.
 ## Inflation (%) {#override-inflation}
 
 General inflation a year, from 0% to 20%.
+
+## Income tax rate (%) {#income-tax-rate}
+
+What withdrawals from tax-deferred money and RMDs pay in tax, from 0% to 60%.
+
+## Gains tax rate (%) {#gains-tax-rate}
+
+What the gain's share of a withdrawal from taxable money pays in tax, from 0% to 60%.
 
 ## Run
 

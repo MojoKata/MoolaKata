@@ -219,6 +219,43 @@ SHIPPED: dict[int, dict] = {
 }
 
 
+# Required minimum distributions (S6.5, S8.6), shipped with the app and updated with it, kept
+# once rather than by tax year: the law's starting age by year of birth, and the Uniform
+# Lifetime Table's distribution periods, from IRS Publication 590-B (Appendix B, Table III;
+# Treas. Reg. 1.401(a)(9)-9 as of 2022). The year's `rmdAge` figure above is the age a tax book
+# reads for its own year; a projection runs on into years no table ships, so it reads the age
+# a person's birth year sets (SECURE 2.0 Act §107): 72 born by 1950 (70½ before July 1949, a
+# start long past for any projection), 73 born 1951–1959, 75 born 1960 or later.
+RMD_SOURCE = "IRS Publication 590-B"
+RMD_AGES = ((1950, 72), (1959, 73))
+RMD_AGE_LATER = 75
+UNIFORM_LIFETIME = {
+    72: 27.4, 73: 26.5, 74: 25.5, 75: 24.6, 76: 23.7, 77: 22.9, 78: 22.0, 79: 21.1, 80: 20.2,
+    81: 19.4, 82: 18.5, 83: 17.7, 84: 16.8, 85: 16.0, 86: 15.2, 87: 14.4, 88: 13.7, 89: 12.9,
+    90: 12.2, 91: 11.5, 92: 10.8, 93: 10.1, 94: 9.5, 95: 8.9, 96: 8.4, 97: 7.8, 98: 7.3,
+    99: 6.8, 100: 6.4, 101: 6.0, 102: 5.6, 103: 5.2, 104: 4.9, 105: 4.6, 106: 4.3, 107: 4.1,
+    108: 3.9, 109: 3.7, 110: 3.5, 111: 3.4, 112: 3.3, 113: 3.1, 114: 3.0, 115: 2.9, 116: 2.8,
+    117: 2.7, 118: 2.5, 119: 2.3, 120: 2.0,
+}  # fmt: skip
+UNIFORM_LAST = 120  # the table's last row, "120 and over"
+
+
+def rmd_age(birth_year: int) -> int:
+    """The age a person's required minimum distributions start at, by their year of birth."""
+    for last, age in RMD_AGES:
+        if birth_year <= last:
+            return age
+    return RMD_AGE_LATER
+
+
+def rmd_period(age: int) -> float | None:
+    """The Uniform Lifetime Table's distribution period at an age: a year's RMD is the balance
+    at the end of the year before over it. None below the table's first age."""
+    if age < min(UNIFORM_LIFETIME):
+        return None
+    return UNIFORM_LIFETIME[min(age, UNIFORM_LAST)]
+
+
 def years() -> list[int]:
     return sorted(SHIPPED)
 

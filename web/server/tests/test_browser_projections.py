@@ -108,7 +108,7 @@ def _retire(h, name, age):
         "fees": 0.1,
     }
     return made(make(h.c, "Prjct", name=name, goal="retirement",
-                     builtOn={"kind": "typed", "amount": 400000}, inputs=inputs))  # fmt: skip
+                     builtOn={"kind": "typed", "taxable": 400000}, inputs=inputs))  # fmt: skip
 
 
 def _target(h, name, monthly):
@@ -588,3 +588,48 @@ def test_a_savings_target_saves_until_a_household_persons_age(browser, household
         now = h.c.get(f"/ui/api/gift-plans/{plan['id']}").json()
         made(remove(h.c, "GfPln", now, confirm=True))
         made(remove(h.c, "Persn", h.c.get(f"/ui/api/persons/{sam['id']}").json(), confirm=True))
+
+
+def test_a_retirement_shows_its_buckets_and_saves_its_draw_from_order(browser, household):
+    """S6.5: a retirement's answer names its taxes over retirement and its first RMD (Admin,
+    born 1979, at 75); under the fan, Balance by Bucket, its table each bucket by year; Draw
+    from saves the order chosen; a typed amount is three, a blank none; a tax rate of its own
+    is refused past 60% at its field."""
+    h = household
+    p = _retire(h, "Buckets", 62)
+    on = {"kind": "typed", "taxable": 100000, "deferred": 300000}
+    p = saved(change(h.c, "Prjct", p, builtOn=on))
+    try:
+        page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#f-draw-from")
+        kpi = page.locator(".card.kpi")
+        expect(kpi).to_contain_text("Taxes over retirement (median): $", timeout=30_000)
+        expect(kpi).to_contain_text("RMDs from 2054 (Admin at 75)")
+        card = page.locator('[data-help="balance-by-bucket"]')
+        _show_table(page, card, problems)
+        heads = card.locator(".chart-table thead th").all_inner_texts()
+        assert heads[-3:] == ["Taxable", "Tax-deferred", "Tax-free"]
+        assert choices(page, "#f-draw-from") == [
+            "Taxable, then tax-deferred, then tax-free",
+            "Taxable, then tax-free, then tax-deferred",
+            "Tax-deferred, then taxable, then tax-free",
+            "Tax-deferred, then tax-free, then taxable",
+            "Tax-free, then taxable, then tax-deferred",
+            "Tax-free, then tax-deferred, then taxable",
+        ]
+        choose(page, "#f-draw-from", "free,deferred,taxable")
+        page.fill("#f-typed-free", "5000")
+        page.fill("#f-typed-deferred", "")
+        _run(page, problems)
+        assert _inputs(h, p)["drawFrom"] == ["free", "deferred", "taxable"]
+        built = h.c.get(f"/ui/api/projections/{p['id']}").json()["builtOn"]
+        assert built == {"kind": "typed", "taxable": 100000, "free": 5000}
+        page.click('summary:has-text("Assumptions")')
+        page.fill("#f-income-tax-rate", "61")
+        _run(page, problems, refused="Must be between 0% and 60%.")
+        page.fill("#f-income-tax-rate", "10")
+        _run(page, problems)
+        assert _inputs(h, p)["overrides"] == {"incomeTaxRate": 10}
+        assert [x for x in problems if "422" not in x] == []
+        page.close()
+    finally:
+        _drop(h, p)

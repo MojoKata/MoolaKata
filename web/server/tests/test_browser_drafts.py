@@ -1536,7 +1536,7 @@ def test_a_blank_contribution_growth_is_refused_and_min_or_default_fills_it_in(b
     growth; **min** under it fills in its least, −20%, and **default** its default, 0%."""
     h = household
     inputs = {**h.extra["retire"]["inputs"], "fees": 0.1}
-    typed = {"kind": "typed", "amount": 100000, "allocation": {"usStocks": 100}}
+    typed = {"kind": "typed", "taxable": 100000, "allocation": {"usStocks": 100}}
     p = made(make(h.c, "Prjct", name="Drafts growth", goal="retirement", builtOn=typed,
                   inputs=inputs))  # fmt: skip
     try:
