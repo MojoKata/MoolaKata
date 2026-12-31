@@ -504,6 +504,69 @@ export function FanChart({ label, years, p: p0, paths: paths0, marks = [] }) {
   `;
 }
 
+/** A retirement's three buckets (S6.5), in their order, each with its color. */
+export const BUCKETS = /** @type {[string, string, string][]} */ ([
+  ['taxable', 'Taxable', '--c8'],
+  ['deferred', 'Tax-deferred', '--c10'],
+  ['free', 'Tax-free', '--c5'],
+]);
+
+/**
+ * A retirement's balance by bucket (S6.5.5): the median run's taxable, tax-deferred and
+ * tax-free balances stacked by year, under its fan, with the first RMD year marked.
+ * @param {{ label: string, years: number[], buckets: Record<string, (number | string)[]>,
+ *   marks?: [number, string][] }} p
+ */
+export function BucketsChart({ label, years, buckets: given, marks = [] }) {
+  const b = floats(given);
+  const fmt = (/** @type {number} */ v) => money(String(Math.round(v)), { cents: false });
+  return html`
+    <${Chart} label=${label} legend=${BUCKETS.map(([, name, color]) => [name, color])}
+      head=${['Year', ...BUCKETS.map(([, name]) => name)]}
+      rows=${years.map((y, i) => [String(y), ...BUCKETS.map(([k]) => fmt(b[k][i]))])}
+      deps=${[JSON.stringify([years, b, marks])]}
+      option=${(/** @type {(n: string) => string} */ t) => ({
+        grid: { left: 72, right: 16, top: 16, bottom: 28 },
+        tooltip: {
+          trigger: 'axis',
+          backgroundColor: t('--bg-4'),
+          borderColor: t('--border-strong'),
+          textStyle: { color: t('--fg') },
+          valueFormatter: (/** @type {number} */ v) => fmt(v),
+        },
+        xAxis: {
+          type: 'category',
+          data: years.map(String),
+          axisLine: { lineStyle: { color: t('--border') } },
+          axisLabel: { color: t('--fg-muted') },
+        },
+        yAxis: {
+          type: 'value',
+          splitLine: { lineStyle: { color: t('--border') } },
+          axisLabel: { color: t('--fg-muted'), formatter: (/** @type {number} */ v) => short(v) },
+        },
+        series: BUCKETS.map(([k, name, color], i) => ({
+          name,
+          type: 'line',
+          stack: 'buckets',
+          data: b[k],
+          symbol: 'none',
+          lineStyle: { color: t(color), width: 1 },
+          itemStyle: { color: t(color) },
+          areaStyle: { color: t(color), opacity: 0.55 },
+          markLine: i === 0 && marks.length
+            ? {
+              symbol: 'none',
+              label: { color: t('--fg-muted'), formatter: '{b}' },
+              lineStyle: { color: t('--border-strong'), type: 'dashed' },
+              data: marks.map(([year, mark]) => ({ xAxis: String(year), name: mark })),
+            }
+            : undefined,
+        })),
+      })} />
+  `;
+}
+
 /**
  * Several paths by year on one chart, each its own color: projections' median paths side by
  * side (S6.6). A year a path has no figure for (it runs shorter) is left blank.
