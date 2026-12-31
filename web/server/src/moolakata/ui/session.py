@@ -285,7 +285,7 @@ def sign_in_code(body: TwoStepCode, request: Request):
     finally:
         guard.checked(pending)
     if ended:
-        raise Problem(401, "two-step-tries-spent")
+        raise Problem(401, "two-step-expired", {"why": "tries"})
     if how is None:
         raise refuse("code", "sign-in-code-wrong", 401)
     set_cookie(request, token)

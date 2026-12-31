@@ -326,7 +326,9 @@ class BodyLimit:
             # One upload never holds more than a user may have in flight: past it, it is
             # refused for its size, never told to wait for what can't succeed (S13.7.6).
             limit = min(limit, IN_FLIGHT)
-        too_large = _send_problem(413, "request-too-large", {"megabytes": limit // (1024 * 1024)})
+        too_large = _send_problem(
+            413, "too-large", {"what": "request", "megabytes": limit // (1024 * 1024)}
+        )
         length = headers.get(b"content-length")
         if length and length.isdigit() and int(length) > limit:
             await too_large(send)
@@ -535,7 +537,10 @@ class Locked:
         ):
             retry = self.ANSWERS[state]
             await _send_problem(
-                503, state, {}, [(b"retry-after", retry), (b"cache-control", b"no-store")]
+                503,
+                state,
+                {"at": "gate"},
+                [(b"retry-after", retry), (b"cache-control", b"no-store")],
             )(send)
             return
         await self.app(scope, receive, send)

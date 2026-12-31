@@ -272,8 +272,11 @@
           and a test holds that every theme in `tokens.css` sets the same keys, as many as
           the palette has, each with a text color that reads on it at 4.5:1 or better.
    11. **Messages**: a message's words (a refusal, an answer's detail, a check's mark) are made
-       only by the formatter from one table of codes to templates, `web/ui/kit/messages.json`,
-       which the server and the browser both read. The templates are agents' subset of ICU
+       only by the formatter from one table of codes to templates, kept in two files by who
+       refuses with the code: `web/ui/kit/messages.json`, the codes the browser refuses with
+       itself, which the server reads too, and `moolakata/messages.json`, the rest, which only
+       the server reads, so no first paint carries the server's templates (S17.3.4); no code is
+       in both. The templates are agents' subset of ICU
        MessageFormat, and the formatters are agents' own, copied byte for byte from the
        `agents/` pin: `moolakata/messages.py` on the server (`moolakata/words.py` loads the
        table) and `kit/messages.js` in the browser (`kit/words.js`), a test holding each copy to
@@ -282,12 +285,13 @@
        1. **A call site names a code and its values**, never words: `refuse(field, code,
           **values)`, `FieldError(field, code, values)`, `Problem(status, code, values)` on the
           server, `text(code, values)` in the browser. A code names one problem, and one
-          template.
+          template; a code an interface names (`confirm-needed`, `locked`, `filter-invalid`)
+          keeps it, its cases a `select` over a value.
        2. **The words are made in one place on the server**: where a problem becomes its answer
           (`problem_body`). The answer carries the words (`detail`, each refusal's `message`)
-          beside the code and its `values`, so a reader of the API or MCP has sentences, and the
-          browser makes the same words from the code and values in pieces, each amount drawn as
-          one (S12.3). Words another program made (a linked server's, Courier's, the
+          beside the code, its `values` and the words in pieces (`parts`, each value its own,
+          an amount with its money style), so a reader of the API or MCP has sentences and the
+          browser draws each amount as one (S12.3) without making the words again. Words another program made (a linked server's, Courier's, the
           connector's) are said as they came, with no `values`.
        3. **A change of template engine** changes the table and the two formatters, nothing else.
        4. **Tests check a refusal by its code and values**; the words are checked by the wording

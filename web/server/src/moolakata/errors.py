@@ -55,7 +55,15 @@ class FieldError:
     @property
     def message(self) -> str:
         """The words, for what reads them as one text (a log, a headline)."""
-        return self.said if self.said is not None else words.text(self.code, self.values)
+        return _words(self.code, self.values, self.said)
+
+
+def _words(code: str, values: dict, said: str | None) -> str:
+    """The words of a code and its values, or those said elsewhere; a code from elsewhere with
+    nothing said (another program's answer that came with no words) has none."""
+    if said is not None:
+        return said
+    return words.text(code, values) if words.known(code) else ""
 
 
 @dataclass
@@ -73,7 +81,7 @@ class Problem(Exception):
 
     @property
     def detail(self) -> str:
-        return self.said if self.said is not None else words.text(self.code, self.values)
+        return _words(self.code, self.values, self.said)
 
 
 def refuse(field_name: str | None, code: str, status: int = 422, /, **values: Any) -> Problem:
@@ -281,14 +289,14 @@ def problem_body(
         "type": f"https://moolakata.invalid/problems/{code}",
         "title": TITLES.get(status, "Error"),
         "status": status,
-        "detail": said if said is not None else words.text(code, values),
+        "detail": _words(code, values or {}, said),
         "code": code,
         "errorId": error_id,
         "errors": [_field_error(e) for e in errors],
     }
     # The values beside the words, so a screen makes them from the table and draws each value
     # its own way (S12.3); none when the words came from elsewhere, said as they came.
-    if said is None:
+    if said is None and words.known(code):
         body["values"] = words.wire(code, values)
         body["parts"] = words.wire_parts(code, values)
     if extra:
@@ -314,7 +322,7 @@ def _field_error(e: FieldError) -> dict:
     out = {"field": e.field, "code": e.code, "message": e.message}
     if e.id is not None:
         out["id"] = e.id
-    if e.said is None:
+    if e.said is None and words.known(e.code):
         out["values"] = words.wire(e.code, e.values)
         out["parts"] = words.wire_parts(e.code, e.values)
     return out

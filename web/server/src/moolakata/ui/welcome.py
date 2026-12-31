@@ -93,7 +93,7 @@ async def make_key(body: Confirm, request: Request):
     _uninitialized(srv)
     made = srv.phrases.get(body.token)
     if made is None:
-        raise Problem(410, "phrase-words-gone")
+        raise Problem(410, "phrase-gone", {"what": "words"})
     words_wrong(made, body.words)
     srv.phrases.clear()
     _uninitialized(srv)  # another browser's welcome may have made one meanwhile

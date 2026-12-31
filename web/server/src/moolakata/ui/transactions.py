@@ -1055,7 +1055,7 @@ def delete_txn(ctx, t: Transaction, a: Account) -> None:
             action.mark_deleted(c.id)
     end = s.get(Transaction, t.optionTransactionId) if t.optionTransactionId else None
     if end is not None and end.kind in ("assign", "exercise") and not end.deleted:
-        raise refuse(None, "made-by-an-assignment", _ending=_ending(s, end))
+        raise refuse(None, "made-by-an-assignment", ending=_ending(s, end))
     if t.kind in ("assign", "exercise"):
         # Its stock trades and the deliverable's cash go with it (S3.4); the dialog asks.
         for leg in s.scalars(

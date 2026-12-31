@@ -1202,7 +1202,7 @@ def rotate(body: RotateIn, request: Request, c: Caller = Depends(admin)):
     srv = server(request)
     made = srv.rotations.get(body.token)
     if made is None:
-        raise Problem(410, "phrase-gone")
+        raise Problem(410, "phrase-gone", {"what": "phrase"})
     words_wrong(made, body.words)
     choices = _copies_choices(srv, dict(body.copies))
     with guarded(request, c.user.username) as address:

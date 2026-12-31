@@ -213,7 +213,7 @@ def _new_id(ctx: Ctx, kind: Kind, record_id: str) -> None:
     """A create's id, made in the browser (schema.md §2): its form, its table, its time, and
     not already taken (S13.8.11.2)."""
     if not ids.is_id(record_id, kind.prefix):
-        raise refuse("id", "id-invalid", TARGETS=kind.prefix)
+        raise refuse("id", "id-invalid", kind=kind.prefix)
     made = ids.time_of(record_id)
     if abs(made - clock.now()) > CLOCK_SLACK:
         raise refuse("id", "id-clock")
@@ -283,9 +283,9 @@ def _apply(ctx: Ctx, op: Op, kind: Kind) -> None:
         kind.create(ctx, op.id, _fields(kind, op.fields, op.id))
         return
     if not ids.is_id(op.id, kind.prefix):
-        raise refuse("id", "id-invalid", TARGETS=kind.prefix)
+        raise refuse("id", "id-invalid", kind=kind.prefix)
     if op.version is None:
-        raise Problem(428, "save-version-required")
+        raise Problem(428, "version-required", {"where": "save"})
     record = kind.editable(ctx, op.id)
     check(record, op.version, lambda: kind.read(ctx, op.id))
     if op.op == "update":
@@ -336,7 +336,7 @@ class _Outcome:
 def apply(s: Session, c: Caller, request: Request, body: SaveIn) -> tuple[list[Saved], Ctx]:
     """Apply the ops in `s`, raising one Problem for everything refused (S13.8.11.4, .5)."""
     if len(body.ops) > MAX_OPS:
-        raise Problem(413, "too-many-ops", {"MAX_OPS": MAX_OPS})
+        raise Problem(413, "too-many-ops", {"most": MAX_OPS})
     ctx = Ctx(s, c, request, frozenset((x.code, x.id) for x in body.confirm))
     # Foreign keys are checked at the commit, so the order of the ops can't break a reference.
     s.execute(text("PRAGMA defer_foreign_keys = ON"))
@@ -390,7 +390,7 @@ def apply(s: Session, c: Caller, request: Request, body: SaveIn) -> tuple[list[S
         status = statuses.pop() if len(statuses) == 1 else 422
         raise Problem(status, "save-refused", {}, errors)
     if asks:
-        raise Problem(409, "save-confirm-needed", extra={"asks": asks})
+        raise Problem(409, "confirm-needed", {"of": "save"}, extra={"asks": asks})
     saved = []
     for op in body.ops:
         kind = KINDS[op.entity]

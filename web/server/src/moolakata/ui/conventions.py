@@ -422,7 +422,7 @@ def if_match(request: Request) -> int:
     when missing. A PUT that creates what doesn't exist yet sends 0."""
     value = request.headers.get("if-match", "").strip().strip('"').removeprefix("W/").strip('"')
     if not value.isdigit():
-        raise Problem(428 if not value else 400, "version-required")
+        raise Problem(428 if not value else 400, "version-required", {"where": "header"})
     return int(value)
 
 

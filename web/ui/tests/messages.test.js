@@ -3,9 +3,9 @@
 // byte, makes every case of agents/messages/cases.json, as the server's copy does
 // (web/server/tests/test_messages.py, which also holds the copies to the pin and renders the
 // whole table with both).
-import '../messages.js';
-import DATA from '../../../../agents/messages/cases.json' with { type: 'json' };
-import { equal, truthy } from './assert.js';
+import '../kit/messages.js';
+import DATA from '../../../agents/messages/cases.json' with { type: 'json' };
+import { equal, truthy } from '../kit/tests/assert.js';
 
 /** @type {any} */
 const lib = /** @type {any} */ (globalThis).messages;

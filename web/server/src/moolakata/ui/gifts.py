@@ -906,7 +906,7 @@ def _plan_sets(ctx, body: PlanRecord, kept: dict[str, list[str]], plan_id: str |
                 FieldError(
                     "receivers",
                     "receiver-has-gifts",
-                    {"_and": gifts._and([names[p].name for p in busy])},
+                    {"names": gifts._and([names[p].name for p in busy])},
                 )
             )
     # Givers: active local users and groups; never a receiver (S7.8.5).

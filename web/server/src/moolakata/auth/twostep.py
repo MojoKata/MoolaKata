@@ -276,7 +276,7 @@ def pending_user(s: Db, token: str) -> User:
     # One found at its end isn't deleted here: the refusal rolls the unit of work back, and
     # the hourly prune removes expired tokens.
     if row is None or row.purpose != "two-step" or row.expiresAt <= clock.now():
-        raise Problem(401, "two-step-expired")
+        raise Problem(401, "two-step-expired", {"why": "time"})
     return s.get(User, row.userId)
 
 

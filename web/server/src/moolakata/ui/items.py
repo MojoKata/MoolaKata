@@ -807,7 +807,7 @@ def _periods_owned(ctx, it: Item) -> None:
             field = "acquiredOn" if word == "starts before" else "soldOn"
             if any(x.field == field for x in e):
                 continue
-            e.append(FieldError(field, "periods-outside", {"_day": _day(p.fromDate), "word": word}))
+            e.append(FieldError(field, "periods-outside", {"day": _day(p.fromDate), "word": word}))
     refuse_all(e)
 
 
@@ -867,7 +867,7 @@ def _person_alone(ctx, person_id: str, sold: str | None = None) -> None:
             "periods-overlap",
             name=name,
             where=where,
-            _day=_day(other.fromDate),
+            day=_day(other.fromDate),
         )
 
 

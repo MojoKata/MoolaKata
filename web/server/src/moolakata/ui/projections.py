@@ -721,7 +721,7 @@ def activate(
             if (REPLACES, o.id) not in confirmed
         ]
         if asks:
-            raise Problem(409, "confirm-needed", extra={"asks": asks})
+            raise Problem(409, "confirm-needed", {"of": "projection"}, extra={"asks": asks})
         replaced = []
         for other, _shared in others:
             other.active, other.baseline, other.baselineAt = False, None, None

@@ -307,7 +307,7 @@ async def upload(
         limit = settings.get(s, "importMaxMb") * 1024 * 1024
     data = await file.read(limit + 1)
     if len(data) > limit:
-        raise Problem(413, "too-large", {"megabytes": limit // (1024 * 1024)})
+        raise Problem(413, "too-large", {"what": "file", "megabytes": limit // (1024 * 1024)})
     if not data:
         raise refuse("file", "file-empty")
     # The type is checked from the content, never the name (S13.7.6).
@@ -1222,7 +1222,7 @@ async def keep_upload(
         reads = settings.get(s, "readStatements")
     data = await file.read(limit + 1)
     if len(data) > limit:
-        raise Problem(413, "too-large", {"megabytes": limit // (1024 * 1024)})
+        raise Problem(413, "too-large", {"what": "file", "megabytes": limit // (1024 * 1024)})
     if not data:
         raise refuse("file", "file-empty")
     media = documents.sniff(data[:16])

@@ -164,7 +164,7 @@ def make_public(
         # while its user can change each of them (S2.6.1.1).
         held = tags.read_only(s, t, c.id)
         if any(held.values()):
-            raise refuse(None, "tag-on-read-only", 409, _on_read_only=_on_read_only(held))
+            raise refuse(None, "tag-on-read-only", 409, on=_on_read_only(held))
         into = tags.made_public(s, t, c.id)
         activity.record(s, "tag.made-public", actor=c.id, owner=c.id)
         s.flush()

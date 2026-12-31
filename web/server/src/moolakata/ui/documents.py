@@ -519,7 +519,7 @@ async def upload(
         limit = settings.get(s, "documentMaxMb") * 1024 * 1024
     data = await file.read(limit + 1)
     if len(data) > limit:
-        raise Problem(413, "document-too-large", {"megabytes": limit // (1024 * 1024)})
+        raise Problem(413, "too-large", {"what": "document", "megabytes": limit // (1024 * 1024)})
     if not data:
         raise refuse("file", "file-empty")
     with (
@@ -733,7 +733,7 @@ class DocumentLinkOut(DocumentLinkRecord):
 def _link_create(ctx, record_id: str, body: DocumentLinkRecord) -> None:
     s, c = ctx.s, ctx.caller
     if not ids.is_id(body.itemId, documents.TARGETS[body.kind]):
-        raise refuse("itemId", "id-invalid", TARGETS=documents.TARGETS[body.kind])
+        raise refuse("itemId", "id-invalid", kind=documents.TARGETS[body.kind])
     r = documents.to_attach(s, c.id, body.documentId)
     ln = documents.link(s, c.id, r, body.kind, body.itemId, record_id)
     if body.kind == "transaction":
