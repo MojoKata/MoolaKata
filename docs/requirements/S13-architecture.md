@@ -241,6 +241,9 @@
       ids, record ids, routes and outcomes only (R3.8). Sign-ins, failures, lockouts and every
       admin action are logged and recorded in Activity. A problem answered is logged by its
       error id, status and code: a server error (5xx) as a warning, every other as info.
+      A request whose client left before its answer was sent (a page load cancels what the
+      last page was still loading, its live stream among it) is logged by its access line
+      only, never as an error.
       Statement logging (SQLAlchemy's echo, a
       slow-query log) is never turned on: the database key travels in the `PRAGMA key`
       statement, and a logged statement would hold it. The engines hide statement parameters

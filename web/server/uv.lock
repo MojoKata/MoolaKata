@@ -496,7 +496,7 @@ wheels = [
 
 [[package]]
 name = "hypercorn"
-version = "0.18.0"
+version = "0.19.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "h11" },
@@ -504,9 +504,9 @@ dependencies = [
     { name = "priority" },
     { name = "wsproto" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/44/01/39f41a014b83dd5c795217362f2ca9071cf243e6a75bdcd6cd5b944658cc/hypercorn-0.18.0.tar.gz", hash = "sha256:d63267548939c46b0247dc8e5b45a9947590e35e64ee73a23c074aa3cf88e9da", size = 68420, upload-time = "2025-11-08T13:54:04.78Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/49/72/16a2ccc7a3184615929d17bbd104541cb1bf962e705c48861a667c17f8de/hypercorn-0.19.2.tar.gz", hash = "sha256:b21647f5d29fcf71fbdae3d569174754a23ab2732bdd38a9f5c4c1d1571eebef", size = 77558, upload-time = "2026-12-30T21:51:27.147Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/93/35/850277d1b17b206bd10874c8a9a3f52e059452fb49bb0d22cbb908f6038b/hypercorn-0.18.0-py3-none-any.whl", hash = "sha256:225e268f2c1c2f28f6d8f6db8f40cb8c992963610c5725e13ccfcddccb24b1cd", size = 61640, upload-time = "2025-11-08T13:54:03.202Z" },
+    { url = "https://files.pythonhosted.org/packages/c5/f6/3a93ddaefeefd359d923305c8150029f06bb5813b7713c64f8c9bfb06047/hypercorn-0.19.2-py3-none-any.whl", hash = "sha256:eeacf42f5f1d205ba7017eb93ccffae64d31b20c009e088c3e2135b981e4f372", size = 64555, upload-time = "2026-12-30T21:51:26.159Z" },
 ]
 
 [[package]]
