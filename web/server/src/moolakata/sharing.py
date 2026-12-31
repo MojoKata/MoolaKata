@@ -31,7 +31,7 @@ def share_entity(kind: str) -> type[ItemShare]:
     """The table a kind's shares are kept in."""
     cls = SHARE_ENTITIES.get(kind)
     if cls is None:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     return cls
 
 
@@ -98,10 +98,10 @@ def item(s: Session, kind: str, item_id: str):
         "document": Document,
     }.get(kind)
     if cls is None:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     obj = s.get(cls, item_id)
     if obj is None or obj.deleted:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     return obj
 
 

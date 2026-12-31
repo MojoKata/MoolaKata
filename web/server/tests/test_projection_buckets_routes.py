@@ -94,8 +94,8 @@ def test_a_retirements_typed_amount_is_three_a_blank_none(server, jane):
     )  # fmt: skip
     assert p["result"]["start"] == Decimal("500.50")
     refused(_retire(jane, {"kind": "typed", "amount": 500}), "builtOn.amount", "not-of-kind")
-    refused(_retire(jane, {"kind": "typed", "free": "lots"}), "builtOn.free", "amount-invalid")
-    refused(_retire(jane, {"kind": "typed", "taxable": -1}), "builtOn.taxable", "amount-invalid")
+    refused(_retire(jane, {"kind": "typed", "free": "lots"}), "builtOn.free", "amount-not-amount")
+    refused(_retire(jane, {"kind": "typed", "taxable": -1}), "builtOn.taxable", "amount-not-amount")
     saving = {"target": 1000, "date": "2030-01-01", "monthly": 0, "fees": 0.1}
     refused(make(jane, "Prjct", name="Car", goal="savings", builtOn={**TYPED, "taxable": 1},
                  inputs=saving), "builtOn.taxable", "not-of-kind")  # fmt: skip
@@ -119,7 +119,7 @@ def test_a_roth_part_is_of_a_401k_it_is_built_on(server, jane):
     refused(_retire(jane, rothPart={k401["id"]: 10}), f"inputs.rothPart.{k401['id']}",
             "roth-part-unknown")  # fmt: skip
     refused(_retire(jane, on, rothPart={k401["id"]: 101}), f"inputs.rothPart.{k401['id']}",
-            "input-invalid")  # fmt: skip
+            "input-percent-invalid")  # fmt: skip
 
 
 def test_the_draw_from_order_is_saved_and_one_not_of_the_three_refused(server, jane):

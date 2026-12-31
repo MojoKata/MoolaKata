@@ -42,7 +42,7 @@ class UploadError(Exception):
     # Every code an upload is refused with: the routes answer them, so the OpenAPI document
     # lists them (S13.8.3).
     CODES = ("own-release", "release-attested", "release-not-published", "attestation-missing",
-             "attestation-invalid", "upload-under-way", "upload-gone", "bundle-too-large",
+             "attestation-invalid", "upload-under-way", "release-upload-gone", "bundle-too-large",
              "bundle-invalid", "bundle-arch", "attestation-refused", "bundle-unusable")  # fmt: skip
 
     status: int
@@ -50,8 +50,8 @@ class UploadError(Exception):
     errors: list[FieldError] = field(default_factory=list)
 
 
-def _one(field_name: str | None, code: str, message: str, status: int = 422) -> UploadError:
-    return UploadError(status, code, [FieldError(field_name, code, message)])
+def _one(field_name: str | None, code: str, values=None, status: int = 422) -> UploadError:
+    return UploadError(status, code, [FieldError(field_name, code, values or {})])
 
 
 def staging(data_dir: Path, upload_id: str) -> Path:
@@ -86,7 +86,7 @@ def start(srv, by: str, unattested: bool, attestation: str | None) -> dict:
     proof = None
     if not unattested:
         if not attestation:
-            raise _one("attestation", "attestation-missing", "This field is required.")
+            raise _one("attestation", "attestation-missing")
         try:
             proof = json.loads(attestation)
         except ValueError:
@@ -94,12 +94,7 @@ def start(srv, by: str, unattested: bool, attestation: str | None) -> dict:
         if not isinstance(proof, dict) or not str(proof.get("mediaType", "")).startswith(
             "application/vnd.dev.sigstore.bundle"
         ):
-            raise _one(
-                "attestation",
-                "attestation-invalid",
-                "Must be the bundle's attestation: the .sigstore.json file beside it on its "
-                "release.",
-            )
+            raise _one("attestation", "attestation-invalid")
     with _LOCK:
         _sweep(srv.config.data_dir)
     upload_id = secrets.token_urlsafe(18)
@@ -116,7 +111,7 @@ def start(srv, by: str, unattested: bool, attestation: str | None) -> dict:
 def waiting(srv, upload_id: str, by: str) -> dict:
     """The started upload a bundle is for: the same admin's, not yet ended; it is marked as
     arriving, so no other bundle is written over it, until `done`."""
-    gone = _one(None, "upload-gone", "This upload has expired: start it again.", 404)
+    gone = _one(None, "release-upload-gone", {}, 404)
     if not upload_id.replace("-", "").replace("_", "").isalnum():
         raise gone
     where = staging(srv.config.data_dir, upload_id)
@@ -128,12 +123,7 @@ def waiting(srv, upload_id: str, by: str) -> dict:
         raise gone
     with _LOCK:
         if upload_id in _ARRIVING:
-            raise _one(
-                None,
-                "upload-under-way",
-                "This upload's bundle is already arriving: wait for it.",
-                409,
-            )
+            raise _one(None, "upload-under-way", {}, 409)
         _ARRIVING.add(upload_id)
     return record
 
@@ -150,7 +140,7 @@ def done(srv, upload_id: str) -> None:
 
 
 def too_large() -> UploadError:
-    return _one("bundle", "bundle-too-large", "At most 1 GB: no release's bundle is larger.", 413)
+    return _one("bundle", "bundle-too-large", {}, 413)
 
 
 def _problems(srv, manifest: dict, unattested: bool) -> list[FieldError]:
@@ -158,24 +148,12 @@ def _problems(srv, manifest: dict, unattested: bool) -> list[FieldError]:
     version, build, arch = manifest.get("version"), manifest["build"], machine_arch()
     problems = []
     if manifest.get("arch") != arch:
-        problems.append(
-            FieldError(
-                "bundle", "bundle-arch", f"Must be built for {arch}, this server's architecture."
-            )
-        )
+        problems.append(FieldError("bundle", "bundle-arch", {"arch": arch}))
     if version == srv.version and build == getattr(srv, "build", None):
         # Its own code draws a source on it, with nothing to install (S11.10.2.4).
-        problems.append(
-            FieldError("bundle", "own-release", "Not needed: it is this server's own release.")
-        )
+        problems.append(FieldError("bundle", "own-release"))
     if not unattested and not published_kind(str(version)):
-        problems.append(
-            FieldError(
-                "unattested",
-                "release-not-published",
-                f"{version} is not a published release: upload its build without attestation.",
-            )
-        )
+        problems.append(FieldError("unattested", "release-not-published", {"version": version}))
     return problems
 
 
@@ -188,11 +166,7 @@ def finish(srv, upload_id: str, record: dict, trust: attest.Trust | None = None)
     try:
         manifest = bundle.manifest_of(path)
     except bundle.BundleError:
-        raise _one(
-            "bundle",
-            "bundle-invalid",
-            "Must be a release bundle: the .bundle.tar file of its release.",
-        ) from None
+        raise _one("bundle", "bundle-invalid") from None
     problems = _problems(srv, manifest, unattested)
     if problems:
         raise UploadError(422, problems[0].code, problems)
@@ -206,13 +180,11 @@ def finish(srv, upload_id: str, record: dict, trust: attest.Trust | None = None)
             published = catalog.checked(srv, version, arch, path, proof, trust)
         entry_id = catalog.store(srv, path, version, arch, published=published, by=record["by"])
     except attest.AttestError as e:
-        raise _one(
-            "attestation", "attestation-refused", f"Does not check against the bundle: {e}."
-        ) from None
+        raise _one("attestation", "attestation-refused", {"why": e}) from None
     except bundle.BundleError as e:
-        raise _one("bundle", "bundle-unusable", f"Cannot be installed here: {e}.") from None
+        raise _one("bundle", "bundle-unusable", {"why": e}) from None
     except catalog.Refused as e:
-        raise _one("unattested", e.code, e.message) from None
+        raise UploadError(422, e.code, [FieldError("unattested", e.code, said=e.message)]) from None
     with srv.db.tx(unscoped="releases.upload: recorded") as s:
         activity.record(
             s,

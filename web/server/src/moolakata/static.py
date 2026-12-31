@@ -87,15 +87,10 @@ class Static:
     def file(self, version: str, rel: str) -> Response:
         if version != self.version:
             # A page from before an upgrade asking for an old file: the update pill reloads it.
-            raise Problem(
-                404,
-                "old-version",
-                "This page is not from the app's current version: reload it.",
-                headers={"Cache-Control": "no-store"},
-            )
+            raise Problem(404, "old-version", headers={"Cache-Control": "no-store"})
         target = pages.served(self.ui, rel)
         if target is None:
-            raise Problem(404, "not-found", "Not found")
+            raise Problem(404, "not-found")
         # Served from memory, on the event loop: a file read on a worker thread would wait
         # behind the API's requests when they are busy, and the page couldn't load.
         if self.dev:
@@ -112,7 +107,7 @@ class Static:
 
     def demo_page(self) -> Response:
         if not self.demo.is_file():
-            raise Problem(404, "not-found", "The demo is not part of this installation.")
+            raise Problem(404, "demo-not-installed")
         return FileResponse(
             self.demo,
             media_type="text/html; charset=utf-8",
@@ -149,7 +144,7 @@ def router(static: Static) -> APIRouter:
     @r.api_route("/ui/api/{rest:path}", methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"])
     def api_unknown(rest: str):
         # Registered after every API route (app.py includes this router last).
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
 
     @r.get("/ui/linked/{link_id}/v/{version}/{rel:path}")
     def linked_file(link_id: str, version: str, rel: str, request: Request):

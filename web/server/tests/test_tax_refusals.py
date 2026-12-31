@@ -22,18 +22,18 @@ FILINGS = [
     ({"jurisdiction": "state", "place": ""}, "place-missing"),
     ({"form": " "}, "form-missing"),
     ({"progress": "done"}, "progress-invalid"),
-    ({"filingStatus": "Happily"}, "status-invalid"),
+    ({"filingStatus": "Happily"}, "filing-status-invalid"),
     ({"sentBy": "fax"}, "sent-invalid"),
     ({"resultKind": "windfall"}, "result-invalid"),
     ({"progress": "filed"}, "filed-on-missing"),
     ({"payments": [{"quarter": 5, "amount": "100"}]}, "quarter-invalid"),
     ({"payments": [{"quarter": 1, "amount": "-1"}]}, "amount-invalid"),
     ({"amendsId": UNKNOWN_FILING}, "filing-unknown"),
-    ({"resultKind": "refund", "resultTransactionId": UNKNOWN_TXN}, "not-found"),
+    ({"resultKind": "refund", "resultTransactionId": UNKNOWN_TXN}, "transaction-not-found"),
     ({"resultTransactionId": UNKNOWN_TXN}, "not-of-kind"),  # no refund or amount owed: none
 ]
 BOOKS = [
-    ({"year": 1990}, "year-invalid"),
+    ({"year": 1990}, "tax-year-invalid"),
     ({"filers": "nobody"}, "filers-without-you"),
 ]
 
@@ -85,7 +85,7 @@ def test_a_book_keeps_its_year_and_a_carryover_share_is_never_negative(jane):
     got = jane.get(f"/ui/api/tax-books/{b['id']}").json()
     record = {"id": b["id"], "version": got["version"]}
     _refused(change(jane, "TaxBk", record, year=2024), "book-fixed")
-    _refused(change(jane, "TaxBk", record, carryoverShareShort="-5.00"), "amount-invalid")
+    _refused(change(jane, "TaxBk", record, carryoverShareShort="-5.00"), "loss-carried-negative")
 
 
 def test_a_filing_stays_in_its_book_and_never_amends_itself(jane):
@@ -103,7 +103,7 @@ def test_a_filing_stays_in_its_book_and_never_amends_itself(jane):
     [
         ({"quarter": 0}, "quarter-invalid"),
         ({"amount": "-1"}, "amount-invalid"),
-        ({"transactionId": UNKNOWN_TXN}, "not-found"),
+        ({"transactionId": UNKNOWN_TXN}, "transaction-not-found"),
     ],
     ids=["quarter", "amount", "transaction"],
 )
@@ -193,7 +193,7 @@ def test_only_its_filers_add_an_account_and_each_once(server, jane):
     assert share(jane, "tax-book", b["id"], users={_me(dave): "write"}).status_code == 200
     share(jane, "account", acct["id"], users={_me(dave): "read"})
     _said(make(dave, "TxBkA", bookId=b["id"], accountId=acct["id"], counted=False), "bookId",
-          "filers-only", "Only its filers add or leave out accounts.", 403)  # fmt: skip
+          "filers-only-accounts", "Only its filers add or leave out accounts.", 403)  # fmt: skip
     assert (
         make(jane, "TxBkA", bookId=b["id"], accountId=acct["id"], counted=False).status_code == 200
     )
@@ -203,10 +203,11 @@ def test_only_its_filers_add_an_account_and_each_once(server, jane):
     (left,) = d["leftOut"]
     record = {"id": left["rowId"], "version": left["rowVersion"]}
     other = make(jane, "Acct", name="Checking", type="checking").json()
-    _said(change(jane, "TxBkA", record, accountId=other["id"]), "accountId", "account-fixed",
+    _said(change(jane, "TxBkA", record, accountId=other["id"]), "accountId",
+          "tax-book-account-fixed",
           "Cannot move this tax book's account to another book or account.")  # fmt: skip
     assert change(jane, "TxBkA", _unknown("TxBkA"), counted=True).status_code == 404
-    _said(change(dave, "TxBkA", record, counted=True), None, "filers-only",
+    _said(change(dave, "TxBkA", record, counted=True), None, "filers-only-accounts",
           "Only its filers add or leave out accounts.", 403)  # fmt: skip
     assert saved(change(jane, "TxBkA", record, counted=True))
     d = jane.get(f"/ui/api/tax-books/{b['id']}").json()
@@ -216,7 +217,7 @@ def test_only_its_filers_add_an_account_and_each_once(server, jane):
 def test_a_dependent_is_one_of_the_households_people_and_stays_in_its_book(jane):
     b = _book(jane)
     _said(make(jane, "TxDep", bookId=b["id"], personId=new_id("Persn"),
-               claimedAs="qualifying child", months=12), "personId", "person-unknown",
+               claimedAs="qualifying child", months=12), "personId", "person-not-of-household",
           "Must be one of the household's people.")  # fmt: skip
     kid = make(jane, "Persn", name="Lisa", sex="female", birthYear=2015).json()["id"]
     r = make(jane, "TxDep", bookId=b["id"], personId=kid, claimedAs="qualifying child",
@@ -276,7 +277,8 @@ def test_a_payment_stays_with_its_filing(jane):
 @pytest.mark.parametrize(
     ("fields", "field", "code", "words"),
     [
-        ({"direction": "sent"}, "direction", "direction-invalid", "Must be received or filed."),
+        ({"direction": "sent"}, "direction", "form-direction-invalid",
+         "Must be received or filed."),
         ({"form": " "}, "form", "form-missing", "This field is required."),
         ({"direction": "filed", "filingId": UNKNOWN_FILING}, "filingId", "filing-unknown",
          "Must be one of this book's filings."),

@@ -13,6 +13,7 @@ import re
 from decimal import Decimal, InvalidOperation
 from itertools import pairwise
 
+from .. import words
 from .parsed import ParsedFile, ReadError, Row, Security, occ_symbol
 
 DATE_FORMATS = [
@@ -257,25 +258,23 @@ def amount(text: str | None) -> Decimal | None:
 
 
 def check_mapping(mapping: dict) -> list[tuple[str, str]]:
-    """What is missing from a mapping, as (field, message)."""
+    """What is missing from a mapping, as (field, the refusal's code)."""
     problems = []
     if not mapping.get("date"):
-        problems.append(("date", "Must choose the date column."))
+        problems.append(("date", "mapping-no-date"))
     if not mapping.get("dateFormat"):
-        problems.append(("dateFormat", "Must choose how the dates are written."))
+        problems.append(("dateFormat", "mapping-no-date-format"))
     if not (mapping.get("amount") or mapping.get("debit") or mapping.get("credit")):
-        problems.append(
-            ("amount", "Must choose the amount column, or the debit and credit columns.")
-        )
+        problems.append(("amount", "mapping-no-amount"))
     if not mapping.get("payee") and not mapping.get("symbol"):
-        problems.append(("payee", "Must choose the description or payee column."))
+        problems.append(("payee", "mapping-no-payee"))
     return problems
 
 
 def read(data: bytes, mapping: dict) -> ParsedFile:
     problems = check_mapping(mapping)
     if problems:
-        raise ReadError(problems[0][1])
+        raise ReadError(words.text(problems[0][1]))
     rows, gaps = _rows(decode(data), mapping.get("delimiter") or ",")
     skip = int(mapping.get("skipRows") or 0)
     rows = rows[: _body_end(gaps, skip)]

@@ -117,7 +117,7 @@ class SettingOut(SettingRecord):
 
 def _setting_admin(ctx) -> Caller:
     if not ctx.caller.admin:
-        raise Problem(403, "admins-only", "Only admins can do this.")
+        raise Problem(403, "admins-only")
     return ctx.caller
 
 
@@ -130,18 +130,16 @@ def _refuse_internal(key: str) -> None:
     """A certificate pin or the key told to peers is the server's own, written by its own route
     or task (S1.6.2.4, link-protocol.md §4.5), never by a save."""
     if _internal(key):
-        raise refuse(
-            "key", "setting-internal", "Cannot change this setting: the server keeps it itself."
-        )
+        raise refuse("key", "setting-internal")
 
 
 def _setting_create(ctx, record_id: str, body: SettingRecord) -> None:
     _setting_admin(ctx)
     if body.key not in settings.DEFINITIONS and body.key not in SEALED:
-        raise refuse("key", "setting-unknown", "Not a setting.")
+        raise refuse("key", "setting-unknown")
     _refuse_internal(body.key)
     if settings.row_of(ctx.s, body.key) is not None:
-        raise refuse("key", "setting-saved", "Already saved: change it.", 409)
+        raise refuse("key", "setting-saved", 409)
     row = Setting(id=record_id, key=body.key, value="null", updatedById=ctx.caller.id)
     _setting_apply(ctx, row, body, new=True)
     ctx.s.add(row)
@@ -151,7 +149,7 @@ def _setting_editable(ctx, record_id: str) -> Setting:
     _setting_admin(ctx)
     row = ctx.s.get(Setting, record_id)
     if row is None or row.deleted:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     return row
 
 
@@ -162,7 +160,7 @@ def _setting_current(ctx, row: Setting) -> dict:
 
 def _setting_update(ctx, row: Setting, body: SettingRecord) -> None:
     if body.key != row.key:
-        raise refuse("key", "setting-fixed", "Cannot change a setting's key.")
+        raise refuse("key", "setting-fixed")
     _setting_apply(ctx, row, body, new=False)
 
 
@@ -178,7 +176,7 @@ def _setting_apply(ctx, row: Setting, body: SettingRecord, new: bool) -> None:
         # it. Kept once every setting of the save is in, for the host the save names.
         v = body.value
         if v is not None and _box(v) is None:
-            raise refuse(body.key, "box-invalid", "Must be a credential sealed for Courier.")
+            raise refuse(body.key, "box-invalid")
         from .deps import recent_auth
 
         recent_auth(c)  # a credential: the password again (S13.7.2)
@@ -188,7 +186,7 @@ def _setting_apply(ctx, row: Setting, body: SettingRecord, new: bool) -> None:
     else:
         value = settings.coerce(body.key, body.value)
         if body.key == "bitcoinSource" and value == "stub" and not srv.config.stubs:
-            raise refuse(body.key, "source-unknown", "Only with dev mode's stubs (--stubs).")
+            raise refuse(body.key, "source-needs-stubs")
         if body.key == "backupCopies":
             _fewer_copies(srv, body.key, settings.get(s, body.key), value)
         if value != settings.get(s, body.key) or new:
@@ -244,11 +242,7 @@ def _settings_after(ctx) -> None:
     if settings.get(s, "signupEnabled") and missing and not srv.config.dev:
         # At the key this save changed: sign-up turned on, or what it needs taken away.
         key = next(k for k in ("signupEnabled", *missing) if k in notes["ids"])
-        message = (
-            "Cannot turn on sign-up yet: it sends links by email. Set up SMTP "
-            "and the public URL first."
-        )
-        refuse_all([FieldError(key, "signup-needs-email", message, notes["ids"][key])])
+        refuse_all([FieldError(key, "signup-needs-email", id=notes["ids"][key])])
     cleared = _sealed_after(ctx, notes)
     # Clearing the username clears the password: nothing signs in with it (S16.2); Courier
     # forgets it after the save, as for a new host (S19.6.3).
@@ -319,7 +313,9 @@ def _sealed_after(ctx, notes: dict) -> list[str]:
                     s, setting, courier.named_host(s, setting), host, sealed, when, c.id
                 )
             except CourierError as e:
-                problems.append(FieldError(setting, e.code, e.message, notes["ids"][setting]))
+                problems.append(
+                    FieldError(setting, e.code, id=notes["ids"][setting], said=e.message)
+                )
         elif host_key in notes["changed"]:
             if courier.clear(s, setting, c.id):
                 cleared.append(setting)
@@ -345,8 +341,7 @@ def _sign_in_needs_tls(s, notes: dict) -> list[FieldError]:
     key = next((k for k in keys if k in notes["ids"]), None)
     if key is None:
         return []
-    message = "Must be STARTTLS or TLS to sign in."
-    return [FieldError(key, "sign-in-needs-tls", message, notes["ids"][key])]
+    return [FieldError(key, "sign-in-needs-tls", id=notes["ids"][key])]
 
 
 def _sign_in_needs_password(s, notes: dict) -> list[FieldError]:
@@ -360,10 +355,7 @@ def _sign_in_needs_password(s, notes: dict) -> list[FieldError]:
         return []
     if not settings.get(s, "smtpUsername") or manage.bound_here(s, "smtpPassword"):
         return []
-    message = "This field is required to sign in with the username."
-    return [
-        FieldError("smtpPassword", "password-needed", message, notes["ids"].get("smtpPassword"))
-    ]
+    return [FieldError("smtpPassword", "password-needed", id=notes["ids"].get("smtpPassword"))]
 
 
 def _setting_delete(ctx, row: Setting) -> None:
@@ -521,7 +513,7 @@ def opened_email(email_id: str, request: Request, c: Caller = Depends(admin)):
     with srv.db.tx(user=c.id) as s:
         row = s.get(QueuedEmail, email_id)
         if row is None or row.deleted or row.state != "kept":
-            raise Problem(404, "not-found", "No such email.")
+            raise Problem(404, "email-not-found")
         text = opened(row)
         to = by_login(s, row.recipient)
         activity.record(
@@ -640,9 +632,7 @@ def bitcoin_certificate(body: TrustCertificate, request: Request, c: Caller = De
     if not re.fullmatch(r"[0-9a-f]{64}", sha):
         from ..errors import refuse
 
-        raise refuse(
-            "sha256", "fingerprint-invalid", "Must be the SHA-256 fingerprint Test showed."
-        )
+        raise refuse("sha256", "fingerprint-invalid")
     with server(request).db.tx(user=c.id) as s:
         settings.put(s, "bitcoinNodeCert", sha, c.id)
         settings.put(s, "bitcoinNodeCertOffered", None, c.id)
@@ -667,12 +657,12 @@ def bitcoin_test(request: Request, c: Caller = Depends(admin)):
     srv = server(request)
     with srv.db.read(user=c.id) as s:
         if not sync.courier_ready(s):
-            raise Problem(409, "courier-not-paired", str(WaitsForCourier()))
+            raise Problem(409, "courier-not-paired", said=str(WaitsForCourier()))
         src = sync.source(srv, s)
     try:
         return BitcoinTest(answer=src.test())
     except SourceError as e:
-        raise Problem(502, "source-failed", str(e)) from None
+        raise Problem(502, "source-failed", said=str(e)) from None
 
 
 @router.post("/settings/email/test", response_model=TestEmail)
@@ -686,21 +676,16 @@ def email_test(request: Request, c: Caller = Depends(admin)):
 
     srv = server(request)
     if not c.user.email:
-        raise Problem(409, "no-email", "Your profile has no email address to send to.")
+        raise Problem(409, "no-email")
     with srv.db.read(user=c.id) as s:
         smtp = smtp_settings(s, srv.config)
         name = settings.get(s, "serverName")
         where = courier_mail.peer(s)
         away = courier_mail.away(s)
     if smtp is None:
-        raise Problem(
-            422,
-            "smtp-not-set",
-            "Not saved yet: save the SMTP host first.",
-            [FieldError("smtpHost", "smtp-not-set", "Not saved yet: save the SMTP host first.")],
-        )
+        raise Problem(422, "smtp-not-set", {}, [FieldError("smtpHost", "smtp-not-set")])
     if where is None:
-        raise Problem(409, "courier-away", f"Not sent: {away or 'Courier is locked'}.")
+        raise Problem(409, "courier-away", {"why": away or "Courier is locked"})
     test = Email(c.user.email, "test", {"server": name})
     values = mailcheck.check(test.template, test.values, smtp.address)
     call = courier_mail.body(ids.new_id("Email"), smtp, test.to, test.template, values,
@@ -708,12 +693,12 @@ def email_test(request: Request, c: Caller = Depends(admin)):
     try:
         answer = courier_mail.send(srv, where, call)
     except courier_mail.Away as e:
-        raise Problem(502, "courier-away", f"Not sent: {e.why}.") from None
+        raise Problem(502, "courier-away", {"why": e.why}) from None
     if answer.capped:
         courier_mail.capped(srv)
     if answer.result != "sent":
         why = answer.why or answer.reply or answer.result
-        raise Problem(502, "smtp-failed", f"The test email was not sent: {why}.")
+        raise Problem(502, "smtp-failed", {"why": why})
     return TestEmail(to=c.user.email)
 
 
@@ -779,11 +764,7 @@ def reread_all(request: Request, c: Caller = Depends(admin)):
     # Every document in the household, whoever's: the server's work, for an admin.
     with srv.db.tx(unscoped="documents: every one read again, for an admin") as s:
         if not settings.get(s, "readReceipts"):
-            raise Problem(
-                409,
-                "reading-off",
-                "Cannot read the receipts again while Read receipts is off: turn it on first.",
-            )
+            raise Problem(409, "reading-off-again")
         ids = []
         for r in s.scalars(
             ordered(
@@ -1029,12 +1010,7 @@ async def verify_key(body: PhraseIn, request: Request, c: Caller = Depends(admin
         lockout = settings.get(s, "lockoutFailures"), settings.get(s, "lockoutMinutes")
     wait = guard.locked(address)
     if wait:
-        raise Problem(
-            429,
-            "locked-out",
-            "Too many wrong phrases: try again later.",
-            headers={"Retry-After": str(int(wait) + 1)},
-        )
+        raise Problem(429, "locked-out", headers={"Retry-After": str(int(wait) + 1)})
     with guard.attempt(address, lockout[0]):
         delay = guard.delay(LOGIN)
         if delay:
@@ -1043,7 +1019,7 @@ async def verify_key(body: PhraseIn, request: Request, c: Caller = Depends(admin
             key = phrase.from_words(body.phrase)
         except phrase.PhraseError as e:
             guard.failed(LOGIN, address, *lockout)
-            raise Problem(422, "phrase-invalid", f"Not a recovery phrase: {e}") from None
+            raise Problem(422, "phrase-invalid", {"why": e}) from None
         ring = master.read_keyring(srv.config.keyring_path)
         try:
             master.unwrap(key, ring)
@@ -1057,7 +1033,7 @@ async def verify_key(body: PhraseIn, request: Request, c: Caller = Depends(admin
                     for_admins=True,
                     detail={"fingerprint": master.fingerprint(key)},
                 )
-            raise Problem(403, "phrase-wrong", "Those words are not this server's key.") from None
+            raise Problem(403, "phrase-words-wrong") from None
     fingerprint = master.fingerprint(key)
     with srv.db.tx(user=c.id) as s:
         entry = activity.record(
@@ -1138,13 +1114,11 @@ def _copies_choices(srv, chosen: dict[str, str]) -> dict[str, str]:
     from ..store import copies, reencrypt
 
     if any(v not in reencrypt.CHOICES for v in chosen.values()):
-        raise refuse(
-            "copies", "choice-invalid", "Must be reencrypt, delete or leave for each copy."
-        )
+        raise refuse("copies", "copy-choice-invalid")
     kept = [c.name for c in copies.copies(srv.config)]
     if set(chosen) - set(kept):
         # A choice for a copy the host doesn't keep is refused, never dropped (R3.11).
-        raise refuse("copies", "copy-unknown", "Only the copies this server keeps.")
+        raise refuse("copies", "copy-unknown")
     return {name: chosen.get(name, "reencrypt") for name in kept}
 
 
@@ -1167,7 +1141,7 @@ def key_reencrypt(body: ReencryptIn, request: Request, c: Caller = Depends(admin
         try:
             reencrypt.schedule(srv.config, choices, c.id, "settings")
         except RefuseStart as e:
-            raise Problem(409, "reencrypt-pending", str(e)) from None
+            raise Problem(409, "reencrypt-pending", said=str(e)) from None
     with srv.db.tx(user=c.id) as s:
         activity.record(
             s, "keys.reencrypt-scheduled", actor=c.id, for_admins=True, detail={"copies": choices}
@@ -1228,7 +1202,7 @@ def rotate(body: RotateIn, request: Request, c: Caller = Depends(admin)):
     srv = server(request)
     made = srv.rotations.get(body.token)
     if made is None:
-        raise Problem(410, "phrase-gone", "That phrase is not on offer now: show a new one.")
+        raise Problem(410, "phrase-gone", {"what": "phrase"})
     words_wrong(made, body.words)
     choices = _copies_choices(srv, dict(body.copies))
     with guarded(request, c.user.username) as address:
@@ -1245,12 +1219,8 @@ def rotate(body: RotateIn, request: Request, c: Caller = Depends(admin)):
             with srv.db.tx(user=c.id) as s:
                 count_failure(s, srv.sign_in, c.user.username, address, s.get(User, c.id))
             if how == "break-glass":
-                raise refuse(
-                    "code", "code-wrong", "That code is not the one issued, or it expired.", 403
-                )
-            raise refuse(
-                "phrase", "phrase-wrong", "That is not this server's recovery phrase.", 403
-            )
+                raise refuse("code", "email-code-wrong", 403)
+            raise refuse("phrase", "phrase-wrong", 403)
     old_fp = master.fingerprint(srv.store.keys.master_id)
     with srv.maintenance_lock:
         try:
@@ -1258,7 +1228,7 @@ def rotate(body: RotateIn, request: Request, c: Caller = Depends(admin)):
                 srv.config, srv.store, made.key, choices, c.id
             )
         except RefuseStart as e:
-            raise Problem(409, "reencrypt-pending", str(e)) from None
+            raise Problem(409, "reencrypt-pending", said=str(e)) from None
     srv.rotations.clear()
     new_fp = master.fingerprint(made.key)
     with srv.db.tx(user=c.id) as s:
@@ -1355,12 +1325,10 @@ def remove_copy(name: str, body: PhraseIn, request: Request, c: Caller = Depends
         if not right:
             with srv.db.tx(user=c.id) as s:
                 count_failure(s, srv.sign_in, c.user.username, address, s.get(User, c.id))
-            raise refuse(
-                "phrase", "phrase-wrong", "That is not this server's recovery phrase.", 403
-            )
+            raise refuse("phrase", "phrase-wrong", 403)
     found = copies.find(srv.config, name)
     if found is None:
-        raise Problem(404, "not-found", "No such copy.")
+        raise Problem(404, "copy-not-found")
     copies.remove(found)
     with srv.db.tx(user=c.id) as s:
         activity.record(s, "keys.copy-removed", actor=c.id, for_admins=True, detail={"name": name})
@@ -1379,7 +1347,7 @@ def forget_previous_key(fingerprint: str, request: Request, c: Caller = Depends(
     # The keyring is written under the maintenance lock, never beside a rotation.
     with srv.maintenance_lock:
         if not copies.forget_previous(srv.config, fingerprint):
-            raise Problem(404, "not-found", "No such previous key.")
+            raise Problem(404, "previous-key-not-found")
     k = srv.store.keys
     srv.store.keys = master.Unlocked(
         k.master_id, master.read_keyring(srv.config.keyring_path), k.keys, k.data_key
@@ -1453,12 +1421,7 @@ def _fewer_copies(srv, key: str, was: int, value: int) -> None:
     from ..store import maintenance
 
     if value < was and value < maintenance.backup_days(srv.config):
-        raise refuse(
-            key,
-            "phrase-needed",
-            "Must have the recovery phrase: fewer days than the backups kept deletes some.",
-            403,
-        )
+        raise refuse(key, "phrase-needed", 403)
 
 
 class CopiesIn(Model):
@@ -1481,17 +1444,13 @@ def backup_copies(body: CopiesIn, request: Request, c: Caller = Depends(admin)):
     try:
         value = settings.coerce("backupCopies", body.copies)
     except Problem:
-        raise refuse("copies", "value-invalid", "Must be between 3 and 365.") from None
+        raise refuse("copies", "value-invalid") from None
     with srv.db.read(user=c.id) as s:
         was = settings.get(s, "backupCopies")
     if value < was and value < maintenance.backup_days(srv.config):
         recent_auth(c)
         if not body.phrase:
-            raise refuse(
-                "phrase",
-                "phrase-needed",
-                "Must have the recovery phrase: fewer days than the backups kept deletes some.",
-            )
+            raise refuse("phrase", "phrase-needed")
         with guarded(request, c.user.username) as address:
             try:
                 right = master.key_id(phrase.from_words(body.phrase)) == srv.store.keys.master_id
@@ -1500,9 +1459,7 @@ def backup_copies(body: CopiesIn, request: Request, c: Caller = Depends(admin)):
             if not right:
                 with srv.db.tx(user=c.id) as s:
                     count_failure(s, srv.sign_in, c.user.username, address, s.get(User, c.id))
-                raise refuse(
-                    "phrase", "phrase-wrong", "That is not this server's recovery phrase.", 403
-                )
+                raise refuse("phrase", "phrase-wrong", 403)
     with srv.db.tx(user=c.id) as s:
         settings.put(s, "backupCopies", value, c.id)
         activity.record(
@@ -1521,7 +1478,7 @@ def backup_now(request: Request, c: Caller = Depends(admin)):
     srv = server(request)
     job = srv.jobs.create("backup", c.id)
     if not srv.tasks.run_now("backups", srv.jobs.follow(job)):
-        raise Problem(503, "not-available", "Backups cannot run right now.")
+        raise Problem(503, "backups-not-available")
     with srv.db.tx(user=c.id) as s:
         activity.record(s, "backups.started", actor=c.id, for_admins=True)
     return accepted(job)
@@ -1625,9 +1582,9 @@ def prune_files(body: PruneIn, request: Request, c: Caller = Depends(admin)):
     with srv.db.tx(unscoped="storage: files pruned by an admin") as s:
         rows = retention.prunable(s, body.categories, body.deleted)
         if not rows:
-            raise refuse("categories", "nothing-to-prune", "No files to prune in what is ticked.")
+            raise refuse("categories", "nothing-to-prune")
         if body.count != len(rows):
-            raise refuse("count", "count-mismatch", f"Must be {len(rows):,} to prune them.")
+            raise refuse("count", "count-mismatch", rows_count=len(rows))
         files = retention.mark_pruned(s, rows, c.id)
         activity.record(
             s,

@@ -20,7 +20,7 @@ from moolakata.ui.save import Ctx
 NAME = ("name", "name-invalid", "Must be a name to tell it apart, of up to 60 letters.")
 DAYS = ("days", "days-invalid", "Must be 30 days, 90 days or a year.")
 ITEMS = ("items", "items-missing", "Choose at least one account or portfolio.")
-UNSEEN = ("items", "not-found", "Only accounts and portfolios you can see.")
+UNSEEN = ("items", "token-scope-unseen", "Only accounts and portfolios you can see.")
 
 
 @pytest.fixture
@@ -112,7 +112,7 @@ def test_a_token_not_there_is_refused_as_not_found_in_its_words(server, jane):
     r = remove(jane, "Token", gone)
     assert r.status_code == 404, r.text
     assert [(e["field"], e["code"], e["message"], e["id"]) for e in r.json()["errors"]] == [
-        (None, "not-found", "No such token.", gone["id"])
+        (None, "token-not-found", "No such token.", gone["id"])
     ]
 
 
@@ -132,7 +132,7 @@ def test_only_its_makers_live_token_is_theirs_to_revoke(server, jane):
         for other in (johns["id"], revoked["id"]):
             with pytest.raises(Problem) as refused:
                 ui_tokens._token_editable(ctx, other)
-            assert refused.value.code == "not-found", other
+            assert refused.value.code == "token-not-found", other
 
 
 def test_a_token_revoked_is_its_makers_own_doing_named_as_kept(server, jane):

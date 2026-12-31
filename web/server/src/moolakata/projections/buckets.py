@@ -130,23 +130,21 @@ def problems(inputs: dict, goal) -> list[FieldError]:
             continue
         at = f"inputs.overrides.{k}"
         if goal != "retirement":
-            out.append(FieldError(at, "input-unknown", "Not a figure a projection overrides."))
+            out.append(FieldError(at, "input-unknown"))
         elif not _number(overrides[k], 0, assumptions.RATE_MOST):
-            out.append(FieldError(at, "input-invalid", assumptions.RATE_WORDS))
+            out.append(FieldError(at, "input-tax-rate-invalid"))
     order = inputs.get("drawFrom")
     if order is not None and order not in ORDERS:
-        out.append(FieldError("inputs.drawFrom", "draw-from-invalid",
-                              "Must be an order of the three buckets, each once."))  # fmt: skip
+        out.append(FieldError("inputs.drawFrom", "draw-from-invalid"))
     roth = inputs.get("rothPart")
     if roth is None:
         return out
     if not isinstance(roth, dict):
-        out.append(FieldError("inputs.rothPart", "input-not-group", "Must be a group of figures."))
+        out.append(FieldError("inputs.rothPart", "input-not-group"))
         return out
     for k, v in roth.items():
         if v is not None and not _number(v, 0, 100):
-            out.append(FieldError(f"inputs.rothPart.{k}", "input-invalid",
-                                  "Must be between 0% and 100%."))  # fmt: skip
+            out.append(FieldError(f"inputs.rothPart.{k}", "input-percent-invalid"))
     return out
 
 
@@ -158,7 +156,7 @@ def roth_problems(inputs: dict, k401s: set[str], kept=()) -> list[FieldError]:
     if not isinstance(roth, dict):
         return []
     return [
-        FieldError(f"inputs.rothPart.{k}", "roth-part-unknown", "Must be a 401(k) it is built on.")
+        FieldError(f"inputs.rothPart.{k}", "roth-part-unknown")
         for k in roth
         if k not in k401s and k not in kept
     ]

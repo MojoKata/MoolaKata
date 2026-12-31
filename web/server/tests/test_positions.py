@@ -773,13 +773,13 @@ def test_an_adjusted_contracts_trade_goes_on_under_it_on_the_side_it_was(jane):
         (
             {"kind": "symbol-change"},
             "newSymbol",
-            "symbol-required",
+            "new-symbol-required",
             "This field is required for a symbol change.",
         ),
         (
             {"kind": "symbol-change", "newSymbol": "  "},
             "newSymbol",
-            "symbol-required",
+            "new-symbol-required",
             "This field is required for a symbol change.",
         ),
         (
@@ -797,7 +797,7 @@ def test_an_adjusted_contracts_trade_goes_on_under_it_on_the_side_it_was(jane):
         (
             {"kind": "spin-off", "ratio": "1", "basisShare": "10"},
             "newSymbol",
-            "symbol-required",
+            "new-symbol-required",
             "This field is required for a spin-off.",
         ),
     ],

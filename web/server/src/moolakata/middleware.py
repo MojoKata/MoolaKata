@@ -42,12 +42,12 @@ RELEASE_BUNDLE = re.compile(r"/ui/api/settings/releases/uploads/[^/]+/bundle")
 RELEASE_BUNDLE_LIMIT = 1024 * 1024 * 1024
 
 
-def _send_problem(status: int, code: str, detail: str, headers=()):
+def _send_problem(status: int, code: str, values=None, headers=()):
     """A refusal answered before the app: a route's problem document, titled and logged by
     its id as a route's is (S13.8.3, S13.7.8), once it is sent."""
 
     async def respond(send):
-        body = json.dumps(problem_body(status, code, detail)).encode()
+        body = json.dumps(problem_body(status, code, values)).encode()
         await send(
             {
                 "type": "http.response.start",
@@ -231,7 +231,7 @@ class AddressRanges:
             path = scope["path"]
             client = scope.get("client")
             if client and self._plain(client[0]) in self.refused():
-                await _send_problem(404, "not-found", "Not found.")(send)
+                await _send_problem(404, "not-found")(send)
                 return
             which = next((w for p, w in self.PATHS if path == p or path.startswith(p + "/")), None)
             if which is not None:
@@ -240,7 +240,7 @@ class AddressRanges:
                 # range, so it is outside them: the check fails closed.
                 client = scope.get("client")
                 if not self._allowed(client[0] if client else "", ranges):
-                    await _send_problem(404, "not-found", "Not found.")(send)
+                    await _send_problem(404, "not-found")(send)
                     return
         await self.app(scope, receive, send)
 
@@ -263,9 +263,7 @@ class OriginCheck:
             host = headers.get(b"host", "")
             expected = f"{scope.get('scheme', 'http')}://{host}"
             if not origin or origin != expected:
-                await _send_problem(
-                    403, "origin-refused", "This request did not come from this server's own page."
-                )(send)
+                await _send_problem(403, "page-origin-refused")(send)
                 return
         await self.app(scope, receive, send)
 
@@ -360,7 +358,7 @@ class BodyLimit:
             # refused for its size, never told to wait for what can't succeed (S13.7.6).
             limit = min(limit, IN_FLIGHT)
         too_large = _send_problem(
-            413, "too-large", f"The request is larger than {limit // (1024 * 1024)} MB."
+            413, "too-large", {"what": "request", "megabytes": limit // (1024 * 1024)}
         )
         length = headers.get(b"content-length")
         if length and length.isdigit() and int(length) > limit:
@@ -376,9 +374,7 @@ class BodyLimit:
         )
         who = self._caller(scope, headers) if upload or big else ""
         if who is None:
-            await _send_problem(
-                401, "not-signed-in", "You are not signed in: sign in to continue."
-            )(send)
+            await _send_problem(401, "not-signed-in")(send)
             return
         # What it says it carries is held for it before the app runs, so a caller past the
         # cap is answered at once; a body without a length is counted as it arrives, and so are
@@ -392,12 +388,7 @@ class BodyLimit:
             await _server_busy(send)
             return
         if upload and self.in_flight.get(who, 0) + declared > IN_FLIGHT:
-            await _send_problem(
-                429,
-                "uploads-in-flight",
-                "More than 100 MB of uploads are arriving at once. Wait for them to finish.",
-                [(b"retry-after", b"10")],
-            )(send)
+            await _send_problem(429, "uploads-in-flight", {}, [(b"retry-after", b"10")])(send)
             return
         if upload:
             self.in_flight[who] = self.in_flight.get(who, 0) + declared
@@ -436,12 +427,7 @@ class BodyLimit:
                 await _server_busy(send)
         except _Busy:
             if not started:
-                await _send_problem(
-                    429,
-                    "uploads-in-flight",
-                    "More than 100 MB of uploads are arriving at once. Wait for them to finish.",
-                    [(b"retry-after", b"10")],
-                )(send)
+                await _send_problem(429, "uploads-in-flight", {}, [(b"retry-after", b"10")])(send)
         finally:
             if upload:
                 left = self.in_flight.get(who, 0) - max(seen, declared)
@@ -461,12 +447,7 @@ class _ServerBusy(Exception):
 
 async def _server_busy(send) -> None:
     """Every caller's uploads together past the server's ceiling (S13.7.6)."""
-    await _send_problem(
-        503,
-        "uploads-busy",
-        "The server is taking in as many uploads as it can. Try again in a moment.",
-        [(b"retry-after", b"30")],
-    )(send)
+    await _send_problem(503, "uploads-busy", {}, [(b"retry-after", b"30")])(send)
 
 
 class _Busy(Exception):
@@ -554,13 +535,8 @@ class Locked:
     MCP listeners included, answers 503 `locked`; and 503 `starting` once the store is open
     and until the server is ready, so nothing is served half built (S13.6, S13.8.4)."""
 
-    ANSWERS: ClassVar[dict[str, tuple[str, bytes]]] = {
-        "locked": (
-            "This server is locked: an admin enters the recovery phrase to open it.",
-            b"30",
-        ),
-        "starting": ("This server is starting: ask again in a moment.", b"5"),
-    }
+    # Each state's Retry-After: its words are its code's.
+    ANSWERS: ClassVar[dict[str, bytes]] = {"locked": b"30", "starting": b"5"}
 
     OPEN = frozenset(
         {
@@ -590,9 +566,12 @@ class Locked:
             and (state := self.state()) is not None
             and not self.allowed(scope["path"])
         ):
-            detail, retry = self.ANSWERS[state]
+            retry = self.ANSWERS[state]
             await _send_problem(
-                503, state, detail, [(b"retry-after", retry), (b"cache-control", b"no-store")]
+                503,
+                state,
+                {"at": "gate"},
+                [(b"retry-after", retry), (b"cache-control", b"no-store")],
             )(send)
             return
         await self.app(scope, receive, send)

@@ -52,8 +52,11 @@ def test_the_nth_weekday_of_a_month_counts_from_one_and_minus_one_is_the_last():
         ({"receivers": ["me"]}, [("receivers", "not-of-kind")]),
         ({"occasion": "festivus"}, [("occasion", "occasion-invalid")]),
         ({"occasion": "holiday:festivus"}, [("occasion", "occasion-invalid")]),
-        ({"occasion": "custom"}, [("occasion", "occasion-invalid")]),
-        ({"occasion": "custom", "occasionName": "x" * 61}, [("occasion", "occasion-invalid")]),
+        ({"occasion": "custom"}, [("occasion", "occasion-name-required")]),
+        (
+            {"occasion": "custom", "occasionName": "x" * 61},
+            [("occasion", "occasion-name-too-long")],
+        ),
         ({"occasion": "birthday", "occasionName": "Party"}, [("occasionName", "not-of-kind")]),
     ],
 )
@@ -133,7 +136,7 @@ def test_a_gift_within_a_plan_is_for_its_receivers_alone_and_its_occasion_the_pl
         None,
     )
     r = make(doe.jane, "Gift", description="X", planId=p["id"], people=[doe.lisa, doe.bart])
-    assert refused(r) == [("people", "not-a-receiver")]
+    assert refused(r) == [("people", "receivers-not-of-plan")]
     assert r.json()["errors"][0]["message"] == "Must be this plan's receivers: Bart Doe is not."
     r = make(doe.jane, "Gift", description="X", planId=p["id"], people=[doe.lisa],
              occasion="birthday")  # fmt: skip
@@ -173,7 +176,7 @@ def test_the_maker_puts_a_direct_gift_into_a_plan_they_give_in_and_its_givers_se
     assert gifts_of(doe.john) == ["Kite"]
     hers = plan(doe.john, [doe.bart])
     r = change(doe.jane, "Gift", g, planId=hers["id"])
-    assert refused(r) == [("planId", "not-found")]
+    assert refused(r) == [("planId", "gift-plan-not-found")]
 
 
 def test_only_its_maker_takes_a_gift_out_of_its_plan(doe):
@@ -655,7 +658,7 @@ def test_a_purchase_already_categorized_keeps_its_category_and_one_not_there_is_
 
     r = make(doe.jane, "Gift", description="X", people=[doe.lisa], status="bought",
              occasionYear=2026, transactionId=new_id("Txn"))  # fmt: skip
-    assert refused(r) == [("transactionId", "not-found")]
+    assert refused(r) == [("transactionId", "transaction-not-found")]
 
 
 def test_a_received_gift_names_only_active_local_users_as_receivers(doe):
@@ -1293,7 +1296,7 @@ def test_a_gift_within_a_plan_is_refused_at_each_field_another_kind_has(doe):
         ("status", "received-direct", "Must be a direct gift: a gift received is never in a plan."),
         (
             "people",
-            "not-a-receiver",
+            "receivers-not-of-plan",
             "Must be this plan's receivers: Bart Doe and Kim Doe are not.",
         ),
     ]
@@ -1347,7 +1350,7 @@ def test_linking_a_purchase_that_isnt_there_says_so(doe):
 
     r = make(doe.jane, "Gift", description="X", people=[doe.lisa], status="bought",
              occasionYear=2026, transactionId=new_id("Txn"))  # fmt: skip
-    assert _said_at(r) == [("transactionId", "not-found", "No such transaction.")]
+    assert _said_at(r) == [("transactionId", "transaction-not-found", "No such transaction.")]
 
 
 def test_a_gift_keeps_a_store_trimmed_blanks_as_none_and_a_thank_you_only_once_received(doe):
@@ -1379,7 +1382,7 @@ def test_a_gift_in_a_plan_one_doesnt_give_in_is_no_such_plan(doe):
     r = make(doe.john, "Gift", description="X", planId=p["id"], people=[doe.lisa])
     assert (r.status_code, _said_at(r)) == (
         404,
-        [("planId", "not-found", "No such gift plan.")],
+        [("planId", "gift-plan-not-found", "No such gift plan.")],
     )
 
 

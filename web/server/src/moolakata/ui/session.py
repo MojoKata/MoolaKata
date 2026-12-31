@@ -179,7 +179,7 @@ def sign_in(body: SignIn, request: Request):
     login = body.login.strip().lower()
     if not login:
         # R3.11: a blank names nobody, so it is refused at its field, never counted or hashed.
-        raise refuse("login", "login-missing", "This field is required.")
+        raise refuse("login", "login-missing")
     address = _address(request)
     locked = guard.locked(address)
     if locked:
@@ -210,11 +210,7 @@ def sign_in(body: SignIn, request: Request):
             else:
                 failed = False
                 if not user.active:
-                    raise Problem(
-                        403,
-                        "account-disabled",
-                        "This account is disabled: ask an admin to enable it.",
-                    )
+                    raise Problem(403, "account-disabled")
                 if fresh:
                     user.passwordHash = fresh
                 if twostep.is_on(user):
@@ -225,7 +221,7 @@ def sign_in(body: SignIn, request: Request):
                     admin, token = _signed_in(s, user, address=address, svc=srv.services)
     if failed:
         # Committed above: failures and lockouts stay in Activity.
-        raise Problem(401, "bad-credentials", "The username or password is not right.")
+        raise Problem(401, "bad-credentials")
     if two_step:
         return JSONResponse(TwoStepNeeded(twoStepToken=two_step).model_dump(), status_code=202)
     set_cookie(request, token)
@@ -256,9 +252,7 @@ def sign_in_code(body: TwoStepCode, request: Request):
         with srv.db.tx(unscoped="sign-in: a two-step code") as s:
             user = twostep.pending_user(s, body.token)
             if not user.active or user.deleted:
-                raise Problem(
-                    403, "account-disabled", "This account is disabled: ask an admin to enable it."
-                )
+                raise Problem(403, "account-disabled")
             how = twostep.check_code(s, srv.keys.secrets, user, body.code)
             if how is None:
                 count_failure(s, guard, login, address, user)
@@ -291,9 +285,9 @@ def sign_in_code(body: TwoStepCode, request: Request):
     finally:
         guard.checked(pending)
     if ended:
-        raise Problem(401, "two-step-expired", "Too many wrong codes. Sign in again.")
+        raise Problem(401, "two-step-expired", {"why": "tries"})
     if how is None:
-        raise refuse("code", "code-wrong", "That code is not right.", 401)
+        raise refuse("code", "sign-in-code-wrong", 401)
     set_cookie(request, token)
     return info(request, user, admin)
 
@@ -438,7 +432,7 @@ def reauth(body: Password, request: Request, c: Caller = Depends(caller)):
                 right = False
                 count_failure(s, srv.sign_in, user.username, address, user)
     if not right:
-        raise Problem(401, "password-wrong", "That is not your password.")
+        raise Problem(401, "sign-in-password-wrong")
     return Response(status_code=204)
 
 
@@ -561,7 +555,7 @@ def reactivation_request(body: SignIn, request: Request):
     login = body.login.strip().lower()
     if not login:
         # R3.11: a blank names nobody, refused at its field as at sign-in, never counted.
-        raise refuse("login", "login-missing", "This field is required.")
+        raise refuse("login", "login-missing")
     _throttle(request)
     with guarded(request, login) as address:
         with srv.db.read(unscoped="a reactivation asked") as s:

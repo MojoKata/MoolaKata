@@ -13,7 +13,7 @@ from pydantic import Field
 from sqlalchemy import false, select
 
 from .. import access, activity, clock, documents, gifts, people, webaddress
-from ..errors import REQUIRED, FieldError, Problem, not_of_kind, refuse, refuse_all
+from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all
 from ..gifts import holidays
 from ..people import owners, tree
 from ..store import scoping
@@ -380,18 +380,16 @@ def check_person_fields(body) -> dict:
     name = (body.name or "").strip()
     e += people.name_problems("name", "name", body.name)
     if body.sex not in people.SEXES:
-        e.append(FieldError("sex", "sex-invalid", "Must be female or male."))
+        e.append(FieldError("sex", "sex-invalid"))
     e += people.birthday_problems(body.birthMonth, body.birthDay, body.birthYear)
     year = clock.today().year
     if body.birthYear is not None and not year - 120 <= body.birthYear <= year:
-        e.append(FieldError("birthYear", "year-invalid", "Must be a year of birth."))
+        e.append(FieldError("birthYear", "birth-year-invalid"))
     died = body.diedOn
     if died is not None and (
         died > clock.today() or (body.birthYear is not None and died.year < body.birthYear)
     ):
-        e.append(
-            FieldError("diedOn", "died-on-invalid", "Must be a day since their birth, not ahead.")
-        )
+        e.append(FieldError("diedOn", "died-on-invalid"))
     refuse_all(e)
     return {
         "name": name,
@@ -408,7 +406,7 @@ def refuse_clash(s, name: str, birth_year: int | None, exclude=None) -> None:
     asks `/persons/clash` who it is, and shows that person instead."""
     other = people.clash(s, name, birth_year, exclude)
     if other is not None:
-        raise refuse("name", "person-exists", f"{other.name} is already here.", 409)
+        raise refuse("name", "person-exists", 409, name=other.name)
 
 
 # ---- Gifts (S7.8) ----
@@ -822,32 +820,32 @@ def _plan_values(body: PlanRecord) -> dict:
     e: list[FieldError] = []
     kind = body.occasion
     if kind == "holiday" and body.holiday not in holidays.HOLIDAYS:
-        e.append(FieldError("holiday", "holiday-invalid", "Must be one of the holidays."))
+        e.append(FieldError("holiday", "holiday-invalid"))
     name = (body.name or "").strip()
     if kind == "custom":
         # Each blank is missing, and each value given has every problem it has said (R3.11).
         e += people.name_problems("name", "name", name, 60)
         month_ok = False
         if body.month is None:
-            e.append(FieldError("month", "month-required", REQUIRED))
+            e.append(FieldError("month", "month-required"))
         elif not 1 <= body.month <= 12:
-            e.append(FieldError("month", "month-invalid", "Must be a month from 1 to 12."))
+            e.append(FieldError("month", "month-number-invalid"))
         else:
             month_ok = True
         if body.day is None:
-            e.append(FieldError("day", "day-required", REQUIRED))
+            e.append(FieldError("day", "day-required"))
         # A day its month has, 29 February among them (2000 is a leap year): R3.11, S7.7.1.
         elif not 1 <= body.day <= (calendar.monthrange(2000, body.month)[1] if month_ok else 31):
-            e.append(FieldError("day", "day-not-in-month", "Must be a day its month has."))
+            e.append(FieldError("day", "day-not-in-month"))
         last = clock.today().year + 100  # a graduation's year may be ahead
         if body.year is not None and not 1900 <= body.year <= last:
-            e.append(FieldError("year", "year-invalid", f"Must be a year from 1900 to {last}."))
+            e.append(FieldError("year", "year-invalid", {"last": last}))
     # What the occasion doesn't have is refused at it, never taken and dropped (R3.11).
     has = {"holiday": ("holiday",), "custom": ("name", "month", "day", "year")}.get(kind, ())
     own = ("holiday", "name", "month", "day", "year")
     e += not_of_kind({f: getattr(body, f) for f in own}, has)
     if not 0 <= body.leadDays <= 120:
-        e.append(FieldError("leadDays", "lead-invalid", "Must be 0 to 120 days."))
+        e.append(FieldError("leadDays", "lead-invalid"))
     refuse_all(e)
     return {
         "occasion": kind,
@@ -875,23 +873,14 @@ def _plan_sets(ctx, body: PlanRecord, kept: dict[str, list[str]], plan_id: str |
         if pid not in kept.get("receivers", []):
             p = s.get(Person, pid) if people.readable(s, c.id, pid) else None
             if p is None or p.deleted:
-                e.append(FieldError("receivers", "not-found", "Someone not here."))
+                e.append(FieldError("receivers", "someone-not-here"))
     e += people.unchoosable(s, "receivers", rec, kept.get("receivers", []))
     count = {"birthday": (1, 1), "wedding": (2, 2)}.get(body.occasion, (1, 50))
     if not count[0] <= len(rec) <= count[1]:
-        words = {
-            "birthday": "Must be one person: whose birthday it is.",
-            "wedding": "Must be the couple: two people married to each other.",
-        }.get(body.occasion, "Must be who it is for: one or more people, up to 50.")
-        e.append(FieldError("receivers", "receivers-count", words))
+        occasion = body.occasion if body.occasion in ("birthday", "wedding") else "other"
+        e.append(FieldError("receivers", "receivers-count", {"occasion": occasion}))
     elif body.occasion == "wedding" and not _married(s, rec):
-        e.append(
-            FieldError(
-                "receivers",
-                "wedding-couple",
-                "Must be the couple: two people married to each other.",
-            )
-        )
+        e.append(FieldError("receivers", "wedding-couple"))
     # A receiver taken away who has gifts here keeps them for others first (S7.7.1).
     if plan_id is not None:
         gone = set(kept["receivers"]) - set(rec)
@@ -917,11 +906,7 @@ def _plan_sets(ctx, body: PlanRecord, kept: dict[str, list[str]], plan_id: str |
                 FieldError(
                     "receivers",
                     "receiver-has-gifts",
-                    (
-                        f"Cannot remove {gifts._and([names[p].name for p in busy])} from this "
-                        "plan's receivers: the plan has gifts for them. Move those gifts to "
-                        "another receiver first."
-                    ),
+                    {"names": gifts._and([names[p].name for p in busy])},
                 )
             )
     # Givers: active local users and groups; never a receiver (S7.8.5).
@@ -938,47 +923,27 @@ def _plan_sets(ctx, body: PlanRecord, kept: dict[str, list[str]], plan_id: str |
         if uid in kept.get("givers", []) and u is None:
             continue
         if u is None or u.deleted or u.linkId is not None or not u.active:
-            e.append(FieldError("givers", "giver-invalid", "Must be a user of this household."))
+            e.append(FieldError("givers", "giver-invalid"))
         elif u.personId in receiving:
-            e.append(
-                FieldError(
-                    "givers",
-                    "giver-receives",
-                    (
-                        f"Cannot give: {u.displayName} receives in this plan, and a receiver "
-                        "is never a giver."
-                    ),
-                )
-            )
+            e.append(FieldError("givers", "giver-receives", {"displayName": u.displayName}))
     for gid in body.giverGroups:
         g = s.get(Group, gid)
         if gid in kept.get("giverGroups", []):
             continue
         if g is None or g.deleted or not g.active:
-            e.append(
-                FieldError("giverGroups", "group-invalid", "Must be a group of this household.")
-            )
+            e.append(FieldError("giverGroups", "group-invalid"))
     # Linked readers: active users of a linked server, never one where a receiver is a user.
     for uid in body.readers:
         u = users.get(uid)
         if uid in kept.get("readers", []) and u is None:
             continue
         if u is None or u.deleted or u.linkId is None or not u.active:
-            e.append(FieldError("readers", "reader-invalid", "Must be a user of a linked server."))
+            e.append(FieldError("readers", "reader-invalid"))
         elif _link_receives(s, u, receiving):
-            e.append(
-                FieldError(
-                    "readers",
-                    "reader-receives",
-                    (
-                        f"Cannot include {u.displayName}: someone this plan is for is a "
-                        "user of their server, and a plan never goes there."
-                    ),
-                )
-            )
+            e.append(FieldError("readers", "reader-receives", {"displayName": u.displayName}))
     refuse_all(e)
     if not _givers_left(s, body.givers, body.giverGroups, receiving):
-        raise refuse("givers", "givers-missing", "At least one giver, who is not a receiver.")
+        raise refuse("givers", "givers-missing")
 
 
 def _married(s, rec: list[str]) -> bool:
@@ -1066,9 +1031,7 @@ def _plan_create(ctx, record_id: str, body: PlanRecord) -> None:
     values = _plan_values(body)
     _plan_sets(ctx, body, {}, None)
     if c.id not in _givers_left(s, body.givers, body.giverGroups, set(body.receivers)):
-        raise refuse(
-            "givers", "giver-self", "Must include you: whoever makes a plan is one of its givers."
-        )
+        raise refuse("givers", "giver-self")
     gp = GiftPlan(id=record_id, **values)
     s.add(gp)
     s.flush()
@@ -1229,12 +1192,12 @@ def _budget_values(ctx, body: GiftBudgetRecord, current: GiftBudget | None = Non
     e: list[FieldError] = []
     x = gifts.plan_by_id(s, ctx.caller.id, body.planId, "write")
     if body.personId is not None and body.personId not in x.receivers:
-        e.append(FieldError("personId", "not-a-receiver", "Must be one of the plan's receivers."))
+        e.append(FieldError("personId", "not-a-receiver"))
     last = clock.today().year + 100
     if not 1900 <= body.year <= last:
-        e.append(FieldError("year", "year-invalid", f"Must be a year from 1900 to {last}."))
+        e.append(FieldError("year", "year-invalid", {"last": last}))
     if body.amount is not None and body.amount < 0:
-        e.append(FieldError("amount", "amount-invalid", "Must be zero or more."))
+        e.append(FieldError("amount", "amount-invalid"))
     refuse_all(e)
     clash = s.scalars(
         select(GiftBudget).where(
@@ -1247,7 +1210,7 @@ def _budget_values(ctx, body: GiftBudgetRecord, current: GiftBudget | None = Non
         )
     ).first()
     if clash is not None and clash is not current:
-        raise refuse("year", "budget-twice", "That year's budget is set already.", 409)
+        raise refuse("year", "budget-twice", 409)
     return {"personId": body.personId, "year": body.year, "amount": body.amount}
 
 
@@ -1278,7 +1241,7 @@ def _budget_create(ctx, record_id: str, body: GiftBudgetRecord) -> None:
 def _budget_editable(ctx, record_id: str) -> GiftBudget:
     b = ctx.s.get(GiftBudget, record_id)
     if b is None or b.deleted:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     gifts.plan_by_id(ctx.s, ctx.caller.id, b.planId, "write")
     return b
 
@@ -1289,7 +1252,7 @@ def _budget_current(ctx, b: GiftBudget) -> dict:
 
 def _budget_update(ctx, b: GiftBudget, body: GiftBudgetRecord) -> None:
     if body.planId != b.planId:
-        raise refuse("planId", "budget-fixed", "Cannot move a budget to another plan.")
+        raise refuse("planId", "budget-fixed")
     values = _budget_values(ctx, body, b)
     changed = any(getattr(b, k) != v for k, v in values.items())
     for k, v in values.items():
@@ -1372,7 +1335,7 @@ AMOUNTS = ("cost", "transactionId")
 
 
 def _occasion_ok(body: GiftRecord) -> str | None:
-    """A direct gift's occasion: why it isn't one (S7.8.1), or None."""
+    """A direct gift's occasion: why it isn't one, as the refusal's code (S7.8.1), or None."""
     o = body.occasion
     if o in ("birthday", "wedding"):
         return None
@@ -1380,11 +1343,11 @@ def _occasion_ok(body: GiftRecord) -> str | None:
         name = (body.occasionName or "").strip()
         # A blank is missing, and a name given is checked (R3.11).
         if not name:
-            return "This field is required to name the occasion."
-        return None if len(name) <= 60 else "At most 60 characters."
+            return "occasion-name-required"
+        return None if len(name) <= 60 else "occasion-name-too-long"
     if o and o.startswith("holiday:") and o.partition(":")[2] in holidays.HOLIDAYS:
         return None
-    return "Must be a birthday, a wedding anniversary, a holiday, or one named."
+    return "occasion-invalid"
 
 
 def _check_gift(ctx, body: GiftRecord, g: Gift | None, kept: dict) -> dict:
@@ -1394,17 +1357,13 @@ def _check_gift(ctx, body: GiftRecord, g: Gift | None, kept: dict) -> dict:
     e: list[FieldError] = []
     desc = body.description.strip()
     if not desc:
-        e.append(FieldError("description", "description-missing", "This field is required."))
+        e.append(FieldError("description", "description-missing"))
     if body.status not in gifts.STATUSES:
-        e.append(
-            FieldError(
-                "status", "status-invalid", "Must be idea, planned, bought, given or received."
-            )
-        )
+        e.append(FieldError("status", "status-invalid"))
     if not body.people:
-        e.append(FieldError("people", "people-missing", "This field is required."))
+        e.append(FieldError("people", "people-missing"))
     if body.cost is not None and body.cost < 0:
-        e.append(FieldError("cost", "amount-invalid", "Must be zero or more."))
+        e.append(FieldError("cost", "amount-invalid"))
     last = clock.today().year + 100
     # An idea has no year; choosing one makes it planned, and every other status has one
     # (S7.8.2).
@@ -1413,53 +1372,43 @@ def _check_gift(ctx, body: GiftRecord, g: Gift | None, kept: dict) -> dict:
     elif body.status == "idea":
         e += not_of_kind({"occasionYear": body.occasionYear})
     elif body.occasionYear is None:
-        e.append(FieldError("occasionYear", "year-missing", "This field is required."))
+        e.append(FieldError("occasionYear", "year-missing"))
     elif body.occasionYear is not None and not 1900 <= body.occasionYear <= last:
-        e.append(FieldError("occasionYear", "year-invalid", f"Must be a year from 1900 to {last}."))
+        e.append(FieldError("occasionYear", "year-invalid", {"last": last}))
     if body.status != "received":
         # Only a gift received has a thank-you and receivers (S7.8.2).
         e += not_of_kind({"thankYou": body.thankYou or None, "receivers": body.receivers})
     link = (body.link or "").strip()
     if link and (why := webaddress.why_not(link)):
-        e.append(FieldError("link", "link-invalid", why))
+        e.append(FieldError("link", why, {"most": webaddress.MOST}))
     if body.planId:
         # Within a plan: for its receivers, its occasion the plan's, never received (S7.8.1).
         x = _plan_for_gift(ctx, body.planId)
         e += not_of_kind({"occasion": body.occasion, "occasionName": body.occasionName})
         if body.status == "received":
-            e.append(
-                FieldError(
-                    "status",
-                    "received-direct",
-                    "Must be a direct gift: a gift received is never in a plan.",
-                )
-            )
+            e.append(FieldError("status", "received-direct"))
         others = [p for p in body.people if p not in x.receivers]
         if others:
             names = gifts.named(s, others)
             e.append(
                 FieldError(
                     "people",
-                    "not-a-receiver",
-                    "Must be this plan's receivers: "
-                    f"{gifts._and([names[p].name for p in others if p in names])} "
-                    f"{'is' if len(others) == 1 else 'are'} not.",
+                    "receivers-not-of-plan",
+                    {
+                        "names": gifts._and([names[p].name for p in others if p in names]),
+                        "n": len(others),
+                    },
                 )
             )
     else:
         if body.occasion and (why := _occasion_ok(body)):
-            e.append(FieldError("occasion", "occasion-invalid", why))
+            e.append(FieldError("occasion", why))
         if body.occasion != "custom":
             e += not_of_kind({"occasionName": body.occasionName})
     refuse_all(e)
     # Moving it: only its maker takes it out of its plan (S7.8.1).
     if g is not None and g.planId and body.planId != g.planId and g.ownerId != c.id:
-        raise refuse(
-            "planId",
-            "maker-only",
-            f"Only {owners.name(s, g.ownerId)}, who made it, takes it out of its plan.",
-            403,
-        )
+        raise refuse("planId", "maker-only", 403, name=owners.name(s, g.ownerId))
     # Direct gifts' people: someone the caller sees, or one the gift already names (R3.14).
     if not body.planId:
         for pid in body.people:
@@ -1472,7 +1421,7 @@ def _check_gift(ctx, body: GiftRecord, g: Gift | None, kept: dict) -> dict:
         # Linking a purchase may recategorize it under Gifts: write on its account.
         t = s.get(Transaction, body.transactionId)
         if t is None or t.deleted:
-            raise refuse("transactionId", "not-found", "No such transaction.")
+            raise refuse("transactionId", "transaction-not-found")
         access.account(s, c.id, t.accountId, "write")
     custom = body.occasion == "custom"
     return {
@@ -1499,7 +1448,7 @@ def _plan_for_gift(ctx, plan_id: str) -> gifts.Plan:
     s, c = ctx.s, ctx.caller
     perms = access.perms(s, GiftPlan, plan_id, c.id)
     if perms is None or not perms.writable:
-        raise refuse("planId", "not-found", "No such gift plan.", 404)
+        raise refuse("planId", "gift-plan-not-found", 404)
     return gifts.plan_by_id(s, c.id, plan_id)
 
 
@@ -1508,17 +1457,13 @@ def _check_receivers(ctx, body: GiftRecord, g: Gift | None, kept: dict) -> None:
     s = ctx.s
     recorder = g.ownerId if g is not None else ctx.caller.id
     if recorder not in body.receivers:
-        raise refuse(
-            "receivers",
-            "recorder-receives",
-            "Must include you: whoever records it is one of them.",
-        )
+        raise refuse("receivers", "recorder-receives")
     for uid in body.receivers:
         if uid in kept.get("receivers", []):
             continue
         u = s.get(User, uid)
         if u is None or u.deleted or u.linkId is not None or not u.active:
-            raise refuse("receivers", "receiver-invalid", "Must be a user of this household.")
+            raise refuse("receivers", "receiver-invalid")
 
 
 def _set_pairs(s, entity, key: str, g: Gift, column: str, ids_: list[str], by: str) -> None:
@@ -1589,7 +1534,7 @@ def _gift_editable(ctx, gift_id: str) -> Gift:
     # Who reads a gift but neither writes it nor received it is a linked reader, who never
     # saves here.
     if g is None or g.deleted or not (perms.writable or _receiver(s, c, g)):
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     return g
 
 
@@ -1613,9 +1558,7 @@ def _thank_you(ctx, g: Gift, body: GiftRecord, was: dict) -> None:
     asked = {**was, **body.model_dump(include=set(was))}
     other = [f for f in was if f != "thankYou" and asked.get(f) != was.get(f)]
     if other:
-        raise refuse(
-            other[0], "recorder-only", "Only whoever recorded it changes it; tick the thank-you."
-        )
+        raise refuse(other[0], "recorder-only")
     if body.thankYou == g.thankYou:
         return
     with scoping.as_server(ctx.s, "a received gift's receiver ticks its thank-you") as srv:
@@ -1731,7 +1674,7 @@ def gift_lines(gift_id: str, request: Request, c: Caller = Depends(caller)):
     """The document lines its cost is made of (S7.8.9), each a record of its own."""
     with server(request).db.read(user=c.id) as s:
         if access.perms(s, Gift, gift_id, c.id) is None:
-            raise Problem(404, "not-found", "Not found")
+            raise Problem(404, "not-found")
         return [
             _gift_line_out(gl)
             for gl in s.scalars(
@@ -1748,7 +1691,7 @@ def _gift_line_checked(ctx, body: GiftLineRecord) -> None:
     gift's is counted, on a document kept with the gift: checked once the save's ops are in,
     so a document attached and lines taken in the same save are counted (S7.8.9)."""
     if body.quantity <= 0:
-        raise refuse("quantity", "quantity-invalid", "Must be more than zero.")
+        raise refuse("quantity", "quantity-invalid")
     _gift_editable(ctx, body.giftId)
     gift_id, line_id = body.giftId, body.lineId
     ctx.verify(f"gift-line:{gift_id}:{line_id}", lambda: _gift_line_fits(ctx, gift_id, line_id))
@@ -1771,17 +1714,11 @@ def _gift_line_fits(ctx, gift_id: str, line_id: str) -> None:
         )
     )
     if kept is None:
-        raise refuse(
-            "lineId", "line-not-kept-with", "Must be a line of a document kept with the gift."
-        )
+        raise refuse("lineId", "line-not-kept-with")
     with scoping.as_server(s, "what is left of a document's line") as srv:
         ln = srv.get(DocumentLine, line_id)
         if document_lines.uses(srv, [ln])[ln.id].given > ln.quantity:
-            raise refuse(
-                "quantity",
-                "quantity-over",
-                f"At most {ln.quantity.normalize():f} of it, less what other gifts are.",
-            )
+            raise refuse("quantity", "quantity-over", quantity=ln.quantity.normalize())
 
 
 def _free_detached(ctx, gift_id: str) -> None:
@@ -1805,14 +1742,14 @@ def _gift_line_create(ctx, record_id: str, body: GiftLineRecord) -> None:
 def _gift_line_editable(ctx, record_id: str) -> GiftLine:
     gl = ctx.s.get(GiftLine, record_id)
     if gl is None or gl.deleted:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     _gift_editable(ctx, gl.giftId)
     return gl
 
 
 def _gift_line_update(ctx, gl: GiftLine, body: GiftLineRecord) -> None:
     if (body.giftId, body.lineId) != (gl.giftId, gl.lineId):
-        raise refuse("lineId", "gift-line-fixed", "Cannot move a gift's line to another gift.")
+        raise refuse("lineId", "gift-line-fixed")
     _gift_line_checked(ctx, body)
     gl.quantity = body.quantity
 

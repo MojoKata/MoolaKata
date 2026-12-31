@@ -9,15 +9,18 @@ from sqlalchemy import select
 from told import kinds, last_link, mails
 
 from moolakata import ids, settings
+from moolakata import words as table
 from moolakata.auth import passwords
 from moolakata.auth import users as accounts
 from moolakata.auth.tokens import digest
 from moolakata.errors import FieldError, Problem
 from moolakata.ids import SYSTEM
-from moolakata.people import ONE_LINE
 from moolakata.store.entities.core import Activity
 from moolakata.store.entities.users import OneTimeToken, Session, User
 from moolakata.store.sortings import ordered
+
+# A name not on one line, in the message table's words (S17.3.11).
+ONE_LINE = table.text("name-not-one-line")
 
 PW = "a long user passphrase"
 
@@ -289,7 +292,7 @@ def test_any_other_problem_sending_refuses_the_correction_whole(admin_client, se
     eve, old = _invite_eve(admin_client, server)
 
     def broken(*a, **k):
-        raise Problem(503, "mail-down", "The mail relay is down.")
+        raise Problem(503, "mail-down", {}, said="The mail relay is down.")
 
     monkeypatch.setattr(accounts, "_send_invitation", broken)
     r = change(admin_client, "User", eve, email="eve@home.lan")
@@ -558,7 +561,10 @@ def test_an_address_asked_for_is_checked_and_ones_own_is_not_taken(server):
     make_user(server, "hal")
     make_user(server, "ivy")
     c = sign_in(server, "hal")
-    for address, code in (("not an address", "email-invalid"), ("IVY@home.lan", "email-taken")):
+    for address, code in (
+        ("not an address", "email-invalid"),
+        ("IVY@home.lan", "email-taken-user"),
+    ):
         r = c.post("/ui/api/profile/email", json={"email": address})
         assert r.status_code == 422, address
         assert (r.json()["errors"][0]["field"], r.json()["errors"][0]["code"]) == ("email", code)
@@ -578,7 +584,7 @@ def test_an_address_taken_before_its_link_is_opened_is_refused(server):
     _, token = last_link(server)
     make_user(server, "ivy", email="hal@new.lan")
     r = c.post("/ui/api/email-change/confirm", json={"token": token})
-    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "email-taken"
+    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "email-taken-user"
     assert c.get("/ui/api/profile").json()["email"] == "hal@home.lan"
 
 
@@ -673,7 +679,7 @@ def test_the_last_admin_stays(admin_client, server):
     assert r.status_code == 409
     for fields in ({"name": "Bosses"}, {"active": False}):
         r = change(admin_client, "Group", g, **fields)
-        assert r.status_code == 422 and r.json()["errors"][0]["code"] == "group-built-in"
+        assert r.status_code == 422 and r.json()["errors"][0]["code"] == "admins-group-built-in"
 
 
 def test_one_of_two_admins_may_be_switched_off_and_the_last_is_refused_with_the_words_shown(
@@ -695,7 +701,7 @@ def test_groups(admin_client, server):
     assert r.status_code == 200
     g = r.json()
     r = make(admin_client, "Group", name="household")
-    assert r.json()["errors"][0]["code"] == "name-taken"
+    assert r.json()["errors"][0]["code"] == "group-name-taken"
     out = saved(change(admin_client, "Group", g, name="Family",
                        memberIds={"add": [b.id], "remove": []}))  # fmt: skip
     assert sorted(out["memberIds"]) == sorted([a.id, b.id])
@@ -938,9 +944,7 @@ def test_a_deleted_or_linked_user_signs_in_by_no_login_and_holds_no_username_or_
     them nor holds them. A live local user's are theirs, and their email address another's is
     refused in the words shown. Read unscoped, where no access view leaves a deleted user out."""
     w = _admins_world(server)
-    taken = [
-        FieldError("email", "email-taken", "Already taken: another user has this email address.")
-    ]
+    taken = [FieldError("email", "email-taken-user")]
     with server.db.read(unscoped="test") as s:
         logins = ("eve", "fay", "eve@home.lan", "fay@home.lan")
         assert [accounts.by_login(s, x) for x in logins] == [None] * 4
@@ -957,7 +961,7 @@ def test_an_email_address_is_up_to_254_characters(server):
     with server.db.read(unscoped="test") as s:
         assert accounts._email_problems(s, "a" * 245 + "@home.lan", None) == []
         assert accounts._email_problems(s, "a" * 246 + "@home.lan", None) == [
-            FieldError("email", "email-invalid", "Must be an email address.")
+            FieldError("email", "email-invalid")
         ]
 
 
@@ -1040,7 +1044,7 @@ def test_the_first_admins_refusals_come_at_once_each_at_its_field_with_the_words
     assert [(f.field, f.code, f.message) for f in p.errors] == [
         ("displayName", code, words),
         ("sex", "sex-invalid", "Must be female or male."),
-        ("password", *short.problem),
+        ("password", short.problem[0], table.text(*short.problem)),
         ("email", "email-invalid", "Must be an email address."),
     ]
     with store.db.read(unscoped="test") as s:
@@ -1062,7 +1066,7 @@ def test_the_once_published_password_is_refused_only_at_the_welcome(store):
     assert accounts.new_password(store.db, accounts.DEFAULT_PASSWORD).problem is None
     assert accounts.new_password(store.db, accounts.DEFAULT_PASSWORD, setup=True).problem == (
         accounts.IS_DEFAULT.code,
-        accounts.IS_DEFAULT.message,
+        {},
     )
 
 
@@ -1081,16 +1085,16 @@ def test_a_name_is_one_line_of_at_most_80_characters_refused_at_its_field(name, 
     code = {"At most 80 characters.": "name-too-long", ONE_LINE: "name-not-one-line"}.get(
         words, "name-required"
     )
-    expected = [] if words is None else [FieldError("name", code, words)]
+    values = {"most": 80} if code == "name-too-long" else {}
+    expected = [] if words is None else [FieldError("name", code, values)]
     assert accounts._name_problems(name, "name") == expected
+    assert [e.message for e in expected] == ([] if words is None else [words])
 
 
 def test_a_username_a_user_holds_is_taken_at_its_field_with_the_words_shown(server):
     make_user(server, "ann")
     with server.db.read(unscoped="test") as s:
-        assert accounts._username_problems(s, "ann") == [
-            FieldError("username", "username-taken", "Already taken: choose another username.")
-        ]
+        assert accounts._username_problems(s, "ann") == [FieldError("username", "username-taken")]
         assert accounts._username_problems(s, "bob") == []
 
 
@@ -1323,7 +1327,7 @@ def test_joining_with_a_password_the_rule_refuses_is_refused_at_its_field(server
         token = _plant(s, eve, "invitation", frozen + dt.timedelta(days=1))
     with pytest.raises(Problem) as e, server.db.tx(unscoped="test") as s:
         accounts.accept_invitation(s, token, chosen)
-    assert [(f.field, f.code, f.message) for f in e.value.errors] == [("password", *chosen.problem)]
+    assert [(f.field, f.code, f.values) for f in e.value.errors] == [("password", *chosen.problem)]
     with server.db.read(unscoped="test") as s:
         assert s.get(User, eve.id).passwordHash is None
 
@@ -1704,7 +1708,7 @@ def test_a_rename_to_someone_here_is_refused_with_their_name_unless_birth_years_
         409,
         "person-exists",
         "Max Ray is already here.",
-        [FieldError("displayName", "person-exists", "Max Ray is already here.")],
+        [FieldError("displayName", "person-exists", {"name": "Max Ray"})],
     )
     with server.db.tx(unscoped="test") as s:
         accounts.rename(s, s.get(User, eve.id), "Zoe Park")
@@ -1796,7 +1800,7 @@ def test_a_group_named_blank_is_refused_at_its_name_and_made_nowhere(server):
         accounts.create_group(
             s, accounts.by_login(s, "admin"), "", [], group_id=ids.new_id("Group")
         )
-    assert e.value.errors == [FieldError("name", "name-required", "This field is required.")]
+    assert e.value.errors == [FieldError("name", "name-required")]
     assert _new_activity(server, before) == []
 
 
@@ -1813,9 +1817,9 @@ def test_a_group_name_another_group_holds_in_any_case_is_refused_at_its_name_say
         )
     assert (e.value.status, e.value.code, e.value.detail, e.value.errors) == (
         422,
-        "name-taken",
+        "group-name-taken",
         "Already taken: another group has this name.",
-        [FieldError("name", "name-taken", "Already taken: another group has this name.")],
+        [FieldError("name", "group-name-taken")],
     )
 
 
@@ -1974,7 +1978,7 @@ def test_a_group_member_is_a_live_local_user_or_refused_at_its_field(server, who
     assert (e.value.status, e.value.code, e.value.errors) == (
         422,
         "user-unknown",
-        [FieldError("memberIds", "user-unknown", "Must be existing users.")],
+        [FieldError("memberIds", "user-unknown")],
     )
     assert _members(server, group_id) == [amy.id]
     assert _new_activity(server, ids_before) == []
@@ -1996,9 +2000,9 @@ def test_the_admins_group_keeps_an_active_admin_refused_with_the_words_shown(ser
     words = "The Admins group must keep at least one active admin."
     assert (e.value.status, e.value.code, e.value.detail, e.value.errors) == (
         409,
-        "last-admin",
+        "last-admin-group",
         words,
-        [FieldError("memberIds", "last-admin", words)],
+        [FieldError("memberIds", "last-admin-group")],
     )
     assert _members(server, admins) == [admin_id]
 

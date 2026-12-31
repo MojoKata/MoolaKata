@@ -25,9 +25,7 @@ DEFAULT_ADMIN = "admin"
 # The password servers made before the welcome (S10.1.2) published for their first admin: the
 # welcome still refuses it as the first admin's.
 DEFAULT_PASSWORD = "moolakata-setup"  # noqa: S105
-IS_DEFAULT = FieldError(
-    "password", "password-is-default", "Must be another password: this one is published."
-)
+IS_DEFAULT = FieldError("password", "password-is-default")
 INVITATION_DAYS = 7
 RESET_HOURS = 1
 EMAIL_CHANGE_HOURS = 24
@@ -176,11 +174,11 @@ def make_first_admin(
     from .. import people
 
     if has_users(s):
-        raise Problem(409, "admin-exists", "This server's admin is set up already: sign in.")
+        raise Problem(409, "admin-exists")
     errors = _name_problems(display_name) + _setup_problems(s, password, email, sex)
     name = (display_name or "").strip()
     if errors:
-        raise Problem(422, errors[0].code, errors[0].message, errors)
+        refuse_all(errors)
     at = now()
     u = User(
         id=ids.new_id("User"),
@@ -214,7 +212,7 @@ def _setup_problems(
 
     errors = []
     if sex is not None and sex not in people.SEXES:
-        errors.append(FieldError("sex", "sex-invalid", "Must be female or male."))
+        errors.append(FieldError("sex", "sex-invalid"))
     if password.problem:
         errors.append(FieldError("password", *password.problem))
     # The first admin is made with no user yet to leave out of the email check.
@@ -228,40 +226,27 @@ def new_password(db, password: str, setup: bool = False) -> passwords.Chosen:
     with db.read(unscoped="the password rule") as s:
         min_len = settings.get(s, "passwordMinLength")
     if setup and password == DEFAULT_PASSWORD:
-        return passwords.Chosen((IS_DEFAULT.code, IS_DEFAULT.message))
+        return passwords.Chosen((IS_DEFAULT.code, {}))
     return passwords.choose(password, min_len)
 
 
 def _email_problems(s: Db, email: str | None, user_id: str | None) -> list[FieldError]:
     email = (email or "").strip().lower()
     if not EMAIL.match(email) or len(email) > 254:
-        return [FieldError("email", "email-invalid", "Must be an email address.")]
+        return [FieldError("email", "email-invalid")]
     other = s.scalars(
         select(User).where(
             func.lower(User.email) == email, User.deleted == false(), User.linkId.is_(None)
         )
     ).first()
     if other is not None and other.id != user_id:
-        return [
-            FieldError(
-                "email", "email-taken", "Already taken: another user has this email address."
-            )
-        ]
+        return [FieldError("email", "email-taken-user")]
     return []
 
 
 def _username_shape(username: str) -> list[FieldError]:
     if not USERNAME.match(username):
-        return [
-            FieldError(
-                "username",
-                "username-invalid",
-                (
-                    "Must be 2 to 32 lowercase letters, digits, dots, dashes or underscores, "
-                    "starting with a letter or digit."
-                ),
-            )
-        ]
+        return [FieldError("username", "username-invalid")]
     return []
 
 
@@ -269,7 +254,7 @@ def _username_problems(s: Db, username: str) -> list[FieldError]:
     if bad := _username_shape(username):
         return bad
     if username_held(s, username):
-        return [FieldError("username", "username-taken", "Already taken: choose another username.")]
+        return [FieldError("username", "username-taken")]
     return []
 
 
@@ -332,14 +317,14 @@ def _take(s: Db, token: str, purpose: str) -> OneTimeToken:
     """A token is used once: found, checked and removed."""
     row = token_by_hash(s, digest(token or ""))
     if row is None or row.purpose != purpose or row.expiresAt <= now():
-        raise Problem(404, "link-not-valid", "This link has expired or was already used.")
+        raise Problem(404, "link-not-valid")
     return row
 
 
 def peek_invitation(s: Db, token: str) -> User:
     row = token_by_hash(s, digest(token or ""))
     if row is None or row.purpose != "invitation" or row.expiresAt <= now():
-        raise Problem(404, "link-not-valid", "This link has expired or was already used.")
+        raise Problem(404, "link-not-valid")
     return s.get(User, row.userId)
 
 
@@ -363,12 +348,12 @@ def invite(
         + _email_problems(s, email, None)
     )
     if sex not in people.SEXES:
-        errors.append(FieldError("sex", "sex-invalid", "Must be female or male."))
+        errors.append(FieldError("sex", "sex-invalid"))
     known = {
         g.id for g in s.scalars(ordered(select(Group).where(Group.deleted == false()), "default"))
     }
     if any(g not in known for g in groups):
-        errors.append(FieldError("groupIds", "group-unknown", "Must be existing groups."))
+        errors.append(FieldError("groupIds", "group-unknown"))
     refuse_all(errors)
     u = User(
         id=user_id or ids.new_id("User"),
@@ -422,7 +407,7 @@ def _send_invitation(s: Db, svc: Services, by: User, u: User) -> None:
 
 def resend_invitation(s: Db, svc: Services, by: User, user: User) -> None:
     if user.passwordHash is not None:
-        raise refuse(None, "already-joined", f"{user.displayName} has already joined.", 409)
+        raise refuse(None, "already-joined", 409, displayName=user.displayName)
     _send_invitation(s, svc, by, user)
     _resent(s, by, user)
 
@@ -444,9 +429,9 @@ def accept_invitation(s: Db, token: str, password: passwords.Chosen) -> User:
     row = _take(s, token, "invitation")
     user = s.get(User, row.userId)
     if user is None or user.deleted or not user.active:
-        raise Problem(404, "link-not-valid", "This link has expired or was already used.")
+        raise Problem(404, "link-not-valid")
     if password.problem:
-        raise refuse("password", *password.problem)
+        refuse_all([FieldError("password", *password.problem)])
     s.delete(row)
     user.passwordHash = password.hash
     user.passwordChangedAt = now()
@@ -493,9 +478,9 @@ def reset_password(s: Db, svc: Services, token: str, password: passwords.Chosen)
     row = _take(s, token, "reset")
     user = s.get(User, row.userId)
     if user is None or user.deleted or not user.active:
-        raise Problem(404, "link-not-valid", "This link has expired or was already used.")
+        raise Problem(404, "link-not-valid")
     if password.problem:
-        raise refuse("password", *password.problem)
+        refuse_all([FieldError("password", *password.problem)])
     s.delete(row)
     _set_password(s, svc, user, password.hash, "user.password-reset")
     return user
@@ -514,9 +499,9 @@ def change_password(
     session of the user ends at once, the changing browser's too, which its caller gives a
     new one (S13.7.1)."""
     if checked is None or new is None or checked != user.passwordHash:
-        raise refuse("currentPassword", "password-wrong", "That is not your current password.")
+        raise refuse("currentPassword", "password-wrong")
     if new.problem:
-        raise refuse("newPassword", *new.problem)
+        refuse_all([FieldError("newPassword", *new.problem)])
     _set_password(s, svc, user, new.hash, "user.password-changed")
 
 
@@ -579,7 +564,7 @@ def confirm_email_change(s: Db, token: str, svc: Services) -> User:
     row = _take(s, token, "email-change")
     user = s.get(User, row.userId)
     if user is None or user.deleted or not user.active:
-        raise Problem(404, "link-not-valid", "This link has expired or was already used.")
+        raise Problem(404, "link-not-valid")
     refuse_all(_email_problems(s, row.data, user.id))
     s.delete(row)
     old = user.email
@@ -615,12 +600,7 @@ def confirm_email_change(s: Db, token: str, svc: Services) -> User:
 
 def _last_admin_guard(s: Db, user_id: str) -> None:
     if is_admin(s, user_id) and len(admin_ids(s)) <= 1:
-        raise refuse(
-            "active",
-            "last-admin",
-            "Cannot make the last active admin inactive: make someone else an admin first.",
-            409,
-        )
+        raise refuse("active", "last-admin", 409)
 
 
 def set_active(s: Db, svc: Services, by: User, user: User, active: bool) -> list[str]:
@@ -700,7 +680,7 @@ def rename(s: Db, user: User, name: str) -> None:
     me = people.of_user(s, user.id)
     other = people.clash(s, name, me.birthYear, exclude=me.id)
     if other is not None:
-        raise refuse("displayName", "person-exists", f"{other.name} is already here.", 409)
+        raise refuse("displayName", "person-exists", 409, name=other.name)
     people.change(s, me, {"name": name})
 
 
@@ -718,15 +698,7 @@ def update_user(
         fields.append("displayName")
     if email is not None and email.strip().lower() != user.email:
         if user.passwordHash is not None:
-            raise refuse(
-                "email",
-                "email-change-by-user",
-                (
-                    "Cannot change this user's email address here: once a user has joined, "
-                    "only they change it."
-                ),
-                409,
-            )
+            raise refuse("email", "email-change-by-user", 409)
         refuse_all(_email_problems(s, email, user.id))
         _set_email(s, user, email.strip().lower())
         fields.append("email")
@@ -806,7 +778,7 @@ def _group_name_taken(s: Db, name: str, group_id: str | None) -> list[FieldError
         select(Group).where(func.lower(Group.name) == name.lower(), Group.deleted == false())
     ).first()
     if other is not None and other.id != group_id:
-        return [FieldError("name", "name-taken", "Already taken: another group has this name.")]
+        return [FieldError("name", "group-name-taken")]
     return []
 
 
@@ -850,7 +822,7 @@ def set_members(s: Db, by: User, g: Group, member_ids: list[str], record: bool =
         )
     }
     if set(users) != wanted:
-        raise refuse("memberIds", "user-unknown", "Must be existing users.")
+        raise refuse("memberIds", "user-unknown")
     current = {
         m.userId: m
         for m in s.scalars(ordered(select(UserGroup).where(UserGroup.groupId == g.id), "default"))
@@ -861,12 +833,7 @@ def set_members(s: Db, by: User, g: Group, member_ids: list[str], record: bool =
         remaining = [a for a in admin_ids(s) if a not in removed]
         added_active = [u for u in added if users[u].active]
         if not remaining and not added_active:
-            raise refuse(
-                "memberIds",
-                "last-admin",
-                "The Admins group must keep at least one active admin.",
-                409,
-            )
+            raise refuse("memberIds", "last-admin-group", 409)
     for u in added:
         if u in current:
             current[u].restore()
@@ -894,7 +861,7 @@ def set_user_groups(s: Db, by: User, user: User, group_ids_wanted: list[str]) ->
         for g in s.scalars(ordered(select(Group).where(Group.deleted == false()), "default"))
     }
     if any(g not in groups for g in group_ids_wanted):
-        raise refuse("groupIds", "group-unknown", "Must be existing groups.")
+        raise refuse("groupIds", "group-unknown")
     # Everyone is never set: every local user is in it by being one (S10.1.8).
     have = set(group_ids(s, user.id)) - {ids.EVERYONE}
     for gid in (set(group_ids_wanted) - {ids.EVERYONE}) ^ have:

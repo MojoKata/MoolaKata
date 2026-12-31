@@ -139,7 +139,10 @@
          largest unreached stretches of changed lines (shown on those lines in a pull
          request), and the run's `coverage` artifact, kept 30 days: the HTML, and the data to
          query (`server.json`, coverage.py's JSON, and `browser.lcov`: each file's lines and
-         branches missed); after each
+         branches missed); the run's `coverage-impact` artifact, each area's counts in
+         agents' `totals.json` shape with its group (server, browser, kit), from which
+         `web/dev.sh coverage-impact PR` makes a pull request's Test coverage impact table by
+         agents' `ci/coverage_impact.py`, main's last run against the pull request's; after each
          merge to `main`, the coverage site. The terminal's and the job summary's table gives
          each area's files, its lines and branches as its band's dot, a bar of ten characters
          (each a tenth) and the percentage, the counts reached, and its floor, marking an area below its

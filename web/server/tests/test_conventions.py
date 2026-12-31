@@ -181,24 +181,10 @@ def test_an_error_is_made_only_with_a_code_it_declares(cls, where, arg):
     assert declared is not None and used and used <= declared, used - (declared or set())
 
 
-def _required(n) -> bool:
-    """Words that say a value is missing (R3.11): REQUIRED, "This field is required …", or a
-    dict of them by case (`RATIO_REQUIRED[kind]`), through a ternary."""
-    import ast
-
-    if isinstance(n, ast.IfExp):
-        return _required(n.body) and _required(n.orelse)
-    if isinstance(n, ast.Name):
-        return n.id == "REQUIRED"
-    if isinstance(n, ast.Subscript):
-        return isinstance(n.value, ast.Name) and n.value.id.endswith("_REQUIRED")
-    return isinstance(n, ast.Constant) and str(n.value).startswith("This field is required")
-
-
 def _refusals_by_code():
-    """(file, the function it is in, its field, code, words) of each refusal the server makes
-    with a literal code: refuse(field, code, words), FieldError(field, code, words) and
-    Problem(status, code, detail), the function's own line telling apart two of one name."""
+    """(file, the function it is in, its field, code, call) of each refusal the server makes
+    with a literal code: refuse(field, code, …), FieldError(field, code, …) and
+    Problem(status, code, …), the function's own line telling apart two of one name."""
     import ast
 
     from moolakata import paths
@@ -213,7 +199,7 @@ def _refusals_by_code():
                 yield from walk(ch, inner)
 
         for fn, node in walk(ast.parse(path.read_text()), None):
-            if not isinstance(node, ast.Call) or len(node.args) < 3:
+            if not isinstance(node, ast.Call) or len(node.args) < 2:
                 continue
             f = node.func
             name = getattr(f, "id", None) or getattr(f, "attr", None)
@@ -224,22 +210,19 @@ def _refusals_by_code():
                 continue
             where = (fn.name, fn.lineno) if fn is not None else None
             field = ast.unparse(node.args[0])
-            yield path.relative_to(root), where, field, code.value, node.args[2]
+            yield path.relative_to(root), where, field, code.value, node
 
 
 def test_a_code_names_one_problem():
-    """A code is the problem's, never shared by two (S13.8.3): a missing value's code is said
-    of nothing else, and each problem a check finds at one field has a code of its own."""
-    import ast
+    """A code is the problem's, never shared by two (S13.8.3): the message table gives each
+    code one template (S17.3.11), and a missing value's code says only that it is missing."""
+    from moolakata import words
 
-    missing, given, at = {}, {}, {}
-    for path, fn, field, code, words in _refusals_by_code():
-        (missing if _required(words) else given).setdefault(code, f"{path}:{words.lineno}")
-        at.setdefault((path, fn, field, code), set()).add(ast.unparse(words))
-    both = {c: (missing[c], given[c]) for c in missing.keys() & given.keys()}
-    assert not both, f"a missing value's code said of a value given too: {both}"
-    shared = {k: v for k, v in at.items() if len(v) > 1}
-    assert not shared, f"several problems at one field with one code: {shared}"
+    missing = {c for c, t in words.TABLE.items() if t.startswith("This field is required")}
+    # Codes of a missing value named for what is missing rather than "-required".
+    other = {"lump-incomplete", "total-check-blank"}
+    assert all(c.endswith(("-required", "-missing", "-needed")) for c in missing - other)
+    assert all("required" in words.TABLE[c] for c in missing)
 
 
 # Names that say no field, a refusal at one of them is labeled "[value]" away from it, which
@@ -305,7 +288,7 @@ def test_a_typed_text_has_a_code_for_each_problem():
     from moolakata import errors, people
 
     assert [e.code for e in errors.text_problems("name", "name", " ", 5)] == ["name-required"]
-    long = errors.text_problems("name", "tag", "a,bcdef", 5, without={",": ("tag-comma", "No.")})
+    long = errors.text_problems("name", "tag", "a,bcdef", 5, without={",": "tag-comma"})
     assert [e.code for e in long] == ["tag-too-long", "tag-comma"]
     named = people.name_problems("name", "name", "a\tb" * 30)
     assert [e.code for e in named] == ["name-too-long", "name-not-one-line"]

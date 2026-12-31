@@ -205,7 +205,7 @@ def test_a_key_that_is_no_setting_is_refused_at_itself():
     [error] = p.errors
     assert (error.field, error.code, error.message) == (
         "smtpPassword2",
-        "unknown-setting",
+        "setting-not-found",
         "There is no such setting.",
     )
 

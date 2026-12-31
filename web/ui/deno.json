@@ -10,6 +10,9 @@
       "dom",
       "dom.iterable",
       "esnext"
+    ],
+    "types": [
+      "./kit/messages-global.d.ts"
     ]
   },
   "imports": {
@@ -67,7 +70,8 @@
     ],
     "exclude": [
       "api/openapi.json",
-      "api/fields.js"
+      "api/fields.js",
+      "kit/messages.js"
     ]
   },
   "lint": {
@@ -87,6 +91,9 @@
       "exclude": [
         "no-window"
       ]
-    }
+    },
+    "exclude": [
+      "kit/messages.js"
+    ]
   }
 }

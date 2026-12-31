@@ -135,7 +135,7 @@ def test_a_portfolio_changed_is_checked_and_kept(server):
     for fields, field, code in (
         ({"name": " "}, "name", "name-required"),
         ({"benchmark": "DOW"}, "benchmark", "benchmark-invalid"),
-        ({"accountIds": [a["id"], new_id("Acct")]}, "accountIds", "account-unknown"),
+        ({"accountIds": [a["id"], new_id("Acct")]}, "accountIds", "account-unshared"),
     ):
         r = change(c, "Portf", p, **fields)
         assert r.status_code == 422, fields

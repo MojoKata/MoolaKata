@@ -145,7 +145,7 @@ def test_only_the_person_their_creator_or_an_admin_changes_them(server, two):
     r = remove(jane, "Persn", jane.get(f"/ui/api/persons/{mine}").json())
     assert r.status_code == 422
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        (None, "person-is-user", "Cannot delete a user's person: make the user inactive.")
+        (None, "person-is-user-delete", "Cannot delete a user's person: make the user inactive.")
     ]
 
 

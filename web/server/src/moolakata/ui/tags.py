@@ -134,7 +134,7 @@ def list_tags(request: Request, c: Caller = Depends(caller)):
 def _one(s, user_id: str, tag_id: str) -> TagOut:
     rows = access.listing(s, Tag, user_id, Tag.id == tag_id, sorting="default")
     if not rows:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     return _shaped(s, user_id, rows)[0]
 
 
@@ -157,22 +157,14 @@ def make_public(
     with server(request).db.tx(user=c.id) as s:
         t, _ = access.need(s, Tag, tag_id, c.id, None, "tag")
         if t.public:
-            raise refuse(None, "tag-public-already", "This tag is public already.", 409)
+            raise refuse(None, "tag-public-already", 409)
         if t.version != version:
-            raise Problem(
-                412, "stale", "This tag changed since you read it: reload it and try again."
-            )
+            raise Problem(412, "tag-stale")
         # Made public, it is set publicly on all it is on, merged into a public tag or not: only
         # while its user can change each of them (S2.6.1.1).
         held = tags.read_only(s, t, c.id)
         if any(held.values()):
-            raise refuse(
-                None,
-                "tag-on-read-only",
-                f"Cannot make this tag public: it is {_on_read_only(held)}. Take it off them "
-                "first.",
-                409,
-            )
+            raise refuse(None, "tag-on-read-only", 409, on=_on_read_only(held))
         into = tags.made_public(s, t, c.id)
         activity.record(s, "tag.made-public", actor=c.id, owner=c.id)
         s.flush()
@@ -191,7 +183,7 @@ def _editable(ctx, record_id: str) -> Tag:
     public one for an admin (S2.6.1.3). Another's public tag is read, not changed."""
     t, held = access.need(ctx.s, Tag, record_id, ctx.caller.id, None, "tag")
     if not held.writable:
-        raise Problem(403, "tag-not-yours", "Only its maker or an admin changes a public tag.")
+        raise Problem(403, "tag-not-yours")
     return t
 
 
@@ -199,22 +191,16 @@ def _update(ctx, t: Tag, body: TagRecord) -> None:
     """Renamed, everything carrying it showing the new name, or given another color. Whether it
     is public changes only by Make Public."""
     if body.public != t.public:
-        raise refuse(
-            "public",
-            "tag-kind-fixed",
-            "Cannot make a public tag private."
-            if t.public
-            else "Cannot make this tag public by saving it: use Make Public.",
-        )
+        raise refuse("public", "tag-public-fixed" if t.public else "tag-private-fixed")
     name = tags.clean(body.name)
     if name != t.name:
         public = tags.public_named(ctx.s, name)
         if public is not None and public.id != t.id:
-            raise refuse("name", "tag-public", f"Already taken: there is a public tag {name}.", 409)
+            raise refuse("name", "tag-public", 409, name=name)
         if not t.public:
             other = tags.private_named(ctx.s, t.ownerId, name)
             if other is not None and other.id != t.id:
-                raise refuse("name", "tag-taken", f"Already taken: you have a tag {name}.", 409)
+                raise refuse("name", "tag-taken", 409, name=name)
         t.name = name
         activity.record(ctx.s, "tag.renamed", actor=ctx.caller.id, owner=ctx.caller.id)
     if body.color is not None and body.color != t.color:

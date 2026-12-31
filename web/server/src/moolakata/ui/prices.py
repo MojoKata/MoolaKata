@@ -12,7 +12,7 @@ from sqlalchemy import false, select
 
 from .. import access, activity, clock, exactjson, settings
 from ..courier import manage as courier_manage
-from ..errors import FieldError, Problem, refuse
+from ..errors import FieldError, Problem, refuse, refuse_all
 from ..people import owners
 from ..prices import SOURCES
 from ..prices import courier as via_courier
@@ -306,7 +306,7 @@ def refresh_prices(request: Request, c: Caller = Depends(caller)):
     srv = server(request)
     job = srv.jobs.create("prices", c.id)
     if not srv.tasks.run_now("prices", srv.jobs.follow(job)):
-        raise Problem(503, "not-available", "Prices cannot be refreshed right now.")
+        raise Problem(503, "not-available")
     return accepted(job)
 
 
@@ -320,11 +320,11 @@ def list_sources(request: Request, c: Caller = Depends(admin)):
 def _add(s, srv, c: Caller, name: str, source_id: str) -> PriceSource:
     cls = SOURCES.get(name)
     if cls is None or (cls.dev_only and not srv.config.dev):
-        raise refuse("name", "source-unknown", "Must be one of the sources offered.")
+        raise refuse("name", "source-unknown")
     if s.scalars(
         select(PriceSource).where(PriceSource.name == name, PriceSource.deleted == false())
     ).first():
-        raise refuse("name", "source-added", f"{cls.label} is already added.", 409)
+        raise refuse("name", "source-added", 409, label=cls.label)
     taken = {}
     for r in s.scalars(
         ordered(select(PriceSource).where(PriceSource.deleted == false()), "default")
@@ -356,7 +356,7 @@ class SourceRecord(Model):
 
 def _source_admin(ctx) -> Caller:
     if not ctx.caller.admin:
-        raise Problem(403, "admins-only", "Only admins can do this.")
+        raise Problem(403, "admins-only")
     return ctx.caller
 
 
@@ -370,7 +370,7 @@ def _source_editable(ctx, record_id: str) -> PriceSource:
     _source_admin(ctx)
     src = ctx.s.get(PriceSource, record_id)
     if src is None or src.deleted or src.name not in SOURCES:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     return src
 
 
@@ -382,23 +382,21 @@ def _source_update(ctx, src: PriceSource, body: SourceRecord) -> None:
     s, c = ctx.s, _source_admin(ctx)
     cls = SOURCES[src.name]
     if body.name != src.name:
-        raise refuse("name", "source-fixed", "Cannot change a source's name: add another.")
+        raise refuse("name", "source-fixed")
     fields = []
     if body.enabled != src.enabled:
         if body.enabled and cls.needs_key and not via_courier.has_key(s, cls):
-            raise refuse(
-                "enabled", "key-needed", f"Cannot enable {cls.label} without its key: set it first."
-            )
+            raise refuse("enabled", "key-needed", label=cls.label)
         src.enabled = body.enabled
         fields.append("enabled")
     if body.preference != json.loads(src.preference):
         errors = [
-            FieldError(f"preference.{k}", "class-not-served", f"{cls.label} does not serve {k}.")
+            FieldError(f"preference.{k}", "class-not-served", {"label": cls.label, "k": k})
             for k in body.preference
             if k not in cls.classes
         ]
         if errors:
-            raise Problem(422, errors[0].code, errors[0].message, errors)
+            refuse_all(errors)
         src.preference = exactjson.dumps({k: int(v) for k, v in body.preference.items()})
         fields.append("preference")
     if fields:
@@ -479,12 +477,12 @@ class TypedPriceRecord(Model):
 
 def _typed_check(ctx, body: TypedPriceRecord) -> None:
     if body.date > clock.today():
-        raise refuse("date", "date-in-future", "A price cannot be dated in the future.")
+        raise refuse("date", "price-date-in-future")
     if body.close < 0:
-        raise refuse("close", "price-negative", "A price cannot be negative.")
+        raise refuse("close", "price-negative")
     inst = ctx.s.get(Instrument, body.instrumentId)
     if inst is None or inst.deleted or not _held_writable(ctx.s, ctx.caller.id, inst.id):
-        raise refuse("instrumentId", "not-found", "Must be one of your holdings.", 404)
+        raise refuse("instrumentId", "holding-not-own", 404)
 
 
 def _typed_told(ctx, instrument_id: str) -> None:
@@ -506,12 +504,7 @@ def _typed_create(ctx, record_id: str, body: TypedPriceRecord) -> None:
         )
     ).first()
     if have is not None:
-        raise refuse(
-            "date",
-            "price-typed",
-            "Already typed: you typed a price for that day. Change it.",
-            409,
-        )
+        raise refuse("date", "price-typed", 409)
     ctx.s.add(
         Typed(
             id=record_id,
@@ -527,13 +520,13 @@ def _typed_create(ctx, record_id: str, body: TypedPriceRecord) -> None:
 def _typed_editable(ctx, record_id: str) -> Typed:
     t = ctx.s.get(Typed, record_id)
     if t is None or t.deleted or t.userId != ctx.caller.id:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     return t
 
 
 def _typed_update(ctx, t: Typed, body: TypedPriceRecord) -> None:
     if (body.instrumentId, body.date) != (t.instrumentId, t.date):
-        raise refuse("date", "price-fixed", "Cannot change a typed price's day: type another.")
+        raise refuse("date", "price-fixed")
     _typed_check(ctx, body)
     t.close = body.close
     _typed_told(ctx, t.instrumentId)
@@ -575,7 +568,7 @@ def closes(
     with server(request).db.read(user=c.id) as s:
         inst = s.get(Instrument, instrument_id)
         if inst is None or inst.deleted:
-            raise Problem(404, "not-found", "Not found")
+            raise Problem(404, "not-found")
         q = select(Price).where(Price.instrumentId == inst.id, Price.deleted == false())
         t = select(Typed).where(
             Typed.instrumentId == inst.id, Typed.userId == c.id, Typed.deleted == false()

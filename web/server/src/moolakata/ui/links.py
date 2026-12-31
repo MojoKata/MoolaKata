@@ -10,7 +10,7 @@ from pydantic import Field
 from sqlalchemy import false, select
 
 from .. import activity, clock, settings
-from ..errors import Problem, refuse
+from ..errors import Problem, refuse, relay
 from ..links import keys, manage
 from ..links.client import LinkError
 from ..people import owners
@@ -360,8 +360,10 @@ def _out(s, link: Link, srv) -> LinkOut:
 
 
 def _problem(e: LinkError) -> Problem:
-    status = 404 if e.code == "not-found" else 502 if e.code == "unreachable" else 422
-    return refuse("code" if e.code.startswith("code") else None, e.code, e.message, status)
+    if e.code == "not-found":  # this server's own link, not there: its own refusal
+        return refuse(None, "link-not-found", 404)
+    status = 502 if e.code == "unreachable" else 422
+    return relay("code" if e.code.startswith("code") else None, e.code, e.message, status)
 
 
 @router.get("/settings/links", response_model=LinksView)
@@ -437,7 +439,7 @@ def _act(request: Request, c: Caller, link_id: str, fn) -> LinkOut:
     with srv.db.read(user=c.id) as s:
         link = s.get(Link, link_id)
         if link is None or link.deleted:
-            raise Problem(404, "not-found", "No such link.")
+            raise Problem(404, "link-not-found")
         return _out(s, link, srv)
 
 
@@ -458,11 +460,11 @@ def pause(link_id: str, request: Request, body: PauseIn | None = None, c: Caller
 
     text = ((body.for_ if body else None) or "").strip()
     if not text:
-        raise refuse("for", "duration-missing", "This field is required.")
+        raise refuse("for", "duration-missing")
     try:
         span = duration.parse(text)
     except duration.DurationError as e:
-        raise refuse("for", "duration-invalid", str(e)) from None
+        raise relay("for", "duration-invalid", str(e)) from None
     until = clock.now() + span
     return _act(
         request, c, link_id, lambda srv: manage.set_state(srv, link_id, c.id, "paused", until)
@@ -501,8 +503,9 @@ class Words(Model):
 
 
 def _copy_problem(e) -> Problem:
-    status = 404 if e.code == "not-found" else 409 if e.code == "key-exists" else 422
-    return Problem(status, e.code, e.message)
+    if e.code == "not-found":  # the link, not there: this server's own refusal
+        return refuse(None, "link-not-found", 404)
+    return Problem(409 if e.code == "key-exists" else 422, e.code, said=e.message)
 
 
 class ReleasePickIn(Model):
@@ -522,19 +525,13 @@ def pick_release(link_id: str, body: ReleasePickIn, request: Request, c: Caller 
     with srv.db.tx(user=c.id) as s:
         link = s.get(Link, link_id)
         if link is None or link.deleted or link.state in ("invited", "ended"):
-            raise Problem(404, "not-found", "No such link.")
+            raise Problem(404, "link-not-found")
         if not link.peerVersion:
-            raise refuse(
-                "releaseId", "release-unknown", "Must wait for the release it runs to be known."
-            )
+            raise refuse("releaseId", "release-unknown")
         offered = {e.id: e for e in catalog.choices(s, link.peerVersion, link.peerBuild)}
         chosen = offered.get(body.releaseId)
         if chosen is None:
-            raise refuse(
-                "releaseId",
-                "release-not-offered",
-                f"Must be an uploaded build of version {link.peerVersion}.",
-            )
+            raise refuse("releaseId", "release-not-offered", peerVersion=link.peerVersion)
         link.releasePickId, link.releasePickedAt = chosen.id, clock.now()
         link.releasePickedById = c.id
         activity.record(
@@ -563,7 +560,7 @@ class ReleaseUploadOut(Model):
 
 
 def _upload_problem(e) -> Problem:
-    return Problem(e.status, e.code, e.errors[0].message, list(e.errors))
+    return Problem(e.status, e.code, e.errors[0].values, list(e.errors), said=e.errors[0].said)
 
 
 class ReleaseOut(Model):
@@ -698,7 +695,7 @@ def remove_release(
         at = catalog.remove(server(request), release_id, c.id, version)
     except catalog.Refused as e:
         status = {"not-found": 404, "stale": 412}.get(e.code, 409)
-        raise Problem(status, e.code, e.message) from None
+        raise Problem(status, e.code, said=e.message) from None
     return Deleted(deleted=Gone(id=release_id, deletedAt=at, version=version))
 
 
@@ -726,9 +723,9 @@ def copy_key_saved(link_id: str, request: Request, c: Caller = Depends(admin)):
     with srv.db.read(user=c.id) as s:
         link = s.get(Link, link_id)
         if link is None or link.deleted:
-            raise Problem(404, "not-found", "No such link.")
+            raise Problem(404, "link-not-found")
         if not link.copyPublicKey:
-            raise Problem(409, "no-key", "This copy has no access key yet.")
+            raise Problem(409, "no-key")
 
     def work(job) -> dict:
         # A failure is recorded on the link, and the next hourly exchange tries again.
@@ -780,7 +777,7 @@ def reset_copy(link_id: str, request: Request, c: Caller = Depends(admin)):
     with srv.db.read(user=c.id) as s:
         link = s.get(Link, link_id)
         if link is None or link.deleted:
-            raise Problem(404, "not-found", "No such link.")
+            raise Problem(404, "link-not-found")
 
     def work(job) -> dict:
         copies.reset(srv, link_id, c.id)

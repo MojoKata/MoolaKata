@@ -191,15 +191,9 @@ def _show(s, u: User, wanted: list[str]) -> None:
     mine = {p.id: held for p, held in projections.visible(s, u.id)}
     for pid in wanted:
         if pid not in mine:
-            raise refuse(
-                "shownProjectionIds", "projection-unknown", "Must be a projection shared with you."
-            )
+            raise refuse("shownProjectionIds", "projection-unshared")
         if mine[pid].mine:
-            raise refuse(
-                "shownProjectionIds",
-                "owner-sees-it",
-                "Not needed: your own active projections always show.",
-            )
+            raise refuse("shownProjectionIds", "owner-sees-it")
     rows = {
         r.projectionId: r
         for r in s.scalars(
@@ -274,39 +268,37 @@ def change(s, u: User, body, sent: set[str]) -> None:
             not settings.AVATAR_IMAGE.fullmatch(body.avatar)
             or len(body.avatar) > settings.AVATAR_MAX
         ):
-            raise refuse("avatar", "avatar-invalid", settings.AVATAR_REFUSED)
+            raise refuse("avatar", "avatar-invalid")
         u.avatar = body.avatar
         fields.append("avatar")
     if "sex" in sent:
         if body.sex not in people.SEXES:
-            raise refuse("sex", "sex-invalid", "Must be female or male.")
+            raise refuse("sex", "sex-invalid")
         people.change(s, me, {"sex": body.sex})
         fields.append("sex")
     if sent & {"birthMonth", "birthDay", "birthYear"}:
         month, day, year = body.birthMonth, body.birthDay, body.birthYear
         e = people.birthday_problems(month, day, year)
         if year is not None and not 1900 <= year <= 2100:
-            e.append(FieldError("birthYear", "year-invalid", "Must be a year, such as 1979."))
+            e.append(FieldError("birthYear", "profile-year-invalid"))
         refuse_all(e)
         people.change(s, me, {"birthMonth": month, "birthDay": day, "birthYear": year})
         fields.append("birthday")
     if "alertEmails" in sent:
         if body.alertEmails not in ("each", "daily", "none"):
-            raise refuse(
-                "alertEmails", "choice-invalid", "Must be each alert, a daily summary or none."
-            )
+            raise refuse("alertEmails", "choice-invalid")
         u.alertEmails = body.alertEmails
         fields.append("alertEmails")
     if "bitcoinUnit" in sent:
         if body.bitcoinUnit not in ("btc", "sats"):
-            raise refuse("bitcoinUnit", "choice-invalid", "Must be BTC or sats.")
+            raise refuse("bitcoinUnit", "sats-choice-invalid")
         u.bitcoinUnit = body.bitcoinUnit
         fields.append("bitcoinUnit")
     if "activeBudgetId" in sent:
         # The budget they follow from now on; the one before becomes a scenario, and nothing
         # is rewritten (S7.12.1).
         if body.activeBudgetId is None:
-            raise refuse("activeBudgetId", "budget-required", "This field is required.")
+            raise refuse("activeBudgetId", "budget-required")
         b, _ = access.budget(s, u.id, body.activeBudgetId)
         u.activeBudgetId = b.id
         activity.record(s, "budget.activated", actor=u.id, subject_kind="budget",
@@ -432,29 +424,25 @@ def _zone_create(ctx, record_id: str, body: TimeZoneRecord) -> None:
     # A blank is refused, never read as Auto: the browser sends "auto" for it (R3.11).
     name = body.timeZone
     if name != "auto" and not timezones.valid(name):
-        raise refuse("timeZone", "zone-invalid", "Must be a time zone from the list.")
+        raise refuse("timeZone", "zone-invalid")
     if body.since is None:
-        raise refuse("since", "since-required", "This field is required.")
+        raise refuse("since", "since-required")
     if body.since < user_zones.ALL_ALONG:
-        raise refuse("since", "since-invalid", "Must be a date from 1900 on.")
+        raise refuse("since", "since-invalid")
     if user_zones.start(name, body.since) > clock.now():
-        raise refuse("since", "since-future", "Must be today or earlier.")
+        raise refuse("since", "since-future")
     user_zones.change(s, u, record_id, name, body.since)
 
 
 def _zone_editable(ctx, record_id: str) -> UserTimeZone:
     row = ctx.s.get(UserTimeZone, record_id)
     if row is None or row.deleted or row.userId != ctx.caller.id:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     return row
 
 
 def _zone_kept(ctx, row, body=None) -> None:
-    raise refuse(
-        None,
-        "time-zone-kept",
-        "Cannot change this time zone: choose another one, from a date, to replace it.",
-    )
+    raise refuse(None, "time-zone-kept")
 
 
 def _zone_read(ctx, record_id: str) -> TimeZoneEntry:

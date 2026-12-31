@@ -125,7 +125,7 @@ def test_a_typed_price_is_refused_in_the_future_below_zero_and_on_another_day(se
     today = clock.today()
     tomorrow = (today + dt.timedelta(days=1)).isoformat()
     _refused(create(jane, "TyPrc", instrumentId=inst, date=tomorrow, close="10"), 422, "date",
-             "date-in-future", "A price cannot be dated in the future.")  # fmt: skip
+             "price-date-in-future", "A price cannot be dated in the future.")  # fmt: skip
     _refused(create(jane, "TyPrc", instrumentId=inst, date=today.isoformat(), close="-0.01"),
              422, "close", "price-negative", "A price cannot be negative.")  # fmt: skip
     typed = saved(create(jane, "TyPrc", instrumentId=inst, date=today.isoformat(), close="0"))
@@ -186,7 +186,7 @@ def test_a_typed_price_is_for_what_the_typer_trades_or_an_option_they_trade_rest
     saved(create(jane, "TyPrc", instrumentId=inst["AAPL"], date=when, close="200"))
     for wanted in (inst["MSFT"], inst["VTI"], inst["IBM"], ids.new_id("Instr")):
         _refused(create(jane, "TyPrc", instrumentId=wanted, date=when, close="10"), 404,
-                 "instrumentId", "not-found", "Must be one of your holdings.")  # fmt: skip
+                 "instrumentId", "holding-not-own", "Must be one of your holdings.")  # fmt: skip
 
 
 def _trades(server, user, *symbols) -> dict[str, str]:

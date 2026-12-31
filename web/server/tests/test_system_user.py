@@ -126,7 +126,7 @@ def test_system_is_never_chosen_for_a_group_or_a_share(server, admin_client):
     jane = sign_in(server, "jane")
     acct = make(jane, "Acct", name="Checking", type="checking").json()["id"]
     r = create(jane, "AcShr", targetId=acct, allow="read", userId=SYSTEM)
-    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "user-unknown", r.text
+    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "user-not-listed", r.text
 
 
 def test_systems_username_is_no_one_elses(server, admin_client):

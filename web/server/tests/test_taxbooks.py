@@ -404,7 +404,7 @@ def test_a_helper_edits_but_never_changes_what_the_book_counts(server, couple):
     r = share(john, "tax-book", b["id"], users={g_id: "write"})
     assert r.status_code == 200, r.text
     r = create(gail, "TxBkA", bookId=b["id"], accountId=acct["id"], counted=True)
-    assert r.status_code == 403 and r.json()["errors"][0]["code"] == "filers-only"
+    assert r.status_code == 403 and r.json()["errors"][0]["code"] == "filers-only-accounts"
     r = make(gail, "Filng", bookId=b["id"], form="Form 1040")
     assert r.status_code == 200, r.text
 
@@ -840,7 +840,7 @@ def test_a_new_books_refusals_name_their_field_code_and_words(server, couple):
         e = r.json()["errors"][0]
         return e["field"], e["code"], e["message"]
 
-    recent = ("year", "year-invalid", "Must be a recent tax year.")
+    recent = ("year", "tax-year-invalid", "Must be a recent tax year.")
     assert refused(2015, [a_id]) == recent  # the clock reads 2026
     assert refused(2028, [a_id]) == recent
     assert [book(jane, y, [a_id])["year"] for y in (2016, 2027)] == [2016, 2027]
@@ -976,7 +976,7 @@ def test_a_book_made_with_its_carryover_shares_keeps_them(couple):
         e = r.json()["errors"][0]
         assert (e["field"], e["code"], e["message"]) == (
             field,
-            "amount-invalid",
+            "loss-carried-negative",
             "Must be a loss carried over, as a positive amount.",
         )
     b = book(jane, 2026, [a_id], carryoverShareShort="40.00", carryoverShareLong="150.00")
@@ -1547,7 +1547,7 @@ def test_a_dependent_taken_off_or_never_made_is_not_found_and_a_reader_never_cha
 
     read_only = (
         None,
-        "read-only",
+        "tax-book-read-only",
         "Cannot change this tax book: it is shared with you to read only.",
         d["id"],
     )
@@ -1595,7 +1595,7 @@ def test_a_filings_refusals_name_their_field_code_and_words(couple):
         ("place", "place-missing", "This field is required."),
         ("form", "form-missing", "This field is required."),
         ("progress", "progress-invalid", "Must say where it is."),
-        ("filingStatus", "status-invalid", "Must be one of the filing statuses."),
+        ("filingStatus", "filing-status-invalid", "Must be one of the filing statuses."),
         ("sentBy", "sent-invalid", "Must be e-file or paper."),
         ("resultKind", "result-invalid", "Must be a refund, an amount owed or nothing."),
         ("carried.basis8606", "filer-unknown", "Must be one of the book's filers."),
@@ -1617,7 +1617,7 @@ def test_a_filings_refusals_name_their_field_code_and_words(couple):
     assert remove(jane, "Txn", paid).status_code == 200
     for txn in (paid["id"], new_id("Txn")):
         assert refused(resultKind="refund", resultTransactionId=txn) == [
-            ("resultTransactionId", "not-found", "No such transaction.")
+            ("resultTransactionId", "transaction-not-found", "No such transaction.")
         ]
 
 
@@ -1753,7 +1753,7 @@ def test_a_filing_taken_off_or_never_made_is_not_found_and_a_reader_never_change
 
     read_only = (
         None,
-        "read-only",
+        "tax-book-read-only",
         "Cannot change this tax book: it is shared with you to read only.",
     )
     assert refusal(change(erin, "Filng", f, preparedBy="Erin"), 403) == read_only
@@ -1845,7 +1845,7 @@ def test_a_document_taken_off_or_never_made_is_not_found_and_a_reader_never_chan
 
     read_only = (
         None,
-        "read-only",
+        "tax-book-read-only",
         "Cannot change this tax book: it is shared with you to read only.",
         d["id"],
     )
@@ -1947,7 +1947,7 @@ def test_a_filings_change_asks_for_write_access_itself(server, couple):
         body = taxes.FilingRecord(**{**taxes._filing_current(ctx, row), "preparedBy": "Erin"})
         with pytest.raises(Problem) as e:
             taxes._filing_update(ctx, row, body)
-        assert (e.value.status, e.value.code) == (403, "read-only")
+        assert (e.value.status, e.value.code) == (403, "tax-book-read-only")
     assert jane.get(f"/ui/api/tax-books/{b['id']}").json()["filings"][0]["preparedBy"] is None
 
 
@@ -2005,7 +2005,7 @@ def test_an_estimated_payments_refusals_name_their_field_code_and_words(couple):
     assert remove(jane, "Txn", gone).status_code == 200
     for txn in (gone["id"], new_id("Txn")):
         assert refused(transactionId=txn) == [
-            ("transactionId", "not-found", "No such transaction.")
+            ("transactionId", "transaction-not-found", "No such transaction.")
         ]
 
     paid = add(jane, bank["id"], "-1500.00", "2026-04-15", payee="IRS USATAXPYMT")
@@ -2082,7 +2082,7 @@ def test_a_books_carryover_share_is_zero_or_more(couple):
         r = change(jane, "TaxBk", b, **{share_: "-0.01"})
         assert r.status_code == 422, r.text
         assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-            (share_, "amount-invalid", words)
+            (share_, "loss-carried-negative", words)
         ]
     saved(change(jane, "TaxBk", b, carryoverShareShort="0", carryoverShareLong="0.50"))
     d = jane.get(f"/ui/api/tax-books/{b['id']}").json()
@@ -2106,7 +2106,7 @@ def test_a_book_shared_to_read_is_never_changed_nor_one_to_write_taken_off(serve
     assert [(e["field"], e["code"], e["message"], e["id"]) for e in r.json()["errors"]] == [
         (
             None,
-            "read-only",
+            "tax-book-read-only",
             "Cannot change this tax book: it is shared with you to read only.",
             b["id"],
         )

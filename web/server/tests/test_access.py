@@ -795,7 +795,7 @@ def test_a_reader_asking_more_is_told_what_they_may_not_do_naming_the_kind(house
         )
         assert refused(lambda: access.budget(s, n["john"], budget.id, "configurable")) == (
             403,
-            "owner-only",
+            "owner-only-record",
             "Only the budget's owner can do this.",
         )
         assert refused(lambda: access.need(s, Account, checking.id, n["john"], "writable")) == (

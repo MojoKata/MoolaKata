@@ -195,14 +195,14 @@ class ImprovementIn(Model):
 def _account(s, c: Caller, account_id: str, need: str = "read") -> tuple[Account, Perms]:
     a, held = access.account(s, c.id, account_id, need)
     if not assets.is_physical(a.type):
-        raise Problem(409, "not-physical", "This account does not hold items.")
+        raise Problem(409, "not-physical")
     return a, held
 
 
 def _item(s, c: Caller, item_id: str, need: str = "read") -> tuple[Item, Account, Perms]:
     it = s.get(Item, item_id)
     if it is None or it.deleted:
-        raise Problem(404, "not-found", "No such item.")
+        raise Problem(404, "item-not-found")
     a, held = _account(s, c, it.accountId, need)
     return it, a, held
 
@@ -408,62 +408,48 @@ def _values(body: ItemIn, account_type: str) -> dict:
     name = body.name.strip()
     e += text_problems("name", "name", name, 120)
     if body.acquiredHow not in HOW:
-        e.append(FieldError("acquiredHow", "how-invalid", "Must be bought, a gift or inherited."))
+        e.append(FieldError("acquiredHow", "how-invalid"))
     if body.acquiredOn > clock.today():
-        e.append(FieldError("acquiredOn", "date-ahead", "Not after today."))
+        e.append(FieldError("acquiredOn", "date-ahead"))
     # The giver's holding counts only for a gift, and began before it was given (S1.10.1).
     if body.heldFrom is not None and body.acquiredHow == "gift" and body.heldFrom > body.acquiredOn:
-        e.append(
-            FieldError("heldFrom", "held-from-after", "Must be on or before the day acquired.")
-        )
+        e.append(FieldError("heldFrom", "held-from-after"))
     if body.costBasis < 0:
-        e.append(FieldError("costBasis", "amount-invalid", "Must be zero or more."))
+        e.append(FieldError("costBasis", "amount-invalid"))
     if body.quantity <= 0:
-        e.append(FieldError("quantity", "quantity-invalid", "Must be more than zero."))
+        e.append(FieldError("quantity", "quantity-invalid"))
     if body.valuation not in VALUATIONS:
-        e.append(
-            FieldError(
-                "valuation", "valuation-invalid", "Must be spot, valuations or depreciation."
-            )
-        )
+        e.append(FieldError("valuation", "valuation-invalid"))
     # Closing costs are a property's (`has` below): another's are refused as not of its kind.
     for f in (
         ("insuredValue", "closingCosts") if account_type == "real-estate" else ("insuredValue",)
     ):
         v = getattr(body, f)
         if v is not None and v < 0:
-            e.append(FieldError(f, "amount-invalid", "Must be zero or more."))
+            e.append(FieldError(f, "amount-invalid"))
     purity = None
     if body.valuation == "spot":
         if body.metal not in assets.METAL_SYMBOLS:
-            e.append(
-                FieldError("metal", "metal-invalid", "Must be gold, silver, platinum or palladium.")
-            )
+            e.append(FieldError("metal", "metal-invalid"))
         if body.unitWeight is None:
-            e.append(FieldError("unitWeight", "weight-required", "This field is required."))
+            e.append(FieldError("unitWeight", "weight-required"))
         elif body.unitWeight <= 0:
-            e.append(FieldError("unitWeight", "weight-not-positive", "Must be more than zero."))
+            e.append(FieldError("unitWeight", "weight-not-positive"))
         if body.weightUnit not in assets.OUNCES:
-            e.append(
-                FieldError("weightUnit", "unit-invalid", "Must be troy ounces, grams or kilograms.")
-            )
+            e.append(FieldError("weightUnit", "unit-invalid"))
         try:
             purity = assets.parse_purity(body.purity)
         except ValueError:
-            e.append(
-                FieldError(
-                    "purity", "purity-invalid", "Must be a fineness such as .9999, .925 or 22k."
-                )
-            )
+            e.append(FieldError("purity", "purity-invalid"))
         if not -50 <= body.sellPremium <= 100:
-            e.append(FieldError("sellPremium", "premium-invalid", "Must be between −50% and 100%."))
+            e.append(FieldError("sellPremium", "premium-invalid"))
     # As an account's notes are (S1.10.1).
     if body.notes and len(body.notes) > 20000:
-        e.append(FieldError("notes", "notes-too-long", "At most 20,000 characters."))
+        e.append(FieldError("notes", "notes-too-long"))
     if body.valuation == "depreciation" and not (
         body.depreciationRate is not None and 0 < body.depreciationRate < 100
     ):
-        e.append(FieldError("depreciationRate", "rate-invalid", "Must be a yearly percentage."))
+        e.append(FieldError("depreciationRate", "rate-invalid"))
     # What its acquisition, valuation and account don't have is refused at it (R3.11): a
     # giver's holding is a gift's (S1.10.1), a metal's weight and purity are valued at spot, a
     # rate is a depreciation's (S1.10.2), an address and closing costs a property's.
@@ -621,22 +607,19 @@ def _sale_values(body: ItemRecord) -> dict:
         return {"soldOn": None, "proceeds": None, "saleFees": None}
     # A sale records its proceeds and fees (S1.10.5): a blank is refused, never read as 0
     # (R3.11).
-    sale = "This field is required to record a sale."
     e = []
     if body.proceeds is None:
-        e.append(FieldError("proceeds", "proceeds-required", sale))
+        e.append(FieldError("proceeds", "proceeds-required"))
     if body.saleFees is None:
-        e.append(FieldError("saleFees", "sale-fees-required", sale))
+        e.append(FieldError("saleFees", "sale-fees-required"))
     refuse_all(e)
     proceeds, fees = body.proceeds, body.saleFees
     if proceeds < 0 or fees < 0:
-        raise refuse(
-            "proceeds" if proceeds < 0 else "saleFees", "amount-invalid", "Must be zero or more."
-        )
+        raise refuse("proceeds" if proceeds < 0 else "saleFees", "amount-invalid")
     if body.soldOn < body.acquiredOn:
-        raise refuse("soldOn", "sold-before-bought", "Must be on or after the day it was acquired.")
+        raise refuse("soldOn", "sold-before-bought")
     if body.soldOn > clock.today():
-        raise refuse("soldOn", "date-ahead", "Not after today.")
+        raise refuse("soldOn", "date-ahead")
     return {"soldOn": body.soldOn, "proceeds": proceeds, "saleFees": fees}
 
 
@@ -685,7 +668,7 @@ def _item_current(ctx, it: Item) -> dict:
 def _item_update(ctx, it: Item, body: ItemRecord) -> None:
     s, c = ctx.s, ctx.caller
     if body.accountId != it.accountId:
-        raise refuse("accountId", "item-fixed", "Cannot move an item to another account.")
+        raise refuse("accountId", "item-fixed")
     a = s.get(Account, it.accountId)  # written by the caller: `_item_editable` asked
     sold = it.soldOn
     owned = (it.acquiredOn, it.soldOn)
@@ -718,11 +701,11 @@ def _item_read(ctx, record_id: str) -> ItemDetail:
 def _valuation_checked(body: ValuationRecord) -> None:
     """A valuation, made or changed: zero or more, from a known source, on a day not ahead."""
     if body.value < 0:
-        raise refuse("value", "amount-invalid", "Must be zero or more.")
+        raise refuse("value", "amount-invalid")
     if body.source not in SOURCES:
-        raise refuse("source", "source-invalid", "Must be appraisal, sale, guide or estimate.")
+        raise refuse("source", "source-invalid")
     if body.date > clock.today():
-        raise refuse("date", "date-ahead", "Not after today.")
+        raise refuse("date", "date-ahead")
 
 
 def _valuation_create(ctx, record_id: str, body: ValuationRecord) -> None:
@@ -745,14 +728,14 @@ def _part_of_item(ctx, entity, what: str, record_id: str):
     """Read for a change: a valuation or an improvement, its item written by the caller."""
     x = ctx.s.get(entity, record_id)
     if x is None or x.deleted:
-        raise Problem(404, "not-found", f"No such {what}.")
+        raise Problem(404, "record-not-found", {"what": what})
     _item(ctx.s, ctx.caller, x.itemId, "write")
     return x
 
 
 def _valuation_update(ctx, v: ItemValuation, body: ValuationRecord) -> None:
     if body.itemId != v.itemId:
-        raise refuse("itemId", "valuation-fixed", "Cannot move a valuation to another item.")
+        raise refuse("itemId", "valuation-fixed")
     _valuation_checked(body)
     v.date, v.value, v.source, v.note = body.date, body.value, body.source, _clean(body.note)
 
@@ -761,11 +744,11 @@ def _improvement_checked(body: ImprovementRecord) -> None:
     """An improvement, made or changed: what was done, for more than nothing, on a day not
     ahead (a cost not yet paid isn't basis)."""
     if not body.description.strip():
-        raise refuse("description", "description-missing", "This field is required.")
+        raise refuse("description", "description-missing")
     if body.amount <= 0:
-        raise refuse("amount", "amount-invalid", "Must be more than zero.")
+        raise refuse("amount", "amount-not-positive")
     if body.date > clock.today():
-        raise refuse("date", "date-ahead", "Not after today.")
+        raise refuse("date", "date-ahead")
 
 
 def _improvement_create(ctx, record_id: str, body: ImprovementRecord) -> None:
@@ -785,7 +768,7 @@ def _improvement_create(ctx, record_id: str, body: ImprovementRecord) -> None:
 
 def _improvement_update(ctx, m: Improvement, body: ImprovementRecord) -> None:
     if body.itemId != m.itemId:
-        raise refuse("itemId", "improvement-fixed", "Cannot move an improvement to another item.")
+        raise refuse("itemId", "improvement-fixed")
     _improvement_checked(body)
     m.date, m.description, m.amount = body.date, body.description.strip(), body.amount
 
@@ -824,13 +807,7 @@ def _periods_owned(ctx, it: Item) -> None:
             field = "acquiredOn" if word == "starts before" else "soldOn"
             if any(x.field == field for x in e):
                 continue
-            e.append(
-                FieldError(
-                    field,
-                    "periods-outside",
-                    f"Must not overlap: the residence period from {_day(p.fromDate)} {word} this.",
-                )
-            )
+            e.append(FieldError(field, "periods-outside", {"day": _day(p.fromDate), "word": word}))
     refuse_all(e)
 
 
@@ -842,16 +819,9 @@ def _period_owned(ctx, period_id: str) -> None:
     it = ctx.s.get(Item, p.itemId)
     if it is None or it.deleted:
         return
-    message = {
-        "starts before": "Must be on or after the day acquired.",
-        "starts after": "Not after the sale.",
-        "ends after": "Not after the sale.",
-    }
     refuse_all(
         [
-            FieldError(
-                field, "after-sold" if word != "starts before" else "before-acquired", message[word]
-            )
+            FieldError(field, "after-sold" if word != "starts before" else "before-acquired")
             for field, word in _outside(it, p)
         ]
     )
@@ -895,7 +865,9 @@ def _person_alone(ctx, person_id: str, sold: str | None = None) -> None:
         raise refuse(
             "soldOn" if sold else "fromDate",
             "periods-overlap",
-            f"Must not overlap: {name}'s main home then was {where} (from {_day(other.fromDate)}).",
+            name=name,
+            where=where,
+            day=_day(other.fromDate),
         )
 
 
@@ -906,20 +878,20 @@ def _period_checked(ctx, body: PeriodRecord, period_id: str, kept: str | None = 
     other periods are checked once the whole save is in."""
     it, a, _ = _item(ctx.s, ctx.caller, body.itemId, "write")
     if a.type != "real-estate":
-        raise refuse("itemId", "not-a-home", "Only for a home.")
+        raise refuse("itemId", "not-a-home")
     e: list[FieldError] = []
     who = ctx.s.get(Person, body.personId)
     unknown = who is None or who.deleted
     if unknown or (who.id != kept and not people.readable(ctx.s, ctx.caller.id, who.id)):
-        e.append(FieldError("personId", "person-invalid", "Must be one of the household's people."))
+        e.append(FieldError("personId", "person-invalid"))
     else:
         e += people.unchoosable(ctx.s, "personId", [who.id], [kept])
     if body.fromDate > clock.today():
-        e.append(FieldError("fromDate", "date-ahead", "Not after today."))
+        e.append(FieldError("fromDate", "date-ahead"))
     if body.toDate is not None and body.toDate < body.fromDate:
-        e.append(FieldError("toDate", "dates-invalid", "Must be on or after the day it began."))
+        e.append(FieldError("toDate", "end-before-start"))
     elif body.toDate is not None and body.toDate > clock.today():
-        e.append(FieldError("toDate", "date-ahead", "Not after today."))
+        e.append(FieldError("toDate", "date-ahead"))
     refuse_all(e)
     _touched(ctx).add(period_id)
     ctx.verify(f"period-owned:{period_id}", lambda: _period_owned(ctx, period_id))
@@ -943,7 +915,7 @@ def _period_create(ctx, record_id: str, body: PeriodRecord) -> None:
 
 def _period_update(ctx, p: ResidencePeriod, body: PeriodRecord) -> None:
     if body.itemId != p.itemId:
-        raise refuse("itemId", "period-fixed", "Cannot move a period to another home.")
+        raise refuse("itemId", "period-fixed")
     _period_checked(ctx, body, p.id, p.personId)
     p.personId, p.fromDate, p.toDate = body.personId, body.fromDate, body.toDate
 

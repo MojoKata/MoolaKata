@@ -73,17 +73,17 @@ def _new_plan(c, **fields):
         (
             {"targetKind": "share"},
             "targetKind",
-            "target-invalid",
+            "target-kind-invalid",
             "Must be a percentage or an amount.",
         ),
         ({"percent": "0"}, "percent", "percent-invalid", "Must be between 0% and 100%."),
         ({"percent": "100.01"}, "percent", "percent-invalid", "Must be between 0% and 100%."),
         ({"percent": None}, "percent", "percent-invalid", "Must be between 0% and 100%."),
-        ({"targetKind": "amount"}, "amount", "amount-invalid", "Must be more than zero."),
+        ({"targetKind": "amount"}, "amount", "amount-not-positive", "Must be more than zero."),
         (
             {"targetKind": "amount", "amount": "0"},
             "amount",
-            "amount-invalid",
+            "amount-not-positive",
             "Must be more than zero.",
         ),
         (
@@ -122,10 +122,13 @@ def test_a_plan_refuses_every_field_wrong_at_once_and_takes_its_edges(jane):
 
 def test_a_year_has_one_plan_which_keeps_its_year(jane):
     p = saved(giving_plan(jane, 2026, percent="10"))
-    refused(_new_plan(jane, year=2026), "year", "plan-exists",
+    refused(_new_plan(jane, year=2026), "year", "giving-plan-exists",
             "Already set: this year has its plan. Change it.", 409)  # fmt: skip
     refused(
-        change(jane, "GvPln", p, year=2027), "year", "plan-fixed", "Cannot change a plan's year."
+        change(jane, "GvPln", p, year=2027),
+        "year",
+        "plan-year-fixed",
+        "Cannot change a plan's year.",
     )
     ghost = {**p, "id": new_id("GvPln")}
     refused(change(jane, "GvPln", ghost, percent="5"), None, "not-found", "Not found", 404)
@@ -168,7 +171,7 @@ def test_a_plan_chosen_that_isnt_there_is_not_found(jane):
         ({"name": "  "}, "name", "name-missing", "This field is required."),
         ({"ein": "36-21670"}, "ein", "ein-invalid", "Must be nine digits, such as 36-2167053."),
         ({"ein": "36-216705X"}, "ein", "ein-invalid", "Must be nine digits, such as 36-2167053."),
-        ({"pledge": "-1"}, "pledge", "amount-invalid", "Must be more than zero."),
+        ({"pledge": "-1"}, "pledge", "amount-not-positive", "Must be more than zero."),
         ({"pledge": "25"}, "pledgeEvery", "every-invalid", "Must be a month or a year."),
         (
             {"pledge": "25", "pledgeEvery": "week"},
@@ -187,11 +190,14 @@ def test_an_organizations_name_ein_and_pledge_are_refused_at_their_field(
 def test_a_pledge_of_zero_is_refused_never_read_as_no_pledge(jane):
     """S7.9.5, R3.11: a pledge is an amount promised, more than zero; none is left blank."""
     refused(make(jane, "Orgzn", name="Food Bank", pledge="0", pledgeEvery="month"), "pledge",
-            "amount-invalid", "Must be more than zero.")  # fmt: skip
+            "amount-not-positive", "Must be more than zero.")  # fmt: skip
     o = org(jane, "Food Bank", pledge="0.01", pledgeEvery="month")
     assert (o["pledge"], o["pledgeEvery"]) == ("0.01", "month")
     refused(
-        change(jane, "Orgzn", o, pledge="0"), "pledge", "amount-invalid", "Must be more than zero."
+        change(jane, "Orgzn", o, pledge="0"),
+        "pledge",
+        "amount-not-positive",
+        "Must be more than zero.",
     )
     o = saved(change(jane, "Orgzn", o, pledge=None, pledgeEvery=None))
     assert (o["pledge"], o["pledgeEvery"]) == (None, None)
@@ -219,14 +225,19 @@ def test_a_donation_of_no_known_type_is_refused_at_its_type_alone(jane):
     food = org(jane, "Food Bank")
     r = make(jane, "Dnatn", date="2026-04-01", kind="barter", organizationId=food["id"],
              amount="50", description="A sofa", granted=True)  # fmt: skip
-    refused(r, "kind", "kind-invalid", "Must be one of the kinds of donation.")
+    refused(r, "kind", "donation-kind-invalid", "Must be one of the kinds of donation.")
     assert [e["field"] for e in r.json()["errors"]] == ["kind"]
 
 
 @pytest.mark.parametrize(
     ("fields", "field", "code", "words"),
     [
-        ({"kind": "barter"}, "kind", "kind-invalid", "Must be one of the kinds of donation."),
+        (
+            {"kind": "barter"},
+            "kind",
+            "donation-kind-invalid",
+            "Must be one of the kinds of donation.",
+        ),
         (
             {"organizationId": None},
             "organizationId",
@@ -240,8 +251,8 @@ def test_a_donation_of_no_known_type_is_refused_at_its_type_alone(jane):
             "fund-missing",
             "This field is required.",
         ),
-        ({"amount": "0"}, "amount", "amount-invalid", "Must be more than zero."),
-        ({"amount": None}, "amount", "amount-invalid", "Must be more than zero."),
+        ({"amount": "0"}, "amount", "amount-not-positive", "Must be more than zero."),
+        ({"amount": None}, "amount", "amount-not-positive", "Must be more than zero."),
         (
             {"kind": "goods", "description": " "},
             "description",
@@ -274,7 +285,7 @@ def test_a_donation_names_a_fund_an_organization_and_a_transaction_that_are_ther
     assert remove(jane, "Txn", gone).status_code == 200
     for missing in (gone["id"], new_id("Txn")):
         refused(make(jane, "Dnatn", **cash, transactionId=missing), "transactionId",
-                "not-found", "No such transaction.")  # fmt: skip
+                "transaction-not-found", "No such transaction.")  # fmt: skip
     refused(make(jane, "Dnatn", **cash, planId=new_id("GvPln")), "planId", "not-found",
             "Not found", 404)  # fmt: skip
 
@@ -305,7 +316,7 @@ def test_a_donation_recorded_from_money_coming_in_is_refused_at_the_transaction(
     out = add(jane, bank["id"], "-75.00", "2026-04-01", payee="Food Bank")
     for amount in ("0", "-5"):
         refused(make(jane, "Dnatn", **cash, transactionId=out["id"], amount=amount), "amount",
-                "amount-invalid", "Must be more than zero.")  # fmt: skip
+                "amount-not-positive", "Must be more than zero.")  # fmt: skip
     assert jane.get("/ui/api/giving").json()["given"] == "0.00"
 
 
@@ -854,10 +865,10 @@ def test_a_refused_plan_or_organization_is_its_first_refusals_code_and_words():
         giving_ui._plan_checked(plan)
     assert (e.value.status, e.value.code, e.value.detail) == (
         422,
-        "amount-invalid",
+        "amount-not-positive",
         "Must be more than zero.",
     )
-    assert [x.code for x in e.value.errors] == ["amount-invalid", "income-missing"]
+    assert [x.code for x in e.value.errors] == ["amount-not-positive", "income-missing"]
     with pytest.raises(Problem) as e:
         giving_ui._org_values(giving_ui.OrganizationIn(name=" ", ein="1"))
     assert (e.value.status, e.value.code, e.value.detail) == (
@@ -1122,11 +1133,11 @@ def test_shares_given_are_more_than_none_and_up_to_what_their_lot_still_holds(ja
     shares = {"date": "2026-10-01", "kind": "securities", "organizationId": food["id"],
               "fromAccountId": brk["id"], "lotId": lot["lotId"], "amount": "300"}  # fmt: skip
     for qty in (None, "0", "10.5"):
-        refused(make(jane, "Dnatn", **shares, quantity=qty), "quantity", "quantity-invalid",
+        refused(make(jane, "Dnatn", **shares, quantity=qty), "quantity", "quantity-over-lot",
                 "Too much: at most what the lot still holds.")  # fmt: skip
     for qty in ("1", "9"):
         assert made(make(jane, "Dnatn", **shares, quantity=qty))["quantity"] == f"{qty}.0"
-    refused(make(jane, "Dnatn", **shares, quantity="1"), "quantity", "quantity-invalid",
+    refused(make(jane, "Dnatn", **shares, quantity="1"), "quantity", "quantity-over-lot",
             "Too much: at most what the lot still holds.")  # fmt: skip
 
 
@@ -1227,13 +1238,13 @@ def test_a_refused_donation_is_its_first_refusals_code_and_words():
         giving_ui._record(None, None, body, "Dnatn_x")
     assert (e.value.status, e.value.code, e.value.detail) == (
         422,
-        "kind-invalid",
+        "donation-kind-invalid",
         "Must be one of the kinds of donation.",
     )
     assert [x.code for x in e.value.errors] == [
-        "kind-invalid",
+        "donation-kind-invalid",
         "organization-missing",
-        "amount-invalid",
+        "amount-not-positive",
     ]
 
 
@@ -1250,10 +1261,10 @@ def test_a_donation_into_anothers_plan_names_only_the_owners_fund_and_transactio
     t = add(john, his_bank["id"], "-30.00", "2026-04-01")
     gift = {"planId": hers["id"], "date": "2026-04-01", "organizationId": food["id"]}
     refused(make(john, "Dnatn", **gift, kind="daf-grant", dafAccountId=his_fund["id"],
-                 amount="30"), "dafAccountId", "account-not-plans",
+                 amount="30"), "dafAccountId", "fund-not-plans",
             "Must be one of the plan owner's donor-advised funds you can change.")  # fmt: skip
     refused(make(john, "Dnatn", **gift, kind="cash", transactionId=t["id"]), "transactionId",
-            "account-not-plans",
+            "transaction-not-plans",
             "Must be a transaction in one of the plan owner's accounts you can "
             "change.")  # fmt: skip
 
@@ -1413,7 +1424,7 @@ def test_an_amount_typed_with_a_transaction_is_more_than_zero(jane, amount):
     t = add(jane, bank["id"], "-75.00", "2026-04-01")
     r = make(jane, "Dnatn", date="2026-04-01", kind="cash", organizationId=food["id"],
              transactionId=t["id"], amount=amount)  # fmt: skip
-    refused(r, "amount", "amount-invalid", "Must be more than zero.")
+    refused(r, "amount", "amount-not-positive", "Must be more than zero.")
     given = make(jane, "Dnatn", date="2026-04-01", kind="cash", organizationId=food["id"],
                  transactionId=t["id"])  # fmt: skip
     assert given.status_code == 200, given.text
@@ -1427,7 +1438,7 @@ def test_shares_given_at_a_typed_value_of_nothing_are_refused_at_it(jane):
     brk, _, lot = _bought(jane)
     r = make(jane, "Dnatn", date="2026-10-01", kind="securities", organizationId=food["id"],
              fromAccountId=brk["id"], lotId=lot["lotId"], quantity="1", amount="0")  # fmt: skip
-    refused(r, "amount", "amount-invalid", "Must be more than zero.")
+    refused(r, "amount", "amount-not-positive", "Must be more than zero.")
 
 
 def test_how_often_left_blank_without_a_pledge_is_kept_as_none():

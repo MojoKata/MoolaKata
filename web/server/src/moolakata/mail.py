@@ -87,14 +87,7 @@ def base_url(s: Session, config: Config) -> str:
     url = address(s, config)
     if url:
         return url
-    raise refuse(
-        "publicUrl",
-        "public-url-needed",
-        (
-            "Cannot send: set the server's public URL in Settings › General first. Links "
-            "in emails are built from it."
-        ),
-    )
+    raise refuse("publicUrl", "public-url-needed")
 
 
 def link(s: Session, config: Config, path: str, token: str | None = None) -> str:

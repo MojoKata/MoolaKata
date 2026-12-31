@@ -301,7 +301,7 @@ def test_the_buckets_a_plan_gets_follow_its_inputs_and_figures():
 
 R = "retirement"
 ORDER_BAD = [("inputs.drawFrom", "draw-from-invalid")]
-ROTH_BAD = [("inputs.rothPart.Acct_a", "input-invalid")]
+ROTH_BAD = [("inputs.rothPart.Acct_a", "input-percent-invalid")]
 
 
 @pytest.mark.parametrize(
@@ -316,9 +316,9 @@ ROTH_BAD = [("inputs.rothPart.Acct_a", "input-invalid")]
         ({"rothPart": [1]}, R, [("inputs.rothPart", "input-not-group")]),
         ({"overrides": {"incomeTaxRate": 0, "gainsTaxRate": 60}}, R, []),
         ({"overrides": {"incomeTaxRate": 61}}, R,
-         [("inputs.overrides.incomeTaxRate", "input-invalid")]),
+         [("inputs.overrides.incomeTaxRate", "input-tax-rate-invalid")]),
         ({"overrides": {"gainsTaxRate": -1}}, R,
-         [("inputs.overrides.gainsTaxRate", "input-invalid")]),
+         [("inputs.overrides.gainsTaxRate", "input-tax-rate-invalid")]),
         ({"overrides": {"gainsTaxRate": 10}}, "savings",
          [("inputs.overrides.gainsTaxRate", "input-unknown")]),
     ],

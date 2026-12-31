@@ -195,18 +195,18 @@ def test_a_pairing_names_live_spending_its_own_part_and_a_live_deposit(server, f
     assert remove(c, "Txn", gone).status_code == 200
     r = make(c, "Rmbrs", spendingId=gone["id"], paybackId=deposit["id"], amount="1.00")
     e = r.json()["errors"][0]
-    assert (r.status_code, e["field"], e["code"]) == (404, "spendingId", "not-found")
+    assert (r.status_code, e["field"], e["code"]) == (404, "spendingId", "transaction-not-found")
     assert e["message"] == "No such transaction."
     r = make(c, "Rmbrs", spendingId=lunch["id"], splitId=bill["splits"][0]["id"],
              paybackId=deposit["id"], amount="1.00")  # fmt: skip
     e = r.json()["errors"][0]
-    assert (r.status_code, e["field"], e["code"]) == (422, "splitId", "not-found")
+    assert (r.status_code, e["field"], e["code"]) == (422, "splitId", "transaction-part-not-found")
     assert e["message"] == "No such part of the transaction."
     spent = add(c, acct["id"], "8.00", "2026-10-06")
     assert remove(c, "Txn", spent).status_code == 200
     r = make(c, "Rmbrs", spendingId=lunch["id"], paybackId=spent["id"], amount="1.00")
     e = r.json()["errors"][0]
-    assert (r.status_code, e["field"], e["code"]) == (404, "paybackId", "not-found")
+    assert (r.status_code, e["field"], e["code"]) == (404, "paybackId", "deposit-not-found")
     assert e["message"] == "No such deposit."
     # Another's, which the caller can't read, is answered as one gone, never said to exist.
     make_user(server, "john")
@@ -236,7 +236,11 @@ def test_a_pairing_names_live_spending_its_own_part_and_a_live_deposit(server, f
     assert remove(c, "Rmbrs", pair).status_code == 200
     r = remove(c, "Rmbrs", {**pair, "version": pair["version"] + 1})
     e = r.json()["errors"][0]
-    assert (r.status_code, e["code"], e["message"]) == (404, "not-found", "No such pairing.")
+    assert (r.status_code, e["code"], e["message"]) == (
+        404,
+        "pairing-not-found",
+        "No such pairing.",
+    )
 
 
 def test_marks_and_pairings_are_checked(server, frozen):
@@ -277,7 +281,7 @@ def paired(r) -> dict:
     return r.json()
 
 
-AMOUNT_INVALID = (422, "amount", "amount-invalid",
+AMOUNT_INVALID = (422, "amount", "amount-over-awaited",
                   "No more than is awaited, nor than is left of the deposit.")  # fmt: skip
 NOT_A_DEPOSIT = (422, "paybackId", "not-a-deposit", "Must be money that came in.")
 
@@ -309,10 +313,16 @@ def test_a_pairing_is_refused_at_its_field_saying_why(server, frozen):
     for amount in ("0.00", "-1.00"):
         assert refusal(pair(amount=amount)) == AMOUNT_INVALID, amount
     assert refusal(pair(splitId="nope")) == (
-        422, "splitId", "not-found", "No such part of the transaction.")  # fmt: skip
+        422, "splitId", "transaction-part-not-found",
+        "No such part of the transaction.")  # fmt: skip
     assert refusal(pair(spendingId="nope")) == (
-        404, "spendingId", "not-found", "No such transaction.")  # fmt: skip
-    assert refusal(pair(paybackId="nope")) == (404, "paybackId", "not-found", "No such deposit.")
+        404, "spendingId", "transaction-not-found", "No such transaction.")  # fmt: skip
+    assert refusal(pair(paybackId="nope")) == (
+        404,
+        "paybackId",
+        "deposit-not-found",
+        "No such deposit.",
+    )
     assert pair().status_code == 200
 
 

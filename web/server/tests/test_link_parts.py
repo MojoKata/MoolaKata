@@ -663,7 +663,7 @@ def _refused(r) -> tuple[int, str, str]:
 
 
 def test_an_admins_action_on_no_such_link_is_not_found(admin_client):
-    no_such = (404, "not-found", "No such link.")
+    no_such = (404, "link-not-found", "No such link.")
     for what in ("approve", "resume", "end", "pull", "lock", "accept-certificate"):
         r = admin_client.post(f"/ui/api/settings/links/Link_none/{what}")
         assert _refused(r) == no_such, what

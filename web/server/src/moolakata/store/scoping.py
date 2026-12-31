@@ -213,9 +213,7 @@ def _held(session: Session, table: Table, item_id: str, user_id: str) -> tuple |
 def _refuse(table: Table, wants: str):
     from ..errors import Problem
 
-    return Problem(
-        403, "write-refused", f"This change needs {wants} on a {table.name} the user cannot."
-    )
+    return Problem(403, "write-refused", {"wants": wants, "name": table.name})
 
 
 @event.listens_for(Session, "before_flush")

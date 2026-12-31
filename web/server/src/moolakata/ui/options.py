@@ -11,9 +11,8 @@ from pydantic import BeforeValidator, WithJsonSchema
 from sqlalchemy import select
 
 from .. import access, activity, money, options, washes
-from ..errors import REQUIRED, FieldError, Problem, not_of_kind, refuse, refuse_all, text_problems
+from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all, text_problems
 from ..ledger import types as atypes
-from ..said import said
 from ..store.entities.accounts import Account, CorporateAction, Instrument, Transaction
 from ..store.repos import ledger as repo
 from ..store.sortings import ordered
@@ -40,57 +39,47 @@ def make_trade(ctx, record_id: str, body) -> Transaction:
         inst = s.get(Instrument, body.instrumentId)
         given = options.contract_of(s, inst.id) if inst is not None and not inst.deleted else None
         if given is None:
-            raise refuse("instrumentId", "not-an-option", "That is not an option.")
+            raise refuse("instrumentId", "not-an-option")
     else:
         if body.right not in ("call", "put"):
-            e.append(FieldError("right", "right-invalid", "Must be a call or a put."))
+            e.append(FieldError("right", "right-invalid"))
         # The underlying is found or made in capitals (repo.instrument): msft is MSFT.
         underlying = (body.symbol or "").strip()
         e += text_problems("symbol", "symbol", underlying, 12)
         if body.strike is None:
-            e.append(FieldError("strike", "strike-required", REQUIRED))
+            e.append(FieldError("strike", "strike-required"))
         elif body.strike <= 0:
-            e.append(FieldError("strike", "strike-not-positive", "Must be more than zero."))
+            e.append(FieldError("strike", "strike-not-positive"))
     # A blank is missing, and nothing else is said of it; a value given has each of its
     # problems said (R3.11).
     contracts = body.quantity
     if contracts is None:
-        e.append(FieldError("quantity", "contracts-required", REQUIRED))
+        e.append(FieldError("quantity", "contracts-required"))
     else:
         if contracts <= 0:
-            e.append(FieldError("quantity", "contracts-not-positive", "Must be more than zero."))
+            e.append(FieldError("quantity", "contracts-not-positive"))
         if contracts != contracts.to_integral_value():
-            e.append(
-                FieldError(
-                    "quantity", "contracts-not-whole", "Must be a whole number of contracts."
-                )
-            )
+            e.append(FieldError("quantity", "contracts-not-whole"))
     if body.price is None:
-        e.append(FieldError("price", "premium-required", REQUIRED))
+        e.append(FieldError("price", "premium-required"))
     elif body.price < 0:
-        e.append(FieldError("price", "premium-negative", "Must be zero or more, a share."))
+        e.append(FieldError("price", "premium-negative"))
     # A blank is refused, never read as no fees (R3.11): 0 is typed.
     fees = body.fees
     if fees is None:
-        e.append(FieldError("fees", "fees-required", REQUIRED))
+        e.append(FieldError("fees", "option-fees-required"))
     elif fees < 0:
-        e.append(FieldError("fees", "fees-negative", "Must be zero or more."))
+        e.append(FieldError("fees", "fees-negative"))
     expiry = given.expiry if given is not None else body.expiry
     if expiry is None:
-        e.append(FieldError("expiry", "expiry-required", "This field is required."))
+        e.append(FieldError("expiry", "expiry-required"))
     elif body.kind.endswith("to-open") and expiry < body.date:
-        e.append(FieldError("expiry", "expired", "Must be after the trade: it expired before it."))
+        e.append(FieldError("expiry", "expired"))
     # None is a trade that names no multiplier: 100. A 0 typed is refused, never read as 100
     # (R3.11).
     multiplier = 100 if body.multiplier is None else body.multiplier
     if given is None and not 1 <= multiplier <= 10000:
-        e.append(
-            FieldError(
-                "multiplier",
-                "multiplier-invalid",
-                "Must be the shares a contract delivers, such as 100.",
-            )
-        )
+        e.append(FieldError("multiplier", "multiplier-invalid"))
     # A contract named by its id is traded as it is, its terms not asked; what only another
     # kind of transaction has is no option trade's (S3.2). Sent, each is refused (R3.11).
     others = ("costBasis", "transferLots", "dividendType", "contributionYear",
@@ -101,9 +90,7 @@ def make_trade(ctx, record_id: str, body) -> Transaction:
     # The save asked for write on the account before this ran (`save.may_create`).
     a, _ = access.account(s, c.id, body.accountId)
     if not atypes.investing(a.type):
-        raise refuse(
-            "kind", "kind-needs-investing", "Must be an investing account: options belong in one."
-        )
+        raise refuse("kind", "kind-needs-investing")
     if given is not None:
         contract = given
     else:
@@ -119,16 +106,12 @@ def make_trade(ctx, record_id: str, body) -> Transaction:
             raise refuse(
                 "quantity",
                 "nothing-to-close",
-                (
-                    f"Too many: the account holds {abs(held)} {'long' if held >= 0 else 'short'} "
-                    "contracts of it."
-                ),
+                held=abs(held),
+                side="long" if held >= 0 else "short",
             )
     amount = options.cash(body.kind, contracts, body.price, fees, contract.multiplier)
     if body.amount != amount:
-        raise refuse(
-            "amount", "amount-mismatch", said("Does not match: the trade comes to {0}.", amount)
-        )
+        raise refuse("amount", "amount-mismatch", amount=amount)
     t = Transaction(
         id=record_id,
         accountId=a.id,
@@ -176,11 +159,7 @@ def held_one_way(ctx, t: Transaction, field: str = "kind") -> None:
         count, side = options.against_words(held)
         if tid == t.id:
             close = "Buy to Close" if held < 0 else "Sell to Close"
-            raise refuse(
-                field,
-                "held-other-way",
-                f"Not this way: this account is {side} {count} of these. Record {close}.",
-            )
+            raise refuse(field, "held-other-way", side=side, count=count, close=close)
         raise _left_against(field, led, tid, held)
 
     ctx.verify(f"held-one-way:{t.id}", check)
@@ -211,14 +190,7 @@ def _left_against(field: str | None, led, tid: str, held: Decimal) -> Problem:
     later = next(x for x in led.transactions if x.id == tid)
     verb = "buys" if later.kind == "buy-to-open" else "sells"
     when = f"{later.date:%b} {later.date.day}, {later.date.year}"
-    return refuse(
-        field,
-        "held-other-way",
-        (
-            f"Not enough held: this would leave the account {side} when it {verb} these "
-            f"to open on {when}."
-        ),
-    )
+    return refuse(field, "held-not-enough", side=side, verb=verb, when=when)
 
 
 def moved(ctx, t: Transaction) -> None:
@@ -234,7 +206,7 @@ def moved(ctx, t: Transaction) -> None:
         s = ctx.s
         contracts = abs(t.quantity)
         if contracts != contracts.to_integral_value():
-            raise refuse("quantity", "contracts-not-whole", "Must be a whole number of contracts.")
+            raise refuse("quantity", "contracts-not-whole")
         if t.kind == "transfer-out":
             led = repo.load(s, s.get(Account, t.accountId))
             others = replace(led, transactions=[x for x in led.transactions if x.id != t.id])
@@ -243,8 +215,8 @@ def moved(ctx, t: Transaction) -> None:
                 raise refuse(
                     "quantity",
                     "more-than-held",
-                    f"Too many: the account holds {abs(held)} "
-                    f"{'long' if held >= 0 else 'short'} contracts of it.",
+                    held=abs(held),
+                    side="long" if held >= 0 else "short",
                 )
 
     ctx.verify(f"moved:{t.id}", check)
@@ -286,12 +258,12 @@ def settle(
 ):
     """An option's end: it expired, was assigned, or was exercised (S3.4, S3.6)."""
     if body.how not in ("expired", "assign", "exercise"):
-        raise refuse("how", "how-invalid", "Must be expired, assigned or exercised.")
+        raise refuse("how", "option-close-invalid")
     with server(request).db.tx(user=c.id) as s:
         a, held = access.account(s, c.id, account_id, "write")
         inst = s.get(Instrument, instrument_id)
         if inst is None or inst.deleted:
-            raise refuse("instrumentId", "not-found", "No such option.")
+            raise refuse("instrumentId", "option-not-found")
         if confirm:
             closed.confirm(s)
         made = options.settle(s, c.id, a, inst, body.how, body.date, body.contracts, counted=True)
@@ -397,7 +369,7 @@ def adjust_contracts(body: Adjustment, request: Request, c: Caller = Depends(cal
     from ..options import adjust
 
     if not body.contracts:
-        raise refuse("contracts", "contracts-missing", "At least one contract.")
+        raise refuse("contracts", "contracts-missing")
     moved = 0
     touched: set[str] = set()
     with server(request).db.tx(user=c.id) as s:
@@ -411,29 +383,19 @@ def adjust_contracts(body: Adjustment, request: Request, c: Caller = Depends(cal
         for i, x in enumerate(body.contracts):
             oc = options.contract_of(s, x.instrumentId)
             if oc is None:
-                raise refuse(
-                    f"contracts.{i}.instrumentId", "not-an-option", "Must be an open contract."
-                )
+                raise refuse(f"contracts.{i}.instrumentId", "contract-not-open")
             root = x.root.strip().upper()
             if not adjust.ADJUSTED_ROOT.match(root) and root != (oc.root or "").upper():
-                raise refuse(
-                    f"contracts.{i}.root", "root-invalid", "Must be the new root, such as XYZ1."
-                )
+                raise refuse(f"contracts.{i}.root", "root-invalid")
             if x.strike <= 0:
-                raise refuse(
-                    f"contracts.{i}.strike", "strike-not-positive", "Must be a strike above 0."
-                )
+                raise refuse(f"contracts.{i}.strike", "strike-not-above-zero")
             parts = adjust.check_deliverable(
                 s,
                 [{"symbol": p.symbol, "shares": p.shares} for p in x.deliverable],
                 f"contracts.{i}.deliverable",
             )
             if not parts:
-                raise refuse(
-                    f"contracts.{i}.deliverable",
-                    "deliverable-missing",
-                    "This field is required.",
-                )
+                raise refuse(f"contracts.{i}.deliverable", "deliverable-missing")
             old = s.get(Instrument, x.instrumentId)
             new, _ = adjust.adjusted_contract(s, oc, root, x.strike, parts, x.cash)
             for a in mine:
@@ -544,15 +506,13 @@ def _action_create(ctx, record_id: str, body: CorporateActionRecord) -> None:
 
     s, c = ctx.s, ctx.caller
     if body.kind not in corporate.KINDS:
-        raise refuse("kind", "kind-invalid", "Must be a split, symbol change, spin-off or merger.")
+        raise refuse("kind", "corporate-action-kind-invalid")
     a, _ = access.account(s, c.id, body.accountId)
     if not atypes.investing(a.type):
-        raise refuse(
-            "kind", "kind-needs-investing", "Must be an investing account: these belong in one."
-        )
+        raise refuse("kind", "kind-needs-investing-actions")
     inst = s.get(Instrument, body.instrumentId)
     if inst is None or inst.deleted or inst.instrumentClass == "option":
-        raise refuse("instrumentId", "instrument-unknown", "Must be a holding from the list.")
+        raise refuse("instrumentId", "holding-not-listed")
     action = CorporateAction(
         id=record_id,
         accountId=a.id,
@@ -584,7 +544,7 @@ def _action_create(ctx, record_id: str, body: CorporateActionRecord) -> None:
 def _action_editable(ctx, record_id: str) -> CorporateAction:
     action = ctx.s.get(CorporateAction, record_id)
     if action is None or action.deleted:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     access.account(ctx.s, ctx.caller.id, action.accountId, "write")
     return action
 
@@ -598,11 +558,7 @@ def _action_current(ctx, action: CorporateAction) -> dict:
 
 
 def _action_update(ctx, action: CorporateAction, body: CorporateActionRecord) -> None:
-    raise refuse(
-        None,
-        "action-fixed",
-        "Cannot change a corporate action: delete it, and record it again if it differs.",
-    )
+    raise refuse(None, "action-fixed")
 
 
 def _made_from(s, action_id: str) -> list[Transaction]:

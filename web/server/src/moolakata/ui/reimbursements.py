@@ -150,18 +150,16 @@ def _pair(s, c: Caller, body: PairIn, pair_id: str) -> Reimbursement:
     # (schema.md §7.9); an id not of a transaction's form is left to these checks.
     spent = s.get(Transaction, body.spendingId)
     if spent is None:
-        raise refuse("spendingId", "not-found", "No such transaction.", 404)
+        raise refuse("spendingId", "transaction-not-found", 404)
     a, _ = access.account(s, c.id, spent.accountId, "write")
     mark = spent.reimbursable
     if body.splitId:
         sp = s.get(Split, body.splitId)
         if sp is None or sp.deleted or sp.transactionId != spent.id:
-            raise refuse("splitId", "not-found", "No such part of the transaction.")
+            raise refuse("splitId", "transaction-part-not-found")
         mark = sp.reimbursable
     if mark is None:
-        raise refuse(
-            "spendingId", "not-reimbursable", "Not reimbursable: mark it reimbursable first."
-        )
+        raise refuse("spendingId", "not-reimbursable")
     paid = sum(
         (
             r.amount
@@ -180,17 +178,13 @@ def _pair(s, c: Caller, body: PairIn, pair_id: str) -> Reimbursement:
     )
     back = s.get(Transaction, body.paybackId)
     if back is None:
-        raise refuse("paybackId", "not-found", "No such deposit.", 404)
+        raise refuse("paybackId", "deposit-not-found", 404)
     access.account(s, c.id, back.accountId, "write")
     if back.amount <= 0 or back.transferId or back.instrumentId:
-        raise refuse("paybackId", "not-a-deposit", "Must be money that came in.")
+        raise refuse("paybackId", "not-a-deposit")
     free = back.amount - reimbursements.paired_out(s, [back.id]).get(back.id, reimbursements.ZERO)
     if body.amount <= 0 or body.amount > mark - paid or body.amount > free:
-        raise refuse(
-            "amount",
-            "amount-invalid",
-            "No more than is awaited, nor than is left of the deposit.",
-        )
+        raise refuse("amount", "amount-over-awaited")
     r = Reimbursement(
         id=pair_id,
         spendingId=spent.id,
@@ -214,13 +208,13 @@ def _pair(s, c: Caller, body: PairIn, pair_id: str) -> Reimbursement:
 def _pair_editable(ctx, record_id: str) -> Reimbursement:
     r = ctx.s.get(Reimbursement, record_id)
     if r is None or r.deleted:
-        raise Problem(404, "not-found", "No such pairing.")
+        raise Problem(404, "pairing-not-found")
     access.account(ctx.s, ctx.caller.id, ctx.s.get(Transaction, r.spendingId).accountId, "write")
     return r
 
 
 def _pair_update(ctx, r: Reimbursement, body: PairIn) -> None:
-    raise refuse(None, "pairing-fixed", "A pairing is not changed: unpair it, and pair again.")
+    raise refuse(None, "pairing-fixed")
 
 
 def _unpair(ctx, r: Reimbursement) -> None:

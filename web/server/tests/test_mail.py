@@ -691,7 +691,7 @@ def test_a_username_taken_after_confirming_is_refused_at_approval(admin_client, 
     make_user(server, "erin", email="erin@home.lan")
     rid = admin_client.get("/ui/api/signup-requests").json()["items"][0]["id"]
     r = admin_client.post(f"/ui/api/signup-requests/{rid}/approve", json={})
-    assert r.status_code == 409 and r.json()["code"] == "username-taken"
+    assert r.status_code == 409 and r.json()["code"] == "username-taken-since"
 
 
 def test_signup_settings_are_off_by_default(server):

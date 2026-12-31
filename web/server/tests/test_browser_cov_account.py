@@ -19,7 +19,7 @@ from browser import (
     wait,
 )
 from corpus import HERE
-from edits import make, share
+from edits import make, remove, share
 from playwright.sync_api import expect
 from test_accounts import upload, wait_job
 from test_browser_positions import brokerage
@@ -319,6 +319,58 @@ def test_deleting_an_account_from_settings_asks_first(browser, household):
     assert page.locator(SAVED_TOAST).all_inner_texts() == ["Cov doomed deleted"]
     assert h.c.get(f"/ui/api/accounts/{acct['id']}").status_code == 404
     assert problems == []
+    page.close()
+
+
+def _quarterly(h, name: str) -> dict:
+    """A checking account (monthly statements by its type) whose three imports end a quarter
+    apart, so its settings propose quarterly (S1.2.6)."""
+    acct = account(h, name)
+    for end in ("2026-03-31", "2026-06-30", "2026-09-30"):
+        imported(h, acct, f"{end}.csv", f"Date,Description,Amount\n{end},Interest,1.00\n".encode())
+    assert (
+        h.c.get(f"/ui/api/accounts/{acct['id']}").json()["statementIntervalProposal"] == "quarterly"
+    )
+    return acct
+
+
+@pytest.mark.parametrize(("button", "field", "kept"), [
+    ("Use quarterly", "statementInterval", "quarterly"),
+    ("Dismiss", "statementIntervalDismissed", "quarterly"),
+])  # fmt: skip
+def test_a_learned_interval_is_used_or_dismissed_from_settings(browser, household, button, field,
+                                                                kept):  # fmt: skip
+    """S1.2.6: what arrives proposes its interval on the account's settings; Use takes it as the
+    interval expected, Dismiss keeps the type's and asks no more, each kept at Save."""
+    h = household
+    acct = _quarterly(h, f"Cov {button}")
+    page, problems = signed_in(browser, h, f"/ui/accounts/{acct['id']}/settings",
+                               "text=Statements seem to arrive quarterly")  # fmt: skip
+    page.get_by_role("button", name=button).click()
+    page.get_by_text("Statements seem to arrive quarterly").wait_for(state="detached")
+    page.get_by_role("button", name="Save").click()
+    page.locator(SAVED_TOAST, has_text="Saved").wait_for()
+    got = h.c.get(f"/ui/api/accounts/{acct['id']}").json()
+    assert (got[field], got["statementIntervalProposal"]) == (kept, None)
+    assert problems == []
+    page.close()
+
+
+def test_a_delete_the_save_refuses_leaves_the_account_on_its_page(browser, household):
+    """S12.16, S13.8.11: confirmed, a delete the save refuses (the account gone meanwhile) is
+    taken back: the page stays, the account with it, and the refusal is said."""
+    h = household
+    acct = account(h, "Cov gone meanwhile")
+    page, problems = signed_in(browser, h, f"/ui/accounts/{acct['id']}/settings",
+                               "button:has-text('Delete Account…')")  # fmt: skip
+    made(remove(h.c, "Acct", h.c.get(f"/ui/api/accounts/{acct['id']}").json()))
+    page.get_by_role("button", name="Delete Account…").click()
+    ask = page.get_by_role("alertdialog", name="Delete Cov gone meanwhile?")
+    ask.get_by_role("button", name="Yes").click()
+    ask.wait_for(state="detached")
+    page.get_by_role("button", name="Delete Account…").wait_for()
+    assert page.url.endswith(f"/ui/accounts/{acct['id']}/settings")
+    problems.clear()  # the refused save is the page's own report, not a fault
     page.close()
 
 

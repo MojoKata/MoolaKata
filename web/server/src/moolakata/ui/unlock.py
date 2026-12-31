@@ -85,16 +85,11 @@ async def try_unlock(srv, words: str, address: str) -> LockState:
     from .. import runtime
 
     if srv.store is not None:
-        raise Problem(409, "unlocked-already", "The server is already unlocked.")
+        raise Problem(409, "unlocked-already")
     guard = srv.sign_in
     wait = guard.locked(address)
     if wait:
-        raise Problem(
-            429,
-            "locked-out",
-            "Too many wrong phrases: try again later.",
-            headers={"Retry-After": str(int(wait) + 1)},
-        )
+        raise Problem(429, "locked-out", headers={"Retry-After": str(int(wait) + 1)})
     # Phrases sent at once count toward the lockout while they are judged (S13.7.5.1).
     with guard.attempt(address):
         delay = guard.delay(LOGIN)
@@ -105,31 +100,26 @@ async def try_unlock(srv, words: str, address: str) -> LockState:
         except phrase.PhraseError as e:
             guard.failed(LOGIN, address)
             log.warning("unlock refused from %s: not a phrase", address)
-            raise Problem(422, "phrase-invalid", f"Not a recovery phrase: {e}") from None
+            raise Problem(422, "phrase-invalid", {"why": e}) from None
         try:
             await runtime.unlock(srv, key, wait=False)
         except runtime.Reencrypting:
-            raise Problem(
-                409,
-                "re-encrypting",
-                "Cannot unlock the server while it is re-encrypting: wait for it to finish.",
-            ) from None
+            raise Problem(409, "re-encrypting") from None
         except master.WrongPhrase:
             guard.failed(LOGIN, address)
             log.warning(
                 "unlock refused from %s: wrong phrase (%s)", address, master.fingerprint(key)
             )
-            raise Problem(403, "phrase-wrong", "Those words are not this server's key.") from None
+            raise Problem(403, "phrase-words-wrong") from None
         except runtime.AlreadyUnlocked:
-            raise Problem(409, "unlocked-already", "The server is already unlocked.") from None
+            raise Problem(409, "unlocked-already") from None
         except RefuseStart as e:
             log.error("refusing to unlock: %s", e)
             if "pending under" in str(e):  # names the phrase that finishes it (S15.7.2)
+                why = str(e)
                 raise Problem(
-                    409, "reencrypt-pending", f"{str(e)[:1].upper()}{str(e)[1:]}."
+                    409, "reencrypt-pending", said=why[:1].upper() + why[1:] + "."
                 ) from None
-            raise Problem(
-                503, "cannot-unlock", "The server cannot open its data: see its log."
-            ) from None
+            raise Problem(503, "cannot-unlock") from None
     log.info("unlocked from %s", address)
     return state(srv)

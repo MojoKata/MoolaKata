@@ -1,6 +1,7 @@
 // The Gifts screen's dialogs (requirements S7.7, S7.8, S10.10): a gift plan, a person, and a
 // gift; and what the screen and they share: the statuses, the people's names, and who may give
 // in a plan or read it.
+import * as msg from '../kit/words.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { api } from '../api/client.js';
@@ -80,7 +81,7 @@ const MONTH_DAY = {
   read(s) {
     if (!s.trim()) return { value: { month: null, day: null } };
     const m = s.trim().match(/^(\d{1,2})-(\d{1,2})$/);
-    if (!m) return { error: 'Must be the month, then the day, such as 06-05.' };
+    if (!m) return { error: msg.text('month-day-unread') };
     return { value: { month: Number(m[1]), day: Number(m[2]) } };
   },
   /** @param {number | null} m @param {number | null} d */
@@ -1097,7 +1098,7 @@ function CostFromLinesDialog({ close, draft, gift, receipt, saved }) {
     const q = picked.get(l.id);
     if (q == null) return null;
     // A blank is missing, its one problem; a value given is checked (R3.11).
-    if (q === '') return 'This field is required.';
+    if (q === '') return msg.text('gift-name-required');
     if (!Dec.of(q).gt(ZERO)) return 'Must be more than none.';
     return Dec.of(q).gt(left(l)) ? `At most ${left(l)}: the rest is another gift's.` : null;
   };

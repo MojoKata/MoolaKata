@@ -313,12 +313,12 @@ AMOUNT = "Must be the amount without its sign: 0 or more."
          ("payeeMatch", "pattern-invalid", "RE2 has no look-arounds or back-references.")),
         ({"direction": "sideways"},
          ("direction", "direction-invalid", "Must be money in, out, or either.")),
-        ({"amountMin": "-0.01"}, ("amountMin", "amount-invalid", AMOUNT)),
-        ({"amountMax": "-0.01"}, ("amountMax", "amount-invalid", AMOUNT)),
+        ({"amountMin": "-0.01"}, ("amountMin", "amount-signed", AMOUNT)),
+        ({"amountMax": "-0.01"}, ("amountMax", "amount-signed", AMOUNT)),
         ({"amountMin": "10", "amountMax": "9.99"},
          ("amountMax", "range-invalid", "At least the amount it starts from.")),
         ({"accountId": "theirs"},
-         ("accountId", "account-unknown", "Must be one of the accounts you can change.")),
+         ("accountId", "account-not-changeable", "Must be one of the accounts you can change.")),
         ({"categoryId": "gone"}, ("categoryId", "category-unknown", ("Must be a category from "
             "the list."))),
         ({"payee": "x" * 201}, ("payee", "payee-too-long", "At most 200 characters.")),
@@ -484,7 +484,7 @@ def test_a_rule_deleted_closes_the_list_up_and_its_tags_taken_off_say_by_whom(se
         (link,) = s.query(RuleTag).filter_by(ruleId=b["id"]).all()
         assert link.deletedById == me
     r = change(jane, "Rule", rules[0], payee="x")
-    assert (r.status_code, r.json()["errors"][0]["code"]) == (404, "not-found"), r.text
+    assert (r.status_code, r.json()["errors"][0]["code"]) == (404, "rule-not-found"), r.text
     assert r.json()["errors"][0]["message"] == "No such rule."
     make_user(server, "john")
     r = change(sign_in(server, "john"), "Rule", b, payee="x")
@@ -673,7 +673,7 @@ def test_a_rule_changed_is_the_callers_own_and_live_even_read_unscoped(server):
         for other in (theirs["id"], gone["id"], new_id("Rule")):
             with pytest.raises(Problem) as e:
                 ui_rules._own(s, caller, other)
-            assert (e.value.status, e.value.code) == (404, "not-found"), other
+            assert (e.value.status, e.value.code) == (404, "rule-not-found"), other
 
 
 def test_the_rules_skip_one_that_cant_be_kept_and_leave_what_they_never_touch(unscoped):

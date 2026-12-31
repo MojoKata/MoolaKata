@@ -379,7 +379,7 @@ def test_a_document_is_deleted_only_by_its_owner_who_is_named_in_activity(server
     (err,) = r.json()["errors"]
     assert (r.status_code, err["code"], err["message"]) == (
         403,
-        "owner-only",
+        "document-owner-only",
         "Only the document's owner can do this.",
     )
     assert detach(c, rid, t["id"]).status_code == 200

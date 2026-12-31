@@ -11,7 +11,6 @@ from .errors import refuse
 SIZE = 12
 KEYS = tuple(f"c{n}" for n in range(1, SIZE + 1))
 KEY = re.compile(r"c([1-9][0-9]*)")
-REFUSED = "Must be one of the palette's colors."
 
 
 def in_turn(n: int) -> str:
@@ -34,5 +33,5 @@ def among(column: str) -> str:
 def check(field: str, v: object) -> str:
     """A key chosen here, one of the palette's own; anything else refused at its field."""
     if v not in KEYS:
-        raise refuse(field, "color-invalid", REFUSED)
+        raise refuse(field, "color-invalid")
     return v  # type: ignore[return-value]

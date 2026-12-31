@@ -259,7 +259,7 @@ def test_a_stock_trade_from_an_assignment_or_exercise_goes_only_with_it(
     )
     for field, value in (("quantity", "50"), ("amount", "-1.00"), ("date", "2026-11-21")):
         r = change(jane, "Txn", stock, **{field: value})
-        assert _refused(r) == [(None, "made-by-an-action", refused)], field
+        assert _refused(r) == [(None, "made-by-an-ending", refused)], field
     stock = saved(change(jane, "Txn", stock, memo="assigned early", cleared=True))
     assert (stock["memo"], stock["cleared"]) == ("assigned early", True)
     assert stock["figuresFixed"] == fixed, "the dialog shows why its figures are fixed"
@@ -286,7 +286,7 @@ def test_a_stock_trade_from_an_assignment_is_never_paired_as_a_transfer(server, 
         "on Nov 20, 2026. Change that instead."
     )
     r = change(jane, "Txn", stock, transferWithId=cash["id"])
-    assert _refused(r) == [("transferWithId", "made-by-an-action", fixed)]
+    assert _refused(r) == [("transferWithId", "made-by-an-ending", fixed)]
 
 
 def test_out_of_the_money_expires_the_day_after(server, jane):
@@ -884,7 +884,7 @@ def _refused(r):
         ({"price": "-0.01"}, ("price", "premium-negative", "Must be zero or more, a share.")),
         ({"price": None}, ("price", "premium-required", "This field is required.")),
         ({"fees": "-0.01"}, ("fees", "fees-negative", "Must be zero or more.")),
-        ({"fees": None}, ("fees", "fees-required", "This field is required.")),
+        ({"fees": None}, ("fees", "option-fees-required", "This field is required.")),
         ({"expiry": None}, ("expiry", "expiry-required", "This field is required.")),
         ({"expiry": "2026-09-01"}, ("expiry", "expired",
          "Must be after the trade: it expired before it.")),
@@ -974,9 +974,15 @@ def test_an_option_trade_comes_to_its_cash_or_is_refused_saying_what(jane):
     assert _refused(r) == [
         ("amount", "amount-mismatch", "Does not match: the trade comes to $12,799.35.")
     ]
-    # Its amount is data beside the words, never written into them (S12.3).
+    # Its amount is data beside the words, its own piece of them (S12.3, S17.3.11).
     (e,) = r.json()["errors"]
-    assert (e["message"], e["amounts"]) == ("Does not match: the trade comes to {0}.", ["12799.35"])
+    assert (e["code"], e["values"]) == ("amount-mismatch", {"amount": 12799.35})
+    assert e["parts"][1] == {
+        "value": "amount",
+        "text": "$12,799.35",
+        "type": "money",
+        "style": None,
+    }
 
 
 def test_a_trade_in_a_contract_named_by_id_is_refused_for_anything_else(jane):
@@ -1101,9 +1107,10 @@ def _holding(c, symbol="FB", qty="10", account_type="brokerage"):
     ("changed", "error"),
     [
         ({"kind": "dividend"},
-         ("kind", "kind-invalid", "Must be a split, symbol change, spin-off or merger.")),
+         ("kind", "corporate-action-kind-invalid",
+          "Must be a split, symbol change, spin-off or merger.")),
         ({"instrumentId": "Instr_01m4tj4gg0f02s596bvjcn26rw"},
-         ("instrumentId", "instrument-unknown", "Must be a holding from the list.")),
+         ("instrumentId", "holding-not-listed", "Must be a holding from the list.")),
     ],
 )  # fmt: skip
 def test_a_corporate_action_refused_names_its_field_and_says_why(jane, changed, error):
@@ -1121,13 +1128,17 @@ def test_a_corporate_action_is_of_shares_in_an_investing_account(jane):
     r = create(jane, "CorpA", accountId=brk, instrumentId=put["instrumentId"],
                kind="split", date="2026-10-01", ratio="2")  # fmt: skip
     assert _refused(r) == [
-        ("instrumentId", "instrument-unknown", "Must be a holding from the list.")
+        ("instrumentId", "holding-not-listed", "Must be a holding from the list.")
     ]
     chk = new_account(jane, name="Checking")["id"]
     r = create(jane, "CorpA", accountId=chk, instrumentId=put["instrumentId"],
                kind="split", date="2026-10-01", ratio="2")  # fmt: skip
     assert _refused(r) == [
-        ("kind", "kind-needs-investing", "Must be an investing account: these belong in one.")
+        (
+            "kind",
+            "kind-needs-investing-actions",
+            "Must be an investing account: these belong in one.",
+        )
     ]
 
 
@@ -1197,10 +1208,12 @@ def test_an_end_is_expired_assigned_or_exercised_of_an_option_there(jane):
     a, put = _put(jane)
     r = jane.post(f"/ui/api/accounts/{a}/options/{put}/settle",
                    json={"how": "sold", "date": "2026-11-20", "contracts": "1"})  # fmt: skip
-    assert _refused(r) == [("how", "how-invalid", "Must be expired, assigned or exercised.")]
+    assert _refused(r) == [
+        ("how", "option-close-invalid", "Must be expired, assigned or exercised.")
+    ]
     r = jane.post(f"/ui/api/accounts/{a}/options/Instr_01m4tj4gg0f02s596bvjcn26rw/settle",
                    json={"how": "expired", "date": "2026-11-20", "contracts": "1"})  # fmt: skip
-    assert _refused(r) == [("instrumentId", "not-found", "No such option.")]
+    assert _refused(r) == [("instrumentId", "option-not-found", "No such option.")]
     r = jane.post(f"/ui/api/accounts/{a}/options/{put}/settle",
                    json={"how": "expired", "date": "2026-11-20", "contracts": "1"})  # fmt: skip
     assert r.status_code == 201, r.text
@@ -1241,11 +1254,11 @@ def test_an_adjustment_refused_names_its_contracts_field_and_says_why(jane):
     assert _refused(_adjust(jane)) == [
         ("contracts", "contracts-missing", "At least one contract.")]  # fmt: skip
     assert _refused(_adjust(jane, _to(put), _to(shares))) == [
-        ("contracts.1.instrumentId", "not-an-option", "Must be an open contract.")]  # fmt: skip
+        ("contracts.1.instrumentId", "contract-not-open", "Must be an open contract.")]  # fmt: skip
     assert _refused(_adjust(jane, _to(put, root="MSFT"))) == [
         ("contracts.0.root", "root-invalid", "Must be the new root, such as XYZ1.")]  # fmt: skip
     assert _refused(_adjust(jane, _to(put, strike="0"))) == [
-        ("contracts.0.strike", "strike-not-positive", "Must be a strike above 0.")]  # fmt: skip
+        ("contracts.0.strike", "strike-not-above-zero", "Must be a strike above 0.")]  # fmt: skip
     assert _refused(_adjust(jane, _to(put, deliverable=()))) == [
         ("contracts.0.deliverable", "deliverable-missing",
          "This field is required.")]  # fmt: skip

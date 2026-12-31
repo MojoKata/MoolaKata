@@ -1434,7 +1434,7 @@ def test_a_roll_takes_new_legs_on_its_underlying_and_turned_down_isnt_offered_ag
     url = f"/ui/api/strategies/{st['id']}/roll"
     r = jane.post(url, json={"roll": [{"instrumentId": held["AAPL 20NOV26 200 P"]}]})
     assert _refused(r) == [
-        ("roll", "legs-differ", "Must stay on the same underlying: a roll does.")
+        ("roll", "roll-underlying-differs", "Must stay on the same underlying: a roll does.")
     ]
     r = jane.post(url, json={"declineRoll": [held["MSFT 20NOV26 535 P"]]})
     assert r.status_code == 200, r.text

@@ -354,7 +354,10 @@ def test_only_its_owner_deletes_a_budget_which_she_then_no_longer_follows_and_ac
     r = drop(bob, "Bdgt", path)
     assert r.status_code == 403, r.text
     e = r.json()["errors"][0]
-    assert (e["code"], e["message"]) == ("owner-only", "Only the budget's owner can do this.")
+    assert (e["code"], e["message"]) == (
+        "owner-only-record",
+        "Only the budget's owner can do this.",
+    )
     r = drop(c, "Bdgt", path)
     assert r.status_code == 200, r.text
     following = [x.get("/ui/api/profile").json()["activeBudgetId"] for x in (c, john)]

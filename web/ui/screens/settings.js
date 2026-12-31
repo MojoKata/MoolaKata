@@ -1,5 +1,6 @@
 // Settings, for admins (requirements S16): one screen with its sections listed on the left,
 // General first. Each section saves its own keys; a refusal shows at its field.
+import * as msg from '../kit/words.js';
 import { useEffect, useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { said } from '../kit/amount.js';
@@ -806,7 +807,7 @@ function useFigures({ rows, Rec, base, deps }) {
   const read = (/** @type {string} */ text) => {
     const x = Number(String(text).replace(/[$,%\s]/g, ''));
     return String(text).trim() === '' || Number.isNaN(x)
-      ? { error: 'Must be a number.' }
+      ? { error: msg.text('draft-number-unread') }
       : { value: { value: x } };
   };
   /** @param {any} r @param {string} text */
@@ -1018,7 +1019,7 @@ function EmailSection() {
       if (!(e instanceof CourierKeyUnsigned)) throw e;
       rec.refuse(
         'smtpPassword',
-        "Courier's sealing key is not signed by the key an admin confirmed: pair Courier again.",
+        msg.text('courier-key-unsigned'),
       );
       return false;
     }
@@ -1323,7 +1324,7 @@ function BitcoinSection() {
     if (!confirmed) {
       rec.refuse(
         'bitcoinPassword',
-        'Not confirmed yet: pair Courier and confirm it (Settings › Courier).',
+        msg.text('courier-not-confirmed'),
       );
       return false;
     }
@@ -1334,7 +1335,7 @@ function BitcoinSection() {
       if (!(e instanceof CourierKeyUnsigned)) throw e;
       rec.refuse(
         'bitcoinPassword',
-        "Courier's sealing key is not signed by the key an admin confirmed: pair Courier again.",
+        msg.text('courier-key-unsigned'),
       );
       return false;
     }
@@ -1357,7 +1358,7 @@ function BitcoinSection() {
         // An own Esplora's address has no default: left blank it would be read as the public
         // one's, so Save refuses it there.
         if (f.node !== 'esplora' || f.url.trim()) return seal();
-        rec.refuse('bitcoinEsploraUrl', 'This field is required.');
+        rec.refuse('bitcoinEsploraUrl', msg.text('esplora-url-required'));
         return false;
       }} saved=${() => {
         toast('Saved');

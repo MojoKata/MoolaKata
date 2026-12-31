@@ -141,19 +141,14 @@ def _read(ctx, cat_id: str) -> CategoryOut:
 
 
 # A path's separator is never in a name (S7.2.3): a name with it would read as two.
-NO_CHEVRON = "Must not have ›."
-
-
 def _name(s, raw: str, parent_id: str | None, but: str | None = None) -> str:
     name = raw.strip()
     refuse_all(
-        text_problems(
-            "name", "name", name, cats.NAME_MAX, without={"›": ("name-has-chevron", NO_CHEVRON)}
-        )
+        text_problems("name", "name", name, cats.NAME_MAX, without={"›": "name-has-chevron"})
     )
     if cats.name_taken(s, name, parent_id, but):
         where = "at the top level" if parent_id is None else "beside it"
-        raise refuse("name", "name-taken", f"There is a category with this name {where} already.")
+        raise refuse("name", "category-name-taken", where=where)
     return name
 
 
@@ -162,24 +157,16 @@ def _parent(s, parent_id: str | None, cat: Category | None = None) -> None:
         return
     parent = s.get(Category, parent_id)
     if parent is None or parent.deleted or parent.parentId or (cat and parent.id == cat.id):
-        raise refuse(
-            "parentId",
-            "parent-not-top",
-            "Must be a top-level category: categories have two levels.",
-        )
+        raise refuse("parentId", "parent-not-top")
     if cat is not None and cats.children(s, cat.id):
-        raise refuse(
-            "parentId",
-            "parent-has-children",
-            "Must stay at the top: it has categories of its own, and categories have two levels.",
-        )
+        raise refuse("parentId", "parent-has-children")
 
 
 def _kind_and_tag(kind: str, tag: str | None) -> None:
     if kind not in cats.KINDS:
-        raise refuse("kind", "kind-invalid", "Must be expense, income, savings or transfer.")
+        raise refuse("kind", "kind-invalid")
     if tag is not None and tag not in cats.TAX_TAGS:
-        raise refuse("taxTag", "tax-tag-invalid", "Must be one of the tax tags, or none.")
+        raise refuse("taxTag", "tax-tag-invalid")
 
 
 def _record(ctx, kind: str, cat: Category, **detail) -> None:
@@ -221,7 +208,7 @@ def _category_create(ctx, record_id: str, body: CategoryRecord) -> None:
 def _category_editable(ctx, record_id: str) -> Category:
     cat = ctx.s.get(Category, record_id)
     if cat is None or cat.deleted:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     return cat
 
 
@@ -231,19 +218,18 @@ def _category_current(ctx, cat: Category) -> dict:
 
 def _retention(ctx, years: int | None) -> None:
     if not ctx.caller.admin:
-        raise refuse("keepDocumentsYears", "admins-only", "Only admins can do this.", 403)
+        raise refuse("keepDocumentsYears", "admins-only", 403)
     if years is not None and not 1 <= years <= 100:
-        raise refuse(
-            "keepDocumentsYears", "years-invalid", "Must be a whole number of years, from 1."
-        )
+        raise refuse("keepDocumentsYears", "years-invalid")
 
 
 def _why_not(ctx, cat: Category) -> str:
+    """Why only admins change it: the refusal's code."""
     if cat.builtIn:
-        return "Only admins change a shipped category's parent, kind or tax tag."
+        return "admins-only-shipped"
     if cat.createdById != ctx.caller.id:
-        return "Only admins change another user's category's parent, kind or tax tag."
-    return "Only admins change a category's parent, kind or tax tag once it is in use."
+        return "admins-only-others"
+    return "admins-only-in-use"
 
 
 def _years(n: int | None) -> str:
@@ -261,15 +247,10 @@ def _category_update(ctx, cat: Category, body: CategoryRecord) -> None:
     structure = [f for f in ("parentId", "kind", "taxTag") if f in changed]
     if structure:
         if "kind" in structure and cats.server_named(cat):
-            raise refuse(
-                "kind",
-                "category-kept",
-                f"Cannot change this category's kind: {cats.counted_in(cat)} is counted in it, "
-                "so its kind is kept.",
-            )
+            raise refuse("kind", "category-kept", counted_in=cats.counted_in(cat))
         maker = cat.createdById == ctx.caller.id and not cat.builtIn
         if not ctx.caller.admin and not (maker and cat.id not in _used(s, [cat.id])):
-            raise refuse(structure[0], "admins-only", _why_not(ctx, cat), 403)
+            raise refuse(structure[0], _why_not(ctx, cat), 403)
         _kind_and_tag(body.kind, body.taxTag)
         if "parentId" in structure:
             _parent(s, body.parentId, cat)
@@ -320,25 +301,14 @@ def _category_update(ctx, cat: Category, body: CategoryRecord) -> None:
 def _category_delete(ctx, cat: Category) -> None:
     s = ctx.s
     if cats.server_named(cat):
-        raise refuse(
-            None,
-            "category-kept",
-            f"Cannot delete this category: {cats.counted_in(cat)} is counted in it, so it is kept.",
-        )
+        raise refuse(None, "category-kept-delete", counted_in=cats.counted_in(cat))
     if cat.id in _used(s, [cat.id]):
         mine, unseen = _counts(s, cat.id)
-        raise refuse(
-            None,
-            "category-in-use",
-            (
-                f"Cannot delete this category: it is in use ({uses_words(mine.count, unseen)}). "
-                "An admin can merge it into another category."
-            ),
-        )
+        raise refuse(None, "category-in-use", uses_words=uses_words(mine.count, unseen))
     maker = cat.createdById == ctx.caller.id and not cat.builtIn
     if not ctx.caller.admin and not maker:
         why = "a shipped category" if cat.builtIn else "another user's category"
-        raise refuse(None, "admins-only", f"Only admins delete {why}.", 403)
+        raise refuse(None, "admins-only-delete", 403, why=why)
     name = cats.paths(cats.live(s))[cat.id]
     cat.mark_deleted(ctx.caller.id)
     _record(ctx, "deleted", cat, name=name)
@@ -425,7 +395,7 @@ def category_uses(cat_id: str, request: Request, c: Caller = Depends(caller)):
     with server(request).db.read(user=c.id) as s:
         cat = s.get(Category, cat_id)
         if cat is None:
-            raise Problem(404, "not-found", "Not found")
+            raise Problem(404, "not-found")
         if cat.deleted:
             # A tour open on it hears that it went, and says so (S12.17.6).
             return UsesOut(gone=True, seen=0, unseen=0, transactions=0, rules=[], planLines=[],
@@ -487,17 +457,17 @@ class MergeOut(Model):
 
 def _merge_plan(s, c: Caller, cat_id: str, body: MergeIn) -> cats.Plan:
     if not c.admin:
-        raise refuse(None, "admins-only", "Only admins merge categories.", 403)
+        raise refuse(None, "admins-only-merge", 403)
     source = s.get(Category, cat_id)
     if source is None or source.deleted:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     target = s.get(Category, body.into)
     if target is None or target.deleted:
-        raise refuse("into", "category-unknown", "Must be a category from the list.")
+        raise refuse("into", "category-unknown")
     try:
         return cats.plan(s, source, target, body.children)
     except cats.Refused as e:
-        raise refuse(e.field, e.code, e.message) from None
+        raise refuse(e.field, e.code, **e.values) from None
 
 
 def _visible_budgets(s, budget_ids: set[str]) -> list[str]:
@@ -537,9 +507,7 @@ def merge(
     with srv.db.tx(user=c.id) as s:
         p = _merge_plan(s, c, cat_id, body)
         if p.source.version != version:
-            raise Problem(
-                412, "stale", "This category changed since you read it: reload it and try again."
-            )
+            raise Problem(412, "stale")
         paths = cats.paths(cats.live(s))
         detail = {
             "name": paths[p.source.id],

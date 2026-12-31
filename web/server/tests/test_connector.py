@@ -1849,7 +1849,7 @@ def test_confirm_and_accept_need_a_paired_connector_and_keep_the_first_confirmat
     `not-found`; a second Confirm keeps who confirmed first and when."""
     for path in ("confirm", "accept-address"):
         r = admin.post(f"/ui/api/settings/connector/{path}")
-        assert r.status_code == 404 and r.json()["code"] == "not-found", path
+        assert r.status_code == 404 and r.json()["code"] == "connector-not-paired", path
         assert r.json()["detail"] == "No connector is paired."
     code = pair_code(admin)
     for path in ("confirm", "accept-address"):

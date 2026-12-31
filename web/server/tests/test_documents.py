@@ -206,7 +206,7 @@ def test_a_read_share_neither_attaches_nor_detaches(server, jane):
     assert share(jane, "account", acct["id"], users={users["John"]: "read"}).status_code == 200
     mine = upload(john, png(color=(1, 2, 3))).json()["id"]
     r = attach(john, mine, t["id"])
-    assert r.status_code == 403 and r.json()["errors"][0]["code"] == "read-only"
+    assert r.status_code == 403 and r.json()["errors"][0]["code"] == "attach-read-only"
     rid = upload(jane, png()).json()["id"]
     saved(attach(jane, rid, t["id"]))
     [link] = john.get(f"/ui/api/documents/{rid}").json()["links"]

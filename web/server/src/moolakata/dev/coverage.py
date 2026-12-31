@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .. import paths
+from . import impact
 
 OUT = paths.WEB / ".dev" / "coverage"
 FLOOR = paths.WEB / "coverage-floor.json"
@@ -524,6 +525,12 @@ def cmd_report(check: bool) -> int:
     text = summary(areas, fl, d, base, below, kit)
     (OUT / "summary.md").write_text(text)
     (OUT / "totals.json").write_text(json.dumps(areas, indent=2) + "\n")
+    # The same in agents' shape, with each area's group, for a pull request's coverage impact
+    # table (`web/dev.sh coverage-impact`, CI's coverage-impact artifact).
+    (OUT / "impact").mkdir(exist_ok=True)
+    (OUT / "impact" / "totals.json").write_text(
+        json.dumps(impact.agents_totals(areas), indent=2) + "\n"
+    )
     (OUT / "files.json").write_text(json.dumps(file_rows(files), indent=1) + "\n")
     print(text)
     print(

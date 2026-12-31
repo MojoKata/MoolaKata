@@ -146,7 +146,7 @@ def test_the_stub_bitcoin_source_is_only_for_dev_modes_stubs(server, admin_clien
     takes it."""
     assert not server.config.stubs
     e = _error(save_settings(admin_client, {"bitcoinSource": "stub"}), 422)
-    assert (e["field"], e["code"]) == ("bitcoinSource", "source-unknown")
+    assert (e["field"], e["code"]) == ("bitcoinSource", "source-needs-stubs")
     assert e["message"] == "Only with dev mode's stubs (--stubs)."
 
 
@@ -316,7 +316,7 @@ def test_key_storage_answers_what_isnt_there(server, admin_client, master_key, m
     assert r.status_code == 404 and r.json()["detail"] == "No such previous key."
     monkeypatch.setattr(server.tasks, "run_now", lambda *a, **k: False)
     r = admin_client.post("/ui/api/settings/backups/run")
-    assert r.status_code == 503 and r.json()["code"] == "not-available"
+    assert r.status_code == 503 and r.json()["code"] == "backups-not-available"
     assert r.json()["detail"] == "Backups cannot run right now."
 
 
@@ -585,7 +585,7 @@ def test_re_read_all_needs_reading_on(admin_client):
     """S9.8.7: with Read receipts off, Re-read all is refused, never queued for later."""
     assert save_settings(admin_client, {"readReceipts": False}).status_code == 200
     r = admin_client.post("/ui/api/settings/documents/reread")
-    assert r.status_code == 409 and r.json()["code"] == "reading-off"
+    assert r.status_code == 409 and r.json()["code"] == "reading-off-again"
     assert (
         r.json()["detail"]
         == "Cannot read the receipts again while Read receipts is off: turn it on first."
@@ -773,7 +773,7 @@ def test_each_copy_is_re_encrypted_unless_chosen_otherwise_and_another_choice_is
     b = maintenance.backup(server.config, server.store, dt.datetime(2026, 10, 2, tzinfo=dt.UTC))
     path = "/ui/api/settings/keys/reencrypt"
     e = _error(admin_client.post(path, json={"copies": {a.name: "keep"}}), 422)
-    assert (e["field"], e["code"]) == ("copies", "choice-invalid")
+    assert (e["field"], e["code"]) == ("copies", "copy-choice-invalid")
     assert e["message"] == "Must be reencrypt, delete or leave for each copy."
     assert not server.restarting, "nothing scheduled"
     r = admin_client.post(path, json={"copies": {a.name: "leave"}})
@@ -934,6 +934,4 @@ def test_a_choice_for_a_copy_the_server_doesnt_keep_is_refused_in_its_words(serv
 
     with pytest.raises(Problem) as e:
         settings_ui._copies_choices(server, {"elsewhere": "leave"})
-    assert e.value.errors == [
-        FieldError("copies", "copy-unknown", "Only the copies this server keeps.")
-    ]
+    assert e.value.errors == [FieldError("copies", "copy-unknown")]

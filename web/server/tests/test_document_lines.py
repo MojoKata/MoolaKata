@@ -245,7 +245,7 @@ def test_a_line_stays_with_its_document_and_only_a_writer_changes_it(server, jan
     other = _document(server, jane, ["CAFE", "TEA 3.00", "TOTAL 3.00"])
     latte = _lines(jane, rid)[0]
     r = change(jane, "DcLin", latte, documentId=other)
-    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "line-fixed"
+    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "document-line-fixed"
     make_user(server, "bob")
     bob = sign_in(server, "bob")
     assert bob.get(f"/ui/api/documents/{rid}/lines").status_code == 404

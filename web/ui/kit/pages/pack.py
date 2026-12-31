@@ -60,9 +60,12 @@ def modules() -> dict[str, str]:
 
 
 def embed(name: str, text: str) -> str:
-    """A module's source, which sits in a <script> element as it is."""
-    if re.search(r"</script|<!--", text, re.I):
-        sys.exit(f"{name} holds </script or <!--, which the packed page cannot embed")
+    r"""A module's source, which sits in a <script> element as it is but for a </script, written
+    <\/script: the same text in a comment, a string, a template or a pattern, and in JSON
+    (kit/messages.js, a copy kept byte for byte, names one in its words, S17.3.11)."""
+    text = re.sub(r"</(script)", r"<\/\1", text, flags=re.I)
+    if re.search(r"<!--", text):
+        sys.exit(f"{name} holds <!--, which the packed page cannot embed")
     return text
 
 

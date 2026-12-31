@@ -10,7 +10,7 @@ from sqlalchemy import false, select
 
 from ..connector import manage
 from ..connector.manage import ConnectorError
-from ..errors import Problem, refuse
+from ..errors import Problem, relay
 from ..links import keys
 from ..people import owners
 from ..store import scoping
@@ -221,7 +221,7 @@ def pair(request: Request, c: Caller = Depends(admin)):
     try:
         row, code = manage.pair_code(srv, c.id)
     except ConnectorError as e:
-        raise refuse(None, e.code, e.message) from None
+        raise relay(None, e.code, e.message) from None
     return PairingOut(
         code=code,
         expiresAt=row.codeExpiresAt,
@@ -236,7 +236,7 @@ def confirm(request: Request, c: Caller = Depends(admin)):
     recent_auth(c)
     srv = server(request)
     if not manage.confirm(srv, c.id):
-        raise Problem(404, "not-found", "No connector is paired.")
+        raise Problem(404, "connector-not-paired")
     with srv.db.read(user=c.id) as s:
         return view(s, srv)
 
@@ -248,7 +248,7 @@ def accept_address(request: Request, c: Caller = Depends(admin)):
     recent_auth(c)
     srv = server(request)
     if not manage.accept_address(srv, c.id):
-        raise Problem(404, "not-found", "No connector is paired.")
+        raise Problem(404, "connector-not-paired")
     srv.tasks.run_now("alerts")
     with srv.db.read(user=c.id) as s:
         return view(s, srv)
@@ -261,6 +261,6 @@ def unpair(request: Request, c: Caller = Depends(admin)):
     recent_auth(c)
     srv = server(request)
     if not manage.unpair(srv, c.id):
-        raise Problem(404, "not-found", "No connector is paired.")
+        raise Problem(404, "connector-not-paired")
     with srv.db.read(user=c.id) as s:
         return view(s, srv)

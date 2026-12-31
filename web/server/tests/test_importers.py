@@ -387,12 +387,12 @@ def test_a_csv_that_cant_be_read_says_why():
 
 def test_a_mapping_names_each_column_it_lacks_at_its_field():
     """S1.3.2, R3.11: no date column, no date format, no amount (nor debit and credit), and no
-    description (nor symbol), each refused at its field in its words."""
+    description (nor symbol), each refused at its field by its code."""
     assert csvfile.check_mapping({}) == [
-        ("date", "Must choose the date column."),
-        ("dateFormat", "Must choose how the dates are written."),
-        ("amount", "Must choose the amount column, or the debit and credit columns."),
-        ("payee", "Must choose the description or payee column."),
+        ("date", "mapping-no-date"),
+        ("dateFormat", "mapping-no-date-format"),
+        ("amount", "mapping-no-amount"),
+        ("payee", "mapping-no-payee"),
     ]
     whole = {"date": "D", "dateFormat": "%Y-%m-%d", "debit": "Out", "symbol": "S"}
     assert csvfile.check_mapping(whole) == []

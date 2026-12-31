@@ -10,8 +10,8 @@ from decimal import Decimal as D
 import pytest
 from test_loans_routes import _body as loan_terms
 
-from moolakata import ids
-from moolakata.errors import REFUSED, FieldError, Problem, not_of_kind
+from moolakata import ids, words
+from moolakata.errors import FieldError, Problem, not_of_kind
 from moolakata.ui import accounts as UA
 from moolakata.ui import giving as UG
 from moolakata.ui import items as UI
@@ -41,7 +41,7 @@ def raised(fn) -> list[FieldError]:
 
 
 def test_the_words_are_moolakatas_own_for_every_field_not_of_its_kind():
-    assert REFUSED["not-of-kind"] == WORDS
+    assert words.text("not-of-kind") == WORDS
 
 
 @pytest.mark.parametrize("empty", [None, "", []])

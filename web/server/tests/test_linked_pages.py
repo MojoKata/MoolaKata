@@ -121,7 +121,7 @@ def test_its_files_come_from_its_release_kept_a_year(server, setup, release):  #
     assert jane.get(f"{base}/kit/tests/x.js").status_code == 404, "by its own rules"
     assert jane.get(f"{base}/app/none.js").status_code == 404
     gone = jane.get(f"/ui/linked/{link_id}/v/1.5.0/app/main.js")
-    assert (gone.status_code, gone.json()["code"]) == (404, "old-version"), "reloaded"
+    assert (gone.status_code, gone.json()["code"]) == (404, "old-release"), "reloaded"
     assert gone.headers["cache-control"] == "no-store"
     assert john.get(f"{base}/app/main.js").status_code == 404, "named people only"
     own = jane.get(f"/ui/v/{paths.version()}/app/main.js")
@@ -167,7 +167,7 @@ def test_this_servers_own_page_draws_the_rest(server, setup, release, client):  
     _on(server, link_id, server.version)
     assert _own(jane.get(path)), "this server's own release: its own code draws it"
     r = jane.get(f"/ui/linked/{link_id}/v/{server.version}/app/main.js")
-    assert r.json()["code"] == "old-version", "its files are this server's own, at /ui/v/"
+    assert r.json()["code"] == "old-release", "its files are this server's own, at /ui/v/"
 
 
 @needs_arch

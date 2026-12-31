@@ -519,13 +519,9 @@ async def upload(
         limit = settings.get(s, "documentMaxMb") * 1024 * 1024
     data = await file.read(limit + 1)
     if len(data) > limit:
-        raise Problem(
-            413,
-            "too-large",
-            f"This file is too large: a document can be at most {limit // (1024 * 1024)} MB.",
-        )
+        raise Problem(413, "too-large", {"what": "document", "megabytes": limit // (1024 * 1024)})
     if not data:
-        raise refuse("file", "file-empty", "Empty file: choose one with something in it.")
+        raise refuse("file", "file-empty")
     with (
         documents.prepared(srv, c.id, file.filename or "document", data) as ready,
         srv.db.tx(user=c.id) as s,
@@ -557,17 +553,9 @@ def read_again(document_id: str, request: Request, c: Caller = Depends(caller)):
     with srv.db.tx(user=c.id) as s:
         r, held = documents.get(s, c.id, document_id, "write")
         if r.filePrunedAt is not None:  # nothing left to read (S14.10.5)
-            raise Problem(
-                409,
-                "file-pruned",
-                f"Cannot read this document: its file was pruned on {r.filePrunedAt:%b %-d, %Y}.",
-            )
+            raise Problem(409, "file-pruned", {"filePrunedAt": r.filePrunedAt})
         if not settings.get(s, "readReceipts"):
-            raise Problem(
-                409,
-                "reading-off",
-                "Cannot read this document: reading receipts is off in Settings › Documents.",
-            )
+            raise Problem(409, "reading-off")
         reading.read_again(r)
         s.flush()
         out = detail(s, c.id, r, held)
@@ -601,7 +589,7 @@ DOCUMENT_FIELDS = ("date", "amount", "tax", "payee", "notes")
 
 
 def _document_create(ctx, record_id: str, body: DocumentRecord) -> None:
-    raise refuse(None, "document-uploaded", "Cannot make a document here: upload its file.")
+    raise refuse(None, "document-uploaded")
 
 
 def _document_current(ctx, r: Document) -> dict:
@@ -630,17 +618,13 @@ def _document_update(ctx, r: Document, body: DocumentRecord) -> None:
             return
         documents.get(ctx.s, ctx.caller.id, r.id, "write")
     if body.payee is not None and len(body.payee) > 200:
-        raise refuse("payee", "payee-too-long", "At most 200 characters.")
+        raise refuse("payee", "payee-too-long")
     if body.notes is not None and len(body.notes) > 2000:
-        raise refuse("notes", "notes-too-long", "At most 2,000 characters.")
+        raise refuse("notes", "document-notes-too-long")
     if body.totalChecked != r.totalChecked and not (
         r.totalChecked is False and body.totalChecked is True
     ):
-        raise refuse(
-            "totalChecked",
-            "total-check-fixed",
-            "Only a total waiting to be checked is confirmed.",
-        )
+        raise refuse("totalChecked", "total-check-fixed")
     filled = set(json.loads(r.filled))
     for f in DOCUMENT_FIELDS:
         value = getattr(body, f)
@@ -655,11 +639,7 @@ def _document_update(ctx, r: Document, body: DocumentRecord) -> None:
     if r.totalChecked is False and (body.totalChecked or "amount" not in filled):
         # Picked or typed, the amount is the person's (S9.8.2.1.1); cleared, nothing is.
         if r.amount is None and body.totalChecked:
-            raise refuse(
-                "amount",
-                "total-check-blank",
-                "This field is required to confirm the receipt's total.",
-            )
+            raise refuse("amount", "total-check-blank")
         if r.amount is not None:
             filled.discard("amount")
             r.totalChecked = True
@@ -753,7 +733,7 @@ class DocumentLinkOut(DocumentLinkRecord):
 def _link_create(ctx, record_id: str, body: DocumentLinkRecord) -> None:
     s, c = ctx.s, ctx.caller
     if not ids.is_id(body.itemId, documents.TARGETS[body.kind]):
-        raise refuse("itemId", "id-invalid", f"Not an id of {documents.TARGETS[body.kind]}.")
+        raise refuse("itemId", "id-invalid", kind=documents.TARGETS[body.kind])
     r = documents.to_attach(s, c.id, body.documentId)
     ln = documents.link(s, c.id, r, body.kind, body.itemId, record_id)
     if body.kind == "transaction":
@@ -776,13 +756,13 @@ def _link(ctx, record_id: str) -> DocumentLink:
     """A live link, of a document the caller can see."""
     ln = ctx.s.get(DocumentLink, record_id)
     if ln is None or ln.deleted:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     documents.get(ctx.s, ctx.caller.id, ln.documentId)
     return ln
 
 
 def _link_update(ctx, ln: DocumentLink, body: DocumentLinkRecord) -> None:
-    raise refuse(None, "link-unchanged", "Cannot change a link: make one, or take it away.")
+    raise refuse(None, "link-unchanged")
 
 
 def _link_read(ctx, record_id: str) -> DocumentLinkOut:
@@ -920,13 +900,13 @@ def _line_checked(ctx, body: DocumentLineRecord) -> Document:
     caller writes; a part it goes into is one of a transaction the document is kept with, by
     the time the save is done (S9.8.9.4)."""
     if not body.description.strip():
-        raise refuse("description", "description-missing", "This field is required.")
+        raise refuse("description", "description-missing")
     if len(body.description) > 200:
-        raise refuse("description", "description-too-long", "At most 200 characters.")
+        raise refuse("description", "description-too-long")
     if body.quantity <= 0:
-        raise refuse("quantity", "quantity-invalid", "Must be more than zero.")
+        raise refuse("quantity", "quantity-invalid")
     if body.unitPrice is not None and body.unitPrice < 0:
-        raise refuse("unitPrice", "amount-invalid", "Must be zero or more.")
+        raise refuse("unitPrice", "amount-invalid")
     r, _ = documents.get(ctx.s, ctx.caller.id, body.documentId, "write")
     if body.splitId is not None:
         split_id, record_id = body.splitId, ctx.record_id
@@ -938,11 +918,7 @@ def _split_kept_with(ctx, r: Document, split_id: str) -> None:
     sp = ctx.s.get(Split, split_id)
     attached = {ln.itemId for ln in documents.links(ctx.s, r.id) if ln.kind == "transaction"}
     if sp is None or sp.deleted or sp.transactionId not in attached:
-        raise refuse(
-            "splitId",
-            "split-not-kept-with",
-            "Must be a part of a transaction this document is kept with.",
-        )
+        raise refuse("splitId", "split-not-kept-with")
 
 
 def _line_create(ctx, record_id: str, body: DocumentLineRecord) -> None:
@@ -965,7 +941,7 @@ def _line(ctx, record_id: str) -> DocumentLine:
     """A live line, of a document the caller writes."""
     ln = ctx.s.get(DocumentLine, record_id)
     if ln is None or ln.deleted:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     documents.get(ctx.s, ctx.caller.id, ln.documentId, "write")
     return ln
 
@@ -982,7 +958,7 @@ def _line_current(ctx, ln: DocumentLine) -> dict:
 def _line_update(ctx, ln: DocumentLine, body: DocumentLineRecord) -> None:
     """Corrected, it is the person's: a re-reading keeps it (S9.8.6)."""
     if body.documentId != ln.documentId:
-        raise refuse("documentId", "line-fixed", "Cannot move a line to another document.")
+        raise refuse("documentId", "document-line-fixed")
     _line_checked(ctx, body)
     body.description = body.description.strip()
     changed = [f for f in LINE_FIELDS if getattr(body, f) != getattr(ln, f)]
@@ -1003,7 +979,7 @@ def _line_delete(ctx, ln: DocumentLine) -> None:
     # it (R3.11, S9.8.9.2). Something uses it exactly when it is part of something.
     part = _part_of(ctx.s, ctx.caller.id, use)
     if part is not None:
-        raise refuse(None, "line-used", f"Cannot remove this line: it is {part}.")
+        raise refuse(None, "line-used", part=part)
     ln.mark_deleted(ctx.caller.id)
 
 
@@ -1040,11 +1016,7 @@ def document_file(document_id: str, request: Request, c: Caller = Depends(caller
     with srv.db.read(user=c.id) as s:
         r, _ = documents.get(s, c.id, document_id)
     if r.filePrunedAt is not None:
-        raise Problem(
-            410,
-            "file-pruned",
-            f"Cannot read this document: its file was pruned on {r.filePrunedAt:%b %-d, %Y}.",
-        )
+        raise Problem(410, "file-pruned", {"filePrunedAt": r.filePrunedAt})
     headers = {
         "Content-Disposition": _disposition(r.fileName),
         "Content-Security-Policy": "sandbox",
@@ -1058,14 +1030,12 @@ def document_file(document_id: str, request: Request, c: Caller = Depends(caller
         stream = documents.read_file(srv, r)
         first = next(stream)
     except parsing.ReadError as e:
-        raise Problem(415, "document-unshowable", f"The photo cannot be shown: {e}") from None
+        raise Problem(415, "document-unshowable", {"why": e}) from None
     except (FileError, OSError) as e:
         # The reason, which may name a path on the host, goes to the log only (S13.7.8).
         error_id = new_error_id()
         log.warning("document %s unreadable (%s): %s", r.id, error_id, e)
-        raise Problem(
-            500, "document-unreadable", "The document's file cannot be read.", error_id=error_id
-        ) from None
+        raise Problem(500, "document-unreadable", error_id=error_id) from None
 
     def body():
         yield first
@@ -1082,7 +1052,7 @@ def document_thumbnail(document_id: str, request: Request, c: Caller = Depends(c
         r, _ = documents.get(s, c.id, document_id)
         thumb = r.thumbnail
     if thumb is None:
-        raise Problem(404, "no-thumbnail", "This document has no thumbnail.")
+        raise Problem(404, "no-thumbnail")
     return Response(
         thumb,
         media_type="image/webp",
@@ -1123,7 +1093,7 @@ def transaction_documents(transaction_id: str, request: Request, c: Caller = Dep
     with server(request).db.read(user=c.id) as s:
         t = s.get(Transaction, transaction_id)
         if t is None or t.deleted:
-            raise Problem(404, "not-found", "Not found")
+            raise Problem(404, "not-found")
         access.account(s, c.id, t.accountId)
         ids = documents.documents_of(s, [t.id]).get(t.id, [])
         out = []
@@ -1138,7 +1108,7 @@ def person_documents(person_id: str, request: Request, c: Caller = Depends(calle
     """The documents kept on a person (S9.3), oldest kept first: seen as the person is (S9.6)."""
     with server(request).db.read(user=c.id) as s:
         if access.perms(s, Person, person_id, c.id) is None:
-            raise Problem(404, "not-found", "Not found")
+            raise Problem(404, "not-found")
         out = []
         for r in documents.of_item(s, person_id, "person"):
             out.append(row(s, r, documents.perms_for(s, c.id, r) or access.READ, c.id))

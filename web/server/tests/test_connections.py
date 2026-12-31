@@ -237,7 +237,7 @@ def test_only_the_owner_turns_an_accounts_sync_on_naming_their_own_connection(se
     shown = john.get(f"/ui/api/accounts/{aid}").json()
     assert shown["connectionId"] is None and shown["syncAccount"] is None
     r = change(john, "Acct", shown, connectionId=None, syncAccount="y")
-    assert r.status_code == 403 and r.json()["errors"][0]["code"] == "owner-only"
+    assert r.status_code == 403 and r.json()["errors"][0]["code"] == "account-owner-only"
     # Remove turns the sync off and the connector is told.
     r = remove(jane, "Conn", jane.get("/ui/api/profile/connections").json()["items"][0])
     assert r.status_code == 200, r.text
@@ -280,7 +280,7 @@ def test_an_accounts_institution_account_changes_alone_and_a_removed_connection_
     assert admin.post("/ui/api/settings/connector/unpair").status_code == 200
     r = edit(c, "Acct", path, connectionId=cid, syncAccount="Checking ••4417")
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("connectionId", "not-found", "Must be one of your own connections.")
+        ("connectionId", "connection-not-own", "Must be one of your own connections.")
     ]
 
 
@@ -377,7 +377,7 @@ def test_an_ofx_connection_may_name_how_many_days_back_each_run_asks_for(server,
         e = r.json()["errors"][0]
         assert (e["field"], e["code"], e["message"]) == (
             "settings.url",
-            "settings-address-invalid",
+            "settings-address-signed",
             words,
         )
     made = make(c, "Conn", driver="ofx-direct", label="CU 3", settings=base).json()
@@ -444,7 +444,7 @@ def test_a_connections_name_and_settings_are_refused_at_their_field(server, pair
         return next(x for x in mine if x["id"] == cid)
 
     r = change(c, "Conn", made, label=" ")
-    refused(r, "label", "label-invalid", "Must be a name of up to 60 letters.")
+    refused(r, "label", "connection-label-invalid", "Must be a name of up to 60 letters.")
     # Saved as it was: nothing changes and nothing is recorded; the name alone changes alone.
     assert change(c, "Conn", now(), label="Credit union", settings=base).status_code == 200
     assert updates() == 0
@@ -467,7 +467,7 @@ def test_a_connections_name_and_settings_are_refused_at_their_field(server, pair
     other = sign_in(server, "john")
     for who, where in ((other, cid), (c, "Conn_nothere")):
         r = who.post(f"/ui/api/profile/connections/{where}/credential", json={"sealed": box})
-        assert r.status_code == 404 and r.json()["code"] == "not-found", where
+        assert r.status_code == 404 and r.json()["code"] == "connection-not-found", where
         assert r.json()["detail"] == "No such connection."
     assert remove(c, "Conn", now()).status_code == 200
     r = c.post(f"/ui/api/profile/connections/{cid}/credential", json={"sealed": box})
@@ -567,7 +567,11 @@ def test_a_connection_is_its_callers_own_only_while_it_is_live(server, paired):
             try:
                 return _mine(s, Caller(s.get(User, who), None, False), cid).id == cid
             except Problem as e:
-                assert (e.status, e.code, e.detail) == (404, "not-found", "No such connection.")
+                assert (e.status, e.code, e.detail) == (
+                    404,
+                    "connection-not-found",
+                    "No such connection.",
+                )
                 return False
 
     def setting(state: str, deleted: bool = False) -> None:
@@ -658,7 +662,7 @@ def test_a_removed_connection_is_named_by_no_account(server, paired):
     aid = account(server, jane)
     r = edit(c, "Acct", f"/ui/api/accounts/{aid}", connectionId=gone, syncAccount="Checking")
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("connectionId", "not-found", "Must be one of your own connections.")
+        ("connectionId", "connection-not-own", "Must be one of your own connections.")
     ]
 
 
@@ -706,7 +710,7 @@ def test_a_connections_change_keeps_its_driver_and_settings_and_records_the_fiel
     r = change(c, "Conn", made, driver="ofx-direct", settings=ofx)
     refused(r, "driver", "driver-fixed", "Cannot change a connection's driver: make another.")
     r = change(c, "Conn", made, label="x" * 61)
-    refused(r, "label", "label-invalid", "Must be a name of up to 60 letters.")
+    refused(r, "label", "connection-label-invalid", "Must be a name of up to 60 letters.")
     # The name alone, its settings left out: they stay as they were.
     made = saved(change(c, "Conn", made, label=" J "))
     assert (made["label"], made["settings"]) == ("J", schwab)

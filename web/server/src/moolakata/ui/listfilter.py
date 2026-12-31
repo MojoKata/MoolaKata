@@ -81,8 +81,9 @@ class Field:
         assert self.zone is None or self.kind == "date"
 
 
-def invalid(message: str):
-    return refuse("filter", "filter-invalid", message, 400)
+def invalid(why: str, values: dict | None = None):
+    """A filter refused (S13.8.5.3.4): one code, `filter-invalid`, its reason a value."""
+    return refuse("filter", "filter-invalid", 400, why=why, **(values or {}))
 
 
 def period_range(period: str, today: dt.date) -> tuple[dt.date, dt.date]:
@@ -106,11 +107,11 @@ def where(text: str | None, fields: dict[str, Field], today: dt.date) -> ColumnE
     if text is None or text.strip() == "":
         return None
     if len(text) > MAX_LENGTH:
-        raise invalid("The filter is too long.")
+        raise invalid("too-long")
     try:
         doc = json.loads(text, parse_float=Decimal)
     except ValueError:
-        raise invalid("The filter is not JSON.") from None
+        raise invalid("json") from None
     return _Reader(fields, today, _Sql()).document(doc, 1)
 
 
@@ -120,11 +121,11 @@ def predicate(text: str | None, fields: dict[str, Field], today: dt.date):
     if text is None or text.strip() == "":
         return None
     if len(text) > MAX_LENGTH:
-        raise invalid("The filter is too long.")
+        raise invalid("too-long")
     try:
         doc = json.loads(text, parse_float=Decimal)
     except ValueError:
-        raise invalid("The filter is not JSON.") from None
+        raise invalid("json") from None
     return _Reader(fields, today, _Py()).document(doc, 1)
 
 
@@ -139,14 +140,14 @@ class _Reader:
 
     def document(self, doc: Any, depth: int) -> ColumnElement:
         if not isinstance(doc, dict):
-            raise invalid("Must be a document: {…}.")
+            raise invalid("document")
         if depth > DEPTH:
-            raise invalid(f"A filter nests at most {DEPTH} deep.")
+            raise invalid("nests-most", {"DEPTH": DEPTH})
         held = []
         for key, value in doc.items():
             if key in LOGIC:
                 if not isinstance(value, list) or not value:
-                    raise invalid(f"{key} must take a list of documents.")
+                    raise invalid("take-list", {"key": key})
                 parts = [self.document(d, depth + 1) for d in value]
                 b = self.b
                 held.append(
@@ -157,7 +158,7 @@ class _Reader:
                     else b.neg(b.any(*parts))
                 )
             elif key.startswith("$"):
-                raise invalid(f"{key} is not an operator a filter takes here.")
+                raise invalid("operator-takes", {"key": key})
             else:
                 held.append(self.field(key, value, depth))
         return self.b.all(*held)
@@ -165,7 +166,7 @@ class _Reader:
     def field(self, name: str, ops: Any, depth: int) -> ColumnElement:
         f = self.fields.get(name)
         if f is None:
-            raise invalid(f"{name} is not a field this list is filtered by.")
+            raise invalid("field-list", {"name": name})
         if not isinstance(ops, dict):
             return self.operator(f, name, "$eq", ops, False)
         return self.operators(f, name, ops, depth)
@@ -173,22 +174,22 @@ class _Reader:
     def operators(self, f: Field, name: str, ops: dict, depth: int) -> ColumnElement:
         # A $not counts as a level, so no document nests past what SQLite takes.
         if depth > DEPTH:
-            raise invalid(f"A filter nests at most {DEPTH} deep.")
+            raise invalid("nests-most", {"DEPTH": DEPTH})
         if not ops:
-            raise invalid(f"{name}: no operator.")
+            raise invalid("no-operator", {"name": name})
         exact = ops.get("$exactCase", False)
         if "$exactCase" in ops:
             if f.kind != "text" or not isinstance(exact, bool):
-                raise invalid(f"{name}: $exactCase must be true or false, beside a text operator.")
+                raise invalid("exactcase-true", {"name": name})
             if len(ops) == 1:
-                raise invalid(f"{name}: $exactCase must be beside a text operator.")
+                raise invalid("exactcase-beside", {"name": name})
         held = []
         for op, value in ops.items():
             if op == "$exactCase":
                 continue
             if op == "$not":
                 if not isinstance(value, dict):
-                    raise invalid(f"{name}: $not takes a field's operators.")
+                    raise invalid("takes-field", {"name": name})
                 held.append(self.b.neg(self.operators(f, name, value, depth + 1)))
             else:
                 held.append(self.operator(f, name, op, value, exact))
@@ -198,18 +199,18 @@ class _Reader:
 
     def operator(self, f: Field, name: str, op: str, value: Any, exact: bool) -> ColumnElement:
         if op not in OPERATORS[f.kind]:
-            raise invalid(f"{name}: {op} is not an operator of its kind.")
+            raise invalid("operator-kind", {"name": name, "op": op})
         b = self.b
         if op in ("$ne", "$nin"):
             return b.neg(self.operator(f, name, "$eq" if op == "$ne" else "$in", value, exact))
         if op == "$period":
             if value not in PERIODS:
-                raise invalid(f"{name}: no such period.")
+                raise invalid("period", {"name": name})
             lo, hi = period_range(value, self.today)
             return b.all(b.compare(f, ">=", lo), b.compare(f, "<=", hi))
         if op in ("$in", "$all"):
             if not isinstance(value, list) or not value:
-                raise invalid(f"{name}: {op} must take a list of values.")
+                raise invalid("values-list", {"name": name, "op": op})
             values = [self.value(f, name, v, op) for v in value]
             if op == "$all":
                 return b.all(*(b.any_of(f, [v]) for v in values))
@@ -226,7 +227,7 @@ class _Reader:
         if v is None:
             if op in ("$eq", "$in"):
                 return None
-            raise invalid(f"{name}: {op} takes a value, not null.")
+            raise invalid("takes-value", {"name": name, "op": op})
         kind = f.kind
         if kind in ("text", "choice", "tags"):
             if isinstance(v, str) and v != "":
@@ -244,7 +245,9 @@ class _Reader:
                     pass
         elif isinstance(v, bool):
             return v
-        raise invalid(f"{name}: {json.dumps(v, default=str)} is not a value of its kind.")
+        raise invalid(
+            "filter-invalid-value-kind", {"name": name, "dumps": json.dumps(v, default=str)}
+        )
 
 
 def _start_of(f: Field, day: dt.date) -> dt.datetime:

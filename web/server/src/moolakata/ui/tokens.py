@@ -101,19 +101,13 @@ def _made(s, c: Caller, body: NewToken, token_id: str | None = None) -> TokenMad
     e: list[FieldError] = []
     name = body.name.strip()
     if not 1 <= len(name) <= 60:
-        e.append(
-            FieldError(
-                "name", "name-invalid", "Must be a name to tell it apart, of up to 60 letters."
-            )
-        )
+        e.append(FieldError("name", "name-invalid"))
     if body.scope not in ("all", "chosen"):
-        e.append(
-            FieldError("scope", "scope-invalid", "Must be everything you can see, or chosen items.")
-        )
+        e.append(FieldError("scope", "scope-invalid"))
     if body.days not in tokens.DAYS:
-        e.append(FieldError("days", "days-invalid", "Must be 30 days, 90 days or a year."))
+        e.append(FieldError("days", "days-invalid"))
     if body.scope == "chosen" and not body.items:
-        e.append(FieldError("items", "items-missing", "Choose at least one account or portfolio."))
+        e.append(FieldError("items", "items-missing"))
     if body.scope == "all":
         # A token for everything has no items: sent with some, refused at them (R3.11).
         e += not_of_kind({"items": body.items})
@@ -122,7 +116,7 @@ def _made(s, c: Caller, body: NewToken, token_id: str | None = None) -> TokenMad
     items = []
     for i in body.items:
         if (i.kind, i.id) not in names:
-            raise refuse("items", "not-found", "Only accounts and portfolios you can see.")
+            raise refuse("items", "token-scope-unseen")
         items.append({"kind": i.kind, "id": i.id})
     t, secret = tokens.make(s, c.id, name, body.scope, items, body.days, token_id)
     activity.record(s, "token.created", actor=c.id, owner=c.id, detail={"name": name})
@@ -152,12 +146,12 @@ def _token_create(ctx, record_id: str, body: TokenRecord) -> None:
 def _token_editable(ctx, record_id: str) -> AccessToken:
     t = ctx.s.get(AccessToken, record_id)
     if t is None or t.deleted or t.userId != ctx.caller.id:
-        raise Problem(404, "not-found", "No such token.")
+        raise Problem(404, "token-not-found")
     return t
 
 
 def _token_update(ctx, t: AccessToken, body: TokenRecord) -> None:
-    raise refuse(None, "token-fixed", "A token is not changed: revoke it and make another.")
+    raise refuse(None, "token-fixed")
 
 
 def _token_delete(ctx, t: AccessToken) -> None:

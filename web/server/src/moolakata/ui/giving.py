@@ -137,7 +137,7 @@ def _shown(s, c: Caller, year: int | None, plan_id: str | None):
     (S7.9.1)."""
     plan, held = giving.plan_for(s, c.id, year, plan_id)
     if plan_id is not None and plan is None:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     return plan, held
 
 
@@ -220,17 +220,17 @@ def get_giving(
 def _plan_checked(body: PlanIn) -> dict:
     e = []
     if body.targetKind not in ("percent", "amount"):
-        e.append(FieldError("targetKind", "target-invalid", "Must be a percentage or an amount."))
+        e.append(FieldError("targetKind", "target-kind-invalid"))
     if body.targetKind == "percent" and not (body.percent and 0 < body.percent <= 100):
-        e.append(FieldError("percent", "percent-invalid", "Must be between 0% and 100%."))
+        e.append(FieldError("percent", "percent-invalid"))
     if body.targetKind == "amount" and not (body.amount and body.amount > 0):
-        e.append(FieldError("amount", "amount-invalid", "Must be more than zero."))
+        e.append(FieldError("amount", "amount-not-positive"))
     if body.incomeBasis not in ("take-home", "gross", "agi"):
-        e.append(FieldError("incomeBasis", "basis-invalid", "Must be take-home, gross or AGI."))
+        e.append(FieldError("incomeBasis", "basis-invalid"))
     if body.incomeBasis != "take-home" and not (body.income and body.income > 0):
-        e.append(FieldError("income", "income-missing", "This field is required."))
+        e.append(FieldError("income", "income-missing"))
     if body.dafCounted not in ("funded", "granted"):
-        e.append(FieldError("dafCounted", "daf-invalid", "Must be when funded, or when it grants."))
+        e.append(FieldError("dafCounted", "daf-invalid"))
     # A target is a percentage or an amount, never both; take-home income is the budget's
     # (S7.9.1): what the plan doesn't read is refused at it (R3.11), the percentage when sent,
     # not when it is the default an amount's plan leaves out.
@@ -305,16 +305,16 @@ def _orgs_view(s, c: Caller, plan_id: str | None = None) -> list[OrganizationOut
 def _org_values(body: OrganizationIn) -> dict:
     e = []
     if not body.name.strip():
-        e.append(FieldError("name", "name-missing", "This field is required."))
+        e.append(FieldError("name", "name-missing"))
     if body.ein and not (
         len(body.ein.replace("-", "")) == 9 and body.ein.replace("-", "").isdigit()
     ):
-        e.append(FieldError("ein", "ein-invalid", "Must be nine digits, such as 36-2167053."))
+        e.append(FieldError("ein", "ein-invalid"))
     if body.pledge is not None and body.pledge <= 0:
         # A pledge is an amount promised; none is left blank, and 0 is refused (R3.11).
-        e.append(FieldError("pledge", "amount-invalid", "Must be more than zero."))
+        e.append(FieldError("pledge", "amount-not-positive"))
     if body.pledge and body.pledgeEvery not in ("month", "year"):
-        e.append(FieldError("pledgeEvery", "every-invalid", "Must be a month or a year."))
+        e.append(FieldError("pledgeEvery", "every-invalid"))
     if body.pledge is None:
         # How often is a pledge's alone (R3.11).
         e += not_of_kind({"pledgeEvery": body.pledgeEvery})
@@ -480,7 +480,7 @@ def _paid_from(
     owner: str,
     account_id: str,
     field: str = "fromAccountId",
-    words: str = "Must be one of the plan owner's accounts you can change, or none.",
+    code: str = "account-not-plans",
 ) -> Account:
     """An account a donation draws on (where its money or shares came from, the transaction
     it records, its fund): one the caller may write, and, into another's giving, one of that
@@ -490,7 +490,7 @@ def _paid_from(
     a = s.get(Account, account_id)
     held = access.perms(s, Account, account_id, c.id)
     if a is None or a.deleted or a.ownerId != owner or held is None or not held.writable:
-        raise refuse(field, "account-not-plans", words)
+        raise refuse(field, code)
     return a
 
 
@@ -503,11 +503,11 @@ def _shares_given(
     a = _paid_from(s, c, owner, body.fromAccountId or "")
     lot = s.get(Lot, body.lotId)
     if lot is None or lot.accountId != a.id or lot.deleted:
-        raise refuse("lotId", "lot-unknown", "Must be a lot in that account.")
+        raise refuse("lotId", "lot-unknown")
     open_lot = next((x for x in repo.load(s, a).replay().open if x.lotId == lot.id), None)
     qty = body.quantity or Decimal(0)
     if open_lot is None or not 0 < qty <= open_lot.quantity:
-        raise refuse("quantity", "quantity-invalid", "Too much: at most what the lot still holds.")
+        raise refuse("quantity", "quantity-over-lot")
     basis = (
         (open_lot.basis * qty / open_lot.quantity).quantize(Decimal("0.01"))
         if open_lot.basis is not None
@@ -523,7 +523,7 @@ def _shares_given(
         found = valuation.prices(s, [lot.instrumentId], body.date, owner=owner)
         price = found.get(lot.instrumentId)
         if price is None:
-            raise refuse("amount", "value-missing", "Must be the shares' market value on the day.")
+            raise refuse("amount", "value-missing")
         value = (price.price * qty).quantize(Decimal("0.01"))
     out = _txn(
         s,
@@ -606,23 +606,23 @@ def _not_of_kind(body: DonationIn, kind: str, fields=tuple(KIND_FIELDS)) -> list
 def _record(s, c: Caller, body: DonationIn, donation_id: str) -> Donation:
     e = []
     if body.kind not in giving.KINDS:
-        e.append(FieldError("kind", "kind-invalid", "Must be one of the kinds of donation."))
+        e.append(FieldError("kind", "donation-kind-invalid"))
     needs_org = body.kind not in ("daf-contribution",)
     if needs_org and not body.organizationId:
-        e.append(FieldError("organizationId", "organization-missing", "This field is required."))
+        e.append(FieldError("organizationId", "organization-missing"))
     if body.kind in ("daf-contribution", "daf-grant") and not body.dafAccountId:
-        e.append(FieldError("dafAccountId", "fund-missing", "This field is required."))
+        e.append(FieldError("dafAccountId", "fund-missing"))
     # Appreciated shares come from a lot (S7.9.3): without one no shares are given.
     if body.kind == "securities" and not body.lotId:
-        e.append(FieldError("lotId", "lot-missing", "This field is required."))
+        e.append(FieldError("lotId", "lot-missing"))
     # Shares and a transaction recorded give their own amount when it is left out; anything
     # else is typed, and a blank is never read as $0 (R3.11). An amount sent is more than zero,
     # whatever it is of.
     given = body.lotId or body.transactionId
     if (body.amount is None and not given) or (body.amount is not None and body.amount <= 0):
-        e.append(FieldError("amount", "amount-invalid", "Must be more than zero."))
+        e.append(FieldError("amount", "amount-not-positive"))
     if body.kind == "goods" and not (body.description or "").strip():
-        e.append(FieldError("description", "description-missing", "This field is required."))
+        e.append(FieldError("description", "description-missing"))
     e += _not_of_kind(body, body.kind)
     # Cash recorded from a transaction is paid as that transaction was (S7.3.1).
     if body.kind == "cash" and body.transactionId:
@@ -640,12 +640,10 @@ def _record(s, c: Caller, body: DonationIn, donation_id: str) -> Donation:
             owner,
             body.dafAccountId,
             "dafAccountId",
-            "Must be one of the plan owner's donor-advised funds you can change.",
+            "fund-not-plans",
         )
         if fund.type != "daf":
-            raise refuse(
-                "dafAccountId", "not-a-fund", "Must be a donor-advised fund from the list."
-            )
+            raise refuse("dafAccountId", "not-a-fund")
     values = {
         "date": body.date,
         "kind": body.kind,
@@ -664,19 +662,17 @@ def _record(s, c: Caller, body: DonationIn, donation_id: str) -> Donation:
     elif body.transactionId:
         t = s.get(Transaction, body.transactionId)
         if t is None or t.deleted:
-            raise refuse("transactionId", "not-found", "No such transaction.")
+            raise refuse("transactionId", "transaction-not-found")
         if t.amount >= 0:
             # What it gives is what left the account: money coming in gives nothing (S7.9.3).
-            raise refuse(
-                "transactionId", "transaction-not-out", "Must be a transaction of money going out."
-            )
+            raise refuse("transactionId", "transaction-not-out")
         _paid_from(
             s,
             c,
             owner,
             t.accountId,
             "transactionId",
-            "Must be a transaction in one of the plan owner's accounts you can change.",
+            "transaction-not-plans",
         )
         values["transactionId"] = t.id
         values["amount"] = -t.amount if body.amount is None else body.amount
@@ -722,9 +718,7 @@ def _org_of(s, owner: str, org_id: str) -> Organization:
     """One of the organizations of the giving a donation is in: its owner's (S7.9.1)."""
     o = s.get(Organization, org_id)
     if o is None or o.deleted or o.ownerId != owner:
-        raise refuse(
-            "organizationId", "organization-unknown", "Must be an organization from the list."
-        )
+        raise refuse("organizationId", "organization-unknown")
     return o
 
 
@@ -736,13 +730,11 @@ def _adding_to(s, c: Caller, plan_id: str | None, year: int | None) -> str:
         return c.id
     plan, held = giving.plan_for(s, c.id, None, plan_id)
     if plan is None:
-        raise refuse("planId", "not-found", "Not found", 404)
+        raise refuse("planId", "not-found", 404)
     if not held.writable:
-        raise Problem(
-            403, "read-only", "Cannot change this plan: it is shared with you to read only."
-        )
+        raise Problem(403, "read-only")
     if year is not None and plan.year != year:
-        raise refuse("date", "date-outside-plan", f"Must be in {plan.year}, the plan's year.")
+        raise refuse("date", "date-outside-plan", year=plan.year)
     return plan.ownerId
 
 
@@ -757,7 +749,7 @@ def _gplan_create(ctx, record_id: str, body: GivingPlanRecord) -> None:
     values = _plan_checked(body)
     p, _ = giving.plan_for(ctx.s, ctx.caller.id, body.year)
     if p is not None:
-        raise refuse("year", "plan-exists", "Already set: this year has its plan. Change it.", 409)
+        raise refuse("year", "giving-plan-exists", 409)
     ctx.s.add(GivingPlan(id=record_id, ownerId=ctx.caller.id, **values))
 
 
@@ -765,17 +757,15 @@ def _gplan_editable(ctx, record_id: str) -> GivingPlan:
     p = ctx.s.get(GivingPlan, record_id)
     held = access.perms(ctx.s, GivingPlan, record_id, ctx.caller.id)
     if p is None or p.deleted or held is None:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     if not held.writable:
-        raise Problem(
-            403, "read-only", "Cannot change this plan: it is shared with you to read only."
-        )
+        raise Problem(403, "read-only")
     return p
 
 
 def _gplan_update(ctx, p: GivingPlan, body: GivingPlanRecord) -> None:
     if body.year != p.year:
-        raise refuse("year", "plan-fixed", "Cannot change a plan's year.")
+        raise refuse("year", "plan-year-fixed")
     for k, v in _plan_checked(body).items():
         setattr(p, k, v)
 
@@ -862,9 +852,7 @@ def _donation_update(ctx, d: Donation, body: DonationRecord) -> None:
         if f not in (*AFTER, "planId") and getattr(body, f) != current[f]
     ]
     if fixed:
-        raise refuse(
-            fixed[0], "donation-fixed", "Recorded, a donation changes only after the fact."
-        )
+        raise refuse(fixed[0], "donation-fixed")
     # The rest is fixed, the transaction it made among it.
     refuse_all(_not_of_kind(body, d.kind, [f for f in KIND_FIELDS if f in AFTER]))
     d.acknowledged = body.acknowledged

@@ -392,7 +392,7 @@ def check(s: Session) -> None:
         }
         said_ = refusal(by_year, gone)
         extra = {**extra, "amounts": [money.to_cent(a) for a in said_.amounts]}
-        raise Problem(409, "closed-year", said_.text, extra=extra)
+        raise Problem(409, "closed-year", extra=extra, said=said_.text)
     by = scoping.actor_of(s)
     # The book's own record of it, whoever wrote: the server's work, not the writer's own row.
     with scoping.as_server(s, "closed years: a move recorded on its book", expire=False) as srv:

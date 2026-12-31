@@ -34,10 +34,10 @@ class Via:
 
     key: str
     permission: str = "writable"
-    # The refusal at the key's field, as (code, message): without the permission (403), and
-    # when the caller can't read it (404); by default the access check's own words.
-    refused: tuple[str, str] | None = None
-    missing: tuple[str, str] | None = None
+    # The refusal's code at the key's field: without the permission (403), and when the caller
+    # can't read it (404); by default the access check's own.
+    refused: str | None = None
+    missing: str | None = None
 
 
 @dataclass(frozen=True)
@@ -49,8 +49,8 @@ class ByKind:
     key: str
     tables: tuple[tuple[str, str], ...]
     permission: str = "writable"
-    refused: tuple[str, str] | None = None
-    missing: tuple[str, str] | None = None
+    refused: str | None = None
+    missing: str | None = None
 
 
 @dataclass(frozen=True)

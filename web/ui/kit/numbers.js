@@ -6,6 +6,7 @@
 // keeping as many digits to its right after each change as it had before; and `register`, as a
 // cash register takes an amount, each digit coming in at the right of the smallest unit.
 
+import * as msg from './words.js';
 /**
  * The field's text and its caret (or selection). `text` is what is shown, grouped; `refused`,
  * why a key wasn't taken, the text left as it was.
@@ -93,7 +94,7 @@ export function typeNatural(e, op, way) {
   if ('insert' in op) {
     // A field with no places (sats) takes no `.`: refused, as a digit past the places is.
     if (way.places === 0 && op.insert.includes('.')) {
-      return { ...e, refused: 'Must be a whole number.' };
+      return { ...e, refused: msg.text('whole-unread') };
     }
     const minus = op.insert.includes('-');
     let put = op.insert.replace(/[^\d.]/g, '');
@@ -117,7 +118,9 @@ export function typeNatural(e, op, way) {
   const frac = tidied.split('.')[1];
   if ('insert' in op && way.places != null && frac !== undefined && frac.length > way.places) {
     const was = ungroup(e.text).split('.')[1] ?? '';
-    if (frac.length > was.length) return { ...e, refused: `At most ${way.places} places.` };
+    if (frac.length > was.length) {
+      return { ...e, refused: msg.text('places-too-many', { n: way.places }) };
+    }
   }
   const text = groupText(tidied);
   let caret = placeBefore(text, after);

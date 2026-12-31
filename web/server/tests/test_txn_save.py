@@ -319,7 +319,7 @@ def test_a_transfer_matched_by_hand_names_a_live_half_of_another_account_moving_
         (bought["id"], apart),  # a holding's
         (
             short["id"],
-            ("amount", "amount-mismatch", "Must have amounts that match: the two halves differ."),
+            ("amount", "halves-differ", "Must have amounts that match: the two halves differ."),
         ),
     ):
         path = f"/ui/api/transactions/{into['id']}"
@@ -914,7 +914,7 @@ def test_a_trades_quantity_is_more_than_none_made_or_changed(server, frozen):
         )
     cash = add(c, brk, "500.00", "2026-10-02", kind="deposit")
     r = edit(c, "Txn", f"/ui/api/transactions/{cash['id']}", kind="buy", fees="0")
-    assert _errors(r) == [("symbol", "symbol-required", words), none]
+    assert _errors(r) == [("symbol", "trade-symbol-required", words), none]
 
 
 def test_only_a_split_has_a_ratio_and_a_split_is_a_corporate_action(server, frozen):
@@ -1109,7 +1109,7 @@ def test_a_kind_changed_is_checked_where_it_may_be(server, frozen):
     path = f"/ui/api/transactions/{t['id']}"
     for kind, code in (("capital-gain", "capital-gain-needs-investing"),
                        ("split", "corporate-kind"),
-                       ("reinvest", "kind-needs-investing")):  # fmt: skip
+                       ("reinvest", "kind-needs-investing-trades")):  # fmt: skip
         r = edit(c, "Txn", path, kind=kind)
         assert [(e["field"], e["code"]) for e in r.json()["errors"]][:1] == [("kind", code)], kind
 
