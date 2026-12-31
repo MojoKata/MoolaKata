@@ -22,7 +22,15 @@ from ..errors import (
     refuse_all,
     text_problems,
 )
-from ..projections import assumptions, bitcoin, buckets, glide, modelfigures, taxtables
+from ..projections import (
+    assumptions,
+    bitcoin,
+    buckets,
+    glide,
+    modelfigures,
+    pastreturns,
+    taxtables,
+)
 from ..store import scoping
 from ..store.entities.projections import (
     AssumptionSet,
@@ -251,6 +259,16 @@ def _check_set(s, owner_id: str, set_id) -> list[FieldError]:
     return []
 
 
+def _check_span(s, owner_id: str, inputs: dict) -> list[FieldError]:
+    """Its own From or To, each a year, against the other its owner's set gives (S6.4.2.5.6),
+    read as the server as `_check_set` reads the set."""
+    why = "a projection's owner's span of years"  # pragma: no mutate
+    with scoping.as_server(s, why, expire=False) as srv:
+        figures = assumptions.load(srv, owner_id, inputs.get("assumptionSetId"))
+    return [FieldError(f"inputs.overrides.span.{k}", code, values)
+            for k, code, values in projections.span_problems(figures, inputs)]  # fmt: skip
+
+
 def _check(
     s, user_id: str, name, goal, built, inputs, kept=None, kept_people=()
 ) -> list[FieldError]:
@@ -318,6 +336,8 @@ def _check(
         errors += _check_saving_until(s, user_id, inputs, kept_people)
     if not errors:
         errors += _check_mix(s, inputs, goal)
+    if not errors:
+        errors += _check_span(s, user_id, inputs)
     return errors
 
 
@@ -538,6 +558,19 @@ def _check_overrides(overrides: dict, e: list) -> None:
         if k == "inflation":
             if not _number(v, 0, 20):
                 e.append(FieldError(at, "input-rate-invalid"))
+        elif k == "drawReturns":
+            # A blank follows the set: sent as none at all (S6.3).
+            if v not in assumptions.DRAW_KEYS:
+                e.append(FieldError(at, "draw-returns-invalid"))
+        elif k == "span":
+            if not isinstance(v, dict):
+                e.append(FieldError(at, "span-invalid"))
+                continue
+            e += [FieldError(f"{at}.{name}", "figure-unknown")
+                  for name in sorted(v.keys() - set(assumptions.SPAN_KEYS))]  # fmt: skip
+            e += [FieldError(f"{at}.{name}", "span-year-invalid", {"first": pastreturns.FIRST})
+                  for name in assumptions.SPAN_KEYS
+                  if name in v and not assumptions.whole_year(v[name])]  # fmt: skip
         elif k != "classes":
             e.append(FieldError(at, "input-unknown"))
         elif not isinstance(v, dict):
@@ -1015,6 +1048,10 @@ class AssumptionsView(Model):
     sets: list[SetView]  # by name, the default among them
     classes: list[tuple[str, str]]
     bitcoinModels: list[tuple[str, str]]
+    # How a run draws its returns, and the years of past returns shipped (S6.4.2.5).
+    draws: list[tuple[str, str]]
+    pastFirst: int
+    pastLast: int
 
 
 def _naming(s, user_id: str) -> dict[str, list[str]]:
@@ -1047,6 +1084,9 @@ def assumptions_view(s, user_id: str) -> AssumptionsView:
         sets=sets,
         classes=[(k, label) for k, label, _, _ in assumptions.CLASSES],
         bitcoinModels=assumptions.BITCOIN_MODELS,
+        draws=assumptions.DRAWS,
+        pastFirst=pastreturns.FIRST,
+        pastLast=pastreturns.LAST,
     )
 
 
@@ -1067,9 +1107,13 @@ class AssumptionsRecord(Model):
 
 def _figures_check(figures: dict) -> None:
     """Every figure of a set, checked together, refused at the first (S6.3, R3.11)."""
-    problems = assumptions.check(figures)
+    problems = [FieldError(f"figures.{f}", "assumption-invalid", said=m)
+                for f, m in assumptions.check(figures)]  # fmt: skip
+    # Its Draw Returns and Span of Years, each by its code (S6.4.2.5.6).
+    problems += [FieldError(f"figures.{f}", code, values)
+                 for f, code, values in assumptions.draw_problems(figures)]  # fmt: skip
     if problems:
-        refuse_all([FieldError(f"figures.{f}", "assumption-invalid", said=m) for f, m in problems])
+        refuse_all(problems)
 
 
 def _assumptions_check(s, user_id: str, body: AssumptionsRecord, record_id: str) -> None:
@@ -1451,6 +1495,60 @@ def _model_tables(s) -> ModelTables:
 def get_bitcoin_models(request: Request, c: Caller = Depends(admin)):
     with server(request).db.read(user=c.id) as s:
         return _model_tables(s)
+
+
+class PastSeries(Model):
+    """One asset class's past returns as shipped (S16.21): its series, source and first and
+    last year; all none for a class that ships none, drawn from its assumptions."""
+
+    assetClass: str
+    label: str
+    series: str | None = None
+    source: str | None = None
+    first: int | None = None
+    last: int | None = None
+
+
+class PastYear(Model):
+    year: int
+    returns: dict[str, Decimal]  # by class, in percent, exact as shipped
+
+
+class PastReturns(Model):
+    taken: dt.date  # the date the figures were taken
+    classes: list[PastSeries]  # every class, in the assumptions' order
+    years: list[PastYear]  # the oldest first
+
+
+@router.get("/settings/past-returns", response_model=PastReturns)
+def get_past_returns(c: Caller = Depends(admin)):
+    """The yearly returns a projection draws whole past years from, read only (S16.21)."""
+    by = {x.asset_class: x for x in pastreturns.SERIES}
+    classes = []
+    for key, label, _, _ in assumptions.CLASSES:
+        x, years = by.get(key), pastreturns.first_last(key)
+        classes.append(
+            PastSeries(assetClass=key, label=label)
+            if x is None or years is None
+            else PastSeries(
+                assetClass=key,
+                label=label,
+                series=x.series,
+                source=x.source,
+                first=years[0],
+                last=years[1],
+            )
+        )
+    rows = [
+        PastYear(
+            year=y,
+            returns={
+                k: Decimal(f"{v[y] * 100:.2f}") for k, v in pastreturns.RETURNS.items() if y in v
+            },
+        )
+        for y in range(pastreturns.FIRST, pastreturns.LAST + 1)
+    ]
+    return PastReturns(taken=dt.date.fromisoformat(pastreturns.TAKEN), classes=classes, years=rows)
 
 
 class ModelFigureRecord(Model):

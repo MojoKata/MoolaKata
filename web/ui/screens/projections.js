@@ -445,6 +445,9 @@ export function Projected({ x }) {
             r.assumptions.classes[k].volatility
           }%`
         ).join(', ')}</div>
+        ${r.pastYears
+          ? html`<div data-help="past-years">Returns: whole past years, ${r.pastYears.from} to ${r.pastYears.to}</div>`
+          : null}
         <div>Inflation: ${r.assumptions.inflation}% · Fees: ${x.inputs.fees}% a year</div>
         ${a.kind === 'retirement' && r.assumptions.incomeTaxRate != null
           ? html`<div>Taxes: income ${r.assumptions.incomeTaxRate}%, gains ${r.assumptions.gainsTaxRate}% · Drawn from ${
@@ -468,6 +471,15 @@ export function Projected({ x }) {
           ) => `${i ? '; ' : ''}${o.account}: counted with ${o.person}'s RMDs`)
         }</p>`
         : null}
+      ${r.drawnOtherwise?.length
+        ? html`<p class="small dim" data-help="drawn-otherwise">${
+          r.drawnOtherwise.map((/** @type {any} */ o, /** @type {number} */ i) =>
+            `${i ? '; ' : ''}${CLASS_NAMES[o.assetClass]}: drawn from ${
+              drawnFrom(o, x.access?.mine ? 'your' : `${x.ownerName}'s`)
+            }`
+          )
+        }</p>`
+        : null}
       ${r.basisUnknown?.length
         ? html`
           <p class="small dim"
@@ -485,6 +497,20 @@ export function Projected({ x }) {
         : null}
     </div>
   `;
+}
+
+/**
+ * How a class it holds is drawn in a run of whole past years, where not from them (S6.4.2.5.1,
+ * S6.4.2.5.2): by its bitcoin model, or from the assumptions in every year of the span, or
+ * before its first year shipped and after its last.
+ * @param {{ by: string, before: number | null, after: number | null }} o
+ * @param {string} whose
+ */
+function drawnFrom(o, whose) {
+  if (o.by === 'model') return 'its bitcoin model';
+  const when = [o.before ? `before ${o.before}` : '', o.after ? `after ${o.after}` : '']
+    .filter(Boolean).join(' and ');
+  return `${whose} assumptions${when ? ` ${when}` : ''}`;
 }
 
 /**
@@ -1411,6 +1437,9 @@ const CLASSES = /** @type {[string, string][]} */ ([
   ['metals', 'Metals'],
 ]);
 
+// Each class by its name, as a note under the chart begins with it (S6.4.2.5.1).
+const CLASS_NAMES = Object.fromEntries(CLASSES);
+
 // A retirement's two tax rates (S6.5.2), as its own figures and Profile › Assumptions name them.
 const RATES = /** @type {[string, string, string][]} */ ([
   ['incomeTaxRate', 'Income tax rate (%)', 'income-tax-rate'],
@@ -1441,8 +1470,21 @@ function Overrides({ f, setF, e, x }) {
       }
       if (!Object.keys(next.classes).length) delete next.classes;
     }
+    if (next.span && !Object.keys(next.span).length) delete next.span;
     setF({ ...f, overrides: Object.keys(next).length ? next : undefined });
   };
+  // Its Draw Returns, a blank following its set's (S6.3, S6.4.2.5).
+  const putDraw = (/** @type {string} */ v) => {
+    const next = copied(o);
+    if (v) next.drawReturns = v;
+    else delete next.drawReturns;
+    setF({ ...f, overrides: Object.keys(next).length ? next : undefined });
+  };
+  // Drawing from past years, as chosen here or as its set does: its span is then read.
+  const drawing = o.drawReturns ??
+    (own.drawReturns === undefined ? given.drawReturns : undefined);
+  const spanAt = (/** @type {string} */ k) =>
+    own.span?.[k] === undefined ? String(given.span?.[k] ?? '') : '';
   // What a blank gets: the assumptions' figure, as it was last worked out with none of its
   // own there; one saved over it hides theirs, so its blank shows nothing.
   const shown = (/** @type {string} */ k, /** @type {string} */ fig) =>
@@ -1483,6 +1525,31 @@ function Overrides({ f, setF, e, x }) {
           ? String(given.inflation)
           : ''} onInput=${(/** @type {string} */ v) => put(['inflation'], v)} />
         </${Field}>
+        <${Field} label="Draw Returns" id="override-draw-returns"
+          error=${errAt(e, 'inputs.overrides.drawReturns')}>
+            <${Select} value=${o.drawReturns || ''} onChange=${putDraw} options=${[
+              ['', 'As its set draws them'],
+              ['assumptions', 'From the assumptions'],
+              ['pastYears', 'From past years'],
+            ]} />
+            </${Field}>
+        ${drawing === 'assumptions' ? null : html`
+          <div class="row">
+            <${Field} label="From" id="override-span-from"
+              error=${errAt(e, 'inputs.overrides.span.from') ||
+                errAt(e, 'inputs.overrides.span')}>
+              <${TypedInput} kind="count" value=${o.span?.from ?? ''} placeholder=${spanAt(
+                'from',
+              )}
+                onInput=${(/** @type {string} */ v) => put(['span', 'from'], v)} />
+              </${Field}>
+              <${Field} label="To" id="override-span-to"
+                error=${errAt(e, 'inputs.overrides.span.to')}>
+                <${TypedInput} kind="count" value=${o.span?.to ?? ''} placeholder=${spanAt('to')}
+                  onInput=${(/** @type {string} */ v) => put(['span', 'to'], v)} />
+                </${Field}>
+                </div>
+        `}
         ${x.goal === 'retirement'
           ? html`
             <div class="row">${RATES.map(([k, label, id]) =>

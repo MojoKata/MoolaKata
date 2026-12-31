@@ -3,7 +3,8 @@
 One screen with a section list on the left, **General first** and selected when Settings opens.
 Each section has its own help guide. In the order below, except Storage (17), which follows
 Backups, Connector (18), which follows Linked servers, Bitcoin models (19), which follows Tax
-tables, and Courier (20), which follows Connector; 15 is not a section:
+tables, Past returns (21), which follows Bitcoin models, and Courier (20), which follows
+Connector; 15 is not a section:
 
 1. **General**: server name (shown to linked servers), the **household name and avatar** (a
    PNG, JPEG or WebP image of up to 192 KB, or one to three letters on a color; shown at the top of the sidebar here, and sent to linked servers,
@@ -201,3 +202,10 @@ tables, and Courier (20), which follows Connector; 15 is not a section:
     `https://courier:37376` when empty; **Pair**, **Confirm** and **Unpair**, each with the
     password again, S13.7.2), its state, when it was last heard from, its version and protocol,
     and the hosts it reaches, never its credentials, which the sections that set them show.
+21. **Past returns** (S6.4.2.5): the yearly returns a projection draws whole past years from,
+    read only: each class by its name, with its series, its source, its first and last year
+    and the date they were taken, then a grid of the returns, one year to a row and one class
+    to a column. A class with none shipped (international stocks, crypto) is named so, as one
+    drawn from its assumptions. They
+    ship with MoolaKata and are updated with the tax tables; a past year's return is not
+    corrected here.

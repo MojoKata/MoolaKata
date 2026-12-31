@@ -3433,6 +3433,7 @@ def test_a_couples_retirement_plan_is_read_from_its_people_and_inputs(server, ja
         "runs": 200,
         "seed": engine.seed_of(p["id"], inputs, str(prep.base.value)),
         "glide": [],  # no Mix over Time: its mix holds for the whole run (S6.4.3)
+        "past": None,  # drawn from its assumptions, the shipped set's draw (S6.4.2.5)
     }  # fmt: skip
     assert [x["birthYear"] for x in prep.people] == [1979, 1980]
     assert (prep.retire_index, prep.target_index, prep.model) == (15, None, "assumption")

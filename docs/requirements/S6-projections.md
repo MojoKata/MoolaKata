@@ -77,13 +77,15 @@
    A set holds expected return and volatility for each asset class (US stocks, international
    stocks, bonds, cash, crypto, real estate, metals), general inflation (2.5% by default),
    education inflation (5% by default), the income and gains tax rates a retirement's
-   withdrawals pay (22% and 15% by default, 0% to 60%, S6.5.2) and its bitcoin model
-   (S6.3.1). The shipped figures
+   withdrawals pay (22% and 15% by default, 0% to 60%, S6.5.2), its bitcoin model
+   (S6.3.1), and how a Monte Carlo run draws its returns, its **Draw Returns**: *from your
+   assumptions* (the shipped default) or *from past years* (S6.4.2.5), within its **Span of
+   Years**, **From** and **To**, the first and last years shipped by default. The shipped figures
    stand until the user saves their own; a save holds every figure, each checked, and what is
    saved is read as saved, never filled in from the shipped ones (R3.11). Every projection
    uses its set, the user's default unless it names another, and overrides a figure where it
-   has its own (an asset class's return or volatility, inflation, or for a retirement a tax
-   rate; a blank one follows its
+   has its own (an asset class's return or volatility, inflation, its Draw Returns, its span's
+   From or To, or for a retirement a tax rate; a blank one follows its
    set), so the user's projections and the payoff planner (S6.10) agree with each other.
    Fees per projection.
    1. **Bitcoin models.** For the bitcoin in what a projection is built on, the user can choose
@@ -147,13 +149,13 @@
 4. **Models:**
    1. **deterministic**: future value at a constant rate, in nominal and today's dollars;
    2. **Monte Carlo**: *N* runs (1000 by default) drawing yearly returns from the asset
-      classes' mean and volatility (log-normal), showing the 10th/50th/90th percentile
-      **fan** and the type's answer (S6.2). Drawing whole past years instead, from a shipped
-      table of yearly returns per asset class over a span of years the user chooses, comes
-      later ([F#673](https://github.com/MojoKata/MoolaKata/issues/673)).
+      classes' mean and volatility (log-normal), or as whole past years from a shipped table
+      of yearly returns per asset class over the span of years the user chooses (S6.4.2.5),
+      showing the 10th/50th/90th percentile **fan** and the type's answer (S6.2).
       1. **Each year**, the balance grows by that year's mix of asset classes' returns (the
          mix it starts from, or the one its Mix over Time gives the year, S6.4.3), each drawn
-         log-normal on its own (correlation between classes is not modeled), less fees;
+         log-normal on its own (correlation between classes is not modeled), or every class
+         from one past year (S6.4.2.5), less fees;
          contributions are added, rising by their growth, until their end (S6.1.2): an age
          ends them the year the person reaches it, a date part-way through its year; a
          retirement's RMDs are taken from each person's required age; after retirement the
@@ -180,6 +182,48 @@
       4. **The savings answer** names the monthly saving that reaches the target with a 90%
          chance, to the dollar a year, a date part-way through a year counting only that
          part of a year's saving.
+      5. **Past years.** Drawing *from past years*, each year of each run is one whole year
+         of its Span of Years, every year of the span as likely, and each asset class grows by
+         what it returned that year, so the classes move together as they did. The yearly
+         returns ship with MoolaKata and are updated with the tax tables, each class's with its
+         series, source, first and last year and the date they were taken, shown in Settings ›
+         Past Returns (S16.21):
+
+         | Class | Series | From |
+         |---|---|---|
+         | US stocks | the S&P 500 with dividends (other large-company indexes before 1957) | 1928 |
+         | Bonds | the 10-year US Treasury bond, its maturity kept at 10 years | 1928 |
+         | Cash | the 3-month US Treasury bill, at the year's average rate | 1928 |
+         | Real estate | US home prices (Shiller's series, the Case-Shiller index from 1977), their price alone, without rent | 1928 |
+         | Metals | gold, by the ounce | 1928 |
+
+         Each from Aswath Damodaran's historical returns (NYU Stern), whose terms put no
+         conditions on their use. International stocks ship none: no index of them is known
+         whose terms let its yearly figures ship.
+         1. **A class without the drawn year** (international stocks, or a year of the span
+            before a class's first or after its last) draws that year log-normal from its
+            assumptions, while the others take the drawn year. Each such class it holds is
+            named under the chart, with the years it is drawn so where it has others
+            (*International stocks: drawn from your assumptions*, *US stocks: drawn from your
+            assumptions before 1928*).
+         2. **Crypto always follows its bitcoin model** (S6.3.1), drawn log-normal around the
+            model's median, or at the crypto assumption under *Your assumption*: bitcoin's
+            short history is not a sample of its future, which is why the models exist. Held,
+            it is named under the chart: *Crypto: drawn from its bitcoin model*, or *Crypto:
+            drawn from your assumptions*.
+         3. **With a Mix over Time**, each year's mix (S6.4.3) applies to the drawn year's
+            returns.
+         4. **The deterministic model is unchanged**: it, the expected path and the education
+            goal's discounting grow at the assumptions' expected returns.
+         5. **Named under the chart** with its span: *Returns: whole past years, 1928 to
+            2025*. The classes' notes name the classes it holds, so they show only to one
+            shared every account it is built on, as the mix does (S6.1).
+         6. **Refused at Save** (R3.11), at its field: a From or To that is not a whole year;
+            a To before its From; and a span holding no year shipped, at To when it ends before
+            the first and at From when it starts after the last. A projection's own From or To
+            is checked against the other its set gives; a span that its set's later change
+            leaves with no year shipped, or out of order, says so at its field in place of its
+            figures until it is changed.
    3. **Glide path**: the mix changes over a projection's run as the user describes it in its
       **Mix over Time**, with no schedule built in, as the plan is the user's (R1.16). It is a
       list of points, added (**Add Point**, starting from the point before it, or from the mix

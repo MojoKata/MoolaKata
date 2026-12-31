@@ -25,7 +25,16 @@ from ..store.entities.accounts import Account, Instrument
 from ..store.entities.projections import Projection
 from ..store.entities.sharing import Portfolio
 from ..store.repos import ledger as repo
-from . import assumptions, bitcoin, buckets, engine, glide, modelfigures, taxtables
+from . import (
+    assumptions,
+    bitcoin,
+    buckets,
+    engine,
+    glide,
+    modelfigures,
+    pastreturns,
+    taxtables,
+)
 
 INTL = re.compile(
     r"\b(international|intl|ex-?us|emerging|developed|world ex|foreign|global ex)\b|"
@@ -373,6 +382,36 @@ def unready(field: str, code: str, values: dict | None = None) -> dict:
     return {"field": field, "code": code, "values": values, "message": words.text(code, values)}
 
 
+def span_problems(figures: dict, inputs: dict) -> list[tuple[str, str, dict]]:
+    """A projection's own From or To against the other its set (`figures`, before its own are
+    put in) gives, each refused at its own field (S6.4.2.5.6); none when it has none of its
+    own, as its set's span is checked at the set's save."""
+    own = (inputs.get("overrides") or {}).get("span") or {}
+    keys = tuple(k for k in assumptions.SPAN_KEYS if k in own)
+    if not keys:
+        return []
+    span = {**figures["span"], **own}
+    return assumptions.span_problems(span["from"], span["to"], own=keys)
+
+
+def drawn_otherwise(prep: Prepared, mix: list[dict[str, float]]) -> list[dict]:
+    """Drawing from past years, each class it holds that is not drawn from them in every year
+    of its span, in the order the assumptions list them (S6.4.2.5.1, S6.4.2.5.2): crypto by its
+    bitcoin model, or any class from the assumptions, `before` its first year and `after` its
+    last, each the year or None, both None for every year."""
+    span = prep.figures["span"]
+    held = {c for m in mix for c, w in m.items() if w > 0}
+    out = []
+    for c in assumptions.CLASS_KEYS:
+        if c not in held:
+            continue
+        if c == "crypto" and prep.plan.crypto_path is not None:
+            out.append({"assetClass": c, "by": "model", "before": None, "after": None})
+        elif (gap := pastreturns.missing(c, span["from"], span["to"])) is not None:
+            out.append({"assetClass": c, "by": "assumptions", **gap})
+    return out
+
+
 def person_row(s: Session, ident) -> Any:
     """A household person a projection names, read live, seen by the reader or not (as a
     beneficiary is): their id, name and birth year, and whether they are a user here."""
@@ -525,14 +564,23 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
     # Only the classes the assumptions hold: a save refuses any other (S6.3).
     for k, v in (inputs.get("overrides") or {}).get("classes", {}).items():
         figures["classes"][k].update(v)
-    for k in ("inflation", *assumptions.RATES):
+    for k in ("inflation", *assumptions.RATES, "drawReturns"):
         if (inputs.get("overrides") or {}).get(k) is not None:
             figures[k] = inputs["overrides"][k]
+    # Its own From or To, each with the other its set gives: checked as it draws from them,
+    # since the set may have changed since its save (S6.4.2.5.6).
+    clashes = span_problems(figures, inputs) if figures["drawReturns"] == "pastYears" else []
+    span = {**figures["span"], **((inputs.get("overrides") or {}).get("span") or {})}
+    # Whole years, a save checked: 1928.0 sent is 1928 (R3.11).
+    figures["span"] = {k: int(v) for k, v in span.items()}
     model = inputs.get("bitcoinModel") or figures["bitcoinModel"]
     base = base_of(s, p, viewer)
     if base.unchosen:
         # Its owner chooses again what it is built on, as a save of it asks (R3.11).
         raise Unready([unready("builtOn", "portfolio-required")])
+    if clashes:
+        raise Unready([unready(f"inputs.overrides.span.{k}", code, values)
+                       for k, code, values in clashes])  # fmt: skip
     today = clock.today()
     year = today.year
     retire_index = target_index = None
@@ -645,6 +693,10 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
         runs=int(inputs.get("runs", engine.RUNS)),
         seed=engine.seed_of(p.id, inputs, str(base.value)),
         glide=points,
+        # Whole past years, each class's over its span (S6.4.2.5); None draws log-normal.
+        past=pastreturns.span_returns(figures["span"]["from"], figures["span"]["to"])
+        if figures["drawReturns"] == "pastYears"
+        else None,
     )
     rmd = None
     elsewhere: list[str] = []
@@ -751,6 +803,12 @@ def compute(s: Session, p: Projection, viewer: str) -> dict:
         # Its Mix over Time's points, marked on the charts (S6.4.3.4): of its inputs, which
         # every reader sees.
         "mixPoints": prep.marks,
+        # Drawing whole past years, its span, of its inputs, which every reader sees; and the
+        # classes it holds drawn otherwise, of its mix, so only with it (S6.4.2.5.5).
+        "pastYears": dict(prep.figures["span"]) if plan.past is not None else None,
+        "drawnOtherwise": drawn_otherwise(prep, result.mix)
+        if plan.past is not None and prep.base.whole
+        else [],
         # That a model would follow its bitcoin is of their mix too (S6.3.1.5).
         "noBitcoinPrice": prep.no_btc_price and prep.base.whole,
         "runs": plan.runs,

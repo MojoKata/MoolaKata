@@ -203,3 +203,15 @@ in the notice beside it.
 | Source | Commit | License | Into | What | Notice | Revisit |
 |---|---|---|---|---|---|---|
 | preact-components (the fork MojoKata/preact-components, of spy4x/preact-components) | `5be54c4` (14.6.0) | MIT | `web/ui/kit/listbox.js`, `web/ui/kit/tags.js` | the list's key table; the tag box's rules (names split at commas, case aside, the keys) | `web/ui/kit/NOTICE.md` | when a fix to those rules lands there |
+
+## Shipped data
+
+Figures MoolaKata ships from a published source rather than computes: each is copied into the
+code with its source named beside it, shipped and updated with the tax tables (S16.11), and
+taken only from a source whose terms let it ship.
+
+| Data | Into | Source | Terms | Taken | Revisit |
+|---|---|---|---|---|---|
+| Yearly returns, 1928 to 2025, of US stocks (the S&P 500 with dividends), 10-year Treasury bonds, 3-month Treasury bills, US home prices and gold (S6.4.2.5) | `projections/pastreturns.py` | Aswath Damodaran, NYU Stern: *Historical Returns on Stocks, Bonds and Bills* (`histretSP.xls`, its *Returns by year* sheet), from DataHub's archive of it (`datasets/us-asset-returns` on GitHub, the workbook's SHA-256 `28b81109…2e49c69`) | his *Usage rules* (`datahistory.html`): "there are no strings attached", "I want the data to be widely used", acknowledgment optional | Dec 10, 2026 | each January, when he updates it: the new year's row, and any year he revised |
+| International stocks (S6.4.2.5) | none | MSCI EAFE, from 1970 | MSCI's index terms allow informational, non-commercial use only and no redistribution without its written consent: not shipped | — | when an index of them whose terms let its yearly figures ship is found |
+| College costs a year, public and private (S6.2.2) | `projections/taxtables.py` | NCES *Digest of Education Statistics*, table 330.10 | a US government work, in the public domain | with each year's tables | each year's *Digest* |

@@ -11,7 +11,7 @@ from sqlalchemy import select
 from test_accounts import add, new_account
 
 from moolakata import alerts, clock
-from moolakata.projections import assumptions, engine
+from moolakata.projections import assumptions, engine, pastreturns
 from moolakata.store.entities.projections import ShownProjection
 
 T0 = dt.datetime(2026, 10, 13, 12, 0, tzinfo=dt.UTC)
@@ -553,15 +553,15 @@ def _figure_paths(figures: dict) -> list[tuple[str, ...]]:
 
 def test_a_save_writes_every_class_and_every_figure(server, jane):
     """S6.3, R3.11: the save stores every class's return and volatility, both inflations, the
-    two tax rates (S6.5.2) and the bitcoin model, read back as stored; one left out is refused
-    at its field, so no row holds the figures in part."""
+    two tax rates (S6.5.2), the bitcoin model and the draw and its span (S6.4.2.5), read back
+    as stored; one left out is refused at its field, so no row holds the figures in part."""
     import copy
     import json
 
     uid = jane.get("/ui/api/session").json()["user"]["id"]
     shipped = assumptions.defaults()
     paths = _figure_paths(shipped)
-    assert len(paths) == 2 * len(assumptions.CLASS_KEYS) + 5
+    assert len(paths) == 2 * len(assumptions.CLASS_KEYS) + 7
     for path in paths:
         figures = copy.deepcopy(shipped)
         at = figures
@@ -604,7 +604,9 @@ def test_each_assumption_on_its_bounds_is_taken_and_read_back_as_saved(jane):
     classes["usStocks"] = {"return": -50, "volatility": 0}
     classes["intlStocks"] = {"return": 100, "volatility": 200}
     figures = {"classes": classes, "inflation": 0, "educationInflation": 20,
-               "incomeTaxRate": 0, "gainsTaxRate": 60, "bitcoinModel": "powerLaw"}  # fmt: skip
+               "incomeTaxRate": 0, "gainsTaxRate": 60, "bitcoinModel": "powerLaw",
+               "drawReturns": "pastYears",
+               "span": {"from": pastreturns.LAST, "to": pastreturns.LAST}}  # fmt: skip
     _my_assumptions(jane, **figures)
     assert default_set(jane)["figures"] == figures
     # The other bound of each inflation, changed in place.

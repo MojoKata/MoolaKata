@@ -68,13 +68,20 @@ account it is built on is shared with you, as its mix is.
 
 A model, not a forecast. Under the chart, what it is worked out from: the value it starts from and
 its mix of asset classes; each class's return and volatility, from its owner's assumptions in
-Profile, drawn log-normal, each class on its own; inflation; and the fees taken from the balance
-each year. Where a bitcoin model is chosen, bitcoin follows it, a model others publish; other coins
-keep the crypto assumption. Its runs are seeded, so the same inputs give the same figures. The
+Profile, drawn log-normal, each class on its own, or as whole past years; inflation; and the
+fees taken from the balance each year. Where a bitcoin model is chosen, bitcoin follows it, a
+model others publish; other coins keep the crypto assumption. Its runs are seeded, so the same inputs give the same figures. The
 money lasts in a run that pays each year's need in full, to the cent, however little is left: with
 nothing to pay, in every run. Shared a projection but not every account it is built on, you see
 the value it starts from, but not their mix: *its mix: not shared with you*. For retirement, it
 also names the two tax rates and the order its needs are drawn in.
+
+## Whole past years {#past-years}
+
+Drawing returns from past years, each year of each run is one whole year of its span, every
+class what it returned that year, so they move together as they did: *Returns: whole past years,
+1928 to 2025*. The fan and the answer come from those runs; the path at expected returns still
+grows by the assumptions.
 
 ## Left Out {#left-out}
 
@@ -87,6 +94,16 @@ money that can be drawn on; a home is not sold to pay for retirement, and a car 
 A tax-deferred account owned by none of the people in it, such as a parent's IRA you manage, is
 counted with the first person's money: its RMDs start at their age. Each is named under the chart
 (*Ann's IRA: counted with Jane's RMDs*).
+
+## Drawn from {#drawn-otherwise}
+
+Drawing from past years, each class it holds that is not drawn from them in every year: one with
+no figure for a year draws it log-normal from the assumptions, while the others take that year
+(*International stocks: drawn from your assumptions*, as none ship; *US stocks: drawn from your
+assumptions before 1928*, for a span reaching back past the first year). Crypto always follows
+its bitcoin model (*Crypto: drawn from its bitcoin model*), or the crypto assumption: bitcoin's
+short history is not a sample of its future. Shown only when every account it is built on is
+shared with you, as its mix is.
 
 ## Basis not known {#basis-not-known}
 
@@ -363,7 +380,8 @@ fan, and no model named: they follow the bitcoin in its mix.
 ## Assumptions
 
 This projection's own figures in place of its set's: an asset class's return or volatility,
-inflation, or for retirement a tax rate. A blank one follows the set, and shows its figure.
+inflation, how its runs draw their returns and from which years, or for retirement a tax rate. A
+blank one follows the set, and shows its figure.
 
 ## Return (%) {#override-return}
 
@@ -376,6 +394,23 @@ How much a year's return swings, from 0% to 200%.
 ## Inflation (%) {#override-inflation}
 
 General inflation a year, from 0% to 20%.
+
+## Draw Returns {#override-draw-returns}
+
+How its Monte Carlo runs draw each year's returns: **as its set draws them**, **from the
+assumptions**, each class on its own, log-normal, or **from past years**, one whole year of the
+span, every class what it returned then. A class without that year draws from the assumptions;
+crypto always follows its bitcoin model.
+
+## From {#override-span-from}
+
+The first past year its runs draw from, a whole year. Left blank, it is its set's. It must be no
+later than To, its own or its set's, and no later than the last year shipped.
+
+## To {#override-span-to}
+
+The last past year its runs draw from, a whole year. Left blank, it is its set's. It must be no
+earlier than From, its own or its set's, and no earlier than 1928, the first year shipped.
 
 ## Income tax rate (%) {#income-tax-rate}
 
