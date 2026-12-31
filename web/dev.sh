@@ -58,6 +58,9 @@ web/dev.sh <command>
   ci-durations [RUN...] [--pr N] [--last K]
                what each test took in CI runs (by default main's last 5), averaged into
                tests/durations.json (the parts' split when main's runs' cannot be had)
+  coverage-impact PR [--area NAME ...]
+               a pull request's Test coverage impact table, by agents' coverage_impact.py
+               from CI's coverage-impact artifacts: main's last run against the PR's
   mutate       a mutation run over modules, in a worktree of HEAD in web/.dev/mutate (run,
                preflight, summary, check, record; the CI baseline: testrun, testmap, plan,
                export, gather, baseline, stale)
@@ -285,6 +288,11 @@ case "$cmd" in
   ci-times)
     # A CI run's times, checked before a hardening step is signed off (REVIEW.md §11.7).
     cd "$SERVER" && exec uv run --frozen python -m moolakata.dev.citimes "$@"
+    ;;
+  coverage-impact)
+    # A pull request's "Test coverage impact" table (S17.5.8), made by agents' own script from
+    # the totals CI's coverage job keeps in agents' shape, each area with its group.
+    cd "$SERVER" && exec uv run --frozen python -m moolakata.dev.impact "$@"
     ;;
   ci-durations)
     # What each test took in CI runs, averaged into the times its parts split by when main's last

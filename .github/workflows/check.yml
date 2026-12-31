@@ -628,6 +628,16 @@ jobs:
             web/.dev/coverage/browser.lcov
           if-no-files-found: ignore
           retention-days: 30
+      # Its totals in agents' shape, each area with its group (server, browser, kit), which
+      # `web/dev.sh coverage-impact` reads for a pull request's table (S17.5.8).
+      - name: coverage totals for the impact table
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-impact
+          path: web/.dev/coverage/impact/totals.json
+          if-no-files-found: ignore
+          retention-days: 30
       # On main, the coverage site (S17.5.8): this run's reports, and its totals added to the
       # history the published site holds; the coverage site job publishes it.
       - name: coverage site
