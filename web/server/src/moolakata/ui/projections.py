@@ -24,7 +24,7 @@ from ..errors import (
     refused_words,
     text_problems,
 )
-from ..projections import assumptions, bitcoin, modelfigures, taxtables
+from ..projections import assumptions, bitcoin, buckets, modelfigures, taxtables
 from ..store import scoping
 from ..store.entities.projections import (
     AssumptionSet,
@@ -180,6 +180,41 @@ def _get(s, user_id: str, pid: str, need: str = "read") -> tuple[Projection, Per
 
 # What each kind of base reads (S6.1.1).
 BUILT_ON = {"accounts": {"ids"}, "portfolio": {"id"}, "typed": {"amount", "allocation"}}
+# A retirement's typed amount is three, one per bucket, in place of one (S6.5).
+TYPED_BUCKETS = set(buckets.TYPED)
+
+
+def _built_reads(kind, goal) -> set[str]:
+    if kind == "typed" and goal == "retirement":
+        return TYPED_BUCKETS | {"allocation"}
+    return BUILT_ON.get(kind, set())
+
+
+def _typed_buckets(built: dict) -> list[FieldError]:
+    """A retirement's typed amount, one per bucket (S6.5): each an amount when given, a blank
+    none."""
+    return [
+        FieldError(f"builtOn.{k}", "amount-invalid", "Must be an amount.")
+        for k in buckets.TYPED
+        if built.get(k) not in (None, "") and not _amount(built[k])
+    ]
+
+
+def _roth_problems(s, owner_id: str, spec, inputs: dict, errors: list, kept=()) -> list[FieldError]:
+    """A Roth part is a 401(k)'s it is built on (S6.5), as its owner's accounts read: one
+    saving it who isn't shared every account sends back the parts they don't see. Read once
+    what it is built on is itself accepted."""
+    if not isinstance(inputs.get("rothPart"), dict) or any(
+        (x.field or "").startswith("builtOn") for x in errors
+    ):
+        return []
+    k401s: set[str] = set()
+    if isinstance(spec, dict) and spec.get("kind") in ("accounts", "portfolio"):
+        why = "the 401(k)s a projection is built on, for their Roth parts"  # pragma: no mutate
+        with scoping.as_server(s, why, expire=False) as srv:
+            accounts, _ = projections.accounts_of(srv, owner_id, spec)
+        k401s = {a.id for a in accounts if a.type == buckets.ROTH_PART}
+    return buckets.roth_problems(inputs, k401s, kept)
 
 
 def _extra(field: str, others: Collection[str] = ()) -> FieldError:
@@ -219,18 +254,21 @@ def _check(
         )
     if built is not None:
         kind = built.get("kind")
+        reads = _built_reads(kind, goal)
         if kind in BUILT_ON:
             # A field its kind doesn't have is refused at it, never kept unread (R3.11).
             errors += [
-                _extra(f"builtOn.{k}", set().union(*BUILT_ON.values()))
-                for k in sorted(built.keys() - {"kind"} - BUILT_ON[kind])
+                _extra(f"builtOn.{k}", set().union(*BUILT_ON.values(), TYPED_BUCKETS))
+                for k in sorted(built.keys() - {"kind"} - reads)
             ]
         if kind not in BUILT_ON:
             errors.append(
                 FieldError("builtOn", "built-on-invalid", "Must say what it is built on.")
             )
         elif kind == "typed":
-            if not _amount(built.get("amount")):
+            if goal == "retirement":
+                errors += _typed_buckets(built)
+            elif not _amount(built.get("amount")):
                 errors.append(FieldError("builtOn.amount", "amount-invalid", "Must be an amount."))
             if "allocation" in built and not _mix(built["allocation"]):
                 errors.append(
@@ -492,6 +530,8 @@ def _check_overrides(overrides: dict, e: list) -> None:
     assumptions check theirs."""
     for k, v in overrides.items():
         at = f"inputs.overrides.{k}"
+        if k in assumptions.RATES:
+            continue  # a retirement's tax rates, which `buckets.problems` checks (S6.5)
         if k == "inflation":
             if not _number(v, 0, 20):
                 e.append(FieldError(at, "input-invalid", "Must be between 0% and 20%."))
@@ -580,7 +620,8 @@ WITHDRAWALS = {"fourPercent": set(), "fixed": {"amount"}, "percent": {"percent"}
 # API's models refuse a field they don't know, never kept unread.
 COMMON = {"fees", "bitcoinModel", "overrides", "runs", "until", "assumptionSetId"}
 KEYS = {
-    "retirement": COMMON | {"people", "contribution", "withdrawal", "income", "horizonAge"},
+    "retirement": COMMON | {"people", "contribution", "withdrawal", "income", "horizonAge",
+                            "drawFrom", "rothPart"},
     "savings": COMMON | {"target", "date", "monthly"},
     "education": COMMON | {"beneficiary", "firstYear", "startAge", "schoolYears", "costBasis",
                            "cost", "monthly"},
@@ -715,6 +756,7 @@ def _check_inputs(inputs: dict, goal=None) -> list[FieldError]:
                 inputs, "withdrawal.percent", 0, 100, e, "Must be between 0% and 100%.", asked=True
             )
     _check_overrides(inputs.get("overrides") or {}, e)
+    e += buckets.problems(inputs, goal)
     _check_until(inputs, goal, people, e)
     if inputs.get("bitcoinModel") not in (None, "", *(m for m, _ in assumptions.BITCOIN_MODELS)):
         e.append(
@@ -814,7 +856,8 @@ class ProjectionRecord(NewProjection):
 def _projection_create(ctx, record_id: str, body: ProjectionRecord) -> None:
     """It starts as a scenario; making it active is a step of its own (S6.7)."""
     s, c = ctx.s, ctx.caller
-    refuse_all(_check(s, c.id, body.name, body.goal, body.builtOn, body.inputs))
+    errors = _check(s, c.id, body.name, body.goal, body.builtOn, body.inputs)
+    refuse_all(errors + _roth_problems(s, c.id, body.builtOn, body.inputs, errors))
     p = Projection(
         id=record_id,
         ownerId=c.id,
@@ -874,7 +917,9 @@ def _projection_update(ctx, p: Projection, body: ProjectionRecord) -> None:
         else:
             built = {**built, "ids": chosen}
             body.builtOn = {**body.builtOn, "ids": [*chosen, *unseen]}
-    refuse_all(_check(s, p.ownerId, body.name, p.goal, built, body.inputs, kept, kept_people))
+    errors = _check(s, p.ownerId, body.name, p.goal, built, body.inputs, kept, kept_people)
+    kept_roth = before.get("rothPart") if isinstance(before.get("rothPart"), dict) else {}
+    refuse_all(errors + _roth_problems(s, p.ownerId, body.builtOn, body.inputs, errors, kept_roth))
     current = _projection_current(ctx, p)
     fields = [f for f in ("name", "builtOn", "inputs") if getattr(body, f) != current[f]]
     p.name = body.name.strip()

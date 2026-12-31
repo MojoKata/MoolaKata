@@ -36,13 +36,8 @@ from . import books, closed, dependents
 ZERO = Decimal(0)
 CENT = Decimal("0.01")
 WASH_DAYS = 30
-# The Uniform Lifetime Table's distribution periods (Treas. Reg. 1.401(a)(9)-9), ages 72–100.
-UNIFORM = {
-    72: 27.4, 73: 26.5, 74: 25.5, 75: 24.6, 76: 23.7, 77: 22.9, 78: 22.0, 79: 21.1, 80: 20.2,
-    81: 19.4, 82: 18.5, 83: 17.7, 84: 16.8, 85: 16.0, 86: 15.2, 87: 14.4, 88: 13.7, 89: 12.9,
-    90: 12.2, 91: 11.5, 92: 10.8, 93: 10.1, 94: 9.5, 95: 8.9, 96: 8.4, 97: 7.8, 98: 7.3,
-    99: 6.8, 100: 6.4,
-}  # fmt: skip
+# The Uniform Lifetime Table's distribution periods, shipped once with the tax tables (S6.5).
+UNIFORM = taxtables.UNIFORM_LIFETIME
 
 
 def _span(year: int) -> tuple[dt.date, dt.date]:
