@@ -4,8 +4,10 @@ for a person, a savings target), and tracking an active one against its baseline
 """
 
 import datetime as dt
+import itertools
 import json
 import math
+import operator
 import re
 from dataclasses import dataclass, field
 from decimal import Context, Decimal
@@ -23,7 +25,7 @@ from ..store.entities.accounts import Account, Instrument
 from ..store.entities.projections import Projection
 from ..store.entities.sharing import Portfolio
 from ..store.repos import ledger as repo
-from . import assumptions, bitcoin, buckets, engine, modelfigures, taxtables
+from . import assumptions, bitcoin, buckets, engine, glide, modelfigures, taxtables
 
 INTL = re.compile(
     r"\b(international|intl|ex-?us|emerging|developed|world ex|foreign|global ex)\b|"
@@ -89,6 +91,8 @@ class BuiltOn:
     # The holdings of taxable accounts whose basis is not known, counted as all gain (S6.5.2):
     # (account id, the holding's name).
     unknown_basis: list[tuple[str, str]] = field(default_factory=list)
+    # A typed amount for a what-if, whose crypto is all bitcoin (S6.3.1).
+    what_if: bool = False
 
     @property
     def bitcoin_share(self) -> float:
@@ -183,6 +187,7 @@ def built_on(s: Session, user_id: str, spec: dict) -> BuiltOn:
             typed=typed,
             # Built on a typed amount, its tax-deferred money is the person chosen's (S6.5.1).
             whose=int(spec.get("whose") or 0),
+            what_if=True,
         )
     accounts, label = _accounts(s, user_id, spec)
     if label is None:
@@ -457,10 +462,15 @@ class Prepared:
     rmd: dict | None = None
     # The accounts whose tax-deferred money counts with the first person's RMDs (S6.5.1).
     elsewhere: list[str] = field(default_factory=list)
+    # A typed amount holding no crypto today that a point of its Mix over Time brings (S6.4.3).
+    crypto_later: bool = False
+    # Its Mix over Time's points as the charts mark them (S6.4.3.4).
+    marks: list[dict] = field(default_factory=list)
 
     @property
     def follows_model(self) -> bool:
-        return self.model not in ("assumption", None) and self.base.bitcoin > 0
+        held = self.base.bitcoin > 0 or self.crypto_later
+        return self.model not in ("assumption", None) and held
 
     @property
     def no_btc_price(self) -> bool:
@@ -599,11 +609,14 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
         if contribute_years == target_index:
             contribute_part /= last_part
         income, withdrawal = [], {}
+    points, marks = _glide(s, p.goal, inputs, people, today, year, years)
+    # A typed amount's crypto is bitcoin (S6.3.1), though it holds none until a point brings it.
+    later = base.what_if and base.bitcoin == 0 and any(m.get("crypto") for _, m in points)
     price = btc_price(s)
     btc_now = float(price) if price is not None else None
     crypto_path = None
     # With no price, the crypto assumption grows the bitcoin as it does other coins.
-    if model not in ("assumption", None) and base.bitcoin > 0 and btc_now is not None:
+    if model not in ("assumption", None) and (base.bitcoin > 0 or later) and btc_now is not None:
         # A model other than "your assumption", which a save checks is one, has a path.
         prices = bitcoin.median_path(
             model, modelfigures.figures(s), btc_now, list(range(year, year + years))
@@ -628,9 +641,10 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
         withdrawal=withdrawal,
         income=income,
         crypto_path=crypto_path,
-        bitcoin_share=base.bitcoin_share,
+        bitcoin_share=1.0 if later else base.bitcoin_share,
         runs=int(inputs.get("runs", engine.RUNS)),
         seed=engine.seed_of(p.id, inputs, str(base.value)),
+        glide=points,
     )
     rmd = None
     elsewhere: list[str] = []
@@ -648,7 +662,28 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
         btc_now,
         rmd,
         elsewhere,
+        later,
+        marks,
     )
+
+
+def _glide(s: Session, goal: str, inputs: dict, people: list[dict], today: dt.date, year: int,
+           years: int) -> tuple[list[tuple[float, dict[str, float]]], list[dict]]:  # fmt: skip
+    """Its Mix over Time's points as the model reads them, and as the charts mark them
+    (S6.4.3): an age is one of a retirement's people's, read now, or an education goal's
+    beneficiary's, whose birth year it needs, never stood in for (R3.11)."""
+    rows = glide.rows_of(inputs)
+    births: list[int | None] = [x["birthYear"] for x in people]
+    names = [x["name"] for x in people]
+    if goal == "education" and rows:
+        who = beneficiary(s, inputs)
+        births, names = [who.birthYear], [who.name]
+        aged = [i for i, r in enumerate(rows) if "age" in r]
+        if who.birthYear is None and aged:
+            why = no_birth_year(who)
+            raise Unready([unready(f"inputs.mixOverTime.{i}.age", *why) for i in aged])
+    span = list(range(year, year + years))
+    return glide.points(rows, today, births), glide.marks(rows, today, births, names, span)
 
 
 def _buckets(s: Session, base: BuiltOn, people: list[dict], inputs: dict, figures: dict,
@@ -712,7 +747,10 @@ def compute(s: Session, p: Projection, viewer: str) -> dict:
         "assumptions": prep.figures,
         "bitcoinModel": prep.model,
         # Bitcoin's part of the crypto is of their mix too: sent only with it (S6.1).
-        "bitcoinShare": prep.base.bitcoin_share if prep.base.whole else None,
+        "bitcoinShare": plan.bitcoin_share if prep.base.whole else None,
+        # Its Mix over Time's points, marked on the charts (S6.4.3.4): of its inputs, which
+        # every reader sees.
+        "mixPoints": prep.marks,
         # That a model would follow its bitcoin is of their mix too (S6.3.1.5).
         "noBitcoinPrice": prep.no_btc_price and prep.base.whole,
         "runs": plan.runs,
@@ -726,6 +764,10 @@ def compute(s: Session, p: Projection, viewer: str) -> dict:
         out["scenarios"] = engine.scenario_paths(
             plan, prep.model, modelfigures.figures(s), prep.btc_now
         )
+    # The mix by year, its first year the one it starts from, for a projection with points: of
+    # what the accounts hold, so only for one shared them all, as the mix is (S6.4.3.4).
+    if plan.glide and prep.base.whole:
+        out["mixByYear"] = shares_by_year(result.mix)
     for k in ("percentiles", "real", "scenarios"):
         out[k] = {name: _cents(path) for name, path in out[k].items()}
     out["expected"] = _cents(out["expected"])
@@ -791,6 +833,13 @@ def compute(s: Session, p: Projection, viewer: str) -> dict:
     return out
 
 
+def shares_by_year(mix: list[dict[str, float]]) -> dict[str, list[float]]:
+    """Each asset class's share of the balance by year, as fractions to six places, in the
+    order the assumptions list them (S6.3): a class held in no year left out."""
+    held = [c for c in assumptions.CLASS_KEYS if any(m.get(c) for m in mix)]
+    return {c: [round(m.get(c, 0.0), 6) for m in mix] for c in held}
+
+
 # Room for every whole dollar a float holds: a path may run past Decimal's usual 28 places.
 _WIDE = Context(prec=400)
 
@@ -805,21 +854,27 @@ def _cents(x):
     return Decimal(repr(float(x))).quantize(CENTS, context=_WIDE)
 
 
-def education_school(s: Session, inputs: dict, year: int) -> dict:
-    """The beneficiary and their years of school: from their birth year and the age school
-    starts, the years of it, and the cost of a year in today's dollars (typed, or a shipped
-    average)."""
+def beneficiary(s: Session, inputs: dict) -> Any:
+    """The person an education goal is for, a save checked, seen by the reader or not: their
+    name shown, their birth year used for when school starts and for an age of theirs in its
+    Mix over Time (R3.14, S6.4.3), and whether they are a user here. A person is only ever
+    soft-deleted."""
     from ..store.entities.education import Person
     from ..store.entities.users import User
 
-    # The person it names, a save checked, seen by the reader or not: their name shown, their
-    # birth year used for when school starts (R3.14). A person is only ever soft-deleted.
     q = (
         select(Person.name, Person.birthYear, User.id.label("userId"))
         .outerjoin(User, User.personId == Person.id)
         .where(Person.id == inputs["beneficiary"]["id"])
     )
-    row = s.execute(scoping.unscoped(q, "an education projection's beneficiary")).one()
+    return s.execute(scoping.unscoped(q, "an education projection's beneficiary")).one()
+
+
+def education_school(s: Session, inputs: dict, year: int) -> dict:
+    """The beneficiary and their years of school: from their birth year and the age school
+    starts, the years of it, and the cost of a year in today's dollars (typed, or a shipped
+    average)."""
+    row = beneficiary(s, inputs)
     # Each is given, a save refusing one left out (S6.2.2, R3.11); the first year of school
     # is given, or their birth year gives it, never a stand-in for it.
     if inputs.get("firstYear") is not None:
@@ -851,10 +906,15 @@ def _education_answer(s: Session, prep: Prepared, result, inputs: dict) -> dict:
     school = education_school(s, inputs, plan.first_year)
     start = prep.target_index
     growth = plan.withdrawal["growth"]
-    rate = sum(w * plan.returns[c] for c, w in plan.weights.items()) - plan.fees
     costs = [school["cost"] * (1 + growth) ** t for t in range(start, start + school["years"])]
-    # What the years of school are worth at the start, the balance going on growing.
-    needed = sum(c / (1 + rate) ** (k + 1) for k, c in enumerate(costs))
+    # What the years of school are worth at the start, the balance going on growing at each
+    # year's expected return by its mix (S6.4.3.2), the last year's past the run's end.
+    rates = engine.expected_rates(plan)
+    grown = itertools.accumulate(
+        (1 + rates[min(start + k + 1, plan.years - 1)] for k in range(len(costs))),
+        operator.mul,
+    )
+    needed = sum(c / g for c, g in zip(costs, grown, strict=True))
     # The balance on the day school starts: the years before, and the part of its first year
     # before Sep 1, saved and grown; no cost paid yet.
     before = engine.Plan(**{**plan.__dict__, "withdraw_from": None, "years": start + 1,

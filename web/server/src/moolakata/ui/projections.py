@@ -22,7 +22,7 @@ from ..errors import (
     refuse_all,
     text_problems,
 )
-from ..projections import assumptions, bitcoin, buckets, modelfigures, taxtables
+from ..projections import assumptions, bitcoin, buckets, glide, modelfigures, taxtables
 from ..store import scoping
 from ..store.entities.projections import (
     AssumptionSet,
@@ -316,7 +316,26 @@ def _check(
         errors += _check_school_until(s, inputs)
     if goal == "savings" and not errors:
         errors += _check_saving_until(s, user_id, inputs, kept_people)
+    if not errors:
+        errors += _check_mix(s, inputs, goal)
     return errors
+
+
+def _check_mix(s, inputs: dict, goal) -> list[FieldError]:
+    """Where its Mix over Time's points fall, once the rest is accepted (S6.4.3.3): an age is
+    of one of its people, a retirement's people or an education goal's beneficiary, read live
+    with their birth years, as the model reads them; a savings target's points are dates."""
+    rows = glide.rows_of(inputs)
+    if not rows:
+        return []
+    found = []
+    if goal == "retirement":
+        found = [projections.person_row(s, p["personId"]) for p in inputs["people"]]
+    elif goal == "education":
+        found = [projections.beneficiary(s, inputs)]
+    births = [r.birthYear for r in found]
+    unset = {i: projections.no_birth_year(r) for i, r in enumerate(found) if r.birthYear is None}
+    return glide.order_problems(rows, clock.today(), births, unset)
 
 
 def _check_people(s, user_id: str, inputs: dict, kept_people=()) -> list[FieldError]:
@@ -600,7 +619,7 @@ WITHDRAWALS = {"fourPercent": set(), "fixed": {"amount"}, "percent": {"percent"}
 
 # What each goal type reads of its inputs (S6.1, S6.2, S6.3): any other key is refused, as the
 # API's models refuse a field they don't know, never kept unread.
-COMMON = {"fees", "bitcoinModel", "overrides", "runs", "until", "assumptionSetId"}
+COMMON = {"fees", "bitcoinModel", "overrides", "runs", "until", "assumptionSetId", "mixOverTime"}
 KEYS = {
     "retirement": COMMON | {"people", "contribution", "withdrawal", "income", "horizonAge",
                             "drawFrom", "rothPart"},
@@ -735,6 +754,7 @@ def _check_inputs(inputs: dict, goal=None) -> list[FieldError]:
             _num(inputs, "withdrawal.percent", 0, 100, e, "input-percent-invalid", asked=True)
     _check_overrides(inputs.get("overrides") or {}, e)
     e += buckets.problems(inputs, goal)
+    e += glide.problems(inputs, goal, clock.today())
     _check_until(inputs, goal, people, e)
     if inputs.get("bitcoinModel") not in (None, "", *(m for m, _ in assumptions.BITCOIN_MODELS)):
         e.append(FieldError("inputs.bitcoinModel", "input-model-invalid"))

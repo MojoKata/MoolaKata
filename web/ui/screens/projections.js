@@ -29,7 +29,7 @@ import {
   useReading,
 } from '../kit/fields.js';
 import { toast } from '../kit/toast.js';
-import { BucketsChart, FanChart, PathsChart, TimeChart } from '../charts/chart.js';
+import { BucketsChart, FanChart, MixChart, PathsChart, TimeChart } from '../charts/chart.js';
 import { copied, num } from '../kit/dec.js';
 import { Record as Rec, whyNot } from '../app/draft.js';
 import { DraftForm, saveNow, saveOne, useDraft } from '../components/draft-form.js';
@@ -388,12 +388,16 @@ export function Projected({ x }) {
   const r = x.result;
   const a = r.answer;
   const p = real === 'real' ? r.real : r.percentiles;
-  const marks =
-    /** @type {[number, string][]} */ (a.kind === 'retirement'
+  // Its Mix over Time's points, marked on the fan and on Mix by Year (S6.4.3.4).
+  const points = mixMarks(r.mixPoints || []);
+  const marks = /** @type {[number, string][]} */ ([
+    ...(a.kind === 'retirement'
       ? [[a.retireYear, 'retires']]
       : a.kind === 'education'
       ? [[a.firstYear, 'school starts']]
-      : []);
+      : []),
+    ...points,
+  ]);
   // The cases and the bitcoin model follow the bitcoin in its mix: one not shared every
   // account it is built on sees neither, the fan in their place (S6.3.1.4).
   const cases = r.weights && Object.keys(r.scenarios || {}).length ? r.scenarios : null;
@@ -420,6 +424,15 @@ export function Projected({ x }) {
               years=${r.years} buckets=${r.buckets} marks=${a.rmd
                 ? [[a.rmd.year, 'RMDs start']]
                 : []} />
+          </div>
+        `
+        : null}
+      ${r.mixByYear
+        ? html`
+          <div data-help="mix-by-year">
+            <h4 class="mt">Mix by Year</h4>
+            <${MixChart} label=${`${x.name}: its mix of asset classes by year`} years=${r.years}
+              mix=${r.mixByYear} marks=${points} />
           </div>
         `
         : null}
@@ -472,6 +485,16 @@ export function Projected({ x }) {
         : null}
     </div>
   `;
+}
+
+/**
+ * Its Mix over Time's points as the charts mark them (S6.4.3.4): by the date, or whose age
+ * it is (*Jane at 65*).
+ * @param {{ year: number, date?: string, name?: string, age?: number }[]} points
+ * @returns {[number, string][]}
+ */
+function mixMarks(points) {
+  return points.map((p) => [p.year, p.date ? date(p.date) : `${p.name} at ${p.age}`]);
 }
 
 /** The inputs' names on the screen, for a refusal said away from its field (S12.15.4). */
@@ -921,6 +944,15 @@ function Inputs({ x, reload }) {
                   </${Field}>
                   <${SavingUntil} f=${f} setF=${setF} e=${e} />
         `}
+      <${MixOverTime} f=${f} setF=${setF} e=${e} start=${x.result.weights} ages=${x.goal ===
+          'retirement'
+        ? named.map((/** @type {any} */ p, /** @type {number} */ i) => [
+          `age:${i}`,
+          `At ${p.name ? `${p.name}'s` : i ? "your partner's" : 'your'} age`,
+        ])
+        : x.goal === 'education'
+        ? [['age', `At ${x.result.answer?.name ? `${x.result.answer.name}'s` : 'their'} age`]]
+        : []} />
       <div class="row">
         <${Field} label="Fees a year (%)" id="fees" error=${errAt(e, 'inputs.fees')}>
           <${TypedInput} kind="quantity" min=${0} atMost=${5}
@@ -1202,6 +1234,145 @@ const INCOME_KINDS = /** @type {[string, number][]} */ ([
   ['Pension', 100],
   ['', 100],
 ]);
+
+/**
+ * A mix as whole percentages adding up to 100, each class's share rounded and the rounding's
+ * remainder given to the largest, for a new point to start from (S6.4.3).
+ * @param {Record<string, number | string> | null} weights fractions, as a result sends them
+ * @returns {Record<string, number>}
+ */
+export function wholePercents(weights) {
+  const shares = Object.entries(weights || {}).map((
+    [k, w],
+  ) => /** @type {[string, number]} */ ([k, Math.round(num(w) * 100)]));
+  if (!shares.length) return {};
+  const out = Object.fromEntries(shares.filter(([, v]) => v > 0));
+  const biggest = shares.reduce((a, b) => (b[1] > a[1] ? b : a))[0];
+  out[biggest] = (out[biggest] || 0) + 100 - shares.reduce((s, [, v]) => s + v, 0);
+  return out;
+}
+
+/**
+ * Its Mix over Time (S6.4.3): points, each a date or an age of one of its people (`ages`, as
+ * the When select offers them; a savings target has none, so its points are dates) and a
+ * percentage per asset class, a blank none; added and removed as Other Income's rows are. A
+ * new point starts from the one before it, or from the mix it starts from (`start`). Each
+ * row's refusals at its fields, its total under its shares (R3.11).
+ * @param {{ f: any, setF: (f: any) => void, e: any, ages: [string, string][],
+ *   start: Record<string, number | string> | null }} p
+ */
+function MixOverTime({ f, setF, e, ages, start }) {
+  // Read, its rows are read values with no Add or Remove (S12.18.6).
+  const reading = useReading(undefined);
+  const rows = /** @type {any[]} */ (f.mixOverTime || []);
+  const put = (/** @type {number} */ i, /** @type {any} */ row) => {
+    const next = copied(f);
+    next.mixOverTime[i] = row;
+    setF(next);
+  };
+  const when = (/** @type {any} */ r) =>
+    'date' in r ? 'date' : 'person' in r ? `age:${r.person}` : 'age';
+  const choose = (/** @type {number} */ i, /** @type {string} */ v) => {
+    const r = rows[i];
+    put(
+      i,
+      v === 'date'
+        ? { date: '', mix: r.mix }
+        : v === 'age'
+        ? { age: r.age ?? null, mix: r.mix }
+        : { age: r.age ?? null, person: Number(v.split(':')[1]), mix: r.mix },
+    );
+  };
+  const share = (/** @type {number} */ i, /** @type {string} */ k, /** @type {string} */ v) => {
+    const r = rows[i];
+    const mix = { ...(r.mix || {}) };
+    // A blank is none (S6.4.3), and left out.
+    if (v === '') delete mix[k];
+    else mix[k] = Number(v);
+    put(i, { ...r, mix });
+  };
+  const add = () =>
+    setF({
+      ...f,
+      mixOverTime: [...rows, {
+        date: '',
+        mix: rows.length ? { ...rows[rows.length - 1].mix } : wholePercents(start),
+      }],
+    });
+  return html`
+    <h4 style=${{ margin: '8px 0' }} data-help="mix-over-time">Mix over Time</h4>
+    ${errAt(e, 'inputs.mixOverTime')
+      ? html`<div class="err" role="alert">${said(errAt(e, 'inputs.mixOverTime'))}</div>`
+      : null}
+    ${rows.map((r, i) => {
+      const at = `inputs.mixOverTime.${i}`;
+      const total = errAt(e, `${at}.mix`);
+      return html`
+        <div style=${{ borderTop: '1px solid var(--border)', paddingTop: '8px' }}>
+          <div class="row">
+            ${ages.length
+              ? html`
+                <${Field} label="When" id=${`mix-when-${i}`} help="mix-when"
+                  error=${errAt(e, at) || errAt(e, `${at}.person`)}>
+                  <${Select} value=${when(r)} onChange=${(/** @type {string} */ v) => choose(i, v)}
+                    options=${[['date', 'On a date'], ...ages]} />
+                  </${Field}>
+              `
+              : null}
+            ${'date' in r || !ages.length
+              ? html`
+                <${Field} label="Date" id=${`mix-date-${i}`} help="mix-at"
+                  error=${errAt(e, `${at}.date`) || (ages.length ? null : errAt(e, at))}>
+                  <${TypedInput} kind="date" value=${r.date || ''}
+                    onInput=${(/** @type {string} */ v) => put(i, { ...r, date: v })} />
+                  </${Field}>
+              `
+              : html`
+                <${Field} label="Age" id=${`mix-age-${i}`} help="mix-at"
+                  error=${errAt(e, `${at}.age`)}>
+                  <${SpinInput} min=${0} max=${120} value=${r.age ?? ''}
+                    onInput=${(/** @type {string} */ v) =>
+                      put(i, { ...r, age: v === '' ? null : Number(v) })} />
+                  </${Field}>
+              `}
+          </div>
+          <div style=${{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+            columnGap: '12px',
+          }}>
+            ${CLASSES.map(([k, name]) =>
+              html`
+                <${Field} label=${`${name} (%)`} id=${`mix-${k}-${i}`} help="mix-share"
+                  error=${errAt(e, `${at}.mix.${k}`)}>
+                  <${TypedInput} kind="quantity" min=${0} atMost=${100} placeholder="None"
+                    value=${r.mix?.[k] ?? ''} onInput=${(/** @type {string} */ v) =>
+                      share(i, k, v)} />
+                  </${Field}>
+              `
+            )}
+          </div>
+          <div class="row" style=${{ alignItems: 'center', marginBottom: '8px' }}>
+            ${total
+              ? html`<div class="err" role="alert">${said(total)}</div>`
+              : null}<span class="spacer"></span>
+            ${reading ? null : html`
+              <button type="button" class="icon-btn" title="Remove this point"
+                aria-label="Remove this point"
+                onClick=${() =>
+                  setF({ ...f, mixOverTime: rows.filter((_, k) => k !== i) })}><${Icon}
+                  name="x" /></button>
+            `}
+          </div>
+        </div>
+      `;
+    })}
+    ${reading ? null : html`
+      <button type="button" class="btn sm" data-help="mix-over-time"
+        onClick=${add}><${Icon} name="plus" /> Add Point</button>
+    `}
+  `;
+}
 
 /**
  * The Roth part of each employer plan (a 401(k), a 403(b), a 457(b)) a retirement is built on
