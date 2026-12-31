@@ -11,7 +11,7 @@ from conftest import make_user, sign_in
 from edits import make
 from sqlalchemy import delete as sa_delete
 
-from moolakata import alerts, clock, ids, settings
+from moolakata import alerts, clock, ids, settings, words
 from moolakata.ids import SYSTEM
 from moolakata.said import said
 from moolakata.store.entities.accounts import Account, Import
@@ -532,6 +532,10 @@ def test_a_linked_servers_new_certificate_or_its_failing_alerts_admins(server, f
         "source-failing",
         "A linked server not reached for 30 hours",
     )
+    assert (down.title.code, down.title.values) == (
+        "alert-link-unreached-title",
+        {"name": [words.entry("said-linked-server")], "ago": 30 * 3600},
+    )
     assert (down.about.plain(), down.since, down.delay) == (
         "linked server · unreachable",
         since,
@@ -626,15 +630,19 @@ def test_a_share_asked_90_days_ago_is_no_longer_raised(server, frozen):
 
 def test_a_failure_is_told_in_hours_below_two_days_and_in_whole_days_from_then():
     """S12.11.1.1: *not reached for 30 hours*, *for 2 days*: hours below 48, whole days from
-    48 on, each counted down to the last one begun."""
+    48 on, each counted down to the last one begun: a duration's value, its seconds, said
+    by the table's type."""
     hours = [47, 47.99, 48, 71.99, 72]
-    assert [alerts._ago(dt.timedelta(hours=h)) for h in hours] == [
-        "47 hours",
-        "47 hours",
-        "2 days",
-        "2 days",
-        "3 days",
-    ]
+    ago = [alerts._ago(dt.timedelta(hours=h)) for h in hours]
+    assert ago == [int(dt.timedelta(hours=h).total_seconds()) for h in hours]
+    assert [words.text("alert-price-source-title", {"label": "Tiingo", "ago": a})
+            for a in ago] == [
+        "Tiingo failing for 47 hours",
+        "Tiingo failing for 47 hours",
+        "Tiingo failing for 2 days",
+        "Tiingo failing for 2 days",
+        "Tiingo failing for 3 days",
+    ]  # fmt: skip
 
 
 def test_clearing_a_cause_resolves_its_open_alert_only(server, frozen):
@@ -763,32 +771,45 @@ def test_money_in_is_looked_for_over_62_days_and_then_the_next_31_count():
     assert alerts._dips(out + _series("500", _in(63)), Decimal("50"), DAY) is None
 
 
-def test_a_day_of_the_month_is_named_as_an_ordinal():
-    """S7.6.1's *dips below zero on the 26th*: st, nd and rd after 1, 2 and 3, th after the
-    rest and after 11 to 13 (and 111 to 113)."""
-    days = [alerts._ordinal(n) for n in range(1, 32)]
+def test_a_cash_shortfall_names_its_day_as_an_ordinal():
+    """S7.6.1's *dips below zero on the 26th*, the table's words for each day of a month:
+    st, nd and rd after 1, 2 and 3, 21 to 23 and 31, th after the rest (S17.3.11)."""
+    days = [
+        words.text("alert-cash-short-title", {"account": "C", "day": n}).rsplit(" ", 1)[1]
+        for n in range(1, 32)
+    ]
     assert days == [
         "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th", "10th",
         "11th", "12th", "13th", "14th", "15th", "16th", "17th", "18th", "19th", "20th",
         "21st", "22nd", "23rd", "24th", "25th", "26th", "27th", "28th", "29th", "30th",
         "31st",
     ]  # fmt: skip
-    assert [alerts._ordinal(n) for n in (101, 111, 112, 113, 121)] == [
-        "101st",
-        "111th",
-        "112th",
-        "113th",
-        "121st",
-    ]
+    title = words.text("alert-cash-short-title", {"account": "Checking", "day": 26})
+    assert title == "Checking dips below zero on the 26th"
+    about = words.text("alert-cash-short-about", {"paid": "yes", "horizon": dt.date(2026, 11, 1)})
+    assert about == "before money comes in on Nov 1 · the recurring payments from it"
 
 
 def test_a_pledges_period_names_its_year_only_when_not_this_one():
     """S7.9.5: a due pledge's alert names its month (*September*), with the year when it is
-    not this one (*December 2025*), or a yearly pledge's year (*2025*)."""
+    not this one (*December 2025*), or a yearly pledge's year (*2025*); the last one too
+    when more than one is due, each period an entry of the table's (S17.3.11)."""
     today = dt.date(2026, 10, 13)
-    assert alerts._period("month", dt.date(2026, 9, 1), today) == "September"
-    assert alerts._period("month", dt.date(2025, 12, 1), today) == "December 2025"
-    assert alerts._period("year", dt.date(2025, 1, 1), today) == "2025"
+    sep, dec, jan = dt.date(2026, 9, 1), dt.date(2025, 12, 1), dt.date(2025, 1, 1)
+
+    def said(every, first, last):
+        return words.text("alert-pledge-about", alerts._period(every, first, last, today))
+
+    assert said("month", sep, sep) == "for September"
+    assert said("month", dec, dec) == "for December 2025"
+    assert said("month", dec, sep) == "for December 2025 to September"
+    assert said("year", jan, jan) == "for 2025"
+    assert said("year", jan, dt.date(2026, 1, 1)) == "for 2025 to 2026"
+    months = [said("month", dt.date(2026, m, 1), dt.date(2026, m, 1)) for m in range(1, 13)]
+    assert [m.removeprefix("for ") for m in months] == [
+        "January", "February", "March", "April", "May", "June", "July", "August",
+        "September", "October", "November", "December",
+    ]  # fmt: skip
 
 
 def _alert(key: str, user_id=None, opened=T0, resolved=None):

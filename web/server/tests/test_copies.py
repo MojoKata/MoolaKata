@@ -925,7 +925,7 @@ def test_five_wrong_words_in_a_row_make_that_person_wait_15_minutes_and_then_cou
     now[0] += 10
     assert _refused(c, tmp_path, "Link_w", public, words, "u1") == (
         "copy-tries-wrong-paused",
-        {"n": 5, "minutes": 15},
+        {"n": 5, "pause": 900},
         lcopy.WAIT_SECONDS - 10,
     )
     now[0] = until

@@ -190,7 +190,7 @@ class Copies:
         until = self.waiting.get((link_id, user_id), 0)
         if until > now:
             raise CopyError(
-                "copy-tries-wrong-paused", until - now, n=WRONG_IN_A_ROW, minutes=WAIT_SECONDS // 60
+                "copy-tries-wrong-paused", until - now, n=WRONG_IN_A_ROW, pause=WAIT_SECONDS
             )
         q = self.tries[link_id]
         while q and now - q[0] >= 3600:

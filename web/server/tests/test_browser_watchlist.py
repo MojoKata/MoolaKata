@@ -203,7 +203,7 @@ def test_the_quote_interval_is_saved_and_refused_between_its_steps(browser, hous
         field.fill("50m")
         save.click()
         expect(page.locator("#f-watchlist-quotes-every-err")).to_have_text(
-            msg.text("setting-not-in-steps", {"each": "15m"})
+            msg.text("setting-duration-not-in-steps", {"each": 900})
         )
         field.fill("45m")
         save.click()
