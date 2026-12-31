@@ -22,7 +22,7 @@ from sqlalchemy import select
 from test_copies import setup  # noqa: F401
 
 from moolakata import clock
-from moolakata import words as table
+from moolakata import words as msg
 from moolakata.links import changes, copydb, sealed, workers
 from moolakata.links import copy as lcopy
 from moolakata.links.keys import b64
@@ -251,7 +251,7 @@ def test_a_change_sealed_to_another_copy_is_set_aside_by_its_worker(server, setu
     with server.db.read(unscoped="test") as s:
         link = s.get(Link, link_id)
         # The worker's own words, from its release, as they came (S11.9.5.3).
-        assert kept.text_of(link, "refusal") == table.text("change-key-other", {"seq": "1"})
+        assert kept.text_of(link, "refusal") == msg.text("change-key-other", {"seq": "1"})
         assert link.needsFull and link.refusedRelease is not None and not link.refusedStuck
     with copy_engine(server, link_id).connect() as conn:
         assert conn.execute(select(copydb.Item.c.id)).all() == []
