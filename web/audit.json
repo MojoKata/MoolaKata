@@ -1,5 +1,5 @@
 {
-  "auditedAt": "2026-12-16",
+  "auditedAt": "2026-12-31",
   "base": {
     "digest": "sha256:48b13b003dda20b16f9442b8475aa05fe21bf6579a8c881db92ffb4d8fd20f83",
     "image": "python:3.14-slim-bookworm",
@@ -1277,6 +1277,6 @@
   },
   "hashes": {
     "manifest.json": "sha256:42ae07a6fb4546a22987fb5235f363cdbc2114e72ac2a54ac37508ee135af87e",
-    "uv.lock": "sha256:c66d376fc2438192516a14c695de97858487fbbc5737bfccf7a5d891be0af9ab"
+    "uv.lock": "sha256:86f794805119b978c6706a4b18f88ad01361f8f6c3e1b514d764cb069c5ef6d2"
   }
 }

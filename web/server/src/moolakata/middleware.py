@@ -64,6 +64,37 @@ def _send_problem(status: int, code: str, detail: str, headers=()):
     return respond
 
 
+class ClientGone:
+    """A request whose client left before its answer was sent ends quietly (S13.7.9): a page
+    load cancels what the last page was still loading, the live stream among it, and the
+    listener says so only when the answer is written, by the write raising (Hypercorn's
+    ClientDisconnectedError, an OSError; Starlette's ClientDisconnect for a stream). Only an
+    error raised after a write failed so is let go: any other still reaches errors.on_error."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        gone = False
+
+        async def wrapped(message):
+            nonlocal gone
+            try:
+                await send(message)
+            except OSError:
+                gone = True
+                raise
+
+        try:
+            await self.app(scope, receive, wrapped)
+        except Exception:
+            if not gone:
+                raise
+
+
 class ClientAddress:
     """In proxy mode, believe X-Forwarded-For and -Proto only from the configured proxies; in
     tls mode, ignore them (S13.3)."""

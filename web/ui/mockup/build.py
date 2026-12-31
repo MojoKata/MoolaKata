@@ -568,10 +568,9 @@ def crawl(base: str, data: str, username: str, signed: dict, book: Book, jobs: l
     left, each in a browser context of its own. Playwright's sync API keeps to the thread it
     started in.
 
-    A context of its own is a connection of its own: each visit loads its page anew, cutting off
-    what the page it leaves was still loading ahead (S17.3.4), and the server's HTTP/2 keeps
-    each request cut off before it was answered in its stream tree, which refuses a connection
-    past 1000 of them; one job's visits stay far under it."""
+    A context of its own starts each job from the signed-in session alone, with no cache,
+    storage or connection left by the jobs this worker ran before it, so what a job records is
+    the same whichever worker runs it, in whatever order."""
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as p:

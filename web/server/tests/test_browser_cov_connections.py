@@ -2,17 +2,42 @@
 dev server (requirements S18.6, S18.7): a new OFX Connection typed on the connector's host, a
 Schwab one refused at its seal (the dev connector's sealing key is signed by no key an admin
 confirmed), a browser that can't seal, Sign In Again, removing one after asking, and the sync
-switch on an account's Settings."""
+switch on an account's Settings.
+
+Its tests share one page and its dev server, in whatever order and on whichever worker they
+come: a test that removes a Connection or needs one in a state of its own makes it first, and
+the seeded ones ("Schwab login", "Credit union") are only read."""
 
 import pytest
-from browser import choices, choose, pass_on
+from browser import choices, choose, client, made, pass_on
 from devapp import api_items, toast, visit
+from edits import make
 from playwright.sync_api import expect
 
-# Its tests share one page and its dev server, one after another.
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_connections")]
 
 CARD = "#connections"
+
+
+@pytest.fixture(scope="module")
+def jane(dev_server):
+    """Jane's API client on the dev server, whose Connections the page shows."""
+    c = client(dev_server)
+    r = c.post("/ui/api/session", json={"login": "jane", "password": "moolakata-dev"})
+    assert r.status_code == 200, r.text
+    yield c
+    c.close()
+
+
+def own_connection(c, label: str, driver: str) -> dict:
+    """A Connection of the test's own, made as the dialog's draft makes it."""
+    settings = (
+        {"appKey": f"{label} key"}
+        if driver == "schwab"
+        else {"url": "https://ofx.own.example/ofx", "org": "OWN", "fid": "7",
+              "accountType": "CHECKING", "accountId": "1234"}
+    )  # fmt: skip
+    return made(make(c, "Conn", driver=driver, label=label, settings=settings))
 
 
 def new_connection(page):
@@ -24,10 +49,13 @@ def new_connection(page):
 
 
 def test_a_connection_closed_unmade_makes_nothing(page):
+    before = len(api_items(page, "/ui/api/profile/connections"))
     dialog = new_connection(page)
+    expect(page.locator(CARD).locator(".list-item")).to_have_count(before)
     dialog.get_by_role("button", name="Close").click()
     expect(dialog).to_have_count(0)
-    expect(page.locator(CARD).locator(".list-item")).to_have_count(2)
+    expect(page.locator(CARD).locator(".list-item")).to_have_count(before)
+    assert len(api_items(page, "/ui/api/profile/connections")) == before
     assert page.problems == []
 
 
@@ -153,9 +181,10 @@ def test_no_connector_paired_means_no_connections_and_no_sync(page):
     assert page.problems == []
 
 
-def test_a_connection_is_removed_after_asking(page):
+def test_a_connection_is_removed_after_asking(page, jane):
+    own_connection(jane, "Removed CU", "ofx-direct")
     visit(page, "/ui/profile")
-    row = page.locator(CARD).locator(".list-item", has_text="Hometown CU")
+    row = page.locator(CARD).locator(".list-item", has_text="Removed CU")
     row.get_by_role("button", name="Remove").click()
     ask = page.get_by_role("alertdialog")
     expect(ask.locator("#confirm-title")).to_have_text("Remove This Connection?")
@@ -163,15 +192,16 @@ def test_a_connection_is_removed_after_asking(page):
     expect(row).to_have_count(1)
     row.get_by_role("button", name="Remove").click()
     ask.get_by_role("button", name="Yes").click()
-    toast(page, "Hometown CU: removed; its accounts' sync is off")
+    toast(page, "Removed CU: removed; its accounts' sync is off")
     expect(row).to_have_count(0)
     assert page.problems == []
 
 
-def test_an_accounts_sync_picks_its_connection_and_institution_account(page):
+def test_an_accounts_sync_picks_its_connection_and_institution_account(page, jane):
     """S18.6.2: the switch shows the Connection and which of its institution accounts this is,
     chosen from those it found, or typed when it found none; New connection… opens its dialog;
     the switch off clears both."""
+    own_connection(jane, "Schwab for sync", "schwab")  # one that has found no accounts yet
     acct = next(a for a in api_items(page, "/ui/api/accounts") if a["name"] == "Taxable brokerage")
     visit(page, f"/ui/accounts/{acct['id']}/settings")
     connection = page.locator("#f-connection")
@@ -179,7 +209,7 @@ def test_an_accounts_sync_picks_its_connection_and_institution_account(page):
     which = page.locator("#f-institution-account")
     expect(which).to_have_attribute("data-value", "Individual ••4417")
     names = dict(zip(choices(connection), choices(connection, values=True), strict=True))
-    choose(connection, None, names["Schwab two"])
+    choose(connection, None, names["Schwab for sync"])
     expect(page.locator("input#f-institution-account")).to_have_attribute(
         "placeholder", "ex: Individual ••4417"
     )

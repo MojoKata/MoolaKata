@@ -56,7 +56,7 @@ def test_notes_past_20000_characters_are_refused_at_the_notes_tab(browser, house
 
 
 def test_a_refused_save_brings_its_first_tab_forward_once_and_marks_each(browser, household):
-    page, problems, it = item_dialog(browser, household, "Tabs stamps", "Penny Black")
+    page, problems, it = item_dialog(browser, household, "Tabs stamps", "Blue Mauritius")
     page.fill("#f-name", "")
     tab(page, problems, "Notes")
     page.fill("#f-notes", "n" * 20001)
@@ -81,11 +81,11 @@ def test_a_refused_save_brings_its_first_tab_forward_once_and_marks_each(browser
     save(page)
     wait(page, ".dialog [role=tab][aria-selected=true]:has-text('General')", problems)
     expect(page.locator(".dialog .field:has(#f-name) .err")).to_have_text(NAME)
-    page.fill("#f-name", "Penny Black 1840")
+    page.fill("#f-name", "Blue Mauritius 1840")
     assert marked(page) == []
     save(page)
     wait(page, ".dialog", problems, state="detached")
     got = household.c.get(f"/ui/api/items/{it['id']}").json()
-    assert (got["name"], got["notes"]) == ("Penny Black 1840", "Bought at auction.")
+    assert (got["name"], got["notes"]) == ("Blue Mauritius 1840", "Bought at auction.")
     assert [p for p in problems if not p.startswith("422 for")] == []
     page.close()

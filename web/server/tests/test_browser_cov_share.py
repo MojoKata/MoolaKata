@@ -30,7 +30,7 @@ def chosen(page, who: str) -> str:
 
 def test_a_grant_taken_away_and_given_again_is_changed_not_made_anew(browser, household):
     h = household
-    b = made(make(h.c, "Bdgt", name="Cov shared", accountIds=[]))
+    b = made(make(h.c, "Bdgt", name="Cov shared budget", accountIds=[]))
     page, problems = signed_in(
         browser, h, f"/ui/budgets/{b['id']}/month", 'button:has-text("Share")'
     )

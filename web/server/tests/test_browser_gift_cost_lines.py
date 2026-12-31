@@ -95,8 +95,8 @@ def test_a_gifts_cost_is_filled_from_the_lines_it_is_and_saved_with_them(browser
 
 def test_cost_from_lines_is_off_saying_why_without_a_document_with_lines(browser, household):
     h = household
-    _gift(h.c, "Kite")
-    page, problems = _open(browser, h, "Kite")
+    _gift(h.c, "Paper plane")
+    page, problems = _open(browser, h, "Paper plane")
     button = page.locator(DIALOG).get_by_role("button", name="Cost from Lines…")
     expect(button).to_have_attribute("aria-disabled", "true")
     expect(button).to_have_attribute("data-tip", "No receipt with lines is attached")
