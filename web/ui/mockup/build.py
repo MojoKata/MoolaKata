@@ -668,7 +668,8 @@ def modules(bare: dict[str, Path]) -> dict[str, str]:
 
         def rewrite(m: re.Match, path=path) -> str:
             target = (path.parent / m.group(3)).resolve()
-            if target.suffix not in (".js", ".mjs") or not target.is_file():
+            # A module, or the JSON one imports (kit/words.js's message table, S17.3.11).
+            if target.suffix not in (".js", ".mjs", ".json") or not target.is_file():
                 return m.group(0)
             todo.append(target)
             return f"{m.group(1)}{m.group(2)}{specifier(target)}{m.group(2)}"
@@ -680,10 +681,13 @@ def modules(bare: dict[str, Path]) -> dict[str, str]:
 
 
 def embed(name: str, text: str) -> str:
-    """A module's source, which sits in a <script> element as it is: it may not hold what
-    would end that element early."""
-    if re.search(r"</script|<!--", text, re.I):
-        sys.exit(f"{name} holds </script or <!--, which the mockup cannot embed")
+    r"""A module's source, which sits in a <script> element as it is but for a </script, written
+    <\/script: the same text in a comment, a string, a template, a pattern or JSON
+    (kit/messages.js, a copy kept byte for byte, names one in its words, S17.3.11). It may not
+    hold a <!--, which would end that element early."""
+    text = re.sub(r"</(script)", r"<\/\1", text, flags=re.I)
+    if re.search(r"<!--", text):
+        sys.exit(f"{name} holds <!--, which the mockup cannot embed")
     return text
 
 

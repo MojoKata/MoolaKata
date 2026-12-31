@@ -278,7 +278,9 @@
   const urls = {};
   for (const s of document.querySelectorAll('script[data-module]')) {
     const name = /** @type {HTMLElement} */ (s).dataset.module || '';
-    urls[name] = URL.createObjectURL(new Blob([s.textContent || ''], { type: 'text/javascript' }));
+    // A JSON module (the message table, S17.3.11) is served as JSON, its import says so.
+    const type = name.endsWith('.json') ? 'application/json' : 'text/javascript';
+    urls[name] = URL.createObjectURL(new Blob([s.textContent || ''], { type }));
   }
   for (const [name, target] of Object.entries(data.aliases)) urls[name] = urls[target];
   const map = document.createElement('script');
