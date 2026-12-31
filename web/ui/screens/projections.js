@@ -432,7 +432,7 @@ export function Projected({ x }) {
           }%`
         ).join(', ')}</div>
         <div>Inflation: ${r.assumptions.inflation}% · Fees: ${x.inputs.fees}% a year</div>
-        ${a.kind === 'retirement'
+        ${a.kind === 'retirement' && r.assumptions.incomeTaxRate != null
           ? html`<div>Taxes: income ${r.assumptions.incomeTaxRate}%, gains ${r.assumptions.gainsTaxRate}% · Drawn from ${
             drawOrder(x.inputs.drawFrom)
           }</div>`
