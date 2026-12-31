@@ -445,7 +445,7 @@ def _sources(s, c: Caller, dev: bool) -> list[Attention]:
         limit = settings.span(s, "alertSourceMinutes")
         now = clock.now()
         for src in enabled(s, dev):
-            if src.lastError and now - (src.lastOkAt or src.createdAt) > limit:
+            if src.lastErrorText and now - (src.lastOkAt or src.createdAt) > limit:
                 out.append(
                     Attention(
                         kind="source-failing",

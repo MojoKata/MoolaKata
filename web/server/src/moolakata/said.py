@@ -37,7 +37,7 @@ class Reason(Exception):
     a host is refused): its code of the table and its values, its words the table's, and as an
     entry, the value a message names its reason by (`{why, list}`, S17.3.11)."""
 
-    def __init__(self, code: str, **values: Any) -> None:
+    def __init__(self, code: str, /, **values: Any) -> None:
         assert words.known(code), code
         self.code, self.values = code, values
         super().__init__(words.text(code, values))

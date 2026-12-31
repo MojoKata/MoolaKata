@@ -41,7 +41,7 @@ def failing_source(server, ok_hours_ago: float, error="Tiingo refused the key (H
                 name="tiingo",
                 enabled=True,
                 lastOkAt=clock.now() - dt.timedelta(hours=ok_hours_ago),
-                lastError=error,
+                lastErrorText=error,
             )
         )
 
@@ -51,7 +51,7 @@ def set_source_error(server, error):
 
     with server.db.tx(unscoped="test") as s:
         src = s.scalars(select(PriceSource)).one()
-        src.lastError = error
+        src.lastErrorCode, src.lastErrorText = None, error
         if error is None:
             src.lastOkAt = clock.now()
 

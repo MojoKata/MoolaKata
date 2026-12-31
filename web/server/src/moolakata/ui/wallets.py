@@ -10,7 +10,7 @@ from .. import access, activity
 from ..bitcoin import descriptor as bd
 from ..bitcoin import keys as bk
 from ..bitcoin import wallet
-from ..errors import Problem, refuse, relay
+from ..errors import Problem, reasoned, refuse
 from ..store.entities.accounts import WalletKey
 from .conventions import ExactRoute, Model, Quantity, if_match, version_of
 from .deps import Caller, caller, server
@@ -192,7 +192,7 @@ class SyncOut(Model):
 def sync_wallet(account_id: str, request: Request, c: Caller = Depends(caller)):
     """Read the wallet from the explorer or node now (S1.6.2)."""
     from ..bitcoin import sync
-    from ..bitcoin.sources import SourceError, WaitsForCourier
+    from ..bitcoin.sources import SourceError
 
     srv = server(request)
     with srv.db.read(user=c.id) as s:
@@ -200,11 +200,11 @@ def sync_wallet(account_id: str, request: Request, c: Caller = Depends(caller)):
         if not sync.chosen(s):
             raise refuse(None, "bitcoin-not-set", 409)
         if not sync.courier_ready(s):
-            raise relay(None, "courier-not-paired", str(WaitsForCourier()), 409)
+            raise reasoned(409, "courier-not-paired", "said-bitcoin-courier-unpaired")
     try:
         made = sync.sync_account(srv, a.id)
     except SourceError as e:
-        raise Problem(502, "source-failed", said=str(e)) from None
+        raise reasoned(502, "source-failed", e.code, e.values) from None
     with srv.db.read(user=c.id) as s:
         return SyncOut(recorded=made.made, afterClosing=made.afterClosing, wallet=_view(s, a.id))
 

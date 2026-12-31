@@ -97,6 +97,15 @@ def _ago(delta: dt.timedelta) -> int:
     return int(delta.total_seconds())
 
 
+def _error_of(src) -> list:
+    """A price source's last failure as an alert names it, a list of one entry: by its code and
+    values while the table makes them, else the words kept with it (S17.3.11)."""
+    values = json.loads(src.lastErrorValues or "{}")
+    if words.fits(src.lastErrorCode, values):
+        return [words.entry(src.lastErrorCode, **values)]
+    return [words.entry("said-words", words=src.lastErrorText or "")]
+
+
 def _peer(name: str | None) -> list:
     """A linked server as an alert names it: its name, or *A linked server* while it has
     none, both the table's (a list of one entry, S17.3.11)."""
@@ -114,7 +123,7 @@ def price_sources(s: Session, server) -> Iterable[Cause]:
     limit = settings.span(s, "alertSourceMinutes")
     now = clock.now()
     for src in enabled(s, server.config.dev):
-        if not src.lastError:
+        if not src.lastErrorText:
             continue
         since = src.lastOkAt or src.createdAt
         label = SOURCES[src.name].label if src.name in SOURCES else src.name
@@ -122,7 +131,7 @@ def price_sources(s: Session, server) -> Iterable[Cause]:
             key=f"prices:{src.name}",
             kind="source-failing",
             title=Said("alert-price-source-title", {"label": label, "ago": _ago(now - since)}),
-            about=Said("alert-price-source-about", {"error": src.lastError}),
+            about=Said("alert-price-source-about", {"error": _error_of(src)}),
             link="/ui/settings/prices",
             fix="Prices Settings",
             icon="sync",

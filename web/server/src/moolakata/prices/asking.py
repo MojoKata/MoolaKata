@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from time import monotonic
 
+from .. import words
 from ..store.entities.prices import PriceSource
 from ..tasks import LONGEST_WAIT, RECHECK, Later, Stopping, TaskContext
 from .base import SOURCES, Intraday, NotListed, Ref, SourceError, TickerSource
@@ -21,7 +22,8 @@ log = logging.getLogger("moolakata.prices")
 
 # Symbols in one call to Courier: a tuning value, well inside what its job takes (S19.7.1).
 BATCH = 50  # pragma: no mutate
-UNREAD = "an answer it could not read"
+# A source's answer that could not be read: its words the table's, an entry (S17.3.11).
+UNREAD = words.entry("said-price-unread")
 
 
 @dataclass(frozen=True)
@@ -40,13 +42,14 @@ class Ask:
 class Got:
     """A source's answer for one instrument (S19.7.1): `ok` with its closes or its quote;
     `not-listed` or `no-close` (S4.2.2); `limited`, with the seconds until its limits allow more;
-    `unasked`, not reached in the call's time; or `failed`, with why."""
+    `unasked`, not reached in the call's time; or `failed`, with why: an entry of the table's
+    (S17.3.11)."""
 
     outcome: str
     closes: list[tuple[dt.date, Decimal]] = field(default_factory=list)
     quote: Intraday | None = None
     seconds: float = 0.0
-    error: str | None = None
+    error: dict | None = None
 
 
 class LocalAsk:
@@ -76,9 +79,9 @@ class LocalAsk:
                     out[rest.key] = Got("limited", seconds=e.seconds)
                 break
             except NotListed as e:
-                out[a.key] = Got("not-listed", error=str(e))
+                out[a.key] = Got("not-listed", error=e.entry)
             except SourceError as e:
-                out[a.key] = Got("failed", error=str(e))
+                out[a.key] = Got("failed", error=e.entry)
             except Exception as e:
                 doing = "to quote" if want == "quote" else "for"
                 log.warning("%s failed %s %s: %r", name, doing, a.symbol, e)
@@ -164,7 +167,7 @@ def _one_call(server, ctx, want, items, chunk, src, answered, at, left, later, r
         except Stopping:
             raise
         except SourceError as e:
-            failed[sid] = str(e)
+            failed[sid] = e.entry
         except Exception as e:
             log.warning("%s failed: %r", src.name, e)
             failed[sid] = UNREAD

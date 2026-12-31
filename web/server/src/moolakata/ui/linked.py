@@ -10,7 +10,7 @@ from pydantic import Field
 from sqlalchemy import false, select
 
 from .. import activity, exactjson, palette, settings, words
-from ..errors import Problem, refuse
+from ..errors import Problem, reasoned, refuse
 from ..links import copies
 from ..links.changes import waiting
 from ..links.copy import CopyError
@@ -394,10 +394,7 @@ def _window(request: Request, c: Caller, link_id: str, stream: bool = False) -> 
 def _refused_window(e) -> Problem:
     """The window's refusal by its own code, which the routes answer (S13.8.3), its words the
     table's, by their own code and values (S17.3.11)."""
-    s = e.said
-    values = words.wire(s.code, s.values)
-    parts = words.wire_parts(s.code, s.values)
-    return Problem(e.status, e.code, values, said=s.plain(), parts=parts)
+    return reasoned(e.status, e.code, e.said.code, e.said.values)
 
 
 def _named_for(s, link_id: str, user_id: str) -> list[str]:
