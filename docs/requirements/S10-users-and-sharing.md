@@ -76,7 +76,10 @@
       offers people for something new, never out of a record that names them (R3.14). Switching it off ends their
       sessions at once and shows an *account is disabled* screen, from which they can ask to be
       reactivated (once a week), with their username and password, which count toward the
-      lockout of S13.7.5.1 as a sign-in's do. What they shared stays shared: one it is
+      lockout of S13.7.5.1 as a sign-in's do. Users and Groups lists those who asked under
+      **Asked to Be Made Active Again**, each with **Activate**, a row action (S12.20.19) drawn
+      as a check, which switches them on as their **Active** switch does; made active again, a
+      user who has joined is told by email. What they shared stays shared: one it is
       shared with still reads it, named as theirs and marked *inactive*. Users and groups
       are deactivated rather than deleted.
    8. **Groups**: admins make named groups of users. Being an admin is membership of the

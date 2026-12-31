@@ -58,7 +58,7 @@ back.
 A clip where documents are attached; its tooltip counts them. On a row you may change, the dim
 clip attaches one you have uploaded.
 
-## Attach Document
+## Attach… {#attach-document}
 
 Attaches documents you have uploaded on **Documents** to the rows ticked, those you may change.
 Documents are not uploaded here: upload them on Documents, where they wait in the inbox. The list

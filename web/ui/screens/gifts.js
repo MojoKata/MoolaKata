@@ -161,20 +161,14 @@ function Upcoming() {
 }
 
 /**
- * The people the reader lists, by id, with their relation to them (S10.10.5).
- * @param {string[]} [reloadOn]
+ * A plan's receivers, each with their relation to the reader, as the plan names them: one no
+ * longer offered for new choices reads so too (R3.14).
+ * @param {{ plan: any }} p
  */
-function usePersons(reloadOn = []) {
-  const res = useList('/persons', {}, reloadOn);
-  const byId = new Map((/** @type {any[]} */ (res.data) || []).map((x) => [x.id, x]));
-  return { ...res, byId };
-}
-
-/** A plan's receivers, each with their relation to the reader. @param {{ plan: any, persons: Map<string, any> }} p */
-function ReceiverNames({ plan, persons }) {
+function ReceiverNames({ plan }) {
   return html`${
     plan.people.map((/** @type {any} */ r, /** @type {number} */ i) => {
-      const rel = persons.get(r.id)?.relation;
+      const rel = r.relation;
       return html`${i ? html`<br />` : null}${named(r)}${
         rel && !r.deleted ? html`${' '}<span class="dim">· ${rel}</span>` : null
       }`;
@@ -185,7 +179,6 @@ function ReceiverNames({ plan, persons }) {
 function Plans() {
   const fmt = useFormats();
   const res = useList('/gift-plans');
-  const persons = usePersons();
   const who = useChoices();
   const rows = /** @type {any[]} */ (res.data);
   if (res.error) return html`<${Failed} error=${res.error} />`;
@@ -220,7 +213,7 @@ function Plans() {
       width: 200,
       filter: { kind: 'text', value: receivers },
       cell: (/** @type {any} */ x) =>
-        html`<span class="small"><${ReceiverNames} plan=${x} persons=${persons.byId} /></span>`,
+        html`<span class="small"><${ReceiverNames} plan=${x} /></span>`,
     },
     {
       id: 'givers',
@@ -323,7 +316,6 @@ function PlanPage({ id }) {
   const x = /** @type {any} */ (res.data);
   useTitle(x ? x.title : 'Gift Plan', [['Gifts', '/ui/gifts/plans']]);
   useGuide('gifts-plan');
-  const persons = usePersons();
   const who = useChoices();
   const gifts = useList('/gifts', { plan: id });
   const years = useList(`/gift-plans/${id}/years`);
@@ -369,10 +361,9 @@ function PlanPage({ id }) {
           return html`
             <div class="list-item"><div class="grow">${r.deleted
               ? named(r)
-              : html`<a href=${`/ui/gifts/people/${r.id}`}>${r.name}</a>`}${persons.byId.get(
-                r.id,
-              )?.relation && !r.deleted
-              ? html`<div class="small dim">${persons.byId.get(r.id).relation}</div>`
+              : html`<a href=${`/ui/gifts/people/${r.id}`}>${r.name}</a>`}${r.relation &&
+                !r.deleted
+              ? html`<div class="small dim">${r.relation}</div>`
               : null}</div>${b?.amount != null
               ? html`<span class="small"><${Amt} v=${b.amount} cents=${false} /> a year</span>`
               : null}</div>

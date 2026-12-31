@@ -44,7 +44,7 @@
           needs (S11.3.1). **Documents** is read only: the documents that crossed (S11.5.1),
           by kind, each opening its file and naming what it is kept with in the copy, else
           *not shared with you*, and a person's document shared on its own whom it is
-          about (*about Jane Doe*, S11.5.1.2) when this server knows them; it has no inbox, no upload and no reading, since the copy
+          about, those this server knows (*about Jane Doe and John Doe*, S11.5.1.2); it has no inbox, no upload and no reading, since the copy
           runs no OCR (what the source read crosses with it). The documents cards of the
           copy's records (an account's, a person's, a gift's) list what crossed for them, and
           are not drawn when nothing could (the share ticks neither Include receipts nor

@@ -248,6 +248,30 @@ const POSITION_LOTS = [
 ];
 
 /**
+ * An account's Positions tab (S12.2.2): this screen's tables, for it alone. The account's page
+ * loads it on the tab's first use, its tables with it (S17.3.4).
+ * @param {{ a: any }} p
+ */
+export function AccountPositions({ a }) {
+  const [shown, setShown] = useState('open');
+  const res = useApi('/positions', { account: a.id }, ['import', 'prices']);
+  const v = /** @type {any} */ (res.data);
+  return html`
+    <div class="toolbar">
+      <${Chips} label="Show" value=${shown} onChange=${setShown}
+        options=${[['open', 'Open'], ['closed', 'Closed']]} />
+    </div>
+    ${res.error
+      ? html`<${Failed} error=${res.error} />`
+      : !v
+      ? html`<${Loading} lines=${4} />`
+      : shown === 'open'
+      ? html`<${Open} rows=${v.open} reload=${res.reload} compact />`
+      : html`<${Closed} rows=${v.closed} compact />`}
+  `;
+}
+
+/**
  * The open positions; `compact` for one account's page (S12.2.2): no account column, and no
  * ticking legs to group, which the Positions screen does (S3.5.1). A position opens to its lots,
  * what it has realized so far, its **Close…** and an option's other actions (S12.20.7).

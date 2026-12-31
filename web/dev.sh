@@ -39,8 +39,8 @@ web/dev.sh <command>
   codegen      regenerate the generated code: the OpenAPI document, the browser's
                types and its drafts' fields (web/ui/api/), from the routes
   first-screen [report]
-               write web/ui/first-screen.json, each screen's first paint (S17.3.4), which
-               test_first_screen holds it to; with report, each one's size and change
+               write web/ui/first-screen.json, the first paints' parts (S17.3.4), which
+               test_first_screen holds them to; with report, each part's size and change
   mockup       build docs/mockups/MoolaKata-app.html from the app, to open from disk
                (CI builds it on every run; main's is on the Pages site, S12.9)
   mockup-link PR [hand]
@@ -298,8 +298,8 @@ case "$cmd" in
       --config "$SERVER/mutation.toml" "$@"
     ;;
   first-screen)
-    # Each screen's first paint (S17.3.4): written in the change that adds to one, so the
-    # growth shows in the file's diff; report prints each size and its change.
+    # The first paints' parts (S17.3.4): written in the change that adds to one, so the
+    # growth shows in the file's diff; report prints each part's size, change and backstop.
     cd "$SERVER" && exec uv run --frozen python -m moolakata.dev.firstscreen "$@"
     ;;
   mockup)

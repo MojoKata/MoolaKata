@@ -16,6 +16,7 @@ from moolakata import ids
 from moolakata.links import copyapply, records
 from moolakata.store import data_version
 from moolakata.store.entities.accounts import Category, Holding, Instrument, Tag
+from moolakata.store.entities.documents import DocumentLink
 from moolakata.store.entities.education import Relationship
 from moolakata.store.entities.prices import Price, TypedPrice
 from moolakata.store.entities.users import User
@@ -1149,28 +1150,39 @@ def test_a_filed_document_shared_with_a_linked_person_crosses_file_and_all(serve
     assert files[doc]["itemId"] == doc and files[doc]["meta"]["kind"] == "certificate"
 
 
-def test_a_persons_document_names_the_user_it_is_about(server, jane):  # noqa: F811
-    """S11.5.1.2, link-protocol.md §4.4: a document shared on its own and kept on a person who
-    is a user here crosses naming that user (`about`), as their id in the directory; kept on a
-    person who is no user, it names no one; kept on Jane later, a change sends it again naming
-    her."""
+def test_a_persons_document_names_the_users_it_is_about(server, jane):  # noqa: F811
+    """S11.5.1.2, link-protocol.md §4.4: a document shared on its own and kept on people who
+    are users here crosses naming each of those users (`about`), by their ids in the
+    directory, in the order it was kept on them; kept on a person who is no user, it names no
+    one; kept on Jane later, a change sends it again naming her."""
+    from conftest import make_user
     from edits import attach
 
     me = _jane_id(server)
+    make_user(server, "john", sex="male")
+    with server.db.read(unscoped="test") as s:
+        john = next(u for u in s.query(User).all() if u.username == "john")
+        john_id, his = john.id, john.personId
     mine = jane.get("/ui/api/profile").json()["personId"]
     other = _made(make(jane, "Persn", name="Lisa Doe", sex="female"))["id"]
-    hers, theirs = _document(jane, 28), _document(jane, 29)
+    hers, theirs, ours = _document(jane, 28), _document(jane, 29), _document(jane, 30)
     attach(jane, hers, mine, kind="person")
     attach(jane, theirs, other, kind="person")
-    link_id = _to_bart(server, ("document", hers), ("document", theirs))
+    for who in (other, mine):
+        assert attach(jane, ours, who, kind="person").is_success
+    # Then kept on John by him, whose person Jane only reads: as the row his save makes.
+    with server.db.tx(unscoped="test: a row John's own save makes") as s:
+        s.add(DocumentLink(linkedById=john_id, documentId=ours, kind="person", itemId=his))
+    link_id = _to_bart(server, ("document", hers), ("document", theirs), ("document", ours))
     peer = _paired(server, link_id)
     (first,) = _whole_change(server, link_id, peer, 0)
     files = _files([first])
-    assert files[hers]["meta"]["about"] == me
+    assert files[hers]["meta"]["about"] == [me]
+    assert files[ours]["meta"]["about"] == [me, john_id]
     assert "about" not in files[theirs]["meta"]
     attach(jane, theirs, mine, kind="person")
     later = _files(_whole_change(server, link_id, peer, first["upTo"]))
-    assert set(later) == {theirs} and later[theirs]["meta"]["about"] == me
+    assert set(later) == {theirs} and later[theirs]["meta"]["about"] == [me]
 
 
 def test_a_batch_shared_with_a_linked_person_at_upload_crosses_file_and_all(server, jane):  # noqa: F811

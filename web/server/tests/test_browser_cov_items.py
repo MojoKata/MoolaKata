@@ -1,17 +1,20 @@
 """A physical asset's items driven in headless Chromium (requirements S1.10): a new item as its
 account's type has it, the Valuation tab of a home with the loan it secures and its equity, a
 metal valued at spot, valuations and improvements added and refused at their lines, documents
-uploaded and removed, a sale as recorded and undone, and what one who only reads is shown."""
+uploaded and removed, a read receipt's figures offered and receipts that differ offering none,
+a sale as recorded and undone, and what one who only reads is shown."""
 
 import json
+import re
 
 import pytest
 from browser import asked_discard, choices, choose, made, pass_on, press_in_dialog, signed_in, wait
 from edits import edit, make
+from playwright.sync_api import expect
 from test_browser_cov_documents import uploaded  # noqa: F401 (a fixture)
 from test_documents import png
 
-from moolakata.dev.waits import until
+from moolakata.dev.waits import eventually, until
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_items")]
 
@@ -223,7 +226,6 @@ def test_documents_are_uploaded_kept_with_the_item_and_removed(browser, househol
         browser, h, path, ':is(tr, [role=row]):has-text("Penny Black") .row-tool'
     )
     opened(page, problems, "Penny Black")
-    tab(page, problems, "Valuation")
     assert page.locator(".dialog", has_text="No documents yet").count() == 1
     page.locator("#f-item-files").set_input_files(
         {"name": "stamp.png", "mimeType": "image/png", "buffer": png((90, 20, 160))}
@@ -249,7 +251,6 @@ def test_documents_are_uploaded_kept_with_the_item_and_removed(browser, househol
     assert kinds == {"stamp.png": "photo", "bill.png": "receipt"}
     # Opened again, it is listed by its name, and removed.
     opened(page, problems, "Penny Black")
-    tab(page, problems, "Valuation")
     doc.wait_for()
     page.click('.dialog button[aria-label="Remove stamp.png"]')
     assert doc.count() == 0
@@ -276,7 +277,6 @@ def test_a_documents_refusal_shows_under_them_and_uploading_says_so(browser, hou
         browser, h, path, ':is(tr, [role=row]):has-text("Rookie card") .row-tool'
     )
     opened(page, problems, "Rookie card")
-    tab(page, problems, "Valuation")
     held = []
     page.route("**/ui/api/documents", lambda route: held.append(route))
     page.locator("#f-item-files").set_input_files(
@@ -301,6 +301,151 @@ def test_a_documents_refusal_shows_under_them_and_uploading_says_so(browser, hou
     wait(page, ".dialog .err", problems)
     assert page.locator(".dialog .err").inner_text() == why
     assert [p for p in problems if not p.startswith("403 for")] == []
+    page.close()
+
+
+def test_a_read_receipt_offers_a_new_items_cost_and_date_only_while_they_are_blank(
+    browser,
+    household,
+    uploaded,  # noqa: F811
+):
+    """S1.10.1, S9.8: a receipt uploaded with a new item, once read, offers its total under a
+    blank Cost basis and its date under a blank Date acquired, each filled in only by its Use;
+    never for an item given or inherited, nor over what a field holds. Added, the item keeps
+    the receipt. The reading is changed in the page."""
+    h = household
+    a = made(make(h.c, "Acct", name="Cov watches", type="collectibles"))
+    page, problems = signed_in(browser, h, f"/ui/accounts/{a['id']}/items", "text=Add Item")
+    read = {"done": False}
+
+    def reading(route):
+        """The upload, and the document read again, still being read until `done`; then
+        read, with a total and a date."""
+        got = pass_on(route)
+        body = got.json()
+        if read["done"] and route.request.method == "GET":
+            body = {**body, "readStatus": "read", "amount": "1240.00", "date": "2026-03-02",
+                    "payee": "Hodinkee"}  # fmt: skip
+        else:
+            body = {**body, "readStatus": "waiting"}
+        route.fulfill(response=got, body=json.dumps(body))
+
+    page.route(re.compile(r"/ui/api/documents(/Docmt_[0-9a-z]+)?$"), reading)
+    page.click('button:has-text("Add Item")')
+    wait(page, ".dialog footer button.primary:enabled", problems)
+    choose(page, ".dialog #x-item-files-kind", label="Receipt")
+    page.locator("#f-item-files").set_input_files(
+        {"name": "receipt.png", "mimeType": "image/png", "buffer": png((40, 90, 160))}
+    )
+    page.locator(".dialog .list-item", has_text="receipt.png").wait_for()
+    cost = page.locator(".dialog .field:has(#f-cost-basis) .hint")
+    day = page.locator(".dialog .field:has(#f-acquired-on) .hint")
+    assert cost.count() == 0 and day.count() == 0
+    # Read, and changed in another session once its reading ends: the live stream names it.
+    [doc] = [
+        d
+        for d in h.c.get("/ui/api/documents", params={"limit": 500}).json()["items"]
+        if d["fileName"] == "receipt.png"
+    ]
+    path = f"/ui/api/documents/{doc['id']}"
+    eventually(
+        lambda: h.c.get(path).json()["readStatus"] not in ("waiting", "reading"),
+        timeout=60,
+        what="the uploaded receipt read",
+    )
+    read["done"] = True
+    assert edit(h.c, "Docmt", path, notes="Bought at the boutique").status_code == 200
+    expect(cost).to_have_text("From the receipt: $1,240.00 Use")
+    expect(day).to_have_text("From the receipt: Mar 2, 2026 Use")
+    assert page.locator("#f-cost-basis").input_value() == ""
+    choose(page, "#f-acquired-how", "gift")
+    expect(cost).to_have_count(0)
+    expect(day).to_have_count(0)
+    choose(page, "#f-acquired-how", "bought")
+    page.fill("#f-cost-basis", "1")
+    expect(cost).to_have_count(0)
+    page.fill("#f-cost-basis", "")
+    cost.get_by_role("button", name="Use the receipt's total").click()
+    assert page.locator("#f-cost-basis").input_value() == "1,240.00"
+    expect(cost).to_have_count(0)
+    day.get_by_role("button", name="Use the receipt's date").click()
+    assert page.locator("#f-acquired-on").input_value() != ""
+    expect(day).to_have_count(0)
+    page.fill("#f-name", "Speedmaster")
+    page.click(".dialog footer button.primary")
+    wait(page, ".dialog", problems, state="detached")
+    [row] = h.c.get(f"/ui/api/accounts/{a['id']}/items").json()["items"]
+    it = h.c.get(f"/ui/api/items/{row['id']}").json()
+    assert (float(it["costBasis"]), it["acquiredOn"]) == (1240, "2026-03-02")
+    assert [d["fileName"] for d in it["documents"]] == ["receipt.png"]
+    # Let go, so the upload is deleted after the test.
+    r = edit(h.c, "Item", f"/ui/api/items/{row['id']}", documentIds=[])
+    assert r.status_code == 200, r.text
+    assert problems == []
+    page.close()
+
+
+@pytest.mark.parametrize(
+    ("kept", "cost_offer", "day_offer"),
+    [
+        ([("receipt", "1240.00", "2026-03-02")], "$1,240.00", "Mar 2, 2026"),
+        (
+            [("receipt", "1240.00", "2026-03-02"), ("receipt", "1240.0", "2026-03-02")],
+            "$1,240.00",
+            "Mar 2, 2026",
+        ),
+        (
+            [("receipt", "1240.00", "2026-03-02"), ("receipt", "980.00", "2026-03-02")],
+            None,
+            "Mar 2, 2026",
+        ),
+        (
+            [("receipt", "1240.00", "2026-03-02"), ("receipt", None, "2026-02-27")],
+            "$1,240.00",
+            None,
+        ),
+        (
+            [("receipt", "1240.00", "2026-03-02"), ("photo", "980.00", "2026-02-27")],
+            "$1,240.00",
+            "Mar 2, 2026",
+        ),
+    ],
+    ids=["one", "two-agree", "totals-differ", "one-without-a-total", "a-photo-apart"],
+)
+def test_receipts_offer_a_figure_only_when_every_one_giving_it_agrees(
+    browser, household, kept, cost_offer, day_offer
+):
+    """S1.10.1: a blank Cost basis or Date acquired is offered the figure the item's read
+    receipts give only when every one that gives it gives the same (one receipt's alone, two
+    that agree, a total written to another scale); receipts that differ offer nothing, a
+    receipt that gives no total takes no part in it, nor does a document of another kind.
+    The item's documents are changed in the page."""
+    h = household
+    a = made(make(h.c, "Acct", name="Cov receipts", type="collectibles"))
+    it = made(make(h.c, "Item", accountId=a["id"], name="Seamaster", acquiredOn="2026-03-02",
+                   costBasis="1"))  # fmt: skip
+    docs = [
+        {"id": f"Docmt_cov{i}", "fileName": f"kept-{i}.png", "kind": kind, "readStatus": "read"}
+        | {"amount": amount, "date": day}
+        for i, (kind, amount, day) in enumerate(kept)
+    ]
+    page, problems = signed_in(
+        browser, h, f"/ui/accounts/{a['id']}/items", ':is(tr, [role=row]):has-text("Seamaster")'
+    )
+    answered(page, f"**/ui/api/items/{it['id']}",
+             lambda x: {**x, "costBasis": None, "acquiredOn": None, "documents": docs})  # fmt: skip
+    opened(page, problems, "Seamaster")
+    page.locator(".dialog .list-item", has_text=docs[-1]["fileName"]).wait_for()
+    cost = page.locator(".dialog .field:has(#f-cost-basis) .hint")
+    day = page.locator(".dialog .field:has(#f-acquired-on) .hint")
+    # Each case offers one of the two at least: drawn, the other's absence is its answer too.
+    for hint, offer in ((cost, cost_offer), (day, day_offer)):
+        if offer:
+            expect(hint).to_have_text(f"From the receipt: {offer} Use")
+    for hint, offer in ((cost, cost_offer), (day, day_offer)):
+        if not offer:
+            expect(hint).to_have_count(0)
+    assert problems == []
     page.close()
 
 
@@ -348,7 +493,7 @@ def test_a_sale_as_recorded_names_its_gain_and_pills_and_is_undone(browser, hous
 
 def test_one_who_only_reads_sees_the_valuation_tabs_adds_off(browser, household):
     """S12.19.1: an item read only shows its Add buttons off, with why, and no fields to add
-    with; a sale is not offered."""
+    with, its documents' on General; a sale is not offered."""
     h = household
 
     def read_only(body):
@@ -361,15 +506,18 @@ def test_one_who_only_reads_sees_the_valuation_tabs_adds_off(browser, household)
     answered(page, f"**/ui/api/items/{h.extra['home']['id']}", read_only)
     page.click(':is(tr, [role=row]):has-text("1428 Elm St") .row-tool')
     wait(page, ".dialog [role=tab]", problems)
+    add = page.locator('.dialog button:text-is("Add")')
+    add.wait_for()
+    assert add.get_attribute("aria-disabled") == "true" and add.get_attribute("data-tip")
+    assert page.locator("#f-item-files").count() == 0
     tab(page, problems, "Valuation")
     wait(page, ".dialog .chart-box", problems)
-    for name in ("Add Valuation", "Add Improvement", "Add", "Record Sale…"):
+    for name in ("Add Valuation", "Add Improvement", "Record Sale…"):
         b = page.locator(f'.dialog button:text-is("{name}"), .dialog button:has-text("{name}")')
         assert b.first.get_attribute("aria-disabled") == "true", name
         assert b.first.get_attribute("data-tip"), name
     assert page.locator("#x-improvement-description").count() == 0
     assert page.locator("#x-valuation-value").count() == 0
-    assert page.locator("#f-item-files").count() == 0
     assert problems == []
     page.close()
 

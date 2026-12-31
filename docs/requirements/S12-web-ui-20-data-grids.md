@@ -262,7 +262,8 @@
            name ends in "…" exactly when pressing it opens a dialog or asks first (*Pause…*,
            *End Link…*, *Edit Whole Foods…*), and never otherwise (*Pull Now*, *Lock Now*,
            *Keep It*). An action that asks first still asks (*End this link?*), and one that
-           opens a dialog still opens it.
+           opens a dialog still opens it. ▶ is *Resume*'s alone: a budget's *Make Active…* is a
+           star, a user's *Activate* a check.
         2. **Shown off, never hidden,** while it cannot be done, its tooltip saying why
            (S12.19.1): its row's state (*Waiting for the other server to approve the link*,
            *Cannot be removed while in use by linked servers*) or a permission on its record

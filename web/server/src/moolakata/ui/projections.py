@@ -279,7 +279,7 @@ def _check(
     if goal == "education" and not errors:
         errors += _check_school_until(s, inputs)
     if goal == "savings" and not errors:
-        errors += _check_saving_until(s, user_id, inputs)
+        errors += _check_saving_until(s, user_id, inputs, kept_people)
     return errors
 
 
@@ -299,6 +299,9 @@ def _check_people(s, user_id: str, inputs: dict, kept_people=()) -> list[FieldEr
         elif p["personId"] not in kept_people and not people.readable(s, user_id, row.id):
             errors.append(FieldError(f"inputs.people.{i}.personId", "person-unknown",
                                      "Must be a person from the list."))  # fmt: skip
+        elif gone := people.unchoosable(s, f"inputs.people.{i}.personId", [row.id],
+                                        kept_people):  # fmt: skip
+            errors += gone
         elif row.birthYear is None:
             errors.append(FieldError(f"inputs.people.{i}.birthYear", "birth-year-unset",
                                      projections.no_birth_year(row)))  # fmt: skip
@@ -329,9 +332,10 @@ def _check_people(s, user_id: str, inputs: dict, kept_people=()) -> list[FieldEr
     return errors
 
 
-def _check_saving_until(s, user_id: str, inputs: dict) -> list[FieldError]:
+def _check_saving_until(s, user_id: str, inputs: dict, kept_people=()) -> list[FieldError]:
     """A savings target's saving stops by its date, or earlier at a household person's age
-    (S6.1.2): one the user sees, whose birth year is set, reaching it before the date."""
+    (S6.1.2): one the user sees and may choose, whose birth year is set, reaching it before
+    the date; one it named already stays though no longer offered (R3.14)."""
     from .. import people
     from ..store.entities.education import Person
 
@@ -339,10 +343,13 @@ def _check_saving_until(s, user_id: str, inputs: dict) -> list[FieldError]:
     if not isinstance(until, dict) or "personId" not in until:
         return []
     p = s.get(Person, until["personId"])
-    if p is None or not people.readable(s, user_id, p.id):
+    kept = p is not None and p.id in kept_people
+    if p is None or not (kept or people.readable(s, user_id, p.id)):
         return [
             FieldError("inputs.until.personId", "person-unknown", "Must be a person from the list.")
         ]
+    if gone := people.unchoosable(s, "inputs.until.personId", [p.id], kept_people):
+        return gone
     if p.birthYear is None:
         # An age is reached in a year only a birth year gives; nothing stands in (R3.11).
         words = f"{p.name}'s birth year is not set: choose a date, or set it."
@@ -387,7 +394,10 @@ def _check_beneficiary(s, user_id: str, who) -> list[FieldError]:
         return bad
     ident = who.get("id")
     p = s.get(Person, ident) if isinstance(ident, str) else None
-    return [] if p is not None and people.readable(s, user_id, p.id) else bad
+    if p is None or not people.readable(s, user_id, p.id):
+        return bad
+    # Asked only of one named anew: the one it names already stays (R3.14).
+    return people.unchoosable(s, "inputs.beneficiary", [p.id])
 
 
 def _number(v, lo: float, hi: float) -> bool:
@@ -846,6 +856,8 @@ def _projection_update(ctx, p: Projection, body: ProjectionRecord) -> None:
     before = json.loads(p.inputs)
     kept = before.get("beneficiary")
     kept_people = [x.get("personId") for x in before.get("people") or [] if isinstance(x, dict)]
+    if isinstance(until := before.get("until"), dict) and "personId" in until:
+        kept_people.append(until["personId"])
     built, unseen = body.builtOn, _unseen(s, c.id, p, body.builtOn)
     seen, stored = projections.seen_spec(s, p, c.id), json.loads(p.builtOn)
     if seen.get("kind") == "portfolio" and "id" not in seen and body.builtOn in (seen, stored):

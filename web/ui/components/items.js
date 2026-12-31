@@ -1,10 +1,11 @@
 // A physical-asset account's items (requirements S1.10): the Items tab, with precious metals
 // summarized by metal; the item dialog, with its fields, valuations, a property's
 // improvements, photos and documents, the loans it secures, and its sale.
-import { useLayoutEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { api } from '../api/client.js';
 import { useApi, useList } from '../app/hooks.js';
+import { changes } from '../app/stream.js';
 import { date, quantity } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
 import { Amt, said } from '../kit/amount.js';
@@ -384,8 +385,8 @@ const ITEM_TABS = /** @type {[string, string][]} */ ([
 ]);
 const ADD_FIRST = 'Its value, valuations and sale follow once it is added.';
 
-/** The item's fields on the Valuation tab: its sale and documents. */
-const ON_VALUATION = ['soldOn', 'proceeds', 'saleFees', 'documentIds'];
+/** The item's fields on the Valuation tab: its sale. */
+const ON_VALUATION = ['soldOn', 'proceeds', 'saleFees'];
 
 /** The item's fields no tab draws: a refusal there is said in the bar (S12.15.4). */
 const ON_NO_TAB = ['accountId', 'description'];
@@ -412,6 +413,8 @@ export function ItemDialog({ close, a, id }) {
   // The item as read with its draft: Reload reads both again, so what beside the fields
   // shows (its value, documents, loans) is as it now stands too (S12.15.5).
   const [it, setIt] = useState(/** @type {any} */ (null));
+  // The documents kept with it, by id: as read with it, and each uploaded here (S1.10.1).
+  const [docs, setDocs] = useState(/** @type {{ [id: string]: any }} */ ({}));
   const f = useDraft(async (draft) => {
     if (!id) {
       draft.add(ItemRec, newItem(a.type, a.id));
@@ -419,6 +422,7 @@ export function ItemDialog({ close, a, id }) {
     }
     const x = await api.get(`/items/${id}`);
     setIt(x);
+    setDocs(Object.fromEntries(x.documents.map((/** @type {any} */ d) => [d.id, d])));
     draft.load(ItemRec, {
       ...x,
       saleFees: x.sale?.fees ?? null,
@@ -432,6 +436,7 @@ export function ItemDialog({ close, a, id }) {
   }, [id]);
   const rec = /** @type {ItemRec | undefined} */ (f.draft?.records[0]);
   const canWrite = it ? it.access.writable : true;
+  useReadings(docs, setDocs);
   const t = a.type;
   const spot = rec?.get('valuation') === 'spot';
   const [tab, setTab] = useState('general');
@@ -510,7 +515,7 @@ export function ItemDialog({ close, a, id }) {
                 : null}
               <div class="row">
                 <${RecField} rec=${rec} name="acquiredOn" label="Date acquired" id="acquired-on"
-                  type="date" />
+                  type="date" hint=${fromReceipt(rec, docs, 'acquiredOn')} />
                 <${RecField} rec=${rec} name="acquiredHow" label="How acquired"
                   id="acquired-how" options=${HOW} />
               </div>
@@ -522,7 +527,8 @@ export function ItemDialog({ close, a, id }) {
                 : null}
               <div class="row">
                 <${RecField} rec=${rec} name="costBasis" id="cost-basis"
-                  label=${t === 'real-estate' ? 'Purchase price' : 'Cost basis'} />
+                  label=${t === 'real-estate' ? 'Purchase price' : 'Cost basis'}
+                  hint=${fromReceipt(rec, docs, 'costBasis')} />
                 ${t === 'real-estate'
                   ? html`<${RecField} rec=${rec} name="closingCosts" label="Closing costs" />`
                   : html`<${RecField} rec=${rec} name="insuredValue" label="Insured value" />`}
@@ -560,6 +566,16 @@ export function ItemDialog({ close, a, id }) {
             ? html`<${RecField} rec=${rec} name="notes" label="Notes" rows=${12} />`
             : null}
           </${Reads}>
+          ${tab === 'general'
+            ? html`
+              <${Documents} rec=${rec} docs=${docs} why=${canWrite ? null : READ_ONLY}
+                uploaded=${(/** @type {any[]} */ made) =>
+                  setDocs((was) => ({
+                    ...was,
+                    ...Object.fromEntries(made.map((r) => [r.id, r])),
+                  }))} />
+            `
+            : null}
           ${tab === 'valuation' && it && f.draft
             ? html`<${Side} a=${a} it=${it} rec=${rec} draft=${f.draft} />`
             : null}
@@ -607,7 +623,6 @@ function Side({ a, it, rec, draft }) {
       ${a.type === 'real-estate'
         ? html`<${Improvements} it=${it} rec=${rec} draft=${draft} />`
         : null}
-      <${Documents} it=${it} rec=${rec} />
       <${SaleCard} it=${it} rec=${rec} />
     </div>
   `;
@@ -901,27 +916,86 @@ function Improvements({ it, rec, draft }) {
   `;
 }
 
+/** A receipt's reading still to come (S9.8.4). */
+const READING = ['waiting', 'reading'];
+
+/**
+ * The receipts kept with the item, read again as the live stream says documents changed, and
+ * at once when one is uploaded, until each has been read (S9.8): what they read offers the
+ * item's figures (S1.10.1).
+ * @param {{ [id: string]: any }} docs @param {(f: (was: any) => any) => void} setDocs
+ */
+function useReadings(docs, setDocs) {
+  const waiting = Object.values(docs).filter((r) =>
+    r.kind === 'receipt' && READING.includes(r.readStatus)
+  ).map((r) => r.id).sort();
+  const seen = changes.value.document || 0;
+  useEffect(() => {
+    if (!waiting.length) return;
+    let live = true;
+    Promise.all(waiting.map((id) => api.get(`/documents/${id}`))).then((got) => {
+      if (live) setDocs((was) => ({ ...was, ...Object.fromEntries(got.map((r) => [r.id, r])) }));
+    }, () => {});
+    return () => {
+      live = false;
+    };
+  }, [waiting.join(','), seen]);
+}
+
+/** What a read receipt gives each of the item's fields (S1.10.1, S9.8.1). */
+const FROM_RECEIPT = /** @type {{ [field: string]: string }} */ ({
+  costBasis: 'amount',
+  acquiredOn: 'date',
+});
+
+/**
+ * Under a blank Cost basis or Date acquired of an item bought: the figure the receipts kept with
+ * it give, offered to fill it in, only when every one read that gives one gives the same, since
+ * receipts that differ leave which one is the item's to the person; never filled without the
+ * click, and never over what the field holds (S1.10.1).
+ * @param {ItemRec} rec @param {{ [id: string]: any }} docs @param {string} field
+ */
+function fromReceipt(rec, docs, field) {
+  if (rec.get('acquiredHow') !== 'bought' || rec.shown(field) !== '') return null;
+  const key = FROM_RECEIPT[field];
+  const money = field === 'costBasis';
+  const given = /** @type {string[]} */ (rec.get('documentIds') || []).map((id) => docs[id])
+    .filter((d) => d?.kind === 'receipt' && d.readStatus === 'read' && d[key] != null)
+    .map((d) => d[key]);
+  if (!given.length) return null;
+  const v = given[0];
+  if (!given.every((x) => (money ? dec(x).eq(dec(v)) : x === v))) return null;
+  const what = `Use the receipt's ${money ? 'total' : 'date'}`;
+  // Filled in as a fill word fills a field (R3.11): as though typed, the focus left in it.
+  const use = (/** @type {any} */ e) => {
+    const input = e.currentTarget.closest('.field')?.querySelector('input');
+    rec.input(field, String(v));
+    input?.focus();
+  };
+  return html`
+    From the receipt: ${money ? html`<${Amt} v=${v} />` : date(v)}${' '}<button
+      type="button" class="link-btn" aria-label=${what} data-tip=${what} onClick=${use}
+    >Use</button>
+  `;
+}
+
 /**
  * Photos and documents kept with the item: each upload is a document of its own, saved at
- * once (S12.15.7), and kept with the item when the dialog saves.
- * @param {{ it: any, rec: ItemRec }} p
+ * once (S12.15.7), and kept with the item when the dialog saves; a new item's too, as it is
+ * added.
+ * @param {{ rec: ItemRec, docs: { [id: string]: any }, why: string | null,
+ *   uploaded: (made: any[]) => void }} p
  */
-function Documents({ it, rec }) {
+function Documents({ rec, docs, why, uploaded }) {
   const [busy, setBusy] = useState(false);
   // What the next upload's files are (S1.10.1): given to each of them, never guessed.
   const [kind, setKind] = useState('photo');
-  // Each document kept is named: those read with the item, and each one uploaded here.
-  const [names, setNames] = useState(
-    /** @type {{ [id: string]: string }} */ (Object.fromEntries(
-      it.documents.map((/** @type {any} */ d) => [d.id, d.fileName]),
-    )),
-  );
   const ids = /** @type {string[]} */ (rec.get('documentIds') || []);
   const send = async (/** @type {FileList} */ files) => {
     setBusy(true);
     try {
       const made = await uploadAll(files, { kind });
-      setNames({ ...names, ...Object.fromEntries(made.map((r) => [r.id, r.fileName])) });
+      uploaded(made);
       rec.set('documentIds', [...ids, ...made.map((r) => r.id)]);
     } finally {
       setBusy(false);
@@ -933,15 +1007,14 @@ function Documents({ it, rec }) {
       ? ids.map((id) =>
         html`
           <div
-            class="list-item"><span class="grow"><${Icon} name="clip" /> ${names[
-              id
-            ]}</span><${RowActions} actions=${[
+            class="list-item"><span class="grow"><${Icon} name="clip" /> ${docs[id]
+              ?.fileName}</span><${RowActions} actions=${[
               {
                 glyph: 'x',
                 tip: 'Remove',
-                label: 'Remove ' + names[id],
+                label: 'Remove ' + docs[id]?.fileName,
                 tone: 'deny',
-                why: whyRead(it),
+                why,
                 onClick: () => rec.set('documentIds', ids.filter((x) => x !== id)),
               },
             ]} /></div>
@@ -951,8 +1024,8 @@ function Documents({ it, rec }) {
     ${rec.error('documentIds')
       ? html`<div class="err">${said(rec.error('documentIds'))}</div>`
       : null}
-    ${!it.access.writable
-      ? html`<${Action} class="btn sm" why=${READ_ONLY}><${Icon} name="upload" /> Add</${Action}>`
+    ${why
+      ? html`<${Action} class="btn sm" why=${why}><${Icon} name="upload" /> Add</${Action}>`
       : html`
         <div class="row">
           <${Field} label="Kind" help="photos-and-documents" id="item-files-kind"><${Select}

@@ -899,17 +899,21 @@ def _person_alone(ctx, person_id: str, sold: str | None = None) -> None:
         )
 
 
-def _period_checked(ctx, body: PeriodRecord, period_id: str) -> Item:
+def _period_checked(ctx, body: PeriodRecord, period_id: str, kept: str | None = None) -> Item:
     """A residence period, made or changed: on a home, for one of the household's people the
-    saver sees, from a day not ahead to one not before it nor ahead (S1.10.4). Its home's days
-    owned and the person's other periods are checked once the whole save is in."""
+    saver sees and may choose, or the one it names already (`kept`, R3.14), from a day not
+    ahead to one not before it nor ahead (S1.10.4). Its home's days owned and the person's
+    other periods are checked once the whole save is in."""
     it, a, _ = _item(ctx.s, ctx.caller, body.itemId, "write")
     if a.type != "real-estate":
         raise refuse("itemId", "not-a-home", "Only for a home.")
     e: list[FieldError] = []
     who = ctx.s.get(Person, body.personId)
-    if who is None or who.deleted or not people.readable(ctx.s, ctx.caller.id, who.id):
+    unknown = who is None or who.deleted
+    if unknown or (who.id != kept and not people.readable(ctx.s, ctx.caller.id, who.id)):
         e.append(FieldError("personId", "person-invalid", "Must be one of the household's people."))
+    else:
+        e += people.unchoosable(ctx.s, "personId", [who.id], [kept])
     if body.fromDate > clock.today():
         e.append(FieldError("fromDate", "date-ahead", "Not after today."))
     if body.toDate is not None and body.toDate < body.fromDate:
@@ -940,7 +944,7 @@ def _period_create(ctx, record_id: str, body: PeriodRecord) -> None:
 def _period_update(ctx, p: ResidencePeriod, body: PeriodRecord) -> None:
     if body.itemId != p.itemId:
         raise refuse("itemId", "period-fixed", "Cannot move a period to another home.")
-    _period_checked(ctx, body, p.id)
+    _period_checked(ctx, body, p.id, p.personId)
     p.personId, p.fromDate, p.toDate = body.personId, body.fromDate, body.toDate
 
 

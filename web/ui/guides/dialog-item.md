@@ -1,8 +1,8 @@
 # An Item
 
 A physical asset, in three tabs. **General**: what it is, when and how it was acquired, its cost
-basis, and how it is valued. **Valuation**: its value over time, its valuations, a property's
-improvements, its photos and documents, and its sale, once it is added. **Notes**: anything else.
+basis, how it is valued, and its photos and documents. **Valuation**: its value over time, its
+valuations, a property's improvements, and its sale, once it is added. **Notes**: anything else.
 
 Without a valuation, an item counts at its cost basis, depreciated when it depreciates.
 
@@ -59,7 +59,9 @@ Only an item valued by depreciation has one: valued otherwise, it is cleared.
 ## Date acquired {#acquired-on}
 
 The day it was bought, given or inherited. A sale's holding period starts here, except for a gift
-held since the giver's day, and an inherited item, which is long-term whenever it is sold.
+held since the giver's day, and an inherited item, which is long-term whenever it is sold. While it
+is blank, the receipts kept with an item bought offer the day they were read for, when every one
+that gives a day gives the same: **Use** fills it in. Receipts that differ offer none.
 
 ## How acquired {#acquired-how}
 
@@ -76,7 +78,10 @@ the day acquired. Its value over time still starts on the day acquired.
 
 What it cost: the price plus premium, fees and shipping, or for a property the purchase price. A
 gift's carried-over basis, or an inherited item's value at death. For a property, its improvements
-add to it (Improvements, on the Valuation tab).
+add to it (Improvements, on the Valuation tab). While it is blank, the receipts kept with an item
+bought offer the total they were read for, when every one that gives a total gives the same: **Use**
+fills it in. Receipts that differ offer none. A receipt's total is what was paid at the counter, tax
+included; add any fees or shipping paid apart.
 
 ## Closing costs
 
@@ -144,7 +149,9 @@ this server.
 
 **Kind** says what the files you add next are: Photo, Appraisal, Certificate, Receipt or Other. It
 applies to every file of that upload, and each one keeps it; change one later in its own dialog. A
-receipt is read for its date, total and merchant, as any receipt is.
+receipt is read for its date, total and merchant, as any receipt is; for an item bought, it then
+offers its total and date under a blank Cost basis and Date acquired, unless another receipt kept
+with it gives a different one. A new item keeps what you add here as it is added.
 
 ## Sale
 

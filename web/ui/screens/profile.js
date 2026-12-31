@@ -418,6 +418,11 @@ function RelationshipDialog({ close, me, r }) {
   const e = save.error || remove.error;
   const all = /** @type {any[]} */ ((/** @type {any} */ (persons.data))?.items || []);
   const list = all.filter((/** @type {any} */ x) => x.id !== f.who);
+  // The other one a stored relationship names stays, by its own name, though no longer offered
+  // for something new (private to another, an inactive user's person, R3.14).
+  const kept = r && f.other && !list.some((/** @type {any} */ x) => x.id === f.other)
+    ? [[f.other, (r.person1.id === f.other ? r.person1 : r.person2).name]]
+    : [];
   return html`
     <${Dialog} title=${r ? 'A Relationship' : 'Add Relationship'} close=${close} onSubmit=${() =>
       save.run().catch(
@@ -459,6 +464,7 @@ function RelationshipDialog({ close, me, r }) {
           errAt(e, 'person1Id')}>
           <${Select} value=${f.other} onChange=${set('other')} options=${[
             ['', 'Choose…'],
+            ...kept,
             ...list.map((/** @type {any} */ x) => [x.id, x.name]),
           ]} />
         </${Field}>

@@ -38,6 +38,12 @@
       a use that comes sooner loads it at once and waits for it: the kit's fields, dialogs,
       menus and pickers, the question asked before a destructive action, the help pane's
       Markdown, sign-in once signed in, and a screen's dialogs, forms and other tabs' bodies.
+      A part drawn at first paint is static, with every card it draws, so none pops in after
+      it; one not drawn until it is chosen (a dialog, a tab other than the first) loads on its
+      first use, whole, its cards with it: an account's Overview cards are in the account
+      page's static graph (with them its Items tab, whose module draws an Overview card), and
+      its Payoff, Positions, Goal and Settings tabs load when opened, the Settings tab with its
+      sync card and a 529's Goal tab with its education projection's cards.
       The entry point imports none of the kit's fields, dialogs, menus or pickers; the frame's
       own menu loads the kit's at its first open; a screen that draws a form at once imports
       its fields. Every screen is a module of its own, loaded by `import()` on its first visit,
@@ -45,14 +51,18 @@
       module. A linked household's window loads nothing ahead of its use: its pages load only
       what the release that draws them carries (S11.10.1.1).
       1. **The first screen** (sign-in, the Dashboard) is under 150 KB compressed.
-      2. **Held per screen.** `web/ui/first-screen.json` records the frame's first-paint
-         modules and gzipped size, and for each screen the router and the entry point name
-         the modules it adds and its first paint's size. A test fails when a screen's first
-         paint gains a module the file does not list (named, with the module that imports
-         it), when it grows more than 2 KB over its recorded size, and past a backstop of 400
-         KB (the frame and the data grid alone come to some 208 KB). `web/dev.sh first-screen`
-         writes the file, in the change that adds to a first paint, so the growth shows in its
-         diff; CI prints each screen's size and its change.
+      2. **Held per part.** A first paint is measured in parts, each file gzipped on its own:
+         the frame; the grid (the kit's grid and the TanStack modules every list screen
+         shares); and each screen's own modules beyond the frame and, where it draws it, the
+         grid. `web/ui/first-screen.json` records each part's modules and gzipped size, and
+         for each screen the router and the entry point name whether its first paint draws the
+         grid. A test fails when a part gains a module the file does not list (named, with the
+         module that imports it), when it grows more than 2 KB over its recorded size, when a
+         screen starts or stops drawing the grid with the file unchanged, and when a part
+         passes its own backstop: the frame 100 KB, the grid 150 KB, a screen's own 200 KB.
+         `web/dev.sh first-screen` writes the file, in the change that adds to a first paint,
+         so the growth shows in its diff; CI prints each part's size, its change and its
+         backstop.
    5. **Cache-busting**: the app is served under `/ui/v/<version>/`, with a one-year cache
       in a release. A build between releases (a `-dev` version, S17.10.2.2) and the dev server
       serve the same paths with `no-cache`, since their files change under one version.

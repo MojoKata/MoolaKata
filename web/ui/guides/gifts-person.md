@@ -33,5 +33,6 @@ person is, and kept for ever.
 ## Documents on a linked server {#linked-documents}
 
 When they are a user of a linked server, the documents that server shares with you about them, read
-only; each opens its file. While the household's copy is locked, open its window to enter its access
-key.
+only; each opens its file, and one marked **not arrived** opens once its file comes. While the
+household's copy is locked, open its window to enter its access key. *Nothing shared about them*:
+that server shares no document about them with you.

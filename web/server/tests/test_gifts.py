@@ -439,7 +439,7 @@ def test_money_given_is_the_users_own_cash_across_plans_and_direct_gifts(doe):
     sp = doe.jane.get("/ui/api/gifts/spending?year=2026").json()
     assert sp["flagged"] == [
         {
-            "person": {"id": doe.lisa, "name": "Lisa Doe", "deleted": False},
+            "person": {"id": doe.lisa, "name": "Lisa Doe", "deleted": False, "relation": None},
             "given": "19500.00",
             "exclusion": "19000.00",
         }
@@ -495,14 +495,14 @@ def test_a_deleted_person_leaves_every_plans_receivers_and_keeps_what_was_given(
         True,
         None,
         "Sam Lee (deleted)'s birthday",
-        [{"id": sam, "name": "Sam Lee", "deleted": True}],
+        [{"id": sam, "name": "Sam Lee", "deleted": True, "relation": None}],
     )
     assert [x["id"] for x in plans(doe.jane)][-1] == bday["id"]
     assert sorted(gifts_of(doe.jane)) == ["Book", "Puzzle"]
     [puzzle] = doe.jane.get("/ui/api/gifts", params={"status": "idea"}).json()["items"]
     assert [x["name"] for x in puzzle["people"]] == ["Lisa Doe"]
     [book] = doe.jane.get("/ui/api/gifts", params={"status": "given"}).json()["items"]
-    assert book["people"] == [{"id": sam, "name": "Sam Lee", "deleted": True}]
+    assert book["people"] == [{"id": sam, "name": "Sam Lee", "deleted": True, "relation": None}]
     assert gifts_of(doe.john) == []
     assert read(doe.john, his["id"])["past"] is True
     years = doe.jane.get(f"/ui/api/gift-plans/{bday['id']}/years").json()["items"]

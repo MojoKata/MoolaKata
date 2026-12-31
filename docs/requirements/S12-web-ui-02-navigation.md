@@ -45,11 +45,13 @@
          **Categorize…**, the count ticked beside it. A row's category changes in its cell
          (S12.20.13): a split, a trade or a transfer has none to change. The Document column
          shows a clip where documents are attached, the count its tooltip, and on a row the
-         person may change, a dim clip that attaches one. **Attach Document…**, beside
+         person may change, a dim clip that attaches one. **Attach…**, beside
          **Categorize…**, attaches documents to the rows ticked, every row included, those the
          person may change, and Activity says how many transactions they went on. These and
          a transaction's dialog attach documents already uploaded (S9.3), and never upload one:
-         the **document picker** is the Documents list in small, its search, its **Kind**
+         the **document picker**, titled **Attach Document**, opens from a button that says
+         **Attach…**, with no noun, since the picker's **Kind** chooses what it attaches. It
+         is the Documents list in small, its search, its **Kind**
          filter on Receipt (any other kind, or Any kind, chosen there) and its **Inbox** /
          **All** switch on Inbox, the documents ticked attached; with nothing in the inbox of
          that kind it says so and links to Documents. A transaction's dialog lists what is
@@ -161,7 +163,8 @@
       **Documents** card as an account's (S12.2.2, S9.3), its documents seen as the person
       is (S9.6); and for a person who is a linked server's user, a read-only **Documents**
       card a link, under its server's name, of the documents it shares with the reader
-      about them, each opening its file, or saying the copy is locked (S11.5.1.2);
+      about them, each opening its file, saying the copy is locked, or that nothing is shared
+      about them (S11.5.1.2.1);
    9. **Giving**: the year's target and progress, donations, organizations and the DAF
       (S7.9);
    10. **Taxes**: the tax-book picker (year and filers), **New tax book** and **Share**, then

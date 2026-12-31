@@ -8,7 +8,7 @@ import { html } from '../app/html.js';
 import { KINDS } from '../components/document-kinds.js';
 import { api } from '../api/client.js';
 import { useApi, useList, useSubmit } from '../app/hooks.js';
-import { ago, date, initials, quantity, symbol } from '../kit/format.js';
+import { ago, andWords, date, initials, quantity, symbol } from '../kit/format.js';
 import { session } from '../store/session.js';
 import { version } from '../app/config.js';
 import { collapsed, helpOpen, privacy } from '../store/prefs.js';
@@ -1356,8 +1356,11 @@ function Documents({ id }) {
   const keptWith = (f) => {
     const on = named.get(f.itemId);
     if (!on) return 'not shared with you';
-    // A person's document names whom it is about, when this server knows them (S11.5.1.2).
-    if (f.itemId === f.id) return f.about ? `about ${f.about}` : 'filed';
+    // A person's document names whom it is about, those this server knows (S11.5.1.2).
+    if (f.itemId === f.id) {
+      const about = (f.about || []).map((/** @type {any} */ a) => a.name);
+      return about.length ? `about ${andWords(about)}` : 'filed';
+    }
     if (f.meta.transactionId) return `a transaction of ${on}`;
     if (f.meta.giftId) return `a gift of ${on}`;
     if (f.meta.donationId) return `a donation of ${on}`;

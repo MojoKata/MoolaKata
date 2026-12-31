@@ -181,6 +181,39 @@ def test_a_user_reads_the_households_people_by_name_and_owns_those_they_may_chan
     assert seen == [("Abe Doe", "read"), ("Jane", "owner"), ("John", "read"), ("Zed Doe", "owner")]
 
 
+def test_what_offers_people_leaves_out_one_private_to_another_and_an_inactive_users(server, two):
+    """R3.14, S10.1.7: what offers people for something new (the household's people, which
+    every picker reads, and a tax book's dependents to add) leaves out a person private to
+    another and an inactive user's person; one a record already names still opens by id, and
+    the record saves again keeping them."""
+    jane, _ = two
+    make_user(server, "ruth")
+    with server.db.tx(unscoped="test") as s:
+        jane_id, john_id, ruth_id = _ids(s, "jane", "john", "ruth")
+        people.make(s, "Mia Doe", "female", john_id).private = True
+        people.make(s, "Abe Doe", "female", john_id)
+        ruth_person = s.get(Person, s.get(User, ruth_id).personId)
+        ruth_pid, ruth_name = ruth_person.id, ruth_person.name
+    known = relate(jane, me(jane), ruth_pid, "friend")
+    with server.db.tx(unscoped="test: Ruth made inactive") as s:
+        s.get(User, ruth_id).active = False
+    offered = [p["name"] for p in jane.get("/ui/api/persons").json()["items"]]
+    assert "Abe Doe" in offered and "Mia Doe" not in offered and ruth_name not in offered
+    with server.db.read(user=jane_id) as s:
+        assert ruth_pid not in {p.id for p, _ in people.choosable(s, jane_id)}
+        assert ruth_pid in {p.id for p, _ in people.visible(s, jane_id)}
+    r = make(jane, "TaxBk", year=2026, filers=[jane_id])
+    assert r.status_code == 200, r.text
+    path = f"/ui/api/tax-books/{r.json()['id']}/dependent-candidates"
+    named = [x["name"] for x in jane.get(path).json()["items"]]
+    assert "Abe Doe" in named and "Mia Doe" not in named and ruth_name not in named
+    # Named already: she opens, and the relationship naming her saves again keeping her.
+    r = jane.get(f"/ui/api/persons/{ruth_pid}")
+    assert (r.status_code, r.json()["name"]) == (200, ruth_name)
+    kept = saved(change(jane, "Rltn", known, fromDate="2020-04-02"))
+    assert (kept["person2"]["id"], kept["fromDate"]) == (ruth_pid, "2020-04-02")
+
+
 def test_a_person_unseen_is_not_found_and_one_seen_but_not_theirs_is_read_only(server, two):
     """S10.10.2: whatever session asks, a person the user doesn't read is not found, and
     one they read but may not change is refused with who changes them."""

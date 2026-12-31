@@ -55,12 +55,14 @@ class PersonRow(Model):
     version: int
 
 
-def _rows(s, c: Caller) -> list[PersonRow]:
+def _rows(s, c: Caller, listed) -> list[PersonRow]:
+    """`listed`: the people and what the caller holds of each, as `access.listing` gives
+    them."""
     me = s.get(User, c.id)
     words = tree.relation_to(s, me.personId)
     users = people.users_by_person(s)
     out = []
-    for p, held in access.listing(s, Person, c.id, sorting="default"):
+    for p, held in listed:
         u = users.get(p.id)
         creator = s.get(User, p.ownerId) if p.ownerId else None
         rel = words.get(p.id)
@@ -88,14 +90,19 @@ def _rows(s, c: Caller) -> list[PersonRow]:
 
 
 def _row(s, c: Caller, person_id: str) -> PersonRow:
-    return next(r for r in _rows(s, c) if r.id == person_id)
+    """One person the caller reads, whether or not they are offered for something new: a
+    record that names them opens them (R3.14)."""
+    [row] = _rows(s, c, access.listing(s, Person, c.id, Person.id == person_id,
+                                       sorting="default"))  # fmt: skip
+    return row
 
 
 @router.get("/persons", response_model=list[PersonRow])
 def list_persons(request: Request, c: Caller = Depends(caller)):
-    """The household's people the caller can see, with how each is related to them."""
+    """The household's people the caller may choose for something new, with how each is
+    related to them: every picker's and the household's people list (R3.14)."""
     with server(request).db.read(user=c.id) as s:
-        return _rows(s, c)
+        return _rows(s, c, people.choosable(s, c.id))
 
 
 class Clash(Model):
@@ -309,9 +316,15 @@ def list_relationships(request: Request, person: str | None = None, c: Caller = 
         return [_rel_out(s, c, r) for r in rows]
 
 
-def _apply(s, c: Caller, r: Relationship, body: RelationshipIn) -> None:
+def _apply(s, c: Caller, r: Relationship, body: RelationshipIn, kept=()) -> None:
+    """`kept`: the people the relationship names already, who stay though no longer offered
+    (R3.14); another is one the caller may choose."""
     for i in (body.person1Id, body.person2Id):
         people.get(s, c.id, i)
+    refuse_all([
+        *people.unchoosable(s, "person1Id", [body.person1Id], kept),
+        *people.unchoosable(s, "person2Id", [body.person2Id], kept),
+    ])  # fmt: skip
     if not people.may_relate(s, c.id, body.person1Id, body.person2Id):
         raise Problem(403, "not-in-it", "Only an admin can add a relationship you are not in.")
     if body.relation != "family":
@@ -408,7 +421,7 @@ def _relationship_update(ctx, r: Relationship, body: RelationshipRecord) -> None
     s, c = ctx.s, ctx.caller
     before = (r.relation, r.person1Id, r.person2Id)
     dates = (r.fromDate, r.toDate)
-    _apply(s, c, r, body)
+    _apply(s, c, r, body, before[1:])
     changed = before != (r.relation, r.person1Id, r.person2Id) or dates != (r.fromDate, r.toDate)
     people.confirm(s, c.id, r, fresh=changed)
     s.flush()

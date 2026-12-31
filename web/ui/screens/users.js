@@ -75,8 +75,8 @@ export default function Users() {
               )}</div></div>
               <${RowActions} actions=${[
                 {
-                  glyph: 'play',
-                  tip: 'Make Active',
+                  glyph: 'check',
+                  tip: 'Activate',
                   tone: 'accent',
                   why: busy === x.id ? 'Working…' : null,
                   onClick: () => setActive(x, true),

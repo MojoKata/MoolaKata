@@ -389,7 +389,7 @@ The rulings the rest of the requirements apply.
     tooltips, toasts, messages and pills. What a control looks like sets its words, whatever
     it is underneath. One that **looks like a button** (a button, a link drawn as one, a
     dialog's **Save**) presents an action: it reads as a command, a verb or a verb and its
-    noun, in Title Case and with no article (*Attach Document…*, *Send Test Email*, *Add
+    noun, in Title Case and with no article (*Attach…*, *Send Test Email*, *Add
     Donation*). One that **looks like a link** (a link, a button drawn as one) is in sentence
     case, its words freer (*Back to the dashboard*); a screen's name in it keeps its capitals
     (*Change it in Projections*). A dropdown menu's items may keep an article (*Add a
@@ -405,10 +405,11 @@ The rulings the rest of the requirements apply.
     draws every such row.
 14. **Private and inactive keep people out of new choices, never out of records.** A private
     person, or an inactive user, is left out of every list and choice that offers people for
-    something new (pickers, the household's people list, suggestions). A record that already
-    refers to them keeps the reference: it can be read, used and saved again, and it shows
-    their name. Private exists to keep everyone's lists to their own circle, not to hide that
-    someone exists. Nothing else of a person not shared with the one looking is shown beyond
+    something new (pickers, the household's people list, suggestions), and a save that names
+    one of them anew is refused at that person's field. A record that already refers to them
+    keeps the reference: it can be read, used and saved again, and it shows their name.
+    Private exists to keep everyone's lists to their own circle, not to hide that someone
+    exists. Nothing else of a person not shared with the one looking is shown beyond
     their name; what a record needs of the person it names is used, never shown as their
     details (a college projection's first year of school counts from its beneficiary's birth
     year). A gift for a user is still never shown to that user, nor a gift plan they receive

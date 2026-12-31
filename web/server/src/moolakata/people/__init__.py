@@ -215,6 +215,38 @@ def visible(s: Session, user_id: str) -> list[tuple[Person, str]]:
     ]
 
 
+def choosable(s: Session, user_id: str) -> list[tuple[Person, access.Perms]]:
+    """The people the user may choose for something new (R3.14), with what they hold of each:
+    those they read, which leaves out one private to another, but an inactive user's person.
+    Every list that offers people reads it (the household's people, a picker, a suggestion);
+    a record that already names one of them keeps them, by its own reference."""
+    inactive = sorted(_inactive_people(s))
+    return access.listing(s, Person, user_id, Person.id.not_in(inactive), sorting="default")
+
+
+def _inactive_people(s: Session) -> set[str]:
+    """The inactive users' people. Read as the server: a user's session may no longer read an
+    inactive user, and only the ids are used, to leave their people out."""
+    q = select(User.personId).where(
+        User.deleted == false(), User.active == false(), User.personId.is_not(None)
+    )
+    return set(s.scalars(scoping.unscoped(q, "the inactive users' people (R3.14)")))
+
+
+def unchoosable(s: Session, field: str, person_ids, kept=()) -> list[FieldError]:
+    """Each person a save names anew who is not one to choose for something new (`choosable`,
+    R3.14), refused at `field` as `person-inactive`: an inactive user's person. One the record
+    already names (`kept`) saves again. One the caller does not read at all, private to
+    another, is left to the save's own refusal of someone unknown, which names no one."""
+    new = [p for p in dict.fromkeys(person_ids) if p and p not in set(kept)]
+    gone = [p for p in new if p in _inactive_people(s)] if new else []
+    named = names(s, gone)
+    return [
+        FieldError(field, "person-inactive", f"{named[p]} must be an active user to be chosen.")
+        for p in gone
+    ]
+
+
 def names(s: Session, person_ids: list[str]) -> dict[str, str]:
     """Each person's name, whether or not the reader may see the person: a record the reader
     sees names whoever it names (R3.14), and only the name is read."""

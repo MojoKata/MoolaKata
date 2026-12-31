@@ -115,7 +115,7 @@ def test_reload_after_a_change_elsewhere_names_each_document(browser, household,
     reload.wait_for()
     reload.click()
     wait(page, ".dialog footer button.primary:enabled", problems)
-    tab(page, problems, "Valuation")
+    # Its photos and documents follow its fields on the General tab (S1.10.6).
     wait(page, '.dialog .list-item:has-text("eagle.png")', problems)
     assert page.locator('.dialog button[aria-label="Remove eagle.png"]').count() == 1
     assert [p for p in problems if not p.startswith("412 for")] == []

@@ -194,7 +194,7 @@ def test_a_reader_views_a_transaction_without_what_its_row_shows(browser, househ
     wait(page, ".dialog #f-kind", problems)
     dialog = page.locator(".dialog")
     assert page.locator("#dialog-title").inner_text() == "Transaction"
-    for name in ("Delete", "Save", "Add Lot", "Attach Document…"):
+    for name in ("Delete", "Save", "Add Lot", "Attach…"):
         off(dialog, name)
     # Read, every field is its read persona: no control to type in or choose from.
     body = dialog.locator(".body")
@@ -265,9 +265,11 @@ def test_a_readers_item_shows_its_changes_off(browser, household, reader):
     assert dialog.locator('[data-help="residence-periods"]').is_visible()
     off(dialog, "Add Period")
     assert dialog.locator(".chips button").count() == 0
-    # What belongs to it is on its Valuation tab (S1.10.6), its changes off there too.
+    # Its photos and documents follow its fields (S1.10.6), never added to by a reader.
+    off(dialog, "Add")
+    # What else belongs to it is on its Valuation tab, its changes off there too.
     dialog.locator('[role=tab]:has-text("Valuation")').click()
-    for name in ("Add Valuation", "Add Improvement", "Add", "Record Sale…"):
+    for name in ("Add Valuation", "Add Improvement", "Record Sale…"):
         off(dialog, name)
     off(dialog, "Remove Kitchen remodel")
     assert problems == []

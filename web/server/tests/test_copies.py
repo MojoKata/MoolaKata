@@ -513,39 +513,110 @@ def test_a_linked_file_the_copy_names_no_name_for_is_a_file(server, setup):
     assert got.headers["content-disposition"] == "inline; filename*=UTF-8''file"
 
 
-def test_a_persons_document_is_named_by_whom_it_is_about_and_shown_on_their_page(server, setup):
-    # S11.5.1.2: a document shared on its own naming a user of its server who is known here is
-    # named by them in the copy's Documents list, and listed on the page of the person they are
-    # here; one about someone not known here is named by no one; a locked copy's card says so,
-    # and one the link shares nothing with has none.
-    from test_documents import png
-
+def _about_users(server, link_id, *names):
+    """The link's users of these names (`candace` is Candace Doe), each a remote user here
+    with a person of their own: their persons' ids, in that order."""
     from moolakata.links import manage
     from moolakata.store.entities.users import User
 
-    link_id, admin, jane, john = setup
     with server.db.tx(unscoped="test") as s:
-        users = [{"id": "candace", "username": "candace", "displayName": "Candace Doe"}]
+        users = [{"id": n, "username": n, "displayName": f"{n.title()} Doe"} for n in names]
         manage.apply_directory(s, s.get(Link, link_id), {"users": users})
     with server.db.read(unscoped="test") as s:
-        person = s.scalars(select(User.personId).where(User.linkId == link_id)).one()
+        by = dict(
+            s.execute(select(User.remoteId, User.personId).where(User.linkId == link_id)).all()
+        )
+    return [by[n] for n in names]
+
+
+def test_a_persons_document_is_named_by_whom_it_is_about_and_shown_on_their_page(server, setup):
+    # S11.5.1.2: a document shared on its own naming users of its server who are known here is
+    # named by each of them, in its order, in the copy's Documents list, and listed on the page
+    # of each person they are here; one about someone not known here is named by no one, and a
+    # name in no shape a list has names no one either.
+    from test_documents import png
+
+    link_id, admin, jane, _ = setup
+    candace, bill = _about_users(server, link_id, "candace", "bill")
     words = admin.post(f"/ui/api/settings/links/{link_id}/copy-key").json()["words"]
-    about, _, _ = _document_in_copy(server, link_id, words, jane, png((1, 2, 3)),
-                                    shared_alone=True,
-                                    meta={"kind": "certificate", "about": "candace"})  # fmt: skip
-    stranger, _, _ = _document_in_copy(server, link_id, words, jane, png((4, 5, 6)),
-                                       shared_alone=True,
-                                       meta={"kind": "certificate", "about": "nobody"})  # fmt: skip
+
+    def alone(color, about):
+        """A certificate shared on its own, its `meta` naming whom it is about so."""
+        meta = {"kind": "certificate", "about": about}
+        return _document_in_copy(
+            server, link_id, words, jane, png(color), shared_alone=True, meta=meta
+        )[0]
+
+    both = alone((1, 2, 3), ["bill", "nobody", "candace", "bill"])
+    hers = alone((7, 8, 9), ["candace"])
+    stranger = alone((4, 5, 6), ["nobody"])
+    odd = alone((4, 4, 4), "candace")
     listed = {f["id"]: f for f in jane.get(f"/ui/api/linked/{link_id}/files").json()["items"]}
-    assert (listed[about]["about"], listed[about]["aboutPersonId"]) == ("Candace Doe", person)
-    assert (listed[stranger]["about"], listed[stranger]["aboutPersonId"]) == (None, None)
-    (card,) = jane.get(f"/ui/api/persons/{person}/linked-documents").json()["items"]
+    assert listed[both]["about"] == [
+        {"name": "Bill Doe", "personId": bill},
+        {"name": "Candace Doe", "personId": candace},
+    ]
+    assert listed[hers]["about"] == [{"name": "Candace Doe", "personId": candace}]
+    assert listed[stranger]["about"] == [] and listed[odd]["about"] == []
+    (card,) = jane.get(f"/ui/api/persons/{candace}/linked-documents").json()["items"]
     assert (card["linkId"], card["serverName"], card["locked"]) == (link_id, "doe-parents", False)
-    assert [f["id"] for f in card["files"]] == [about]
-    assert john.get(f"/ui/api/persons/{person}/linked-documents").json()["items"] == []
+    assert sorted(f["id"] for f in card["files"]) == sorted([both, hers])
+    (card,) = jane.get(f"/ui/api/persons/{bill}/linked-documents").json()["items"]
+    assert [f["id"] for f in card["files"]] == [both]
+
+
+def test_a_linked_users_card_is_empty_locked_or_gone_as_its_link_stands(server, setup):
+    # S11.5.1.2.1: every person who is a user of a live link has its card: empty while it
+    # shares no document with the reader, whatever its copy's state; locked while it shares
+    # one and its copy is locked; none once the link has ended.
+    from test_documents import png
+
+    link_id, admin, jane, john = setup
+    (candace,) = _about_users(server, link_id, "candace")
+    path = f"/ui/api/persons/{candace}/linked-documents"
+    (card,) = jane.get(path).json()["items"]
+    assert (card["locked"], card["files"]) == (False, [])
+    words = admin.post(f"/ui/api/settings/links/{link_id}/copy-key").json()["words"]
+    _document_in_copy(server, link_id, words, jane, png((1, 2, 3)), shared_alone=True,
+                      meta={"kind": "certificate", "about": ["candace"]})  # fmt: skip
+    (card,) = john.get(path).json()["items"]
+    assert (card["locked"], card["files"]) == (False, [])
     assert jane.post(f"/ui/api/linked/{link_id}/lock").is_success
-    (card,) = jane.get(f"/ui/api/persons/{person}/linked-documents").json()["items"]
-    assert card["locked"] and card["files"] == []
+    (card,) = jane.get(path).json()["items"]
+    assert (card["locked"], card["files"]) == (True, [])
+    with server.db.tx(unscoped="test") as s:
+        s.get(Link, link_id).state = "paused"
+    (card,) = jane.get(path).json()["items"]
+    assert card["locked"]
+    with server.db.tx(unscoped="test") as s:
+        s.get(Link, link_id).state = "ended"
+    assert jane.get(path).json()["items"] == []
+
+
+def test_a_linked_users_card_its_worker_refuses_is_this_servers_refusal(server, setup, monkeypatch):
+    # S11.10.1: what the copy's worker refuses, or could not answer, is said as this server's
+    # own problem, never passed on as it came.
+    from test_documents import png
+
+    from moolakata.links import workers
+
+    link_id, admin, jane, _ = setup
+    (candace,) = _about_users(server, link_id, "candace")
+    words = admin.post(f"/ui/api/settings/links/{link_id}/copy-key").json()["words"]
+    _document_in_copy(server, link_id, words, jane, png((1, 2, 3)), shared_alone=True,
+                      meta={"kind": "certificate", "about": ["candace"]})  # fmt: skip
+    path = f"/ui/api/persons/{candace}/linked-documents"
+
+    def broken(*a, **k):
+        raise workers.WindowError(503, "worker", "Its window could not be drawn")
+
+    monkeypatch.setattr(workers, "forward", broken)
+    r = jane.get(path)
+    assert (r.status_code, r.json()["code"]) == (503, "worker")
+    body = json.dumps({"code": "not-found", "detail": "Not found"}).encode()
+    monkeypatch.setattr(workers, "forward", lambda *a, **k: (404, [], iter([body])))
+    r = jane.get(path)
+    assert (r.status_code, r.json()["code"]) == (404, "not-found")
 
 
 def test_a_copy_is_shown_unlocked_at_the_time_its_words_opened_it(server, setup):

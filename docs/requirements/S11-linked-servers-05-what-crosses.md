@@ -23,15 +23,23 @@
          from Here* beside the accounts and the rest, and shown on the copy's **Documents**
          screen (S11.9).
       2. **A person's document names whom it is about.** A document shared on its own that is
-         kept on a person (S9.3) who is a user of its server crosses naming that user (`about`,
-         `docs/link-protocol.md` §4.4), the first such person it is kept on when there are
-         several. On the receiving side, where that user is a remote user here (S10.3.3.1), it
-         shows on the page of the person they are here (S10.10.1), in a read-only **Documents**
-         card under the server's name, each opening its file, and the copy's **Documents**
-         screen names it *about Jane Doe*. A person not a user of the source, or a user not
-         known here, leaves it as any document shared on its own. Naming them sends nothing of
-         the person's record, which crosses only as an item of its own (S11.3.1.1.2) or with a
-         gift plan (S11.3.1.1.3).
+         kept on people (S9.3) who are users of its server crosses naming each of those users
+         (`about`, `docs/link-protocol.md` §4.4), in the order it was kept on them. On the
+         receiving side, where such a user is a remote user here (S10.3.3.1), it shows on the
+         page of the person they are here (S10.10.1), and the copy's **Documents** screen names
+         it by everyone it names that is known here, in a list (*about Jane Doe*, *about Jane
+         Doe and John Doe*, *about Jane Doe, John Doe and Lisa Doe*). A person not a user of
+         the source, or a user not known here, is left out; a document none of whose people is
+         known here is any document shared on its own. Naming them sends nothing of the
+         person's record, which crosses only as an item of its own (S11.3.1.1.2) or with a gift
+         plan (S11.3.1.1.3).
+         1. **The person's page.** Every person here who is a user of a linked server, active
+            or paused, has a read-only **Documents** card for that link, under the server's
+            name: the documents it shares with the reader about them, each opening its file,
+            one still on its way listed *not arrived* with its kind and date (S11.4); *Locked:
+            open doe-parents to enter its access key* while its copy is locked and it shares a
+            document with the reader; and *Nothing shared about them* when it shares none with
+            the reader, or none it shares is about them.
    2. **Never**: secrets, categorization rules, imports and their mappings and layouts,
       groups, private tags (S2.6.1), a self-custody wallet's keys and addresses, a gift plan
       for a person who is a user of that server, and one to anyone there it doesn't name as a

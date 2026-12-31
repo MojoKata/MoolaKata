@@ -2,6 +2,14 @@
 // Do not edit: web/check fails when this file differs from what the routes give.
 
 /**
+ * One whom a person's document is about (S11.5.1.2): a user of its server by name, and
+ * the person they are here.
+ * @typedef {Object} AboutPerson
+ * @property {string} name
+ * @property {(string | null)} personId
+ */
+
+/**
  * What the reader may do with a record, and whether it is theirs (docs/schema.md §7), as
  * its access view says. It travels only from the server: no request body has it.
  * @typedef {Object} Access
@@ -2438,8 +2446,7 @@
  * @property {(string | null)} thumbnail
  * @property {Object<string, unknown>} meta
  * @property {boolean} [arrived]
- * @property {(string | null)} [about]
- * @property {(string | null)} [aboutPersonId]
+ * @property {Array<AboutPerson>} [about]
  */
 
 /**
@@ -2453,8 +2460,8 @@
  */
 
 /**
- * A linked server's documents about a person here, one link's (S11.5.1.2): its files, or
- * none while its copy is locked.
+ * A linked server's documents about a person here, one link's (S11.5.1.2): its files,
+ * none when it shares no document with the reader, or none while its copy is locked.
  * @typedef {Object} LinkedPersonFiles
  * @property {string} linkId
  * @property {string} serverName
@@ -3750,6 +3757,7 @@
  * @property {string} id
  * @property {string} name
  * @property {boolean} [deleted]
+ * @property {(string | null)} [relation]
  */
 
 /**
@@ -4430,6 +4438,7 @@
  *   | "periods-outside"
  *   | "periods-overlap"
  *   | "person-exists"
+ *   | "person-inactive"
  *   | "person-invalid"
  *   | "person-is-user"
  *   | "person-read-only"
@@ -5084,6 +5093,7 @@
  *       | "periods-outside"
  *       | "periods-overlap"
  *       | "person-exists"
+ *       | "person-inactive"
  *       | "person-invalid"
  *       | "person-is-user"
  *       | "person-read-only"
