@@ -727,7 +727,7 @@ def test_an_amount_signed_both_ways_is_refused(text):
     read over the other: it is refused."""
     with pytest.raises(ReadError) as refused:
         statements.parse_amount(text)
-    assert str(refused.value) == f"{text} must have a minus or CR, not both."
+    assert (refused.value.code, refused.value.values) == ("amount-signed-twice", {"text": text})
 
 
 def test_a_statement_with_an_amount_signed_both_ways_is_refused_naming_its_line():
@@ -735,15 +735,15 @@ def test_a_statement_with_an_amount_signed_both_ways_is_refused_naming_its_line(
     naming the line, for the person to correct the file or keep it as it is."""
     with pytest.raises(ReadError) as refused:
         parse("Deposits\n09/03 PAYROLL 50.00\n09/05 RETURN -2.00 CR")
-    assert str(refused.value) == (
-        "The line “09/05 RETURN -2.00 CR” cannot be read: -2.00 CR must have a minus or CR, not "
-        "both."
+    assert (refused.value.code, refused.value.values) == (
+        "line-amount-signed-twice",
+        {"line": "09/05 RETURN -2.00 CR", "text": "-2.00 CR"},
     )
     with pytest.raises(ReadError) as refused:
         parse("Beginning Balance -100.00 CR\n09/03 PAYROLL 50.00")
-    assert str(refused.value) == (
-        "The line “Beginning Balance -100.00 CR” cannot be read: -100.00 CR must have a minus or "
-        "CR, not both."
+    assert (refused.value.code, refused.value.values) == (
+        "line-amount-signed-twice",
+        {"line": "Beginning Balance -100.00 CR", "text": "-100.00 CR"},
     )
 
 
@@ -753,9 +753,7 @@ def test_a_refused_lines_words_are_its_first_80_characters():
     line = "09/05 RETURN OF GOODS " + "X" * 58 + " -2.00 CR"
     with pytest.raises(ReadError) as refused:
         parse(f"Deposits\n  {line}  ")
-    assert str(refused.value) == (
-        f"The line “{line[:80]}” cannot be read: -2.00 CR must have a minus or CR, not both."
-    )
+    assert refused.value.values == {"line": line[:80], "text": "-2.00 CR"}
 
 
 def test_a_balance_lines_balance_is_its_last_amount():

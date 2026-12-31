@@ -169,16 +169,13 @@ def test_a_file_to_fetch_without_its_sealed_length_and_hash_is_refused(fetch):
     # refused whole, before any of it is kept.
     with pytest.raises(changes.ChangeError) as e:
         changes.required({"upTo": 3, "asOf": "2024-07-01T00:00:00", "fetch": fetch})
-    assert str(e.value) == (
-        "Change 3 names a file to fetch that is not whole: each needs an id that can name a file,"
-        " and its sealed length and hash."
-    )
+    assert (e.value.code, e.value.values) == ("change-fetch-invalid", {"seq": "3"})
 
 
 def test_a_file_removed_by_no_id_is_refused():
     with pytest.raises(changes.ChangeError) as e:
         changes.required({"upTo": 3, "asOf": "2024-07-01T00:00:00", "filesRemoved": [1]})
-    assert str(e.value) == "Change 3 names a file removed by no id."
+    assert (e.value.code, e.value.values) == ("change-removed-id-missing", {"seq": "3"})
 
 
 def test_a_files_name_is_one_line_cut_to_its_bound():

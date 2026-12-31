@@ -106,7 +106,6 @@ SAID = {
         "code-invalid",
         "copy-later",
         "host-changed",
-        "key-exists",
         "link-active",
         "link-ended",
         "link-invited",
@@ -116,14 +115,10 @@ SAID = {
         "not-arrived",
         "not-confirmed",
         "not-moolakata-courier",
-        "not-named",
         "protocol-unsupported",
         "refused",
-        "release-attested",
         "replayed",
         "state-invalid",
-        "too-many-tries",
-        "too-many-wrong",
         "unreachable",
         "unsigned",
         "file-type",
@@ -132,9 +127,6 @@ SAID = {
         "address-invalid",
         "source-failed",
         "courier-not-paired",
-    },
-    "a file that cannot be read, its reader's own words (the importers' ReadError)": {
-        "mapping-does-not-read",
     },
 }
 SAID_CODES = set().union(*SAID.values())
@@ -197,7 +189,6 @@ SAID_FILES = {
     "releases/upload.py",
     "ui/connector.py",
     "ui/courier.py",
-    "ui/imports.py",
     "ui/linked.py",
     "ui/links.py",
     "ui/projections.py",
@@ -558,3 +549,17 @@ def test_a_model_refusal_without_its_bound_is_said_as_any_other(kind, ctx):
     said: the refusal is the plain one, never words with a value missing."""
     got = errors.model_refusal("name", kind, ctx)
     assert (got.field, got.code, got.values) == ("name", "invalid-value", {})
+
+
+def test_a_stored_message_is_made_again_while_it_fits_else_read_by_its_stored_words():
+    """S17.3.11: a row keeps its code, its values and the words made when it was stored; it is
+    read by the table while the table has the code and the values fit its template, else by
+    those words: a retired code, or values its template no longer takes all of."""
+    from moolakata import said
+
+    code, values, text = said.kept(said.Said("file-column-missing", {"column": "Date"}))
+    assert text == words.text("file-column-missing", {"column": "Date"})
+    assert said.stored(code, values, text) == said.Said("file-column-missing", {"column": "Date"})
+    assert said.stored("zz-retired", values, text) == text, "a code the table no longer has"
+    assert said.stored(code, "{}", text) == text, "values that no longer fit its template"
+    assert said.stored(None, "{}", None) is None

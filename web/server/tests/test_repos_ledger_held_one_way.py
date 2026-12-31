@@ -17,7 +17,6 @@ from moolakata.store.repos import ledger
 DAY = dt.date(2026, 10, 1)
 CALL = "AAPL261218C00250000"  # AAPL 18 Dec 26 250 C
 PUT = "AAPL261218P00250000"  # AAPL 18 Dec 26 250 P
-REFUSED = ": fix the file, or record it on Positions."
 
 
 @pytest.fixture
@@ -51,10 +50,11 @@ def test_a_files_buy_to_open_meeting_its_contract_held_short_refuses_the_file(bo
     _import(book, _open("sell-to-open", DAY - dt.timedelta(days=30), CALL, 1, "O1"), name="a.ofx")
     with pytest.raises(ReadError) as refused:
         _import(book, _open("buy-to-open", DAY, CALL, 1, "O2"), name="b.ofx")
-    assert str(refused.value) == (
-        "AAPL 18 Dec 26 250 C cannot be bought to open on Oct 1, 2026 while the account is short "
-        "1 of it" + REFUSED
-    )
+    assert (refused.value.code, refused.value.values) == (
+        "trade-held-other-way",
+        {"symbol": "AAPL 18 Dec 26 250 C", "did": "bought", "date": "2026-10-01",
+         "side": "short", "count": "1"},
+    )  # fmt: skip
 
 
 def test_a_files_sell_to_open_meeting_its_contract_held_long_refuses_the_file(book):
@@ -62,10 +62,11 @@ def test_a_files_sell_to_open_meeting_its_contract_held_long_refuses_the_file(bo
     _import(book, _open("buy-to-open", DAY - dt.timedelta(days=30), PUT, 2, "O1"), name="a.ofx")
     with pytest.raises(ReadError) as refused:
         _import(book, _open("sell-to-open", DAY, PUT, 1, "O2"), name="b.ofx")
-    assert str(refused.value) == (
-        "AAPL 18 Dec 26 250 P cannot be sold to open on Oct 1, 2026 while the account is long 2 "
-        "of it" + REFUSED
-    )
+    assert (refused.value.code, refused.value.values) == (
+        "trade-held-other-way",
+        {"symbol": "AAPL 18 Dec 26 250 P", "did": "sold", "date": "2026-10-01",
+         "side": "long", "count": "2"},
+    )  # fmt: skip
 
 
 def test_a_file_is_refused_only_for_what_it_leaves_meeting_the_other_way(book):

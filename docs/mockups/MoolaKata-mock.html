@@ -4284,7 +4284,7 @@ DIALOGS.statementShort = () => {
 // keeping it as it is is offered, as for one whose lines cannot be read.
 DIALOGS.statementRefused = () => ({ title: 'Import Transactions', body: `<div class="drop">${icon('upload')}<div><b>umb-statement-2026-09.pdf</b> · 212 KB</div></div>
   <div class="row mt">${field('Into account', sel(['Joint Household', 'Emergency Savings'], 'Joint Household'))}</div>
-  <div class="notice warn" role="alert">${icon('alert')}<div>The line “09/22 DUKE ENERGY -188.40 CR” cannot be read: -188.40 CR must have a minus or CR, not both. It can be kept as it is. <button class="btn sm" data-act="dlg" data-v="statementKeep">Keep It without Reading</button></div></div>
+  <div class="notice warn" role="alert">${icon('alert')}<div>Statement not read: the line “09/22 DUKE ENERGY -188.40 CR” has -188.40 CR, with both a minus and CR <button class="btn sm" data-act="dlg" data-v="statementKeep">Keep It without Reading</button></div></div>
   <p class="small"><a data-act="dlg" data-v="statementKeep">Keep a statement without reading it</a></p>`, ok: 'Import' });
 // A loan's statement (S1.9.3): a line dated before the loan starts is left out and kept when
 // saved, which its pill's tooltip says, for as long as it would be imported.

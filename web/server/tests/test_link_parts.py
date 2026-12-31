@@ -6,6 +6,7 @@ from sqlalchemy import select
 from test_gate import Side, link_side  # noqa: F401
 
 from moolakata import words
+from moolakata import words as msg
 from moolakata.ids import SYSTEM
 from moolakata.links import copyapply, keys, signing
 from moolakata.store.entities.users import User
@@ -227,16 +228,14 @@ def test_a_value_the_peer_sent_is_quoted_in_this_servers_refusals_only_as_shown(
     said = said or "(not shown)"
     with pytest.raises(changes.ChangeError) as e:
         changes.verify(keys.raw_public(_key().public_key()), {"upTo": seq})
-    assert str(e.value) == f"Change {said} is not signed by the linked server's key."
+    assert (e.value.code, e.value.values) == ("change-unsigned", {"seq": said})
     if not isinstance(seq, int):  # a sequence that isn't a whole number isn't a change's
         with pytest.raises(changes.ChangeError) as e:
             copyapply.shape({"upTo": seq})
-        assert str(e.value) == f"Change {said} is not in the shape of a change."
+        assert (e.value.code, e.value.values) == ("change-shape-invalid", {"seq": said})
     with pytest.raises(changes.ChangeError) as e:
         receive._take_removals(None, "Lnk_1", {"upTo": seq, "items": []})
-    assert str(e.value) == (
-        f"Change {said} holds more than removals and narrowings: a paused link takes only those."
-    )
+    assert (e.value.code, e.value.values) == ("change-paused-refused", {"seq": said})
 
 
 def test_the_protocols_a_peer_says_it_speaks_are_quoted_only_as_shown():
@@ -344,7 +343,7 @@ def test_a_document_not_shared_or_not_sealable_is_refused_not_shared(link_side, 
         403,
         {
             "code": "not-shared",
-            "message": "No file is sent yet: the other server's copy has no access key.",
+            "message": msg.text("file-copy-key-missing", {}),
         },
     )
 
@@ -355,11 +354,11 @@ def test_a_delivered_change_that_doesnt_check_is_refused_and_the_link_shows_it(l
 
     assert _post(link_side, "/link/v1/deliver", {"change": {"upTo": 1, "removed": []}}) == (
         403,
-        {"code": "change-refused", "message": "Change 1 is not signed by the linked server's key."},
+        {"code": "change-refused", "message": msg.text("change-unsigned", {"seq": "1"})},
     )
     with link_side.srv.db.read(unscoped="test") as s:
         row = s.get(Link, link_side.counted)
-        assert row.refusal == "Change 1 is not signed by the linked server's key."
+        assert row.refusal == msg.text("change-unsigned", {"seq": "1"})
         assert row.failingSince is None
 
 

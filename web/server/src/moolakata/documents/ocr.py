@@ -18,6 +18,8 @@ import io
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..importers import parsed
+
 TEXT_LAYER_CHARS = 20
 MAX_PAGES = 3  # a document's
 STATEMENT_PAGES = 30  # a scanned statement's, each page read in turn within its time limit
@@ -44,8 +46,8 @@ MODELS = {
 }
 
 
-class ReadError(Exception):
-    """A document that couldn't be read, with the reason a person is shown."""
+# A document that cannot be read, by its code and values, as an import's file (S17.3.11).
+ReadError = parsed.ReadError
 
 
 @dataclass
@@ -69,11 +71,9 @@ def check_models() -> dict[str, Path]:
     for key, (name, digest) in MODELS.items():
         path = folder / name
         if not path.exists():
-            raise ReadError(f"the OCR model {name} is not installed")
+            raise ReadError("ocr-model-missing", name=name)
         if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
-            raise ReadError(
-                f"the OCR model {name} does not match the one this release was built with"
-            )
+            raise ReadError("ocr-model-mismatch", name=name)
         out[key] = path
     return out
 
@@ -166,7 +166,7 @@ def text_layer(data: bytes) -> list[str] | None:
     try:
         pdf = pdfium.PdfDocument(data)
     except Exception:
-        raise ReadError("the PDF cannot be opened") from None
+        raise ReadError("file-pdf-unread") from None
     try:
         texts = [pdf[i].get_textpage().get_text_range() for i in range(len(pdf))]
     finally:
@@ -231,7 +231,7 @@ def _read_pdf(data: bytes, pages: int, check: bool) -> Read:
     try:
         pdf = pdfium.PdfDocument(data)
     except Exception:
-        raise ReadError("the PDF cannot be opened") from None
+        raise ReadError("file-pdf-unread") from None
     lines: list[str] = []
     text_pages: list[tuple[int, list[str]]] = []
     ocred = 0
@@ -270,10 +270,10 @@ def read(data: bytes, media_type: str, pages: int = MAX_PAGES, check: bool = Fal
         pi_heif.register_heif_opener()
         img = Image.open(io.BytesIO(data))
         if img.size[0] * img.size[1] > MAX_PIXELS:
-            raise ReadError("the image is too large (over 40 million pixels)")
+            raise ReadError("image-pixels-above-maximum", most=MAX_PIXELS // 1_000_000)
         img.load()
     except ReadError:
         raise
-    except Exception as e:
-        raise ReadError(f"the image cannot be opened ({type(e).__name__})") from None
+    except Exception:
+        raise ReadError("image-unread") from None
     return Read(_ocr([img]), "ocr", engine_name())

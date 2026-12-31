@@ -9,6 +9,7 @@ from test_release_bundles import LOGGED
 from test_release_upload import _build, _bundle, _entry, _feed, _link, _other, _set, _upload
 
 from moolakata import alerts
+from moolakata import words as msg
 from moolakata.links import workers
 from moolakata.releases import catalog
 
@@ -68,7 +69,8 @@ def test_an_entry_in_use_is_not_removed_and_one_unused_is_alerted_until_removed(
     assert _unused(server) == [], "drawing its link's copy"
     r = _remove(admin, entry)
     assert (r.status_code, r.json()["code"]) == (409, "release-in-use")
-    assert r.json()["detail"] == "Must be unused: the copy from doe-parents is drawn by it."
+    assert (r.json()["code"], r.json()["values"]["n"]) == ("release-in-use", 1)
+    assert r.json()["detail"] == msg.text("release-in-use", r.json()["values"])
     pool = workers.workers(server)
     pool.by_release[entry.id] = workers.Worker(["true"], {})
     # Its source moves on: the entry stays, unused, and admins are told (S12.11.1).
@@ -119,8 +121,9 @@ def test_an_entry_is_named_by_its_version_and_whether_it_is_attested():
     assert catalog.named("1.6.0", True) == "version 1.6.0 (attested)"
     assert catalog.named("1.6.0-dev", False) == "version 1.6.0-dev (not attested)"
     assert catalog.named("1.6.0", False, "ab" * 32) == "version 1.6.0 build abababab (not attested)"
-    assert catalog.in_use(["doe-parents", "doe-kids"]) == (
-        "Must be unused: the copies from doe-parents and doe-kids are drawn by it."
+    values = catalog.in_use(["doe-parents", "doe-kids"])
+    assert msg.text("release-in-use", values) == (
+        "Release not removed: the copies from doe-parents and doe-kids are drawn by it"
     )
 
 

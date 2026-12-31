@@ -41,7 +41,17 @@ DEATHS = 3
 
 
 class ChangeError(Exception):
-    pass
+    """A change or a file refused, by its code and values, its words the table's (S17.3.11);
+    or a copy's worker's, which runs its own release, said as they came (`said`)."""
+
+    def __init__(self, code: str, said: str | None = None, **values) -> None:
+        super().__init__(code)
+        self.code, self.said, self.values = code, said, values
+
+    def __str__(self) -> str:
+        from .. import words
+
+        return self.said if self.said is not None else words.text(self.code, self.values)
 
 
 def seq_of(change: dict) -> str:
@@ -120,25 +130,22 @@ def required(change: dict) -> None:
     try:
         dt.datetime.fromisoformat(change.get("asOf"))
     except TypeError, ValueError:
-        raise ChangeError(f"Change {seq} does not say when it was read.") from None
+        raise ChangeError("change-read-time-missing", seq=seq) from None
     # How far it reaches, and the `have` it starts from, or none for everything (§4.4).
     since = change.get("from")
     if not _whole(change.get("upTo")) or not (since is None or _whole(since)):
-        raise ChangeError(f"Change {seq} does not say how far it reaches.")
+        raise ChangeError("change-reach-missing", seq=seq)
     items = change.get("items") or []
     if not all(isinstance(it, dict) and isinstance(it.get("kind"), str) for it in items):
-        raise ChangeError(f"Change {seq} has an item with no kind.")
+        raise ChangeError("change-item-kind-missing", seq=seq)
     if not all(_named(it.get("ownerName")) and _whole(it.get("version")) for it in items):
-        raise ChangeError(f"Change {seq} has an item with no version or no owner.")
+        raise ChangeError("change-item-owner-missing", seq=seq)
     fetch = change.get("fetch") or []
     if not isinstance(fetch, list) or not all(_fetch_ok(f) for f in fetch):
-        raise ChangeError(
-            f"Change {seq} names a file to fetch that is not whole: each needs an id that can name"
-            " a file, and its sealed length and hash."
-        )
+        raise ChangeError("change-fetch-invalid", seq=seq)
     gone = change.get("filesRemoved") or []
     if not isinstance(gone, list) or not all(isinstance(x, str) for x in gone):
-        raise ChangeError(f"Change {seq} names a file removed by no id.")
+        raise ChangeError("change-removed-id-missing", seq=seq)
 
 
 def file_name(f: dict) -> str:
@@ -201,9 +208,7 @@ def verify(public: bytes, change: dict) -> None:
             unb64(change.get("signature", "")), _canonical(change)
         )
     except InvalidSignature, ValueError:
-        raise ChangeError(
-            f"Change {seq_of(change)} is not signed by the linked server's key."
-        ) from None
+        raise ChangeError("change-unsigned", seq=seq_of(change)) from None
 
 
 # ---------- the hand-off inbox (S11.9.5) ----------
@@ -348,14 +353,11 @@ def _apply(srv, link_id: str) -> int:
         if out.get("refused") == p.name:
             why = worker_reason(out.get("why"))
             refuse(srv, link_id, why)
-            raise ChangeError(why)
+            raise ChangeError("change-worker-refused", said=why)
         if out.get("died") and _died(srv, link_id, p.name) >= DEATHS:
-            why = (
-                f"The change waiting next cannot be applied: it stopped its worker {DEATHS} "
-                "times, so it is set aside."
-            )
-            refuse(srv, link_id, why)
-            raise ChangeError(why)
+            e = ChangeError("change-worker-stopped", deaths=DEATHS)
+            refuse(srv, link_id, str(e))
+            raise e
         # Stopped, or not started, or an answer in no shape this server reads: the inbox
         # waits for the next try.
         return done

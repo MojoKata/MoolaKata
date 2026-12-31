@@ -2,7 +2,7 @@
 // one with its fields, what it is attached to, and the transactions it may belong to.
 import { useEffect, useRef } from 'preact/hooks';
 import { html } from '../app/html.js';
-import { Amt } from '../kit/amount.js';
+import { Amt, said } from '../kit/amount.js';
 import { api } from '../api/client.js';
 import { useApi, useList, useSubmit } from '../app/hooks.js';
 import { date, money } from '../kit/format.js';
@@ -417,8 +417,8 @@ export function DocumentDialog({ close, id, account }) {
             `
             : r.readStatus === 'failed'
             ? html`
-              <${Attention} tone="bad" icon=${html`<${Icon} name="alert" />`}>Could not read it:${' '}
-                ${r.readError}</${Attention}>
+              <${Attention} tone="bad" icon=${html`<${Icon} name="alert" />`}>${said(r.readError)}</${
+                Attention}>
             `
             : r.totalChecked === false && !rec.get('totalChecked')
             ? html`

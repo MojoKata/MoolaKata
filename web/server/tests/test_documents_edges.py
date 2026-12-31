@@ -516,13 +516,11 @@ def test_a_heic_photo_is_served_as_jpeg_drawn_in_the_worker(server, jane, monkey
     )  # fmt: skip
 
     def broken(data, user):
-        raise parsing.ReadError("not a photo")
+        raise parsing.ReadError("photo-unread")
 
     monkeypatch.setattr(parsing, "as_jpeg", broken)
     got = jane.get(f"/ui/api/documents/{rid}/file")
-    assert (got.status_code, got.json()["code"], got.json()["detail"]) == (
-        415, "document-unshowable", msg.text("document-unshowable", {"why": "not a photo"})
-    )  # fmt: skip
+    assert (got.status_code, got.json()["code"]) == (415, "photo-unread")
 
 
 def test_a_file_lost_on_disk_is_refused_naming_no_path(server, jane):

@@ -17,6 +17,7 @@ from moolakata import ids
 from moolakata.ids import SYSTEM
 from moolakata.importers.parsed import ParsedFile, Position, Row, Security
 from moolakata.options import contract_of
+from moolakata.said import Said
 from moolakata.store.entities.accounts import (
     Account,
     Anchor,
@@ -285,7 +286,7 @@ def test_an_end_left_to_settle_by_hand_leaves_the_next_one_settled(book):
             Row(DAY, "expire", D(0), fitId="E1", security=PUT, quantity=D(1))]  # fmt: skip
     got = _apply(s, uid, a, buy, *ends, securities=[_equity("AAPL"), _option(CALL),
                                                    _option(PUT)], name="g.ofx")  # fmt: skip
-    assert len(got.warnings) == 1 and "its stock trade was imported before" in got.warnings[0]
+    assert [w.code for w in got.warnings] == ["said-import-stock-before"]
     assert _row(s, a, "E1").kind == "expire"
 
 
@@ -365,7 +366,7 @@ def test_a_traded_account_checks_each_position_by_its_symbol_past_one_unknown(bo
     positions = [Position("NOPE", DAY, D(1)), Position("ZZT", DAY, D(5)),
                  Position("LONG", DAY, D(3))]  # fmt: skip
     got = _apply(s, uid, a, buy, securities=secs, positions=positions)
-    assert got.warnings == ["a position names a security the file does not describe"]
+    assert got.warnings == [Said("said-import-position-undescribed")]
     checks = s.query(HoldingCheck).filter_by(accountId=a.id).all()
     assert sorted((x.label, x.quantity, x.importId) for x in checks) == [
         (long_name.upper()[:200], D(3), got.importId),

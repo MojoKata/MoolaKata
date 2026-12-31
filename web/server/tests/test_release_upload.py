@@ -285,7 +285,10 @@ def test_a_published_versions_build_may_be_uploaded_without_attestation(
     # Never the other way round: an unattested upload of its build is refused.
     r = _upload(admin, data, unattested=True)
     assert (r.status_code, _errors(r)) == (422, [("unattested", "release-attested")])
-    assert r.json()["errors"][0]["message"] == "Version 1.6.0 (attested) is already uploaded."
+    assert (r.json()["errors"][0]["code"], r.json()["errors"][0]["values"]) == (
+        "release-attested",
+        {"version": "1.6.0"},
+    )
     # Another build of the version is no replacement of it: it sits beside it.
     r = _upload(admin, _bundle(tmp_path, "1.6.0", extra="local"), unattested=True)
     assert r.status_code == 200, r.text
@@ -334,7 +337,10 @@ def test_an_unattested_upload_is_refused_when_an_attested_one_arrives_while_it_i
     monkeypatch.setattr(bundle, "manifest_of", meanwhile)
     r = _send(admin, up, data)
     assert (r.status_code, _errors(r)) == (422, [("unattested", "release-attested")])
-    assert r.json()["errors"][0]["message"] == "Version 1.6.0 (attested) is already uploaded."
+    assert (r.json()["errors"][0]["code"], r.json()["errors"][0]["values"]) == (
+        "release-attested",
+        {"version": "1.6.0"},
+    )
     assert _entry(server, "1.6.0").id == arrived[0]
     assert sorted(p.name for p in catalog.root(server.config.data_dir).iterdir()) == arrived
 
@@ -358,9 +364,9 @@ def test_an_unattested_entry_installed_as_an_attested_one_arrived_is_removed_aga
     monkeypatch.setattr(bundle, "install", meanwhile)
     with pytest.raises(catalog.Refused) as e:
         catalog.store(server, path, "1.6.0", ARCH, published=None, by=SYSTEM)
-    assert (e.value.code, e.value.message) == (
+    assert (e.value.code, e.value.values) == (
         "release-attested",
-        "Version 1.6.0 (attested) is already uploaded.",
+        {"version": "1.6.0"},
     )
     assert _entry(server, "1.6.0").id == arrived[0]
     assert sorted(p.name for p in catalog.root(server.config.data_dir).iterdir()) == arrived

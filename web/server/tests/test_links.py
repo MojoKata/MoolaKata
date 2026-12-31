@@ -473,7 +473,9 @@ def test_any_failure_of_one_links_exchange_is_recorded_on_it_and_the_next_goes_o
     assert (e.value.code, e.value.message) == ("refused", why)
     alerts.evaluate(server)
     with server.db.read(unscoped="test") as s:
-        titles = {a.title for a in s.scalars(select(Alert).where(Alert.resolvedAt.is_(None)))}
+        titles = {
+            alerts.title_of(a) for a in s.scalars(select(Alert).where(Alert.resolvedAt.is_(None)))
+        }
     assert f"A linked server answered, but what it sent was refused: {why}" in titles
 
 
@@ -493,9 +495,11 @@ def test_a_refusing_link_is_alerted_even_while_paused_and_never_as_unreachable(s
     with server.db.read(unscoped="test") as s:
         causes = {c.kind: c for c in alerts.linked_servers(s, server)}
     assert set(causes) == {"link-refusing", "source-failing"}
-    assert causes["link-refusing"].title == (
-        "doe-parents answered, but what it sent was refused: change 3 is not in the shape of a "
-        "change"
+    assert alerts.title_of(causes["link-refusing"]) == (
+        msg.text(
+            "alert-link-refusing-title",
+            {"name": "doe-parents", "refusal": msg.text("change-shape-invalid", {"seq": "3"})},
+        )
     )
     assert causes["link-refusing"].key == f"link-refused:{paused}"
     assert causes["source-failing"].title.startswith("ortiz-cpa not reached for")
@@ -1028,7 +1032,7 @@ def test_a_malformed_change_is_set_aside_and_everything_asked_for(admins, monkey
     assert changes.waiting(b.config.data_dir, b_id) == []
     with b.db.read(unscoped="test") as s:
         link = s.get(Link, b_id)
-        assert link.needsFull and link.refusal.endswith("is not in the shape of a change.")
+        assert link.needsFull and link.refusal.endswith("is not in the shape of a change")
     # Told at the next exchange: the source shows refused by, with the copy's reason; the
     # copy, asking for everything once, takes the next change whole.
     cb.post(f"/ui/api/settings/links/{b_id}/pull")
@@ -1823,7 +1827,7 @@ def test_a_peer_whose_change_is_refused_shows_refusing_on_either_side(admins, mo
         serve, "removals_for", lambda srv, link_id: (changes.sign(own_a, beyond), [])
     )
     out = cb.post(f"/ui/api/settings/links/{b_id}/pull").json()
-    why = "Change 0 holds more than removals and narrowings: a paused link takes only those."
+    why = msg.text("change-paused-refused", {"seq": "0"})
     assert out["refusal"] == why
     assert out["failingSince"] is None and out["state"] == "active"
     # The side that answers refuses a delivered change that doesn't check, and says so too.
@@ -1831,10 +1835,8 @@ def test_a_peer_whose_change_is_refused_shows_refusing_on_either_side(admins, mo
         manage.call(b, b_id, "/link/v1/deliver", {"change": {"upTo": 4, "removed": []}})
     assert e.value.code == "change-refused"
     with a.db.read(unscoped="test") as s:
-        assert s.get(Link, a_id).refusal == "Change 4 is not signed by the linked server's key."
-    assert (
-        links_of(ca)["links"][0]["refusal"] == "Change 4 is not signed by the linked server's key."
-    )
+        assert s.get(Link, a_id).refusal == msg.text("change-unsigned", {"seq": "4"})
+    assert links_of(ca)["links"][0]["refusal"] == msg.text("change-unsigned", {"seq": "4"})
 
 
 def test_a_refused_change_shows_refusing_here_when_the_peer_cant_be_told_of_it(admins, monkeypatch):
@@ -1861,7 +1863,7 @@ def test_a_refused_change_shows_refusing_here_when_the_peer_cant_be_told_of_it(a
 
     monkeypatch.setattr(manage, "call", call)
     out = cb.post(f"/ui/api/settings/links/{b_id}/pull").json()
-    why = "Change 0 holds more than removals and narrowings: a paused link takes only those."
+    why = msg.text("change-paused-refused", {"seq": "0"})
     assert out["refusal"] == why and out["state"] == "active"
     with a.db.read(unscoped="test") as s:
         assert s.get(Link, a_id).peerRefusal is None, "not told"
@@ -1876,7 +1878,7 @@ def test_a_value_the_peer_sent_reaches_the_refusing_alert_only_as_shown(server):
     peer = keys.raw_public(signing.Ed25519PrivateKey.generate().public_key())
     link_id = link(server, "https://1.test", peer)
     for seq, said in (("<b>4</b>", "4"), ("9" * 201, "(not shown)")):
-        why = f"Change {said} is not signed by the linked server's key."
+        why = msg.text("change-unsigned", {"seq": said})
         with server.db.read(unscoped="test") as s:
             row = s.get(Link, link_id)
         with pytest.raises(changes.ChangeError, match=r"^Change"):
@@ -1885,7 +1887,10 @@ def test_a_value_the_peer_sent_reaches_the_refusing_alert_only_as_shown(server):
             assert s.get(Link, link_id).refusal == why
         alerts.evaluate(server)
         with server.db.read(unscoped="test") as s:
-            titles = {x.title for x in s.scalars(select(Alert).where(Alert.resolvedAt.is_(None)))}
+            titles = {
+                alerts.title_of(x)
+                for x in s.scalars(select(Alert).where(Alert.resolvedAt.is_(None)))
+            }
         assert f"A linked server answered, but what it sent was refused: {why}" in titles
 
 
@@ -1912,7 +1917,10 @@ def test_an_exchanges_failure_reaches_the_refusing_alert_only_as_shown(server, m
         assert e.value.message == why
         alerts.evaluate(server)
         with server.db.read(unscoped="test") as s:
-            titles = {x.title for x in s.scalars(select(Alert).where(Alert.resolvedAt.is_(None)))}
+            titles = {
+                alerts.title_of(x)
+                for x in s.scalars(select(Alert).where(Alert.resolvedAt.is_(None)))
+            }
         assert f"A linked server answered, but what it sent was refused: {why}" in titles
 
 
@@ -1933,9 +1941,9 @@ def test_a_file_that_came_unsigned_is_named_only_as_shown(server, monkeypatch):
             receive.fetch_one(server, link_id, {**entry, "name": name})
         said.append(str(e.value))
     assert said == [
-        "File r1 came with no signature.",
-        f"File {'r' * 120} came with no signature.",
-        "File a file came with no signature.",
+        msg.text("file-unsigned", {"name": "r1"}),
+        msg.text("file-unsigned", {"name": "r" * 120}),
+        msg.text("file-unsigned", {"name": "a file"}),
     ]
 
 
@@ -1956,7 +1964,7 @@ def test_a_change_the_peer_refuses_shows_refused_by_it_never_unreachable_or_refu
         parts, "change_for", lambda srv, *a, **k: bad if srv is b else own(srv, *a, **k)
     )
     out = cb.post(f"/ui/api/settings/links/{b_id}/pull").json()
-    why = "Change 7 is not signed by the linked server's key."
+    why = msg.text("change-unsigned", {"seq": "7"})
     assert out["peerRefusal"] == why
     assert out["refusal"] is None, "nothing the peer sent was refused here"
     assert out["failingSince"] is None and out["lastError"] is None, "it answered"
@@ -1995,7 +2003,7 @@ def test_a_change_refused_from_an_answer_shows_refused_by_on_the_side_that_answe
         parts, "change_for", lambda srv, *x, **k: bad if srv is a else own(srv, *x, **k)
     )
     out = cb.post(f"/ui/api/settings/links/{b_id}/pull").json()
-    why = "Change 7 is not signed by the linked server's key."
+    why = msg.text("change-unsigned", {"seq": "7"})
     assert out["refusal"] == why or why in (out["refusal"] or ""), "refused on the calling side"
     there = ca.get("/ui/api/settings/links").json()["links"]
     (mine,) = [x for x in there if x["id"] == a_id]

@@ -1146,16 +1146,14 @@ def test_a_file_posts_refusals_say_the_size_the_hash_and_the_readers_words(serve
     exact = OFX + b" " * (limit - len(OFX))
     assert files.post(server, c, a, exact, {})["imported"]["added"] == 2
     broken = OFX.replace(b"<TRNAMT>-42.37", b"<TRNAMT>lots")
-    for data, meta, code, words in (
-        (exact + b" ", {}, "too-large", msg.text("file-too-large", {"most": 1})),
-        (OFX, {"sha256": "0" * 64}, "file-refused", msg.text("file-hash-other")),
-        (broken, {}, "file-refused",
-         "This file cannot be read as OFX or QFX (InvalidOperation)."),
-    ):  # fmt: skip
+    for data, meta, code, reason, values in (
+        (exact + b" ", {}, "too-large", "file-too-large", {"most": 1}),
+        (OFX, {"sha256": "0" * 64}, "file-refused", "file-hash-other", {}),
+        (broken, {}, "file-refused", "file-ofx-unread", {}),
+    ):
         with pytest.raises(files.Refused) as e:
             files.post(server, c, a, data, meta)
-        said = e.value.said or msg.text(e.value.reason, e.value.values)
-        assert (e.value.code, said) == (code, words)
+        assert (e.value.code, e.value.reason, e.value.values) == (code, reason, values)
 
 
 def test_a_posted_files_import_is_named_recorded_and_told_to_its_owner(
@@ -1251,9 +1249,10 @@ def test_a_posted_file_the_import_refuses_is_refused_signed_and_adds_nothing(ser
     r = paired.call(
         f"/connector/v1/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
     )
+    values = {"symbol": "AAPL 18 Sep 26 150 P", "did": "sold", "date": "2026-08-03",
+              "side": "long", "count": "1"}  # fmt: skip
     assert (r.status_code, r.json()["code"], r.json()["message"]) == (
-        403, "file-refused", "AAPL 18 Sep 26 150 P cannot be sold to open on Aug 3, 2026 while "
-        "the account is long 1 of it: fix the file, or record it on Positions.")  # fmt: skip
+        403, "file-refused", msg.text("trade-held-other-way", values))  # fmt: skip
     with server.db.read(unscoped="test") as s:
         assert s.query(Transaction).filter_by(accountId=aid).count() == 1
         assert s.query(Import).filter_by(accountId=aid).count() == 0

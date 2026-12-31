@@ -64,7 +64,11 @@ Document = record(
     # its fields still hold a suggestion rather than what a person typed. The reader's, which no
     # draft holds: counted by `versionBackEnd` (schema.md §2).
     Column("readStatus", Text, nullable=False, server_default=text("'waiting'"), info=BACK_END),
-    Column("readError", Text, info=BACK_END),
+    # Why its reading failed, by its code, its values (JSON) and the words made then, read when
+    # the table no longer makes them (S17.3.11).
+    Column("readErrorCode", Text, info=BACK_END),
+    Column("readErrorValues", Text, nullable=False, server_default=text("'{}'"), info=BACK_END),
+    Column("readErrorText", Text, info=BACK_END),
     Column("readMethod", Text, info=BACK_END),
     Column("readEngine", Text, info=BACK_END),
     Column("readAt", UtcTimestamp, info=BACK_END),

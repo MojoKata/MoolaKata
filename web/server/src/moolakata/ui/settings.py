@@ -758,6 +758,7 @@ def documents_queue(request: Request, c: Caller = Depends(admin)):
 def reread_all(request: Request, c: Caller = Depends(admin)):
     """After a model update: every receipt read again (S9.8.6, S9.9); only empty or suggested
     fields are replaced."""
+    from ..documents import reading
     from ..store.entities.documents import Document
 
     srv = server(request)
@@ -776,7 +777,8 @@ def reread_all(request: Request, c: Caller = Depends(admin)):
                 "oldest first",
             )
         ):
-            r.readStatus, r.readError = "waiting", None
+            r.readStatus = "waiting"
+            reading.failed(r, None)
             ids.append(r.id)
         activity.record(s, "documents.reread", actor=c.id, for_admins=True)
         s.flush()

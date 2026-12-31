@@ -115,7 +115,9 @@ def test_a_worker_that_never_says_it_is_ready_couldnt_start(started, caplog):
     started(frame({"ready": False}))
     w = Worker()
     with caplog.at_level("WARNING", logger="moolakata.documents"):
-        assert w.call("text", b"x", user="User_a") == {"error": "the reader could not start"}
+        assert w.call("text", b"x", user="User_a") == {
+            "error": {"code": "reader-unstarted", "values": {}}
+        }
     assert w.proc is None and w.user is None
     [said] = caplog.messages
     assert said.startswith(
@@ -135,7 +137,9 @@ def test_a_worker_that_cant_be_run_logs_no_exit_code(monkeypatch, caplog):
     w = Worker()
     w.proc = SimpleNamespace(poll=lambda: 1, stdin=io.BytesIO(), stdout=io.BytesIO())
     with caplog.at_level("WARNING", logger="moolakata.documents"):
-        assert w.call("text", b"x", user="User_a") == {"error": "the reader could not start"}
+        assert w.call("text", b"x", user="User_a") == {
+            "error": {"code": "reader-unstarted", "values": {}}
+        }
     [said] = caplog.messages
     assert said.startswith("the reader could not start: OSError('no such file'), exit code None,")
     assert w.proc is None and w._err is None
@@ -148,7 +152,9 @@ def test_a_worker_with_no_room_for_its_error_output_logs_it_wrote_nothing(monkey
     monkeypatch.setattr(reading.tempfile, "TemporaryFile", full)
     w = Worker()
     with caplog.at_level("WARNING", logger="moolakata.documents"):
-        assert w.call("text", b"x", user="User_a") == {"error": "the reader could not start"}
+        assert w.call("text", b"x", user="User_a") == {
+            "error": {"code": "reader-unstarted", "values": {}}
+        }
     [said] = caplog.messages
     assert said.startswith("the reader could not start: OSError('No space left on device'),")
     assert said.endswith(" s; its error output ends:\n(nothing)")
@@ -199,25 +205,35 @@ def test_a_worker_has_120_seconds_to_say_it_is_ready(started, monkeypatch, after
 @pytest.mark.parametrize(
     ("then", "said"),
     [
-        (frame([1, 2]), "the reader's answer is not in the form expected"),
-        ((MAX_ANSWER + 1).to_bytes(4, "big"), "the reader stopped while reading it"),
-        (b"", "the reader stopped while reading it"),  # its output ends
-        (b"\x00\x00\x00\x09{", "the reader stopped while reading it"),  # cut short
+        (frame([1, 2]), "reader-answer-invalid"),
+        ((MAX_ANSWER + 1).to_bytes(4, "big"), "reader-stopped"),
+        (b"", "reader-stopped"),  # its output ends
+        (b"\x00\x00\x00\x09{", "reader-stopped"),  # cut short
     ],
     ids=["not an object", "too long", "nothing", "cut short"],
 )
 def test_an_answer_out_of_shape_stops_the_worker(started, then, said):
     started(frame(READY) + then)
     w = Worker()
-    assert w.call("text", b"x", user="User_a") == {"error": said}
+    assert w.call("text", b"x", user="User_a") == {"error": {"code": said, "values": {}}}
     assert w.proc is None, "stopped, a new one started for the next job"
 
 
-def test_a_workers_own_refusal_is_told_in_at_most_300_characters(started):
-    started(frame(READY) + frame({"error": "x" * 500}))
+def test_a_workers_refusal_in_no_shape_of_the_table_is_told_as_out_of_shape(started):
+    """S17.3.11: a worker's refusal is a code of the table and short plain values; words, a
+    code the table lacks, or a value past 200 characters are none of its own."""
+    out_of_shape = [
+        "x" * 500,
+        {"code": "no-such-code", "values": {}},
+        {"code": "file-column-missing", "values": {"column": "x" * 201}},
+        {"code": "file-column-missing", "values": {}},
+    ]
+    started(frame(READY) + b"".join(frame({"error": e}) for e in out_of_shape))
     w = Worker()
     try:
-        assert w.call("text", b"x", user="User_a") == {"error": "x" * 300}
+        for _ in out_of_shape:
+            got = w.call("text", b"x", user="User_a")
+            assert got == {"error": {"code": "reader-answer-invalid", "values": {}}}
         assert w.proc is not None, "a refusal leaves it running"
         assert w.state == {"seccomp": True, "landlock": True, "core": True}
     finally:
@@ -237,7 +253,7 @@ def test_a_worker_past_its_memory_is_stopped(started, monkeypatch, sending):
         monkeypatch.setattr(Worker, "_send", lambda self, data, deadline: None)
     w.user = "User_a"
     assert w.call("text", b"x", user="User_a") == {
-        "error": "it needed more memory than the reader may use"
+        "error": {"code": "reader-memory-exceeded", "values": {}}
     }
     assert w.proc is None
 
@@ -375,7 +391,7 @@ def test_a_reads_answer_is_kept_up_to_its_bounds_and_refused_past_them(monkeypat
         assert got == ("ok", out["lines"], out["method"], out["engine"], None)
         assert not stopped
     else:
-        assert got == ("error", "the reader's answer is not in the form expected")
+        assert got == ("error", {"code": "reader-answer-invalid", "values": {}})
         assert stopped
 
 
@@ -638,7 +654,7 @@ def test_a_failed_read_is_logged_and_the_loop_goes_on(server, monkeypatch):
 def status(server, rid):
     with server.db.read(unscoped="test") as s:
         r = s.get(Document, rid)
-        return r.readStatus, r.readError
+        return r.readStatus, r.readErrorCode
 
 
 def test_a_document_gone_or_read_already_is_passed_over(server, jane):
@@ -672,7 +688,7 @@ def test_a_document_whose_file_is_lost_fails_saying_so(server, jane):
         r.thumbnail = None  # one the upload couldn't draw: drawn as it is read, if it can be
         file_path(server.config.documents_dir, r.fileId).unlink()
     Reader(server, workers=1).read_one(rid, Worker())
-    assert status(server, rid) == ("failed", "its file cannot be opened (FileNotFoundError)")
+    assert status(server, rid) == ("failed", "document-file-unread")
     with server.db.read(unscoped="test") as s:
         assert s.get(Document, rid).thumbnail is None, "nothing drawn, nothing kept"
 

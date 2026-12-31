@@ -86,7 +86,7 @@ def post(srv, c: Connection, a: Account, data: bytes, meta: dict) -> dict:
         parsed = _read(srv, a, data)
     except ReadError as e:
         # A file the reader can't make out is refused, signed, with its words (S18.8).
-        raise Refused("file-refused", said=str(e)) from None
+        raise Refused("file-refused", e.code, **e.values) from None
     # Unscoped, the write is the server's: a move of a closed year is kept and recorded, never
     # refused (S2.8), as an upload read in the background is.
     try:
@@ -100,7 +100,7 @@ def post(srv, c: Connection, a: Account, data: bytes, meta: dict) -> dict:
     except ReadError as e:
         # Rows the account can't take as they are (a contract opened against itself, S3.2),
         # refused with their words, nothing kept.
-        raise Refused("file-refused", said=str(e)) from None
+        raise Refused("file-refused", e.code, **e.values) from None
     srv.events.publish("import", {"accountId": a.id}, users=[c.ownerId])
     return {
         "imported": {

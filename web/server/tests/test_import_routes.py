@@ -231,9 +231,9 @@ def test_a_mapping_that_doesnt_read_the_file_is_refused_at_the_mapping(server, j
     r = jane.post(
         f"/ui/api/imports/{held}/mapping", json={"mapping": {**mapping, "dateFormat": "%d/%m/%Y"}}
     )
-    status, field, code, message = _refused(r)
-    assert (status, field, code) == (422, "mapping", "mapping-does-not-read")
-    assert message == "Row 2: the date is not written as %d/%m/%Y."
+    status, field, code, _ = _refused(r)
+    assert (status, field, code) == (422, "mapping", "row-date-unread")
+    assert r.json()["errors"][0]["values"] == {"row": 2, "format": "%d/%m/%Y"}
 
 
 def test_a_mapping_saved_again_replaces_the_owners_and_one_that_no_longer_reads_fails(server, jane):
@@ -252,10 +252,10 @@ def test_a_mapping_saved_again_replaces_the_owners_and_one_that_no_longer_reads_
             assert ('"memo": "Description"' in row.columns) == (memo is not None)
     job = upload(jane, a["id"], "other.csv", b"When,Payee,Total\n2026-09-03,Cafe,-4.50\n")
     assert job["state"] == "failed"
-    assert job["error"] == {
-        "code": "import-failed",
-        "message": "The file has no column called 'Date'.",
-    }
+    assert (job["error"]["code"], job["error"]["values"]) == (
+        "file-column-missing",
+        {"column": "Date"},
+    )
 
 
 # ---------- statements ----------
@@ -268,13 +268,11 @@ def test_a_statement_the_reader_cant_open_or_that_holds_no_lines(server, jane):
     broken = b"%PDF-1.4\n" + b"\x00" * 64
     for keep in (False, True):
         job = _import(jane, a["id"], broken, keep=keep)
-        assert job["state"] == "failed" and job["error"]["code"] == "statement-unreadable", job
-        assert job["error"]["message"].startswith("Could not read it: ")
+        assert job["state"] == "failed" and job["error"]["code"] == "file-pdf-unread", job
     lines = ["UMB Bank, n.a.", "Statement Period: 09/01/26 - 09/30/26", "Nothing happened."]
     job = _import(jane, a["id"], text_pdf(lines))
     err = job["error"]
-    assert (job["state"], err["code"], err["message"]) == ("failed", "statement-empty",
-                                                         imports.EMPTY)  # fmt: skip
+    assert (job["state"], err["code"], err["values"]) == ("failed", "statement-empty", {})
     assert (err["periodStart"], err["periodEnd"]) == ("2026-09-01", "2026-09-30")
     assert err["uploadId"] in imports._held, "kept as it is, if the person likes"
 
@@ -866,10 +864,7 @@ def test_an_import_that_fails_unexpectedly_says_so_and_logs_it(server, jane, mon
     monkeypatch.setattr(ledger, "apply_import", broken)
     a = new_account(jane)
     job = upload(jane, a["id"], "bank.ofx", (FIX / "bank.ofx").read_bytes())
-    assert job["state"] == "failed" and job["error"] == {
-        "code": "import-failed",
-        "message": "The import failed; an admin can find it in the log.",
-    }
+    assert job["state"] == "failed" and job["error"]["code"] == "import-failed"
     assert any("failed" in r.getMessage() and r.exc_info for r in caplog.records)
 
 
@@ -1258,10 +1253,7 @@ def test_an_import_by_one_who_only_reads_the_account_fails_in_its_refusals_words
     _, _, acct, ids = _shared(server, allow="read")
     job, _ = run(ids["john"], acct["id"], _ofx())
     assert (job.state, job.result) == ("failed", None)
-    assert job.error == {
-        "code": "import-failed",
-        "message": msg.text("share-read-only", {"what": "account"}),
-    }
+    assert (job.error["code"], job.error["values"]) == ("share-read-only", {"what": "account"})
 
 
 def test_a_mapping_saved_into_a_shared_account_is_its_owners_for_its_institution(server, run):
@@ -1634,9 +1626,9 @@ def test_a_statement_with_no_lines_is_held_to_be_kept_naming_its_period_or_none(
     lines = ["UMB Bank, n.a.", "Nothing happened."]
     job, _ = statement(me, a["id"], "\n".join(lines))
     assert (job.state, job.progress, job.result) == ("failed", 0.1, None)
-    assert job.error == {
+    assert {k: v for k, v in job.error.items() if k not in ("message", "parts")} == {
         "code": "statement-empty",
-        "message": imports.EMPTY,
+        "values": {},
         "uploadId": job.error["uploadId"],
         "fileName": "s.pdf",
         "periodStart": None,
@@ -1667,10 +1659,9 @@ def test_a_statement_the_reader_refuses_is_offered_to_be_kept_saying_why(
     job, _ = statement(a["ownerId"], a["id"], text)
     amount = line.split(" ", 3)[3]
     assert job.state == "failed"
-    assert job.error == {
-        "code": "statement-refused",
-        "message": f"The line “{line}” cannot be read: {amount} must have a minus or CR, not "
-        "both. It can be kept as it is.",
+    assert {k: v for k, v in job.error.items() if k not in ("message", "parts")} == {
+        "code": "line-amount-signed-twice",
+        "values": {"line": line, "text": amount},
         "uploadId": job.error["uploadId"],
         "fileName": "s.pdf",
         "periodStart": "2026-09-01",
@@ -1763,10 +1754,9 @@ def test_a_brokerage_photo_is_held_to_be_kept_naming_its_period_or_none(server, 
     lines = [x for x in EMPOWER.splitlines() if not x.startswith("Statement Period")]
     job, _ = statement(me, a["id"], "\n".join(lines), method="ocr")
     assert (job.state, job.progress, job.result) == ("failed", 0.1, None)
-    assert job.error == {
+    assert {k: v for k, v in job.error.items() if k not in ("message", "parts")} == {
         "code": "brokerage-photo",
-        "message": "A photo of a brokerage statement is not read: its tables do not survive OCR "
-        "reliably. Upload the PDF to have it read, or keep this one.",
+        "values": {},
         "uploadId": job.error["uploadId"],
         "fileName": "s.pdf",
         "periodStart": None,
@@ -2093,11 +2083,7 @@ def test_a_statement_whose_read_breaks_ends_its_job_failed_for_an_admin(
         )
     else:
         imports._run_statement(server, job, a["id"], a["ownerId"], data, "s.pdf", "application/pdf")
-    assert (job.state, job.result, job.error) == (
-        "failed",
-        None,
-        {"code": "import-failed", "message": "The import failed; an admin can find it in the log."},
-    )
+    assert (job.state, job.result, job.error["code"]) == ("failed", None, "import-failed")
     assert any(job.id in r.getMessage() and r.exc_info for r in caplog.records)
 
 

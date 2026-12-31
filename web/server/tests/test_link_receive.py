@@ -9,6 +9,7 @@ from conftest import make_user
 from sqlalchemy import select
 
 from moolakata import clock, ids
+from moolakata import words as msg
 from moolakata.ids import SYSTEM
 from moolakata.links import changes, client, copy, keys, receive, sealed, signing
 from moolakata.store.entities.links import Link, LinkedItem, LinkFile
@@ -684,7 +685,7 @@ def test_files_are_fetched_over_the_pinned_certificate_checked_and_moved_in_whol
         _sealed("Docmt_ok")
     )
     assert got["Docmt_cut"] == (None, 1, "peer.test did not answer.")
-    assert got["Docmt_bare"] == (None, 1, "File Docmt_bare.pdf could not be kept (OSError).")
+    assert got["Docmt_bare"] == (None, 1, msg.text("file-unkept", {"name": "Docmt_bare.pdf"}))
     fetching = copy.server_folder(server.config.data_dir, link_id, "fetching")
     assert list(fetching.iterdir()) == [], "nothing half fetched is left"
 
@@ -704,10 +705,8 @@ def test_a_file_that_does_not_match_its_registry_is_fetched_again_by_its_name(
     _peer_files(monkeypatch, {"Docmt_1": answer})
     receive.take(server, link_id, src.change(1, fetch=[_entry("Docmt_1")]))
     blob, tries, why = _files(server, link_id)["Docmt_1"]
-    said = (
-        "File Docmt_1.pdf came with no signature."
-        if answer == "unsigned"
-        else "File Docmt_1.pdf came damaged, not as its registry names it: it is fetched again."
+    said = msg.text(
+        "file-unsigned" if answer == "unsigned" else "file-damaged", {"name": "Docmt_1.pdf"}
     )
     assert (blob, tries, why) == (None, 1, said)
     assert _staged(server, link_id) == []

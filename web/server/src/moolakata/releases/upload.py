@@ -184,7 +184,7 @@ def finish(srv, upload_id: str, record: dict, trust: attest.Trust | None = None)
     except bundle.BundleError as e:
         raise _one("bundle", "bundle-unusable", {"why": e}) from None
     except catalog.Refused as e:
-        raise UploadError(422, e.code, [FieldError("unattested", e.code, said=e.message)]) from None
+        raise UploadError(422, e.code, [FieldError("unattested", e.code, e.values)]) from None
     with srv.db.tx(unscoped="releases.upload: recorded") as s:
         activity.record(
             s,

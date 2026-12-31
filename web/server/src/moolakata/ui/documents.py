@@ -13,7 +13,18 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import Field
 from sqlalchemy import false, select
 
-from .. import access, activity, documents, exactjson, ids, parsing, settings, tags, user_zones
+from .. import (
+    access,
+    activity,
+    documents,
+    exactjson,
+    ids,
+    parsing,
+    said,
+    settings,
+    tags,
+    user_zones,
+)
 from ..access import Perms
 from ..documents import lines as document_lines
 from ..documents import reading, retention
@@ -37,6 +48,7 @@ from .conventions import (
     OutOfDate,
     Page,
     Paging,
+    SaidText,
     listed_out_of_date,
 )
 from .deps import Caller, caller, server
@@ -95,7 +107,7 @@ class DocumentRow(Model):
     alsoKeptWith: int
     hasThumbnail: bool
     readStatus: str
-    readError: str | None
+    readError: SaidText | None
     filled: list[str]
     keep: bool  # kept for ever, whatever its retention (S14.10.1.3)
     filePrunedAt: dt.datetime | None  # its file removed by file pruning (S14.10.5)
@@ -314,7 +326,7 @@ def row(s, r: Document, held: Perms, user_id: str) -> DocumentRow:
         ),
         hasThumbnail=r.thumbnail is not None,
         readStatus=r.readStatus,
-        readError=r.readError,
+        readError=said.stored(r.readErrorCode, r.readErrorValues, r.readErrorText),
         filled=json.loads(r.filled),
         keep=r.keep,
         filePrunedAt=r.filePrunedAt,
@@ -1030,7 +1042,7 @@ def document_file(document_id: str, request: Request, c: Caller = Depends(caller
         stream = documents.read_file(srv, r)
         first = next(stream)
     except parsing.ReadError as e:
-        raise Problem(415, "document-unshowable", {"why": e}) from None
+        raise Problem(415, e.code, e.values) from None
     except (FileError, OSError) as e:
         # The reason, which may name a path on the host, goes to the log only (S13.7.8).
         error_id = new_error_id()

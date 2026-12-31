@@ -3,6 +3,7 @@ with that link's live people, each named and owned as its screens show it, and t
 their screens read, each as its viewer would read it here."""
 
 import datetime as dt
+import re
 
 import pytest
 from conftest import make_user, sign_in
@@ -10,6 +11,7 @@ from edits import attach, giving_plan, make, remove, saved
 from sqlalchemy import select
 
 from moolakata import clock, exactjson, ids
+from moolakata import words as msg
 from moolakata.ids import SYSTEM
 from moolakata.store.entities.users import User
 from moolakata.store.tables.shares import CLASSES
@@ -1004,12 +1006,12 @@ def test_a_document_is_sealed_only_to_a_peer_copys_key(server, jane):
     _paired(server, link, copy_key=False)
     with pytest.raises(
         changes.ChangeError,
-        match=r"^No file is sent yet: the other server's copy has no access key\.$",
+        match=re.escape(msg.text("file-copy-key-missing", {})),
     ):
         serve.sealed_document(server, link, document)
     copy, way = _paired(server, link)
     # Its words say what happened; the route refuses it as not shared (S11.5.1).
-    with pytest.raises(changes.ChangeError, match=r"^No such file is kept on this server\.$"):
+    with pytest.raises(changes.ChangeError, match=re.escape(msg.text("file-not-kept", {}))):
         serve.sealed_document(server, link, "Docmt_00000000000000000000000000")
 
     path, digest = serve.sealed_document(server, link, document)

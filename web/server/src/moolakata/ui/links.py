@@ -503,9 +503,8 @@ class Words(Model):
 
 
 def _copy_problem(e) -> Problem:
-    if e.code == "not-found":  # the link, not there: this server's own refusal
-        return refuse(None, "link-not-found", 404)
-    return Problem(409 if e.code == "key-exists" else 422, e.code, said=e.message)
+    status = {"link-not-found": 404, "copy-key-exists": 409}.get(e.code, 422)
+    return Problem(status, e.code, e.values)
 
 
 class ReleasePickIn(Model):
@@ -694,8 +693,8 @@ def remove_release(
     try:
         at = catalog.remove(server(request), release_id, c.id, version)
     except catalog.Refused as e:
-        status = {"not-found": 404, "stale": 412}.get(e.code, 409)
-        raise Problem(status, e.code, said=e.message) from None
+        status = {"release-not-found": 404, "release-stale": 412}.get(e.code, 409)
+        raise Problem(status, e.code, e.values) from None
     return Deleted(deleted=Gone(id=release_id, deletedAt=at, version=version))
 
 

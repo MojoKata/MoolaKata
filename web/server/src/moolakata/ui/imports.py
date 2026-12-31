@@ -22,12 +22,13 @@ from pydantic import Field, StringConstraints
 from sqlalchemy import false, select
 
 from .. import access, clock, documents, exactjson, ids, parsing, settings
-from ..errors import FieldError, Problem, refuse, refuse_all, relay
+from ..errors import FieldError, Problem, refuse, refuse_all
 from ..importers import brokerage, csvfile, ofx, statements
 from ..importers.parsed import ParsedFile, ReadError, Row, Security
 from ..jobs import Job
 from ..ledger import holdingcheck, lots
 from ..ledger import types as atypes
+from ..said import Said
 from ..store import scoping
 from ..store.entities.accounts import (
     Account,
@@ -55,6 +56,7 @@ from .conventions import (
     Money,
     Quantity,
     Ratio,
+    said_out,
 )
 from .deps import Caller, caller, server
 
@@ -181,25 +183,25 @@ def _hold(data: bytes, account_id: str, user_id: str, name: str, **extra) -> str
 
 @contextlib.contextmanager
 def _ends(srv, job: Job):
-    """Long work's job ends however it stops, so the live stream hears it (S13.8.7): failed in
-    a refusal's own words, or, for anything else, in words that send an admin to the log."""
+    """Long work's job ends however it stops, so the live stream hears it (S13.8.7): failed by
+    its refusal's code and values, or, for anything else, by words that send an admin to the
+    log."""
     try:
         yield
     except (ReadError, Problem) as e:
-        message = str(e) if isinstance(e, ReadError) else e.detail
-        srv.jobs.update(job, state="failed", error={"code": "import-failed", "message": message})
+        srv.jobs.update(job, state="failed", error=failure(e.code, e.values))
     except Exception:
         import logging
 
         logging.getLogger("moolakata.imports").exception("import %s failed", job.id)
-        srv.jobs.update(
-            job,
-            state="failed",
-            error={
-                "code": "import-failed",
-                "message": "The import failed; an admin can find it in the log.",
-            },
-        )
+        srv.jobs.update(job, state="failed", error=failure("import-failed"))
+
+
+def failure(code: str, values: dict | None = None, **extra) -> dict:
+    """A failed job's error: its code and values, its words, and the words in pieces, as a
+    problem's answer carries them (S17.3.11)."""
+    out = said_out(Said(code, values or {}))
+    return {"code": code, "values": out.values, "message": out.text, "parts": out.parts, **extra}
 
 
 def _run(
@@ -267,7 +269,7 @@ def _run(
                 "categorized": applied.categorized,
                 "coveredFrom": applied.coveredFrom.isoformat() if applied.coveredFrom else None,
                 "coveredTo": applied.coveredTo.isoformat() if applied.coveredTo else None,
-                "warnings": applied.warnings,
+                "warnings": [said_out(w).model_dump() for w in applied.warnings],
                 "leftOutLines": applied.leftOut,
                 "accountId": account_id,
             },
@@ -336,7 +338,7 @@ def apply_mapping(upload_id: str, body: MappingIn, request: Request, c: Caller =
     try:
         parsing.read_csv(held.data, body.mapping, user=c.id)
     except ReadError as e:
-        raise relay("mapping", "mapping-does-not-read", str(e)) from None
+        raise Problem(422, e.code, e.values, [FieldError("mapping", e.code, e.values)]) from None
     with _held_lock:
         _held.pop(upload_id, None)
     job = srv.jobs.create("import", c.id)
@@ -380,7 +382,7 @@ def _read(srv, job: Job, data: bytes, media: str) -> tuple[list[str], str] | Non
         srv.jobs.update(
             job,
             state="failed",
-            error={"code": "statement-unreadable", "message": f"Could not read it: {outcome[1]}."},
+            error=failure(outcome[1]["code"], outcome[1]["values"]),
         )
         return None
     return outcome[1], outcome[2]
@@ -453,9 +455,6 @@ def _figures(st, have: Counter) -> dict:
     }
 
 
-EMPTY = "No transactions were found in it. Is it a bank or card statement? It can be kept as it is."
-
-
 def _run_statement(
     srv, job: Job, account_id: str, user_id: str, data: bytes, name: str, media: str
 ) -> None:
@@ -501,15 +500,13 @@ def _statement(
             name,
             lines,
             method,
-            "statement-refused",
-            f"{e} It can be kept as it is.",
+            e.code,
+            e.values,
         )
         return
     if not st.rows:
         # Kept as it is instead, if the person likes (S1.3.3.6).
-        _offer_keep(
-            srv, job, account_id, user_id, data, name, lines, method, "statement-empty", EMPTY
-        )
+        _offer_keep(srv, job, account_id, user_id, data, name, lines, method, "statement-empty")
         return
     upload_id = _hold(data, account_id, user_id, name, lines=lines, statement=st, method=method)
     srv.jobs.update(
@@ -529,7 +526,9 @@ def _statement(
     )
 
 
-def _offer_keep(srv, job, account_id, user_id, data, name, lines, method, code, message) -> None:
+def _offer_keep(
+    srv, job, account_id, user_id, data, name, lines, method, code, values=None
+) -> None:
     """A statement whose lines can't be read, held to be kept as it is if the person likes
     (S1.3.3.6), its period and institution read where they can be: the job ends failed in
     words that say why, with what keeping it needs."""
@@ -538,14 +537,14 @@ def _offer_keep(srv, job, account_id, user_id, data, name, lines, method, code, 
     srv.jobs.update(
         job,
         state="failed",
-        error={
-            "code": code,
-            "message": message,
-            "uploadId": upload_id,
-            "fileName": name,
-            "periodStart": start.isoformat() if start else None,
-            "periodEnd": end.isoformat() if end else None,
-        },
+        error=failure(
+            code,
+            values,
+            uploadId=upload_id,
+            fileName=name,
+            periodStart=start.isoformat() if start else None,
+            periodEnd=end.isoformat() if end else None,
+        ),
     )
 
 
@@ -650,8 +649,6 @@ def _run_brokerage(srv, job, s, account, user_id, data, name, lines, method) -> 
             lines,
             method,
             "brokerage-photo",
-            "A photo of a brokerage statement is not read: its tables do not survive OCR "
-            "reliably. Upload the PDF to have it read, or keep this one.",
         )
         return True
     # Learned per institution as for banks (S1.3.3.8): the account's, else the one the
@@ -938,7 +935,7 @@ def save_brokerage(
             "categorized": applied.categorized,
             "coveredFrom": body.periodStart.isoformat(),
             "coveredTo": body.periodEnd.isoformat(),
-            "warnings": applied.warnings,
+            "warnings": [said_out(w).model_dump() for w in applied.warnings],
             "leftOutLines": applied.leftOut,
             "accountId": held.accountId,
             "documentId": r.id,
@@ -1130,7 +1127,7 @@ def save_statement(
             "categorized": applied.categorized,
             "coveredFrom": body.periodStart.isoformat(),
             "coveredTo": body.periodEnd.isoformat(),
-            "warnings": applied.warnings,
+            "warnings": [said_out(w).model_dump() for w in applied.warnings],
             "leftOutLines": applied.leftOut,
             "accountId": held.accountId,
             "documentId": r.id,

@@ -3,7 +3,7 @@
 // from an institution seen for the first time asks for its columns, then remembers them.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { html } from '../app/html.js';
-import { Amt } from '../kit/amount.js';
+import { Amt, said } from '../kit/amount.js';
 import { Dec } from '../kit/dec.js';
 import { canAdd } from '../app/draft.js';
 import { api } from '../api/client.js';
@@ -143,7 +143,7 @@ export function ImportDialog({ close, accounts, accountId }) {
         <div><div class="k">Transfers matched</div><div class="v">${result.transfers}</div></div>
       </div>
       <p class="small dim">Covers ${date(result.coveredFrom)} to ${date(result.coveredTo)}.</p>
-      ${result.warnings.map((/** @type {string} */ w) => html`<div class="notice warn">${w}</div>`)}
+      ${result.warnings.map((/** @type {any} */ w) => html`<div class="notice warn">${said(w)}</div>`)}
     </${Dialog}>`;
   }
 
@@ -237,7 +237,7 @@ export function ImportDialog({ close, accounts, accountId }) {
 
   // A statement whose lines can't be read, refused or empty or a photo, is offered to be kept
   // as it is (S1.3.3.6), the message saying why.
-  const empty = ['statement-empty', 'statement-refused', 'brokerage-photo'].includes(error?.code)
+  const empty = error?.uploadId
     ? error
     : null;
   return html`
