@@ -73,9 +73,9 @@ here and in §3 and §4, is its tag (`v0.2.0` once 0.2.0 is out). 0.1.0's releas
 deleted (GENESIS.md §6), so for 0.2.0, with no earlier release published, `git describe` finds
 nothing and `$last` is the commit 0.1.0 was built from instead: `last=38397b7c75ad`.
 
-The rule holds from 0.2.0 on, with no exception for 0.x. 0.1.0's database does not migrate to
-0.2.0, since 0.1.0's revisions were folded into 0.2.0's first one: a server at 0.1.0 is
-installed again. The first upgrade that needs a guide
+The rule holds from 0.2.0 on, with no exception for 0.x. 0.1.0 was withdrawn, and 0.2.0 is a
+new install: 0.1.0's revisions were folded into 0.2.0's first one. The first upgrade that
+needs a guide
 is 1.0.0, unless 1.0.0 is released earlier by choice. What marks a release for testers is
 being a pre-release on GitHub (§8) and the README's **Release** line, not its number.
 
