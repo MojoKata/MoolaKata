@@ -221,8 +221,10 @@ def test_cash_before_payday(server, frozen):
     add(c, acct["id"], "-4900.00", "2026-10-05", payee="Car repair")
     opened = alerts.evaluate(server)
     (a,) = [x for x in opened if x.kind == "cash-short"]
-    assert a.title == "Checking dips below zero on the 25th"
-    assert "before money comes in on Nov 1" in a.about
+    assert (alerts.title_of(a), alerts.about_of(a)) == (
+        "Checking dips below zero on the 25th",
+        "before money comes in on Nov 1 · the recurring payments from it",
+    )
 
 
 def test_cash_before_payday_expects_a_quarterly_payment_on_its_day(server, frozen):
@@ -235,8 +237,10 @@ def test_cash_before_payday_expects_a_quarterly_payment_on_its_day(server, froze
         add(c, acct["id"], "-1500.00", f"2026-{m:02d}-25", payee="State Farm")
     add(c, acct["id"], "-2500.00", "2026-10-05", payee="Car repair")
     (a,) = [x for x in alerts.evaluate(server) if x.kind == "cash-short"]
-    assert a.title == "Checking dips below zero on the 25th"
-    assert "before money comes in on Nov 1" in a.about
+    assert (alerts.title_of(a), alerts.about_of(a)) == (
+        "Checking dips below zero on the 25th",
+        "before money comes in on Nov 1 · the recurring payments from it",
+    )
 
 
 def test_cash_before_payday_goes_to_each_who_follows_the_budget(server, frozen):

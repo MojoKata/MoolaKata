@@ -170,7 +170,7 @@ def test_an_account_no_longer_shared_with_the_owner_leaves_the_budget(server, fr
     add(bob, theirs["id"], "-4000.00", "2026-12-05", payee="Car repair")
 
     def cash_short():
-        return [x.title for x in alerts.evaluate(server) if x.kind == "cash-short"]
+        return [alerts.title_of(x) for x in alerts.evaluate(server) if x.kind == "cash-short"]
 
     assert month(c, b, "2026-10")["spent"] == "42.00"
     assert cash_short() == ["Bob Checking dips below zero on the 25th"]

@@ -12,6 +12,7 @@ from moolakata import alerts
 from moolakata import words as msg
 from moolakata.links import workers
 from moolakata.releases import catalog
+from moolakata.said import Said
 
 
 def _grid(admin) -> list[dict]:
@@ -27,7 +28,7 @@ def _remove(admin, entry, version=None):
     )
 
 
-def _unused(server) -> list[str]:
+def _unused(server) -> list[Said]:
     with server.db.read(unscoped="test") as s:
         return [c.title for c in alerts.releases_unused(s, server)]
 
@@ -76,8 +77,8 @@ def test_an_entry_in_use_is_not_removed_and_one_unused_is_alerted_until_removed(
     # Its source moves on: the entry stays, unused, and admins are told (S12.11.1).
     _set(server, link_id, peerVersion="1.7.0-dev", peerBuild="c" * 64)
     assert _entry(server, "1.6.0-dev").id == entry.id
-    words = f"Version 1.6.0-dev build {entry.build[:8]} draws no linked copy"
-    assert _unused(server) == [words]
+    said = {"release": "1.6.0-dev", "build": entry.build[:8]}
+    assert _unused(server) == [Said("alert-release-unused-title", said)]
     r = _remove(admin, entry, entry.version + 1)
     assert (r.status_code, r.json()["code"]) == (412, "stale"), "made against its version"
     r = _remove(admin, entry)
@@ -158,8 +159,8 @@ def test_an_entry_that_never_drew_a_copy_raises_no_alert(
     catalog.drew(server, _entry(server, "1.7.0-dev").id)
     assert _entry(server, "1.7.0-dev").drewAt == first
     catalog.drew(server, "Rels_none")  # gone meanwhile: nothing to mark
-    words = f"Version 1.7.0-dev build {_entry(server, '1.7.0-dev').build[:8]} draws no linked copy"
-    assert _unused(server) == [words]
+    said = {"release": "1.7.0-dev", "build": _entry(server, "1.7.0-dev").build[:8]}
+    assert _unused(server) == [Said("alert-release-unused-title", said)]
 
 
 def test_an_attested_entry_replacing_one_that_drew_a_copy_keeps_that_it_drew(

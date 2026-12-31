@@ -13,6 +13,7 @@ from moolakata import alerts, clock, ids
 from moolakata import words as msg
 from moolakata.ids import SYSTEM
 from moolakata.links import client, copyapply, keys, signing
+from moolakata.said import Said
 from moolakata.store.entities.alerts import Alert
 from moolakata.store.entities.links import Link
 
@@ -51,6 +52,15 @@ def link(srv, peer_url, peer_key, state="active", role="inviter") -> str:
         )
         s.add(row)
         return row.id
+
+
+def refusing_shown(srv, why: str) -> bool:
+    """Whether an open alert says a link with no name yet refused what it sent for `why`, in
+    the words the Alerts screen reads from its code and values (S12.11.1, S17.3.11)."""
+    said = msg.text("alert-link-refusing-title", {"name": "A linked server", "refusal": why})
+    with srv.db.read(unscoped="test") as s:
+        rows = s.scalars(select(Alert).where(Alert.resolvedAt.is_(None)))
+        return said in {alerts.title_of(a) for a in rows}
 
 
 def test_a_linked_server_answers_a_signed_call_and_signs_its_answer(pair):
@@ -472,11 +482,7 @@ def test_any_failure_of_one_links_exchange_is_recorded_on_it_and_the_next_goes_o
         manage.exchange(server, ids_[0])  # Pull now's
     assert (e.value.code, e.value.message) == ("refused", why)
     alerts.evaluate(server)
-    with server.db.read(unscoped="test") as s:
-        titles = {
-            alerts.title_of(a) for a in s.scalars(select(Alert).where(Alert.resolvedAt.is_(None)))
-        }
-    assert f"A linked server answered, but what it sent was refused: {why}" in titles
+    assert refusing_shown(server, why)
 
 
 def test_a_refusing_link_is_alerted_even_while_paused_and_never_as_unreachable(server):
@@ -495,14 +501,13 @@ def test_a_refusing_link_is_alerted_even_while_paused_and_never_as_unreachable(s
     with server.db.read(unscoped="test") as s:
         causes = {c.kind: c for c in alerts.linked_servers(s, server)}
     assert set(causes) == {"link-refusing", "source-failing"}
-    assert alerts.title_of(causes["link-refusing"]) == (
-        msg.text(
-            "alert-link-refusing-title",
-            {"name": "doe-parents", "refusal": msg.text("change-shape-invalid", {"seq": "3"})},
-        )
+    assert causes["link-refusing"].title == Said(
+        "alert-link-refusing-title",
+        {"name": "doe-parents", "refusal": "change 3 is not in the shape of a change"},
     )
     assert causes["link-refusing"].key == f"link-refused:{paused}"
-    assert causes["source-failing"].title.startswith("ortiz-cpa not reached for")
+    unreached = causes["source-failing"].title
+    assert (unreached.code, unreached.values["name"]) == ("alert-link-unreached-title", "ortiz-cpa")
 
 
 def test_a_pause_is_told_to_the_peer_and_ending_reaches_the_other_side(admins):
@@ -1886,12 +1891,7 @@ def test_a_value_the_peer_sent_reaches_the_refusing_alert_only_as_shown(server):
         with server.db.read(unscoped="test") as s:
             assert s.get(Link, link_id).refusal == why
         alerts.evaluate(server)
-        with server.db.read(unscoped="test") as s:
-            titles = {
-                alerts.title_of(x)
-                for x in s.scalars(select(Alert).where(Alert.resolvedAt.is_(None)))
-            }
-        assert f"A linked server answered, but what it sent was refused: {why}" in titles
+        assert refusing_shown(server, why)
 
 
 def test_an_exchanges_failure_reaches_the_refusing_alert_only_as_shown(server, monkeypatch):
@@ -1916,12 +1916,7 @@ def test_an_exchanges_failure_reaches_the_refusing_alert_only_as_shown(server, m
             manage.exchange(server, link_id)
         assert e.value.message == why
         alerts.evaluate(server)
-        with server.db.read(unscoped="test") as s:
-            titles = {
-                alerts.title_of(x)
-                for x in s.scalars(select(Alert).where(Alert.resolvedAt.is_(None)))
-            }
-        assert f"A linked server answered, but what it sent was refused: {why}" in titles
+        assert refusing_shown(server, why)
 
 
 def test_a_file_that_came_unsigned_is_named_only_as_shown(server, monkeypatch):
