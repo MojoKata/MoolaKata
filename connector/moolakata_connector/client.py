@@ -20,7 +20,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from . import PROTOCOL, VERSION, signing
+from . import PROTOCOL, VERSION, signing, texts
 from .keys import Pairing, fingerprint, unb64
 
 
@@ -48,19 +48,21 @@ def vetted(host: str, port: int) -> list[str]:
     goes to an address checked, never a second lookup's."""
     answers = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
     if not answers:
-        raise EgressRefused(f"{host} does not resolve")
+        raise EgressRefused(texts.text("host-unresolved", {"host": host}))
     addrs: list[str] = []
     for *_, sa in answers:
         ip = ipaddress.ip_address(sa[0].split("%")[0])
         if ip.version != 4 or sa[0] in addrs:
             continue
         if ip in METADATA or (ip.is_loopback and not LOOPBACK_OK) or ip.is_link_local:
-            raise EgressRefused(f"{host} resolves to {ip}, an address the connector never calls")
+            said = {"host": host, "ip": str(ip), "kind": "never"}
+            raise EgressRefused(texts.text("host-refused", said))
         if ip.is_unspecified or ip.is_multicast or ip.is_reserved:
-            raise EgressRefused(f"{host} resolves to {ip}, not a host address")
+            said = {"host": host, "ip": str(ip), "kind": "not-host"}
+            raise EgressRefused(texts.text("host-refused", said))
         addrs.append(sa[0])
     if not addrs:
-        raise EgressRefused(f"{host} has no IPv4 address: only IPv4 addresses are reached")
+        raise EgressRefused(texts.text("host-no-ipv4", {"host": host}))
     return addrs
 
 
@@ -89,7 +91,7 @@ class Egress:
 
     def check(self, host: str) -> None:
         if host.lower() not in self.allowed:
-            raise EgressRefused(f"{host} is not a host this connector may reach")
+            raise EgressRefused(texts.text("host-not-reached", {"host": host}))
 
 
 @dataclass
@@ -111,10 +113,7 @@ class Answer:
 
 class CertificateRefused(Exception):
     def __init__(self, fingerprint: str):
-        super().__init__(
-            f"The server's certificate key {fingerprint[:16]} is not the one this pairing pinned: "
-            "pair again, or wait for the server to announce it"
-        )
+        super().__init__(texts.text("certificate-other", {"key": fingerprint[:16]}))
         self.fingerprint = fingerprint
 
 
@@ -146,7 +145,7 @@ class Transport:
         host = u.hostname or ""
         self.egress.check(host)
         if u.scheme != "https":
-            raise EgressRefused(f"{url} is not https")
+            raise EgressRefused(texts.text("address-not-https", {"address": url}))
         ctx = ssl.create_default_context()
         if pins is not None:
             ctx.check_hostname = False
@@ -171,6 +170,7 @@ class Transport:
                 end()
             return s
 
+        slow = {"host": host, "seconds": DEADLINE}
         timer = threading.Timer(DEADLINE, end)
         timer.daemon = True
         timer.start()
@@ -187,13 +187,14 @@ class Transport:
             r = conn.getresponse()
             body = r.read(MAX_ANSWER + 1)
             if ended.is_set():
-                raise TimeoutError(f"{host} took longer than {DEADLINE} seconds")
+                raise TimeoutError(texts.text("answer-too-slow", slow))
             if len(body) > MAX_ANSWER:
-                raise EgressRefused(f"{host} answered more than 25 MB")
+                said = {"host": host, "most": MAX_ANSWER >> 20}
+                raise EgressRefused(texts.text("answer-too-large", said))
             return Answer(r.status, {k: v for k, v in r.getheaders()}, body, cert)
         except OSError, http.client.HTTPException:
             if ended.is_set():
-                raise TimeoutError(f"{host} took longer than {DEADLINE} seconds") from None
+                raise TimeoutError(texts.text("answer-too-slow", slow)) from None
             raise
         finally:
             timer.cancel()
@@ -264,18 +265,18 @@ class Server:
         if r.cert is not None and r.cert == p.cert_next and self.on_cert:
             self.on_cert(r.cert, None)  # the announced key is in use now
         if r.body and not r.typed_json():
-            raise ServerError(
-                "not-moolakata", f"{p.address} answered with a body that is not JSON.", r.status
-            )
+            said = texts.text("server-not-json", {"address": p.address})
+            raise ServerError("not-moolakata", said, r.status)
         out = r.json()
         new = out.get("certificate") if isinstance(out, dict) else None
         if p.cert and isinstance(new, str) and new not in (p.cert, p.cert_next) and self.on_cert:
             self.on_cert(p.cert, new)
         if r.status >= 400:
             retry = r.headers.get("Retry-After") or r.headers.get("retry-after") or "0"
+            # The server's own words, as they came (S17.3.11).
             raise ServerError(
                 out.get("code", "refused"),
-                out.get("message", f"refused ({r.status})"),
+                out.get("message") or texts.text("server-refused", {"status": r.status}),
                 r.status,
                 int(retry) if retry.isdigit() else 0,
             )
@@ -303,9 +304,8 @@ def _unsigned(r: Answer) -> ServerError:
             int(retry) if retry.isdigit() else 0,
             signed=False,
         )
-    return ServerError(
-        "answer-unsigned", f"The server's answer ({r.status}) was not signed.", r.status, 0, False
-    )
+    said = texts.text("answer-unsigned", {"status": r.status})
+    return ServerError("answer-unsigned", said, r.status, 0, False)
 
 
 def hello(transport: Transport, address: str, pins=None) -> dict:
@@ -322,10 +322,7 @@ def hello(transport: Transport, address: str, pins=None) -> dict:
     # MoolaKata's hello is a JSON object naming its key, sent as `application/json` (protocol
     # §1.4, §4); anything else, at any status, is some other server.
     if not isinstance(out, dict) or not isinstance(out.get("key"), str):
-        raise ServerError(
-            "not-moolakata",
-            f"{address} does not answer as a server the connector pairs with: check the address.",
-        )
+        raise ServerError("not-moolakata", texts.text("server-not-ours", {"address": address}))
     return out
 
 

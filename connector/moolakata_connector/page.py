@@ -25,7 +25,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 
-from . import VERSION, words
+from . import VERSION, texts, words
 from .client import ServerError
 from .vault import VaultError, fingerprint
 
@@ -37,7 +37,7 @@ OFFERS_KEPT = 20
 BODY_LIMIT = 16 * 1024
 TRIES = 5  # wrong words from one address in a minute (S18.3.3)
 # Why the words' Continue is off, in the words the app says it in (S12.15.8.4, kit/fields.js).
-KEPT_FIRST = "Tick the box once they are kept"
+KEPT_FIRST = "words-kept-first"  # the code of its words, the button's tooltip too
 CERT_DAYS = 825
 STYLE = Path(__file__).with_name("page.css")
 HEADERS = {
@@ -70,20 +70,17 @@ class Settings:
         names = tuple(n for n in names if n)
         for n in names:
             if not _usable(n):
-                raise ValueError(
-                    f"MOOLAKATA_CONNECTOR_NAMES names {n!r}: not a host name or an IP address"
-                )
+                said = {"variable": "MOOLAKATA_CONNECTOR_NAMES", "name": n}
+                raise ValueError(texts.text("names-invalid", said))
         cert, key = env.get("MOOLAKATA_CONNECTOR_TLS_CERT"), env.get("MOOLAKATA_CONNECTOR_TLS_KEY")
         if bool(cert) != bool(key):
-            raise ValueError("MOOLAKATA_CONNECTOR_TLS_CERT and _TLS_KEY go together")
+            raise ValueError(texts.text("tls-pair-missing"))
         port = env.get("MOOLAKATA_CONNECTOR_PORT")
         # Not set, the default port; set, a port: blank, 0 or out of range is refused (R3.11).
         if port is not None and not (
             re.fullmatch(r"[0-9]{1,5}", port.strip()) and 1 <= int(port) <= 65535
         ):
-            raise ValueError(
-                f"MOOLAKATA_CONNECTOR_PORT is {port!r}: a port number, 1 to 65535, or not set"
-            )
+            raise ValueError(texts.text("port-invalid", {"port": port}))
         return Settings(
             port=int(port) if port is not None else PORT,
             names=names,
@@ -436,14 +433,15 @@ class Handler(BaseHTTPRequestHandler):
             origin = self.headers.get("Origin") or ""
             same = bool(origin) and urlsplit(origin).netloc == (self.headers.get("Host") or "")
         if not same:
-            self._send(403, b"Forms are taken only from this page.", "text/plain; charset=utf-8")
+            self._send(403, texts.text("form-elsewhere").encode(), "text/plain; charset=utf-8")
             return None
         try:
             length = int(self.headers.get("Content-Length") or "-1")
         except ValueError:
             length = -1
         if length < 0 or length > BODY_LIMIT:
-            self._send(413, b"A form here is at most 16 KB.", "text/plain; charset=utf-8")
+            said = texts.text("form-too-large", {"most": 16})
+            self._send(413, said.encode(), "text/plain; charset=utf-8")
             return None
         body = self.rfile.read(length).decode("utf-8", "replace")
         return {k: v[0] for k, v in parse_qs(body, keep_blank_values=True).items()}
@@ -455,7 +453,7 @@ class Handler(BaseHTTPRequestHandler):
         vault = self.page.core.vault
         if not self.page.may_try(self.client_address[0]):
             log.warning("words tried too often on its page from %s", self.client_address[0])
-            self.refused = "Five wrong tries a minute from one address: wait a minute."
+            self.refused = texts.text("tries-too-many")
             return None
         try:
             if unlock and vault.locked:
@@ -465,7 +463,7 @@ class Handler(BaseHTTPRequestHandler):
         except VaultError as err:
             self.page.wrong(self.client_address[0])
             log.warning("wrong words on its page from %s: %s", self.client_address[0], err.kind)
-            self.refused = str(err)[:1].upper() + str(err)[1:] + "."
+            self.refused = str(err)
             return None
         return phrase
 
@@ -486,7 +484,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self.go()
         else:
-            self._send(404, b"Not here.", "text/plain; charset=utf-8")
+            self._send(404, texts.text("page-not-here").encode(), "text/plain; charset=utf-8")
 
     def home(self, message: str | None = None, status: int = 200) -> None:
         core = self.page.core
@@ -604,7 +602,7 @@ class Handler(BaseHTTPRequestHandler):
             "/reset": self.post_reset,
         }.get(path)
         if handler is None:
-            self._send(404, b"Not here.", "text/plain; charset=utf-8")
+            self._send(404, texts.text("page-not-here").encode(), "text/plain; charset=utf-8")
             return
         if (
             path != "/welcome"
@@ -641,7 +639,8 @@ class Handler(BaseHTTPRequestHandler):
             f'</div><form method="post" action="/welcome/check" class="kept"><input '
             f'type="hidden" name="token" value="{e(token)}"><label class="check"><input '
             'type="checkbox" name="kept" value="yes" required> I have kept them</label><button '
-            f'class="btn primary wide" title="{e(KEPT_FIRST)}">Continue</button></form>',
+            f'class="btn primary wide" title="{e(texts.text(KEPT_FIRST))}">Continue'
+            "</button></form>",
         )
 
     def post_kept(self, form: dict) -> None:
@@ -649,7 +648,7 @@ class Handler(BaseHTTPRequestHandler):
         sends the form anyway), the words again, saying so."""
         if form.get("kept") != "yes":
             if got := self._offered(form):
-                self.show_words(*got, message=f"{KEPT_FIRST}.")
+                self.show_words(*got, message=texts.text(KEPT_FIRST))
             return
         self.post_check(form)
 
@@ -706,7 +705,7 @@ class Handler(BaseHTTPRequestHandler):
             if not _matches(typed[n], form.get(f"word{n + 1}", "").strip().lower())
         ]
         if wrong:
-            self.post_check(form, "Those are not the words shown: check them.", 422)
+            self.post_check(form, texts.text("words-not-shown"), 422)
             return
         core = self.page.core
         if offer.reset:
@@ -778,7 +777,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def post_reset(self, form: dict) -> None:
         if form.get("confirm", "").strip() != "RESET":
-            self.form_reset("Type RESET to go on: nothing changed.", 422)
+            self.form_reset(texts.text("reset-not-typed"), 422)
             return
         if self._words(form) is None:
             self.form_reset(self.refused, 403)
@@ -815,15 +814,18 @@ def _context(cert: Path, key: Path) -> ssl.SSLContext:
         try:
             load(path.read_bytes())
         except OSError as err:
-            raise Unreadable(f"its {what} cannot be read: {path}: {err.strerror}") from None
+            said = {"what": what, "path": str(path), "why": err.strerror}
+            raise Unreadable(texts.text("tls-file-unread", said)) from None
         except (ValueError, TypeError) as err:
-            raise Unreadable(f"its {what} cannot be read: {path}: {err}") from None
+            said = {"what": what, "path": str(path), "why": str(err)}
+            raise Unreadable(texts.text("tls-file-unread", said)) from None
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     try:
         context.load_cert_chain(cert, key)
     except ssl.SSLError as err:
-        raise Unreadable(f"its key {key} is not its certificate's: {err.reason}") from None
+        said = {"path": str(key), "why": str(err.reason)}
+        raise Unreadable(texts.text("tls-key-other", said)) from None
     return context
 
 

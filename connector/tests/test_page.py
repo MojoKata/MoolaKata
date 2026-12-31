@@ -15,7 +15,7 @@ from urllib.parse import urlencode
 
 import pytest
 from cryptography import x509
-from moolakata_connector import client, keys, page, words
+from moolakata_connector import client, keys, page, texts, words
 from moolakata_connector.client import ServerError
 from moolakata_connector.core import ConnectionState, Core
 
@@ -102,7 +102,8 @@ def test_the_words_are_acknowledged_kept_with_a_checkbox_before_continuing(runni
     assert re.search(r'<button class="btn primary wide" title="[^"]+">Continue</button>', text)
     assert "I have kept them</button>" not in text
     status, _, again = call(running, "POST", "/welcome/check", {"token": token})
-    assert status == 200 and page.KEPT_FIRST in again and offered(again) == (token, shown)
+    kept_first = texts.text(page.KEPT_FIRST)
+    assert status == 200 and kept_first in again and offered(again) == (token, shown)
     assert not re.findall(r'name="word(\d+)"', again)
     _, _, check = call(running, "POST", "/welcome/check", {"token": token, "kept": "yes"})
     assert len(re.findall(r'name="word(\d+)"', check)) == 3
@@ -299,9 +300,9 @@ def test_a_pairing_code_that_leads_nowhere_is_refused_on_its_form(running, monke
     )
     port = listener.getsockname()[1]
     fp = "0" * 64
-    damaged = "The pairing code is damaged: copy it whole."
+    damaged = texts.text("code-damaged")
     cases = [
-        ("nope", "That is not a pairing code: it starts mkp1."),
+        ("nope", texts.text("code-not-one")),
         ("mkp1.!!!", damaged),
         ("mkp1." + keys.b64(b"[1, 2]"), damaged),
         (pairing_code(a=7, f=fp, c="s"), damaged),
@@ -360,7 +361,7 @@ def test_each_address_answers_as_the_vault_allows(running, caplog):
     # Unlocked already: Unlock just goes home. Reset with wrong words: refused, nothing made.
     assert call(running, "POST", "/unlock", {"words": "x"})[0] == 303
     status, _, text = call(running, "POST", "/reset", {"words": "x y", "confirm": "RESET"})
-    assert status == 403 and "A phrase has 12 words, not 2." in text
+    assert status == 403 and texts.text("phrase-count", {"n": 2}) in text
     # A form whose length isn't a number.
     status, _, _ = call(running, "POST", "/lock", {"words": "x"}, headers={"Content-Length": "x"})
     assert status == 413
@@ -529,15 +530,13 @@ def test_its_settings_and_address_come_from_the_environment():
     assert s.address == "https://money.lan:4443"
     assert page.Settings(names=("fd00::7",)).address == "https://[fd00::7]:37374"
     assert page.Settings.from_env({}).address is None
-    with pytest.raises(ValueError, match="go together"):
+    with pytest.raises(ValueError, match="must be set together"):
         page.Settings.from_env({"MOOLAKATA_CONNECTOR_TLS_CERT": "/c.pem"})
     # A port that isn't one is refused, never read as the default or as any port (R3.11).
     for port in ("", " ", "0", "65536", "-1", "443x", "4.5", "١٢٣"):
         with pytest.raises(ValueError) as e:
             page.Settings.from_env({"MOOLAKATA_CONNECTOR_PORT": port})
-        assert str(e.value) == (
-            f"MOOLAKATA_CONNECTOR_PORT is {port!r}: a port number, 1 to 65535, or not set"
-        )
+        assert str(e.value) == texts.text("port-invalid", {"port": port})
     assert page.Settings.from_env({"MOOLAKATA_CONNECTOR_PORT": " 65535 "}).port == 65535
     assert page.Settings.from_env({"MOOLAKATA_CONNECTOR_PORT": "1"}).port == 1
     # Each name is one a browser can use, as its certificate names it: a host name or an
@@ -546,9 +545,8 @@ def test_its_settings_and_address_come_from_the_environment():
                  "fd00::1%eth0", "money..lan", "a." * 127 + "lan"):  # fmt: skip
         with pytest.raises(ValueError) as e:
             page.Settings.from_env({"MOOLAKATA_CONNECTOR_NAMES": f"money.lan,{name}"})
-        assert str(e.value) == (
-            f"MOOLAKATA_CONNECTOR_NAMES names {name!r}: not a host name or an IP address"
-        )
+        said = {"variable": "MOOLAKATA_CONNECTOR_NAMES", "name": name}
+        assert str(e.value) == texts.text("names-invalid", said)
     kept = ("xn--mnchen-3ya.lan", "MONEY", "192.168.1.20", "fd00::7", "a" * 63 + ".lan", "x.")
     s = page.Settings.from_env({"MOOLAKATA_CONNECTOR_NAMES": ",".join(kept)})
     assert s.names == kept

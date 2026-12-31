@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from moolakata_connector import client, keys, main, page, sock, words
+from moolakata_connector import client, keys, main, page, sock, texts, words
 from moolakata_connector.core import ConnectionState, Core
 from moolakata_connector.vault import fingerprint
 from test_end_to_end import BANK, Wired
@@ -108,17 +108,17 @@ def test_unlock_lock_and_status_go_to_the_running_connector(running, monkeypatch
     prompts = typing(monkeypatch, secret=("abandon ability", another_phrase(core), phrase))
     # The words are checked before they go anywhere: a slip is named here, exit 1.
     assert main.main(["unlock"]) == 1
-    assert capsys.readouterr().err == "refused: a phrase has 12 words, not 2\n"
+    phrase_count = texts.text("phrase-count", {"n": 2})
+    assert capsys.readouterr().err == phrase_count + "\n"
     assert prompts == ["the vault's 12 words: "], "asked without echo"
     # A valid phrase that isn't this vault's: the connector refuses it.
     with pytest.raises(SystemExit) as e:
         main.main(["unlock"])
     assert e.value.code == 1 and core.vault.locked
-    assert capsys.readouterr().err == (
-        "refused: those words are a valid phrase, but not this vault's\n"
-    )
+    other = texts.text("words-other-vault")
+    assert capsys.readouterr().err == other + "\n"
     assert main.main(["unlock"]) == 0 and not core.vault.locked
-    assert capsys.readouterr().out == "unlocked\n"
+    assert capsys.readouterr().out == texts.text("vault-unlocked") + "\n"
     # Status: one line a field (S18.3.2), what the health check reads.
     assert main.main(["status"]) == 0
     shown = dict(line.split(": ", 1) for line in capsys.readouterr().out.splitlines())
@@ -128,15 +128,13 @@ def test_unlock_lock_and_status_go_to_the_running_connector(running, monkeypatch
         core.vault.fingerprint(),
     )
     assert main.main(["lock"]) == 0 and core.vault.locked
-    assert capsys.readouterr().out == "locked\n"
+    assert capsys.readouterr().out == texts.text("vault-locked-now") + "\n"
 
 
 def test_a_command_with_no_connector_running_says_so(at):
     with pytest.raises(SystemExit) as e:
         main.main(["status"])
-    assert str(e.value) == (
-        f"the connector is not running (no socket at {main.SOCKET}); start it first"
-    )
+    assert str(e.value) == texts.text("not-running", {"path": str(main.SOCKET)})
 
 
 def test_init_refuses_a_vault_already_there_or_made_meanwhile(running, capsys):
@@ -144,16 +142,14 @@ def test_init_refuses_a_vault_already_there_or_made_meanwhile(running, capsys):
     core.vault.create()
     held = core.vault.path.read_bytes()
     assert main.cmd_init(None, tty=Typist()) == 78
-    assert capsys.readouterr().err == (
-        f"refused: {core.vault.path} already exists; `reset` replaces it\n"
-    )
+    said = texts.text("vault-exists", {"path": str(core.vault.path)})
+    assert capsys.readouterr().err == said + "\n"
     # Made on its page while the words were on this terminal: the one made first is kept.
     core.vault.path.unlink()
     tty = Typist(meanwhile=lambda: core.made(bytes(range(16))))
     assert main.cmd_init(None, tty=tty) == 78
-    assert capsys.readouterr().err == (
-        f"refused: {core.vault.path} already exists; `reset` replaces it\n"
-    )
+    said = texts.text("vault-exists", {"path": str(core.vault.path)})
+    assert capsys.readouterr().err == said + "\n"
     assert core.vault.fingerprint() == fingerprint(bytes(range(16)))
     assert core.vault.path.read_bytes() != held
 
@@ -172,7 +168,7 @@ def test_init_without_a_terminal_refuses_and_makes_nothing(tmp_path):
         env={**os.environ, "PYTHONPATH": str(PACKAGE_ROOT), "MOOLAKATA_CONNECTOR_DATA": str(data)},
     )
     assert r.returncode == 1
-    assert r.stderr == "refused: the words are shown on a terminal only; run it with -it\n"
+    assert r.stderr == texts.text("words-terminal-only") + "\n"
     assert r.stdout == "" and not (data / "vault.db").exists()
 
 
@@ -184,18 +180,18 @@ def test_reset_on_the_host_asks_twice_and_says_when_moolakata_wasnt_told(running
     # RESET not typed, then the words not typed back: nothing changes either time.
     tty = Typist("reset\n")
     assert main.cmd_reset(None, tty=tty) == 1
-    assert capsys.readouterr().err == "refused: not confirmed; nothing changed\n"
+    assert capsys.readouterr().err == texts.text("reset-not-typed") + "\n"
     assert not any("vault words" in x for x in tty.shown), "no words made"
     assert main.cmd_reset(None, tty=Typist("RESET\n", wrong=True)) == 1
-    assert capsys.readouterr().err == "refused: the words were not confirmed; nothing changed\n"
+    assert capsys.readouterr().err == texts.text("words-unconfirmed-reset") + "\n"
     assert core.vault.fingerprint() == held and core.vault.locked
     # Not paired: the vault is made under the words shown, and MoolaKata couldn't be told.
     tty = Typist("  RESET \n")
     assert main.cmd_reset(None, tty=tty) == 0
     made = fingerprint(words.from_words(tty.phrase))
     out = capsys.readouterr()
-    assert out.out == (f"Made {made}, unpaired. Pair again: every credential is entered anew.\n")
-    assert out.err == "The server could not be told: Unpair it there, in Settings › Connector.\n"
+    assert out.out == texts.text("vault-remade", {"fingerprint": made}) + "\n"
+    assert out.err == texts.text("server-not-told") + "\n"
     assert core.vault.fingerprint() == made and not core.vault.locked
     assert not any(w in out.out.split() for w in tty.phrase.split()), "the words stay on the tty"
 
@@ -214,44 +210,49 @@ def test_connect_shows_where_the_credentials_go_before_any_is_typed(running, mon
     }
     prompts = typing(monkeypatch, "N")
     assert main.main(["connect", "Conn_1"]) == 1
+    goes = {"label": "CU", "driver": "ofx-direct", "hosts": "ofx.cu.example"}
     assert capsys.readouterr().out == (
-        "CU (ofx-direct): its credentials go to ofx.cu.example only.\nnothing filed\n"
+        texts.text("credentials-go-to", goes) + "\n" + texts.text("nothing-filed") + "\n"
     )
     assert prompts == ["Is that the institution's own host? [y/N] "]
     assert core.vault.get("Conn_1") is None
     prompts = typing(monkeypatch, " Yes ", "username", " password ", "", secret=("jane", "pw"))
     assert main.main(["connect", "Conn_1"]) == 0
     assert capsys.readouterr().out.splitlines()[-2:] == [
-        "credentials for Conn_1 (empty name ends):",
-        "filed in the vault, bound to ofx.cu.example",
+        texts.text("credentials-for", {"id": "Conn_1"}),
+        texts.text("credentials-filed", {"hosts": "ofx.cu.example"}),
     ]
     assert prompts[1:] == ["field: ", "username: ", "field: ", "password: ", "field: "]
     assert core.vault.get("Conn_1") == {"username": "jane", "password": "pw"}
     assert core.vault.host("Conn_1") == "ofx.cu.example"
-    assert core.connections["Conn_1"].message == "credentials received"
+    assert core.connections["Conn_1"].message == texts.text("credentials-received")
     # A blank credential, or none at all, is refused and nothing is filed (R3.11).
     for lines, secret, why in (
-        (("y", "username", "password"), ("jane", " "), "password is blank"),
-        (("y", ""), (), "no credentials typed"),
+        (
+            ("y", "username", "password"),
+            ("jane", " "),
+            texts.text("credential-blank", {"name": "password"}),
+        ),
+        (("y", ""), (), texts.text("credentials-none")),
     ):
         typing(monkeypatch, *lines, secret=secret)
         assert main.main(["connect", "Conn_1"]) == 1
-        assert capsys.readouterr().err == f"refused: {why}; nothing filed\n"
+        assert capsys.readouterr().err == why + "\n"
         assert core.vault.get("Conn_1") == {"username": "jane", "password": "pw"}
     typing(monkeypatch, "y", "appSecret", "", secret=("s",))
     assert main.main(["connect", "Conn_2"]) == 0
     assert capsys.readouterr().out.splitlines()[0] == (
-        "Jane's Schwab (schwab): its credentials go to api.schwabapi.com only."
+        "Jane's Schwab (schwab): its credentials go to api.schwabapi.com only"
     )
     assert core.vault.get("Conn_2") == {"appSecret": "s"} and core.vault.host("Conn_2") is None
     typing(monkeypatch, "n")
     assert main.main(["connect", "Conn_3"]) == 1
-    assert capsys.readouterr().out.startswith("Old one (gone): its credentials go to no host only.")
+    assert capsys.readouterr().out.startswith("Old one (gone): its credentials go to no host only")
     # A Connection the connector hasn't heard of, and nothing paired to ask: refused.
     with pytest.raises(SystemExit) as e:
         main.main(["connect", "Conn_9"])
     assert e.value.code == 1
-    assert "refused: the connector has not heard of that Connection yet" in capsys.readouterr().err
+    assert capsys.readouterr().err == texts.text("connection-unheard") + "\n"
 
 
 def test_pair_connect_unpair_and_reset_against_moolakata(money, at, monkeypatch, capsys):
@@ -267,28 +268,26 @@ def test_pair_connect_unpair_and_reset_against_moolakata(money, at, monkeypatch,
     tty = Typist()
     assert main.cmd_init(None, tty=tty) == 0
     phrase = tty.phrase
-    assert capsys.readouterr().out == (
-        f"Made {core.vault.fingerprint()}. Start the connector, then unlock it with the words.\n"
-    )
+    made = texts.text("vault-made", {"fingerprint": core.vault.fingerprint()})
+    assert capsys.readouterr().out == made + "\n"
     code = admin.post("/ui/api/settings/connector/pairings").json()["code"]
     # Locked, `pair` is refused: the sealing key goes into the vault (S18.4.2).
     with pytest.raises(SystemExit):
         main.main(["pair", code])
-    assert capsys.readouterr().err == (
-        "refused: unlock the vault first: the sealing key is kept in it\n"
-    )
+    locked = texts.text("vault-locked-pairing")
+    assert capsys.readouterr().err == locked + "\n"
     typing(monkeypatch, secret=(phrase,))
     assert main.main(["unlock"]) == 0
     assert main.main(["pair", code]) == 0
     view = admin.get("/ui/api/settings/connector").json()
     assert capsys.readouterr().out.splitlines()[-2:] == [
-        f"paired: this connector's fingerprint is {view['fingerprint']}",
-        "Compare it with what your server shows under Settings › Connector.",
+        texts.text("paired", {"fingerprint": view["fingerprint"]}),
+        texts.text("paired-compare"),
     ]
     # The code is used: MoolaKata's refusal, in its words.
     with pytest.raises(SystemExit):
         main.main(["pair", code])
-    assert capsys.readouterr().err.startswith("refused: ")
+    assert capsys.readouterr().err.endswith(")\n")  # the server's refusal, in its words
     assert admin.post("/ui/api/settings/connector/confirm").status_code == 200
 
     # Jane's Connection, which `connect` learns of by reporting first (S18.7.2).
@@ -303,7 +302,7 @@ def test_pair_connect_unpair_and_reset_against_moolakata(money, at, monkeypatch,
     assert core.connections == {}
     typing(monkeypatch, "y", "username", "password", "", secret=("jane", "pw"))
     assert main.main(["connect", cid]) == 0
-    assert f"Credit union (ofx-direct): its credentials go to {BANK} only." in (
+    assert f"Credit union (ofx-direct): its credentials go to {BANK} only" in (
         capsys.readouterr().out
     )
     assert core.vault.get(cid) == {"username": "jane", "password": "pw"}
@@ -317,9 +316,7 @@ def test_pair_connect_unpair_and_reset_against_moolakata(money, at, monkeypatch,
     assert "not this vault's" in capsys.readouterr().err and core.pairing is not None
     typing(monkeypatch, secret=(phrase,))
     assert main.main(["unpair"]) == 0
-    assert capsys.readouterr().out.splitlines()[-1] == (
-        "unpaired; the credentials and keys held for that server are deleted"
-    )
+    assert capsys.readouterr().out.splitlines()[-1] == (texts.text("unpaired", {"cleared": "yes"}))
     assert admin.get("/ui/api/settings/connector").json()["state"] == "none"
     assert core.pairing is None and core.vault.locked
     core.unlock(phrase)
@@ -334,9 +331,7 @@ def test_pair_connect_unpair_and_reset_against_moolakata(money, at, monkeypatch,
     assert prompts == [
         "the vault's 12 words, to delete its credentials now (Enter: at the next unlock): "
     ]
-    assert capsys.readouterr().out.splitlines()[-1] == (
-        "unpaired; the vault is locked, so its credentials go at its next unlock"
-    )
+    assert capsys.readouterr().out.splitlines()[-1] == (texts.text("unpaired", {"cleared": "no"}))
     typing(monkeypatch, secret=(phrase,))
     assert main.main(["unlock"]) == 0
     assert core.vault.action_key() is None
@@ -421,9 +416,8 @@ def test_serve_refuses_to_start_with_the_reason(at, monkeypatch, capsys):
     monkeypatch.setenv("MOOLAKATA_CONNECTOR_TLS_CERT", "/run/secrets/cert.pem")
     monkeypatch.delenv("MOOLAKATA_CONNECTOR_TLS_KEY", raising=False)
     assert main.main([]) == 78
-    assert capsys.readouterr().err == (
-        "refusing to start: MOOLAKATA_CONNECTOR_TLS_CERT and _TLS_KEY go together\n"
-    )
+    pair = texts.text("tls-pair-missing")
+    assert capsys.readouterr().err == texts.text("start-refused", {"why": pair}) + "\n"
     assert not main.SOCKET.exists()
     # Its page's port taken by something else.
     monkeypatch.delenv("MOOLAKATA_CONNECTOR_TLS_CERT")
@@ -434,7 +428,7 @@ def test_serve_refuses_to_start_with_the_reason(at, monkeypatch, capsys):
         monkeypatch.setenv("MOOLAKATA_CONNECTOR_PORT", str(port))
         assert main.main(["serve"]) == 78
     err = capsys.readouterr().err
-    assert err.startswith(f"refusing to start: its page cannot listen on {port}: ")
+    assert err.startswith(f"Connector not started: its page cannot listen on {port} (")
 
 
 def test_serve_refuses_a_certificate_or_key_it_cant_read(at, tmp_path, monkeypatch, capsys):
@@ -451,21 +445,26 @@ def test_serve_refuses_a_certificate_or_key_it_cant_read(at, tmp_path, monkeypat
     hidden.chmod(0)
     gone = tmp_path / "gone.pem"
     monkeypatch.setenv("MOOLAKATA_CONNECTOR_PORT", str(reserved_port()))
+    start = "Connector not started: "
     cases = [
-        (gone, key, f"its certificate cannot be read: {gone}: No such file or directory"),
-        (junk, key, f"its certificate cannot be read: {junk}: "),
-        (cert, gone, f"its key cannot be read: {gone}: No such file or directory"),
-        (cert, junk, f"its key cannot be read: {junk}: "),
-        (cert, other_key, f"its key {other_key} is not its certificate's: KEY_VALUES_MISMATCH"),
+        (gone, key, f"{start}its certificate cannot be read ({gone}: No such file or directory)"),
+        (junk, key, f"{start}its certificate cannot be read ({junk}: "),
+        (cert, gone, f"{start}its key cannot be read ({gone}: No such file or directory)"),
+        (cert, junk, f"{start}its key cannot be read ({junk}: "),
+        (
+            cert,
+            other_key,
+            f"{start}its key {other_key} is not its certificate's (KEY_VALUES_MISMATCH)",
+        ),
     ]
     if os.geteuid() != 0:  # root reads whatever the mode says
-        cases.append((cert, hidden, f"its key cannot be read: {hidden}: Permission denied"))
+        cases.append((cert, hidden, f"{start}its key cannot be read ({hidden}: Permission denied)"))
     for c, k, said in cases:
         monkeypatch.setenv("MOOLAKATA_CONNECTOR_TLS_CERT", str(c))
         monkeypatch.setenv("MOOLAKATA_CONNECTOR_TLS_KEY", str(k))
         assert main.main(["serve"]) == 78, said
         err = capsys.readouterr().err
-        assert err.startswith(f"refusing to start: {said}"), (said, err)
+        assert err.startswith("Connector not started: " + said), (said, err)
         assert err.count("\n") == 1 and "cannot listen" not in err
     assert other_cert.exists()
 

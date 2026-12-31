@@ -15,7 +15,7 @@ from pathlib import Path
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from . import client, keys, sealed, signing
+from . import client, keys, sealed, signing, texts
 from .client import Egress, ServerError, Transport
 from .drivers import Account, Driver, File, registry
 from .vault import NAME, Vault, VaultError
@@ -37,16 +37,11 @@ ACTION_LABEL = b"moolakata connector action key\x00"
 SHOWN = ("label", "driver", "state", "message")  # each Connection, in `status`
 FORGET = "forget-on-unlock"  # unpaired while locked: the next unlock clears the vault
 WAITING_KEPT = 10  # files kept for a later round, per Connection: the newest
-# A post MoolaKata can't take now, kept for a later round, and what the Connection says of it
-# (S18.8, protocol §7); any other refusal drops the file.
-KEEP = {
-    "limit": "the owner's upload limit",
-    "uploads-in-flight": "too many uploads arriving at once",
-    "locked": "the server is locked",
-    "not-confirmed": "the pairing's confirmation",
-    "answer-unsigned": "the server's answer was not signed",
-    "server-error": "the server failed; it is logged there",
-}
+# A post MoolaKata can't take now, kept for a later round: the Connection says why by its code,
+# a case of `files-waiting` (S18.8, protocol §7); any other refusal drops the file.
+KEEP = frozenset(
+    {"limit", "uploads-in-flight", "locked", "not-confirmed", "answer-unsigned", "server-error"}
+)
 
 
 @dataclass
@@ -101,9 +96,7 @@ class Core:
         # is (S18.4.2).
         key = client.server_key(hi)
         if keys.fingerprint(key) != pairing.server_fp:
-            raise ServerError(
-                "fingerprint-mismatch", "The server's key is not the one paired with."
-            )
+            raise ServerError("fingerprint-mismatch", texts.text("server-key-other"))
         self.server = client.Server(pairing, self.transport, key, self._certificate)
 
     def _certificate(self, pinned: str, following: str | None) -> None:
@@ -121,7 +114,7 @@ class Core:
         the code, make the keys, introduce the connector. Returns its fingerprint to compare.
         The vault must be unlocked: the sealing key's private half goes into it (S18.4.5)."""
         if self.vault.locked:
-            raise VaultError("unlock the vault first: the sealing key is kept in it")
+            raise VaultError(texts.text("vault-locked-pairing"))
         c = decode_code(code)
         self.egress.allow(_host(c["a"]))
         cert = c.get("t") if isinstance(c.get("t"), str) else None
@@ -129,10 +122,7 @@ class Core:
             hi = client.hello(self.transport, c["a"], frozenset([cert]) if cert else None)
         key = client.server_key(hi)
         if keys.fingerprint(key) != c["f"]:
-            raise ServerError(
-                "fingerprint-mismatch",
-                "The server at that address does not have the key the code names: nothing sent.",
-            )
+            raise ServerError("fingerprint-mismatch", texts.text("code-key-other"))
         private, public = keys.new_sealing_key()
         action_private, action_public = keys.new_action_key()
         action = Ed25519PrivateKey.from_private_bytes(action_private)
@@ -158,10 +148,7 @@ class Core:
         # The fingerprint shown is worked out here, from the key itself; an answer naming
         # another means the server took some other key, and nothing is kept (S18.4.2).
         if out.get("connectorFingerprint") != pairing.fingerprint:
-            raise ServerError(
-                "fingerprint-mismatch",
-                "The server's answer names another connector's key: nothing kept. Pair again.",
-            )
+            raise ServerError("fingerprint-mismatch", texts.text("answer-key-other"))
         # Only now, MoolaKata having taken it, does the new pairing replace the old (S18.4.2).
         keys.save(self.data / "pairing.json", pairing)
         with self._lock:
@@ -221,7 +208,7 @@ class Core:
         signed with it (S18.4.2). Raises while the vault is locked."""
         raw = self.vault.action_key()
         if not raw:
-            raise VaultError("this pairing has no action key: pair again")
+            raise VaultError(texts.text("pairing-no-action-key"))
         return Ed25519PrivateKey.from_private_bytes(raw)
 
     def _key(self) -> Ed25519PrivateKey:
@@ -308,10 +295,7 @@ class Core:
             self.tick()
             c = self.connections.get(connection_id)
         if c is None:
-            raise VaultError(
-                "the connector has not heard of that Connection yet: check its id, or try "
-                "again after its next report"
-            )
+            raise VaultError(texts.text("connection-unheard"))
         return c
 
     def goes_to(self, connection_id: str) -> dict:
@@ -334,12 +318,10 @@ class Core:
         with self._lock:
             c = self._known(connection_id)
             if self._binds(c) != host:
-                raise VaultError(
-                    f"the Connection now names {self._binds(c) or 'its driver'}'s host, not the "
-                    f"{host or 'driver'}'s you confirmed: nothing filed; run connect again"
-                )
+                said = {"now": self._binds(c) or "none", "confirmed": host or "none"}
+                raise VaultError(texts.text("connection-host-other", said))
             self.vault.put(connection_id, credentials, host)
-            c.state, c.message, c.last_run = "ok", "credentials received", None
+            c.state, c.message, c.last_run = "ok", texts.text("credentials-received"), None
         self._wake.set()
 
     def _binds(self, c: ConnectionState) -> str | None:
@@ -384,11 +366,8 @@ class Core:
             except ServerError, VaultError:
                 raise
             except Exception as e:
-                raise ServerError(
-                    "server-unreachable",
-                    f"The server at {self.pairing.address} is not answering ({type(e).__name__}); "
-                    "waiting for it",
-                ) from e
+                said = {"address": self.pairing.address, "kind": type(e).__name__}
+                raise ServerError("server-unreachable", texts.text("server-silent", said)) from e
         with self._lock:
             locked = self.vault.locked
             # Locked, the report is the status key's and says only that (S18.5): nothing in it
@@ -474,11 +453,11 @@ class Core:
         try:
             opened = sealed.open_box(box, self.vault.sealing_key() or b"", c.id)
         except Exception:
-            c.state, c.message = "failing", "the credentials were sealed for another connector"
+            c.state, c.message = "failing", texts.text("box-other-connector")
             return
         at, host = opened.get("sealedAt"), opened.get("host")
         if host != self._binds(c):
-            c.state, c.message = "failing", "the credentials were sealed for another server"
+            c.state, c.message = "failing", texts.text("box-other-server")
             return
         held = self.vault.sealed_at(c.id)
         if isinstance(at, int | float) and at == held:
@@ -486,10 +465,11 @@ class Core:
             self._taken(c, server_at)
             return
         if not isinstance(at, int | float) or at < held:
-            c.state, c.message = "failing", "a box older than the credentials held was refused"
+            c.state, c.message = "failing", texts.text("box-older")
             return
         self.vault.put(c.id, opened.get("credentials") or {}, host, at)
-        c.state, c.message, c.sign_in, c.last_run = "ok", "credentials received", None, None
+        c.state, c.sign_in, c.last_run = "ok", None, None
+        c.message = texts.text("credentials-received")
         self._taken(c, server_at)
 
     def _taken(self, c: ConnectionState, server_at: str | None) -> None:
@@ -521,7 +501,8 @@ class Core:
                 if address and c.sign_in != address:
                     c.sign_in, c.sign_in_at = address, time.time()
                     self._tell_sign_in(c, address)
-                c.state, c.message, c.last_run = "new", "waiting for credentials", time.time()
+                c.state, c.last_run = "new", time.time()
+                c.message = texts.text("credentials-waited")
                 return
             bound, wanted = self.vault.host(c.id), d.binds(c.settings)
             if bound != wanted:
@@ -529,10 +510,8 @@ class Core:
                 # filed for (S18.7.3): nothing is sent until the owner enters them again.
                 self.vault.delete(c.id)
                 c.state, c.last_run = "needs-sign-in", time.time()
-                c.message = (
-                    f"the server address changed from {bound or 'none'} to {wanted or 'none'}: "
-                    "enter the credentials again"
-                )
+                said = {"was": bound or "none", "now": wanted or "none"}
+                c.message = texts.text("credentials-host-moved", said)
                 return
         try:
             # This run reaches its driver's hosts and no other: not MoolaKata, not another
@@ -541,10 +520,11 @@ class Core:
             own.allow(*d.hosts_for(c.settings))
             r = d.run(c.settings, creds, c.accounts, self.transport.with_egress(own))
         except client.EgressRefused as e:
-            c.state, c.message, c.last_run = "failing", f"refused: {e}", time.time()
+            c.state, c.message, c.last_run = "failing", str(e), time.time()
             return
         except Exception as e:
-            c.state, c.message, c.last_run = "failing", f"{type(e).__name__}: {e}", time.time()
+            said = texts.text("driver-failed", {"kind": type(e).__name__, "why": str(e)})
+            c.state, c.message, c.last_run = "failing", said, time.time()
             return
         c.state, c.message, c.last_run = r.state, r.message, time.time()
         c.found = r.found or c.found
@@ -561,8 +541,8 @@ class Core:
             # The oldest go: a later run fetches the same days again (S18.8).
             gone = c.backlog[: len(c.backlog) - WAITING_KEPT]
             c.backlog = c.backlog[-WAITING_KEPT:]
-            c.message = f"{len(gone)} older file{'s' if len(gone) != 1 else ''} not posted: " + (
-                ", ".join(f.name for f in gone)
+            c.message = texts.text(
+                "files-dropped", {"n": len(gone), "names": ", ".join(f.name for f in gone)}
             )
 
     def _tell_sign_in(self, c: ConnectionState, address: str) -> None:
@@ -590,20 +570,21 @@ class Core:
                 except ServerError as e:
                     if e.code in KEEP:
                         kept.append(f)
-                        why = KEEP[e.code]
+                        why = {"why": e.code, "kind": "", "said": ""}
                     else:
-                        c.state, c.message = "failing", f"{f.name}: {e.message}"
+                        said = {"name": f.name, "said": e.message}
+                        c.state, c.message = "failing", texts.text("file-refused", said)
                     continue
                 except (VaultError, OSError, http.client.HTTPException, signing.Refused) as e:
                     # Locked meanwhile, MoolaKata out of reach, or an answer that isn't its own.
                     kept.append(f)
-                    why = f"not posted yet ({type(e).__name__}: {e})"
+                    why = {"why": "unposted", "kind": type(e).__name__, "said": str(e)}
                     continue
                 imported = out.get("imported") or {}
                 c.last_added = (c.last_added or 0) + int(imported.get("added") or 0)
             c.backlog = kept
             if c.backlog and c.state == "ok":
-                c.message = f"{len(c.backlog)} waiting: {why}"
+                c.message = texts.text("files-waiting", {"n": len(c.backlog), **why})
 
     def _post(self, c: ConnectionState, f: File) -> dict:
         import hashlib
@@ -634,14 +615,14 @@ class Core:
 def decode_code(code: str) -> dict:
     code = "".join(code.split())
     if not code.startswith("mkp1."):
-        raise ServerError("code-invalid", "That is not a pairing code: it starts mkp1.")
+        raise ServerError("code-invalid", texts.text("code-not-one"))
     try:
         out = json.loads(keys.unb64(code[5:]))
     except ValueError:
         out = None
     # Each field read from it is text: anything else is a code cut short or changed.
     if not isinstance(out, dict) or not all(isinstance(out.get(k), str) for k in "afc"):
-        raise ServerError("code-invalid", "The pairing code is damaged: copy it whole.")
+        raise ServerError("code-invalid", texts.text("code-damaged"))
     return out
 
 
@@ -653,9 +634,8 @@ def _reaching(address: str):
     try:
         yield
     except (OSError, http.client.HTTPException, client.EgressRefused) as e:
-        raise ServerError(
-            "server-unreachable", f"The server at {address} cannot be reached: {e}"
-        ) from None
+        said = {"address": address, "why": str(e)}
+        raise ServerError("server-unreachable", texts.text("server-unreached", said)) from None
     except signing.Refused as e:
         raise ServerError(e.code, e.message) from None
 

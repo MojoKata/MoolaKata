@@ -9,6 +9,7 @@ import socket
 import threading
 from pathlib import Path
 
+from . import texts
 from .client import ServerError
 from .vault import VaultError
 
@@ -69,7 +70,7 @@ def handle(core, request: dict) -> dict:
             return {"ok": True, **core.goes_to(request["id"])}
         if what == "connect":
             if "host" not in request:
-                return {"error": "confirm the host first: moolakata-connector connect <id>"}
+                return {"error": texts.text("host-unconfirmed")}
             core.connect(request["id"], request.get("credentials") or {}, request["host"])
             return {"ok": True}
         if what == "reset":
@@ -86,8 +87,6 @@ def ask(path: Path, request: dict) -> dict:
         try:
             c.connect(str(path))
         except OSError:
-            raise SystemExit(
-                f"the connector is not running (no socket at {path}); start it first"
-            ) from None
+            raise SystemExit(texts.text("not-running", {"path": str(path)})) from None
         c.sendall(json.dumps(request).encode() + b"\n")
         return json.loads(_recv(c))

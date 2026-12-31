@@ -8,7 +8,7 @@ import time
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from moolakata_connector import client
+from moolakata_connector import client, texts
 from moolakata_connector.drivers import Account, registry
 from moolakata_connector.drivers.ofx_direct import OfxDirect, request
 from moolakata_connector.drivers.schwab import Schwab, to_ofx
@@ -309,9 +309,9 @@ def test_ofx_direct_names_what_the_server_answered():
     d, creds = OfxDirect(), {"username": "jane", "password": "pw"}
     refused = OFX_OK.replace(b"<SONRS><STATUS><CODE>0", b"<SONRS><STATUS><CODE>2000")
     for status, body, said in (
-        (500, OFX_OK, "the OFX server answered 500"),
-        (200, b"<html>maintenance</html>", "the OFX server answered 200"),
-        (200, refused, "the OFX server refused (code 2000)"),
+        (500, OFX_OK, texts.text("ofx-answered", {"status": 500})),
+        (200, b"<html>maintenance</html>", texts.text("ofx-answered", {"status": 200})),
+        (200, refused, texts.text("ofx-refused", {"code": "2000"})),
     ):
         http = Fake(lambda *a, s=status, b=body: (s, b))
         http.egress.allow("ofx.cu.example")
@@ -320,7 +320,7 @@ def test_ofx_direct_names_what_the_server_answered():
     sent = Fake(lambda *a: (200, OFX_OK))
     for field, value in (("username", "jane\r\n<USERPASS>x"), ("password", "p\nw")):
         r = d.run(settings, {**creds, field: value}, [], sent)
-        said = f"the {field} holds a line break: nothing was sent"
+        said = texts.text("ofx-value-line-break", {"what": field})
         assert (r.state, r.message) == ("failing", said)
     assert sent.calls == []
 
@@ -348,7 +348,7 @@ def test_schwab_refusing_or_failing_is_said_and_a_sign_in_needs_the_app_key():
         return lambda m, u, h, b: (status, {"message": "no"})
 
     r = schwab_run([], answers=refusing(401))
-    assert (r.state, r.message) == ("needs-sign-in", "Schwab refused the token")
+    assert (r.state, r.message) == ("needs-sign-in", texts.text("schwab-token-refused"))
     assert r.sign_in.startswith("https://api.schwabapi.com/v1/oauth/authorize?client_id=KEY")
     with pytest.raises(OSError, match="Schwab answered 503 for /accounts/accountNumbers"):
         schwab_run([], answers=refusing(503))
@@ -356,7 +356,7 @@ def test_schwab_refusing_or_failing_is_said_and_a_sign_in_needs_the_app_key():
     assert d.sign_in({}) is None and d.sign_in({"appKey": ""}) is None
     landed = {"appSecret": "S", "landed": "https://127.0.0.1/?state=x"}
     r = d.run({}, landed, [], Fake(refusing(500)))
-    assert (r.state, r.message) == ("needs-sign-in", "the address pasted carries no sign-in code")
+    assert (r.state, r.message) == ("needs-sign-in", texts.text("schwab-no-code"))
     assert r.sign_in is None
 
 

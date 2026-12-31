@@ -14,7 +14,7 @@ import signal
 import sys
 from pathlib import Path
 
-from . import VERSION, sock, words
+from . import VERSION, sock, texts, words
 from .vault import NAME, Vault, VaultError
 
 DATA = Path(os.environ.get("MOOLAKATA_CONNECTOR_DATA", "/var/lib/moolakata-connector"))
@@ -65,9 +65,7 @@ class Terminal:
         try:
             self.f = open_tty()  # held for the run
         except OSError:
-            raise SystemExit(
-                "refused: the words are shown on a terminal only; run it with -it"
-            ) from None
+            raise SystemExit(texts.text("words-terminal-only")) from None
 
     def say(self, text: str = "") -> None:
         self.f.write(text + "\n")
@@ -88,21 +86,21 @@ def cmd_init(args, tty=None) -> int:
     DATA.mkdir(parents=True, exist_ok=True)
     v = Vault(DATA / NAME)
     if v.exists():
-        print(f"refused: {v.path} already exists; `reset` replaces it", file=sys.stderr)
+        _refused("vault-exists", path=str(v.path))
         return 78
     key = secrets.token_bytes(16)
     phrase = words.to_words(key)
     t.say(sheet(phrase, fingerprint(key)))
-    t.say("\nType back three of the words to show they are written down.")
+    t.say("\n" + texts.text("type-back-three"))
     if not confirm_three(phrase, ask=t.ask, say=t.say):
-        print("refused: the words were not confirmed; no vault was made", file=sys.stderr)
+        _refused("words-unconfirmed-made")
         return 78
     try:
         v.create(key)
     except VaultError as e:
-        print(f"refused: {e}", file=sys.stderr)
+        print(e, file=sys.stderr)
         return 78
-    print(f"Made {v.fingerprint()}. Start the connector, then unlock it with the words.")
+    print(texts.text("vault-made", {"fingerprint": v.fingerprint()}))
     return 0
 
 
@@ -112,24 +110,21 @@ def cmd_reset(args, tty=None) -> int:
     from .vault import fingerprint
 
     t = tty or Terminal()
-    t.say("This deletes the vault: every credential in it, and the pairing with its server.")
+    t.say(texts.text("reset-warning"))
     if t.ask("Type RESET to go on: ").strip() != "RESET":
-        print("refused: not confirmed; nothing changed", file=sys.stderr)
+        _refused("reset-not-typed")
         return 1
     key = secrets.token_bytes(16)
     phrase = words.to_words(key)
     t.say(sheet(phrase, fingerprint(key)))
-    t.say("\nType back three of the words to show they are written down.")
+    t.say("\n" + texts.text("type-back-three"))
     if not confirm_three(phrase, ask=t.ask, say=t.say):
-        print("refused: the words were not confirmed; nothing changed", file=sys.stderr)
+        _refused("words-unconfirmed-reset")
         return 1
     out = _ask({"command": "reset", "words": " ".join(phrase)})
-    print(f"Made {out['fingerprint']}, unpaired. Pair again: every credential is entered anew.")
+    print(texts.text("vault-remade", {"fingerprint": out["fingerprint"]}))
     if not out.get("told"):
-        print(
-            "The server could not be told: Unpair it there, in Settings › Connector.",
-            file=sys.stderr,
-        )
+        print(texts.text("server-not-told"), file=sys.stderr)
     return 0
 
 
@@ -144,10 +139,7 @@ def cmd_unpair(args) -> int:
         if phrase.strip():
             request["words"] = phrase
     out = _ask(request)
-    if out.get("cleared"):
-        print("unpaired; the credentials and keys held for that server are deleted")
-    else:
-        print("unpaired; the vault is locked, so its credentials go at its next unlock")
+    print(texts.text("unpaired", {"cleared": "yes" if out.get("cleared") else "no"}))
     return 0
 
 
@@ -160,7 +152,7 @@ def cmd_serve(args) -> int:
     try:
         settings = page.Settings.from_env()
     except ValueError as e:
-        print(f"refusing to start: {e}", file=sys.stderr)
+        _refused("start-refused", why=str(e))
         return 78
     core = Core(DATA)
     core.page = settings.address
@@ -168,10 +160,10 @@ def cmd_serve(args) -> int:
     try:
         page.serve(core, settings, DATA)
     except page.Unreadable as e:
-        print(f"refusing to start: {e}", file=sys.stderr)
+        _refused("start-refused", why=str(e))
         return 78
     except OSError as e:
-        print(f"refusing to start: its page cannot listen on {settings.port}: {e}", file=sys.stderr)
+        _refused("start-page-unlistened", port=settings.port, why=str(e))
         return 78
     where = settings.address or f"port {settings.port}"
     if not core.vault.exists():
@@ -190,10 +182,15 @@ def cmd_serve(args) -> int:
     return 0
 
 
+def _refused(code: str, **values) -> None:
+    """A command's refusal, in the table's words (S17.3.11)."""
+    print(texts.text(code, values), file=sys.stderr)
+
+
 def _ask(request: dict) -> dict:
     out = sock.ask(SOCKET, request)
     if "error" in out:
-        print(f"refused: {out['error']}", file=sys.stderr)
+        print(out["error"], file=sys.stderr)
         raise SystemExit(1)
     return out
 
@@ -203,10 +200,10 @@ def cmd_unlock(args) -> int:
     try:
         words.from_words(phrase)
     except words.PhraseError as e:
-        print(f"refused: {e}", file=sys.stderr)
+        print(e, file=sys.stderr)
         return 1
     _ask({"command": "unlock", "words": phrase})
-    print("unlocked")
+    print(texts.text("vault-unlocked"))
     return 0
 
 
@@ -218,15 +215,15 @@ def cmd_status(args) -> int:
 
 def cmd_lock(args) -> int:
     _ask({"command": "lock"})
-    print("locked")
+    print(texts.text("vault-locked-now"))
     return 0
 
 
 def cmd_pair(args) -> int:
     """Needs the vault unlocked: the sealing key the pairing makes goes into it (S18.4.5)."""
     out = _ask({"command": "pair", "code": args.code})
-    print(f"paired: this connector's fingerprint is {out['fingerprint']}")
-    print("Compare it with what your server shows under Settings › Connector.")
+    print(texts.text("paired", {"fingerprint": out["fingerprint"]}))
+    print(texts.text("paired-compare"))
     return 0
 
 
@@ -234,13 +231,13 @@ def cmd_connect(args) -> int:
     """Credentials typed here, never through MoolaKata (S18.7.2): the host they go to is shown
     first, and they are filed only once the admin confirms it."""
     where = _ask({"command": "goes-to", "id": args.id})
-    hosts = where["host"] or ", ".join(where["hosts"]) or "no host"
-    print(f"{where['label']} ({where['driver']}): its credentials go to {hosts} only.")
+    hosts = where["host"] or ", ".join(where["hosts"]) or "none"
+    print(texts.text("credentials-go-to", {**where, "hosts": hosts}))
     if input("Is that the institution's own host? [y/N] ").strip().lower() not in ("y", "yes"):
-        print("nothing filed")
+        print(texts.text("nothing-filed"))
         return 1
     creds = {}
-    print(f"credentials for {args.id} (empty name ends):")
+    print(texts.text("credentials-for", {"id": args.id}))
     while True:
         name = input("field: ").strip()
         if not name:
@@ -248,13 +245,13 @@ def cmd_connect(args) -> int:
         creds[name] = getpass.getpass(f"{name}: ")
         # A blank credential is refused at its field, never filed as one (R3.11).
         if not creds[name].strip():
-            print(f"refused: {name} is blank; nothing filed", file=sys.stderr)
+            _refused("credential-blank", name=name)
             return 1
     if not creds:
-        print("refused: no credentials typed; nothing filed", file=sys.stderr)
+        _refused("credentials-none")
         return 1
     _ask({"command": "connect", "id": args.id, "credentials": creds, "host": where["host"]})
-    print(f"filed in the vault, bound to {hosts}")
+    print(texts.text("credentials-filed", {"hosts": hosts}))
     return 0
 
 

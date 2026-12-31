@@ -11,7 +11,7 @@ import time
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from moolakata_connector import client, keys, signing
+from moolakata_connector import client, keys, signing, texts
 from test_core import _tls_server
 
 from moolakata.dev.waits import idle
@@ -43,10 +43,7 @@ def test_a_certificate_not_pinned_or_not_trusted_is_refused(tmp_path, local, mon
         with pytest.raises(client.CertificateRefused) as e:
             local.request("GET", url + "/", {}, b"", pins=frozenset(["0" * 64]))
         assert e.value.fingerprint == pin
-        assert str(e.value) == (
-            f"The server's certificate key {pin[:16]} is not the one this pairing pinned: pair "
-            "again, or wait for the server to announce it"
-        )
+        assert str(e.value) == texts.text("certificate-other", {"key": pin[:16]})
         with pytest.raises(client.ServerError) as e:
             client.hello(local, url, frozenset(["0" * 64]))
         assert e.value.code == "certificate-changed"
@@ -79,7 +76,7 @@ def test_an_answer_is_bounded_by_its_size_and_its_deadline(tmp_path, local, monk
 
     listener, pin, url = serving(tmp_path / "big", big)
     try:
-        with pytest.raises(client.EgressRefused, match=r"127\.0\.0\.1 answered more than 25 MB"):
+        with pytest.raises(client.EgressRefused, match=r"from 127\.0\.0\.1 must be at most"):
             local.request("GET", url + "/", {}, b"", pins=frozenset([pin]))
     finally:
         listener.close()
@@ -152,7 +149,7 @@ def test_an_answer_that_isnt_moolakatas_is_read_for_nothing():
             server.call("/connector/v1/report", {}, key=key)
         assert (e.value.code, e.value.message, e.value.signed) == (
             "answer-unsigned",
-            "The server's answer (502) was not signed.",
+            texts.text("answer-unsigned", {"status": 502}),
             False,
         )
     # A refusal it acts on, with a wait that isn't a number of seconds: no wait read.
@@ -167,8 +164,7 @@ def test_an_answer_that_isnt_moolakatas_is_read_for_nothing():
             client.hello(Answering(status, body), "https://money.lan")
         assert (e.value.code, str(e.value)) == (
             "not-moolakata",
-            "https://money.lan does not answer as a server the connector pairs with: check the "
-            "address.",
+            texts.text("server-not-ours", {"address": "https://money.lan"}),
         )
 
 
@@ -189,10 +185,7 @@ def test_a_signed_answer_names_its_time_and_signs_it():
     for t in (now - 61, now + 61):
         with pytest.raises(signing.Refused) as e:
             check({"MK-Conn-Time": str(t), "MK-Conn-Signature": keys.b64(bytes(64))})
-        assert (e.value.code, e.value.message) == (
-            "clock-skew",
-            "The server's clock is more than a minute off.",
-        )
+        assert (e.value.code, e.value.message) == ("clock-skew", texts.text("clock-skew"))
     signed = signing._lines("MK-CONN-1-ANSWER", 200, signing.body_hash(b"{}"), now, "nonce",
                             "fp", "hash")  # fmt: skip
     check({"mk-conn-time": str(now), "mk-conn-signature": keys.b64(link.sign(signed))})
