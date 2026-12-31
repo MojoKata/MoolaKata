@@ -185,3 +185,49 @@ def test_a_projection_set_back_to_the_default_names_none(browser, household):
     assert "assumptionSetId" not in got["inputs"] and got["assumptionSet"] == "My assumptions"
     assert problems == []
     page.close()
+
+
+def test_a_set_draws_from_past_years_and_a_projection_names_them(browser, household):
+    """S6.4.2.5: Draw Returns from past years shows the Span of Years, its To before its From
+    refused at To in the field form; saved, a projection's chart names the span, and the class
+    it holds that ships none (international stocks, S6.4.2.5.1); its own Draw Returns is
+    in its Assumptions."""
+    h = household
+    join(h, "pasa", "Pasa Past")
+    c = their_client(h, "pasa")
+    p = made(make(c, "Prjct", name="Abroad", goal="savings",
+                  builtOn={"kind": "typed", "amount": 1000,
+                           "allocation": {"usStocks": 50, "intlStocks": 50}},
+                  inputs=SAVE))  # fmt: skip
+    c.close()
+    page, problems = signed_in_as(browser, h, "pasa", "/ui/profile", "#f-assumption-set")
+    # From your assumptions, the shipped draw, reads no span.
+    expect(page.locator("#f-span-from")).to_have_count(0)
+    choose(page, "#f-draw-returns", "pastYears")
+    page.locator("#f-span-from").fill("1950")
+    page.locator("#f-span-to").fill("1940")
+    page.click(f"{FORM} button.primary")
+    expect(page.locator("#f-span-to-err")).to_have_text("To must be no earlier than From, 1950.")
+    page.locator("#f-span-to").fill("2000")
+    page.click(f"{FORM} button.primary")
+    wait(page, '.toast:has-text("Saved")', problems)
+    [mine] = _sets(h, "pasa")
+    assert mine["figures"]["drawReturns"] == "pastYears"
+    assert mine["figures"]["span"] == {"from": 1950, "to": 2000}
+    page.goto(h.base + f"/ui/projections/{p['id']}")
+    wait(page, '[data-help="past-years"]', problems)
+    expect(page.locator('[data-help="past-years"]')).to_have_text(
+        "Returns: whole past years, 1950 to 2000"
+    )
+    expect(page.locator('[data-help="drawn-otherwise"]')).to_have_text(
+        "International stocks: drawn from your assumptions"
+    )
+    # Its own Draw Returns, a blank following the set: its span then shows the set's years.
+    page.locator('summary[data-help="assumptions"]').click()
+    assert picked(page, "#f-override-draw-returns") == ""
+    expect(page.locator("#f-override-span-from")).to_have_attribute("placeholder", "1950")
+    choose(page, "#f-override-draw-returns", "assumptions")
+    expect(page.locator("#f-override-span-from")).to_have_count(0)
+    # The span out of order was refused (422), as meant.
+    assert [p for p in problems if not p.startswith("422 for")] == []
+    page.close()

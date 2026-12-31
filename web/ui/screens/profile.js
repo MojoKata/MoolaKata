@@ -949,7 +949,43 @@ function Assumptions() {
               </${Field}>
               <div style=${{ margin: '-6px 0 12px' }}><button type="button" class="linklike"
                 onClick=${() => openDialog(BitcoinModels, {})}>Compare models</button></div>
-              </${DraftForm}>
+              <${Field} label="Draw Returns" id="draw-returns" error=${err('drawReturns')}>
+                <${Select} value=${f.drawReturns} onChange=${(/** @type {string} */ x) =>
+                  setF({ ...f, drawReturns: x })} options=${v.draws} />
+                </${Field}>
+                ${f.drawReturns === 'pastYears'
+                  ? html`
+                    <${SpanOfYears} span=${f.span || {}} err=${err} first=${v.pastFirst}
+                      last=${v.pastLast} onChange=${(/** @type {any} */ span) =>
+                        setF({ ...f, span })} />
+                  `
+                  : null}
+                </${DraftForm}>
+  `;
+}
+
+/**
+ * A set's Span of Years (S6.4.2.5): the first and last past year its runs draw from, each a
+ * whole year, a blank refused at Save (R3.11); the years shipped are their placeholders.
+ * @param {{ span: any, err: (k: string) => any, first: number, last: number,
+ *   onChange: (span: any) => void }} p
+ */
+function SpanOfYears({ span, err, first, last, onChange }) {
+  const put = (/** @type {string} */ k) => (/** @type {string} */ x) =>
+    onChange({ ...span, [k]: x === '' ? null : Number(x) });
+  return html`
+    <h4 style=${{ margin: '8px 0' }} data-help="span-of-years">Span of Years</h4>
+    ${err('span') ? html`<div class="err" role="alert">${said(err('span'))}</div>` : null}
+    <div class="row">
+      <${Field} label="From" id="span-from" error=${err('span.from')}>
+        <${TypedInput} kind="count" value=${span.from ?? ''} placeholder=${String(first)}
+          onInput=${put('from')} />
+        </${Field}>
+        <${Field} label="To" id="span-to" error=${err('span.to')}>
+          <${TypedInput} kind="count" value=${span.to ?? ''} placeholder=${String(last)}
+            onInput=${put('to')} />
+          </${Field}>
+          </div>
   `;
 }
 
