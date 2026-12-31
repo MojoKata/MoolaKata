@@ -34,14 +34,14 @@ server built from the same source.
 
 Each release is published as `ghcr.io/mojokata/moolakata:<version>`, one tag for amd64 and
 arm64 (S17.8.2). Docker pulls it the first time a command below needs it; the image is under
-1 GB. This guide installs **0.1.0**. GitHub records how each release's image was built, and
+1 GB. This guide installs **0.2.0**. GitHub records how each release's image was built, and
 anyone can check that the one they pulled is it
 ([`gh`](https://cli.github.com/) installed):
 
 ```sh
-gh attestation verify oci://ghcr.io/mojokata/moolakata:0.1.0 -R MojoKata/MoolaKata \
+gh attestation verify oci://ghcr.io/mojokata/moolakata:0.2.0 -R MojoKata/MoolaKata \
   --signer-workflow MojoKata/MoolaKata/.github/workflows/release.yml \
-  --source-ref refs/tags/v0.1.0 --deny-self-hosted-runners
+  --source-ref refs/tags/v0.2.0 --deny-self-hosted-runners
 ```
 
 It passes only for an image that MoolaKata's own release workflow built from the release's
@@ -50,21 +50,21 @@ tag, on GitHub's runners.
 The same images, with the same digests, are on Docker Hub as `mojokata/moolakata`,
 `mojokata/moolakata-connector` and `mojokata/moolakata-courier`. To pull from there instead,
 change `ghcr.io/mojokata/` to `mojokata/` in the compose file's `image:` lines. The check above works for them too, with
-`oci://docker.io/mojokata/moolakata:0.1.0`. Docker Hub limits how often anyone not signed in
+`oci://docker.io/mojokata/moolakata:0.2.0`. Docker Hub limits how often anyone not signed in
 can pull. ghcr.io sets no such limit, which is why this guide uses it.
 
 To build it yourself instead, from a checkout of the release's tag (about three minutes on a
 VM with two cores), and to carry it to a host with no internet access:
 
 ```sh
-git checkout v0.1.0                                                            # the release's source
-docker buildx build -f web/install/Dockerfile -t ghcr.io/mojokata/moolakata:0.1.0 --load .
-docker save ghcr.io/mojokata/moolakata:0.1.0 | gzip > moolakata-0.1.0.tar.gz   # where it was built
-docker load -i moolakata-0.1.0.tar.gz                                          # on the host
+git checkout v0.2.0                                                            # the release's source
+docker buildx build -f web/install/Dockerfile -t ghcr.io/mojokata/moolakata:0.2.0 --load .
+docker save ghcr.io/mojokata/moolakata:0.2.0 | gzip > moolakata-0.2.0.tar.gz   # where it was built
+docker load -i moolakata-0.2.0.tar.gz                                          # on the host
 ```
 
 The **MoolaKata Connector** (S18), which signs in to institutions that have a driver, is a
-second image, `ghcr.io/mojokata/moolakata-connector:0.1.0`, and is not needed to try
+second image, `ghcr.io/mojokata/moolakata-connector:0.2.0`, and is not needed to try
 MoolaKata: accounts are kept current from the files you upload. §8 adds it. **MoolaKata
 Courier** (S19), which makes the server's calls to the internet, is a third,
 `ghcr.io/mojokata/moolakata-courier`, run in the same compose project as the server (§9).
@@ -155,7 +155,7 @@ UI show the VM's address on its **Summary**; it starts by itself at every boot a
 
    ```sh
    mkdir ~/moolakata && cd ~/moolakata
-   curl -fsSLo compose.yaml https://github.com/MojoKata/MoolaKata/releases/download/v0.1.0/compose.tls.yaml
+   curl -fsSLo compose.yaml https://github.com/MojoKata/MoolaKata/releases/download/v0.2.0/compose.tls.yaml
    mkdir data backups && sudo chown 10001:10001 data backups
    ```
 
@@ -227,7 +227,7 @@ services:
   # Gives the two datasets to the server's account (uid 10001) before it starts, then ends:
   # root, with the one capability that takes, and no network.
   permissions:
-    image: ghcr.io/mojokata/moolakata:0.1.0
+    image: ghcr.io/mojokata/moolakata:0.2.0
     user: "0:0"
     entrypoint: ["chown", "10001:10001", "/var/lib/moolakata", "/var/backups/moolakata"]
     volumes:
@@ -240,7 +240,7 @@ services:
     security_opt: ["no-new-privileges:true"]
     restart: "no"
   moolakata:
-    image: ghcr.io/mojokata/moolakata:0.1.0
+    image: ghcr.io/mojokata/moolakata:0.2.0
     restart: unless-stopped
     depends_on:
       permissions:
@@ -280,7 +280,7 @@ services:
       default: { ipv4_address: 172.30.37.2 }
       courier: { ipv4_address: 172.30.38.2 }
   courier-permissions:
-    image: ghcr.io/mojokata/moolakata-courier:0.1.0
+    image: ghcr.io/mojokata/moolakata-courier:0.2.0
     user: "0:0"
     entrypoint: ["chown", "10003:10003", "/var/lib/moolakata-courier"]
     volumes:
@@ -292,7 +292,7 @@ services:
     security_opt: ["no-new-privileges:true"]
     restart: "no"
   courier:
-    image: ghcr.io/mojokata/moolakata-courier:0.1.0
+    image: ghcr.io/mojokata/moolakata-courier:0.2.0
     restart: unless-stopped
     depends_on:
       courier-permissions:
@@ -500,7 +500,7 @@ services:
   # Gives the dataset to the connector's account (uid 10002) before it starts, then ends:
   # root, with the one capability that takes, and no network.
   permissions:
-    image: ghcr.io/mojokata/moolakata-connector:0.1.0
+    image: ghcr.io/mojokata/moolakata-connector:0.2.0
     user: "0:0"
     entrypoint: ["chown", "10002:10002", "/var/lib/moolakata-connector"]
     volumes:
@@ -512,7 +512,7 @@ services:
     security_opt: ["no-new-privileges:true"]
     restart: "no"
   connector:
-    image: ghcr.io/mojokata/moolakata-connector:0.1.0
+    image: ghcr.io/mojokata/moolakata-connector:0.2.0
     restart: unless-stopped
     depends_on:
       permissions:
@@ -574,8 +574,7 @@ bitcoin wallets from the explorer or node, sends email, and downloads a linked s
 release from GitHub. The server reaches nothing else but its linked servers. Courier keeps the
 credentials those calls need (a price source's key, the SMTP password, the node's password) in
 a store of its own, which opens only with a key the server hands it at each unlock, so there
-are no words to keep for it. The images of 0.1.0 have no Courier: with 0.1.0, leave the
-`courier` service out of the compose file (on TrueNAS, `courier-permissions` and `courier`).
+are no words to keep for it.
 
 ### 9.1 What the compose files carry
 
@@ -650,7 +649,7 @@ its own page, as the connector is:
 ```yaml
 services:
   courier:
-    image: ghcr.io/mojokata/moolakata-courier:0.1.0
+    image: ghcr.io/mojokata/moolakata-courier:0.2.0
     restart: unless-stopped
     ports:
       - "37376:37376"

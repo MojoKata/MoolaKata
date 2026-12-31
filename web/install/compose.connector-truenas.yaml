@@ -6,7 +6,7 @@ services:
   # Gives the dataset to the connector's account (uid 10002) before it starts, then ends:
   # root, with the one capability that takes, and no network.
   permissions:
-    image: ghcr.io/mojokata/moolakata-connector:0.1.0
+    image: ghcr.io/mojokata/moolakata-connector:0.2.0
     user: "0:0"
     entrypoint: ["chown", "10002:10002", "/var/lib/moolakata-connector"]
     volumes:
@@ -18,7 +18,7 @@ services:
     security_opt: ["no-new-privileges:true"]
     restart: "no"
   connector:
-    image: ghcr.io/mojokata/moolakata-connector:0.1.0
+    image: ghcr.io/mojokata/moolakata-connector:0.2.0
     restart: unless-stopped
     depends_on:
       permissions:

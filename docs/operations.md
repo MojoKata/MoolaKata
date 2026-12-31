@@ -64,10 +64,10 @@ The app itself (`/ui`) stays reachable only on the household's own network or ov
    access:
 
    ```sh
-   git checkout v0.1.0                                                            # the release's source
-   docker buildx build -f web/install/Dockerfile -t ghcr.io/mojokata/moolakata:0.1.0 --load .
-   docker save ghcr.io/mojokata/moolakata:0.1.0 | gzip > moolakata-0.1.0.tar.gz   # on the build machine
-   docker load < moolakata-0.1.0.tar.gz                                           # on the server
+   git checkout v0.2.0                                                            # the release's source
+   docker buildx build -f web/install/Dockerfile -t ghcr.io/mojokata/moolakata:0.2.0 --load .
+   docker save ghcr.io/mojokata/moolakata:0.2.0 | gzip > moolakata-0.2.0.tar.gz   # on the build machine
+   docker load < moolakata-0.2.0.tar.gz                                           # on the server
    ```
 
    `web/install/smoke.sh [linux/arm64]` builds the three images for a platform and runs them
@@ -367,7 +367,7 @@ is an app of its own (DEPLOY.md §8.2).
 
 1. **Its image** is published beside MoolaKata's, as
    `ghcr.io/mojokata/moolakata-connector:<version>`, and pulled by the steps below; or build it
-   (`docker buildx build -f connector/Dockerfile -t ghcr.io/mojokata/moolakata-connector:0.1.0
+   (`docker buildx build -f connector/Dockerfile -t ghcr.io/mojokata/moolakata-connector:0.2.0
    --load connector`) and carry it over as in §2.
 2. **Start it and make its vault**: set `MOOLAKATA_CONNECTOR_NAMES` in `compose.yaml` to the
    addresses browsers use for its page (its certificate names them, and MoolaKata links to the

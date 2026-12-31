@@ -3,5 +3,5 @@ credentials in a vault of its own, fetches with its drivers, and pushes what the
 MoolaKata's import. Python with the standard library and `cryptography`; nothing from
 MoolaKata is imported (S18.1.2). docs/connector/protocol.md states the wire."""
 
-VERSION = "0.2.0-dev"
+VERSION = "0.2.0"
 PROTOCOL = 1

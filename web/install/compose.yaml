@@ -11,7 +11,7 @@
 
 services:
   moolakata:
-    image: ghcr.io/mojokata/moolakata:0.1.0
+    image: ghcr.io/mojokata/moolakata:0.2.0
     restart: unless-stopped   # back after every reboot, locked; a refused start (exit 78)
                               # is retried at most once a minute (S13.6)
     # Plain HTTP in proxy mode, so it is published on the host's loopback only: a proxy on
@@ -59,7 +59,7 @@ services:
   # MoolaKata never mounts. It calls out, and publishes one port: its own page, where its vault
   # is made, its words given after every start and its pairing done (operations.md §8).
   connector:
-    image: ghcr.io/mojokata/moolakata-connector:0.1.0
+    image: ghcr.io/mojokata/moolakata-connector:0.2.0
     restart: unless-stopped
     ports:
       - "37374:37374"
@@ -86,7 +86,7 @@ services:
   # by themselves at the first start, through courier-pairing, the one volume they share, and
   # MoolaKata unlocks it after every start (operations.md §9).
   courier:
-    image: ghcr.io/mojokata/moolakata-courier:0.1.0
+    image: ghcr.io/mojokata/moolakata-courier:0.2.0
     restart: unless-stopped
     environment:
       # Its courier network address alone, so it never listens on courier-out.

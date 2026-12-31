@@ -10,7 +10,7 @@ services:
   # Gives the two datasets to the server's account (uid 10001) before it starts, then ends:
   # root, with the one capability that takes, and no network.
   permissions:
-    image: ghcr.io/mojokata/moolakata:0.1.0
+    image: ghcr.io/mojokata/moolakata:0.2.0
     user: "0:0"
     entrypoint: ["chown", "10001:10001", "/var/lib/moolakata", "/var/backups/moolakata"]
     volumes:
@@ -23,7 +23,7 @@ services:
     security_opt: ["no-new-privileges:true"]
     restart: "no"
   moolakata:
-    image: ghcr.io/mojokata/moolakata:0.1.0
+    image: ghcr.io/mojokata/moolakata:0.2.0
     restart: unless-stopped
     depends_on:
       permissions:
@@ -67,7 +67,7 @@ services:
       courier: { ipv4_address: 172.30.38.2 }
   # Gives Courier's dataset to its account (uid 10003) before it starts, then ends, as above.
   courier-permissions:
-    image: ghcr.io/mojokata/moolakata-courier:0.1.0
+    image: ghcr.io/mojokata/moolakata-courier:0.2.0
     user: "0:0"
     entrypoint: ["chown", "10003:10003", "/var/lib/moolakata-courier"]
     volumes:
@@ -82,7 +82,7 @@ services:
   # MoolaKata alone reaches it, on the internal courier network, and courier-out is its own
   # route out (S19.3.2).
   courier:
-    image: ghcr.io/mojokata/moolakata-courier:0.1.0
+    image: ghcr.io/mojokata/moolakata-courier:0.2.0
     restart: unless-stopped
     depends_on:
       courier-permissions:
