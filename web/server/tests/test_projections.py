@@ -80,7 +80,7 @@ def test_the_same_inputs_give_the_same_figures(jane):
     lo, mid, hi = (res["percentiles"][k][-10] for k in ("10", "50", "90"))
     assert lo <= mid <= hi
     assert 0 <= res["answer"]["chance"] <= 1 and res["answer"]["retireYear"] == 2041
-    assert p["headline"].endswith("chance the money lasts to 95")
+    assert p["headline"]["text"].endswith("chance the money lasts to 95")
 
 
 def test_retiring_later_makes_the_money_more_likely_to_last(jane):

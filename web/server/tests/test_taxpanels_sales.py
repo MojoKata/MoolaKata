@@ -245,7 +245,7 @@ def test_a_difference_from_filed_is_of_each_accounts_gains_and_names_them_sorted
     assert seen == {"a": D("120.00"), "b": D("0")}
     assert text == (
         "Realized gains differ by −$1,100.25 from those when the federal return was filed, "
-        "by no change made here: Alpha, Zeta"
+        "by no change made here: Alpha and Zeta"
     )
 
 
@@ -1111,7 +1111,7 @@ def test_a_short_sales_loss_with_another_short_sale_within_30_days_is_flagged(
         (said,) = [plain(i["text"]) for i in read_panels(jane, b)["issues"]
                    if i["kind"] == "possible-wash-sale"]  # fmt: skip
         assert said.endswith(
-            "near another short sale of it, and an option on it bought or written: for the "
+            "near another short sale of it and an option on it bought or written: for the "
             "preparer to decide"
         )
     if not flagged:

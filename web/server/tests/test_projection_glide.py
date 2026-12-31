@@ -404,6 +404,26 @@ def test_an_education_goals_ages_are_its_beneficiarys(server, jane):
     assert p["result"]["answer"]["needed"] > plain["result"]["answer"]["needed"]
 
 
+def test_an_education_goals_age_is_unworked_once_the_beneficiarys_birth_year_is_cleared(jane):
+    """S6.4.3, R3.11: a projection saved with an age point stays saved when its beneficiary's
+    birth year is cleared later, and is not worked out until it is set again, saying so at
+    each age point, never standing a year in for it."""
+    from edits import change
+
+    kid = _lisa(jane, 2015)
+    rows = [{"age": 16, "mix": {"bonds": 100}}, {"age": 18, "mix": {"cash": 100}}]
+    p = made(_education(jane, kid, firstYear=2034, mixOverTime=rows))
+    assert p["result"]["answer"] is not None
+    lisa = jane.get(f"/ui/api/persons/{kid}").json()
+    saved(change(jane, "Persn", lisa, birthYear=None))
+    res = jane.get(f"/ui/api/projections/{p['id']}").json()["result"]
+    assert res["answer"] is None
+    assert [(u["field"], u["code"]) for u in res["unready"]] == [
+        ("inputs.mixOverTime.0.age", "birth-year-unset"),
+        ("inputs.mixOverTime.1.age", "birth-year-unset"),
+    ]
+
+
 def test_an_education_goals_age_needs_the_beneficiarys_birth_year(server, jane):
     kid = _lisa(jane, None)
     rows = [{"age": 16, "mix": {"bonds": 100}}]

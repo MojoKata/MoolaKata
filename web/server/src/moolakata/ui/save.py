@@ -21,7 +21,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .. import access, clock, exactjson, ids, money
+from .. import access, clock, exactjson, ids, words
 from ..errors import FieldError, Problem, model_refusal, refuse, refuse_all
 from ..store import scoping
 from ..store.tables._base import AllOf, ByKind, Creates, Via, creates_of
@@ -380,7 +380,8 @@ def apply(s: Session, c: Caller, request: Request, body: SaveIn) -> tuple[list[S
                     "code": closed.CODE,
                     "id": body.ops[0].id,
                     "message": ask.text,
-                    "amounts": [money.to_cent(a) for a in ask.amounts],
+                    "values": words.wire(ask.code, ask.values),
+                    "parts": words.wire_parts(ask.code, ask.values),
                 }
             )
     errors, statuses, stale, asks = out.errors, out.statuses, out.stale, out.asks

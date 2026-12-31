@@ -473,9 +473,7 @@ def _giving(s, c: Caller, today: dt.date) -> list[Attention]:
         Attention(
             kind="giving-behind",
             count=1,
-            text=said(
-                f"Giving is {{0:0}} behind pace · {given / goal * 100:.0f}% of the target", behind
-            ),
+            text=said("said-giving-behind", behind=behind, share=given / goal * 100),
             link="/ui/giving",
         )
     ]

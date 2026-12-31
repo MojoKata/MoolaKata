@@ -861,7 +861,7 @@ def _trade(c, acct, **changed):
 
 def _refused(r):
     assert r.status_code == 422, r.text
-    return [(e["field"], e["code"], plain({"text": e["message"], "amounts": e.get("amounts", [])}))
+    return [(e["field"], e["code"], plain({"text": e["message"]}))
             for e in r.json()["errors"]]  # fmt: skip
 
 

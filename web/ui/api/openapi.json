@@ -23426,13 +23426,6 @@
       "Problem": {
         "description": "A refusal (S13.8.3): its code is one of those listed, and stable.",
         "properties": {
-          "amounts": {
-            "items": {
-              "format": "money",
-              "type": "number"
-            },
-            "type": "array"
-          },
           "code": {
             "enum": [
               "account-disabled",
@@ -28494,27 +28487,32 @@
       },
       "SaidOut": {
         "additionalProperties": false,
-        "description": "Words that name amounts (S12.3): `{0}`, `{1:+}`, `{2:0}` mark where each amount goes,\nsigned or in whole dollars; the browser draws each as an amount.",
+        "description": "Words of the message table that name amounts (S12.3, S17.3.11): their code and values,\nthe words as one text, and in pieces, each amount its own, which the browser draws as an\namount; an amount is sent as its digits, never a float.",
         "properties": {
-          "amounts": {
-            "items": {
-              "examples": [
-                1234.5
-              ],
-              "format": "money",
-              "type": "number"
-            },
-            "title": "Amounts",
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "parts": {
+            "items": {},
+            "title": "Parts",
             "type": "array"
           },
           "text": {
             "title": "Text",
             "type": "string"
+          },
+          "values": {
+            "additionalProperties": true,
+            "title": "Values",
+            "type": "object"
           }
         },
         "required": [
           "text",
-          "amounts"
+          "code",
+          "values",
+          "parts"
         ],
         "title": "SaidOut",
         "type": "object"

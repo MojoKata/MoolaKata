@@ -479,10 +479,13 @@ def test_giving_behind_its_even_pace_needs_attention(jane):
     (a,) = attention(jane, "giving-behind")
     # Sep 20 is day 263 of 365: the pace is $865, and nothing given is 0% of the target.
     assert plain(a["text"]) == "Giving is $865 behind pace · 0% of the target"
-    # Its words with a place for the amount, the amount as data, never formatted (S12.3).
-    assert a["text"]["text"] == "Giving is {0:0} behind pace · 0% of the target"
-    [behind] = a["text"]["amounts"]
+    # Its words by their code, the amount as data and its own piece, never formatted (S12.3).
+    assert a["text"]["code"] == "said-giving-behind"
+    behind = a["text"]["values"]["behind"]
     assert "$" not in str(behind) and round(Decimal(str(behind))) == 865
+    assert {"value": "behind", "text": "$865", "type": "money", "style": "whole"} in a["text"][
+        "parts"
+    ]
     assert a["link"] == "/ui/giving"
 
 

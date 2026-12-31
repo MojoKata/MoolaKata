@@ -96,6 +96,7 @@ function drawn(pieces, values) {
   return pieces.flatMap((p) => {
     if (typeof p === 'string') return [p];
     if ('tag' in p) return drawn(p.parts, values);
+    if (p.type === 'list') return listed(values[p.value] || [], p.style);
     if (p.type !== 'money') return [p.text];
     const style = p.style || '';
     return [
@@ -107,10 +108,30 @@ function drawn(pieces, values) {
   });
 }
 
+/**
+ * A list's entries drawn one by one, each from its own pieces (an amount in it an Amt), with
+ * the words that join them, as `joinedList` joins their text (S12.3).
+ * @param {{ parts: import('./words.js').Piece[], values: { [name: string]: any } }[]} entries
+ * @param {string | undefined} style
+ * @returns {any[]}
+ */
+function listed(entries, style) {
+  /** @type {any[]} */
+  const out = [];
+  entries.forEach((e, i) => {
+    if (i > 0) {
+      out.push(style === 'semicolon' ? '; ' : i === entries.length - 1 ? ' and ' : ', ');
+    }
+    out.push(...drawn(e.parts, e.values));
+  });
+  return out;
+}
+
 /** Whether a piece of the words is an amount. @param {import('./words.js').Piece[]} pieces @returns {boolean} */
 const hasMoney = (pieces) =>
   pieces.some((p) =>
-    typeof p !== 'string' && ('tag' in p ? hasMoney(p.parts) : p.type === 'money')
+    typeof p !== 'string' &&
+    ('tag' in p ? hasMoney(p.parts) : p.type === 'money' || p.type === 'list')
   );
 
 /** The pieces' words as one text. @param {import('./words.js').Piece[]} pieces @returns {string} */

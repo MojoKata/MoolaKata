@@ -1010,24 +1010,29 @@ def _education_answer(s: Session, prep: Prepared, result, inputs: dict) -> dict:
     }
 
 
-def headline(result: dict) -> Said:
+def headline(result: dict) -> Said | str:
     answer = result.get("answer")
     if answer is None:
         # Why it cannot be worked out names no amount: its words, and the field's label when
         # they do not name it, as the screen says them away from it (S12.15.4).
         first = result["unready"][0]
-        return Said(away_from(first["field"], first["code"], first["values"], UNREADY_LABELS))
+        return away_from(first["field"], first["code"], first["values"], UNREADY_LABELS)
     if answer["kind"] == "education":
         return said(
-            f"{answer['funded']:.0f}% funded for {answer['name']}'s {answer['years']} years"
+            "said-education-funded",
+            funded=answer["funded"],
+            name=answer["name"],
+            years=answer["years"],
         )
     if answer["kind"] == "retirement":
         return said(
-            f"{answer['chance'] * 100:.0f}% chance the money lasts to {answer['horizonAge']}"
+            "said-retirement-chance", chance=answer["chance"] * 100, age=answer["horizonAge"]
         )
     return said(
-        f"{answer['chance'] * 100:.0f}% chance of {{0:0}} by {answer['date']}",
-        Decimal(str(answer["target"])),
+        "said-savings-chance",
+        chance=answer["chance"] * 100,
+        target=Decimal(str(answer["target"])),
+        date=answer["date"],
     )
 
 

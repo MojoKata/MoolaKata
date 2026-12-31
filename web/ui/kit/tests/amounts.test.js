@@ -90,3 +90,39 @@ Deno.test('words in pieces said away from their field take its label as their su
   equal(got.text, 'Goal amount must be over $5.00');
   equal(got.parts, [{ tag: 'subject', parts: ['Goal amount'] }, ' must be over ', amount]);
 });
+
+Deno.test("a list's entries are drawn one by one, each amount as one, joined as words", () => {
+  // S12.3, S17.3.11: a `{l, list}` value carries each entry in its own pieces.
+  const entry = (/** @type {string} */ year, /** @type {string} */ move) => ({
+    code: 'said-year-move',
+    values: { year, move },
+    parts: [
+      { value: 'year', text: year },
+      ' by ',
+      { value: 'move', text: `+$${move}`, type: 'money', style: 'signed' },
+    ],
+  });
+  const moves = [entry('2024', '5'), entry('2025', '7'), entry('2026', '9')];
+  const parts = ['Of ', { value: 'moves', text: '…', type: 'list' }];
+  const s = { text: 'Of …', parts, values: { moves } };
+  equal(drawn(s), [
+    'Of ',
+    '2024',
+    ' by ',
+    '[5 signed]',
+    ', ',
+    '2025',
+    ' by ',
+    '[7 signed]',
+    ' and ',
+    '2026',
+    ' by ',
+    '[9 signed]',
+  ]);
+  const semi = {
+    ...s,
+    parts: ['Of ', { value: 'moves', text: '…', type: 'list', style: 'semicolon' }],
+  };
+  equal(drawn(semi).filter((x) => x === '; ').length, 2, 'semicolons between them');
+  equal(refusal({ message: s.text, parts, values: s.values }), s, 'a list is drawn from its parts');
+});

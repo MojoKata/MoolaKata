@@ -11,8 +11,12 @@ The project's own types, written alike by the browser's `kit/words.js` (S12.3, S
     {a, money, signed}       a gain with its plus: +$1,234.50
     {a, money, signed-whole} both
     {d, date}                a calendar date: Oct 14, 2026
+    {d, date, month}         its month: Oct 2026
+    {d, date, day}           its day, no year: Oct 14
+    {l, list}                entries, each a code and its values, joined: a, b and c
+    {l, list, semicolon}     joined by semicolons: a; b; c
 A screen draws an amount as one (blurred in privacy mode), so the answer carries it as data,
-rounded to the cent (`wire`)."""
+rounded to the cent (`wire`), and a list's entries each in their pieces."""
 
 import datetime as dt
 import functools
@@ -28,6 +32,7 @@ TABLE_FILES = (paths.UI / "kit" / "messages.json", paths.PACKAGE / "messages.jso
 
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 MONEY_STYLES = (None, "whole", "signed", "signed-whole")
+LIST_STYLES = (None, "semicolon")
 
 
 def _money(value: Any, style: str | None) -> str:
@@ -44,13 +49,37 @@ def _money(value: Any, style: str | None) -> str:
 
 
 def _date(value: Any, style: str | None) -> str:
-    if style is not None:
+    if style not in (None, "month", "day"):
         raise ValueError(f"no date style {style!r}")
     d = value if isinstance(value, dt.date) else dt.date.fromisoformat(str(value)[:10])
+    if style == "month":
+        return f"{MONTHS[d.month - 1]} {d.year}"
+    if style == "day":
+        return f"{MONTHS[d.month - 1]} {d.day}"
     return f"{MONTHS[d.month - 1]} {d.day}, {d.year}"
 
 
-TYPES = {"money": _money, "date": _date}
+def entry(code: str, **values: Any) -> dict[str, Any]:
+    """One entry of a list value (`{l, list}`): a code of the table and its values."""
+    return {"code": code, "values": values}
+
+
+def joined_list(texts: list[str], style: str | None) -> str:
+    """A list's entries in words: "a, b and c", or "a; b; c"."""
+    if style == "semicolon":
+        return "; ".join(texts)
+    if len(texts) < 2:
+        return "".join(texts)
+    return ", ".join(texts[:-1]) + " and " + texts[-1]
+
+
+def _list(value: Any, style: str | None) -> str:
+    if style not in LIST_STYLES:
+        raise ValueError(f"no list style {style!r}")
+    return joined_list([MESSAGES.format(e["code"], _given(e["values"])) for e in value], style)
+
+
+TYPES = {"money": _money, "date": _date, "list": _list}
 
 
 def _load() -> tuple[dict[str, str], Messages]:
@@ -74,8 +103,10 @@ def _given(values: dict[str, Any] | None) -> dict[str, Any]:
     date, a name that is None) as its text, as the words were written before."""
     out = {}
     for k, v in (values or {}).items():
+        if type(v).__module__ == "numpy":  # a model's figure: its plain number
+            v = v.item()
         ok = isinstance(v, (str, int, float, Decimal, dt.date)) and not isinstance(v, bool)
-        out[k] = v if ok else str(v)
+        out[k] = v if ok or isinstance(v, list) else str(v)
     return out
 
 
@@ -124,7 +155,7 @@ def wire_parts(code: str, values: dict[str, Any] | None) -> list:
         for p in pieces:
             if isinstance(p, dict) and "parts" in p:
                 p = {**p, "parts": styled(p["parts"])}
-            elif isinstance(p, dict) and p.get("type") == "money":
+            elif isinstance(p, dict) and p.get("type") in ("money", "list"):
                 p = {**p, "style": typed[p["value"]][1]}
             out.append(p)
         return out
@@ -132,9 +163,10 @@ def wire_parts(code: str, values: dict[str, Any] | None) -> list:
     return styled(parts(code, values))
 
 
-# The table's statements, not refusals: Activity's sentences (S10.8) and alerts' titles and
-# abouts (S12.11), by their codes' first words.
-STATEMENTS = ("activity-", "alert-")
+# The table's statements, not refusals: Activity's sentences (S10.8), alerts' titles and
+# abouts (S12.11) and a screen's own words that name amounts (`said-`, S12.3), by their codes'
+# first words.
+STATEMENTS = ("activity-", "alert-", "said-")
 
 # A field's message opens with its subject, the words that name the value ("Value must be less
 # than 10", "Address must start with https://"), marked by this tag; away from its field (a
@@ -182,7 +214,15 @@ def wire(code: str, values: dict[str, Any] | None) -> dict[str, Any]:
     typed = _typed(code)
     out: dict[str, Any] = {}
     for k, v in _given(values).items():
-        if typed.get(k, ("",))[0] == "money":
+        if typed.get(k, ("",))[0] == "list":
+            # Each entry its own words in pieces, which the screen draws one by one (S12.3):
+            # the browser holds none of the server's templates.
+            out[k] = [
+                {**e, "values": wire(e["code"], e["values"]),
+                 "parts": wire_parts(e["code"], e["values"])}
+                for e in v
+            ]  # fmt: skip
+        elif typed.get(k, ("",))[0] == "money":
             out[k] = money.to_cent(Decimal(str(v)))
         elif isinstance(v, dt.date):
             out[k] = v.isoformat()

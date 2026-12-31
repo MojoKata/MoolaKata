@@ -370,6 +370,8 @@ OVER = re.compile(r"(?i)\btoo (?:long|large|big|many|much|short|small|few)\b|\be
 TWO = re.compile(r"[a-z0-9)”]\. [A-Z]")
 # Where a form truly cannot hold, with why.
 FORM_EXCEPTIONS = {
+    "closed-year": "a question its dialog asks before a filed year's gains move (S2.8.2), "
+    "answered by its button, not a refusal of an action",
     "not-found": "an HTTP 404's own words, for a route and for a record not seen alike "
     "(S13.8.3): there is no thing to name",
 }
@@ -393,6 +395,8 @@ def refusal_codes():
 def form_fault(code: str, text: str, values: dict | None = None, table=None) -> str | None:
     """Why a table message's words break its form, or None (agents' "Messages an app shows"):
     the server's table's, or another program's (`table`: its Messages and its templates)."""
+    if code in FORM_EXCEPTIONS:
+        return None
     if " [" in text:
         return "a label as a suffix: away from its field, the label is the subject"
     if text.endswith("."):
@@ -452,7 +456,11 @@ def test_every_template_keeps_its_form():
 
 
 def test_every_template_names_the_problem():
-    wrong = [f"{c} {w!r}: {why}" for c, w in table_refusals() if (why := fault(w))]
+    wrong = [
+        f"{c} {w!r}: {why}"
+        for c, w in table_refusals()
+        if c not in FORM_EXCEPTIONS and (why := fault(w))
+    ]
     assert not wrong, "refusals to reword (R3.11):\n" + "\n".join(wrong)
 
 
@@ -473,6 +481,7 @@ def test_every_server_refusal_names_the_problem(server_refusals):
 # confirmation) to the rules every word is.
 PROGRAMS = {
     "courier": paths.ROOT / "courier" / "moolakata_courier" / "messages.json",
+    "connector": paths.ROOT / "connector" / "moolakata_connector" / "messages.json",
 }
 PROGRAM_STATEMENTS = {
     "courier": {
@@ -481,6 +490,30 @@ PROGRAM_STATEMENTS = {
         "command-reset",
         "command-unpaired",
         "command-locked",
+    },
+    # Each Connection's state and what its commands confirm: statements, not refusals.
+    "connector": {
+        "credentials-filed",
+        "credentials-for",
+        "credentials-go-to",
+        "credentials-received",
+        "credentials-waited",
+        "files-dropped",
+        "files-waiting",
+        "nothing-filed",
+        "paired",
+        "paired-compare",
+        "reset-warning",
+        "statements",
+        "statements-left-out",
+        "type-back-three",
+        "unpaired",
+        "vault-locked-now",
+        "vault-made",
+        "vault-remade",
+        "vault-unlocked",
+        "words-kept-first",
+        "ofx-no-account",
     },
 }
 

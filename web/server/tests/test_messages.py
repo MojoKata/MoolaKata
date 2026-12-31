@@ -136,7 +136,6 @@ SAID = {
     "a file that cannot be read, its reader's own words (the importers' ReadError)": {
         "mapping-does-not-read",
     },
-    "a closed year's question, its amounts a list (S2.8.2)": {"closed-year"},
 }
 SAID_CODES = set().union(*SAID.values())
 
@@ -195,7 +194,6 @@ CALLS = {"refuse", "relay", "FieldError", "Problem", "problem_response", "_send_
 SAID_FILES = {
     "errors.py",
     "settings.py",
-    "taxes/closed.py",
     "releases/upload.py",
     "ui/connector.py",
     "ui/courier.py",
@@ -346,7 +344,15 @@ def _samples(code: str, template: str | None = None) -> list[dict]:
                 kind = n[2]
                 base.setdefault(
                     n[1],
-                    {"number": 1234.5, "money": Decimal("-1234.5"), "date": "2026-10-14"}[kind],
+                    {
+                        "number": 1234.5,
+                        "money": Decimal("-1234.5"),
+                        "date": "2026-10-14",
+                        "list": [
+                            {"code": "said-name", "values": {"name": "a"}},
+                            {"code": "said-year-move", "values": {"year": 2026, "move": "-5"}},
+                        ],
+                    }[kind],
                 )
             elif n[0] == "plural":
                 base.setdefault(n[1], 3)

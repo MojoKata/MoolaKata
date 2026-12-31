@@ -344,3 +344,13 @@ Deno.test('a note as plain text, and one with no text', () => {
     true,
   ]);
 });
+
+Deno.test('content that is no list, and attributes given without one it needs, are refused', () => {
+  // A paragraph's content must be a list of its nodes; a heading's attributes, its level.
+  equal(problems(doc({ type: 'paragraph', content: 'x' })), [
+    msg.text('note-structure', { at: 'doc[0].paragraph', why: 'content-list' }),
+  ]);
+  equal(problems(doc({ type: 'heading', attrs: {}, content: [t('x')] })), [
+    msg.text('note-structure', { at: 'doc[0].heading', why: 'attrs-missing', keys: 'level' }),
+  ]);
+});

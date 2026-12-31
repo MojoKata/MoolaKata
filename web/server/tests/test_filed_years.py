@@ -28,7 +28,7 @@ from conftest import make_user, sign_in
 from edits import change, create, make, plain, remove, saved
 from test_accounts import upload
 
-from moolakata import clock
+from moolakata import clock, words
 from moolakata.ids import SYSTEM
 
 T0 = dt.datetime(2026, 6, 15, 15, 0, tzinfo=dt.UTC)
@@ -259,9 +259,9 @@ def test_a_filed_years_gains_move_only_asked_and_recorded(world, way, state):
         assert _asked(r), (r.status_code, r.text)
         j = r.json()
         said = (
-            plain({"text": j["asks"][0]["message"], "amounts": j["asks"][0]["amounts"]})
+            plain({"text": j["asks"][0]["message"]})
             if "asks" in j
-            else plain({"text": j["detail"], "amounts": j["amounts"]})
+            else plain({"text": j["detail"]})
         )
         assert "realized gains of 2025 by " in said, said
         assert ("close the account instead" in said) == (way == "delete-account"), said
@@ -396,11 +396,12 @@ def test_a_closed_years_question_is_asked_of_the_whole_save_once_its_others_are_
     assert asked(r) == ["closed-year"]
     # IBM's sale gains $10 more and MSFT's $50: the question names both.
     ask = r.json()["asks"][0]
-    assert "realized gains of 2025 by +$60.00" in plain(
-        {"text": ask["message"], "amounts": ask["amounts"]}
-    ), r.text
-    # The year's move is data beside the words, never written into them (S12.3).
-    assert "{0:+}" in ask["message"] and "$" not in ask["message"]
+    assert "realized gains of 2025 by +$60.00" in ask["message"], r.text
+    # The year's move is data beside the words, its own piece of an entry of the list, which
+    # the screen draws as an amount (S12.3, S17.3.11).
+    [move] = ask["values"]["moves"]
+    assert (move["code"], move["values"]) == ("said-year-move", {"year": 2025, "move": 60})
+    assert {"value": "move", "text": "+$60.00", "type": "money", "style": "signed"} in move["parts"]
     confirm += [{"code": x["code"], "id": x["id"]} for x in r.json()["asks"]]
     _ok(send(confirm))
     assert w.gains() - before == w.listed() == Decimal(60)
@@ -471,21 +472,20 @@ def test_a_closed_years_question_names_each_years_move_and_why_to_close_an_accou
     from moolakata.taxes import closed
 
     moves = {2025: Decimal("60"), 2024: Decimal("-50")}
-    named = "2024 by {0:+} and 2025 by {1:+}"
-    amounts = (Decimal(-50), Decimal(60))
-    asked = (
-        f"It changes the realized gains of {named}, a year whose return is filed. The return "
-        "may need amending, and the tax book will list the change."
+    entries = [
+        words.entry("said-year-move", year=2024, move=Decimal(-50)),
+        words.entry("said-year-move", year=2025, move=Decimal(60)),
+    ]
+    for deleted in (False, True):
+        values = {"moves": entries, "n": 2, "deleted": "yes" if deleted else "no"}
+        assert closed.question(moves, deleted) == Said("said-closed-question", values)
+        assert closed.refusal(moves, deleted) == values
+    said = closed.question(moves, True).plain()
+    assert said.startswith("It changes the realized gains of 2024 by −$50.00 and 2025 by +$60.00")
+    assert said.endswith(
+        "To keep them, close the account instead: a closed account keeps its history."
     )
-    refused = (
-        f"This changes the realized gains of {named}, a year whose return is filed. Change it "
-        "anyway? The return may need amending, and the tax book will list the change."
-    )
-    keep = " To keep them, close the account instead: a closed account keeps its history."
-    assert closed.question(moves, False) == Said(asked, amounts)
-    assert closed.question(moves, True) == Said(asked + keep, amounts)
-    assert closed.refusal(moves, False) == Said(refused, amounts)
-    assert closed.refusal(moves, True) == Said(refused + keep, amounts)
+    assert "close the account" not in closed.question(moves, False).plain()
 
 
 def test_a_books_closing_return_is_its_latest_amendment_filed_else_its_latest_original(unscoped):
@@ -718,17 +718,15 @@ def test_a_routes_refusal_names_the_move_its_amounts_and_to_close_a_deleted_acco
         s.get(Account, w.acct["Second"]["id"]).mark_deleted(jane)
     p = e.value
     assert (p.status, p.code) == (409, "closed-year")
-    assert p.detail == (
-        "This changes the realized gains of 2025 by {0:+}, a year whose return is filed. Change "
-        "it anyway? The return may need amending, and the tax book will list the change. To "
-        "keep them, close the account instead: a closed account keeps its history."
-    )
+    moves = [words.entry("said-year-move", year=2025, move=Decimal("-200.00"))]
+    assert p.values == {"moves": moves, "n": 1, "deleted": "yes"}
+    assert p.detail == words.text("closed-year", p.values)
+    assert p.detail.startswith("This changes the realized gains of 2025 by −$200.00, a year")
     assert p.extra == {
         "years": [2025],
         "moves": {"2025": "-200.00"},
         "accountDeleted": True,
         "confirm": "Change it anyway",
-        "amounts": [Decimal("-200.00")],
     }
 
 

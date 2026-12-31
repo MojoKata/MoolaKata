@@ -197,8 +197,6 @@ def _problems(doc: dict) -> None:
             # The values its code's template names (S17.3.11), as a field's refusal has them.
             "values": {"type": "object"},
             "parts": {"type": "array"},
-            # The amounts a closed year's detail names, each at its `{n}` (S12.3, S2.8.2).
-            "amounts": {"type": "array", "items": {"type": "number", "format": "money"}},
             "code": {"type": "string", "enum": codes},
             "errorId": {"type": "string"},
             "errors": {

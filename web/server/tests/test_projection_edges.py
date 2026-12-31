@@ -3814,22 +3814,22 @@ def test_a_school_that_costs_nothing_is_funded_whole(jane, held, until):
 
 
 @pytest.mark.parametrize(
-    ("answer", "text", "amounts"),
+    ("answer", "text", "code"),
     [
         ({"kind": "retirement", "chance": 0.73, "horizonAge": 95},
-         "73% chance the money lasts to 95", ()),
+         "73% chance the money lasts to 95", "said-retirement-chance"),
         ({"kind": "savings", "chance": 0.73, "target": Decimal("50000.00"), "date": "2029-06-30"},
-         "73% chance of {0:0} by 2029-06-30", (Decimal("50000.00"),)),
+         "73% chance of $50,000 by Jun 30, 2029", "said-savings-chance"),
         ({"kind": "education", "funded": 62.4, "name": "Lisa Doe", "years": 4},
-         "62% funded for Lisa Doe's 4 years", ()),
+         "62% funded for Lisa Doe's 4 years", "said-education-funded"),
     ],
     ids=["retirement", "savings", "education"],
 )  # fmt: skip
-def test_a_headline_gives_its_answers_chance_or_funding_as_a_whole_percent(answer, text, amounts):
+def test_a_headline_gives_its_answers_chance_or_funding_as_a_whole_percent(answer, text, code):
     """S6.8.1: a retirement's headline is the chance the money lasts, a savings target's the
     chance of its target by its date, an education plan's the percentage funded, each a whole
     percent of the share of runs or of the cost."""
     from moolakata.projections import headline
-    from moolakata.said import Said
 
-    assert headline({"answer": answer}) == Said(text, amounts)
+    got = headline({"answer": answer})
+    assert (got.code, got.plain()) == (code, text)

@@ -18,7 +18,7 @@ from decimal import Decimal
 from sqlalchemy import event, false, inspect, select, update
 from sqlalchemy.orm import Session
 
-from .. import clock, ids, money
+from .. import clock, ids, words
 from ..errors import Problem
 from ..said import Said, said
 from ..store import commit_checks, scoping
@@ -84,26 +84,25 @@ def _keep_them(account_deleted: bool) -> str:
     )
 
 
+def _moved(moves: dict[int, Decimal], account_deleted: bool) -> dict:
+    """The question's values (S2.8.2): each year's move an entry of a list, the screen drawing
+    each amount as one (S12.3)."""
+    years = sorted(moves.items())
+    return {
+        "moves": [words.entry("said-year-move", year=y, move=v) for y, v in years],
+        "n": len(years),
+        "deleted": "yes" if account_deleted else "no",
+    }
+
+
 def question(moves: dict[int, Decimal], account_deleted: bool) -> Said:
     """The save's question (S2.8.2), naming each year's move."""
-    named, amounts = _named(moves)
-    return said(
-        f"It changes the realized gains of {named}, a year whose return is filed. The "
-        "return may need amending, and the tax book will list the change."
-        + _keep_them(account_deleted),
-        *amounts,
-    )
+    return said("said-closed-question", **_moved(moves, account_deleted))
 
 
-def refusal(moves: dict[int, Decimal], account_deleted: bool) -> Said:
-    """A route's refusal, until the request says it is confirmed (S2.8.2)."""
-    named, amounts = _named(moves)
-    return said(
-        f"This changes the realized gains of {named}, a year whose return is filed. "
-        "Change it anyway? The return may need amending, and the tax book will list the change."
-        + _keep_them(account_deleted),
-        *amounts,
-    )
+def refusal(moves: dict[int, Decimal], account_deleted: bool) -> dict:
+    """A route's refusal's values, until the request says it is confirmed (S2.8.2)."""
+    return _moved(moves, account_deleted)
 
 
 def closing_filing(s: Session, book: TaxBook) -> Filing | None:
@@ -390,9 +389,7 @@ def check(s: Session) -> None:
             "accountDeleted": gone,
             "confirm": s.info.get(LABEL, "Change it anyway"),
         }
-        said_ = refusal(by_year, gone)
-        extra = {**extra, "amounts": [money.to_cent(a) for a in said_.amounts]}
-        raise Problem(409, "closed-year", extra=extra, said=said_.text)
+        raise Problem(409, "closed-year", refusal(by_year, gone), extra=extra)
     by = scoping.actor_of(s)
     # The book's own record of it, whoever wrote: the server's work, not the writer's own row.
     with scoping.as_server(s, "closed years: a move recorded on its book", expire=False) as srv:

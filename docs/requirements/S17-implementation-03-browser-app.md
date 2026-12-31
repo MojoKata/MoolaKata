@@ -281,8 +281,13 @@
        for byte from the `agents/` pin: `moolakata/messages.py` on the server
        (`moolakata/words.py` loads the table) and `kit/messages.js` in the browser
        (`kit/words.js`), a test holding each copy to its pin and both to agents' cases. The
-       project's own types, `{a, money}` (with the styles `whole`, `signed` and `signed-whole`)
-       and `{d, date}`, are written alike by both. A field's message opens with its subject,
+       project's own types, `{a, money}` (with the styles `whole`, `signed` and `signed-whole`),
+       `{d, date}` (with `month`, *Oct 2026*, and `day`, *Oct 14*) and `{l, list}`, entries each
+       a code and its values (*2024 by +$5.00 and 2025 by −$7.00*, or with `semicolon`), are
+       written alike by both; an answer carries a list's entries each in its own pieces, so the
+       screen draws each amount in it as one, and words a screen shows that name amounts (a
+       tax issue, a headline, a Dashboard line) come the same way, as their code, values and
+       pieces (`said`, S12.3.1). A field's message opens with its subject,
        the words that name the value, marked by the table's one tag, `<subject>` (*Value must
        be at most 10*); away from its field (a problem's detail, the info bar, a toast, a
        projection's headline) the field's label takes the subject's place, on the server

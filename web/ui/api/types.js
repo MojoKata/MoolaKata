@@ -4057,7 +4057,6 @@
  * @property {string} detail
  * @property {Object<string, unknown>} [values]
  * @property {Array<unknown>} [parts]
- * @property {Array<import('../kit/dec.js').Dec>} [amounts]
  * @property {(
  *   | "account-disabled"
  *   | "account-fixed"
@@ -6647,11 +6646,14 @@
  */
 
 /**
- * Words that name amounts (S12.3): `{0}`, `{1:+}`, `{2:0}` mark where each amount goes,
- * signed or in whole dollars; the browser draws each as an amount.
+ * Words of the message table that name amounts (S12.3, S17.3.11): their code and values,
+ * the words as one text, and in pieces, each amount its own, which the browser draws as an
+ * amount; an amount is sent as its digits, never a float.
  * @typedef {Object} SaidOut
  * @property {string} text
- * @property {Array<import('../kit/dec.js').Dec>} amounts
+ * @property {string} code
+ * @property {Object<string, unknown>} values
+ * @property {Array<unknown>} parts
  */
 
 /**
