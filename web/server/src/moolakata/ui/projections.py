@@ -178,14 +178,27 @@ def _get(s, user_id: str, pid: str, need: str = "read") -> tuple[Projection, Per
 
 # What each kind of base reads (S6.1.1).
 BUILT_ON = {"accounts": {"ids"}, "portfolio": {"id"}, "typed": {"amount", "allocation"}}
-# A retirement's typed amount is three, one per bucket, in place of one (S6.5).
-TYPED_BUCKETS = set(buckets.TYPED)
+# A retirement's typed amount is three, one per bucket, in place of one, and whose its
+# tax-deferred money is (S6.5).
+TYPED_BUCKETS = {*buckets.TYPED, "whose"}
 
 
 def _built_reads(kind, goal) -> set[str]:
     if kind == "typed" and goal == "retirement":
         return TYPED_BUCKETS | {"allocation"}
     return BUILT_ON.get(kind, set())
+
+
+def _whose(built, inputs: dict) -> list[FieldError]:
+    """Whose a retirement's typed tax-deferred money is (S6.5.1): one of its people, by their
+    place, the first when none is given."""
+    if not isinstance(built, dict) or built.get("kind") != "typed" or "whose" not in built:
+        return []
+    who, people = built["whose"], inputs.get("people")
+    count = len(people) if isinstance(people, list) else 0
+    if isinstance(who, bool) or not isinstance(who, int) or not 0 <= who < max(1, count):
+        return [FieldError("builtOn.whose", "person-not-of-projection")]
+    return []
 
 
 def _typed_buckets(built: dict) -> list[FieldError]:
@@ -199,20 +212,20 @@ def _typed_buckets(built: dict) -> list[FieldError]:
 
 
 def _roth_problems(s, owner_id: str, spec, inputs: dict, errors: list, kept=()) -> list[FieldError]:
-    """A Roth part is a 401(k)'s it is built on (S6.5), as its owner's accounts read: one
-    saving it who isn't shared every account sends back the parts they don't see. Read once
-    what it is built on is itself accepted."""
+    """A Roth part is an employer plan's it is built on (S6.5), as its owner's accounts read:
+    one saving it who isn't shared every account sends back the parts they don't see. Read
+    once what it is built on is itself accepted."""
     if not isinstance(inputs.get("rothPart"), dict) or any(
         (x.field or "").startswith("builtOn") for x in errors
     ):
         return []
-    k401s: set[str] = set()
+    plans: set[str] = set()
     if isinstance(spec, dict) and spec.get("kind") in ("accounts", "portfolio"):
-        why = "the 401(k)s a projection is built on, for their Roth parts"  # pragma: no mutate
+        why = "a projection's employer plans, for their Roth parts"  # pragma: no mutate
         with scoping.as_server(s, why, expire=False) as srv:
             accounts, _ = projections.accounts_of(srv, owner_id, spec)
-        k401s = {a.id for a in accounts if a.type == buckets.ROTH_PART}
-    return buckets.roth_problems(inputs, k401s, kept)
+        plans = {a.id for a in accounts if a.type in buckets.ROTH_PLANS}
+    return buckets.roth_problems(inputs, plans, kept)
 
 
 def _extra(field: str, others: Collection[str] = ()) -> FieldError:
@@ -261,7 +274,7 @@ def _check(
             errors.append(FieldError("builtOn", "built-on-invalid"))
         elif kind == "typed":
             if goal == "retirement":
-                errors += _typed_buckets(built)
+                errors += _typed_buckets(built) + _whose(built, inputs)
             elif not _amount(built.get("amount")):
                 errors.append(FieldError("builtOn.amount", "amount-not-amount"))
             if "allocation" in built and not _mix(built["allocation"]):
@@ -442,7 +455,7 @@ def _mix(mix) -> bool:
 # The figures each goal's model reads with nothing standing in for them: a blank, missing or
 # null, is refused at its field, never read as 0 or a default (R3.11).
 READS = {
-    "retirement": ("contribution.amount", "contribution.growth", "horizonAge", "fees"),
+    "retirement": ("contribution.growth", "horizonAge", "fees"),
     "savings": ("target", "monthly", "fees"),
     "education": ("monthly", "fees"),
 }
@@ -606,8 +619,15 @@ def _check_inputs(inputs: dict, goal=None) -> list[FieldError]:
     if not _shape(inputs, e):
         return extra + e
     reads = READS.get(goal, ())
+    # A retirement's contributions are three amounts, a blank none, and the one growth they
+    # share (S6.1.2); no other figure is read.
+    contribution = inputs.get("contribution")
+    if isinstance(contribution, dict):
+        e += [_extra(f"inputs.contribution.{k}")
+              for k in sorted(contribution.keys() - {*buckets.TYPED, "growth"})]  # fmt: skip
+    for k in buckets.TYPED:
+        _num(inputs, f"contribution.{k}", 0, 10_000_000, e, "input-negative")
     for path, lo, hi, code in (
-        ("contribution.amount", 0, 10_000_000, "input-negative"),
         ("contribution.growth", -20, 50, "input-growth-invalid"),
         ("monthly", 0, 1_000_000, "input-negative"),
         ("horizonAge", 60, 120, "input-horizon-invalid"),
@@ -689,6 +709,8 @@ def _check_inputs(inputs: dict, goal=None) -> list[FieldError]:
             _num(inputs, f"{at}.person", 0, whose - 1, e, "input-person-invalid", asked=True)
             _num(inputs, f"{at}.fromAge", 0, 120, e, "input-age-invalid", asked=True)
             _num(inputs, f"{at}.monthly", 0, 1_000_000, e, "input-negative", asked=True)
+            # The share of it taxed at the income rate (S6.5.2), given: never read as all of it.
+            _num(inputs, f"{at}.taxed", 0, 100, e, "input-percent-invalid", asked=True)
             if item.get("inflates") is None:
                 e.append(FieldError(f"inputs.{at}.inflates", "input-required"))
             elif not isinstance(item["inflates"], bool):

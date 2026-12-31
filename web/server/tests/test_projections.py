@@ -46,7 +46,7 @@ def retirement(c, **inputs):
         },
         "inputs": {
             "people": [me(c)],
-            "contribution": {"amount": 30000, "growth": 3},
+            "contribution": {"taxable": 30000, "growth": 3},
             "withdrawal": {"method": "fourPercent"},
             "income": [
                 {
@@ -55,6 +55,7 @@ def retirement(c, **inputs):
                     "fromAge": 67,
                     "monthly": 2900,
                     "inflates": True,
+                    "taxed": 85,
                 }
             ],
             "horizonAge": 95,
@@ -209,7 +210,7 @@ def test_built_on_several_accounts_is_named_by_their_count(jane):
 
 def test_one_active_plan_per_subject_and_its_baseline(jane):
     a = retirement(jane)
-    b = retirement(jane, contribution={"amount": 40000, "growth": 3})
+    b = retirement(jane, contribution={"taxable": 40000, "growth": 3})
     assert jane.post(f"/ui/api/projections/{a['id']}/activate").json() == {"replaced": []}
     # It asks first, naming the plan it turns off (S6.7.1, S13.8.11.5), and changes nothing.
     r = jane.post(f"/ui/api/projections/{b['id']}/activate")
