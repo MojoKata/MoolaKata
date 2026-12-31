@@ -1528,7 +1528,7 @@ def test_a_projections_blank_figures_are_refused_and_their_words_fill_them_in(br
     page.click(f"{form} button.primary")
     wait(page, '.dialog:has-text("Re-baseline?")', problems)
     page.click('.dialog button:has-text("Keep Baseline")')
-    wait(page, f'{form} .field:has(#f-fees) .err:has-text(" is required")', problems)
+    wait(page, f'{form} .field:has(#f-fees) .err[data-code="input-required"]', problems)
     fees.click()
     assert page.input_value("#f-fees") == "0.1" and fees.is_disabled()
     page.click(f"{form} button.primary")
@@ -1557,7 +1557,7 @@ def test_a_blank_contribution_growth_is_refused_and_min_or_default_fills_it_in(b
         page.fill("#f-contribution-growth", "")
         page.click(f"{form} button.primary")
         growth = f"{form} .field:has(#f-contribution-growth) .err"
-        wait(page, f'{growth}:has-text(" is required")', problems)
+        wait(page, f'{growth}[data-code="input-required"]', problems)
         least.click()
         assert page.input_value("#f-contribution-growth") == "-20" and least.is_disabled()
         usual.click()

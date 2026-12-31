@@ -14,7 +14,16 @@ import { useDialogGuide, useGuide } from '../components/help.js';
 import { Empty, Failed, Loading, Tabs } from '../kit/bits.js';
 import { Icon } from '../kit/icon.js';
 import { Dialog, openDialog } from '../kit/dialog.js';
-import { errAt, Field, FormError, Input, Select, SwitchRow, TypedInput } from '../kit/fields.js';
+import {
+  errAt,
+  Field,
+  FormError,
+  Input,
+  Refusal,
+  Select,
+  SwitchRow,
+  TypedInput,
+} from '../kit/fields.js';
 import { toast } from '../kit/toast.js';
 import { BarChart, FlowChart } from '../charts/chart.js';
 import { Dec, dec, num } from '../kit/dec.js';
@@ -1674,9 +1683,7 @@ function PairDialog({ close, item }) {
                 date(o.date)
               } · ${o.accountName}</div></span><span class="amt">${money(o.free)}</span></label>`
             )}
-            ${rec.error('paybackId')
-              ? html`<div class="err">${said(rec.error('paybackId'))}</div>`
-              : null}
+            ${rec.error('paybackId') ? html`<${Refusal} error=${rec.error('paybackId')} />` : null}
           </fieldset>
           <${RecField} rec=${rec} name="amount" label="Pays back" />
         `
@@ -1708,7 +1715,7 @@ function AccountsPicker({ ids, setIds, error }) {
           a.institution || ''
         }</span></span></label>`
       )}
-      ${error ? html`<div class="err">${said(error)}</div>` : null}
+      ${error ? html`<${Refusal} error=${error} />` : null}
     </fieldset>
     ${left.map((x) =>
       html`

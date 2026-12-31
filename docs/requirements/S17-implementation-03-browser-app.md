@@ -331,7 +331,10 @@
           Each exception is listed with its reason. Activity's sentences and alerts' words are
           statements, held to R3.15 and R3.16 but not to a refusal's forms. A test holds that
           no call site passes words, that every code the server answers or the browser refuses
-          with is in the table, and that every code in the table is used.
+          with is in the table, and that every code in the table is used. A refusal on the page
+          carries its code on its element (`data-code`, each code of a list of them, and
+          `data-values`, one refusal's values), and a browser test reads them there, never a
+          substring of its words that other refusals share (*is required*, *must be a date*).
        5. **Text, never markup**: every piece goes to the page as text (Preact's own escaping),
           and a test holds that no HTML sink (`innerHTML =`, `outerHTML =`,
           `insertAdjacentHTML(`, `dangerouslySetInnerHTML`) appears in the browser app's code

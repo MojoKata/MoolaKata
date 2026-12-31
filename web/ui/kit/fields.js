@@ -3,7 +3,16 @@
 import { cloneElement, createContext, isValidElement } from 'preact';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { html } from './html.js';
-import { amountsHidden, Amt, awayFrom, problems, refusal, said } from './amount.js';
+import {
+  amountsHidden,
+  Amt,
+  awayFrom,
+  codeOf,
+  problems,
+  refusal,
+  said,
+  valuesOf,
+} from './amount.js';
 import { slug } from './format.js';
 import { Icon } from './icon.js';
 import { Picker, ServerPicker } from './picker.js';
@@ -109,8 +118,21 @@ export function Field({ label, id, hint, error, help, tip, children }) {
   }</label>
     ${control}
     ${hint ? html`<div class="hint">${hint}</div>` : null}
-    ${error ? html`<div class="err" id=${fid + '-err'} role="alert">${said(error)}</div>` : null}
+    ${error ? html`<${Refusal} error=${error} id=${fid + '-err'} />` : null}
   </div>`;
+}
+
+/**
+ * A refusal at its field, or beside what it is about: its words, and the code and values its
+ * element carries for a test to read (`data-code`, `data-values`, S17.3.11).
+ * @param {{ error: import('./amount.js').Words | null | undefined, id?: string }} p
+ */
+export function Refusal({ error, id }) {
+  if (!error) return null;
+  return html`
+    <div class="err" id=${id} role="alert" data-code=${codeOf(error)}
+      data-values=${valuesOf(error)}>${said(error)}</div>
+  `;
 }
 
 /**
@@ -922,7 +944,9 @@ export function FormError({ error, shown = [] }) {
     )
     : error.message;
   if (error.errors?.length && !errs.length) return null;
-  return html`<div class="notice bad" role="alert">${text}${
+  const codes = errs.map((/** @type {any} */ e) => e.code).filter(Boolean).join(' ') ||
+    error.code || undefined;
+  return html`<div class="notice bad" role="alert" data-code=${codes}>${text}${
     error.errorId ? html`${' '}<span class="small dim">(${error.errorId})</span>` : null
   }</div>`;
 }

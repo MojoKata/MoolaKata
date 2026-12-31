@@ -21,6 +21,7 @@ import {
   FormError,
   Input,
   ReadValue,
+  Refusal,
   Seg,
   Select,
   SpinInput,
@@ -1338,7 +1339,7 @@ function MixOverTime({ f, setF, e, ages, start }) {
   return html`
     <h4 style=${{ margin: '8px 0' }} data-help="mix-over-time">Mix over Time</h4>
     ${errAt(e, 'inputs.mixOverTime')
-      ? html`<div class="err" role="alert">${said(errAt(e, 'inputs.mixOverTime'))}</div>`
+      ? html`<${Refusal} error=${errAt(e, 'inputs.mixOverTime')} />`
       : null}
     ${rows.map((r, i) => {
       const at = `inputs.mixOverTime.${i}`;
@@ -1389,9 +1390,7 @@ function MixOverTime({ f, setF, e, ages, start }) {
             )}
           </div>
           <div class="row" style=${{ alignItems: 'center', marginBottom: '8px' }}>
-            ${total
-              ? html`<div class="err" role="alert">${said(total)}</div>`
-              : null}<span class="spacer"></span>
+            ${total ? html`<${Refusal} error=${total} />` : null}<span class="spacer"></span>
             ${reading ? null : html`
               <button type="button" class="icon-btn" title="Remove this point"
                 aria-label="Remove this point"
@@ -1506,7 +1505,7 @@ function Overrides({ f, setF, e, x }) {
       aria-label=${`${name}: ${fig} (%)`} data-help=${`override-${fig}`}
       aria-invalid=${err ? 'true' : undefined}
       onInput=${(/** @type {string} */ v) => put(['classes', k, fig], v)} />${
-      err ? html`<div class="err" role="alert">${said(err)}</div>` : null
+      err ? html`<${Refusal} error=${err} />` : null
     }</td>`;
   };
   return html`
@@ -1648,7 +1647,7 @@ function BuiltOn({ value, onChange: given, error, label, goal, e, people = [] })
                 ids: ids.includes(a.id) ? ids.filter((i) => i !== a.id) : [...ids, a.id],
               })} /><span class="grow">${a.name}</span></label>`
           )}
-          ${error ? html`<div class="err" role="alert">${said(error)}</div>` : null}
+          ${error ? html`<${Refusal} error=${error} />` : null}
         </fieldset>
       `
       : null}

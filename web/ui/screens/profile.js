@@ -4,7 +4,6 @@
 import * as msg from '../kit/words.js';
 import { useState } from 'preact/hooks';
 import { html } from '../app/html.js';
-import { said } from '../kit/amount.js';
 import { api } from '../api/client.js';
 import { date, today } from '../kit/format.js';
 import { useApi, useSubmit } from '../app/hooks.js';
@@ -17,6 +16,7 @@ import {
   FormError,
   Input,
   KEPT_FIRST,
+  Refusal,
   Select,
   TypedInput,
 } from '../kit/fields.js';
@@ -146,7 +146,7 @@ export default function Profile() {
               ? html`<button type="button" class="btn sm" onClick=${() =>
                 rec.set('avatar', null)}>Remove</button>`
               : null}</div>
-          ${rec.error('avatar') ? html`<div class="err">${said(rec.error('avatar'))}</div>` : null}
+          ${rec.error('avatar') ? html`<${Refusal} error=${rec.error('avatar')} />` : null}
           <${RecField} rec=${rec} name="displayName" label="Display name" />
           <${RecField} rec=${zrec} name="timeZone" label="Time zone"
             options=${[
@@ -891,7 +891,7 @@ function Assumptions() {
                             setClass(k, 'return')(ev.currentTarget.value)} />${err(
                               `classes.${k}.return`,
                             )
-                            ? html`<div class="err">${said(err(`classes.${k}.return`))}</div>`
+                            ? html`<${Refusal} error=${err(`classes.${k}.return`)} />`
                             : null}</td>
               <td class="num"><input class="in num" style=${{
                 maxWidth: '90px',
@@ -901,7 +901,7 @@ function Assumptions() {
                             setClass(k, 'volatility')(ev.currentTarget.value)} />${err(
                               `classes.${k}.volatility`,
                             )
-                            ? html`<div class="err">${said(err(`classes.${k}.volatility`))}</div>`
+                            ? html`<${Refusal} error=${err(`classes.${k}.volatility`)} />`
                             : null}</td>
             </tr>
           `
@@ -966,7 +966,7 @@ function SpanOfYears({ span, err, first, last, onChange }) {
     onChange({ ...span, [k]: x === '' ? null : Number(x) });
   return html`
     <h4 style=${{ margin: '8px 0' }} data-help="span-of-years">Span of Years</h4>
-    ${err('span') ? html`<div class="err" role="alert">${said(err('span'))}</div>` : null}
+    ${err('span') ? html`<${Refusal} error=${err('span')} />` : null}
     <div class="row">
       <${Field} label="From" id="span-from" error=${err('span.from')}>
         <${TypedInput} kind="count" value=${span.from ?? ''} placeholder=${String(first)}

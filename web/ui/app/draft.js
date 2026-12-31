@@ -22,7 +22,7 @@ import { CREATES } from '../api/fields.js';
 /**
  * What a type does with a value: read typed text, show a value in an input, compare two values
  * as values, and write the API's form.
- * @typedef {{ parse: (text: string, spec: FieldSpec) => { value: any } | { error: string },
+ * @typedef {{ parse: (text: string, spec: FieldSpec) => { value: any } | { error: import('../kit/amount.js').Words },
  *   format: (value: any, spec: FieldSpec) => string, equal: (a: any, b: any, spec: FieldSpec) =>
  *   boolean, wire: (value: any, spec: FieldSpec) => any }} FieldType
  */
@@ -31,7 +31,7 @@ const same = (/** @type {any} */ a, /** @type {any} */ b) => a === b;
 const asIs = (/** @type {any} */ v) => v;
 const text = (/** @type {any} */ v) => (v == null ? '' : String(v));
 
-/** @param {RegExp} shape @param {string} hint @param {(t: string) => any} [read] */
+/** @param {RegExp} shape @param {import('../kit/amount.js').Words} hint @param {(t: string) => any} [read] */
 function shaped(shape, hint, read = asIs) {
   return /** @type {FieldType} */ ({
     parse: (t) => (shape.test(t.trim()) ? { value: read(t.trim()) } : { error: hint }),
@@ -51,7 +51,7 @@ function decimal(places) {
       const m = /^[+-]?\d+(?:\.(\d*))?$/.exec(s);
       if (!m) {
         return {
-          error: places === 2 ? msg.text('draft-amount-unread') : msg.text('draft-number-unread'),
+          error: places === 2 ? msg.said('draft-amount-unread') : msg.said('draft-number-unread'),
         };
       }
       if (places !== null && (m[1] || '').length > places) {
@@ -95,16 +95,16 @@ export const TYPES = {
       t,
     ) => (t === 'true' || t === 'false'
       ? { value: t === 'true' }
-      : { error: msg.text('draft-bool-unread') }),
+      : { error: msg.said('draft-bool-unread') }),
     format: (v) => (v ? 'true' : 'false'),
     equal: same,
     wire: asIs,
   },
-  date: shaped(/^\d{4}-\d{2}-\d{2}$/, msg.text('draft-date-unread')),
-  month: shaped(/^\d{4}-\d{2}$/, msg.text('draft-month-unread')),
+  date: shaped(/^\d{4}-\d{2}-\d{2}$/, msg.said('draft-date-unread')),
+  month: shaped(/^\d{4}-\d{2}$/, msg.said('draft-month-unread')),
   choice: {
     parse: (t, spec) =>
-      (spec.choices || []).includes(t) ? { value: t } : { error: msg.text('draft-not-listed') },
+      (spec.choices || []).includes(t) ? { value: t } : { error: msg.said('draft-not-listed') },
     format: text,
     equal: same,
     wire: asIs,
@@ -113,7 +113,7 @@ export const TYPES = {
     parse: (t, spec) =>
       isId(t.trim(), spec.prefix || '')
         ? { value: t.trim() }
-        : { error: msg.text('draft-not-an-id') },
+        : { error: msg.said('draft-not-an-id') },
     format: text,
     equal: same,
     wire: asIs,
@@ -123,7 +123,7 @@ export const TYPES = {
     parse: (t, spec) =>
       spec.items?.type === 'text'
         ? { value: t.split(',').map((x) => x.trim()).filter(Boolean) }
-        : { error: msg.text('draft-not-typed') },
+        : { error: msg.said('draft-not-typed') },
     format: (v) => (v || []).join(', '),
     equal(a, b, spec) {
       const item = typeOf(spec.items || { type: 'json' });
@@ -145,7 +145,7 @@ export const TYPES = {
       try {
         return { value: JSON.parse(t) };
       } catch {
-        return { error: msg.text('draft-invalid') };
+        return { error: msg.said('draft-invalid') };
       }
     },
     format: (v) => (v == null ? '' : JSON.stringify(v)),
@@ -160,7 +160,7 @@ export function typeOf(spec) {
   return /** @type {FieldType} */ ({
     parse(input, s) {
       if (String(input ?? '').trim() === '' && (spec.type !== 'text' || s.nullable)) {
-        return s.nullable ? { value: null } : { error: msg.text('draft-required') };
+        return s.nullable ? { value: null } : { error: msg.said('draft-required') };
       }
       return t.parse(String(input), s);
     },

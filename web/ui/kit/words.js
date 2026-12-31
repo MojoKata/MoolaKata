@@ -149,3 +149,13 @@ export const names = own.names;
 
 /** The words in pieces, each value its own, so a screen draws an amount as one (S12.3). */
 export const parts = own.parts;
+
+/**
+ * A refusal the browser makes itself, its words with its code and values, so its element
+ * carries the code for a test to read (`data-code`, S17.3.11).
+ * @param {string} code @param {{ [name: string]: any }} [values]
+ * @returns {{ text: string, code: string, values?: { [name: string]: any } }}
+ */
+export function said(code, values) {
+  return { text: own.text(code, values), code, ...(values ? { values } : {}) };
+}

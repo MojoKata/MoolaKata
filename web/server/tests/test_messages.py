@@ -132,7 +132,7 @@ SAID = {
 SAID_CODES = set().union(*SAID.values())
 
 # A call of the browser's formatter: text('code', …) or msg.text('code', …).
-UI_CALL = re.compile(r"\btext\(\s*'([a-z0-9.-]+)'")
+UI_CALL = re.compile(r"(?:\btext|\bmsg\.said)\(\s*'([a-z0-9.-]+)'")
 # Each browser module that makes its words itself, with why: none does (S17.3.11).
 UI_WORDS: dict[str, str] = {}
 
