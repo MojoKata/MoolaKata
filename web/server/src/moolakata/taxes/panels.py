@@ -849,7 +849,8 @@ def retirement(s: Session, book: TaxBook) -> Retirement:
     undecided: dict[str, int] = defaultdict(int)
     for a in accounts:
         owner = s.get(User, a.ownerId)
-        born = people.birth_year(s, a.ownerId)
+        person = people.of_user(s, a.ownerId)
+        born = person.birthYear if person else None
         age = y - born if born else None
         # Each movement classified once: what counts against a limit is a contribution, never
         # a rollover or a conversion.
@@ -949,10 +950,11 @@ def retirement(s: Session, book: TaxBook) -> Retirement:
         if taken:
             distributions.append((a.name, taken))
             taken_from[a.id] = taken
-        # From the age the owner's year of birth sets, by the year's table (S8.6, S16.11).
+        # From the year the owner reaches the age their birth date sets, by the book's own
+        # year's rules and table (S8.6, S16.11).
         factor = (
             taxtables.rmd_period(figures, age)
-            if age and born and age >= taxtables.rmd_age(figures, born)
+            if age and born and y >= taxtables.rmd_start(figures, born, person.birthMonth)
             else None
         )
         if factor and a.type in ("ira", "401k", "403b", "457b"):

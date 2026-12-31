@@ -1053,7 +1053,7 @@
     "reserve-unknown": "<subject>Reserve</subject> must be one of the reserves held there",
     "result-invalid": "<subject>Result</subject> must be a refund, an amount owed or nothing",
     "right-invalid": "<subject>Right</subject> must be a call or a put",
-    "rmd-age-invalid": "<subject>Age</subject> must be a whole number from 1 to 120",
+    "rmd-age-invalid": "<subject>Age</subject> must be from 1 to 120, in whole or half years",
     "rmd-divisor-invalid": "<subject>Divisor</subject> must be above zero",
     "roll-underlying-differs": "<subject>Underlying</subject> must stay the same: a roll does",
     "root-invalid": "<subject>Root</subject> must be the new root, such as XYZ1",

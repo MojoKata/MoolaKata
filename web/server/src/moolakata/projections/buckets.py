@@ -34,12 +34,13 @@ def bucket_of(account_type: str) -> str:
 def periods(tables: dict, birth_year: int, first_year: int, years: int) -> list[float]:
     """A person's RMD distribution period for each year of a projection, 0 in a year before
     their required age, by the tax tables' figures (`tables`, S16.11): the age their birth year
-    sets and the Uniform Lifetime Table."""
-    start = taxtables.rmd_age(tables, birth_year)
+    sets and the Uniform Lifetime Table. A projection knows the birth year alone; this year's
+    rules give a half-year age only to those born before July 1949, past it already."""
+    start = taxtables.rmd_start(tables, birth_year)
     out = []
     for t in range(years):
         age = first_year + t - birth_year
-        period = taxtables.rmd_period(tables, age) if t and age >= start else None
+        period = taxtables.rmd_period(tables, age) if t and first_year + t >= start else None
         out.append(period or 0.0)
     return out
 

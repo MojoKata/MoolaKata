@@ -1078,9 +1078,14 @@ def test_a_figure_a_past_year_doesnt_ship_is_the_earliest_years_that_has_it(serv
     from moolakata.projections import taxtables
 
     with server.db.read(unscoped="test: a past year's figures") as s:
-        f = taxtables.figures(s, 2020)
+        f, now = taxtables.figures(s, 2020), taxtables.figures(s, 2026)
     assert f["iraLimit"] == taxtables.SHIPPED[2020]["iraLimit"] == 6000
     assert (f["collegePublic"], f["slvOzPerShare"]) == (26000, 0.8634)  # 2025's, not 2026's
+    # Never an RMD figure: each year's are its own rules, its own table's rows alone (S6.5.3).
+    rmd = [k for k in taxtables.BY_KEY if k.startswith(("rmdAge", "rmdPeriod"))]
+    assert {k: f[k] for k in rmd if k in f} == {k: taxtables.SHIPPED[2020][k] for k in rmd
+                                                  if k in taxtables.SHIPPED[2020]}  # fmt: skip
+    assert "rmdPeriod116" not in f and "rmdPeriod71" not in now
 
 
 @pytest.mark.parametrize(
@@ -1105,13 +1110,15 @@ def test_no_figure_is_nan_or_infinite(key):
         ("iraLimit", -1, "figure-number-invalid"),
         ("iraLimit", True, "figure-number-invalid"),
         ("noSuchFigure", 1, "figure-unknown"),
-        ("rmdAge", 73, "figure-unknown"),  # the age is by year of birth (S6.5.3)
-        ("rmdAgeFrom1960", 74.5, "rmd-age-invalid"),
-        ("rmdAgeBy1950", 0, "rmd-age-invalid"),
-        ("rmdAgeBy1950", 121, "rmd-age-invalid"),
+        ("rmdAge", 73, "figure-unknown"),  # the age is by birth date (S6.5.3)
+        ("rmdAgeFrom1960", 74.25, "rmd-age-invalid"),  # whole or half years (S16.11)
+        ("rmdAgeBeforeJuly1949", 0.5, "rmd-age-invalid"),
+        ("rmdAgeBeforeJuly1949", 0, "rmd-age-invalid"),
+        ("rmdAgeBeforeJuly1949", 120.5, "rmd-age-invalid"),
+        ("rmdAgeJuly1949To1950", True, "rmd-age-invalid"),
         ("rmdPeriod90", 0, "rmd-divisor-invalid"),
         ("rmdPeriod90", True, "rmd-divisor-invalid"),
-        ("rmdAgeBy1950", -1, "rmd-age-invalid"),
+        ("rmdAgeBeforeJuly1949", -1, "rmd-age-invalid"),
     ],
 )
 def test_a_correction_is_of_its_figures_kind(key, value, code):
@@ -1124,7 +1131,11 @@ def test_a_correction_is_of_its_figures_kind(key, value, code):
     assert e.value.code == code
     assert taxtables.check("iraLimit", 0) == 0  # zero, on the bound, is an amount
     assert taxtables.check("collectiblesRate", 100) == 100
-    assert taxtables.check("rmdAgeFrom1960", 76.0) == 76 and taxtables.check("rmdAgeBy1950", 120)
+    assert taxtables.check("rmdAgeFrom1960", 76.0) == 76
+    assert type(taxtables.check("rmdAgeFrom1960", 76.0)) is int
+    assert taxtables.check("rmdAgeBeforeJuly1949", 120) == 120
+    assert taxtables.check("rmdAgeBeforeJuly1949", 1) == 1
+    assert taxtables.check("rmdAgeBeforeJuly1949", 70.5) == 70.5
     assert taxtables.check("rmdPeriod120", 0.1) == 0.1
 
 

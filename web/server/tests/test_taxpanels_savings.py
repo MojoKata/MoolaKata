@@ -543,6 +543,46 @@ def test_an_rmd_is_due_from_73_on_last_years_closing_value_holdings_and_all(db):
     assert (rmds["Oldest IRA"].age, rmds["Oldest IRA"].due) == (101, D("441.67")), "2,650 / 6.0"
 
 
+def _rmds_in(db, year: int, *owners) -> dict:
+    """A book of `year` whose filers (name, birth year, birth month or None) each hold an IRA
+    of $10,000 at the end of the year before: its RMDs by owner, (age, period, due)."""
+    from moolakata import people
+
+    with db.tx(unscoped="test") as s:
+        filers = []
+        for name, born, month in owners:
+            u = _user(s, name, born)
+            people.of_user(s, u).birthMonth = month
+            _txn(s, _acct(s, u, f"{name} IRA", "ira"), d(year - 1, 1, 2), "deposit", "10000")
+            filers.append(u)
+        s.flush()
+        b = _book(s, *filers, year=year)
+    return {r.owner: (r.age, r.factor, r.due) for r in _retirement(db, b).rmds}
+
+
+def test_a_2019_book_reads_70_and_a_half_and_the_2002_table(db):
+    """S8.6, S16.11: through 2019 RMDs start the year the owner reaches 70½, six months after
+    their 70th birthday. Born 1948, 71 in 2019, the month not known: due, at the 2002 table's
+    26.5 (2022's would have none below 72). Born March 1949: 70½ in September, due at 70.
+    Born July 1949: 70½ in January 2020, none yet."""
+    got = _rmds_in(db, 2019, ("Ann", 1948, None), ("Bea", 1949, 3), ("Cy", 1949, 7))
+    assert got == {"Ann": (71, 26.5, D("377.36")), "Bea": (70, 27.4, D("364.96"))}
+
+
+def test_a_2021_book_reads_72_and_the_2002_tables_periods(db):
+    """S8.6: in 2021 the age is 72 for those born July 1, 1949 or later, and the table is
+    still 2002's: at 76 the period is 22.0 (2022's is 23.7). Born 1950, 71: none yet."""
+    got = _rmds_in(db, 2021, ("Ann", 1945, 2), ("Bea", 1950, None))
+    assert got == {"Ann": (76, 22.0, D("454.55"))}
+
+
+def test_a_2023_book_reads_73_and_the_2022_table(db):
+    """S8.6: from 2023, 73 for those born 1951 to 1959; born 1950, 72 in 2022, still owes;
+    born 1951, 72 in 2023, owes none yet. The table is 2022's: 26.5 at 73, 25.5 at 74."""
+    got = _rmds_in(db, 2023, ("Ann", 1950, 12), ("Bea", 1951, 1), ("Cy", 1949, 5))
+    assert got == {"Ann": (73, 26.5, D("377.36")), "Cy": (74, 25.5, D("392.16"))}
+
+
 # ---------- retirement: the 8606 basis and the pro rata rule (S8.6) ----------
 
 
