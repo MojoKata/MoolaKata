@@ -27,8 +27,9 @@
       you*.
    2. **Contributions**: an amount, a year for retirement and a month for education and a
       savings target, as their answers are worded (for a retirement three, one per bucket:
-      taxable, tax-deferred and tax-free, a blank none, S6.5.1); its growth per year (0% by
-      default), which a retirement's three share; and
+      taxable, tax-deferred and tax-free, a blank none, and for a couple **Whose** the
+      tax-deferred one is, one of the two, the first person at first, S6.5.1); its growth per
+      year (0% by default), which a retirement's three share; and
       **until** when. By default they go on until retirement (the year the last of its people
       reaches the retirement age set in that projection, so a scenario's ages move it), school's
       start or the target date; or they stop earlier, at an age (one of retirement's people's,
@@ -199,7 +200,8 @@
 
          Each from Aswath Damodaran's historical returns (NYU Stern), whose terms put no
          conditions on their use. International stocks ship none: no index of them is known
-         whose terms let its yearly figures ship.
+         whose terms let its yearly figures ship
+         ([G#1066](https://github.com/MojoKata/MoolaKata/issues/1066)).
          1. **A class without the drawn year** (international stocks, or a year of the span
             before a class's first or after its last) draws that year log-normal from its
             assumptions, while the others take the drawn year. Each such class it holds is
@@ -267,9 +269,9 @@
       amounts, one per bucket, a blank meaning none; for a couple, its tax-deferred money is
       the person chosen in its **Whose** (the first person's at first). Each bucket grows by
       the year's mix (S6.4.2.2, S6.4.3); contributions go to each bucket as their own three
-      amounts say (S6.1.2), never split as the money is today, their tax-deferred part the
-      people's as their tax-deferred money is today (the first person's while there is
-      none).
+      amounts say (S6.1.2), never split as the money is today; for a couple, the
+      tax-deferred one is the person chosen in its own **Whose** (the first person's at
+      first).
    2. **How each is taxed**, at two rates of the user's own, kept in their assumption set
       (S6.3) and never worked out from the tax tables: the **income tax rate** on what is
       drawn from tax-deferred money and on each RMD, and the **gains tax rate** on the gain's

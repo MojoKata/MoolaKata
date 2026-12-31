@@ -157,19 +157,21 @@ def test_with_no_split_a_contribution_is_taxable_and_its_own_basis():
 
 
 @pytest.mark.parametrize(
-    ("contribution", "deferred", "got"),
+    ("contribution", "people", "got"),
     [
-        ({"taxable": 600, "deferred": 300, "free": 100}, [0.0], (0.6, [0.3], 0.1)),
-        # A blank is none; the tax-deferred part follows each person's money today.
-        ({"deferred": 1000, "free": None}, [300.0, 100.0], (0.0, [0.75, 0.25], 0.0)),
-        # Neither holds any yet: the first person's.
-        ({"taxable": "", "deferred": 500}, [0.0, 0.0], (0.0, [1.0, 0.0], 0.0)),
-        ({"taxable": 0, "growth": 3}, [5.0], None),
-        ({}, [5.0], None),
+        ({"taxable": 600, "deferred": 300, "free": 100}, 1, (0.6, [0.3], 0.1)),
+        # A blank is none; a couple's tax-deferred part is the one its Whose names (S6.5.1),
+        # never split as their money is today.
+        ({"deferred": 1000, "free": None, "whose": 1}, 2, (0.0, [0.0, 1.0], 0.0)),
+        ({"taxable": 500, "deferred": 500, "whose": 0}, 2, (0.5, [0.5, 0.0], 0.0)),
+        # None given: the first person's.
+        ({"taxable": "", "deferred": 500}, 2, (0.0, [1.0, 0.0], 0.0)),
+        ({"taxable": 0, "growth": 3}, 1, None),
+        ({}, 1, None),
     ],
 )
-def test_a_contributions_three_amounts_give_its_split(contribution, deferred, got):
-    assert buckets.contribution_split(contribution, deferred) == got
+def test_a_contributions_three_amounts_give_its_split(contribution, people, got):
+    assert buckets.contribution_split(contribution, people) == got
 
 
 # ---------- other income

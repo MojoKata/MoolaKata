@@ -235,6 +235,38 @@ def test_whose_is_of_a_retirements_typed_amount_alone(jane):
                  inputs=saving), "builtOn.whose", "not-of-kind")  # fmt: skip
 
 
+def test_a_couples_tax_deferred_contribution_is_whose_it_is_chosen(server, jane):
+    """S6.5.1: a couple's tax-deferred contribution is the person its Whose names, the first
+    when none is given, never split as their tax-deferred money is today."""
+    built = {"kind": "typed", "deferred": 300000}
+    given = {"deferred": 10000, "growth": 0}
+    first = made(_retire(jane, built, people=COUPLE, contribution=given))
+    prep, _ = _prepared(server, first)
+    assert prep.plan.buckets.split == (0.0, [1.0, 0.0], 0.0)
+    to_jim = {**first["inputs"], "contribution": {**given, "whose": 1}}
+    jims = saved(change(jane, "Prjct", first, inputs=to_jim))
+    prep, _ = _prepared(server, jims)
+    # All of today's tax-deferred money is Jane's; the contribution is Jim's all the same.
+    assert prep.plan.buckets.deferred == [300000.0, 0.0]
+    assert prep.plan.buckets.split == (0.0, [0.0, 1.0], 0.0)
+    assert jims["inputs"]["contribution"]["whose"] == 1
+
+
+@pytest.mark.parametrize("whose", [2, -1, True, "1", 0.5, None])
+def test_a_contributions_whose_is_one_of_its_people(jane, whose):
+    given = {"deferred": 1, "growth": 0, "whose": whose}
+    refused(_retire(jane, people=COUPLE, contribution=given), "inputs.contribution.whose",
+            "person-not-of-projection")  # fmt: skip
+
+
+def test_one_persons_contribution_is_theirs_alone(jane):
+    """S6.5.1: one person's retirement has no other to name."""
+    given = {"deferred": 1, "growth": 0, "whose": 1}
+    refused(_retire(jane, contribution=given), "inputs.contribution.whose",
+            "person-not-of-projection")  # fmt: skip
+    assert _retire(jane, contribution={**given, "whose": 0}).status_code == 200
+
+
 @pytest.mark.usefixtures("closes")
 def test_an_account_of_none_of_its_people_counts_with_the_first_and_is_named(server, jane):
     """S6.5.1: John's IRA, shared with Jane, in her own retirement counts with her RMDs, named

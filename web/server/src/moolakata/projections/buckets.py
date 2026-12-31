@@ -107,23 +107,19 @@ def split(
     return out
 
 
-def contribution_split(
-    contribution: dict, deferred: list[float]
-) -> tuple[float, list[float], float] | None:
+def contribution_split(contribution: dict, people: int) -> tuple[float, list[float], float] | None:
     """A year's contribution as its three amounts share it (S6.1.2), each a blank none: the
     taxable money's, each person's tax-deferred money's, and the tax-free's. The tax-deferred
-    part goes to the people as their tax-deferred money is today, the first person's when
-    there is none. None when nothing is contributed."""
+    part is one person's, the one its Whose names (by their place, the first when none is
+    given: a save refuses any other, S6.5.1), never split as the money is today. None when
+    nothing is contributed."""
     taxable, dfr, free = (float(contribution.get(k) or 0) for k in TYPED)
     total = taxable + dfr + free
     if total <= 0:
         return None
-    held = sum(deferred)
-    weights = (
-        [d / held for d in deferred] if held > 0 else [1.0 if i == 0 else 0.0
-                                                       for i in range(len(deferred))]
-    )  # fmt: skip
-    return taxable / total, [dfr / total * w for w in weights], free / total
+    whose = int(contribution.get("whose") or 0)
+    deferred = [dfr / total if i == whose else 0.0 for i in range(people)]
+    return taxable / total, deferred, free / total
 
 
 def plan_buckets(
@@ -151,7 +147,7 @@ def plan_buckets(
         income_rate=figures["incomeTaxRate"] / 100,
         gains_rate=figures["gainsTaxRate"] / 100,
         periods=[periods(tables, b, first_year, years) for b in births],
-        split=contribution_split(inputs.get("contribution") or {}, deferred),
+        split=contribution_split(inputs.get("contribution") or {}, len(deferred)),
     )
 
 

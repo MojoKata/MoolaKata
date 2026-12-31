@@ -892,6 +892,21 @@ function Inputs({ x, reload }) {
                   </${Field}>
               `
             )}</div>
+            ${people.length === 2
+              ? html`
+                <div class="row">
+                  <${Field} label="Whose" id="contribution-whose" help="contribution-whose"
+                    error=${errAt(e, 'inputs.contribution.whose')}>
+                    <${Select} value=${String(f.contribution?.whose ?? 0)}
+                      onChange=${set('contribution.whose')}
+                      options=${named.map((/** @type {any} */ p, /** @type {number} */ i) => [
+                        String(i),
+                        p.name || (i ? 'Your partner' : 'You'),
+                      ])} />
+                    </${Field}>
+                    </div>
+              `
+              : null}
             <div class="row">
               <${Field} label="Grows yearly by (%)" id="contribution-growth"
                 error=${errAt(e, 'inputs.contribution.growth')}>
@@ -1796,7 +1811,8 @@ function NewProjection({ close }) {
     const inputs = goal === 'retirement'
       ? {
         people,
-        contribution: { taxable: 20000, growth: 3 },
+        // A couple's tax-deferred contribution is one person's, the first's at first (S6.5.1).
+        contribution: { taxable: 20000, growth: 3, ...(people.length === 2 ? { whose: 0 } : {}) },
         withdrawal: { method: 'fourPercent' },
         // Shown as it starts, and the user's to change (S6.5.4).
         drawFrom: DRAW_FROM,

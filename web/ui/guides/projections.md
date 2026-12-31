@@ -195,10 +195,15 @@ Left blank, it is refused.
 ## Contributions per Year {#contributions}
 
 What is added each year until retirement, by where it goes: **Taxable** (a brokerage account,
-savings), **Tax-deferred** (a 401(k), 403(b), 457(b) or traditional IRA, the people's as their
-tax-deferred money is today) and **Tax-free** (a Roth IRA or Roth part, an HSA). Each is its own
+savings), **Tax-deferred** (a 401(k), 403(b), 457(b) or traditional IRA; for a couple, the one
+person its **Whose** names) and **Tax-free** (a Roth IRA or Roth part, an HSA). Each is its own
 amount, never split as the money is today; all three rise by the one growth and stop together.
 Left blank, one is none.
+
+## Whose {#contribution-whose}
+
+For a couple, which of the two the tax-deferred contribution goes to: it joins their tax-deferred
+money, and their RMDs. The first person's to start with.
 
 ## Grows yearly by (%) {#contribution-growth}
 
