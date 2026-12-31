@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from ..store.entities.projections import AssumptionSet
 from ..store.sortings import ordered
+from . import pastreturns
 
 # (key, label, expected return %, volatility %): long-run figures a household might use, not
 # a forecast; each user sets their own.
@@ -47,7 +48,62 @@ def defaults() -> dict:
         "incomeTaxRate": 22.0,
         "gainsTaxRate": 15.0,
         "bitcoinModel": "assumption",
+        # How a Monte Carlo run draws its returns, and the span of past years it draws from
+        # (S6.4.2.5): the shipped years, whole, until the user saves their own.
+        "drawReturns": "assumptions",
+        "span": {"from": pastreturns.FIRST, "to": pastreturns.LAST},
     }
+
+
+# How a Monte Carlo run draws its returns (S6.3, S6.4.2.5).
+DRAWS = [("assumptions", "From your assumptions"), ("pastYears", "From past years")]
+DRAW_KEYS = [k for k, _ in DRAWS]
+SPAN_KEYS = ("from", "to")
+
+
+def whole_year(v) -> bool:
+    """A year, as From and To are typed: a whole number of four digits (R3.11)."""
+    return _figure(v, 1000, 9999) and float(v).is_integer()
+
+
+def span_problems(start, end, own=SPAN_KEYS) -> list[tuple[str, str, dict]]:
+    """A span's problems as (`from` or `to`, code, values), each at a field of `own`, the ones
+    the caller may refuse at (a projection's own, S6.4.2.5.6): a year not a whole one, a To
+    before its From, and a span holding no year shipped. The other end's figure is the set's."""
+    years = {"from": start, "to": end}
+    bad = [(k, "span-year-invalid", {"first": pastreturns.FIRST})
+           for k in SPAN_KEYS if k in own and not whole_year(years[k])]  # fmt: skip
+    if bad or not (whole_year(start) and whole_year(end)):
+        return bad
+
+    def at(k: str) -> str:
+        return k if k in own else next(x for x in SPAN_KEYS if x in own)
+
+    if end < start:
+        if "to" in own:
+            return [("to", "span-to-before-from", {"from": int(start)})]
+        return [("from", "span-from-after-to", {"to": int(end)})]
+    if end < pastreturns.FIRST:
+        return [(at("to"), "span-to-before-shipped", {"first": pastreturns.FIRST})]
+    if start > pastreturns.LAST:
+        return [(at("from"), "span-from-after-shipped", {"last": pastreturns.LAST})]
+    return []
+
+
+def draw_problems(figures: dict) -> list[tuple[str, str, dict]]:
+    """A set's Draw Returns and Span of Years (S6.3, S6.4.2.5.6), each refused at its field by
+    its code: the draw one of the list, the span its From and To, each given."""
+    out: list[tuple[str, str, dict]] = []
+    if figures.get("drawReturns") not in DRAW_KEYS:
+        out.append(("drawReturns", "draw-returns-invalid", {}))
+    span = figures.get("span")
+    if not isinstance(span, dict):
+        return [*out, ("span", "span-invalid", {})]
+    out += [(f"span.{k}", "figure-unknown", {}) for k in sorted(span.keys() - set(SPAN_KEYS))]
+    missing = [k for k in SPAN_KEYS if span.get(k) is None]
+    if missing:
+        return out + [(f"span.{k}", "span-required", {}) for k in missing]
+    return out + [(f"span.{k}", c, v) for k, c, v in span_problems(span["from"], span["to"])]
 
 
 # The tax rates' bounds, in percent (S6.5): a rate of 100% would leave nothing to spend.

@@ -1686,6 +1686,31 @@
             "title": "Classes",
             "type": "array"
           },
+          "draws": {
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "type": "array"
+            },
+            "title": "Draws",
+            "type": "array"
+          },
+          "pastFirst": {
+            "title": "Pastfirst",
+            "type": "integer"
+          },
+          "pastLast": {
+            "title": "Pastlast",
+            "type": "integer"
+          },
           "sets": {
             "items": {
               "$ref": "#/components/schemas/SetView"
@@ -1697,7 +1722,10 @@
         "required": [
           "sets",
           "classes",
-          "bitcoinModels"
+          "bitcoinModels",
+          "draws",
+          "pastFirst",
+          "pastLast"
         ],
         "title": "AssumptionsView",
         "type": "object"
@@ -21149,6 +21177,123 @@
         "title": "PasswordChange",
         "type": "object"
       },
+      "PastReturns": {
+        "additionalProperties": false,
+        "properties": {
+          "classes": {
+            "items": {
+              "$ref": "#/components/schemas/PastSeries"
+            },
+            "title": "Classes",
+            "type": "array"
+          },
+          "taken": {
+            "format": "date",
+            "title": "Taken",
+            "type": "string"
+          },
+          "years": {
+            "items": {
+              "$ref": "#/components/schemas/PastYear"
+            },
+            "title": "Years",
+            "type": "array"
+          }
+        },
+        "required": [
+          "taken",
+          "classes",
+          "years"
+        ],
+        "title": "PastReturns",
+        "type": "object"
+      },
+      "PastSeries": {
+        "additionalProperties": false,
+        "description": "One asset class's past returns as shipped (S16.21): its series, source and first and\nlast year; all none for a class that ships none, drawn from its assumptions.",
+        "properties": {
+          "assetClass": {
+            "title": "Assetclass",
+            "type": "string"
+          },
+          "first": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last"
+          },
+          "series": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Series"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          }
+        },
+        "required": [
+          "assetClass",
+          "label"
+        ],
+        "title": "PastSeries",
+        "type": "object"
+      },
+      "PastYear": {
+        "additionalProperties": false,
+        "properties": {
+          "returns": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Returns",
+            "type": "object"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year",
+          "returns"
+        ],
+        "title": "PastYear",
+        "type": "object"
+      },
       "PauseIn": {
         "additionalProperties": false,
         "properties": {
@@ -23491,6 +23636,7 @@
               "donation-kind-invalid",
               "draw-from-invalid",
               "draw-invalid",
+              "draw-returns-invalid",
               "driver-fixed",
               "driver-invalid",
               "due-date-missing",
@@ -24032,6 +24178,13 @@
               "source-invalid",
               "source-needs-stubs",
               "source-unknown",
+              "span-from-after-shipped",
+              "span-from-after-to",
+              "span-invalid",
+              "span-required",
+              "span-to-before-from",
+              "span-to-before-shipped",
+              "span-year-invalid",
               "split-fixed",
               "split-not-kept-with",
               "split-trade",
@@ -24409,6 +24562,7 @@
                   "donation-kind-invalid",
                   "draw-from-invalid",
                   "draw-invalid",
+                  "draw-returns-invalid",
                   "driver-fixed",
                   "driver-invalid",
                   "due-date-missing",
@@ -24950,6 +25104,13 @@
                   "source-invalid",
                   "source-needs-stubs",
                   "source-unknown",
+                  "span-from-after-shipped",
+                  "span-from-after-to",
+                  "span-invalid",
+                  "span-required",
+                  "span-to-before-from",
+                  "span-to-before-shipped",
+                  "span-year-invalid",
                   "split-fixed",
                   "split-not-kept-with",
                   "split-trade",
@@ -46753,6 +46914,31 @@
         "summary": "Get Listener",
         "tags": [
           "settings"
+        ]
+      }
+    },
+    "/ui/api/settings/past-returns": {
+      "get": {
+        "description": "The yearly returns a projection draws whole past years from, read only (S16.21).",
+        "operationId": "get_past_returns_ui_api_settings_past_returns_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PastReturns"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Get Past Returns",
+        "tags": [
+          "projections"
         ]
       }
     },

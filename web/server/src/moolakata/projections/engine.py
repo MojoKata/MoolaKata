@@ -7,7 +7,9 @@ starts from, moving along its Mix over Time's points, S6.4.3), less fees; before
 retirement (or until the target date) contributions are added, rising each year by their
 growth; after retirement the withdrawal is taken, less what other income (Social Security, a
 pension) covers. A class's yearly return is drawn log-normal from its expected return and
-volatility, independently of the others. The bitcoin in a projection can follow a published
+volatility, independently of the others; or, drawing from past years, every class of a run's
+year takes what it returned in one whole past year of the span, a class without that year
+drawn log-normal (S6.4.2.5). The bitcoin in a projection can follow a published
 model instead: the model sets its median growth year by year and the crypto volatility spreads
 it; a model with bear, base and bull cases gives those three paths in place of a fan.
 
@@ -98,6 +100,9 @@ class Plan:
     # Its Mix over Time (S6.4.3): each point's time in years from today and its mix, as
     # `weights` is; none keeps `weights` for the whole run.
     glide: list[tuple[float, dict[str, float]]] = field(default_factory=list)
+    # Drawing from past years (S6.4.2.5): each class's return in each year of the span, as
+    # `pastreturns.span_returns` gives them; None draws every class log-normal.
+    past: dict[str, list[float | None]] | None = None
 
 
 @dataclass
@@ -210,14 +215,40 @@ def _class_weights(plan: Plan) -> dict[str, np.ndarray]:
     return {c: np.array([m.get(c, 0.0) for m in at_start]) for c in order}
 
 
+def drawn_years(plan: Plan, rng, runs: int) -> np.ndarray | None:
+    """Drawing from past years (S6.4.2.5): for each run and year, the index of the year of the
+    span it draws, each as likely; None drawing log-normal. Drawn before any class's returns,
+    so every class of a run's year takes the same one."""
+    if plan.past is None:
+        return None
+    span = max(len(v) for v in plan.past.values())
+    return rng.integers(0, span, (runs, plan.years))
+
+
+def _past(plan: Plan, cls: str, which: np.ndarray, rng, runs: int) -> np.ndarray:
+    """A class's returns from the drawn years: a year it has none of drawn log-normal from its
+    assumptions, as the others take that year (S6.4.2.5.1)."""
+    col = np.array([np.nan if v is None else v for v in plan.past[cls]])
+    got = col[which]
+    gaps = np.isnan(got)
+    if gaps.any():
+        assumed = _lognormal(rng, plan.returns[cls], plan.vols[cls], (runs, plan.years))
+        got = np.where(gaps, assumed, got)
+    return got
+
+
 def _returns(plan: Plan, rng, runs: int) -> np.ndarray:
     total = np.zeros((runs, plan.years))
+    which = drawn_years(plan, rng, runs)
     for cls, w in _class_weights(plan).items():
         if (w <= 0).all():
             continue
         # Every class is one the assumptions hold a return and a volatility for (S6.3).
         mean, vol = plan.returns[cls], plan.vols[cls]
-        if cls == "crypto" and plan.crypto_path is not None:
+        if which is not None and cls in plan.past:
+            # A whole past year, each year's mix applied to it (S6.4.2.5, S6.4.2.5.3).
+            drawn = _past(plan, cls, which, rng, runs)
+        elif cls == "crypto" and plan.crypto_path is not None:
             # The bitcoin: the model's median growth each year, spread by the crypto
             # volatility; other coins keep the crypto assumption (S6.3.1).
             ratios, followed = _followed(plan.crypto_path, plan.years)
