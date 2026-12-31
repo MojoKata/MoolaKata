@@ -464,22 +464,11 @@ export function Projected({ x }) {
           : null}
         <div>Seed: ${r.seed}</div>
       </div>
-      ${r.rmdElsewhere?.length
-        ? html`<p class="small dim" data-help="counted-with-rmds">${
-          r.rmdElsewhere.map((
-            /** @type {any} */ o,
-            /** @type {number} */ i,
-          ) => `${i ? '; ' : ''}${o.account}: counted with ${o.person}'s RMDs`)
-        }</p>`
+      ${x.rmdNote
+        ? html`<p class="small dim" data-help="counted-with-rmds">${said(x.rmdNote)}</p>`
         : null}
-      ${r.drawnOtherwise?.length
-        ? html`<p class="small dim" data-help="drawn-otherwise">${
-          r.drawnOtherwise.map((/** @type {any} */ o, /** @type {number} */ i) =>
-            `${i ? '; ' : ''}${CLASS_NAMES[o.assetClass]}: drawn from ${
-              drawnFrom(o, x.access?.mine ? 'your' : `${x.ownerName}'s`)
-            }`
-          )
-        }</p>`
+      ${x.drawnNote
+        ? html`<p class="small dim" data-help="drawn-otherwise">${said(x.drawnNote)}</p>`
         : null}
       ${x.basisNote
         ? html`<p class="small dim" data-help="basis-not-known">${said(x.basisNote)}</p>`
@@ -493,20 +482,6 @@ export function Projected({ x }) {
         : null}
     </div>
   `;
-}
-
-/**
- * How a class it holds is drawn in a run of whole past years, where not from them (S6.4.2.5.1,
- * S6.4.2.5.2): by its bitcoin model, or from the assumptions in every year of the span, or
- * before its first year shipped and after its last.
- * @param {{ by: string, before: number | null, after: number | null }} o
- * @param {string} whose
- */
-function drawnFrom(o, whose) {
-  if (o.by === 'model') return 'its bitcoin model';
-  const when = [o.before ? `before ${o.before}` : '', o.after ? `after ${o.after}` : '']
-    .filter(Boolean).join(' and ');
-  return `${whose} assumptions${when ? ` ${when}` : ''}`;
 }
 
 /**
@@ -1445,9 +1420,6 @@ const CLASSES = /** @type {[string, string][]} */ ([
   ['realEstate', 'Real estate'],
   ['metals', 'Metals'],
 ]);
-
-// Each class by its name, as a note under the chart begins with it (S6.4.2.5.1).
-const CLASS_NAMES = Object.fromEntries(CLASSES);
 
 // A retirement's two tax rates (S6.5.2), as its own figures and Profile › Assumptions name them.
 const RATES = /** @type {[string, string, string][]} */ ([

@@ -335,6 +335,11 @@
           carries its code on its element (`data-code`, each code of a list of them, and
           `data-values`, one refusal's values), and a browser test reads them there, never a
           substring of its words that other refusals share (*is required*, *must be a date*).
+          A screen builds no sentence of its own around a value (`${o.account}: counted with
+          ${o.person}'s RMDs`): the server makes it from the table, as the notes under a
+          projection's chart are; a test finds words joined to an interpolation in the screens
+          and components, the files that still join some listed with how many, so none is
+          added.
        5. **Text, never markup**: every piece goes to the page as text (Preact's own escaping),
           and a test holds that no HTML sink (`innerHTML =`, `outerHTML =`,
           `insertAdjacentHTML(`, `dangerouslySetInnerHTML`) appears in the browser app's code

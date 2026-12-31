@@ -6278,6 +6278,8 @@
  * @property {string} assumptionSet
  * @property {Object<string, unknown>} result
  * @property {(string | SaidOut | null)} basisNote
+ * @property {(string | SaidOut | null)} rmdNote
+ * @property {(string | SaidOut | null)} drawnNote
  * @property {(Object<string, unknown> | null)} tracking
  * @property {(string | null)} baselineAt
  */

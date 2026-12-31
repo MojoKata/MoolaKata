@@ -25912,6 +25912,20 @@
             "title": "Builtonlabel",
             "type": "string"
           },
+          "drawnNote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/SaidOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drawnnote"
+          },
           "goal": {
             "title": "Goal",
             "type": "string"
@@ -25948,6 +25962,20 @@
             "additionalProperties": true,
             "title": "Result",
             "type": "object"
+          },
+          "rmdNote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/SaidOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rmdnote"
           },
           "sharedWith": {
             "title": "Sharedwith",
@@ -26003,6 +26031,8 @@
           "assumptionSet",
           "result",
           "basisNote",
+          "rmdNote",
+          "drawnNote",
           "tracking",
           "baselineAt"
         ],

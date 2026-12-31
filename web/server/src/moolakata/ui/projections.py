@@ -78,8 +78,12 @@ class ProjectionDetail(ProjectionRow):
     inputs: dict
     assumptionSet: str  # the name of the set it runs on (S6.3.2.3)
     result: dict
-    # The note under a retirement's chart naming the holdings counted as all gain (S6.5.2).
+    # The notes under its chart, made from the table: the holdings counted as all gain
+    # (S6.5.2), the accounts counted with the first person's RMDs (S6.5.1), and the classes not
+    # drawn from past years in every year of the span (S6.4.2.5).
     basisNote: SaidText | None
+    rmdNote: SaidText | None
+    drawnNote: SaidText | None
     tracking: dict | None
     baselineAt: dt.datetime | None
 
@@ -163,6 +167,8 @@ def detail(s, c_id: str, p: Projection, held: Perms) -> ProjectionDetail:
         assumptionSet=named,
         result=exactjson.marked(result),
         basisNote=projections.basis_note(result),
+        rmdNote=projections.rmd_note(result),
+        drawnNote=projections.drawn_note(result, p.ownerId == c_id, base.ownerName),
         tracking=exactjson.marked(projections.tracking(s, p, c_id)),
         baselineAt=p.baselineAt,
     )

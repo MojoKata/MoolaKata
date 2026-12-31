@@ -68,3 +68,41 @@ def test_a_shown_sign_is_a_plus_for_any_gain_and_none_for_nothing():
     zero."""
     for v, shown in ((D("1"), "+$1.00"), (D("0.01"), "+$0.01"), (D("0"), "$0.00")):
         assert said("said-year-move", year=2026, move=v).plain() == f"2026 by {shown}"
+
+
+def test_the_charts_other_notes_are_the_tables_words():
+    """S6.5.1, S6.4.2.5: the notes under a projection's chart are made by the server from the
+    table, as the basis note is: an account counted with another's RMDs, and each class not
+    drawn from past years in every year, by its model or whose assumptions and when."""
+    from moolakata import projections
+
+    assert projections.rmd_note({}) is None and projections.drawn_note({}, True, "Jane") is None
+    rmd = projections.rmd_note(
+        {
+            "rmdElsewhere": [
+                {"account": "Ann's IRA", "person": "Jane"},
+                {"account": "Old 401(k)", "person": "Jane"},
+            ]
+        }
+    )
+    assert (
+        rmd.plain() == "Ann's IRA: counted with Jane's RMDs; Old 401(k): counted with Jane's RMDs"
+    )
+    drawn = {
+        "drawnOtherwise": [
+            {"assetClass": "usStocks", "by": "assumptions", "before": 1928, "after": None},
+            {"assetClass": "intlStocks", "by": "assumptions", "before": None, "after": None},
+            {"assetClass": "bonds", "by": "assumptions", "before": 1928, "after": 2025},
+            {"assetClass": "crypto", "by": "model", "before": None, "after": None},
+        ]
+    }
+    assert projections.drawn_note(drawn, True, "Jane").plain() == (
+        "US stocks: drawn from your assumptions before 1928; International stocks: drawn from"
+        " your assumptions; Bonds: drawn from your assumptions before 1928 and after 2025;"
+        " Crypto: drawn from its bitcoin model"
+    )
+    assert (
+        projections.drawn_note(drawn, False, "Jane")
+        .plain()
+        .startswith("US stocks: drawn from Jane's assumptions before 1928")
+    )
