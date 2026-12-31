@@ -14,12 +14,13 @@ from moolakata_courier.providers import canned
 from sqlalchemy import select
 from test_end_to_end import at
 
-from moolakata import ids, words
+from moolakata import ids, said, words
 from moolakata.courier import manage
 from moolakata.ids import SYSTEM
 from moolakata.prices import quotes
 from moolakata.prices import refresh as pricing
 from moolakata.prices.base import SourceError
+from moolakata.prices.courier import FAILS_CHECK
 from moolakata.store.entities.prices import Price, PriceSource, Quote, WatchedInstrument
 from moolakata.store.repos import ledger as repo
 
@@ -104,7 +105,7 @@ def test_a_key_sealed_in_settings_reaches_its_host_alone_and_the_refresh_stores_
         pricing.refresh(server)
     assert closes(server, vti) == {}
     with server.db.read(unscoped="test") as s:
-        assert s.get(PriceSource, tiingo).lastError == "an answer that fails the server's checks"
+        assert said.text_of(s.get(PriceSource, tiingo), "lastError") == FAILS_CHECK
 
     def honest(guard, hosts, typed):
         def handle(request: httpx.Request) -> httpx.Response:
