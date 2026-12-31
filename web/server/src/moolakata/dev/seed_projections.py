@@ -1,5 +1,6 @@
 """Dev mode's projections (requirements S17.7): Jane and John's retirement, active on their
-Retirement portfolio, two scenarios beside it, and a savings target over the emergency fund."""
+Retirement portfolio, two scenarios beside it (one with a Mix Over Time), and a savings target
+over the emergency fund."""
 
 import json
 
@@ -70,10 +71,17 @@ def seed_projections(s, people: dict) -> None:
         "retirement",
         {**base, "people": [{**x, "retireAge": 60} for x in couple]},
     )
+    # Its mix moving toward bonds as Jane nears 65 (S6.4.3).
+    glide = [
+        {"date": f"{clock.today().year + 5}-01-01",
+         "mix": {"usStocks": 50, "intlStocks": 15, "bonds": 30, "cash": 5}},
+        {"age": 65, "person": 1,
+         "mix": {"usStocks": 30, "intlStocks": 10, "bonds": 50, "cash": 10}},
+    ]  # fmt: skip
     make(
         "Retire at 65",
         "retirement",
-        {**base, "people": [{**x, "retireAge": 65} for x in couple]},
+        {**base, "people": [{**x, "retireAge": 65} for x in couple], "mixOverTime": glide},
     )
     fund = s.scalars(select(Account).where(Account.name == "Emergency savings")).first()
     if fund is not None:

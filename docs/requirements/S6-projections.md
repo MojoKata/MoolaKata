@@ -9,7 +9,8 @@
    portfolio's name, the account's, or how many accounts. The value it starts from is one of
    its results; the mix
    of asset classes it starts from is what the accounts hold, shown only to one shared every
-   account it is built on (S5.1.1): to another, *its mix: not shared with you*. One who may
+   account it is built on (S5.1.1), with its mix by year (S6.4.3.4): to another, *its mix: not
+   shared with you*. One who may
    change it, its owner too, chooses among the accounts shared with them, and those that
    aren't stay as they are; shared none of them, or built on a portfolio not shared with them, they see what it
    is built on by its name, shown off, and change the rest, and it stays built on
@@ -150,7 +151,8 @@
       **fan** and the type's answer (S6.2). Drawing whole past years instead, from a shipped
       table of yearly returns per asset class over a span of years the user chooses, comes
       later ([F#673](https://github.com/MojoKata/MoolaKata/issues/673)).
-      1. **Each year**, the balance grows by its mix of asset classes' returns, each drawn
+      1. **Each year**, the balance grows by that year's mix of asset classes' returns (the
+         mix it starts from, or the one its Mix Over Time gives the year, S6.4.3), each drawn
          log-normal on its own (correlation between classes is not modeled), less fees;
          contributions are added, rising by their growth, until their end (S6.1.2): an age
          ends them the year the person reaches it, a date part-way through its year; a
@@ -162,7 +164,8 @@
          year's need in full (a withdrawal less other income, after tax; a year of school),
          to the cent, whatever is left after: a plan with nothing to pay lasts in every run,
          and one ending at exactly $0 has lasted.
-      2. **The mix** comes from the holdings of what it is built on: cash and money-market
+      2. **The mix it starts from** comes from the holdings of what it is built on, and holds
+         for the whole run unless its Mix Over Time changes it (S6.4.3): cash and money-market
          funds are cash, bonds and bond funds bonds, crypto crypto, metals metals (precious-
          metal items too, at spot); other funds and shares are US stocks unless their name, or
          their symbol, each read on its own, says international, emerging or real estate. An
@@ -177,10 +180,33 @@
       4. **The savings answer** names the monthly saving that reaches the target with a 90%
          chance, to the dollar a year, a date part-way through a year counting only that
          part of a year's saving.
-   3. **Glide path**, later ([F#671](https://github.com/MojoKata/MoolaKata/issues/671)):
-      the mix changing over a projection's run as the user describes it (the allocation at
-      chosen dates or ages, or a shift from one mix to another over a span), with no
-      schedule built in. A projection's mix is the same for its whole run.
+   3. **Glide path**: the mix changes over a projection's run as the user describes it in its
+      **Mix Over Time**, with no schedule built in, as the plan is the user's (R1.16). It is a
+      list of points, added and removed as Other Income's rows are (S6.2.1), each a time and
+      the mix then: a percentage per asset class, a blank none, the row adding up to 100%. A
+      time is a date, or an age of one of the projection's people (a retirement's people, an
+      education goal's beneficiary: *Jane at 65*), the year that person reaches it; a savings
+      target's points are dates. No points: the mix it starts from holds for the whole run.
+      1. **The path** starts from the mix it starts from (S6.4.2.2: the holdings', or a typed
+         amount's own) and moves evenly to the first point by its time, then from point to
+         point; past the last point, the last mix holds. A point this year by age sets the mix
+         it starts from. A shift from one mix to another over a span is two points. A point
+         that has passed since it was saved is left behind, the path starting from the holdings
+         toward the next; when every point has passed, the last mix holds from today.
+      2. **Each year grows by the mix it starts with**, in the deterministic model and in each
+         Monte Carlo run alike (S6.4.2.1): each of a retirement's buckets by that one mix
+         (S6.5.1), and a bitcoin model driving the bitcoin's part of the year's crypto
+         (S6.4.2.3; a typed amount's crypto is bitcoin). An education goal's need when school
+         starts is discounted by the expected returns of the years of school's mixes.
+      3. **Refused at Save, by row** (R3.11): a mix not adding up to 100%, or a share outside 0%
+         to 100%; a date not in the future; an age before the one the person reaches this year,
+         or with no birth year set for them (by name, as S6.2.1 refuses one); a point not after
+         the one before it; and more than 10 points.
+      4. **Mix by Year**, under the fan (and under Balance by Bucket for a retirement): the
+         asset classes stacked as shares of the whole over the same years, its first year the
+         mix it starts from, each point marked by its date or age (*Jane at 65*) on it and on
+         the fan. Shown only to one shared every account it is built on, as the mix is (S6.1),
+         and only for a projection with points.
 5. **Tax-aware buckets.** A retirement projection projects its money in three buckets, apart,
    by how it is taxed, in the deterministic model and in each Monte Carlo run alike. An
    education goal and a savings target project one balance: a 529 pays for school untaxed, and
@@ -195,7 +221,7 @@
       (*Ann's IRA: counted with Jane's RMDs*). Built on a typed amount, it is typed as three
       amounts, one per bucket, a blank meaning none; for a couple, its tax-deferred money is
       the person chosen in its **Whose** (the first person's at first). Each bucket grows by
-      the projection's mix (S6.4.2.2); contributions go to each bucket as their own three
+      the year's mix (S6.4.2.2, S6.4.3); contributions go to each bucket as their own three
       amounts say (S6.1.2), never split as the money is today, their tax-deferred part the
       people's as their tax-deferred money is today (the first person's while there is
       none).
