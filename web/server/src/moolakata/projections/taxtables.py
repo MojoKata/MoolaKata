@@ -325,7 +325,11 @@ def corrected(s: Session, year: int) -> set[str]:
 
 
 class Invalid(ValueError):
-    pass
+    """A figure's refusal: the code of its words (S17.3.11)."""
+
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
 
 
 def _finite(v) -> bool:
@@ -333,23 +337,28 @@ def _finite(v) -> bool:
     return isinstance(v, int | float) and not isinstance(v, bool) and math.isfinite(v)
 
 
+def _whole(v, low: int, high: int) -> bool:
+    return _finite(v) and v == int(v) and low <= v <= high
+
+
 def check(key: str, value) -> object:
-    """One figure's own refusal; those that go together are `clashes`'."""
+    """One figure's own refusal, by its kind, any value that is not one of it refused alike;
+    those that go together are `clashes`'."""
     f = BY_KEY.get(key)
     if f is None:
-        raise Invalid("there is no such figure")
+        raise Invalid("figure-unknown")
+    if f.kind == "age" and not _whole(value, 1, UNIFORM_LAST):
+        raise Invalid("rmd-age-invalid")
+    if f.kind == "period" and not (_finite(value) and value > 0):
+        raise Invalid("rmd-divisor-invalid")
+    if f.kind == "month" and not _whole(value, 1, 12):
+        raise Invalid("due-month-invalid")
+    if key == "federalDueDay" and not _whole(value, 1, 31):
+        raise Invalid("due-day-invalid")
+    if f.kind == "percent" and not (_finite(value) and 0 <= value <= 100):
+        raise Invalid("figure-percent-invalid")
     if not _finite(value) or value < 0:
-        raise Invalid("a number, zero or more")
-    if f.kind == "percent" and value > 100:
-        raise Invalid("a percentage up to 100")
-    if f.kind == "month" and (value != int(value) or not 1 <= value <= 12):
-        raise Invalid("a month")
-    if f.kind == "age" and (value != int(value) or not 1 <= value <= UNIFORM_LAST):
-        raise Invalid("a whole age, 1 to 120")
-    if f.kind == "period" and value <= 0:
-        raise Invalid("a number above zero")
-    if key == "federalDueDay" and (value != int(value) or not 1 <= value <= 31):
-        raise Invalid("a day of the month, 1 to 31")
+        raise Invalid("figure-number-invalid")
     return int(value) if f.kind in ("month", "age") or key == "federalDueDay" else value
 
 

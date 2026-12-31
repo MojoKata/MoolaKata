@@ -279,7 +279,7 @@ def test_the_goal_tab_starts_an_education_projection(jane):
     assert a["kind"] == "education" and a["firstYear"] == 2036 and a["years"] == 4
     assert a["costToday"] == 27100 and 0 < a["funded"] <= 100
     assert a["funded"] < 100 and a["neededMonthly"] > 0
-    assert p["headline"].endswith("funded for Lisa Doe's 4 years")
+    assert p["headline"]["text"].endswith("funded for Lisa Doe's 4 years")
     # More saved each month funds more of it.
     more = saved(change(jane, "Prjct", p, inputs={**p["inputs"], "monthly": 2000}))
     assert more["result"]["answer"]["funded"] > a["funded"]

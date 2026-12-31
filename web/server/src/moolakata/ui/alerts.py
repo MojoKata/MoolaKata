@@ -47,8 +47,8 @@ def list_alerts(request: Request, c: Caller = Depends(caller)):
             AlertRow(
                 id=a.id,
                 kind=a.kind,
-                title=a.title,
-                about=a.about,
+                title=alerts.title_of(a),
+                about=alerts.about_of(a),
                 link=a.link,
                 fix=a.fix,
                 act=alerts.act(a)[0],

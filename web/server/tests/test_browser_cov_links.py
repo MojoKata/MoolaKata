@@ -493,9 +493,7 @@ def test_a_link_code_is_refused_at_its_field_or_asks_to_link(page):
     expect(connect).to_be_disabled()
     page.fill("#f-link-code", "mkl1.damaged")
     connect.click()
-    expect(page.locator("#f-link-code-err")).to_have_text(
-        "The link code is damaged: copy it again whole."
-    )
+    expect(page.locator("#f-link-code-err")).to_have_text(msg.text("link-code-damaged"))
     joined = link(state="pending", peerName="ortiz-cpa")
     page.route("**/ui/api/settings/links/join", lambda route: route.fulfill(json=joined))
     connect.click()

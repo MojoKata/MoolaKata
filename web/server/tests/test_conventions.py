@@ -139,7 +139,7 @@ def test_the_codes_an_error_carries_are_in_the_openapi_document():
         assert set(cls.CODES) <= codes, cls
     assert set(Locked.ANSWERS) <= codes
     links = {f"link-{s}" for s in lifecycle.STATES} | set(REFUSALS) | set(UNSIGNED.values())
-    links |= {code for code, _ in lifecycle.REFUSED.values()}
+    links |= set(lifecycle.REFUSED.values())
     assert links <= set(LinkError.CODES)
     assert {"not-moolakata", "unreachable", "certificate-changed", "words-wrong"} <= codes
 
@@ -608,8 +608,8 @@ def test_words_written_out_for_a_printed_export():
     from moolakata.ui.conventions import SaidOut, plain
 
     assert plain("Rent") == "Rent"
-    out = SaidOut(text="{0} left", amounts=[Decimal("5.00")])
-    assert plain(out) == out.plain() != out.text
+    out = SaidOut(text="$5.00 left", code="said-name", values={"name": "$5.00 left"}, parts=[])
+    assert plain(out) == out.plain() == out.text
 
 
 def test_a_page_of_a_select_counts_every_row_and_none_is_zero(server):

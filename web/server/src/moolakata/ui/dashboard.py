@@ -305,7 +305,12 @@ def _attention(
                 Attention(
                     kind="occasion",
                     count=1,
-                    text=f"{gifts.title(up)}, {gifts.what_is_missing(up)}",
+                    text=said(
+                        "said-gift-due",
+                        name=up.name,
+                        days=up.days,
+                        missing=gifts.what_is_missing(up),
+                    ),
                     link=f"/ui/gifts/plans/{up.plan.id}",
                 )
             )
@@ -473,9 +478,7 @@ def _giving(s, c: Caller, today: dt.date) -> list[Attention]:
         Attention(
             kind="giving-behind",
             count=1,
-            text=said(
-                f"Giving is {{0:0}} behind pace · {given / goal * 100:.0f}% of the target", behind
-            ),
+            text=said("said-giving-behind", behind=behind, share=given / goal * 100),
             link="/ui/giving",
         )
     ]

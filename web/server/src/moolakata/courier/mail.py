@@ -195,7 +195,7 @@ def unheard(srv, code: str, why: str = "") -> None:
     with srv.db.tx(unscoped="courier.mail: Courier away") as s:
         row = manage.paired(s)
         if row is not None:
-            manage.failed(row, CourierError(code, why))
+            manage.failed(row, CourierError(code, said=why))
             if code == "locked":
                 row.locked = True
     srv.tasks.run_now("courier")

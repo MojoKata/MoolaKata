@@ -428,7 +428,8 @@ def _refused(r, status: int, field: str | None, code: str, words: str) -> None:
     assert r.status_code == status, r.text
     body = r.json()
     assert (body["code"], body["detail"]) == (code, words)
-    assert body["errors"] == [{"field": field, "code": code, "message": words}]
+    got = [{k: e[k] for k in ("field", "code", "message")} for e in body["errors"]]
+    assert got == [{"field": field, "code": code, "message": words}]
 
 
 def test_a_link_code_that_isnt_one_is_refused_at_the_code(admin_client):
@@ -436,9 +437,9 @@ def test_a_link_code_that_isnt_one_is_refused_at_the_code(admin_client):
     code, in words saying which."""
     join = "/ui/api/settings/links/join"
     _refused(admin_client.post(join, json={"code": "hello"}), 422, "code", "code-invalid",
-             "That is not a link code: it starts mkl1.")  # fmt: skip
+             msg.text("link-code-not-one"))  # fmt: skip
     _refused(admin_client.post(join, json={"code": "mkl1.!!"}), 422, "code", "code-invalid",
-             "The link code is damaged: copy it again whole.")  # fmt: skip
+             msg.text("link-code-damaged"))  # fmt: skip
 
 
 def test_an_invitation_with_no_address_to_reach_this_server_is_refused_as_a_whole(
@@ -447,8 +448,7 @@ def test_an_invitation_with_no_address_to_reach_this_server_is_refused_as_a_whol
     """S11.1: an invitation needs this server's link address, for the other server to reach it:
     without one it is refused as a whole, at no field, in words saying what to set."""
     _refused(admin_client.post("/ui/api/settings/links/invitations"), 422, None, "no-address",
-             "Set this server's link address (or its public URL) first, so the other server "
-             "can reach it.")  # fmt: skip
+             msg.text("no-address"))  # fmt: skip
 
 
 def test_joining_a_server_that_doesnt_answer_is_refused_as_a_bad_gateway(
@@ -465,7 +465,8 @@ def test_joining_a_server_that_doesnt_answer_is_refused_as_a_bad_gateway(
     Wire().install(monkeypatch)  # a network on which no server answers
     code = manage.encode_code("https://far.test", "0" * 64, "secret")
     _refused(admin_client.post("/ui/api/settings/links/join", json={"code": code}), 502, None,
-             "unreachable", "https://far.test did not answer (ConnectError).")  # fmt: skip
+             "unreachable", msg.text("link-unreached", {"address": "https://far.test",
+                                                        "kind": "ConnectError"}))  # fmt: skip
 
 
 def test_a_change_to_a_link_answers_the_link_with_its_copy_and_what_it_sends(

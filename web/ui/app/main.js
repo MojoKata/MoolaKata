@@ -4,7 +4,7 @@ import { options, render } from 'preact';
 import { useEffect } from 'preact/hooks';
 import { lazy, LocationProvider, Route, Router, useLocation } from 'preact-iso';
 import { html } from './html.js';
-import { said } from '../kit/amount.js';
+import { refusal, said } from '../kit/amount.js';
 import { Dec } from '../kit/dec.js';
 import { api, readLinked, whenClosedYear, whenSignedOut } from '../api/client.js';
 import { applyTheme, helpOpen, theme } from '../store/prefs.js';
@@ -165,8 +165,8 @@ whenClosedYear((problem) =>
     confirm.confirmAction({
       title: 'Change a Filed Year?',
       detail: said(
-        problem?.amounts?.length
-          ? { text: problem.detail, amounts: problem.amounts }
+        problem?.parts
+          ? refusal({ message: problem.detail, values: problem.values, parts: problem.parts })
           : problem?.detail || '',
       ),
     })

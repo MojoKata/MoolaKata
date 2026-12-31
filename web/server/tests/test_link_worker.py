@@ -458,7 +458,7 @@ def test_a_full_inbox_asks_for_the_registry_alone_and_no_worker_yet_for_everythi
 
     def call(srv, lid, path, body, **kw):
         sent[path] = body
-        raise manage.LinkError("unreachable", "no answer")
+        raise manage.LinkError("unreachable", said="no answer")
 
     monkeypatch.setattr(manage, "call", call)
     with pytest.raises(manage.LinkError):

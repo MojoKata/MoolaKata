@@ -281,8 +281,13 @@
        for byte from the `agents/` pin: `moolakata/messages.py` on the server
        (`moolakata/words.py` loads the table) and `kit/messages.js` in the browser
        (`kit/words.js`), a test holding each copy to its pin and both to agents' cases. The
-       project's own types, `{a, money}` (with the styles `whole`, `signed` and `signed-whole`)
-       and `{d, date}`, are written alike by both. A field's message opens with its subject,
+       project's own types, `{a, money}` (with the styles `whole`, `signed` and `signed-whole`),
+       `{d, date}` (with `month`, *Oct 2026*, and `day`, *Oct 14*) and `{l, list}`, entries each
+       a code and its values (*2024 by +$5.00 and 2025 by −$7.00*, or with `semicolon`), are
+       written alike by both; an answer carries a list's entries each in its own pieces, so the
+       screen draws each amount in it as one, and words a screen shows that name amounts (a
+       tax issue, a headline, a Dashboard line) come the same way, as their code, values and
+       pieces (`said`, S12.3.1). A field's message opens with its subject,
        the words that name the value, marked by the table's one tag, `<subject>` (*Value must
        be at most 10*); away from its field (a problem's detail, the info bar, a toast, a
        projection's headline) the field's label takes the subject's place, on the server
@@ -297,9 +302,16 @@
           (`problem_body`). The answer carries the words (`detail`, each refusal's `message`)
           beside the code, its `values` and the words in pieces (`parts`, each value its own,
           an amount with its money style), so a reader of the API or MCP has sentences and the
-          browser draws each amount as one (S12.3) without making the words again. Words
-          another program made (a linked server's, Courier's, the connector's) are said as they
-          came, with no `values`.
+          browser draws each amount as one (S12.3) without making the words again. Courier and
+          the connector are one universe with the server: each makes its words from a table of
+          its own (`moolakata_courier/messages.json`, `moolakata_connector/messages.json`) with
+          its own copy of agents' formatter, held to its pin and to the same wording rules, and
+          its refusal carries its code, its words, their own code (`reason`, where one code of
+          its protocol names several problems), the values and the pieces; the server says
+          them as they came, with those values and pieces. A code an interface names (a
+          link's, Courier's, the connector's) keeps it, its words made from the table by their
+          own code (`errors.passed_on`). A linked server's own words are never said (S13.7.9):
+          this server says its refusal in its own words, by its code.
        3. **A change of template engine** changes the table and the two formatters, nothing else.
        4. **Tests check a refusal by its code and values**, and words they show by the table's
           words for a code and its values; the words themselves are checked by the wording

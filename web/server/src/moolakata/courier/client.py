@@ -13,7 +13,7 @@ from pathlib import Path
 
 import httpx
 
-from .. import net, settings
+from .. import net, settings, words
 from ..links import keys, signing
 from . import DEFAULT_ADDRESS, PROTOCOL
 
@@ -22,7 +22,10 @@ COUR = signing.Scheme("Courier", "MK-COURIER-1")
 
 class CourierError(Exception):
     """A call that did not get Courier's answer, or got its refusal: the code, Courier's own
-    for a refusal (courier/protocol.md §7), and its words."""
+    for a refusal (courier/protocol.md §7), and its words: the server's, made from its table by
+    their own code (`reason`, the code itself unless that names several problems) and values
+    (S17.3.11), or Courier's, said as they came (`said`) with the values and pieces Courier made
+    them from, when it sent them (`refused`)."""
 
     # Every code the server makes itself: the routes answer them, so the OpenAPI document
     # lists them (S13.8.3).
@@ -30,15 +33,41 @@ class CourierError(Exception):
              "not-moolakata-courier", "not-confirmed", "host-changed", "box-invalid",
              "courier-refused")  # fmt: skip
 
-    def __init__(self, code: str, message: str, status: int | None = None,
-                 detail: dict | None = None) -> None:  # fmt: skip
-        super().__init__(message)
+    def __init__(self, code: str, status: int | None = None, detail: dict | None = None, *,
+                 reason: str | None = None, said: str | None = None, parts: list | None = None,
+                 **values) -> None:  # fmt: skip
         self.code = code
-        self.message = message
+        self.reason = reason or code
+        self.values = values
+        self.said = said
+        self.parts = parts
         self.status = status
         # A refusal's other fields, as Courier signed them (an Electrum server's certificate,
         # S19.7.2): read by the job that asked, each checked there.
         self.detail = detail or {}
+        super().__init__(self.message)
+
+    @property
+    def message(self) -> str:
+        if self.said is not None:
+            return self.said
+        return words.text(self.reason, self.values) if words.known(self.reason) else ""
+
+    @classmethod
+    def refused(cls, out: dict, status: int | None) -> CourierError:
+        """Courier's refusal as it came (protocol §7): its code and words, and its values and
+        pieces when it sent them (a Courier of this release does)."""
+        values, parts = out.get("values"), out.get("parts")
+        shaped = isinstance(values, dict) and isinstance(parts, list)
+        e = cls(
+            str(out.get("code") or "refused"),
+            status,
+            out,
+            said=str(out.get("message") or ""),
+            parts=parts if shaped else None,
+        )
+        e.values = values if shaped else {}
+        return e
 
 
 def address(s) -> str:
@@ -68,13 +97,9 @@ def _client(srv, peer: Peer) -> net.Client:
 
 def _unreachable(peer: Peer, e: Exception) -> CourierError:
     if isinstance(e, net.CertificateRefused):
-        return CourierError(
-            "certificate-mismatch",
-            "The service at Courier's address shows another certificate than the one paired: "
-            "unpair it, and pair the Courier there again.",
-        )
+        return CourierError("certificate-mismatch", reason="courier-certificate-mismatch")
     return CourierError(
-        "unreachable", f"Courier cannot be reached at {peer.address}: {type(e).__name__}."
+        "unreachable", reason="courier-unreached", address=peer.address, kind=type(e).__name__
     )
 
 
@@ -92,7 +117,7 @@ def hello(srv, peer: Peer) -> tuple[dict, str | None]:
         out = None
     if r.status_code != 200 or not isinstance(out, dict) or "protocols" not in out:
         raise CourierError(
-            "not-moolakata-courier", f"The service at {peer.address} does not answer as Courier."
+            "not-moolakata-courier", reason="courier-not-courier", address=peer.address
         )
     return out, shown
 
@@ -122,14 +147,14 @@ def _refusal(peer: Peer, status: int, answer: bytes, asked, headers) -> CourierE
     try:
         signing.verify_answer(peer.public, status, answer, asked, headers, scheme=COUR)
     except signing.Refused as e:
-        return CourierError("answer-unsigned", e.message, status)
+        return CourierError("answer-unsigned", status, reason=e.reason, **e.values)
     try:
         out = json.loads(answer)
     except ValueError:
         out = None
     if not isinstance(out, dict) or status == 200:
-        return CourierError("answer-invalid", "Courier's answer is not one this call takes.")
-    return CourierError(str(out.get("code") or "refused"), str(out.get("message") or ""), status)
+        return CourierError("answer-invalid", reason="courier-answer-other")
+    return CourierError.refused(out, status)
 
 
 # A job's files as Courier passes them on (courier/protocol.md §4.7.4): their type, the length
@@ -152,7 +177,7 @@ def files(
     asked = signing.Asked(signed.nonce, server_fp, signed.body_hash)
     ceiling = sum(limits.values()) + 2 * (FRAME + MAX_FRAME)
     pins = peer.certificate if isinstance(peer.certificate, frozenset) else {peer.certificate}
-    invalid = CourierError("answer-invalid", "Courier's answer is not the files it was asked for.")
+    invalid = CourierError("answer-invalid", reason="courier-files-other")
     c = net.Client(srv.guard, max_bytes=ceiling, pins=pins, use="courier")
     try:
         req = c.build_request("POST", f"{peer.address}{path}", content=raw, headers=headers)
@@ -165,7 +190,7 @@ def files(
             raise _refusal(peer, r.status_code, r.read(), asked, r.headers)
         t = r.headers.get(COUR.h("Time"), "")
         if not t.isdigit() or abs(time.time() - int(t)) > signing.SKEW:
-            raise CourierError("answer-unsigned", "Courier's answer is not signed.")
+            raise CourierError("answer-unsigned", reason="courier-answer-unsigned")
         got = _Reader(r.iter_bytes())
         whole = hashlib.sha256()
         head_raw = got.frame(MAX_FRAME, whole)
@@ -184,10 +209,8 @@ def files(
         trailer_raw = got.frame(MAX_FRAME, None)
         if not got.done():
             raise invalid
-    except httpx.HTTPError as e:
-        raise CourierError(
-            "unreachable", f"Courier's answer was cut off ({type(e).__name__}): try again."
-        ) from None
+    except httpx.HTTPError:
+        raise CourierError("unreachable", reason="courier-answer-cut") from None
     finally:
         r.close()
         c.close()
@@ -204,7 +227,7 @@ def files(
             scheme=COUR,
         )
     except ValueError, TypeError, KeyError, signing.Refused:
-        raise CourierError("answer-unsigned", "Courier's files are not signed by it.") from None
+        raise CourierError("answer-unsigned", reason="courier-files-unsigned") from None
     return head, sums
 
 
@@ -230,18 +253,18 @@ class _Reader:
         return out
 
     def frame(self, most: int, whole) -> bytes:
-        cut = CourierError("unreachable", "Courier's answer was cut off: try again.")
+        cut = CourierError("unreachable", reason="courier-answer-cut")
         size = self._take(FRAME, cut)
         n = int.from_bytes(size, "big")
         if n > most:
-            raise CourierError("answer-invalid", "Courier's answer is not one this call takes.")
+            raise CourierError("answer-invalid", reason="courier-answer-other")
         data = self._take(n, cut)
         if whole is not None:
             whole.update(size + data)
         return data
 
     def into(self, path, n: int, whole) -> str:
-        cut = CourierError("unreachable", "Courier's answer was cut off: try again.")
+        cut = CourierError("unreachable", reason="courier-answer-cut")
         h = hashlib.sha256()
         with open(path, "wb") as f:
             left = n
@@ -294,17 +317,15 @@ def call(
     try:
         signing.verify_answer(peer.public, r.status_code, answer, asked, r.headers, scheme=COUR)
     except signing.Refused as e:
-        raise CourierError("answer-unsigned", e.message, r.status_code) from None
+        raise CourierError("answer-unsigned", r.status_code, reason=e.reason, **e.values) from None
     try:
         out = json.loads(answer)
     except ValueError:
         out = None
     if not isinstance(out, dict):
-        raise CourierError("answer-invalid", "Courier's answer is not a JSON object.")
+        raise CourierError("answer-invalid", reason="courier-answer-not-object")
     if r.status_code != 200:
-        raise CourierError(
-            str(out.get("code") or "refused"), str(out.get("message") or ""), r.status_code, out
-        )
+        raise CourierError.refused(out, r.status_code)
     if code_key is not None:
         text = signing._lines(
             COUR.label + "-ANSWER",
@@ -316,7 +337,5 @@ def call(
             signed.body_hash,
         )
         if not hmac.compare_digest(r.headers.get("MK-Courier-Code", ""), mac(code_key, text)):
-            raise CourierError(
-                "answer-unsigned", "Courier's answer is not made with the pairing code's secret."
-            )
+            raise CourierError("answer-unsigned", reason="courier-code-secret")
     return out, shown

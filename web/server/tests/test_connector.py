@@ -282,9 +282,7 @@ def test_a_pairing_whose_keys_dont_sign_each_other_is_refused(server, admin, cli
     ):
         r = fake.call("/connector/v1/pair", {**body, **broken})
         assert r.status_code == 403 and r.json()["code"] == "keys-unsigned", broken
-        assert r.json()["message"] == (
-            "The status and action keys do not sign each other: update the connector."
-        )
+        assert r.json()["message"] == msg.text("keys-unsigned")
     assert fake.call("/connector/v1/pair", body).status_code == 200
 
 
@@ -342,7 +340,7 @@ def test_a_pairing_code_pairs_only_by_its_own_secret_while_its_pairing_is_live(
     other = manage.encode_code(c["a"], c["f"], c["c"] + "x")
     r = fake.call("/connector/v1/pair", fake.pair_body(other))
     assert r.status_code == 403 and r.json()["code"] == "code-used"
-    assert r.json()["message"] == "The pairing code was used, expired or withdrawn."
+    assert r.json()["message"] == msg.text("code-used")
     with server.db.tx(unscoped="test") as s:
         (waiting,) = s.query(Connector).filter_by(state="pairing").all()
         waiting.mark_deleted(SYSTEM)
@@ -362,7 +360,7 @@ def test_a_pairing_code_is_refused_from_its_expiry_on(server, admin, client, fro
     fake = FakeConnector(server, client)
     action = keys.raw_public(fake.key.public_key())
     out = manage.answer_pair(server, action, fake.pair_body(code), None, PROTOCOL)
-    assert out == {"error": ("code-used", "The pairing code was used, expired or withdrawn.")}
+    assert out == {"error": "code-used"}
 
 
 def test_a_replacement_ends_the_live_paired_connector_and_not_a_deleted_one(
@@ -659,17 +657,11 @@ def test_a_paired_only_calls_finder_takes_the_status_key_only_where_its_route_al
     assert found(either, status) == (row_id, "status", keys.b64(status))
     with pytest.raises(signing.Refused) as e:
         only_action(server, signing.Caller(status, "n"))
-    assert (e.value.code, e.value.message) == (
-        "status-key",
-        "Only the connector's action key makes this call: unlock it first.",
-    )
+    assert (e.value.code, e.value.message) == ("status-key", msg.text("status-key"))
     for find in (only_action, either):
         with pytest.raises(signing.Refused) as e:
             find(server, signing.Caller(b"\x00" * 32, "n"))
-        assert (e.value.code, e.value.message) == (
-            "not-paired",
-            "This server has no pairing with that connector.",
-        )
+        assert (e.value.code, e.value.reason) == ("not-paired", "connector-unknown")
 
 
 def _admin_id(server) -> str:
@@ -1084,17 +1076,17 @@ def test_a_file_post_refusal_carries_its_code_and_words():
     wait is whole seconds rounded up, never under one (S13.7.5.3)."""
     from moolakata.connector import files
 
-    e = files.Refused("too-large", "Too large: files must be at most 1 MB.")
-    assert (e.code, e.message, str(e)) == (
+    e = files.Refused("too-large", "file-too-large", most=1)
+    assert (e.code, e.reason, e.values, e.said) == (
         "too-large",
-        "Too large: files must be at most 1 MB.",
-        "Too large: files must be at most 1 MB.",
+        "file-too-large",
+        {"most": 1},
+        None,
     )
-    words = "The owner's upload limit for this hour is reached."
     waits = {}
     for wait in (0.0, 0.2, 1.0, 1.01, 59.5):
         e = files.Limit(wait)
-        assert (e.code, e.message, str(e)) == ("limit", words, words)
+        assert (e.code, e.reason) == ("limit", "upload-limit")
         waits[wait] = e.retry_after
     assert waits == {0.0: "1", 0.2: "1", 1.0: "1", 1.01: "2", 59.5: "60"}
 
@@ -1107,7 +1099,7 @@ def test_a_file_post_without_a_content_type_is_refused_as_not_multipart():
         with pytest.raises(ValueError) as refused:
             files.parts(_request(ctype), body)
         # The words the connector shows with its `file-refused` (protocol §7).
-        assert str(refused.value) == "A file post is multipart, with a file part and a meta part."
+        assert str(refused.value) == "file-post-not-multipart"  # the code of its words
 
 
 def test_a_file_posts_parts_are_read_through_their_transfer_encoding():
@@ -1155,15 +1147,15 @@ def test_a_file_posts_refusals_say_the_size_the_hash_and_the_readers_words(serve
     assert files.post(server, c, a, exact, {})["imported"]["added"] == 2
     broken = OFX.replace(b"<TRNAMT>-42.37", b"<TRNAMT>lots")
     for data, meta, code, words in (
-        (exact + b" ", {}, "too-large", "Too large: files must be at most 1 MB."),
-        (OFX, {"sha256": "0" * 64}, "file-refused",
-         "The file's hash is not the one its meta names."),
+        (exact + b" ", {}, "too-large", msg.text("file-too-large", {"most": 1})),
+        (OFX, {"sha256": "0" * 64}, "file-refused", msg.text("file-hash-other")),
         (broken, {}, "file-refused",
          "This file cannot be read as OFX or QFX (InvalidOperation)."),
     ):  # fmt: skip
         with pytest.raises(files.Refused) as e:
             files.post(server, c, a, data, meta)
-        assert (e.value.code, e.value.message) == (code, words)
+        said = e.value.said or msg.text(e.value.reason, e.value.values)
+        assert (e.value.code, said) == (code, words)
 
 
 def test_a_posted_files_import_is_named_recorded_and_told_to_its_owner(
@@ -1638,9 +1630,7 @@ def test_a_sealing_key_its_identity_key_didnt_sign_is_refused(server, admin, cli
     fake = FakeConnector(server, client)
     r = fake.pair(pair_code(admin), signed=False)
     assert r.status_code == 403 and r.json()["code"] == "sealing-unsigned"
-    assert r.json()["message"] == (
-        "The sealing key is not signed by the connector's action key: update it."
-    )
+    assert r.json()["message"] == msg.text("sealing-unsigned")
     assert admin.get("/ui/api/settings/connector").json()["state"] == "pairing"
 
 
@@ -1813,7 +1803,7 @@ def test_a_pairing_call_with_a_damaged_code_or_key_is_refused_at_its_part(server
     ):
         r = fake.call("/connector/v1/pair", {**body, **broken})
         assert r.status_code == 403 and r.json()["code"] == "code-used", broken
-        assert r.json()["message"] == "The pairing code was used, expired or withdrawn."
+        assert r.json()["message"] == msg.text("code-used")
     for broken in (
         {"sealingKey": keys.b64(b"\x11" * 31)},
         {"sealingKey": "é"},
@@ -1824,9 +1814,7 @@ def test_a_pairing_call_with_a_damaged_code_or_key_is_refused_at_its_part(server
     ):
         r = fake.call("/connector/v1/pair", {**body, **broken})
         assert r.status_code == 403 and r.json()["code"] == "keys-invalid", broken
-        assert r.json()["message"] == (
-            "The connector's keys cannot be read; update the connector and pair again."
-        )
+        assert r.json()["message"] == msg.text("keys-invalid")
     missing = {k: v for k, v in body.items() if k != "statusKey"}
     assert fake.call("/connector/v1/pair", missing).json()["code"] == "keys-invalid"
     for broken, code_ in (
@@ -2058,7 +2046,7 @@ def test_a_sign_in_address_is_for_a_connection_of_this_connector(server, paired)
     page = "https://api.schwabapi.com/v1/oauth/authorize?client_id=KEY"
     r = paired.call("/connector/v1/connections/Conn_nothere/sign-in", {"address": page})
     assert r.status_code == 404 and r.json()["code"] == "not-found"
-    assert r.json()["message"] == "No such Connection."
+    assert r.json()["message"] == msg.text("connection-unknown")
     for address in ("https://[::1/v1/oauth/authorize", "https://api.schwabapi.com:x/v1/oauth"):
         r = paired.call(f"/connector/v1/connections/{cid}/sign-in", {"address": address})
         assert r.status_code == 403 and r.json()["code"] == "address-invalid", address
@@ -2066,7 +2054,7 @@ def test_a_sign_in_address_is_for_a_connection_of_this_connector(server, paired)
     long = page + "&state=" + "s" * (2000 - len(page) - 7)
     r = paired.call(f"/connector/v1/connections/{cid}/sign-in", {"address": long})
     assert r.status_code == 403 and r.json()["code"] == "address-invalid"
-    assert r.json()["message"] == "The address must be under 2000 characters."
+    assert (r.json()["reason"], r.json()["values"]) == ("sign-in-too-long", {"most": 1999})
     r = paired.call(f"/connector/v1/connections/{cid}/sign-in", {"address": long[:-1]})
     assert r.status_code == 200
     with server.db.read(unscoped="test") as s:
@@ -2125,7 +2113,8 @@ def test_a_connector_reaches_only_its_own_live_connections(server, paired):
     for cid in (removed, deleted):
         for call, body in (("credential/taken", {}), ("sign-in", {"address": page})):
             r = paired.call(f"/connector/v1/connections/{cid}/{call}", body)
-            assert r.status_code == 404 and r.json()["message"] == "No such Connection.", call
+            assert r.status_code == 404, call
+            assert r.json()["message"] == msg.text("connection-unknown"), call
         with server.db.read(unscoped="test") as s:
             c = s.get(Connection, cid)
             assert (c.sealedCredential, c.signInAddress) == ("c2VhbGVk", None)
@@ -2225,21 +2214,21 @@ def test_a_file_post_is_refused_at_its_parts_in_their_words(server, paired):
 
     meta = json.dumps({"connectionId": cid}).encode()
     mp, end = "multipart/form-data; boundary=b", b"--b--\r\n"
-    not_both = "A file post carries a file part and a meta part."
+    not_both = msg.text("file-post-parts")
     # A post that isn't multipart is refused by the gate before its body is read
     # (connector/protocol.md §1.4).
     for ctype in ("application/x-ofx", ""):
         r = post(OFX, ctype)
         assert (r.status_code, r.json()["code"]) == (415, "type-unsupported"), ctype
     for body, ctype, words in (
-        (part("file", OFX) + part("meta", b"{not json") + end, mp, "The meta part is not JSON."),
+        (part("file", OFX) + part("meta", b"{not json") + end, mp, msg.text("file-meta-not-json")),
         (part("file", OFX) + end, mp, not_both),
         (part("file", OFX) + part("meta", b"[1]") + end, mp, not_both),
         (part("file", b"") + part("meta", meta) + end, mp, not_both),
         (part("meta", meta) + end, mp, not_both),
         (part("file", OFX) + part("meta", meta) + end, "multipart/form-data", not_both),
         (*_multipart(b"\x00\x01\x02 just bytes", {"connectionId": cid}, name="x.bin"),
-         "Unsupported file: import OFX, QFX, CSV or a statement."),
+         msg.text("file-kind-unsupported")),
     ):  # fmt: skip
         r = post(body, ctype)
         assert r.status_code == 403 and r.json()["code"] == "file-refused", (ctype, body[:60])
@@ -2274,9 +2263,7 @@ def test_a_posted_csv_is_read_with_the_owners_saved_mapping(server, paired):
         f"/connector/v1/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
     )
     assert r.status_code == 403 and r.json()["code"] == "mapping-missing"
-    assert r.json()["message"] == (
-        "The account has no saved CSV mapping: import one file by hand first."
-    )
+    assert r.json()["message"] == msg.text("mapping-missing")
     with server.db.tx(unscoped="test") as s:
         s.add(ImportMapping(id=ids.new_id("Map"), ownerId=jane, institution="Credit Union",
                             columns=mapping))  # fmt: skip

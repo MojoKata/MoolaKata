@@ -474,7 +474,9 @@ Items of a kind the receiver's worker doesn't know are kept in its copy and not 
 ## 7. Refusals
 
 A refusal is JSON `{code, message}`, with HTTP 403 unless the table says otherwise, signed to
-the call as section 3 says, unless the table says unsigned. The `message` is for the caller's
+the call as section 3 says, unless the table says unsigned. A refusal whose words come from the
+server's message table also carries `reason`, `values` and `parts`: the code of its words, their
+values and the words in pieces (requirements S17.3.11); a receiver may ignore them. The `message` is for the caller's
 log: the caller tells its admins of a refusal in its own words, by its code, and never copies the
 message into an alert or an email (S13.7.9), but for `change-refused`'s: the peer's reason for
 refusing a change, shown as its reason with its HTML tags (`<` and a letter, `/`, `!` or `?`,

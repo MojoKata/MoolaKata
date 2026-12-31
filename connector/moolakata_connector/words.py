@@ -6,6 +6,8 @@ import hashlib
 from functools import cache
 from pathlib import Path
 
+from . import texts
+
 WORDS_FILE = Path(__file__).with_name("bip39-english.txt")
 WORDS_SHA256 = "2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda"
 
@@ -39,14 +41,14 @@ def from_words(text: str | list[str]) -> bytes:
     """A word may be cut to its first four letters; a wrong word or checksum is refused."""
     tokens = text.lower().split() if isinstance(text, str) else [t.lower() for t in text]
     if len(tokens) != 12:
-        raise PhraseError(f"a phrase has 12 words, not {len(tokens)}")
+        raise PhraseError(texts.text("phrase-count", {"n": len(tokens)}))
     bits = 0
     for n, token in enumerate(tokens, 1):
         i = _by_prefix().get(token[:4])
         if i is None or not wordlist()[i].startswith(token):
-            raise PhraseError(f"word {n} ({token!r}) is not in the word list")
+            raise PhraseError(texts.text("phrase-word", {"n": n, "word": token}))
         bits = (bits << 11) | i
     key = (bits >> 4).to_bytes(16)
     if bits & 0xF != hashlib.sha256(key).digest()[0] >> 4:
-        raise PhraseError("the words do not check out: one of them is probably wrong")
+        raise PhraseError(texts.text("phrase-checksum"))
     return key

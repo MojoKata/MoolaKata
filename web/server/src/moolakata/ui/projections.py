@@ -78,6 +78,8 @@ class ProjectionDetail(ProjectionRow):
     inputs: dict
     assumptionSet: str  # the name of the set it runs on (S6.3.2.3)
     result: dict
+    # The note under a retirement's chart naming the holdings counted as all gain (S6.5.2).
+    basisNote: SaidText | None
     tracking: dict | None
     baselineAt: dt.datetime | None
 
@@ -166,6 +168,7 @@ def detail(s, c_id: str, p: Projection, held: Perms) -> ProjectionDetail:
         inputs=inputs,
         assumptionSet=named,
         result=exactjson.marked(result),
+        basisNote=projections.basis_note(result),
         tracking=exactjson.marked(projections.tracking(s, p, c_id)),
         baselineAt=p.baselineAt,
     )
@@ -200,12 +203,19 @@ def _built_reads(kind, goal) -> set[str]:
 def _whose(built, inputs: dict) -> list[FieldError]:
     """Whose a retirement's typed tax-deferred money is (S6.5.1): one of its people, by their
     place, the first when none is given."""
-    if not isinstance(built, dict) or built.get("kind") != "typed" or "whose" not in built:
+    if not isinstance(built, dict) or built.get("kind") != "typed":
         return []
-    who, people = built["whose"], inputs.get("people")
+    return _person_at(built, "whose", inputs.get("people"), "builtOn.whose")
+
+
+def _person_at(given: dict, key: str, people, field: str) -> list[FieldError]:
+    """A Whose (S6.5.1): one of a retirement's people by their place, when it is given."""
+    if key not in given:
+        return []
+    who = given[key]
     count = len(people) if isinstance(people, list) else 0
     if isinstance(who, bool) or not isinstance(who, int) or not 0 <= who < max(1, count):
-        return [FieldError("builtOn.whose", "person-not-of-projection")]
+        return [FieldError(field, "person-not-of-projection")]
     return []
 
 
@@ -671,12 +681,13 @@ def _check_inputs(inputs: dict, goal=None) -> list[FieldError]:
     if not _shape(inputs, e):
         return extra + e
     reads = READS.get(goal, ())
-    # A retirement's contributions are three amounts, a blank none, and the one growth they
-    # share (S6.1.2); no other figure is read.
+    # A retirement's contributions are three amounts, a blank none, the one growth they share
+    # (S6.1.2) and whose the tax-deferred one is (S6.5.1); no other figure is read.
     contribution = inputs.get("contribution")
     if isinstance(contribution, dict):
-        e += [_extra(f"inputs.contribution.{k}")
-              for k in sorted(contribution.keys() - {*buckets.TYPED, "growth"})]  # fmt: skip
+        given = contribution.keys() - {*buckets.TYPED, "growth", "whose"}
+        e += [_extra(f"inputs.contribution.{k}") for k in sorted(given)]
+        e += _person_at(contribution, "whose", inputs.get("people"), "inputs.contribution.whose")
     for k in buckets.TYPED:
         _num(inputs, f"contribution.{k}", 0, 10_000_000, e, "input-negative")
     for path, lo, hi, code in (
@@ -1341,7 +1352,7 @@ def _figure_check(body: FigureRecord):
     try:
         value = taxtables.check(body.key, body.value)
     except taxtables.Invalid as e:
-        raise refuse(body.key, "figure-invalid", why=e) from None
+        raise refuse(body.key, e.code) from None
     if value == taxtables.SHIPPED[body.year].get(body.key):
         raise refuse(body.key, "figure-shipped")
     return value
@@ -1562,7 +1573,7 @@ def _model_figure_check(body: ModelFigureRecord) -> float:
     try:
         value = modelfigures.check(body.key, body.value)
     except modelfigures.Invalid as e:
-        raise refuse(body.key, "figure-invalid", why=e) from None
+        raise refuse(body.key, e.code) from None
     if value == modelfigures.SHIPPED[body.key]:
         raise refuse(body.key, "figure-shipped")
     return value

@@ -365,7 +365,7 @@ def test_a_file_taken_stops_waiting_and_one_that_cant_be_fetched_waits_once_more
             s.add(LinkFile(linkId=link_id, fileId="Docmt_2", missedAt=EARLIER, tries=2, error="x"))
 
     def iter_file(srv, address, peer_key, file_id, digest_out, pins=None):
-        raise client.LinkError("unreachable", "peer.test did not answer.")
+        raise client.LinkError("unreachable", said="peer.test did not answer.")
 
     monkeypatch.setattr(client, "iter_file", iter_file)
     kept = receive.keep_delivered(server, a, [_sealed("Docmt_1")])
@@ -669,7 +669,7 @@ def test_files_are_fetched_over_the_pinned_certificate_checked_and_moved_in_whol
     sealed length and hash, and moved whole into the hand-off under the name its id gives; one that
     fails leaves nothing behind, and stops none of the others."""
     link_id, src = _link(server, peerCert="pin-a", peerCertNext="pin-b", **KEYED)
-    cut = client.LinkError("unreachable", "peer.test did not answer.")
+    cut = client.LinkError("unreachable", said="peer.test did not answer.")
     calls = _peer_files(monkeypatch, {"Docmt_cut": cut, "Docmt_bare": OSError()})
     entries = [_entry(f) for f in ("Docmt_cut", "Docmt_ok", "Docmt_bare")]
     failed = receive.take(server, link_id, src.change(1, fetch=entries))
@@ -853,7 +853,7 @@ def test_files_not_yet_arrived_are_asked_again_the_longest_waiting_first_a_few_a
         s.add(row(b, "Docmt_old", -1))
     staged = copy.private(server.config.data_dir, a, "handoff", "files")
     (staged / sealed.staged_name("Docmt_kept")).write_bytes(b"x")
-    cut = client.LinkError("unreachable", "peer.test did not answer.")
+    cut = client.LinkError("unreachable", said="peer.test did not answer.")
     calls = _peer_files(monkeypatch, {"Docmt_a": cut})
     assert receive.fetch_missing(server, a, tried={"Docmt_tried"}) == 2
     assert [f for f, _ in calls] == ["Docmt_a", "Docmt_c", "Docmt_b"]

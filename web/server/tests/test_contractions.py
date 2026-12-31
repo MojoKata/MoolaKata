@@ -52,7 +52,19 @@ BROWSER = "web/ui/"
 BROWSER_SKIP = ("web/ui/vendor/", "web/ui/api/types.js", "web/ui/api/fields.js")
 # Copied byte for byte from agents/ at its pin, its own words kept (S17.3.11): the message
 # formatters, which test_messages holds to the pin.
-COPIED = ("web/server/src/moolakata/messages.py", "web/ui/kit/messages.js")
+COPIED = (
+    "web/server/src/moolakata/messages.py",
+    "web/ui/kit/messages.js",
+    "courier/moolakata_courier/messages.py",
+    "connector/moolakata_connector/messages.py",
+)
+# The message tables, every word of each program's messages (S17.3.11): read whole.
+TABLES = (
+    "web/ui/kit/messages.json",
+    "web/server/src/moolakata/messages.json",
+    "courier/moolakata_courier/messages.json",
+    "connector/moolakata_connector/messages.json",
+)
 WHOLE = ("web/ui/guides/", "docs/mockups/MoolaKata-mock.html", "web/ui/index.html")
 QUOTED = ("docs/requirements/", "docs/link-protocol.md")
 
@@ -299,6 +311,8 @@ def reader(name: str):
     """How a file's words for a person are found, or None for a file that holds none."""
     if name in COPIED:
         return None
+    if name in TABLES:
+        return lambda text: [(0, text)]
     if name.startswith(PYTHON) and name.endswith(".py"):
         return python_spans
     if (

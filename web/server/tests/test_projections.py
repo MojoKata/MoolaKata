@@ -80,7 +80,7 @@ def test_the_same_inputs_give_the_same_figures(jane):
     lo, mid, hi = (res["percentiles"][k][-10] for k in ("10", "50", "90"))
     assert lo <= mid <= hi
     assert 0 <= res["answer"]["chance"] <= 1 and res["answer"]["retireYear"] == 2041
-    assert p["headline"].endswith("chance the money lasts to 95")
+    assert p["headline"]["text"].endswith("chance the money lasts to 95")
 
 
 def test_retiring_later_makes_the_money_more_likely_to_last(jane):
@@ -998,9 +998,7 @@ def test_the_bitcoin_models_figures_are_kept_once_and_corrected_by_an_admin(admi
     )
     fig["value"] = 0
     r = admin_client.post("/ui/api/save", json={"ops": [op]})
-    assert r.json()["errors"][0]["message"] == msg.text(
-        "figure-invalid", {"why": "an amount above zero"}
-    )
+    assert r.json()["errors"][0]["code"] == "target-invalid"
     fig["value"] = 1_500_000
     t = saved(admin_client.post("/ui/api/save", json={"ops": [op]}))
     ark = next(x for x in t["rows"] if x["key"] == "arkBase")

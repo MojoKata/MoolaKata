@@ -64,7 +64,8 @@ when every account it is built on is shared with you, as its mix is.
 
 A holding in a taxable account whose cost basis is not known yet counts its whole value as gain,
 so its withdrawals pay the gains rate on all of it, never less tax than it may owe. Each is named
-under the chart, by its symbol and its account, where you can see the account.
+under the chart by its name, its ticker after it, and its account (*Basis not known: Vanguard
+Total Stock Market (VTSAX) in Schwab counted as all gain*), where you can see the account.
 
 ## Left Out {#left-out}
 

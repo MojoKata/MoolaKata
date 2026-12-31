@@ -928,8 +928,10 @@ def _saved(s, c: Caller, a: Account, p: PayoffPlan) -> SavedPlan:
         # The plan shortened: only shortening moves the payoff month (S6.10.5).
         shortened = r.plan
         saved = r.schedule.interest - shortened.interest
-        when = f"{shortened.payoffDate:%b %Y}" if shortened.payoffDate else "—"
-        headline = said(f"Paid off {when} · {{0:0}} interest saved", saved)
+        when = shortened.payoffDate
+        headline = said(
+            "said-loan-headline", paid="yes" if when else "no", when=when or "", saved=saved
+        )
     return SavedPlan(
         id=p.id,
         name=p.name,

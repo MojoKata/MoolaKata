@@ -10,7 +10,7 @@ from pydantic import Field
 from sqlalchemy import false, select
 
 from .. import activity, clock, settings
-from ..errors import Problem, refuse, relay
+from ..errors import Problem, passed_on, refuse
 from ..links import keys, manage
 from ..links.client import LinkError
 from ..people import owners
@@ -363,7 +363,7 @@ def _problem(e: LinkError) -> Problem:
     if e.code == "not-found":  # this server's own link, not there: its own refusal
         return refuse(None, "link-not-found", 404)
     status = 502 if e.code == "unreachable" else 422
-    return relay("code" if e.code.startswith("code") else None, e.code, e.message, status)
+    return passed_on("code" if e.code.startswith("code") else None, e, status)
 
 
 @router.get("/settings/links", response_model=LinksView)

@@ -22,13 +22,14 @@ import sqlcipher3
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-from . import words
+from . import texts, words
 
 NAME = "vault.db"
 KEY_LABEL = b"moolakata connector vault key"
 FINGERPRINT = re.compile(r"[0-9a-f]{16}")
-# The words match the fingerprint beside the vault, so the database itself is what is wrong.
-DAMAGED = "the vault does not open with these words: its file is damaged or changed"
+# The words match the fingerprint beside the vault, so the database itself is what is wrong:
+# the code of its words.
+DAMAGED = "vault-damaged"
 
 # The vault's schema, made by the connector's own migrations: the vault keeps the number of
 # the last one it ran (SQLite's user_version), and an unlock runs any after it (S18.3.1).
@@ -77,6 +78,8 @@ class VaultError(Exception):
     """`kind` says what was wrong without the words: what a log may keep (S18.3.1)."""
 
     def __init__(self, message: str, kind: str = "refused"):
+        # A message that is a code of the table is said in its words (S17.3.11).
+        message = texts.text(message) if message in texts.TABLE else message
         super().__init__(message)
         self.kind = kind
 
@@ -151,7 +154,7 @@ class Vault:
         is whole."""
         with self._mutex:
             if self.path.exists():
-                raise VaultError(f"{self.path} already exists; `reset` replaces it")
+                raise VaultError(texts.text("vault-exists", {"path": str(self.path)}))
             key = key or os.urandom(16)
             making = self.path.with_name(self.path.name + ".new")
             _remove(making)
@@ -215,9 +218,7 @@ class Vault:
         # Open, the vault's own fingerprint is the one its key gave; locked, the one beside it.
         held = self._fp or self._stored()
         if held != fingerprint(key):
-            raise VaultError(
-                "those words are a valid phrase, but not this vault's", "another vault's"
-            )
+            raise VaultError("words-other-vault", "another vault's")
         return key
 
     def lock(self) -> None:
@@ -239,20 +240,20 @@ class Vault:
         """The fingerprint kept beside the vault: what `status` and the health check read,
         which never fails on a file damaged or replaced (S18.3.2)."""
         if not self.path.exists():
-            raise VaultError("no vault: run `moolakata-connector init` first")
+            raise VaultError("vault-missing")
         try:
             fp = self.id_path.read_text().strip()
         except OSError, UnicodeDecodeError:
             fp = ""
         if not FINGERPRINT.fullmatch(fp):
-            raise VaultError(f"{self.id_path} does not hold the vault's fingerprint")
+            raise VaultError(texts.text("fingerprint-unread", {"path": str(self.id_path)}))
         return fp
 
     @contextlib.contextmanager
     def _use(self, write: bool = False) -> Iterator[sqlcipher3.Connection]:
         with self._mutex:
             if self._db is None:
-                raise VaultError("the vault is locked")
+                raise VaultError("vault-locked")
             if not write:
                 yield self._db
                 return

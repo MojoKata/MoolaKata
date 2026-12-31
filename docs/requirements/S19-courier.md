@@ -280,10 +280,10 @@ takes back only a plain answer it checks.
          cached or framed, and its content policy allows its own stylesheet and nothing else.
       4. **How it is built**: forms Courier renders itself, with no JavaScript, from the
          standard library's HTTP server and `ssl`; its stylesheet uses the app's color and type
-         tokens, light and dark as the browser prefers, held equal to them by a test. Its words,
-         and Courier's refusals that reach Settings › Courier, keep the app's rules: no
-         contraction, a refusal that names the problem and the action, US English, and no
-         product name as a proper noun.
+         tokens, light and dark as the browser prefers, held equal to them by a test. Its
+         messages (a refusal, a notice, what its commands print) and Courier's refusals that
+         reach Settings › Courier come from Courier's own message table by code (S17.3.11): a
+         refusal in its form (R3.11), no contraction, US English, no product name as a noun.
 6. **Credentials**: the secrets Courier's jobs need, and none the server keeps.
    1. **Which**: a price source's key (S4.2.3), the SMTP password (S16.2) and a Bitcoin node's
       RPC password (S1.6.2.2). Each is a setting of the server's, kept by Courier.

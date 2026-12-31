@@ -6,6 +6,7 @@ a change has it set aside after its third stop. The files staged are typed and c
 worker, which this server never opens."""
 
 import hashlib
+import json
 
 import pytest
 from copyview import copy_engine
@@ -415,7 +416,7 @@ def test_a_full_inbox_without_a_worker_asks_for_the_registry_alone(server, setup
 
     def call(srv, lid, path, body, **kw):
         sent[path] = body
-        raise manage.LinkError("unreachable", "no answer")
+        raise manage.LinkError("unreachable", said="no answer")
 
     monkeypatch.setattr(manage, "call", call)
     _full(server, link_id)
@@ -647,4 +648,6 @@ def test_a_workers_folder_past_its_size_is_alerted_to_admins(server, locked, mon
     assert "link-worker-large" not in kinds
     monkeypatch.setattr(workers, "WORKER_ALERT_BYTES", 10)
     got = [a for a in alerts.evaluate(server) if a.kind == "link-worker-large"]
-    assert [a.title for a in got] == ["doe-parents's copy takes 0.0 GB on this server"]
+    assert [(a.titleCode, json.loads(a.titleValues)) for a in got] == [
+        ("alert-link-worker-title", {"name": "doe-parents", "gb": "0.0"})
+    ]

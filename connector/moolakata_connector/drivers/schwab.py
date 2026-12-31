@@ -15,6 +15,7 @@ import uuid
 from decimal import Decimal
 from urllib.parse import parse_qs, urlencode, urlsplit
 
+from .. import texts
 from . import Account, Driver, File, Result
 
 HOST = "api.schwabapi.com"
@@ -69,16 +70,18 @@ def _form(http, settings, credentials, fields: dict) -> dict:
     }
     r = http.request("POST", TOKEN, headers, urlencode(fields).encode())
     if r.status != 200:
-        raise PermissionError(f"Schwab refused the sign-in ({r.status})")
+        raise PermissionError(texts.text("schwab-sign-in-refused", {"status": r.status}))
     return json.loads(r.body)
 
 
 def _get(http, token: str, path: str) -> object:
     r = http.request("GET", TRADER + path, {"Authorization": f"Bearer {token}"}, b"")
     if r.status == 401:
-        raise PermissionError("Schwab refused the token")
+        raise PermissionError(texts.text("schwab-token-refused"))
     if r.status != 200:
-        raise OSError(f"Schwab answered {r.status} for {path.split('?')[0]}")
+        raise OSError(
+            texts.text("schwab-answered", {"status": r.status, "path": path.split("?", 1)[0]})
+        )
     return json.loads(r.body)
 
 
@@ -426,14 +429,12 @@ class Schwab(Driver):
             back = parse_qs(urlsplit(creds["landed"]).query)
             code = back.get("code", [""])[0]
             if not code:
-                raise PermissionError("the address pasted carries no sign-in code")
+                raise PermissionError(texts.text("schwab-no-code"))
             if back.get("state", [""])[0] != self._state.get(settings.get("appKey") or ""):
-                raise PermissionError(
-                    "the address pasted back is not from the sign-in this connector started"
-                )
+                raise PermissionError(texts.text("schwab-other-sign-in"))
             fields = {"grant_type": "authorization_code", "code": code, "redirect_uri": REDIRECT}
         else:
-            raise PermissionError("the sign-in has expired")
+            raise PermissionError(texts.text("schwab-sign-in-expired"))
         got = _form(http, settings, creds, fields)
         fresh = bool(got.get("refresh_token"))
         kept = {
@@ -483,14 +484,13 @@ class Schwab(Driver):
                     held.append(f"••{a.last4} {x}")
                 else:
                     left.append(f"••{a.last4} {x}")
-        message = f"{len(files)} statement{'s' if len(files) != 1 else ''}"
+        message = texts.text("statements", {"n": len(files)})
         if left or held:
             # What couldn't be written whole is named, never dropped unsaid (S18.9.2.5): the
             # counts first, so the cut to 200 never takes them.
-            counts = [
-                f"{n} {what}{'s' if n != 1 else ''}"
-                for n, what in ((len(left), "transaction"), (len(held), "position"))
-                if n
-            ]
-            message += f"; {' and '.join(counts)} left out: " + "; ".join(left + held)
+            message = texts.text(
+                "statements-left-out",
+                {"n": len(files), "left": len(left), "held": len(held),
+                 "both": "yes" if left and held else "no", "names": "; ".join(left + held)},
+            )  # fmt: skip
         return Result("ok", message[:200], found=found, files=files, credentials=kept)

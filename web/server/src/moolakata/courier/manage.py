@@ -252,7 +252,7 @@ def poll_pairing(srv) -> bool:
     except ValueError:
         public = b""
     if len(public) != 32:
-        raise CourierError("answer-invalid", "Courier's key cannot be read.")
+        raise CourierError("answer-invalid", reason="courier-key-unread")
     out, shown = client.call(
         srv,
         Peer(where, public, net.ANY_KEY),
@@ -261,10 +261,7 @@ def poll_pairing(srv) -> bool:
         code_key,
     )
     if out.get("key") != said["key"] or not shown or out.get("certificate") != shown:
-        raise CourierError(
-            "certificate-mismatch",
-            "Courier's answer names another key or certificate than it was reached with.",
-        )
+        raise CourierError("certificate-mismatch", reason="courier-answer-other-key")
     now = clock.now()
     with srv.db.tx(unscoped="courier.manage: paired") as s:
         row = s.get(Courier, row_id)
@@ -340,9 +337,9 @@ def _unlock(srv, row: Courier, by: str) -> dict:
     except ValueError:
         sealing = signature = b""
     if len(sealing) != 32 or not signed_by(where.public, SEALING_LABEL, sealing, signature):
-        raise CourierError("answer-invalid", "Courier's sealing key is not signed by its key.")
+        raise CourierError("answer-invalid", reason="courier-sealing-unsigned")
     if row.sealingKey is not None and keys.b64(sealing) != row.sealingKey:
-        raise CourierError("answer-invalid", "Courier answers with another sealing key.")
+        raise CourierError("answer-invalid", reason="courier-sealing-other")
     return {"sealingKey": keys.b64(sealing), "sealingSignature": keys.b64(signature)}
 
 
@@ -646,7 +643,7 @@ def seal(srv, setting: str, host: str, box: str, sealed_at: dt.datetime, by: str
     with srv.db.tx(unscoped="courier.manage: seal") as s:
         _confirmed(s)
         if setting not in CREDENTIALS:
-            raise CourierError("not-found", f"Courier keeps no credential {setting}.")
+            raise CourierError("not-found", reason="courier-credential-unknown", setting=setting)
         keep_box(s, setting, CREDENTIALS[setting](s), host, box, sealed_at, by)
     with srv.db.read(unscoped="courier.manage: seal") as s:
         row = paired(s)
@@ -665,10 +662,7 @@ def _confirmed(s) -> Courier:
     """The Courier paired and confirmed, which a box is sealed for; CourierError else."""
     row = paired(s)
     if row is None or row.confirmedAt is None or row.sealingKey is None:
-        raise CourierError(
-            "not-confirmed",
-            "Not confirmed yet: pair Courier and confirm it (Settings › Courier).",
-        )
+        raise CourierError("not-confirmed", reason="courier-unconfirmed")
     return row
 
 
@@ -681,12 +675,9 @@ def keep_box(s, setting: str, named: str | None, host: str, box: str, sealed_at:
 
     row = _confirmed(s)
     if not named or named.lower() != host.lower():
-        raise CourierError(
-            "host-changed",
-            f"Must be sealed for {named or 'the host its section names'}, its host now.",
-        )
+        raise CourierError("host-changed", reason="courier-host-changed", host=named or "none")
     if not looks_sealed(box):
-        raise CourierError("box-invalid", "Must be a credential sealed for Courier.")
+        raise CourierError("box-invalid", reason="courier-box-invalid")
     c = s.scalars(
         select(CourierCredential).where(
             CourierCredential.courierId == row.id,

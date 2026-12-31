@@ -13,6 +13,7 @@ from moolakata import alerts, clock, ids
 from moolakata import words as msg
 from moolakata.ids import SYSTEM
 from moolakata.links import client, copyapply, keys, signing
+from moolakata.said import Said
 from moolakata.store.entities.alerts import Alert
 from moolakata.store.entities.links import Link
 
@@ -51,6 +52,15 @@ def link(srv, peer_url, peer_key, state="active", role="inviter") -> str:
         )
         s.add(row)
         return row.id
+
+
+def refusing_shown(srv, why: str) -> bool:
+    """Whether an open alert says a link with no name yet refused what it sent for `why`, in
+    the words the Alerts screen reads from its code and values (S12.11.1, S17.3.11)."""
+    said = msg.text("alert-link-refusing-title", {"name": "A linked server", "refusal": why})
+    with srv.db.read(unscoped="test") as s:
+        rows = s.scalars(select(Alert).where(Alert.resolvedAt.is_(None)))
+        return said in {alerts.title_of(a) for a in rows}
 
 
 def test_a_linked_server_answers_a_signed_call_and_signs_its_answer(pair):
@@ -459,7 +469,10 @@ def test_any_failure_of_one_links_exchange_is_recorded_on_it_and_the_next_goes_o
     monkeypatch.setattr(manage, "_exchange", broken)
     manage.exchange_all(server)
     assert sorted(called) == sorted(ids_), "each link's exchange is made"
-    why = "the exchange failed here: ValueError: invalid literal for int() with base 10: 'x'"
+    why = msg.text(
+        "link-exchange-failed",
+        {"kind": "ValueError", "detail": "invalid literal for int() with base 10: 'x'"},
+    )
     with server.db.read(unscoped="test") as s:
         for link_id in ids_:
             row = s.get(Link, link_id)
@@ -469,9 +482,7 @@ def test_any_failure_of_one_links_exchange_is_recorded_on_it_and_the_next_goes_o
         manage.exchange(server, ids_[0])  # Pull now's
     assert (e.value.code, e.value.message) == ("refused", why)
     alerts.evaluate(server)
-    with server.db.read(unscoped="test") as s:
-        titles = {a.title for a in s.scalars(select(Alert).where(Alert.resolvedAt.is_(None)))}
-    assert f"A linked server answered, but what it sent was refused: {why}" in titles
+    assert refusing_shown(server, why)
 
 
 def test_a_refusing_link_is_alerted_even_while_paused_and_never_as_unreachable(server):
@@ -490,12 +501,13 @@ def test_a_refusing_link_is_alerted_even_while_paused_and_never_as_unreachable(s
     with server.db.read(unscoped="test") as s:
         causes = {c.kind: c for c in alerts.linked_servers(s, server)}
     assert set(causes) == {"link-refusing", "source-failing"}
-    assert causes["link-refusing"].title == (
-        "doe-parents answered, but what it sent was refused: change 3 is not in the shape of a "
-        "change"
+    assert causes["link-refusing"].title == Said(
+        "alert-link-refusing-title",
+        {"name": "doe-parents", "refusal": "change 3 is not in the shape of a change"},
     )
     assert causes["link-refusing"].key == f"link-refused:{paused}"
-    assert causes["source-failing"].title.startswith("ortiz-cpa not reached for")
+    unreached = causes["source-failing"].title
+    assert (unreached.code, unreached.values["name"]) == ("alert-link-unreached-title", "ortiz-cpa")
 
 
 def test_a_pause_is_told_to_the_peer_and_ending_reaches_the_other_side(admins):
@@ -1084,11 +1096,13 @@ def test_a_peers_refusal_is_told_in_this_servers_own_words():
     # S13.7.9: a linked server's message stays in the log; alerts and emails say it this
     # server's way, by its code.
     assert client.refusal("clock-skew", 403) == (
-        "The other server says this server's time is more than a minute off."
+        "peer-refused",
+        {"peer": "clock-skew", "sent": "clock-skew", "status": 403},
     )
-    assert client.refusal("link-paused", 403) == "The link is paused on the other server."
+    assert client.refusal("link-paused", 403) == ("peer-link-state", {"state": "paused"})
     assert client.refusal("whatever", 403) == (
-        "The other server refused the call (whatever, HTTP 403)."
+        "peer-refused",
+        {"peer": "other", "sent": "whatever", "status": 403},
     )
 
 
@@ -1104,7 +1118,9 @@ def test_a_peers_code_outside_the_protocols_table_is_refused_here(pair, monkeypa
         ("link-bogus", "refused"),
         ("code-used", "code-used"),
     ):
-        monkeypatch.setattr(manage, "answer_join", lambda *_, sent=sent: {"error": (sent, "no")})
+        monkeypatch.setattr(
+            manage, "answer_join", lambda *_, sent=sent: {"error": signing.Refused(sent)}
+        )
         with pytest.raises(client.LinkError) as e:
             client.call(a, url_b, public(b), "/link/v1/join", {})
         assert e.value.code == kept
@@ -1252,10 +1268,7 @@ def test_a_new_certificate_is_told_again_until_each_peer_has_it(admins, monkeypa
         assert s.get(Link, b_id).ownCertTold == "dd" * 32
 
 
-UNREAD = (
-    "This server cannot read its own certificate at its link address: check the link address in "
-    "Settings › Linked Servers."
-)
+UNREAD = msg.text("certificate-unread")
 
 
 def test_no_invitation_while_this_servers_own_certificate_cant_be_read(admins, monkeypatch):
@@ -1852,7 +1865,7 @@ def test_a_refused_change_shows_refusing_here_when_the_peer_cant_be_told_of_it(a
 
     def call(srv, link_id, path, data=None):
         if path == "/link/v1/deliver" and "refused" in (data or {}):
-            raise client.LinkError("unreachable", "the linked server could not be reached")
+            raise client.LinkError("unreachable", said="the linked server could not be reached")
         return real(srv, link_id, path, data)
 
     monkeypatch.setattr(manage, "call", call)
@@ -1880,9 +1893,7 @@ def test_a_value_the_peer_sent_reaches_the_refusing_alert_only_as_shown(server):
         with server.db.read(unscoped="test") as s:
             assert s.get(Link, link_id).refusal == why
         alerts.evaluate(server)
-        with server.db.read(unscoped="test") as s:
-            titles = {x.title for x in s.scalars(select(Alert).where(Alert.resolvedAt.is_(None)))}
-        assert f"A linked server answered, but what it sent was refused: {why}" in titles
+        assert refusing_shown(server, why)
 
 
 def test_an_exchanges_failure_reaches_the_refusing_alert_only_as_shown(server, monkeypatch):
@@ -1892,8 +1903,11 @@ def test_an_exchanges_failure_reaches_the_refusing_alert_only_as_shown(server, m
 
     link_id = link(server, "https://1.test", bytes([1]) * 32)
     for said, why in (
-        ("bad literal: '<b>x</b>'", "the exchange failed here: ValueError: bad literal: 'x'"),
-        ("x" * 201, "the exchange failed here: ValueError"),
+        (
+            "bad literal: '<b>x</b>'",
+            msg.text("link-exchange-failed", {"kind": "ValueError", "detail": "bad literal: 'x'"}),
+        ),
+        ("x" * 201, msg.text("link-exchange-failed", {"kind": "ValueError", "detail": "none"})),
     ):
 
         def broken(srv, link_id, said=said):
@@ -1904,9 +1918,7 @@ def test_an_exchanges_failure_reaches_the_refusing_alert_only_as_shown(server, m
             manage.exchange(server, link_id)
         assert e.value.message == why
         alerts.evaluate(server)
-        with server.db.read(unscoped="test") as s:
-            titles = {x.title for x in s.scalars(select(Alert).where(Alert.resolvedAt.is_(None)))}
-        assert f"A linked server answered, but what it sent was refused: {why}" in titles
+        assert refusing_shown(server, why)
 
 
 def test_a_file_that_came_unsigned_is_named_only_as_shown(server, monkeypatch):

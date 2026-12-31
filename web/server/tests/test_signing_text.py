@@ -48,7 +48,9 @@ def test_an_answer_signed_by_another_key_is_refused_naming_who_should_have_signe
     public = keys.raw_public(expected.public_key())
     with pytest.raises(signing.Refused) as e:
         signing.verify_answer(public, 200, b"{}", asked, answer, now=1000, scheme=scheme)
-    assert (e.value.code, e.value.message) == (
+    assert (e.value.code, e.value.reason, e.value.values) == (
         "bad-signature",
-        f"The answer is not signed by the {who}.",
+        "answer-forged",
+        {"who": "link" if scheme is signing.LINK else "server"},
     )
+    assert who in e.value.message

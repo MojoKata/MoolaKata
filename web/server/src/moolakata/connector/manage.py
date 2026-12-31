@@ -194,17 +194,12 @@ def answer_pair(srv, caller_public: bytes, body: dict, version: str | None, prot
     would."""
     c = decode_code(str(body.get("code") or ""))
     if c is None:
-        return {"error": ("code-used", "The pairing code was used, expired or withdrawn.")}
+        return {"error": "code-used"}
     try:
         sealing = _key_field(body, "sealingKey", 32)
         status = _key_field(body, "statusKey", 32)
     except ValueError:
-        return {
-            "error": (
-                "keys-invalid",
-                "The connector's keys cannot be read; update the connector and pair again.",
-            )
-        }
+        return {"error": "keys-invalid"}
     signatures = {}
     for name in ("sealingSignature", "statusSignature", "actionSignature"):
         try:
@@ -212,22 +207,12 @@ def answer_pair(srv, caller_public: bytes, body: dict, version: str | None, prot
         except ValueError:
             signatures[name] = b""
     if not signed_by(caller_public, SEALING_LABEL, sealing, signatures["sealingSignature"]):
-        return {
-            "error": (
-                "sealing-unsigned",
-                "The sealing key is not signed by the connector's action key: update it.",
-            )
-        }
+        return {"error": "sealing-unsigned"}
     if status == caller_public or not (
         signed_by(caller_public, STATUS_LABEL, status, signatures["statusSignature"])
         and signed_by(status, ACTION_LABEL, caller_public, signatures["actionSignature"])
     ):
-        return {
-            "error": (
-                "keys-unsigned",
-                "The status and action keys do not sign each other: update the connector.",
-            )
-        }
+        return {"error": "keys-unsigned"}
     now = clock.now()
     with srv.db.tx(unscoped="connector.manage: answer pair") as s:
         row = s.scalars(
@@ -238,7 +223,7 @@ def answer_pair(srv, caller_public: bytes, body: dict, version: str | None, prot
             )
         ).first()
         if row is None or row.codeExpiresAt is None or row.codeExpiresAt <= now:
-            return {"error": ("code-used", "The pairing code was used, expired or withdrawn.")}
+            return {"error": "code-used"}
         for old in s.scalars(
             ordered(
                 select(Connector).where(Connector.deleted == false(), Connector.state == "paired"),

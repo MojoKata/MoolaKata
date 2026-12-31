@@ -62,15 +62,26 @@ def test_an_account_switched_off_meanwhile_shows_it_is_disabled(browser, househo
     page.close()
 
 
+def _closed_year(move: str) -> dict:
+    """A closed year's refusal as the server answers it (S2.8.2): its words, values and pieces,
+    each year's move an entry of a list (S17.3.11)."""
+    from moolakata import words as msg
+
+    values = {"moves": [msg.entry("said-year-move", year=2025, move=move)], "n": 1,
+              "deleted": "no"}  # fmt: skip
+    return {"detail": msg.text("closed-year", values), "values": msg.wire("closed-year", values),
+            "parts": msg.wire_parts("closed-year", values)}  # fmt: skip
+
+
 @pytest.mark.parametrize(
-    ("amounts", "detail"),
+    ("amounts", "said"),
     [
-        (["1234.50"], "This moves {0} of the gains of 2025."),
-        ([], "This changes the realized gains of 2025."),
-        ([], None),
+        (["1234.50"], _closed_year("1234.50")),
+        ([], {"detail": "This changes the realized gains of 2025."}),
+        ([], {"detail": None}),
     ],
 )
-def test_a_route_that_moves_a_filed_year_asks_first(browser, household, amounts, detail):
+def test_a_route_that_moves_a_filed_year_asks_first(browser, household, amounts, said):
     h = household
 
     def some(route):
@@ -81,9 +92,10 @@ def test_a_route_that_moves_a_filed_year_asks_first(browser, household, amounts,
 
     def closed(route):
         sent.append(route.request.headers.get("x-confirm"))
-        body = {"status": 409, "code": "closed-year", "detail": detail, "years": [2025],
-                "amounts": amounts}  # fmt: skip
-        route.fulfill(status=409, content_type="application/problem+json", body=json.dumps(body))
+        body = {"status": 409, "code": "closed-year", "years": [2025], **said}
+        route.fulfill(
+            status=409, content_type="application/problem+json", body=json.dumps(body, default=str)
+        )
 
     page, problems = signed_in(browser, h, "/ui/accounts", "main")
     page.route("**/ui/api/rules", some)
@@ -92,8 +104,8 @@ def test_a_route_that_moves_a_filed_year_asks_first(browser, household, amounts,
     page.click('button:has-text("Apply to 2 Uncategorized")')
     ask = page.get_by_role("alertdialog", name="Change a Filed Year?")
     ask.wait_for()
-    said = " ".join(ask.inner_text().split())
-    assert ("$1,234.50" in said) == bool(amounts), said
+    shown = " ".join(ask.inner_text().split())
+    assert ("$1,234.50" in shown) == bool(amounts), shown
     ask.get_by_role("button", name="No").click()
     wait(page, ".dialog-ask-box", problems, state="detached")
     assert len(sent) == 1

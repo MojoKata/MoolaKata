@@ -235,6 +235,38 @@ def test_whose_is_of_a_retirements_typed_amount_alone(jane):
                  inputs=saving), "builtOn.whose", "not-of-kind")  # fmt: skip
 
 
+def test_a_couples_tax_deferred_contribution_is_whose_it_is_chosen(server, jane):
+    """S6.5.1: a couple's tax-deferred contribution is the person its Whose names, the first
+    when none is given, never split as their tax-deferred money is today."""
+    built = {"kind": "typed", "deferred": 300000}
+    given = {"deferred": 10000, "growth": 0}
+    first = made(_retire(jane, built, people=COUPLE, contribution=given))
+    prep, _ = _prepared(server, first)
+    assert prep.plan.buckets.split == (0.0, [1.0, 0.0], 0.0)
+    to_jim = {**first["inputs"], "contribution": {**given, "whose": 1}}
+    jims = saved(change(jane, "Prjct", first, inputs=to_jim))
+    prep, _ = _prepared(server, jims)
+    # All of today's tax-deferred money is Jane's; the contribution is Jim's all the same.
+    assert prep.plan.buckets.deferred == [300000.0, 0.0]
+    assert prep.plan.buckets.split == (0.0, [0.0, 1.0], 0.0)
+    assert jims["inputs"]["contribution"]["whose"] == 1
+
+
+@pytest.mark.parametrize("whose", [2, -1, True, "1", 0.5, None])
+def test_a_contributions_whose_is_one_of_its_people(jane, whose):
+    given = {"deferred": 1, "growth": 0, "whose": whose}
+    refused(_retire(jane, people=COUPLE, contribution=given), "inputs.contribution.whose",
+            "person-not-of-projection")  # fmt: skip
+
+
+def test_one_persons_contribution_is_theirs_alone(jane):
+    """S6.5.1: one person's retirement has no other to name."""
+    given = {"deferred": 1, "growth": 0, "whose": 1}
+    refused(_retire(jane, contribution=given), "inputs.contribution.whose",
+            "person-not-of-projection")  # fmt: skip
+    assert _retire(jane, contribution={**given, "whose": 0}).status_code == 200
+
+
 @pytest.mark.usefixtures("closes")
 def test_an_account_of_none_of_its_people_counts_with_the_first_and_is_named(server, jane):
     """S6.5.1: John's IRA, shared with Jane, in her own retirement counts with her RMDs, named
@@ -286,15 +318,52 @@ def test_a_holding_whose_basis_is_not_known_is_all_gain_and_named(server, jane):
     add(jane, ira["id"], "0.00", "2026-01-12", kind="transfer-in", symbol="VTSAX",
         quantity="1", transferLots=[{"acquiredOn": "2020-01-02", "quantity": "1"}])  # fmt: skip
     _closed(server, brk["id"], {"VTSAX": "100"})
+    _instrument_named(server, "VTSAX", "Vanguard Total Stock Market")
     p = made(_retire(jane, {"kind": "accounts", "ids": [brk["id"], ira["id"]]}))
     prep, _ = _prepared(server, p)
     assert (prep.plan.buckets.taxable, prep.plan.buckets.basis) == (1000.0, 0.0)
-    assert p["result"]["basisUnknown"] == [{"holding": "VTSAX", "account": "Schwab"}]
+    assert p["result"]["basisUnknown"] == [
+        {"holding": "Vanguard Total Stock Market", "ticker": "VTSAX", "account": "Schwab"}
+    ]
+    # Named as the app names a holding: its name, its ticker after it (S6.5.2).
+    assert p["basisNote"]["text"] == (
+        "Basis not known: Vanguard Total Stock Market (VTSAX) in Schwab counted as all gain"
+    )
+    _instrument_named(server, "VTSAX", None)
+    again = jane.get(f"/ui/api/projections/{p['id']}").json()
+    assert again["basisNote"]["text"] == "Basis not known: VTSAX in Schwab counted as all gain"
+
+
+def _instrument_named(server, symbol: str, name: str | None) -> None:
+    from sqlalchemy import select
+
+    from moolakata.store.entities.accounts import Instrument
+
+    with server.db.tx(unscoped="test: an instrument's name") as s:
+        for i in s.scalars(select(Instrument).where(Instrument.symbol == symbol)):
+            i.name = name
+
+
+def test_the_basis_note_names_each_holding_and_none_when_there_is_none():
+    """S6.5.2: each holding by its name and ticker, or its name alone, joined as words."""
+    from moolakata import projections
+
+    assert projections.basis_note({"basisUnknown": []}) is None
+    assert projections.basis_note({}) is None
+    two = [
+        {"holding": "Vanguard Total Stock Market", "ticker": "VTSAX", "account": "Schwab"},
+        {"holding": "Gold coin", "ticker": None, "account": "Safe"},
+    ]
+    assert projections.basis_note({"basisUnknown": two}).plain() == (
+        "Basis not known: Vanguard Total Stock Market (VTSAX) in Schwab and Gold coin in Safe"
+        " counted as all gain"
+    )
 
 
 def test_a_typed_amount_names_no_account(jane):
-    res = made(_retire(jane))["result"]
-    assert (res["rmdElsewhere"], res["basisUnknown"]) == ([], [])
+    p = made(_retire(jane))
+    res = p["result"]
+    assert (res["rmdElsewhere"], res["basisUnknown"], p["basisNote"]) == ([], [], None)
 
 
 def test_a_corrected_rmd_figure_moves_a_projections_rmds(server, jane, admin_client):
@@ -310,7 +379,7 @@ def test_a_corrected_rmd_figure_moves_a_projections_rmds(server, jane, admin_cli
     r = save("rmdPeriod80", 0)
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [
-        ("rmdPeriod80", "figure-invalid")
+        ("rmdPeriod80", "rmd-divisor-invalid")
     ]
     assert save("rmdAgeFrom1960", 73).status_code == 200
     again = jane.get(f"/ui/api/projections/{p['id']}").json()["result"]["answer"]["rmd"]

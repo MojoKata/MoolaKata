@@ -133,6 +133,10 @@ def test_every_sold_home_lived_in_is_listed_past_one_never_lived_in(db):  # noqa
 
 
 def test_words_in_a_sentence_are_joined_by_commas_and_the_last_by_and():
-    assert panels._and(["a"]) == "a"
-    assert panels._and(["a", "b"]) == "a, and b"
-    assert panels._and(["a", "b", "c", "d"]) == "a, b, c, and d"
+    """A list value's entries (S17.3.11), as the table's `list` type joins them."""
+    from moolakata import words
+
+    assert words.joined_list(["a"], None) == "a"
+    assert words.joined_list(["a", "b"], None) == "a and b"
+    assert words.joined_list(["a", "b", "c", "d"], None) == "a, b, c and d"
+    assert words.joined_list(["a", "b"], "semicolon") == "a; b"

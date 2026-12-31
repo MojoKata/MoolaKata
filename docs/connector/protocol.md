@@ -355,7 +355,7 @@ What each driver posts, and what its `settings` hold (S18.9):
 
 | Driver | Posts | Settings | Credentials (sealed, 4.3) | Size |
 |---|---|---|---|---|
-| `ofx-direct` | the OFX statement the institution's OFX server answers with, as it is | `url`, `org`, `fid`, `accountType` (`CHECKING`, `SAVINGS`, `CREDITCARD`, `INVESTMENT`), `accountId`, `bankId` (the routing number) for a bank account, and `days`, how many days back each run asks for (1 to 90, 45 when not set) | `{username, password}`, bound to the host of `url` when filed (4.3.3) | 🟢 144 |
+| `ofx-direct` | the OFX statement the institution's OFX server answers with, as it is | `url`, `org`, `fid`, `accountType` (`CHECKING`, `SAVINGS`, `CREDITCARD`, `INVESTMENT`), `accountId`, `bankId` (the routing number) for a bank account, and `days`, how many days back each run asks for (1 to 90, 45 when not set) | `{username, password}`, bound to the host of `url` when filed (4.3.3) | 🟢 135 |
 | `schwab` | positions, transactions and balances from the Trader API, written as an OFX investment statement, one file per account: options whole (opening or closing, contracts' shares, expiry, assignment, exercise), an order's legs one trade each, positions by kind; a transaction or position it can't write whole is named in the run's message (S18.9.2) | `appKey` | `{appSecret, landed}`: the app's secret and the address the owner landed on after signing in; the driver keeps the refresh token in the vault, and asks for a new sign-in when it has run out, after seven days. Bound to no host: the driver's is fixed | 🟢 397 |
 
 **Size** is the driver's lines of code, leaving out blank lines, comments and docstrings, with
@@ -371,7 +371,10 @@ institution with nothing to fetch from has no driver: its files are uploaded by 
 
 ## 7. Refusals
 
-A refusal is JSON `{code, message}` with HTTP 403 (426 for a protocol, 415 for a type, 429
+A refusal is JSON `{code, message, reason, values, parts}`: `message` its words, made from the
+server's message table by `reason`, the code of the one problem it is (the code itself unless
+the code names several), with `values`, and `parts` the words in pieces (requirements S17.3.11);
+a reader of an earlier release finds `code` and `message` alone. It has HTTP 403 (426 for a protocol, 415 for a type, 429
 for a limit, 404 for an account or Connection that doesn't exist or isn't this connector's, 413
 for a file too large, 500 for a fault), signed as section 3 says when the call carried a nonce. Four are made
 before the call's signature is checked, on its headers or as its body arrives, and are

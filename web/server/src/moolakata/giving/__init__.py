@@ -14,7 +14,7 @@ from sqlalchemy import false, select
 from sqlalchemy.orm import Session
 
 from .. import access, valuation
-from ..said import Said, esc, said
+from ..said import Said, said
 from ..store import scoping
 from ..store.entities.accounts import Account, Category, Split, Transaction
 from ..store.entities.giving import Donation, GivingPlan, Organization
@@ -413,13 +413,12 @@ def tax_notes(gifts: list[Gift]) -> list[Said]:
     goods = [g for g in gifts if g.kind == "goods" and g.deductible]
     out = []
     if sum((g.amount for g in goods), ZERO) > FORM_8283_AT:
-        out.append(
-            said("Goods given this year come to over {0:0}: Form 8283 goes with the return.",
-                 FORM_8283_AT)
-        )  # fmt: skip
+        out.append(said("said-goods-8283", at=FORM_8283_AT))
     for g in goods:
         if g.amount > APPRAISAL_AT:
-            what = esc(f"{g.record.description} to {g.name}")
-            out.append(said(f"{what} is over {{0:0}}: it needs a qualified appraisal.",
-                            APPRAISAL_AT))  # fmt: skip
+            out.append(
+                said(
+                    "said-goods-appraisal", what=g.record.description, name=g.name, at=APPRAISAL_AT
+                )
+            )
     return out

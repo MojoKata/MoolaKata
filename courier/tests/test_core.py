@@ -7,7 +7,7 @@ import os
 
 import pytest
 from calling import Server, b64, seal
-from moolakata_courier import PROTOCOL, keys
+from moolakata_courier import PROTOCOL, keys, texts
 from moolakata_courier.calls import CALLS, Call, register
 from moolakata_courier.core import SEALING_LABEL, Courier
 
@@ -94,7 +94,7 @@ def test_a_code_the_server_left_in_the_shared_folder_is_taken_once(courier, tmp_
 
 
 def test_pair_refuses_text_that_is_no_code(courier):
-    with pytest.raises(ValueError, match="Must be a pairing code"):
+    with pytest.raises(ValueError, match=r"^code-invalid$"):
         courier.pair("hello")
 
 
@@ -313,9 +313,9 @@ def test_a_price_sources_key_is_checked_for_a_keys_shape_when_its_box_is_opened(
         )
         if code and held_to_it:
             assert (status, out["code"]) == (403, code), out
-            assert out["message"] == (
-                "Must be the key as the source gives it: 8 to 200 characters, with no spaces."
-            )
+            assert (out["reason"], out["values"]) == ("key-invalid", {})
+            # In the words of the browser's own check of a key (S4.2.3).
+            assert out["message"] == texts.text("key-invalid")
             assert courier.store.credential(setting) is None
         else:
             assert status == 200 and courier.store.credential(setting).value == value
@@ -327,7 +327,7 @@ def test_a_jobs_last_call_and_outcome_are_in_the_status(courier):
 
     def run(c, call):
         if call.get("fail") == "refuse":
-            raise Refused("limited", "Not now.")
+            raise Refused("limited", reason="locked")
         if call.get("fail") == "raise":
             raise RuntimeError("secret-ish detail")
         return {"echo": call.get("say")}

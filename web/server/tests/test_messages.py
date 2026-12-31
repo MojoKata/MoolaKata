@@ -90,26 +90,21 @@ def test_the_python_formatter_makes_each_of_agents_cases(case):
 # ---------- the table ----------
 
 # Codes whose words come from elsewhere, said as they came (`relay`, `said=`), by why; none is
-# in the table. Each is words another program made (a linked server of another release, Courier
-# or the connector answering with words of their own), or a file's reader's.
+# in the table. Each is words another program made (Courier or the connector answering with
+# words of their own table), a code an interface names whose words are its reason's
+# (`errors.passed_on`), or a file's reader's.
 SAID = {
     "another program's: a linked server's, Courier's, the connector's, a release catalog's": {
-        "already-linked",
         "answer-invalid",
         "answer-unsigned",
         "bad-signature",
-        "busy",
         "cant-show",
-        "certificate-changed",
         "certificate-mismatch",
-        "certificate-unread",
         "change-failed",
         "change-refused",
         "clock-skew",
         "code-invalid",
-        "code-used",
         "copy-later",
-        "fingerprint-mismatch",
         "host-changed",
         "key-exists",
         "link-active",
@@ -118,16 +113,10 @@ SAID = {
         "link-paused",
         "link-pending",
         "link-requested",
-        "no-address",
-        "no-certificate",
         "not-arrived",
         "not-confirmed",
-        "not-linked",
-        "not-moolakata",
         "not-moolakata-courier",
         "not-named",
-        "not-requested",
-        "not-shared",
         "protocol-unsupported",
         "refused",
         "release-attested",
@@ -137,7 +126,6 @@ SAID = {
         "too-many-wrong",
         "unreachable",
         "unsigned",
-        "file-refused",
         "file-type",
         "file-unreadable",
         "limit",
@@ -148,7 +136,6 @@ SAID = {
     "a file that cannot be read, its reader's own words (the importers' ReadError)": {
         "mapping-does-not-read",
     },
-    "a closed year's question, its amounts a list (S2.8.2)": {"closed-year"},
 }
 SAID_CODES = set().union(*SAID.values())
 
@@ -207,7 +194,6 @@ CALLS = {"refuse", "relay", "FieldError", "Problem", "problem_response", "_send_
 SAID_FILES = {
     "errors.py",
     "settings.py",
-    "taxes/closed.py",
     "releases/upload.py",
     "ui/connector.py",
     "ui/courier.py",
@@ -342,9 +328,10 @@ def test_each_listed_place_still_makes_its_own_words():
 # ---------- both formatters alike ----------
 
 
-def _samples(code: str) -> list[dict]:
-    """Values for a code's template: one of each kind, then each plural category and each
-    select case in turn, so every branch is rendered."""
+def _samples(code: str, template: str | None = None) -> list[dict]:
+    """Values for a code's template (the server's table's, or the one given: another program's,
+    S17.3.11): one of each kind, then each plural category and each select case in turn, so
+    every branch is rendered."""
     base, turns = {}, []
 
     def walk(nodes):
@@ -357,7 +344,15 @@ def _samples(code: str) -> list[dict]:
                 kind = n[2]
                 base.setdefault(
                     n[1],
-                    {"number": 1234.5, "money": Decimal("-1234.5"), "date": "2026-10-14"}[kind],
+                    {
+                        "number": 1234.5,
+                        "money": Decimal("-1234.5"),
+                        "date": "2026-10-14",
+                        "list": [
+                            {"code": "said-name", "values": {"name": "a"}},
+                            {"code": "said-year-move", "values": {"year": 2026, "move": "-5"}},
+                        ],
+                    }[kind],
                 )
             elif n[0] == "plural":
                 base.setdefault(n[1], 3)
@@ -373,7 +368,7 @@ def _samples(code: str) -> list[dict]:
                 for sub in n[2].values():
                     walk(sub)
 
-    walk(messages.parse(words.TABLE[code]))
+    walk(messages.parse(template if template is not None else words.TABLE[code]))
     return [base] + [{**base, k: v} for k, v in turns]
 
 
@@ -491,6 +486,44 @@ def test_the_projects_types_write_each_style_and_refuse_any_other():
     assert words._date("2026-10-14T09:00:00", None) == "Oct 14, 2026"
     with pytest.raises(ValueError, match="no date style"):
         words._date("2026-10-14", "long")
+
+
+def _styles_by_name(template: str) -> dict[str, set[tuple[str, str | None]]]:
+    """Each typed value's types and styles, every branch of the template's included."""
+    out: dict[str, set[tuple[str, str | None]]] = {}
+
+    def walk(nodes):
+        for n in nodes:
+            if not isinstance(n, tuple):
+                continue
+            if n[0] == "typed":
+                out.setdefault(n[1], set()).add((n[2], n[3]))
+            elif n[0] == "tag":
+                walk(n[2])
+            elif n[0] in ("plural", "select"):
+                for sub in n[2].values():
+                    walk(sub)
+
+    walk(messages.parse(template))
+    return out
+
+
+def _two_styles(table: dict[str, str]) -> list[str]:
+    return [
+        f"{code}: {name} as {sorted(map(str, forms))}"
+        for code, template in sorted(table.items())
+        for name, forms in _styles_by_name(template).items()
+        if len(forms) > 1
+    ]
+
+
+def test_a_template_names_each_value_in_one_style():
+    """Both formatters key a code's money style by its value's name (`words._typed`, the
+    browser's pieces), so `{a, money}` in one branch and `{a, money, signed}` in another would
+    draw one of them in the other's style: a template names each value in one type and style."""
+    assert not _two_styles(words.TABLE), _two_styles(words.TABLE)
+    sample = {"zz-two": "{n, plural, one {{a, money}} other {{a, money, signed}}}"}
+    assert [w.split(" as ")[0] for w in _two_styles(sample)] == ["zz-two: a"]
 
 
 def test_a_code_in_both_of_the_tables_files_is_refused(tmp_path, monkeypatch):

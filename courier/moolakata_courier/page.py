@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import PROTOCOL, VERSION, keys
+from . import PROTOCOL, VERSION, keys, texts
 
 log = logging.getLogger("moolakata.courier")
 
@@ -84,16 +84,16 @@ class Page:
                 return self._send(200, STYLE.read_bytes(), "text/css; charset=utf-8")
             if path == "/":
                 return self.home()
-            return self._send(404, b"Not here.", TEXT)
+            return self._said(404, "page-not-here")
         if method != "POST" or path not in ("/pair", "/unpair"):
-            return self._send(404, b"Not here.", TEXT)
+            return self._said(404, "page-not-here")
         if not _same_origin(headers):
-            return self._send(403, b"Forms are taken only from this page.", TEXT)
+            return self._said(403, "form-elsewhere")
         if len(body) > BODY_LIMIT:
-            return self._send(413, b"A form here is at most 16 KB.", TEXT)
+            return self._said(413, "form-too-large", most=BODY_LIMIT // 1024)
         form = {k: v[0] for k, v in parse_qs(body.decode("utf-8", "replace")).items()}
         if not self.may_try(peer):
-            return self.home("Too many forms refused from this address: wait a minute.", 429)
+            return self.home("forms-refused-lately", 429)
         if not self.window():
             self.wrong(peer)
             return self.home(CLOSED, 403)
@@ -104,9 +104,9 @@ class Page:
     def post_pair(self, form: dict, peer: str) -> Answer:
         try:
             shown = self.courier.pair(form.get("code", ""))
-        except ValueError as err:
+        except ValueError:
             self.wrong(peer)
-            return self.home(str(err), 422)
+            return self.home("code-invalid", 422)
         log.info("took a pairing code on its page, from %s", peer)
         return self.page(
             "Paired",
@@ -120,14 +120,15 @@ class Page:
     def post_unpair(self, form: dict, peer: str) -> Answer:
         if form.get("confirm", "").strip() != "UNPAIR":
             self.wrong(peer)
-            return self.home("Must be UNPAIR, typed in capitals: nothing changed.", 422)
+            return self.home("unpair-not-typed", 422)
         self.courier.unpair()
         log.info("unpaired on its page, from %s", peer)
         return self._send(303, b"", TEXT, {"Location": "/"})
 
     # ---------- rendering ----------
 
-    def home(self, message: str | None = None, status: int = 200) -> Answer:
+    def home(self, refused: str | None = None, status: int = 200) -> Answer:
+        """The page, with a form's refusal above it by its code."""
         c = self.courier
         state = c.state()
         p = c.pairing
@@ -153,16 +154,14 @@ class Page:
                 _row("Its server", f'<span class="mono small">{e(keys.short(p.server_fp))}</span>')
             )
         rows.append(_row("Version", f"{e(VERSION)} · protocol {PROTOCOL}"))
-        return self.page(
-            title, sub, _notice(message) + "".join(rows) + self._actions(state), status
-        )
+        notice = _notice(texts.text(refused)) if refused else ""
+        return self.page(title, sub, notice + "".join(rows) + self._actions(state), status)
 
     def _actions(self, state: str) -> str:
         left = self.window()
         if not left:
-            return f'<p class="small dim">{e(CLOSED)}</p>'
-        n = math.ceil(left / 60)
-        until = f"Open for {n} more minute{'s' if n != 1 else ''}."
+            return f'<p class="small dim">{e(texts.text(CLOSED))}</p>'
+        until = texts.text("page-open-for", {"minutes": math.ceil(left / 60)})
         pair = (
             '<form method="post" action="/pair"><label class="field"><span>Pairing code</span>'
             '<input class="in" name="code" placeholder="mkc1.…" autocomplete="off" '
@@ -198,12 +197,13 @@ class Page:
     def _send(self, status: int, body: bytes, kind: str, extra: dict | None = None) -> Answer:
         return status, {**HEADERS, "Content-Type": kind, **(extra or {})}, body
 
+    def _said(self, status: int, code: str, **values) -> Answer:
+        """A refusal of a request that is no form of the page, as plain text."""
+        return self._send(status, texts.text(code, values).encode(), TEXT)
 
-# Why its actions are not open: told on the page, and as a form's refusal.
-CLOSED = (
-    "Pairing and unpairing here are open only in the first 15 minutes after Courier starts: "
-    "restart it on its host to open them again."
-)
+
+# Why its actions are not open, by its code: told on the page, and as a form's refusal.
+CLOSED = "page-closed"
 
 
 def _same_origin(headers: dict) -> bool:

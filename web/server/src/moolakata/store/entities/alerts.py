@@ -10,10 +10,13 @@ class Alert(Kept):
     id: str
     kind: str
     causeKey: str
-    title: str
+    # Its words as their code and values (JSON), made when it is shown (S12.11, S17.3.11).
+    titleCode: str
     seenSince: dt.datetime
+    titleValues: str = "{}"
     userId: str | None = None
-    about: str = ""
+    aboutCode: str | None = None
+    aboutValues: str = "{}"
     link: str | None = None
     fix: str | None = None
     icon: str = "alert"

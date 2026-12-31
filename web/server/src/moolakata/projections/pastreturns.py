@@ -155,11 +155,6 @@ def first_last(asset_class: str) -> tuple[int, int] | None:
     return (min(years), max(years)) if years else None
 
 
-def shipped(start: int, end: int) -> bool:
-    """Whether the span from `start` to `end` holds a year any class ships."""
-    return start <= LAST and end >= FIRST and start <= end
-
-
 def span_returns(start: int, end: int) -> dict[str, list[float | None]]:
     """Each class that ships returns, its return for each year of the span in order, None for a
     year it has none of (S6.4.2.5.1)."""

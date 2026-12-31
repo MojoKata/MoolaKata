@@ -43,7 +43,7 @@ def split_occ(ticker: str) -> tuple[str, str]:
     strike)."""
     occ = ticker.removeprefix("O:")
     if len(occ) < 16:
-        raise SourceError(f"{ticker} is not an OCC option ticker")
+        raise SourceError("ticker-not-occ", ticker=ticker)
     return occ[:-15], occ[-15:]
 
 
@@ -80,7 +80,7 @@ class Cboe(Provider):
             try:
                 day = dt.date.fromisoformat(when[:10])
             except ValueError:
-                raise SourceError(f"{self.label} answered without a date for {chain}") from None
+                raise SourceError("source-no-date", source=self.label, chain=chain) from None
             self._chains[chain] = (day, {r["option"]: r for r in data.get("options") or []})
         return self._chains[chain]
 
@@ -90,11 +90,11 @@ class Cboe(Provider):
         try:
             body = self.get_json(f"{BASE}/{path}/{symbol}.json", not_listed=(403, 404))
         except NotListed:
-            raise NotListed(f"{self.label} does not list {symbol}") from None
+            raise NotListed("source-symbol-not-listed", source=self.label, symbol=symbol) from None
         try:
             return body.get("data")
         except AttributeError:
-            raise SourceError(f"{self.label} answered with something that is not JSON") from None
+            raise SourceError("source-not-json", source=self.label) from None
 
     def closes(self, ref: Ref, start: dt.date, end: dt.date) -> list[tuple[dt.date, Decimal]]:
         if ref.cls == "option":

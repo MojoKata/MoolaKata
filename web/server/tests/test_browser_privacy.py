@@ -152,8 +152,8 @@ def test_the_servers_lines_draw_their_amounts_blurred_and_in_the_persons_format(
         for a in h.c.get("/ui/api/dashboard").json()["attention"]
         if a["kind"] == "giving-behind"
     ]
-    assert line["text"].startswith("Giving is {0:0} behind pace")
-    whole = f"${round(Decimal(str(line['amounts'][0]))):,}"
+    assert line["text"].startswith("Giving is $") and line["code"] == "said-giving-behind"
+    whole = f"${round(Decimal(str(line['values']['behind']))):,}"
     page, problems = signed_in(browser, h, "/ui/", "main")
     private(page, problems, "/ui/", True)
     wait(page, "text=behind pace", problems)

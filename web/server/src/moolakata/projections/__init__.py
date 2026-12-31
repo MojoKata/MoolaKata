@@ -98,8 +98,8 @@ class BuiltOn:
     typed: dict[str, Decimal] | None = None
     whose: int = 0
     # The holdings of taxable accounts whose basis is not known, counted as all gain (S6.5.2):
-    # (account id, the holding's name).
-    unknown_basis: list[tuple[str, str]] = field(default_factory=list)
+    # (account id, the holding's name, its ticker or None).
+    unknown_basis: list[tuple[str, str, str | None]] = field(default_factory=list)
     # A typed amount for a what-if, whose crypto is all bitcoin (S6.3.1).
     what_if: bool = False
 
@@ -230,7 +230,7 @@ def built_on(s: Session, user_id: str, spec: dict) -> BuiltOn:
             if basis is None:
                 # Its whole value is gain (S6.5.2), named where the gains tax reads it.
                 if taxed:
-                    unknown.append((a.id, holding_name(s, part)))
+                    unknown.append((a.id, *holding_named(s, part)))
                 basis = Decimal(0)
             cost += basis
             if cls == "crypto" and part.position is not None:
@@ -263,13 +263,16 @@ def _basis(part) -> Decimal | None:
     return part.value
 
 
-def holding_name(s: Session, part) -> str:
-    """A holding as a note under the chart names it: its symbol, else its name; an item by its
-    name."""
+def holding_named(s: Session, part) -> tuple[str, str | None]:
+    """A holding as a note under the chart names it, as the app does: its name, and a
+    security's ticker after it (*Vanguard Total Stock Market (VTSAX)*); a security with no
+    name by its ticker alone, an item by its name (S6.5.2)."""
     if part.kind == "security":
         inst = s.get(Instrument, part.position.instrumentId)
-        return inst.symbol or inst.name or part.name
-    return part.name
+        if inst.name and inst.symbol:
+            return inst.name, inst.symbol
+        return inst.name or inst.symbol or part.name, None
+    return part.name, None
 
 
 def _seen(s: Session, viewer: str) -> set[str]:
@@ -871,8 +874,8 @@ def compute(s: Session, p: Projection, viewer: str) -> dict:
             if seen is None or i in seen
         ]
         out["basisUnknown"] = [
-            {"holding": h, "account": names[i]}
-            for i, h in prep.base.unknown_basis
+            {"holding": h, "ticker": t, "account": names[i]}
+            for i, h, t in prep.base.unknown_basis
             if seen is None or i in seen
         ]
     elif p.goal == "education":
@@ -1010,24 +1013,47 @@ def _education_answer(s: Session, prep: Prepared, result, inputs: dict) -> dict:
     }
 
 
-def headline(result: dict) -> Said:
+def basis_note(result: dict) -> Said | None:
+    """The note under a retirement's chart naming each holding whose basis is not known, counted
+    as all gain (S6.5.2); None when there is none."""
+    unknown = result.get("basisUnknown") or []
+    if not unknown:
+        return None
+    return said(
+        "said-basis-unknown",
+        holdings=[
+            words.entry("said-ticker-in", holding=u["holding"], ticker=u["ticker"],
+                        account=u["account"])
+            if u.get("ticker")
+            else words.entry("said-holding-in", holding=u["holding"], account=u["account"])
+            for u in unknown
+        ],
+    )  # fmt: skip
+
+
+def headline(result: dict) -> Said | str:
     answer = result.get("answer")
     if answer is None:
         # Why it cannot be worked out names no amount: its words, and the field's label when
         # they do not name it, as the screen says them away from it (S12.15.4).
         first = result["unready"][0]
-        return Said(away_from(first["field"], first["code"], first["values"], UNREADY_LABELS))
+        return away_from(first["field"], first["code"], first["values"], UNREADY_LABELS)
     if answer["kind"] == "education":
         return said(
-            f"{answer['funded']:.0f}% funded for {answer['name']}'s {answer['years']} years"
+            "said-education-funded",
+            funded=answer["funded"],
+            name=answer["name"],
+            years=answer["years"],
         )
     if answer["kind"] == "retirement":
         return said(
-            f"{answer['chance'] * 100:.0f}% chance the money lasts to {answer['horizonAge']}"
+            "said-retirement-chance", chance=answer["chance"] * 100, age=answer["horizonAge"]
         )
     return said(
-        f"{answer['chance'] * 100:.0f}% chance of {{0:0}} by {answer['date']}",
-        Decimal(str(answer["target"])),
+        "said-savings-chance",
+        chance=answer["chance"] * 100,
+        target=Decimal(str(answer["target"])),
+        date=answer["date"],
     )
 
 

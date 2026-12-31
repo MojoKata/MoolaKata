@@ -42,10 +42,7 @@ MOVES: dict[str, dict[str | None, str]] = {
 }
 EVENTS = tuple(MOVES)
 
-REFUSED = {
-    "approve": ("not-requested", "Only a request can be approved."),
-    "link-again": ("already-linked", "These two servers are already linked."),
-}
+REFUSED = {"approve": "not-requested", "link-again": "already-linked"}
 
 # Which calls the peer may make in each state (link-protocol.md §4): the routes' finders. A
 # paused link still exchanges and delivers, its removals alone (§4.3.6).
@@ -75,10 +72,9 @@ def step(state: str | None, broken: bool, event: str) -> Step:
     """The link after `event`, or LinkError when its state doesn't allow it."""
     moves = MOVES[event]
     if state not in moves or (event == "link-again" and state != "ended" and not broken):
-        code, message = REFUSED.get(
-            event, ("state-invalid", f"A link that is {state or 'not made'} cannot take {event}.")
-        )
-        raise LinkError(code, message)
+        if event in REFUSED:
+            raise LinkError(REFUSED[event])
+        raise LinkError("state-invalid", "link-cannot-take", state=state or "none", event=event)
     to = moves[state]
     if event == "not-linked":
         marked = True

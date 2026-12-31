@@ -6,12 +6,13 @@ pairing follows. Against a MoolaKata that signs its answers as the protocol says
 
 import json
 import logging
+import re
 import time
 from urllib.parse import urlsplit
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from moolakata_connector import client, keys, signing
+from moolakata_connector import client, keys, signing, texts
 from moolakata_connector.core import FORGET, ConnectionState, Core
 from moolakata_connector.drivers import Driver, File, Result
 
@@ -94,10 +95,7 @@ def test_after_a_restart_it_attaches_to_the_server_paired_with_and_no_other(tmp_
     again = Core(tmp_path, transport=moola)
     with pytest.raises(client.ServerError) as e:
         again.tick()
-    assert (e.value.code, str(e.value)) == (
-        "fingerprint-mismatch",
-        "The server's key is not the one paired with.",
-    )
+    assert (e.value.code, str(e.value)) == ("fingerprint-mismatch", texts.text("server-key-other"))
     assert again.server is None and len(moola.calls) == 2
     # Something else at the address, or nothing there: waited for, never a reason to stop.
     moola.hello = lambda: (404, {"detail": "Not Found"})
@@ -112,10 +110,8 @@ def test_after_a_restart_it_attaches_to_the_server_paired_with_and_no_other(tmp_
     moola.hello = down
     with pytest.raises(client.ServerError) as e:
         again.tick()
-    assert (e.value.code, str(e.value)) == (
-        "server-unreachable",
-        f"The server at {ADDRESS} is not answering (ConnectionRefusedError); waiting for it",
-    )
+    said = {"address": ADDRESS, "kind": "ConnectionRefusedError"}
+    assert (e.value.code, str(e.value)) == ("server-unreachable", texts.text("server-silent", said))
     # Not paired at all: a round does nothing.
     lone = Core(tmp_path / "lone", transport=moola)
     lone.tick()
@@ -146,10 +142,13 @@ def test_the_loop_waits_longer_after_each_bad_round_and_never_dies(tmp_path, cap
     caplog.set_level(logging.WARNING, logger="connector")
     core.run_forever()
     assert [s[:2] for s in seen] == [(0, 300), (15, 15), (30, 30), (60, 60)]
-    assert seen[1][2] == "ServerError: refused (503)"
+    assert seen[1][2] == "ServerError: " + texts.text("server-refused", {"status": 503})
     assert seen[2][2] == "ServerError: it failed there"
     assert core.retry == 0 and core.last_error is None and core.next_wait() == 300
-    assert "report failed, trying again in 15s: refused (503)" in caplog.text
+    assert (
+        "report failed, trying again in 15s: " + texts.text("server-refused", {"status": 503})
+        in caplog.text
+    )
     st = core.status()
     assert st["reachable"] and st["retryIn"] is None and st["lastReport"]
 
@@ -171,7 +170,7 @@ def test_a_pairing_whose_vault_lost_its_action_key_reports_nothing_and_says_pair
     core, _ = paired(tmp_path, moola)
     core.vault.path.unlink()
     core.vault.create()
-    with pytest.raises(Exception, match="this pairing has no action key: pair again"):
+    with pytest.raises(Exception, match=re.escape(texts.text("pairing-no-action-key"))):
         core.tick()
     assert moola.calls == []
 
@@ -258,7 +257,8 @@ def test_a_lock_that_lands_mid_round_collects_runs_and_posts_nothing(tmp_path):
     core.tick()
     assert core.vault.locked and ran == []
     assert [f.name for f in c.backlog] == ["old.ofx"]
-    assert c.message.startswith("1 waiting: not posted yet (VaultError: the vault is locked")
+    said = {"n": 1, "why": "unposted", "kind": "VaultError", "said": texts.text("vault-locked")}
+    assert c.message == texts.text("files-waiting", said)
     assert moola.paths() == ["/connector/v1/report"], "nothing taken, posted or reported after"
     core.unlock(phrase)
     assert core.vault.get("Conn_1") == {"token": "t"}, "the box waits for an unlocked report"
@@ -282,13 +282,13 @@ def test_an_answer_not_sent_as_json_is_refused_as_not_moolakatas(tmp_path):
             client.hello(moola, ADDRESS)
         assert (e.value.code, str(e.value)) == (
             "not-moolakata",
-            f"{ADDRESS} does not answer as a server the connector pairs with: check the address.",
+            texts.text("server-not-ours", {"address": ADDRESS}),
         )
         with pytest.raises(client.ServerError) as e:
             server.call("/connector/v1/report", {}, key=key)
         assert (e.value.code, str(e.value), e.value.status) == (
             "not-moolakata",
-            f"{ADDRESS} answered with a body that is not JSON.",
+            texts.text("server-not-json", {"address": ADDRESS}),
             200,
         )
 
@@ -313,10 +313,7 @@ def test_a_box_that_doesnt_open_here_is_named_and_files_nothing(tmp_path):
     ):
         c.state = c.message = None
         core._collect(c, box, "t")
-        assert (c.state, c.message) == (
-            "failing",
-            "the credentials were sealed for another connector",
-        )
+        assert (c.state, c.message) == ("failing", texts.text("box-other-connector"))
     assert core.vault.ids() == [] and moola.calls == []
 
 
@@ -353,7 +350,7 @@ def test_a_run_that_fails_asks_for_a_sign_in_or_keeps_new_credentials(tmp_path, 
     core._run(c)
     assert (c.state, c.message, c.sign_in) == (
         "new",
-        "waiting for credentials",
+        texts.text("credentials-waited"),
         "https://bank.example/s",
     )
     assert "The server was not told of a sign-in; the report carries it" in caplog.text
@@ -366,7 +363,8 @@ def test_a_run_that_fails_asks_for_a_sign_in_or_keeps_new_credentials(tmp_path, 
     core.vault.put("Conn_1", {"token": "t"})
     asking.outcome = KeyError("accounts")
     core._run(c)
-    assert (c.state, c.message) == ("failing", "KeyError: 'accounts'")
+    said = {"kind": "KeyError", "why": "'accounts'"}
+    assert (c.state, c.message) == ("failing", texts.text("driver-failed", said))
     asking.outcome = Result("ok", "1 statement", credentials={"token": "fresh"})
     core._run(c)
     assert c.state == "ok" and core.vault.get("Conn_1") == {"token": "fresh"}

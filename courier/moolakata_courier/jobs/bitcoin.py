@@ -32,7 +32,7 @@ from decimal import Decimal
 
 import httpx
 
-from .. import egress
+from .. import egress, texts
 from ..calls import Call, register
 from ..signing import Refused
 from . import bitcoin_script as bs
@@ -61,8 +61,14 @@ GENESIS = 1_231_006_505  # the first block's time: none is earlier
 
 
 class Failed(Exception):
-    """The source did not answer, refused, or answered what does not read: its words name
-    the source and the kind of failure, never an address or an amount."""
+    """The source did not answer, refused, or answered what does not read: the code of its
+    words and their values (S17.3.11), which name the source and the kind of failure, never an
+    address or an amount."""
+
+    def __init__(self, reason: str, **values) -> None:
+        self.reason = reason
+        self.values = values
+        super().__init__(texts.text(reason, values))
 
 
 @dataclass(frozen=True)
@@ -77,16 +83,9 @@ class Source:
     wallet: str | None = None  # a node's wallet for the account
     at: dt.datetime | None = None  # the stub's moment: the server's clock
 
-    @property
-    def name(self) -> str:
-        """The source, in a failure's words."""
-        if self.kind == "esplora":
-            return httpx.URL(self.url).host
-        if self.kind == "electrum":
-            return "The Electrum server"
-        if self.kind == "bitcoinNode":
-            return "The Bitcoin node"
-        return "The stub source"
+    def said(self) -> dict:
+        """The source, as a failure's words name it: its kind, and an explorer by its host."""
+        return {"kind": self.kind, "host": httpx.URL(self.url).host if self.url else ""}
 
     def hosts(self) -> tuple[frozenset[str], frozenset[str]]:
         """The host it reaches, and whether an admin typed it (which may be a private address,
@@ -100,30 +99,30 @@ class Source:
         return frozenset(), frozenset()
 
 
-def _invalid(message: str) -> Refused:
-    return Refused("bitcoin-invalid", message)
+def _invalid(reason: str, **values) -> Refused:
+    return Refused("bitcoin-invalid", reason=reason, **values)
 
 
 def source(body: dict) -> Source:
     """The call's source, every field checked: refused `bitcoin-invalid` otherwise."""
     src = body.get("source")
     if not isinstance(src, dict) or src.get("kind") not in KINDS:
-        raise _invalid("A bitcoin call must name its source: esplora, electrum or bitcoinNode.")
+        raise _invalid("bitcoin-source-missing")
     kind = src["kind"]
     if kind == "esplora":
         url = src.get("url")
         if not isinstance(url, str) or len(url) > 500:
-            raise _invalid("An Esplora source must name its address.")
+            raise _invalid("esplora-address-missing")
         try:
             parsed = httpx.URL(url)
             host = parsed.host  # read here: a host IDNA refuses (`xn--`) raises as it is read
         except httpx.InvalidURL, UnicodeError:
-            raise _invalid("An Esplora source must name its address.") from None
+            raise _invalid("esplora-address-missing") from None
         if parsed.scheme not in ("https", "http") or not host:
-            raise _invalid("An Esplora source must name its address.")
+            raise _invalid("esplora-address-missing")
         out = Source(kind, url=url.rstrip("/"))
         if parsed.scheme == "http" and not out.hosts()[1]:
-            raise _invalid("A public explorer is reached over https only.")
+            raise _invalid("explorer-https-only")
         return out
     if kind == "stub":
         at = src.get("at")
@@ -132,25 +131,23 @@ def source(body: dict) -> Source:
         except ValueError:
             when = None
         if when is None or when.tzinfo is None:
-            raise _invalid("The stub source must name the moment it is read at.")
+            raise _invalid("stub-moment-missing")
         return Source(kind, at=when)
     host, port, tls = src.get("host"), src.get("port"), src.get("tls")
     if not isinstance(host, str) or not HOST.fullmatch(host):
-        raise _invalid("An own node must name its host.")
+        raise _invalid("node-host-missing")
     if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
-        raise _invalid("An own node must name its port.")
+        raise _invalid("node-port-missing")
     if not isinstance(tls, bool):
-        raise _invalid("An own node must say whether it uses TLS.")
+        raise _invalid("node-tls-missing")
     cert = src.get("certificate")
     if cert is not None and not (isinstance(cert, str) and CERTIFICATE.fullmatch(cert)):
-        raise _invalid("A certificate must be named by its SHA-256, in hex.")
+        raise _invalid("certificate-not-sha256")
     user, wallet = src.get("user"), src.get("wallet")
     if user is not None and not (isinstance(user, str) and 0 < len(user) <= 200):
-        raise _invalid("A node's RPC user must be text.")
+        raise _invalid("node-user-invalid")
     if wallet is not None and not (isinstance(wallet, str) and WALLET.fullmatch(wallet)):
-        raise _invalid(
-            "A node's wallet must be named by letters, digits, dots, dashes or underscores."
-        )
+        raise _invalid("node-wallet-invalid")
     return Source(
         kind,
         host=host.lower().rstrip("."),
@@ -165,11 +162,11 @@ def source(body: dict) -> Source:
 def addresses(body: dict) -> list[str]:
     a = body.get("addresses")
     if not isinstance(a, list) or len(a) > MAX_ADDRESSES:
-        raise _invalid(f"A bitcoin call names at most {MAX_ADDRESSES:,} addresses.")
+        raise _invalid("bitcoin-addresses-too-many", most=MAX_ADDRESSES)
     out = []
     for x in a:
         if not isinstance(x, str) or not bs.is_address(x):
-            raise _invalid("A bitcoin call names mainnet addresses only.")
+            raise _invalid("bitcoin-addresses-mainnet")
         # A bech32 address in lower case, as every source writes it, whichever case it was
         # typed in: the answer names it so.
         x = x.lower() if x[:3].lower() == "bc1" else x
@@ -239,7 +236,7 @@ class Answer:
             return  # listed for it, but paying it nothing and spending nothing of it
         if txid not in self.txs:
             if len(self.txs) >= MAX_TRANSACTIONS:
-                raise Failed("too many transactions for one batch")
+                raise Failed("bitcoin-batch-too-many", most=MAX_TRANSACTIONS)
             h = tx["height"]
             if h is not None and h > self.height:
                 raise ValueError("a block past the chain's height")
@@ -291,11 +288,11 @@ class Esplora:
             raise
         except httpx.HTTPError as e:
             # The error's kind only: its text may carry the URL, which names an address.
-            raise Failed(f"{self.src.name} did not answer ({type(e).__name__}).") from None
+            raise Failed("source-silent", error=type(e).__name__, **self.src.said()) from None
         if r.status_code == 429:
-            raise Failed(f"{self.src.name} asked to slow down (429); it is tried again later.")
+            raise Failed("source-slow-down", **self.src.said())
         if r.status_code >= 400:
-            raise Failed(f"{self.src.name} answered {r.status_code}.")
+            raise Failed("source-status", status=r.status_code, **self.src.said())
         if "json" in r.headers.get("content-type", ""):
             return json.loads(r.text, parse_float=Decimal)
         return r.text
@@ -324,7 +321,7 @@ class Esplora:
                     break
                 page = self._get(f"/address/{a}/txs/chain/{_txid(confirmed[-1]['txid'])}")
             else:
-                raise Failed(f"{self.src.name} has too many transactions for one address.")
+                raise Failed("source-address-too-many", **self.src.said())
         return out.out()
 
 
@@ -373,8 +370,12 @@ class Electrum:
         hosts, typed = self.src.hosts()
         try:
             s = egress.connect(self.guard, self.src.host, self.src.port, hosts, typed)
+        except egress.Coded as e:
+            raise Failed(e.reason, **e.values) from None
         except (OSError, httpx.HTTPError) as e:
-            raise Failed(f"{self.src.host}:{self.src.port} did not answer: {e}") from None
+            raise Failed(
+                "node-silent", host=self.src.host, port=self.src.port, error=type(e).__name__
+            ) from None
         if self.src.tls:
             # Electrum servers mostly use a certificate they made themselves: trusted by the
             # fingerprint an admin confirmed, never by the system's roots (S19.3.4, S1.6.2.4).
@@ -385,18 +386,20 @@ class Electrum:
                 s = ctx.wrap_socket(s, server_hostname=self.src.host)
             except OSError as e:
                 s.close()
-                raise Failed(f"{self.src.host}:{self.src.port} did not answer: {e}") from None
+                # TLS's own reason (WRONG_VERSION_NUMBER) says what to fix: a port not TLS's.
+                why = getattr(e, "reason", None) or str(e) or type(e).__name__
+                raise Failed(
+                    "node-silent", host=self.src.host, port=self.src.port, error=why
+                ) from None
             self.seen = hashlib.sha256(s.getpeercert(binary_form=True) or b"").hexdigest()
             if not self.testing and self.seen != self.src.certificate:
                 s.close()
                 raise Refused(
                     "certificate-changed",
-                    "The Electrum server's certificate is not the one trusted: an admin "
-                    "confirms it in Settings › Bitcoin."
+                    reason="certificate-untrusted"
                     if self.src.certificate
-                    else "Not confirmed yet: confirm the Electrum server's certificate in "
-                    "Settings › Bitcoin.",
-                    certificate=self.seen,
+                    else "certificate-unconfirmed",
+                    extra={"certificate": self.seen},
                 )
         self.sock = s
 
@@ -405,12 +408,12 @@ class Electrum:
             while b"\n" not in self.buf:
                 chunk = self.sock.recv(65536)
                 if not chunk:
-                    raise Failed("The Electrum server closed the connection.")
+                    raise Failed("electrum-closed")
                 self.buf += chunk
                 if len(self.buf) > egress.MAX_ANSWER:
-                    raise Failed("The Electrum server's answer is larger than allowed.")
+                    raise Failed("electrum-too-large", most=egress.MAX_ANSWER >> 20)
         except OSError as e:
-            raise Failed(f"The Electrum server stopped answering ({type(e).__name__}).") from None
+            raise Failed("electrum-stopped", error=type(e).__name__) from None
         line, self.buf = self.buf.split(b"\n", 1)
         return line
 
@@ -425,24 +428,24 @@ class Electrum:
         try:
             self.sock.sendall(msg.encode() + b"\n")
         except OSError as e:
-            raise Failed(f"The Electrum server stopped answering ({type(e).__name__}).") from None
+            raise Failed("electrum-stopped", error=type(e).__name__) from None
         while True:
             try:
                 out = json.loads(self._line(), parse_float=Decimal)
             except ValueError:
                 out = None
             if not isinstance(out, dict):
-                raise Failed(f"The Electrum server's answer to {method} could not be read.")
+                raise Failed("electrum-unread", method=method)
             if out.get("id") is None and "method" in out:
                 continue
             if out.get("id") != self.n:
-                raise Failed(f"The Electrum server answered another request than {method}.")
+                raise Failed("electrum-other-request", method=method)
             break
         if out.get("error"):
-            raise Failed(f"The Electrum server refused {method}.")
+            raise Failed("electrum-refused", method=method)
         result = out.get("result")
         if want is not None and not isinstance(result, want):
-            raise Failed(f"The Electrum server's answer to {method} is not what was asked.")
+            raise Failed("electrum-not-asked", method=method)
         return result
 
     def close(self) -> None:
@@ -562,26 +565,26 @@ class BitcoinNode:
         except egress.Refused:
             raise
         except httpx.HTTPError as e:
-            raise Failed(f"The Bitcoin node did not answer ({type(e).__name__}).") from None
+            raise Failed("rpc-silent", error=type(e).__name__) from None
         if r.status_code == 401:
-            raise Failed("The Bitcoin node refused the RPC user or password.")
+            raise Failed("rpc-sign-in-refused")
         try:
             # Amounts in BTC, read as decimals: a float would lose a sat (S1.6.4).
             out = json.loads(r.text, parse_float=Decimal)
         except ValueError:
-            raise Failed(f"The Bitcoin node answered {r.status_code}.") from None
+            raise Failed("rpc-status", status=r.status_code) from None
         if not isinstance(out, dict):
-            raise Failed(f"The Bitcoin node's answer to {method} could not be read.")
+            raise Failed("rpc-unread", method=method)
         if out.get("error"):
             if quiet:
                 return None
-            raise Failed(f"The Bitcoin node refused {method}.")
+            raise Failed("rpc-refused", method=method)
         return out.get("result")
 
     def _tip(self) -> int:
         info = self.call("getblockchaininfo")
         if info.get("chain") != "main":
-            raise Failed("The Bitcoin node follows another chain than mainnet.")
+            raise Failed("rpc-not-mainnet")
         return _int(info["blocks"], 0, 10**8)
 
     def test(self) -> dict:
@@ -606,7 +609,7 @@ class BitcoinNode:
             if not isinstance(done, list) or not all(
                 isinstance(x, dict) and x.get("success") is True for x in done
             ):
-                raise Failed("The Bitcoin node did not import the addresses.")
+                raise Failed("rpc-not-imported")
 
     def read(self, wanted: list[str]) -> dict:
         name = self.src.wallet
@@ -628,7 +631,7 @@ class BitcoinNode:
                 break
             skip += 500
         else:
-            raise Failed("The Bitcoin node has too many transactions for one wallet.")
+            raise Failed("rpc-wallet-too-many")
         prevs: dict[str, dict | None] = {}
         for txid, (height, when) in seen.items():
             tx = self._made(name, txid, height, when, prevs)
@@ -684,15 +687,15 @@ def _node_password(courier, src: Source) -> str:
     if held is None:
         raise Refused(
             "needs-credential",
-            f"The Bitcoin node's password is not set for {src.host}: enter it in Settings › "
-            "Bitcoin.",
+            reason="node-password-unset",
+            extra={"host": src.host, "bound": None},
             host=src.host,
-            bound=None,
         )
     if held.host != src.host:
         raise Refused(
             "needs-credential",
-            f"The Bitcoin node's password is set for {held.host}, not {src.host}: enter it again.",
+            reason="node-password-elsewhere",
+            extra={"host": src.host, "bound": held.host},
             host=src.host,
             bound=held.host,
         )
@@ -716,19 +719,19 @@ def run(courier, body: dict) -> dict:
     test = body.get("test") is True
     wanted = [] if test else addresses(body)
     if not test and src.kind == "bitcoinNode" and src.wallet is None:
-        raise _invalid("A node's read must name the account's wallet.")
+        raise _invalid("node-wallet-missing")
     r = reader(courier, src)
     try:
         return r.test() if test else r.read(wanted)
     except Failed as e:
-        raise Refused("source-failed", str(e)) from None
+        raise Refused("source-failed", reason=e.reason, **e.values) from None
     except (ArithmeticError, AttributeError, LookupError, TypeError, ValueError) as e:
         # By the error's kind alone, as its text may name an address.
         raise Refused(
-            "source-failed", f"{src.name}'s answer could not be read ({type(e).__name__})."
+            "source-failed", reason="bitcoin-unread", error=type(e).__name__, **src.said()
         ) from None
-    except egress.Refused as e:
-        raise Refused("source-failed", f"{src.name} is not reached: {e}.") from None
+    except egress.Coded as e:
+        raise Refused("source-failed", reason=e.reason, **e.values) from None
 
 
 def _hosts(body: dict) -> frozenset[str]:

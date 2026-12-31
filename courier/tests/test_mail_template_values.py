@@ -110,7 +110,7 @@ def faults(kind) -> list[tuple]:
         ("empty", [], "mail-value-invalid"),
         ("not a list", ENTRY, "mail-value-invalid"),
         ("past its most", [ENTRY] * (kind.most + 1), "mail-value-too-long"),
-        ("an entry not values", ["Statement due"], "mail-value-invalid", "entry of alerts"),
+        ("an entry not values", ["Statement due"], "mail-value-invalid", "alerts"),
         ("an entry missing a field", [{"title": "Statement due"}], "mail-value-missing", "about"),
         ("an entry with another field", [{**ENTRY, "link": ADDRESS}], "mail-value-extra", "link"),
         ("its field too long", [{**ENTRY, "title": "x" * 201}], "mail-value-too-long", "title"),
@@ -134,55 +134,72 @@ def test_a_value_of_another_kind_or_past_its_limit_is_refused_by_its_key(
     with pytest.raises(T.Invalid) as e:
         T.check(name, {**good(name), key: value}, ADDRESS)
     assert e.value.code == code
-    assert named in e.value.message, e.value.message
+    named_in = {e.value.values.get("key"), e.value.values.get("entry")}
+    named_in |= set(str(e.value.values.get("keys", "")).split(", "))
+    assert named in named_in, e.value.values
 
 
-def test_each_refusal_reads_whole():
-    def said(name, values, address=ADDRESS) -> str:
+def test_each_refusal_names_its_problem_by_its_code_and_values():
+    """Each refusal's words are Courier's table's, made by their code (S17.3.11): the code
+    names the problem, the values what it is about."""
+
+    def said(name, values, address=ADDRESS) -> tuple[str, dict]:
         with pytest.raises(T.Invalid) as e:
             T.check(name, values, address)
-        return e.value.message
+        return e.value.reason, e.value.values
 
     invite = good("invitation")
+    email = {"email": "invitation", "entry": "none"}
+    alerts = {"email": "", "entry": "alerts"}
     assert said("invitation", {**invite, "household": "x" * 61}) == (
-        "Too long: household is at most 60 characters."
+        "mail-value-too-long",
+        {"key": "household", "most": 60},
     )
     assert said("invitation", {**invite, "days": 0}) == (
-        "Must be a whole number from 1 to 30: days is not."
+        "mail-value-not-count",
+        {"key": "days", "least": 1, "most": 30},
     )
     assert said("invitation", {**invite, "link": "https://evil.example/"}) == (
-        f"Must be a link at {ADDRESS}: link is not."
+        "mail-link-elsewhere",
+        {"key": "link", "at": ADDRESS},
     )
-    assert said("invitation", invite, None) == "Must be a link at the server address: link is not."
+    assert said("invitation", invite, None) == (
+        "mail-link-elsewhere",
+        {"key": "link", "at": "none"},
+    )
     assert said("invitation", {k: v for k, v in invite.items() if k != "link"}) == (
-        "Must give every value the invitation email takes: link is missing."
+        "mail-value-missing",
+        {"keys": "link", "n": 1, **email},
     )
     assert said("invitation", {"name": "Dave"}) == (
-        "Must give every value the invitation email takes: by, household, username, link, days "
-        "are missing."
+        "mail-value-missing",
+        {"keys": "by, household, username, link, days", "n": 5, **email},
     )
     assert said("invitation", {**invite, "text": "x", "html": "y"}) == (
-        "Cannot take values the invitation email does not name: html, text."
+        "mail-value-extra",
+        {"keys": "html, text", **email},
     )
-    assert said("invitation", "name=Dave") == (
-        "Must be values by their keys: the values of the invitation email are not."
-    )
+    assert said("invitation", "name=Dave") == ("mail-values-not-keyed", email)
     digest = good("alert-digest")
     assert said("alert-digest", {**digest, "alerts": [{"title": "t"}]}) == (
-        "Must give every value each entry of alerts takes: about is missing."
+        "mail-value-missing",
+        {"keys": "about", "n": 1, **alerts},
     )
     assert said("alert-digest", {**digest, "alerts": [ENTRY] * 101}) == (
-        "Too long: alerts holds at most 100."
+        "mail-list-too-long",
+        {"key": "alerts", "most": 100},
     )
     assert said("access-token", {**good("access-token"), "until": "2026-W52-1"}) == (
-        "Must be a day such as 2026-12-28: until is not."
+        "mail-value-not-day",
+        {"key": "until"},
     )
     for name in ("a-letter-of-its-own", None, 5):
         with pytest.raises(T.Invalid) as e:
             T.check(name, {}, ADDRESS)
-        assert (e.value.code, e.value.message) == (
+        assert (e.value.code, e.value.reason, e.value.values) == (
             "mail-template-unknown",
-            f"No such email: {name!r} is not a template.",
+            "mail-template-unknown",
+            {"name": str(name)},
         )
 
 

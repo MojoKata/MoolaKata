@@ -199,16 +199,13 @@ def test_a_documents_reason_names_its_account_as_typed(server, frozen):
         ("1099 (composite)", brk["id"]),
         ("1099-INT", bank["id"]),
     ]
-    assert sorted((e["form"], e["why"]) for e in d["expected"]) == [
-        (
-            "1099 (composite)",
-            "From Brokerage {main}: a taxable brokerage account",
-        ),
-        (
-            "1099-INT",
-            {"text": "From Savings {{old}}: {0:0} or more of interest", "amounts": ["10.00"]},
-        ),
+    # Each reason by its code and values, the account's name as typed (S17.3.11).
+    assert sorted((e["form"], e["why"]["text"]) for e in d["expected"]) == [
+        ("1099 (composite)", "From Brokerage {main}: a taxable brokerage account"),
+        ("1099-INT", "From Savings {old}: $10 or more of interest"),
     ]
+    interest = next(e["why"] for e in d["expected"] if e["form"] == "1099-INT")
+    assert interest["values"] == {"account": "Savings {old}", "why": "interest", "least": "10.00"}
 
 
 def test_a_preparer_helps_but_cannot_delete(server, couple):

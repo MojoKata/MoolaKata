@@ -11,7 +11,8 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy import false, select
 from sqlalchemy.orm import Session
 
-from ..said import Said, esc, said
+from .. import words
+from ..said import Said, said
 from ..store.entities.accounts import Account, Transaction
 from ..store.entities.budgets import Budget, BudgetAccount
 from ..store.sortings import ordered
@@ -257,12 +258,10 @@ def estimate(
         monthly = max(rest, ZERO) / months
         yearly = sum((abs(x.usual) * (4 if x.every == "quarter" else 1) for x in found), ZERO)
         each = sorted(found, key=lambda x: x.payee.lower())
-        named = ", ".join(f"{esc(x.payee)} {{{i}:0}} a {x.every}" for i, x in enumerate(each))
-        figures_ = [_round(abs(x.usual)) for x in each]
-        besides = ""
-        if _round(monthly):
-            besides = f", and {{{len(figures_)}:0}} a month besides"
-            figures_.append(_round(monthly))
+        bills_ = [
+            words.entry("said-bill", payee=x.payee, amount=_round(abs(x.usual)), every=x.every)
+            for x in each
+        ]
         total = yearly + monthly * 12
         # A reserve is for a cost that comes now and then, never income (S7.10).
         reserve = b.reserves and c.kind in ("expense", "savings")
@@ -271,7 +270,12 @@ def estimate(
             _round(total / 12 if reserve else total),
             "month" if reserve else "year",
             "recurring",
-            said(f"recurring: {named}{besides}", *figures_),
+            said(
+                "said-recurring",
+                bills=bills_,
+                besides="yes" if _round(monthly) else "no",
+                monthly=_round(monthly),
+            ),
             target=_round(yearly) if reserve else None,
         )
     return sorted(

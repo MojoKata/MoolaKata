@@ -109,8 +109,9 @@ shared with you, as its mix is.
 
 A holding in a taxable account whose cost basis is not known yet counts its whole value as gain,
 so its withdrawals pay the gains rate on all of it, never less tax than it may owe. Each is named
-under the chart, by its symbol and its account; its lots' basis, once set, takes its place. Cash counts no gain; a precious-metals item counts the gain over its own cost
-basis.
+under the chart by its name, its ticker after it, and its account (*Basis not known: Vanguard
+Total Stock Market (VTSAX) in Schwab counted as all gain*); its lots' basis, once set, takes its
+place. Cash counts no gain; a precious-metals item counts the gain over its own cost basis.
 
 ## Taxes on withdrawals and RMDs {#taxes-on-withdrawals}
 
@@ -194,10 +195,15 @@ Left blank, it is refused.
 ## Contributions per Year {#contributions}
 
 What is added each year until retirement, by where it goes: **Taxable** (a brokerage account,
-savings), **Tax-deferred** (a 401(k), 403(b), 457(b) or traditional IRA, the people's as their
-tax-deferred money is today) and **Tax-free** (a Roth IRA or Roth part, an HSA). Each is its own
+savings), **Tax-deferred** (a 401(k), 403(b), 457(b) or traditional IRA; for a couple, the one
+person its **Whose** names) and **Tax-free** (a Roth IRA or Roth part, an HSA). Each is its own
 amount, never split as the money is today; all three rise by the one growth and stop together.
 Left blank, one is none.
+
+## Whose {#contribution-whose}
+
+For a couple, which of the two the tax-deferred contribution goes to: it joins their tax-deferred
+money, and their RMDs. The first person's to start with.
 
 ## Grows yearly by (%) {#contribution-growth}
 

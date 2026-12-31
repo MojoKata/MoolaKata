@@ -404,7 +404,7 @@ def test_only_an_item_over_5000_needs_an_appraisal(jane):
                   amount=amount, description=what))  # fmt: skip
     notes = [plain(n) for n in jane.get("/ui/api/giving").json()["notes"]]
     assert [n for n in notes if "appraisal" in n] == [
-        "A piano to Goodwill is over $5,000: it needs a qualified appraisal."
+        "A piano to Goodwill is over $5,000: it needs a qualified appraisal"
     ]
     assert any("Form 8283" in n for n in notes)
 
@@ -847,8 +847,8 @@ def test_form_8283_is_for_deductible_goods_over_500_and_an_appraisal_for_an_item
     assert giving.tax_notes(gifts) == []
     notes = giving.tax_notes([_goods("5000"), _goods("5000.01", "A painting")])
     assert [n.plain() for n in notes] == [
-        "Goods given this year come to over $500: Form 8283 goes with the return.",
-        "A painting to Goodwill is over $5,000: it needs a qualified appraisal.",
+        "Goods given this year come to over $500: Form 8283 goes with the return",
+        "A painting to Goodwill is over $5,000: it needs a qualified appraisal",
     ]
 
 

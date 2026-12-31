@@ -21,7 +21,7 @@ class Tiingo(Provider):
 
     def _headers(self) -> dict:
         if not self.key:
-            raise SourceError("Tiingo needs its API key")
+            raise SourceError("source-key-needed", source=self.label)
         return {"Authorization": f"Token {self.key}", "Content-Type": "application/json"}
 
     def closes(self, ref: Ref, start: dt.date, end: dt.date) -> list[tuple[dt.date, Decimal]]:

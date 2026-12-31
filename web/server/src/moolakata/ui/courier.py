@@ -10,7 +10,7 @@ from sqlalchemy import false, select
 
 from ..courier import client, manage
 from ..courier.client import CourierError
-from ..errors import Problem, refuse, relay
+from ..errors import Problem, passed_on, refuse
 from ..links import keys
 from ..people import owners
 from ..store.entities.courier import CourierCredential
@@ -257,8 +257,9 @@ AT_FIELD = {"key-invalid": "apiKey"}
 def _problem(e: CourierError) -> Problem:
     """The server's own codes as they are; a refusal of Courier's own, which its protocol
     names (courier/protocol.md §7), as `courier-refused` with Courier's words."""
-    if e.code in CourierError.CODES or e.code == "not-found":
-        return relay(None, e.code, e.message, STATUS.get(e.code, 502))
+    if e.code in CourierError.CODES or e.code == "not-found" or e.parts is not None:
+        # The server's own, or Courier's with the values and pieces it made them from.
+        return passed_on(None, e, STATUS.get(e.code, 502))
     return refuse(None, "courier-refused", 502, why=e.message)
 
 

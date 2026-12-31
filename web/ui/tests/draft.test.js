@@ -501,10 +501,13 @@ Deno.test('a refusal away from its field says its field as its subject (S12.15.4
   const away = /** @type {any} */ (awayFrom(refusalOf('whole-unread', {}, 'groupIds')));
   equal(away.parts.slice(1), msg.parts('whole-unread').slice(1), 'the rest as it is');
   equal(plainSaid(away).startsWith('Group'), true, 'its text made from its pieces');
-  const amount = /** @type {any} */ (
-    awayFrom({ field: 'amount', message: { text: 'At least {0}.', amounts: [500] } })
-  );
-  equal(amount, { text: 'At least {0}.', amounts: [500] }, 'words with no subject as they are');
+  const least = {
+    text: 'At least $500.00.',
+    parts: ['At least ', { value: 'a', text: '$500.00', type: 'money' }, '.'],
+    values: { a: 500 },
+  };
+  const amount = /** @type {any} */ (awayFrom({ field: 'amount', message: least }));
+  equal(amount, least, 'words with no subject as they are');
   equal(
     awayFrom({ field: 'username', message: 'Only an admin changes a username.' }),
     'Only an admin changes a username.',

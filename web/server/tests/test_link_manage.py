@@ -14,7 +14,7 @@ from conftest import make_user, sign_in
 from edits import attach, make, saved, share
 from sqlalchemy import select
 
-from moolakata import certs, clock, exactjson, ids, people, settings
+from moolakata import certs, clock, exactjson, ids, people, settings, words
 from moolakata.ids import SYSTEM
 from moolakata.links import PROTOCOL, changes, client, keys, manage, sealed, serve, signing
 from moolakata.links import copy as lcopy
@@ -176,7 +176,7 @@ def test_a_certificate_key_presented_unannounced_waits_for_an_admin_and_the_link
     since the first such call; accepted, it is the one pinned, the failure gone, and the
     acceptance is in the admins' activity naming the admin."""
     said = "peer.test presented a certificate key other than the one this link was made with."
-    peer.answer = _refusing(client.LinkError("certificate-changed", said, offered=ROGUE))
+    peer.answer = _refusing(client.LinkError("certificate-changed", said=said, offered=ROGUE))
     first = _link(server, peerCert=PINNED, peerCertNext=NEXT)
     again = _link(server, peerCert=PINNED, lastError="unreachable", failingSince=EARLIER)
     for link_id in (first, again):
@@ -204,8 +204,8 @@ def test_a_peer_with_no_link_with_this_one_marks_the_link_broken_and_says_what_t
     link says to end it or link again and has failed since the first failure. An ended or new
     link takes no mark, but says so all the same, and the peer's refusal is what the caller
     gets."""
-    said = "The other server has no link with this one: end it, or link again."
-    peer.answer = _refusing(client.LinkError("not-linked", "no such link"))
+    said = words.text("link-gone-there")
+    peer.answer = _refusing(client.LinkError("not-linked", said="no such link"))
     fresh = _link(server)
     failing = _link(server, state="paused", failingSince=EARLIER)
     ended = _link(server, state="ended")
@@ -287,7 +287,13 @@ def test_a_link_ended_answer_to_this_sides_own_end_ends_nothing_more(server, pee
     ending the link. Kept as a second guard behind the lifecycle (an ended link takes no new
     end): shown on a link still active, which only a hand-made row is at that call."""
     link_id = _link(server)
-    peer.answer = _refusing(client.LinkError("link-ended", client.refusal("link-ended", 403)))
+    peer.answer = _refusing(
+        client.LinkError(
+            "link-ended",
+            *client.refusal("link-ended", 403)[:1],
+            **client.refusal("link-ended", 403)[1],
+        )
+    )
     with pytest.raises(client.LinkError):
         manage.call(server, link_id, "/link/v1/end")
     assert _row(server, link_id).state == "active"
@@ -337,7 +343,7 @@ def test_a_link_that_cant_be_told_now_keeps_none_of_the_others_from_being_told(
 
     def answer(path, data):
         if len(peer.calls) == 1:
-            raise client.LinkError("unreachable", "https://peer-?.test did not answer.")
+            raise client.LinkError("unreachable", said="https://peer-?.test did not answer.")
         return {"ok": True}
 
     peer.answer = answer
@@ -497,10 +503,7 @@ def test_a_server_without_the_key_the_code_names_is_sent_nothing(server, peer, i
     inviter.answer = {"protocol": 3, **({"key": keys.b64(_new_key())} if other else {})}
     with pytest.raises(client.LinkError) as e:
         manage.join(server, inviter.code(), _admin(server))
-    assert (e.value.code, e.value.message) == (
-        "fingerprint-mismatch",
-        "The server at that address does not have the key the code names: nothing was sent.",
-    )
+    assert (e.value.code, e.value.reason) == ("fingerprint-mismatch", "fingerprint-mismatch")
     assert peer.calls == []
     with server.db.read(unscoped="test") as s:
         assert s.scalars(select(Link)).all() == []
@@ -512,10 +515,7 @@ def test_joining_a_server_already_linked_is_refused_before_anything_is_sent(serv
     have = _link(server, peerKey=keys.b64(inviter.key))
     with pytest.raises(client.LinkError) as e:
         manage.join(server, inviter.code(), _admin(server))
-    assert (e.value.code, e.value.message) == (
-        "already-linked",
-        "These two servers are already linked.",
-    )
+    assert (e.value.code, e.value.reason) == ("already-linked", "already-linked")
     assert peer.calls == []
     assert (_row(server, have).state, _row(server, have).deleted) == ("active", False)
 
@@ -581,7 +581,8 @@ def invited(server, monkeypatch) -> tuple[str, str]:
     return link.id, manage.decode_code(code)["c"]
 
 
-CODE_USED = {"error": ("code-used", "That link code was used, expired or withdrawn.")}
+def _code_used(out: dict) -> bool:
+    return set(out) == {"error"} and out["error"].code == "code-used"
 
 
 @pytest.mark.parametrize(("sent", "pinned"), [(THEIRS, THEIRS), (None, None)])
@@ -616,7 +617,7 @@ def test_a_live_code_turns_its_invitation_into_a_request_from_the_joining_server
     assert _activity_since(server, before) == [
         ("link.request-received", SYSTEM, "link", link_id, True)
     ]
-    assert manage.answer_join(server, _new_key(), body) == CODE_USED
+    assert _code_used(manage.answer_join(server, _new_key(), body))
 
 
 def test_a_code_is_refused_from_the_instant_it_expires(server, invited, monkeypatch):
@@ -625,7 +626,7 @@ def test_a_code_is_refused_from_the_instant_it_expires(server, invited, monkeypa
     link_id, secret = invited
     body = {"code": secret, "address": "https://joiner.test"}
     monkeypatch.setattr(clock, "_fixed", NOW + dt.timedelta(hours=24))
-    assert manage.answer_join(server, _new_key(), body) == CODE_USED
+    assert _code_used(manage.answer_join(server, _new_key(), body))
     assert (_row(server, link_id).state, _row(server, link_id).peerKey) == ("invited", None)
     monkeypatch.setattr(clock, "_fixed", NOW + dt.timedelta(hours=24, microseconds=-1))
     assert manage.answer_join(server, _new_key(), body) == {}
@@ -638,7 +639,7 @@ def test_a_code_answers_only_its_own_invitation(server, invited):
     checks: test_store_shapes)."""
     link_id, secret = invited
     body = {"code": "no invitation's", "address": "https://joiner.test"}
-    assert manage.answer_join(server, _new_key(), body) == CODE_USED
+    assert _code_used(manage.answer_join(server, _new_key(), body))
     row = _row(server, link_id)
     assert (row.state, row.codeHash) == ("invited", hashlib.sha256(secret.encode()).hexdigest())
 
@@ -804,7 +805,7 @@ def test_ending_a_link_removes_its_users_now_and_one_gone_before_stays_gone_sinc
 
 # ---------- approving, pausing, resuming and ending (S11.1, S11.6, S11.7.2)
 
-UNREACHABLE = client.LinkError("unreachable", "peer.test did not answer.")
+UNREACHABLE = client.LinkError("unreachable", said="peer.test did not answer.")
 
 
 def test_approving_a_request_names_the_admin_and_tells_the_other_server_when_it_can(server, peer):
@@ -895,10 +896,7 @@ def test_a_links_pulls_go_one_at_a_time_and_its_answers_never_wait_on_them():
         assert pulling.wait(30)
         with pytest.raises(client.LinkError) as e, pulls.answering("lnk_a"):
             pass
-        assert (e.value.code, e.value.message) == (
-            "busy",
-            "This server is pulling from yours: ask at the next exchange.",
-        )
+        assert (e.value.code, e.value.reason) == ("busy", "busy")
         with pulls.answering("lnk_b"):
             pass
     finally:
@@ -968,7 +966,11 @@ def test_a_link_waiting_for_the_other_servers_admin_sends_no_directory_and_waits
     peer's `link-requested` is no failure, so the link shows none, and nothing is raised."""
     link_id = _link(server, state="pending", gotUpTo=4)
     peer.answer = _exchanges(
-        client.LinkError("link-requested", client.refusal("link-requested", 403))
+        client.LinkError(
+            "link-requested",
+            *client.refusal("link-requested", 403)[:1],
+            **client.refusal("link-requested", 403)[1],
+        )
     )
     assert manage.exchange(server, link_id) is None
     assert _sent(peer) == [{"have": 4, "wantFull": False}]
@@ -1039,13 +1041,17 @@ def test_an_exchange_refused_for_now_or_failing_says_so_on_the_link(server, peer
     """S11.7.2: a peer pulling from this one is asked again next time, said on the link but
     no failure; S12.11.1: any other refusal fails the link since its first failure, a clock
     more than a minute off named as such (S12.11.1.1)."""
-    skew = client.LinkError("clock-skew", client.refusal("clock-skew", 401))
-    busy = client.LinkError("busy", client.refusal("busy", 409))
+    skew = client.LinkError(
+        "clock-skew", *client.refusal("clock-skew", 401)[:1], **client.refusal("clock-skew", 401)[1]
+    )
+    busy = client.LinkError(
+        "busy", *client.refusal("busy", 409)[:1], **client.refusal("busy", 409)[1]
+    )
     cases = [
         (busy, None, busy.message, None),
         (UNREACHABLE, None, UNREACHABLE.message, NOW),
         (UNREACHABLE, EARLIER, UNREACHABLE.message, EARLIER),
-        (skew, None, f"the clocks disagree: {skew.message}", NOW),
+        (skew, None, words.text("link-clocks-disagree"), NOW),
     ]
     for refusal, since, said, failing in cases:
         link_id = _link(server, failingSince=since)
@@ -1061,20 +1067,32 @@ def test_an_exchange_the_peer_ended_or_has_no_link_for_is_kept_as_the_call_said(
     """S11.6: the peer's `link-ended` ends the link here too, quietly; its `not-linked` is
     raised, the link saying to end it or link again."""
     ended = _link(server)
-    peer.answer = _exchanges(client.LinkError("link-ended", client.refusal("link-ended", 403)))
+    peer.answer = _exchanges(
+        client.LinkError(
+            "link-ended",
+            *client.refusal("link-ended", 403)[:1],
+            **client.refusal("link-ended", 403)[1],
+        )
+    )
     assert manage.exchange(server, ended) is None
     row = _row(server, ended)
     assert (row.state, row.endedAt, row.lastError, row.failingSince) == ("ended", NOW, None, None)
 
     broken = _link(server)
-    peer.answer = _exchanges(client.LinkError("not-linked", client.refusal("not-linked", 403)))
+    peer.answer = _exchanges(
+        client.LinkError(
+            "not-linked",
+            *client.refusal("not-linked", 403)[:1],
+            **client.refusal("not-linked", 403)[1],
+        )
+    )
     with pytest.raises(client.LinkError) as e:
         manage.exchange(server, broken)
     assert e.value.code == "not-linked"
     row = _row(server, broken)
     assert (row.brokenAt, row.lastError, row.failingSince) == (
         NOW,
-        "The other server has no link with this one: end it, or link again.",
+        words.text("link-gone-there"),
         NOW,
     )
 
@@ -1547,7 +1565,7 @@ def test_a_document_that_cannot_be_delivered_never_holds_its_change_back(
     assert r.status_code == 200
 
     def send_file(*a, **kw):
-        raise client.LinkError("file-refused", "The other server refused the file.")
+        raise client.LinkError("file-refused", said="The other server refused the file.")
 
     monkeypatch.setattr(client, "send_file", send_file)
     peer.answer = _pulled(_answer(copyKey=COPY_KEY), [])

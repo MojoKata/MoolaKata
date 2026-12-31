@@ -10,7 +10,7 @@ from sqlalchemy import false, select
 
 from ..connector import manage
 from ..connector.manage import ConnectorError
-from ..errors import Problem, relay
+from ..errors import Problem, passed_on
 from ..links import keys
 from ..people import owners
 from ..store import scoping
@@ -221,7 +221,7 @@ def pair(request: Request, c: Caller = Depends(admin)):
     try:
         row, code = manage.pair_code(srv, c.id)
     except ConnectorError as e:
-        raise relay(None, e.code, e.message) from None
+        raise passed_on(None, e) from None
     return PairingOut(
         code=code,
         expiresAt=row.codeExpiresAt,

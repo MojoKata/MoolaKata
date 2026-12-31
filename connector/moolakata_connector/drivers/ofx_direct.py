@@ -9,6 +9,7 @@ import re
 import uuid
 from urllib.parse import urlsplit
 
+from .. import texts
 from . import Account, Driver, File, Result
 
 BANK_TYPES = ("CHECKING", "SAVINGS", "MONEYMRKT", "CREDITLINE")
@@ -21,13 +22,8 @@ ACCTID = re.compile(r"<ACCTID>([^<\r\n]+)")
 STATEMENTS = re.compile(r"<(STMTTRNRS|CCSTMTTRNRS|INVSTMTTRNRS)>.*?</\1>", re.S)
 STATUS_CODE = re.compile(r"<STATUS>\s*<CODE>(\d+)", re.S)
 # Sign-on codes (OFX 1.0.2 §2.5.1.6, §2.5.1.5) that ask the owner, not the connector.
-SIGN_IN_AGAIN = {
-    "15500": "the institution refused the sign-in",
-    "15501": "the institution refused the sign-in",
-    "15502": "the institution locked the sign-in: unlock it there, then sign in again",
-    "15503": "the institution refused the sign-in",
-    "15000": "the institution asks for a new password: change it there, then sign in again",
-}
+SIGN_IN_AGAIN = {"15500": "refused", "15501": "refused", "15502": "locked", "15503": "refused",
+                 "15000": "password"}  # fmt: skip
 
 
 def _stamp(d: dt.datetime) -> str:
@@ -45,11 +41,9 @@ def _v(value, what: str) -> str:
     try:
         text.encode("cp1252")
     except UnicodeEncodeError:
-        raise Unsendable(
-            f"the {what} holds a character an OFX request cannot carry: nothing was sent"
-        ) from None
+        raise Unsendable(texts.text("ofx-value-unsendable", {"what": what})) from None
     if any(ch in text for ch in "\r\n"):
-        raise Unsendable(f"the {what} holds a line break: nothing was sent")
+        raise Unsendable(texts.text("ofx-value-line-break", {"what": what}))
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
@@ -129,7 +123,7 @@ class OfxDirect(Driver):
     ) -> Result:
         url = str(settings.get("url") or "")
         if not url.startswith("https://"):
-            return Result("failing", "the OFX server's address must be https")
+            return Result("failing", texts.text("ofx-not-https"))
         since = dt.date.today() - dt.timedelta(days=90)
         for a in accounts:
             if a.last4 and a.last4 == str(settings.get("accountId", ""))[-4:]:
@@ -145,17 +139,14 @@ class OfxDirect(Driver):
         text = r.body.decode("latin-1", "replace")
         code = SIGNON_CODE.search(text)
         if r.status != 200 or not code:
-            return Result("failing", f"the OFX server answered {r.status}")
+            return Result("failing", texts.text("ofx-answered", {"status": r.status}))
         if code.group(1) != "0":
             if code.group(1) in SIGN_IN_AGAIN:
-                return Result("needs-sign-in", SIGN_IN_AGAIN[code.group(1)])
+                said = {"why": SIGN_IN_AGAIN[code.group(1)]}
+                return Result("needs-sign-in", texts.text("ofx-sign-in", said))
             if code.group(1) == "3000":
-                return Result(
-                    "failing",
-                    "the institution asks for a second factor, which OFX Direct Connect cannot "
-                    "give: download its files and upload them instead",
-                )
-            return Result("failing", f"the OFX server refused (code {code.group(1)})")
+                return Result("failing", texts.text("ofx-second-factor"))
+            return Result("failing", texts.text("ofx-refused", {"code": code.group(1)}))
         last4 = str(settings.get("accountId", ""))[-4:]
         found = [
             {"name": settings.get("accountType", "").title(), "last4": m.strip()[-4:]}
@@ -163,13 +154,13 @@ class OfxDirect(Driver):
         ]
         body, refused = _only(r.body, last4)
         if refused:
-            return Result("failing", f"the OFX server refused the statement (code {refused})")
+            return Result("failing", texts.text("ofx-statement-refused", {"code": refused}))
         files = [
             File(a.id, f"ofx-{dt.date.today():%Y-%m-%d}.ofx", body, "ofx")
             for a in accounts
             if a.last4 == last4
         ]
-        message = f"{len(files)} statement{'s' if len(files) != 1 else ''}"
+        message = texts.text("statements", {"n": len(files)})
         if not files:
-            message = "no account here names this institution account"
+            message = texts.text("ofx-no-account")
         return Result("ok", message, found=found, files=files)

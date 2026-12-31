@@ -33,6 +33,7 @@ from dataclasses import dataclass
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
+from .. import words
 from .keys import b64, fingerprint, raw_public, unb64
 
 SKEW = 60  # seconds a call's time may be off
@@ -62,14 +63,38 @@ CONN = Scheme("Conn", "MK-CONN-1")
 
 
 class Refused(Exception):
-    """A call that isn't from a linked server, or not now. `retry_after`: the seconds a caller
-    waits before asking again, for a refusal that is only for now."""
+    """A call that isn't from a linked server, or not now: its code (link-protocol.md §7), and
+    its words, made from the table by their own code, `reason` (the code itself unless that
+    names several problems), and values (S17.3.11); or words another part made, said as they
+    came (`said`, a file's reader's). `retry_after`: the seconds a caller waits before asking
+    again, for a refusal that is only for now."""
 
-    def __init__(self, code: str, message: str, retry_after: float | None = None):
-        super().__init__(message)
+    def __init__(self, code: str, retry_after: float | None = None, *, reason: str | None = None,
+                 said: str | None = None, **values):  # fmt: skip
         self.code = code
-        self.message = message
+        self.reason = reason or code
+        self.values = values
+        self.said = said
         self.retry_after = retry_after
+        super().__init__(self.message)
+
+    @property
+    def message(self) -> str:
+        if self.said is not None:
+            return self.said
+        return words.text(self.reason, self.values) if words.known(self.reason) else ""
+
+    def answer(self) -> dict:
+        """The refusal as its answer carries it: the code and words, and, made from the table,
+        their own code, values and pieces, so the caller says them as they came."""
+        out = {"code": self.code, "message": self.message}
+        if self.said is None and words.known(self.reason):
+            out |= {
+                "reason": self.reason,
+                "values": words.wire(self.reason, self.values),
+                "parts": words.wire_parts(self.reason, self.values),
+            }
+        return out
 
 
 def _lines(*parts) -> bytes:
@@ -178,20 +203,20 @@ def verify_answer(
     digest=None,
     scheme: Scheme = LINK,
 ) -> None:
-    who = "linked server" if scheme is LINK else "server"
+    who = "link" if scheme is LINK else "server"
     try:
         t = int(headers[scheme.h("Time")])
         sig = unb64(headers[scheme.h("Signature")])
     except KeyError, ValueError:
-        raise Refused("answer-unsigned", f"The {who}'s answer was not signed.") from None
+        raise Refused("answer-unsigned", reason="answer-not-signed", who=who) from None
     if abs((now if now is not None else time.time()) - t) > SKEW:
-        raise Refused("clock-skew", f"Not accepted: the {who}'s clock is more than a minute off.")
+        raise Refused("clock-skew", reason="answer-clock-off", who=who)
     try:
         Ed25519PublicKey.from_public_bytes(public).verify(
             sig, _answer_lines(scheme, status, digest or body_hash(body), t, asked)
         )
     except InvalidSignature:
-        raise Refused("bad-signature", f"The answer is not signed by the {who}.") from None
+        raise Refused("bad-signature", reason="answer-forged", who=who) from None
 
 
 class Nonces:
@@ -232,27 +257,25 @@ def verify_request(
 ) -> Caller:
     """The verified caller's key, or Refused. Which link (or connector) it belongs to is the
     caller's check. `digest`: a body read as a stream, by its SHA-256."""
-    who = "A linked server's" if scheme is LINK else "The connector's"
+    who = "link" if scheme is LINK else "connector"
     try:
         public = unb64(headers[scheme.lower("key")])
         t = int(headers[scheme.lower("time")])
         nonce = headers[scheme.lower("nonce")]
         sig = unb64(headers[scheme.lower("signature")])
     except KeyError, ValueError:
-        raise Refused("unsigned", f"{who} call must be signed.") from None
+        raise Refused("unsigned", reason="call-not-signed", who=who) from None
     # The nonce's bounds are tuning, as their own marks say.
     nonce_fits = NONCE_LEAST <= len(nonce) <= NONCE_MOST  # pragma: no mutate
     if len(public) != 32 or not nonce_fits:
-        raise Refused("unsigned", f"{who} call must be signed.")
+        raise Refused("unsigned", reason="call-not-signed", who=who)
     if abs((now if now is not None else time.time()) - t) > SKEW:
-        raise Refused(
-            "clock-skew", "Not accepted: the call's time is more than a minute off this server's."
-        )
+        raise Refused("clock-skew", reason="call-clock-off")
     msg = _lines(scheme.label, method.upper(), path, digest or body_hash(body), t, nonce, own_fp)
     try:
         Ed25519PublicKey.from_public_bytes(public).verify(sig, msg)
     except InvalidSignature, ValueError:
-        raise Refused("bad-signature", "The call's signature does not match its key.") from None
+        raise Refused("bad-signature", reason="call-forged") from None
     if not nonces.first(fingerprint(public), nonce):
-        raise Refused("replayed", "This call was already made.")
+        raise Refused("replayed", reason="call-replayed")
     return Caller(public, nonce)

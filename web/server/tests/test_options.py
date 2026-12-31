@@ -327,8 +327,8 @@ def test_out_of_the_money_expires_the_day_after(server, jane):
     assert expired["realized"] == "640.00"
     from moolakata import alerts
 
-    assert [(a.kind, a.title) for a in alerts.evaluate(server)] == [
-        ("option-expired", "MSFT 09 Oct 26 530 P expired: what happened?")
+    assert [(a.kind, a.titleCode, a.titleValues) for a in alerts.evaluate(server)] == [
+        ("option-expired", "alert-option-expired-title", '{"symbol": "MSFT 09 Oct 26 530 P"}')
     ]
 
 
@@ -861,7 +861,7 @@ def _trade(c, acct, **changed):
 
 def _refused(r):
     assert r.status_code == 422, r.text
-    return [(e["field"], e["code"], plain({"text": e["message"], "amounts": e.get("amounts", [])}))
+    return [(e["field"], e["code"], plain({"text": e["message"]}))
             for e in r.json()["errors"]]  # fmt: skip
 
 

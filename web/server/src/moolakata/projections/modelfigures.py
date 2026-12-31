@@ -105,18 +105,23 @@ def corrected(s: Session) -> set[str]:
 
 
 class Invalid(ValueError):
-    pass
+    """A figure's refusal: the code of its words (S17.3.11)."""
+
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
 
 
 def check(key: str, value) -> float:
     """One figure's own refusal: a coefficient is a number; a target, an amount above zero."""
     f = BY_KEY.get(key)
     if f is None:
-        raise Invalid("there is no such figure")
-    if not isinstance(value, int | float) or isinstance(value, bool) or not math.isfinite(value):
-        raise Invalid("a number")
-    if f.kind == "money" and value <= 0:
-        raise Invalid("an amount above zero")
+        raise Invalid("figure-unknown")
+    number = isinstance(value, int | float) and not isinstance(value, bool)
+    if f.kind == "money" and not (number and math.isfinite(value) and value > 0):
+        raise Invalid("target-invalid")
+    if not number or not math.isfinite(value):
+        raise Invalid("figure-not-number")
     return value
 
 
