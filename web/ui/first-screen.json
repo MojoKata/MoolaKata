@@ -444,7 +444,7 @@
     },
     "screens/linked.js": {
       "grid": true,
-      "total": 192003,
+      "total": 191999,
       "modules": [
         "api/fields.js",
         "app/categories.js",
@@ -636,7 +636,7 @@
     },
     "screens/projections.js": {
       "grid": true,
-      "total": 112290,
+      "total": 112286,
       "modules": [
         "api/fields.js",
         "app/draft.js",

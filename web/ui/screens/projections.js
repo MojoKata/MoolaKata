@@ -1321,14 +1321,14 @@ function MixOverTime({ f, setF, e, ages, start }) {
               : null}
             ${'date' in r || !ages.length
               ? html`
-                <${Field} label="Date" id=${`mix-date-${i}`} help="mix-date"
+                <${Field} label="Date" id=${`mix-date-${i}`} help="mix-at"
                   error=${errAt(e, `${at}.date`) || (ages.length ? null : errAt(e, at))}>
                   <${TypedInput} kind="date" value=${r.date || ''}
                     onInput=${(/** @type {string} */ v) => put(i, { ...r, date: v })} />
                   </${Field}>
               `
               : html`
-                <${Field} label="Age" id=${`mix-age-${i}`} help="mix-age"
+                <${Field} label="Age" id=${`mix-age-${i}`} help="mix-at"
                   error=${errAt(e, `${at}.age`)}>
                   <${SpinInput} min=${0} max=${120} value=${r.age ?? ''}
                     onInput=${(/** @type {string} */ v) =>

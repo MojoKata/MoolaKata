@@ -329,16 +329,11 @@ On a date, or at an age of one of the people in it, the year they reach it (*Jan
 retirement's people, or an education goal's beneficiary, whose birth year it needs. A savings
 target's points are dates. Each point comes after the one before it.
 
-## Date {#mix-date}
+## Date or age {#mix-at}
 
-The day the mix is reached: in the future, within 100 years, and after the point before it.
-Left blank, it is refused.
-
-## Age {#mix-age}
-
-The age the mix is reached at, the year the person reaches it: their age this year or more, and
-after the point before it. At their age this year, it is the mix from today. Left blank, it is
-refused.
+When the mix is reached, after the point before it. A **date**: in the future, within 100
+years. An **age**: the year the person reaches it, their age this year or more; at their age
+this year, it is the mix from today. Left blank, it is refused.
 
 ## Shares (%) {#mix-share}
 
