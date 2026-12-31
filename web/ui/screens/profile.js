@@ -1,6 +1,7 @@
 // Profile (requirements S12.2.16): name, sex, birthday and relationships (S10.10), email,
 // avatar, password, two-step sign-in (S10.1.6), time zone, alert emails, the bitcoin unit
 // (S1.6.4) and connections (S18.6.4). The theme is the sidebar's, each browser's (S12.1.1).
+import * as msg from '../kit/words.js';
 import { useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { said } from '../kit/amount.js';
@@ -731,7 +732,7 @@ function SetName({ close, title, ok, name = '', save }) {
   const [typed, setTyped] = useState(name);
   const [error, setError] = useState(/** @type {any} */ (null));
   const submit = async () => {
-    if (!typed.trim()) return setError({ message: 'This field is required.' });
+    if (!typed.trim()) return setError({ message: msg.text('set-name-required') });
     try {
       close(await save(typed.trim()));
     } catch (e) {
@@ -800,7 +801,7 @@ function Assumptions() {
       // Kept in the card's draft, saved with its Save (S6.3.2.2).
       save: (/** @type {string} */ name) => {
         if (sets.some((x) => x.name === name && keyOf(x) !== keyOf(shown))) {
-          return Promise.reject(new Error('Already taken: you have a set by that name.'));
+          return Promise.reject(new Error(msg.text('name-taken')));
         }
         rec.set('name', name);
         return Promise.resolve(name);

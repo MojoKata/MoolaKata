@@ -2,6 +2,7 @@
 // a calendar shows. Pure: a calendar date is `YYYY-MM-DD` text, never a Date in a time zone, so
 // nothing here shifts a day; a time of day is `HH:MM`, on the 24-hour clock.
 
+import * as msg from './words.js';
 export const MONTHS = [
   'January',
   'February',
@@ -95,13 +96,13 @@ export function readBirthday(text) {
     else unread = true;
   }
   const problems = [];
-  if (month === null) problems.push('Must have a month.');
-  if (day === null) problems.push('Must have a day.');
+  if (month === null) problems.push(msg.text('birthday-no-month'));
+  if (day === null) problems.push(msg.text('birthday-no-day'));
   if (month !== null && day !== null && !(day >= 1 && day <= daysIn(year ?? 2000, month))) {
     // 2000 is a leap year: Feb 29 without a year is a day February has.
-    problems.push('Must be a day that month has.');
+    problems.push(msg.text('birthday-not-in-month'));
   }
-  if (unread && !problems.length) problems.push('Must be a birthday such as Mar 14, 1979.');
+  if (unread && !problems.length) problems.push(msg.text('birthday-unread'));
   return problems.length ? { problems } : { value: { month, day, year } };
 }
 

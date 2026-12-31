@@ -96,10 +96,7 @@ def address_key(host: str | None) -> str:
 
 def too_many(wait: float, what: str) -> Problem:
     return Problem(
-        429,
-        "rate-limited",
-        f"Too many {what}. Try again in a moment.",
-        headers={"Retry-After": str(max(1, math.ceil(wait)))},
+        429, "rate-limited", {"what": what}, headers={"Retry-After": str(max(1, math.ceil(wait)))}
     )
 
 

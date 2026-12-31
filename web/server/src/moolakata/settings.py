@@ -391,19 +391,13 @@ def coerce(key: str, value: Any) -> Any:
     d = DEFINITIONS.get(key)
     if d is None:
         raise Problem(
-            422,
-            "unknown-setting",
-            f"There is no setting {key!r}.",
-            [FieldError(key, "unknown-setting", "There is no such setting.")],
+            422, "unknown-setting", {"key": repr(key)}, [FieldError(key, "setting-not-found")]
         )
     try:
         return d.check(value)
     except Invalid as e:
         raise Problem(
-            422,
-            e.code,
-            f"{key}: {e}",
-            [FieldError(key, e.code, e.words)],
+            422, e.code, errors=[FieldError(key, e.code, said=e.words)], said=f"{key}: {e}"
         ) from None
 
 

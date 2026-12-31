@@ -1,6 +1,7 @@
 // Profile › Connections (requirements S18.6, S18.7): a user's own
 // sign-ins at institutions, kept by the MoolaKata Connector. Credentials typed here are sealed
 // in this browser to the connector's key before anything is sent: MoolaKata can't read them.
+import * as msg from '../kit/words.js';
 import { useEffect, useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { api } from '../api/client.js';
@@ -202,7 +203,7 @@ export function ConnectionDialog({ close, connection }) {
     const v = /** @type {any} */ (info.data);
     if (!(await sealingKeyIsSigned(key, v?.actionKey, v?.sealingSignature))) {
       throw new Error(
-        "The connector's sealing key is not signed by the key an admin confirmed: nothing was sent. Pair the connector again.",
+        msg.text('connector-key-unsigned'),
       );
     }
     const box = await seal(plain, key, c.id);

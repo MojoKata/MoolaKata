@@ -1,6 +1,7 @@
 // Projections (requirements S6): the active plans being followed and the scenarios, one at a
 // time below them with its fan or paths, its answer, the assumptions in full, and its inputs.
 // A model, not a forecast.
+import * as msg from '../kit/words.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { html } from '../app/html.js';
@@ -1288,7 +1289,7 @@ function MakeActive({ close, p }) {
       if (/** @type {any} */ (e)?.code !== 'confirm-needed') throw e;
       asks.reload();
       throw new Error(
-        'Cannot make this plan active: another plan became active meanwhile, and is named above now.',
+        msg.text('plan-active-meanwhile'),
       );
     }
     close(true);

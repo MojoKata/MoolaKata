@@ -327,7 +327,7 @@ def doc_keys(srv, link_id: str, items: dict[str, Item]) -> dict[tuple[str, str, 
             except Problem:
                 lists[key] = {}
         if it.id not in lists[key]:
-            raise Problem(404, "not-found", "Not in this person's list.")
+            raise Problem(404, "not-in-list")
         return lists[key][it.id]
 
     def doc(it: Item, viewer: str, fn):

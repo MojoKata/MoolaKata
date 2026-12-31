@@ -2,6 +2,7 @@
 // of MoolaKata itself, kept without its server so it opens on any server that shows the note (a
 // linked household's copy included).
 
+import * as msg from './words.js';
 /** The longest address a link keeps. */
 export const LINK_MAX = 2000;
 
@@ -20,9 +21,9 @@ export const LINK_MAX = 2000;
  */
 export function readHref(text, own = []) {
   const t = String(text ?? '').trim();
-  if (!t) return { error: 'This field is required.' };
+  if (!t) return { error: msg.text('note-link-required') };
   if (t.length > LINK_MAX) {
-    return { error: `At most ${LINK_MAX.toLocaleString('en-US')} characters.` };
+    return { error: msg.text('note-link-too-long', { most: LINK_MAX }) };
   }
   const typed = /^www\./i.test(t) ? `https://${t}` : t;
   /** @type {URL} */
@@ -32,21 +33,21 @@ export function readHref(text, own = []) {
     // half an address is refused here, never later.
     url = new URL(typed);
   } catch {
-    return { error: 'Must be a whole address, starting https://.' };
+    return { error: msg.text('note-link-not-whole') };
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    return { error: 'Only http and https addresses.' };
+    return { error: msg.text('note-link-scheme') };
   }
   if (url.username || url.password) {
-    return { error: 'Cannot have a password in the address.' };
+    return { error: msg.text('note-link-password') };
   }
   const mine = own.find((o) => o.origin === url.origin);
   if (mine) {
-    if (!url.pathname.startsWith(mine.base)) return { error: 'Not a page of this server.' };
+    if (!url.pathname.startsWith(mine.base)) return { error: msg.text('note-link-not-ours') };
     const page = url.pathname.slice(mine.base.length) + url.search + url.hash;
     // A linked household's window is this server's own; the page there is the copy's.
     if (page.startsWith('linked/')) return { href: url.href };
-    return isPage(page) ? { page } : { error: 'Not a page of this server.' };
+    return isPage(page) ? { page } : { error: msg.text('note-link-not-ours') };
   }
   return { href: url.href };
 }

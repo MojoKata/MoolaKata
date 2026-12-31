@@ -22,7 +22,7 @@ from pydantic import Field, StringConstraints
 from sqlalchemy import false, select
 
 from .. import access, clock, documents, exactjson, ids, parsing, settings
-from ..errors import Problem, refuse
+from ..errors import FieldError, Problem, refuse, refuse_all, relay
 from ..importers import brokerage, csvfile, ofx, statements
 from ..importers.parsed import ParsedFile, ReadError, Row, Security
 from ..jobs import Job
@@ -307,30 +307,20 @@ async def upload(
         limit = settings.get(s, "importMaxMb") * 1024 * 1024
     data = await file.read(limit + 1)
     if len(data) > limit:
-        raise Problem(
-            413, "too-large", f"Too large: files must be at most {limit // (1024 * 1024)} MB."
-        )
+        raise Problem(413, "too-large", {"megabytes": limit // (1024 * 1024)})
     if not data:
-        raise refuse("file", "file-empty", "Empty file: choose one with something in it.")
+        raise refuse("file", "file-empty")
     # The type is checked from the content, never the name (S13.7.6).
     media = documents.sniff(data[:16])
     if media is not None:
         with srv.db.read(user=c.id) as s:
             if not settings.get(s, "readStatements"):
-                raise Problem(
-                    415,
-                    "statements-off",
-                    "Statements are not read on this server: import OFX, QFX or CSV files.",
-                )
+                raise Problem(415, "statements-off")
         job = srv.jobs.create("import", c.id)
         _pool.submit(_run_statement, srv, job, account_id, c.id, data, file.filename or "", media)
         return accepted(job)
     if not (ofx.looks_like_ofx(data) or csvfile.looks_like_csv(data)):
-        raise Problem(
-            415,
-            "unsupported-type",
-            "Must be an OFX, QFX or CSV file, or a statement as a PDF or a photo.",
-        )
+        raise Problem(415, "unsupported-type")
     job = srv.jobs.create("import", c.id)
     _pool.submit(_run, srv, job, account_id, c.id, data, file.filename or "file", None, False)
     return accepted(job)
@@ -342,11 +332,11 @@ def apply_mapping(upload_id: str, body: MappingIn, request: Request, c: Caller =
     held = _held_for(upload_id, c)
     problems = csvfile.check_mapping(body.mapping)
     if problems:
-        raise refuse(f"mapping.{problems[0][0]}", "mapping-incomplete", problems[0][1])
+        refuse_all([FieldError(f"mapping.{field}", code) for field, code in problems[:1]])
     try:
         parsing.read_csv(held.data, body.mapping, user=c.id)
     except ReadError as e:
-        raise refuse("mapping", "mapping-does-not-read", str(e)) from None
+        raise relay("mapping", "mapping-does-not-read", str(e)) from None
     with _held_lock:
         _held.pop(upload_id, None)
     job = srv.jobs.create("import", c.id)
@@ -821,25 +811,19 @@ def save_brokerage(
     held = _held_for(upload_id, c)
     b = held.statement
     if not isinstance(b, brokerage.Brokerage):
-        raise Problem(404, "upload-gone", "That upload has expired: choose the file again.")
+        raise Problem(404, "upload-gone")
     if body.periodEnd < body.periodStart:
-        raise refuse("periodEnd", "period-backwards", "Must end after it starts.")
+        raise refuse("periodEnd", "period-backwards")
     bad = next((r for r in body.rows if r.include and r.kind not in CASH_KINDS), None)
     if bad is not None:
-        raise refuse("rows", "row-not-cash", "Trades are not added here: enter them as trades.")
+        raise refuse("rows", "row-not-cash")
     for i, p in enumerate(body.positions):
         if not p.label.strip():
             # Kept by its name (S1.3.3.8.2): a blank one is refused, never kept unnamed. The
             # statement's own line names it, by its symbol or CUSIP.
             read = b.positions[i] if i < len(b.positions) else None
             who = p.symbol or (read and (read.symbol or read.cusip))
-            raise refuse(
-                "positions",
-                "position-unnamed",
-                f"A name is required for each position ({who})."
-                if who
-                else "A name is required for each position.",
-            )
+            raise refuse("positions", "position-unnamed-at" if who else "position-unnamed", who=who)
     cash = next((p for p in body.positions if p.cash and p.marketValue is not None), None)
     owners = _owners(srv, c, [held.accountId])
     with _prepared(srv, held, owners) as ready, srv.db.tx(user=c.id) as s:
@@ -896,9 +880,7 @@ def save_brokerage(
         snapshot = snapshot_kept(s, account)
         for p in body.positions:
             if p.instrumentId is not None and s.get(Instrument, p.instrumentId) is None:
-                raise refuse(
-                    "positions", "instrument-unknown", "Must be one of the instruments here."
-                )
+                raise refuse("positions", "instrument-unknown")
             inst_id = p.instrumentId
             if snapshot and not p.cash and inst_id is None and (p.symbol or p.label):
                 # Named by its label alone, a plan's fund; by a symbol, by its shape (S2.1).
@@ -1004,7 +986,7 @@ def _held_for(upload_id: str, c: Caller) -> Held:
     with _held_lock:
         held = _held.get(upload_id)
     if held is None or held.userId != c.id or held.until <= clock.now():
-        raise Problem(404, "upload-gone", "That upload has expired: choose the file again.")
+        raise Problem(404, "upload-gone")
     return held
 
 
@@ -1013,11 +995,7 @@ def _lines_read(body: StatementIn, st) -> None:
     what was read is refused, never looked for by its words instead (R3.11)."""
     for i, r in enumerate(body.rows):
         if r.line is not None and not 0 <= r.line < len(st.rows):
-            raise refuse(
-                f"rows.{i}.line",
-                "line-unknown",
-                f"Must be one of the {len(st.rows)} lines the statement was read as.",
-            )
+            raise refuse(f"rows.{i}.line", "line-unknown", rows_count=len(st.rows))
 
 
 def _checked(body: StatementIn, present: list[bool]) -> list[StatementRowIn]:
@@ -1028,15 +1006,10 @@ def _checked(body: StatementIn, present: list[bool]) -> list[StatementRowIn]:
     difference = body.closing - body.opening - sum((r.amount for r in counted), Decimal(0))
     if difference != 0 and not body.acceptDifference:
         raise refuse(
-            "acceptDifference",
-            "statement-does-not-add-up",
-            (
-                f"Not balanced: the transactions are {grouped(abs(difference))} short "
-                "of the closing balance. Correct them, or accept the difference."
-            ),
+            "acceptDifference", "statement-does-not-add-up", grouped=grouped(abs(difference))
         )
     if body.periodEnd < body.periodStart:
-        raise refuse("periodEnd", "period-backwards", "Must end after it starts.")
+        raise refuse("periodEnd", "period-backwards")
     return kept
 
 
@@ -1128,7 +1101,7 @@ def save_statement(
     srv = server(request)
     held = _held_for(upload_id, c)
     if held.statement is None:
-        raise Problem(404, "upload-gone", "That upload has expired: choose the file again.")
+        raise Problem(404, "upload-gone")
     if held.parts is not None:
         return _save_part(srv, c, upload_id, held, body)
     _lines_read(body, held.statement)
@@ -1171,11 +1144,11 @@ def save_statement(
 def _save_part(srv, c: Caller, upload_id: str, held: Held, body: StatementIn) -> JobOut:
     n = len(held.parts)
     if body.part is None or not 0 <= body.part < n:
-        raise refuse("part", "part-unknown", f"Must be one of the statement's {n} parts.")
+        raise refuse("part", "part-unknown", n=n)
     if not body.leftOut:
         _lines_read(body, held.parts[body.part])
         if not body.accountId:
-            raise refuse("accountId", "account-missing", "This field is required.")
+            raise refuse("accountId", "account-missing")
         with srv.db.read(user=c.id) as s:
             access.account(s, c.id, body.accountId, "write")
             _checked(body, _marked(body.rows, _present(s, body.accountId)))
@@ -1249,14 +1222,12 @@ async def keep_upload(
         reads = settings.get(s, "readStatements")
     data = await file.read(limit + 1)
     if len(data) > limit:
-        raise Problem(
-            413, "too-large", f"Too large: files must be at most {limit // (1024 * 1024)} MB."
-        )
+        raise Problem(413, "too-large", {"megabytes": limit // (1024 * 1024)})
     if not data:
-        raise refuse("file", "file-empty", "Empty file: choose one with something in it.")
+        raise refuse("file", "file-empty")
     media = documents.sniff(data[:16])
     if media is None:
-        raise Problem(415, "unsupported-type", "Must be a statement: a PDF or a photo of one.")
+        raise Problem(415, "statement-type-unsupported")
     job = srv.jobs.create("import", c.id)
     _pool.submit(_run_keep, srv, job, account_id, c.id, data, file.filename or "", media, reads)
     return accepted(job)
@@ -1302,9 +1273,9 @@ def keep_statement(upload_id: str, body: KeepIn, request: Request, c: Caller = D
     srv = server(request)
     held = _held_for(upload_id, c)
     if body.periodStart is None or body.periodEnd is None:
-        raise refuse("periodEnd", "period-missing", "This field is required.")
+        raise refuse("periodEnd", "period-missing")
     if body.periodEnd < body.periodStart:
-        raise refuse("periodEnd", "period-backwards", "Must end after it starts.")
+        raise refuse("periodEnd", "period-backwards")
     digest = hashlib.sha256(held.data).hexdigest()
     owners = _owners(srv, c, [held.accountId])
     with _prepared(srv, held, owners) as ready, srv.db.tx(user=c.id) as s:
@@ -1317,7 +1288,7 @@ def keep_statement(upload_id: str, body: KeepIn, request: Request, c: Caller = D
             )
         ).first()
         if twice is not None:
-            raise refuse("file", "statement-kept-already", "This statement is already here.", 409)
+            raise refuse("file", "statement-kept-already", 409)
         inst = statements.period_and_institution(held.lines or [])[2]
         r = _keep_file(
             s,
@@ -1449,7 +1420,7 @@ def forget_ignored_line(body: IgnoredLine, request: Request, c: Caller = Depends
 def get_job(job_id: str, request: Request, c: Caller = Depends(caller)):
     job = server(request).jobs.get(job_id, c.id)
     if job is None:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     return job_out(job)
 
 
@@ -1531,7 +1502,7 @@ def _kept_import(s, c: Caller, import_id: str, want: str = "write") -> tuple[Imp
     added or let go by who may change it (S1.9.3)."""
     imp = s.get(Import, import_id)
     if imp is None or imp.deleted:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     account, _ = access.account(s, c.id, imp.accountId, want)
     return imp, account
 
@@ -1567,7 +1538,7 @@ def add_left_out(import_id: str, body: LeftOutIn, request: Request, c: Caller = 
     before each (S1.9.3); one still before it is refused at its place, in the transaction save's
     words. The rows left are answered; with none left, its alert ends."""
     if not body.rows:
-        raise refuse("rows", "rows-missing", "This field is required.")
+        raise refuse("rows", "rows-missing")
     srv = server(request)
     with srv.db.tx(user=c.id) as s:
         imp, account = _kept_import(s, c, import_id)
@@ -1582,7 +1553,7 @@ def _left_out_record(ctx, record_id: str) -> ImportLeftOut:
     """A live row left out, of an import whose account the caller may change."""
     x = ctx.s.get(ImportLeftOut, record_id)
     if x is None or x.deleted:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     _kept_import(ctx.s, ctx.caller, x.importId)
     return x
 
@@ -1608,13 +1579,11 @@ def _left_out_delete(ctx, x: ImportLeftOut) -> None:
 
 
 def _left_out_kept(ctx, *_args) -> None:
-    raise refuse(None, "left-out-kept", "Cannot add a row left out here: it is kept by its import.")
+    raise refuse(None, "left-out-kept")
 
 
 def _left_out_unchanged(ctx, *_args) -> None:
-    raise refuse(
-        None, "left-out-unchanged", "Cannot change a row left out: add it, or leave it out."
-    )
+    raise refuse(None, "left-out-unchanged")
 
 
 save.register(

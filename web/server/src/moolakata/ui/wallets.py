@@ -10,7 +10,7 @@ from .. import access, activity
 from ..bitcoin import descriptor as bd
 from ..bitcoin import keys as bk
 from ..bitcoin import wallet
-from ..errors import Problem, refuse
+from ..errors import Problem, refuse, relay
 from ..store.entities.accounts import WalletKey
 from .conventions import ExactRoute, Model, Quantity, if_match, version_of
 from .deps import Caller, caller, server
@@ -64,7 +64,7 @@ MAX_ENTRIES = 1000  # keys, descriptors and addresses
 def _wallet_account(s, c: Caller, account_id: str, want: str):
     a, lv = access.account(s, c.id, account_id, want)
     if a.type != "crypto-wallet":
-        raise refuse(None, "not-a-wallet", "Only a self-custody wallet holds keys and addresses.")
+        raise refuse(None, "not-a-wallet")
     return a, lv
 
 
@@ -150,22 +150,18 @@ def checked(text: str, gap_limit: int) -> list:
     """The keys and addresses typed for a wallet, refused at once when anything looks like a
     private key or seed phrase; the refusal never repeats it."""
     if len(text) > MAX_TEXT:
-        raise refuse("walletKeys", "too-long", "At most 200,000 characters of keys and addresses.")
+        raise refuse("walletKeys", "too-long")
     what = bk.secret_kind(text)
     if what:
-        raise refuse("walletKeys", "secret-refused", bk.REFUSAL.format(what=what))
+        raise refuse("walletKeys", "secret-refused", what=what)
     try:
         entries = bk.parse(text)
     except bk.Refused as e:
-        raise refuse("walletKeys", e.code, e.message) from None
+        raise relay("walletKeys", e.code, e.message) from None
     if len(entries) > MAX_ENTRIES:
-        raise refuse(
-            "walletKeys", "too-many", f"At most {MAX_ENTRIES:,} keys and addresses a wallet."
-        )
+        raise refuse("walletKeys", "wallet-entries-too-many", most=MAX_ENTRIES)
     if not 1 <= gap_limit <= 200:
-        raise refuse(
-            "gapLimit", "gap-invalid", "Must be from 1 to 200 unused addresses: 20 is usual."
-        )
+        raise refuse("gapLimit", "gap-invalid")
     return entries
 
 
@@ -202,18 +198,13 @@ def sync_wallet(account_id: str, request: Request, c: Caller = Depends(caller)):
     with srv.db.read(user=c.id) as s:
         a, _ = _wallet_account(s, c, account_id, "write")
         if not sync.chosen(s):
-            raise refuse(
-                None,
-                "bitcoin-not-set",
-                "No wallet is read until an admin saves Settings › Bitcoin.",
-                409,
-            )
+            raise refuse(None, "bitcoin-not-set", 409)
         if not sync.courier_ready(s):
-            raise refuse(None, "courier-not-paired", str(WaitsForCourier()), 409)
+            raise relay(None, "courier-not-paired", str(WaitsForCourier()), 409)
     try:
         made = sync.sync_account(srv, a.id)
     except SourceError as e:
-        raise Problem(502, "source-failed", str(e)) from None
+        raise Problem(502, "source-failed", said=str(e)) from None
     with srv.db.read(user=c.id) as s:
         return SyncOut(recorded=made.made, afterClosing=made.afterClosing, wallet=_view(s, a.id))
 
@@ -264,7 +255,7 @@ def answer_transfer(
     with server(request).db.tx(user=c.id) as s:
         m = s.get(TransferMatch, match_id)
         if m is None or m.deleted or m.ownerId != c.id or m.state != "proposed":
-            raise Problem(404, "not-found", "Not found")
+            raise Problem(404, "not-found")
         check(m, version, {"id": m.id, "version": m.version})
         if body.confirm:
             btcmatch.confirm(s, c.id, m)

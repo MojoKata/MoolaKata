@@ -9,6 +9,7 @@
 import { signal } from '@preact/signals-core';
 import { awayFrom, fieldWords, problems, refusal } from '../kit/amount.js';
 import { Dec } from '../kit/dec.js';
+import * as msg from '../kit/words.js';
 import { api } from '../api/client.js';
 import { CREATES } from '../api/fields.js';
 
@@ -50,11 +51,11 @@ function decimal(places) {
       const m = /^[+-]?\d+(?:\.(\d*))?$/.exec(s);
       if (!m) {
         return {
-          error: places === 2 ? 'Must be an amount, such as 1,234.50.' : 'Must be a number.',
+          error: places === 2 ? msg.text('draft-amount-unread') : msg.text('draft-number-unread'),
         };
       }
       if (places !== null && (m[1] || '').length > places) {
-        return { error: `At most ${places} places.` };
+        return { error: msg.text('places-too-many', { n: places }) };
       }
       return { value: Dec.parse(s) };
     },
@@ -88,29 +89,31 @@ export const TYPES = {
   money: decimal(2),
   quantity: decimal(null),
   percent: decimal(null),
-  int: shaped(/^[+-]?\d+$/, 'Must be a whole number.', Number),
+  int: shaped(/^[+-]?\d+$/, msg.text('whole-unread'), Number),
   bool: {
     parse: (
       t,
     ) => (t === 'true' || t === 'false'
       ? { value: t === 'true' }
-      : { error: 'Must be yes or no.' }),
+      : { error: msg.text('draft-bool-unread') }),
     format: (v) => (v ? 'true' : 'false'),
     equal: same,
     wire: asIs,
   },
-  date: shaped(/^\d{4}-\d{2}-\d{2}$/, 'Must be a date, such as 2026-10-28.'),
-  month: shaped(/^\d{4}-\d{2}$/, 'Must be a month, such as 2026-10.'),
+  date: shaped(/^\d{4}-\d{2}-\d{2}$/, msg.text('draft-date-unread')),
+  month: shaped(/^\d{4}-\d{2}$/, msg.text('draft-month-unread')),
   choice: {
     parse: (t, spec) =>
-      (spec.choices || []).includes(t) ? { value: t } : { error: 'Must be one of the list.' },
+      (spec.choices || []).includes(t) ? { value: t } : { error: msg.text('draft-not-listed') },
     format: text,
     equal: same,
     wire: asIs,
   },
   ref: {
     parse: (t, spec) =>
-      isId(t.trim(), spec.prefix || '') ? { value: t.trim() } : { error: 'Not one of these.' },
+      isId(t.trim(), spec.prefix || '')
+        ? { value: t.trim() }
+        : { error: msg.text('draft-not-an-id') },
     format: text,
     equal: same,
     wire: asIs,
@@ -120,7 +123,7 @@ export const TYPES = {
     parse: (t, spec) =>
       spec.items?.type === 'text'
         ? { value: t.split(',').map((x) => x.trim()).filter(Boolean) }
-        : { error: 'Cannot be typed: choose from the list.' },
+        : { error: msg.text('draft-not-typed') },
     format: (v) => (v || []).join(', '),
     equal(a, b, spec) {
       const item = typeOf(spec.items || { type: 'json' });
@@ -142,7 +145,7 @@ export const TYPES = {
       try {
         return { value: JSON.parse(t) };
       } catch {
-        return { error: 'Not valid.' };
+        return { error: msg.text('draft-invalid') };
       }
     },
     format: (v) => (v == null ? '' : JSON.stringify(v)),
@@ -157,7 +160,7 @@ export function typeOf(spec) {
   return /** @type {FieldType} */ ({
     parse(input, s) {
       if (String(input ?? '').trim() === '' && (spec.type !== 'text' || s.nullable)) {
-        return s.nullable ? { value: null } : { error: 'This field is required.' };
+        return s.nullable ? { value: null } : { error: msg.text('draft-required') };
       }
       return t.parse(String(input), s);
     },
@@ -973,7 +976,7 @@ export class Draft {
     // Nothing is sent while a field holds text that doesn't read: its reason is at the field.
     if (this.records.some((r) => !r.removed && r.unread)) {
       for (const r of this.records) if (!r.removed && r.unread) r.refuseUnread();
-      this.formError = 'Cannot save while fields are marked: correct them first.';
+      this.formError = msg.text('draft-marked');
       this.refusedSaves++;
       this.#tick.value++;
       return { status: 'refused', message: this.formError };

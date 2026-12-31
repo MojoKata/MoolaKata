@@ -82,12 +82,12 @@ def _dump(x):
 
 def _account_ok(w: Who, account_id: str) -> None:
     if w.chosen is not None and account_id not in w.chosen["account"]:
-        raise Problem(404, "not-found", "This token does not read that account.")
+        raise Problem(404, "token-account-unread")
 
 
 def _portfolio_ok(w: Who, portfolio_id: str) -> None:
     if w.chosen is not None and portfolio_id not in w.chosen["portfolio"]:
-        raise Problem(404, "not-found", "This token does not read that portfolio.")
+        raise Problem(404, "token-portfolio-unread")
 
 
 def _accounts_of(w: Who, rows: list[dict]) -> list[dict]:
@@ -277,7 +277,7 @@ def _date(v):
     try:
         return dt.date.fromisoformat(v)
     except ValueError:
-        raise Problem(422, "date-invalid", f"{v!r} is not a date such as 2026-10-14.") from None
+        raise Problem(422, "date-unreadable", {"v": repr(v)}) from None
 
 
 # ---------- the protocol
@@ -292,10 +292,7 @@ def _who(srv, request: Request) -> Who:
         found = tokens.find(s, raw) if raw else None
     if found is None:
         raise Problem(
-            401,
-            "token-refused",
-            "An access token is required, as a bearer token: make one in Profile › Access tokens.",
-            headers={"WWW-Authenticate": 'Bearer realm="MoolaKata MCP"'},
+            401, "token-refused", headers={"WWW-Authenticate": 'Bearer realm="MoolaKata MCP"'}
         )
     t, user = found
     LIMIT.check(t.id, "calls")
@@ -425,7 +422,7 @@ def _answer(body: dict, status_code: int = 200) -> Response:
 async def mcp_post(request: Request):
     srv = request.app.state.server
     if not _origin_ok(request):
-        raise Problem(403, "origin-refused", "MCP calls do not come from web pages.")
+        raise Problem(403, "origin-refused")
     w = _who(srv, request)
     try:
         msg = exactjson.loads(await request.body())

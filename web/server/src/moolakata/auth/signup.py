@@ -82,7 +82,7 @@ def must_be_open(s: Db, dev: bool) -> list[str]:
     """Sign-up's domains, or 403 when it is closed."""
     on, domains = open_to(s, dev)
     if not on:
-        raise Problem(403, "signup-off", "Sign-up is not open on this server.")
+        raise Problem(403, "signup-off")
     return domains
 
 
@@ -105,19 +105,13 @@ def request(
     # Its shape only: whether it is taken waits for the confirmed address (S10.1.4.1).
     errors = _name_problems(display_name) + _username_shape(username)
     if not EMAIL.fullmatch(email):
-        errors.append(FieldError("email", "email-invalid", "Must be an email address."))
+        errors.append(FieldError("email", "email-invalid"))
     elif domains and email.rsplit("@", 1)[1] not in domains:
-        errors.append(
-            FieldError(
-                "email",
-                "email-domain",
-                "Must be an address at " + ", ".join(domains) + ": sign-up is open to those only.",
-            )
-        )
+        errors.append(FieldError("email", "email-domain", {"domains": ", ".join(domains)}))
     if password.problem:
         errors.append(FieldError("password", *password.problem))
     if sex not in people.SEXES:
-        errors.append(FieldError("sex", "sex-invalid", "Must be female or male."))
+        errors.append(FieldError("sex", "sex-invalid"))
     refuse_all(errors)
     if by_login(s, email) is not None or _waiting_for(s, SignupRequest.email, email):
         # The same answer as a new address; nothing is sent.
@@ -182,11 +176,11 @@ def confirm(s: Db, token: str, username: str | None = None) -> SignupRequest:
         )
     ).first()
     if req is None or req.status != "confirming" or req.confirmBy <= clock.now():
-        raise Problem(404, "link-not-valid", "This link has expired or was already used.")
+        raise Problem(404, "link-not-valid")
     name = req.username if username is None else username.strip().lower()
     refuse_all(_username_shape(name))
     if _username_taken(s, name, req):
-        raise refuse("username", "username-taken", "Already taken: choose another username.")
+        raise refuse("username", "username-taken")
     req.username = name
     req.status = "waiting"
     req.confirmedAt = clock.now()
@@ -217,7 +211,7 @@ def waiting(s: Db) -> list[SignupRequest]:
 def _waiting_request(s: Db, request_id: str) -> SignupRequest:
     req = s.get(SignupRequest, request_id)
     if req is None or req.deleted or req.status != "waiting":
-        raise Problem(404, "not-found", "That request is not waiting for a decision.")
+        raise Problem(404, "request-not-waiting")
     return req
 
 
@@ -227,22 +221,14 @@ def approve(s: Db, svc: Services, by: User, request_id: str, group_ids: list[str
     req = _waiting_request(s, request_id)
     errors = _username_problems(s, req.username)
     if errors:
-        raise refuse(
-            None,
-            "username-taken",
-            (
-                f"Already taken: the username {req.username} was taken since the request "
-                "was made. Reject it, and ask them to choose another."
-            ),
-            409,
-        )
+        raise refuse(None, "username-taken-since", 409, username=req.username)
     if by_login(s, req.email) is not None:
-        raise refuse(None, "email-taken", f"{req.email} already has an account.", 409)
+        raise refuse(None, "email-taken", 409, email=req.email)
     known = {
         g.id for g in s.scalars(ordered(select(Group).where(Group.deleted == false()), "default"))
     }
     if any(g not in known for g in group_ids):
-        raise refuse("groupIds", "group-unknown", "Must be existing groups.")
+        raise refuse("groupIds", "group-unknown")
     from .. import people
 
     t = clock.now()

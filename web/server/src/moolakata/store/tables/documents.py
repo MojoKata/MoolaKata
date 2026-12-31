@@ -138,11 +138,7 @@ DocumentLink = record(
             (
                 Via(
                     "documentId",
-                    refused=(
-                        "document-read-only",
-                        "That document is shared with you to read: it cannot be attached to "
-                        "anything else.",
-                    ),
+                    refused="document-read-only",
                 ),
                 ByKind(
                     "kind",
@@ -156,11 +152,8 @@ DocumentLink = record(
                         ("gift", "Gift"),
                         ("donation", "Donation"),
                     ),
-                    refused=(
-                        "read-only",
-                        "Cannot attach a document to a record shared with you to read only.",
-                    ),
-                    missing=("not-found", "That is not there."),
+                    refused="attach-read-only",
+                    missing="record-not-there",
                 ),
             )
         )

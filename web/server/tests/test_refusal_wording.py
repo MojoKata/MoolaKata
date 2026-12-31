@@ -2,8 +2,10 @@
 whole number.", "At most 2 places.", "Unsupported segwit version (0 and 1 are supported).",
 never the bare form that only names what is wanted ("A name.", "One of the palette's colors.").
 Every rejection is held to it, a field's refusal and any other: a problem's detail (a copy that
-is locked, a session that has expired) and a file that cannot be read. Every one is gathered
-from the source: the server's by its syntax tree (each `refuse(…)`, `FieldError(…)`,
+is locked, a session that has expired) and a file that cannot be read. The message table holds
+most (S17.3.11): each template is rendered for every plural category and select case, its values
+`…`, and checked. The words still made elsewhere are gathered from the source: the server's by
+its syntax tree (each `refuse(…)`, `FieldError(…)`,
 `Refused(…)`, `Problem(…)`'s detail, `ReadError(…)`, setting's `Invalid(…)`, duration's
 `DurationError(…)` and save rule's refusal, followed to the constant, the variable, the dict or
 the helper's return that holds them), and the browser's by the places a refusal is written (an
@@ -19,7 +21,7 @@ from pathlib import Path
 
 import pytest
 
-from moolakata import errors, paths
+from moolakata import errors, paths, words
 from moolakata.auth import passwords
 
 # The words that point at a problem, as whole words in any case. Each is here because good
@@ -267,6 +269,8 @@ class Source:
                 else:
                     continue
                 for a in args:
+                    if isinstance(a, ast.Dict) and name in CALLS | DETAIL:
+                        continue  # a code's values, the table's words around them (S17.3.11)
                     for g, leaf in self.leaves(f, a, fn):
                         words = _text(leaf)
                         if id(leaf) in seen or CODE.fullmatch(words):
@@ -307,28 +311,48 @@ def server_refusals():
     return list(Source(SERVER).refusals())
 
 
-def test_the_server_refusals_are_gathered(server_refusals):
-    """Every kind of place a refusal's words are written is read: a literal at the call, a
-    variable, a constant of another module, a helper's return, said(…)."""
+def test_the_server_refusals_still_in_the_source_are_gathered(server_refusals):
+    """Every kind of place words still made outside the table are written is read (S17.3.11):
+    an internal check's own words, followed to the constant or the helper's return."""
     got = {(str(f), w) for f, _, w in server_refusals}
-    assert len(got) > 500
+    assert len(got) > 100
     for f, w in [
-        ("ui/accounts.py", "Cannot change an account's type."),  # at the call
-        ("people/__init__.py", "Must be a name on one line, without tabs or control characters."),
-        ("palette.py", "Must be one of the palette's colors."),  # a constant, by module.NAME
-        ("tags.py", "Must not have a comma."),  # a character a typed text may not have
-        ("ui/options.py", "Does not match: the trade comes to {0}."),  # said(…)
-        (
-            "store/repos/ledger.py",
-            "A closed account's transaction cannot be dated after it closed (…).",
-        ),
         ("settings.py", "At least …."),  # a setting's words
-        ("host.py", "The server is locked: unlock it first."),  # a problem's detail
-        ("ui/deps.py", "You are not signed in: sign in to continue."),
         ("importers/ofx.py", "The file holds no statement."),  # a file that cannot be read
         ("documents/ocr.py", "the image is too large (over 40 million pixels)"),
     ]:
         assert (f, w) in got, (f, w)
+
+
+def table_refusals():
+    """(code, words) of each template in the message table, rendered for every plural category
+    and select case, its plain values `…` (S17.3.11)."""
+    from test_messages import _samples
+
+    for code in sorted(words.TABLE):
+        for values in _samples(code):
+            yield code, words.text(code, values)
+
+
+def test_the_table_is_read():
+    got = dict(table_refusals())
+    assert got["not-an-option"] == "That is not an option."
+    assert got["amount-mismatch"].startswith("Does not match: the trade comes to ")
+
+
+# Words that came into the table from places this rule did not read before (the gate's answers
+# and an HTTP error's, S17.3.11), each to be reworded by the message sweep's next step.
+REWORD = {
+    "http-error", "request-too-large", "server-error", "starting", "uploads-busy",
+    "uploads-in-flight",
+}  # fmt: skip
+
+
+def test_every_template_names_the_problem():
+    wrong = [
+        f"{c} {w!r}: {why}" for c, w in table_refusals() if c not in REWORD and (why := fault(w))
+    ]
+    assert not wrong, "refusals to reword (R3.11):\n" + "\n".join(wrong)
 
 
 def test_every_server_refusal_names_the_problem(server_refusals):
@@ -367,15 +391,17 @@ def test_every_refusal_of_a_new_password_names_the_problem():
     """A new password's refusals, each (code, words), handed on whole (`*password.problem`)."""
     common = next(iter(passwords.common()))
     for p in ("short", "x" * 1025, common):
-        code, words = passwords.problem(p, 12)
-        assert not fault(words), (code, words)
+        code, values = passwords.problem(p, 12)
+        assert not fault(words.text(code, values)), code
 
 
 def test_every_refusal_of_the_request_model_names_the_problem():
     """The words a field the request model refuses shows, kind by kind (R3.7)."""
-    wrong = [f"{k}: {w!r}" for k, w in errors.REFUSED.items() if fault(w)]
+    bounds = dict.fromkeys(errors.BOUNDS, 3)
+    said = {k: errors.model_refusal("f", k, bounds).message for k in errors.REFUSED}
+    wrong = [f"{k}: {w!r}" for k, w in said.items() if fault(w)]
     assert not wrong, wrong
-    assert not fault(errors.refused_words("any other kind"))
+    assert not fault(errors.model_refusal("f", "any other kind").message)
 
 
 # ---------- the browser's ----------
@@ -453,21 +479,11 @@ def browser_refusals():
 
 
 def test_the_browser_refusals_are_gathered():
+    """The browser's words are the table's (S17.3.11), but for a note's structure, whose
+    checks still say their own: each place they are written is read."""
     got = {(f, w) for f, _, w in browser_refusals()}
-    for f, w in [
-        ("app/draft.js", "Must be a whole number."),  # shaped(…)
-        ("app/draft.js", "At most … places."),  # error:
-        ("kit/numbers.js", "Must be a whole number."),  # refused:
-        ("kit/kinds.js", "At least …."),  # a check's sentence
-        ("screens/profile.js", "Must be a PNG, JPEG or WebP image."),  # refuse(…, A_CONSTANT)
-        ("app/draft.js", "Cannot save while fields are marked: correct them first."),  # formError
-        (
-            "screens/projections.js",
-            "Cannot make this plan active: another plan became active meanwhile, and is named "
-            "above now.",
-        ),  # new Error(…)
-    ]:
-        assert (f, w) in got, (f, w)
+    assert ("kit/note-check.js", "Not a note.") in got
+    assert {f for f, _ in got} == {"kit/note-check.js"}
 
 
 def test_every_browser_refusal_names_the_problem():

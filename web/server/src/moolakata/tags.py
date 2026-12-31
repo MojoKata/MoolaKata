@@ -33,7 +33,7 @@ def clean(name: str) -> str:
             "tag",
             out,
             MAX_LENGTH,
-            without={",": ("tag-has-comma", "Must not have a comma.")},
+            without={",": "tag-has-comma"},
         )
     )
     return out
@@ -84,9 +84,9 @@ def make(
     public one has its name, nor a second of either kind (S2.6.1.2)."""
     name = clean(name)
     if public_named(s, name) is not None:
-        raise refuse("name", "tag-public", f"Already taken: there is a public tag {name}.", 409)
+        raise refuse("name", "tag-public", 409, name=name)
     if not public and private_named(s, owner_id, name) is not None:
-        raise refuse("name", "tag-taken", f"Already taken: you have a tag {name}.", 409)
+        raise refuse("name", "tag-taken", 409, name=name)
     tag = Tag(
         id=tag_id or ids.new_id("Tag"),
         ownerId=owner_id,
@@ -111,7 +111,7 @@ def usable(s: Session, user_id: str, tag_ids: list[str], field: str = "tagIds") 
         )
     }
     if any(i not in found for i in tag_ids):
-        raise refuse(field, "tag-unknown", "Must be tags of yours or the household's.")
+        raise refuse(field, "tag-unknown")
     return [found[i] for i in tag_ids]
 
 

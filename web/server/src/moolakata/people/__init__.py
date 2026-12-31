@@ -12,7 +12,7 @@ from sqlalchemy import false, func, or_, select
 from sqlalchemy.orm import Session
 
 from .. import access, clock, ids
-from ..errors import TEXT_CODES, FieldError, Problem, text_problems
+from ..errors import TEXT_CODES, FieldError, Problem, refuse_all, text_problems
 from ..store import scoping, sortings
 from ..store.entities.education import Person, Relationship
 from ..store.entities.users import User
@@ -23,7 +23,6 @@ SEXES = ("male", "female")
 # character (category Cc: C0, DEL and C1, next line among them) and the line and paragraph
 # separators (Zl, Zp), which break a line as a newline does.
 CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
-ONE_LINE = "Must be a name on one line, without tabs or control characters."
 
 
 # The codes `name_problems` gives, each after its subject (S13.8.3): a text's, and one of its
@@ -37,7 +36,7 @@ def name_problems(field: str, subject: str, name: str | None, most: int = 80) ->
     not on one line, or both."""
     e = text_problems(field, subject, name, most)
     if (name or "").strip() and CONTROL.search(name.strip()):
-        e.append(FieldError(field, f"{subject}-not-one-line", ONE_LINE))
+        e.append(FieldError(field, f"{subject}-not-one-line"))
     return e
 
 
@@ -50,19 +49,17 @@ def birthday_problems(month: int | None, day: int | None, year: int | None) -> l
         return []
     e = []
     if month is None:
-        e.append(FieldError("birthMonth", "birthday-no-month", "Must have a month."))
+        e.append(FieldError("birthMonth", "birthday-no-month"))
     elif not 1 <= month <= 12:
-        e.append(FieldError("birthMonth", "birthday-month-invalid", "Must be a month, 1 to 12."))
+        e.append(FieldError("birthMonth", "birthday-month-invalid"))
     if day is None:
-        e.append(FieldError("birthDay", "birthday-no-day", "Must have a day."))
+        e.append(FieldError("birthDay", "birthday-no-day"))
     else:
         # 2000 is a leap year: Feb 29 without a year is a day February has.
         known = year if year is not None and 1 <= year <= 9999 else 2000
         last = calendar.monthrange(known, month)[1] if month and 1 <= month <= 12 else 31
         if not 1 <= day <= last:
-            e.append(
-                FieldError("birthDay", "birthday-not-in-month", "Must be a day that month has.")
-            )
+            e.append(FieldError("birthDay", "birthday-not-in-month"))
     return e
 
 
@@ -86,12 +83,7 @@ def make(
     (User.personId), by whoever made the user: System for the first admin and a linked
     server's users (S10.1.10)."""
     if sex not in SEXES:
-        raise Problem(
-            422,
-            "sex-invalid",
-            "Must be female or male.",
-            [FieldError("sex", "sex-invalid", "Must be female or male.")],
-        )
+        raise Problem(422, "sex-invalid", {}, [FieldError("sex", "sex-invalid")])
     p = Person(
         id=ids.new_id("Persn"), name=name.strip(), sex=sex, ownerId=owner_id, birthYear=birth_year
     )
@@ -163,7 +155,7 @@ def join(s: Session, user_id: str, p: Person, remote: User) -> None:
     """A remote user joined to a person here, by someone who may change that person; the
     person stays as private as it was, and the remote user's own person goes."""
     if remote not in may_join(s, user_id, p):
-        raise Problem(409, "cannot-join", "That user cannot be joined to this person.")
+        raise Problem(409, "cannot-join")
     # The remote user's record and its own person are the link's, not the joiner's to
     # change: the server joins them, for one who may change the person.
     with scoping.as_server(s, "a linked server's user joined to a person") as srv:
@@ -241,10 +233,7 @@ def unchoosable(s: Session, field: str, person_ids, kept=()) -> list[FieldError]
     new = [p for p in dict.fromkeys(person_ids) if p and p not in set(kept)]
     gone = [p for p in new if p in _inactive_people(s)] if new else []
     named = names(s, gone)
-    return [
-        FieldError(field, "person-inactive", f"{named[p]} must be an active user to be chosen.")
-        for p in gone
-    ]
+    return [FieldError(field, "person-inactive", {"named": named[p]}) for p in gone]
 
 
 def names(s: Session, person_ids: list[str]) -> dict[str, str]:
@@ -270,13 +259,9 @@ def get(s: Session, user_id: str, person_id: str, change: bool = False) -> Perso
     perms = access.perms(s, Person, person_id, user_id)
     p = s.get(Person, person_id) if perms is not None else None
     if p is None:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     if change and not perms.writable:
-        raise Problem(
-            403,
-            "person-read-only",
-            "Only the person, whoever added them, or an admin changes them.",
-        )
+        raise Problem(403, "person-read-only")
     return p
 
 
@@ -490,22 +475,17 @@ def check(s: Session, r: Relationship) -> None:
     """At most one spouse at a time, and no one their own ancestor (S10.10.4.1)."""
     errors: list[FieldError] = []
     if r.relation not in RELATIONS:
-        errors.append(FieldError("relation", "relation-invalid", "Must be one of the relations."))
+        errors.append(FieldError("relation", "relation-invalid"))
     if r.person1Id == r.person2Id:
-        errors.append(FieldError("person2Id", "same-person", "Must be two different people."))
+        errors.append(FieldError("person2Id", "same-person"))
     # One ending the day it begins held on no day: it holds up to, not on, its end (See GH #744).
     if r.fromDate and r.toDate and r.toDate <= r.fromDate:
-        errors.append(FieldError("toDate", "dates-invalid", "Must end after it begins."))
+        errors.append(FieldError("toDate", "dates-invalid"))
     if errors:
-        raise Problem(422, errors[0].code, errors[0].message, errors)
+        refuse_all(errors)
     others = [x for x in live_relationships(s) if x.id != r.id]
     if r.relation == "child" and r.person2Id in _ancestors(others, r.person1Id):
-        raise Problem(
-            422,
-            "ancestor-loop",
-            "No one is their own ancestor.",
-            [FieldError("person2Id", "ancestor-loop", "No one is their own ancestor.")],
-        )
+        raise Problem(422, "ancestor-loop", {}, [FieldError("person2Id", "ancestor-loop")])
     if r.relation == "spouse":
         far = dt.date.max
         start, end = r.fromDate or dt.date.min, held_until(s, r) or far
@@ -516,12 +496,7 @@ def check(s: Session, r: Relationship) -> None:
                 continue
             xs, xe = x.fromDate or dt.date.min, held_until(s, x) or far
             if start < xe and xs < end:
-                raise Problem(
-                    422,
-                    "one-spouse",
-                    "At most one spouse at a time.",
-                    [FieldError("fromDate", "one-spouse", "At most one spouse at a time.")],
-                )
+                raise Problem(422, "one-spouse", {}, [FieldError("fromDate", "one-spouse")])
 
 
 def ordered(relation: str, a: str, b: str) -> tuple[str, str]:

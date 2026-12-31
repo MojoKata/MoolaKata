@@ -3,6 +3,7 @@
 // once, with or without spaces: "1d", "90m", "2w 3d 4h", "2w3d", and at most 52 weeks. The server
 // reads them with the same rules (moolakata/duration.py).
 
+import * as msg from './words.js';
 const MINUTES = /** @type {Record<string, number>} */ ({ w: 10080, d: 1440, h: 60, m: 1 });
 const ORDER = 'wdhm';
 // The longest a duration is: a pause, the one asked for, ends on its own within a year (S11.7.2).
@@ -15,26 +16,28 @@ const LONGEST = 52 * MINUTES.w;
  */
 export function parseDuration(text) {
   const s = String(text ?? '').trim();
-  if (!s) return { error: 'This field is required.' };
+  if (!s) return { error: msg.text('duration-required') };
   const part = /\s*(\d+)\s*([a-zA-Z]+)\s*/y;
   let total = 0, last = -1, pos = 0;
   while (pos < s.length) {
     part.lastIndex = pos;
     const m = part.exec(s);
-    if (!m) return { error: `“${s.slice(pos).trim()}” is not a number and a unit (w, d, h or m).` };
+    if (!m) return { error: msg.text('duration-unread', { part: s.slice(pos).trim() }) };
     const unit = m[2].toLowerCase();
     const at = ORDER.indexOf(unit);
-    if (at < 0 || m[2].length !== 1) return { error: `“${m[2]}” is not a unit: use w, d, h or m.` };
-    if (at === last) return { error: `“${unit}” must be given once.` };
+    if (at < 0 || m[2].length !== 1) {
+      return { error: msg.text('duration-unit-unknown', { unit: m[2] }) };
+    }
+    if (at === last) return { error: msg.text('duration-unit-twice', { unit }) };
     if (at < last) {
-      return { error: 'Must give the units largest first: w, then d, then h, then m.' };
+      return { error: msg.text('duration-order') };
     }
     last = at;
     total += Number(m[1]) * MINUTES[unit];
     pos = part.lastIndex;
   }
-  if (total <= 0) return { error: 'A duration is at least a minute.' };
-  if (!(total <= LONGEST)) return { error: 'A duration is at most 52w.' };
+  if (total <= 0) return { error: msg.text('duration-too-short') };
+  if (!(total <= LONGEST)) return { error: msg.text('duration-too-long') };
   return { minutes: total };
 }
 

@@ -93,9 +93,7 @@ def _open_image(data: bytes):
     img = Image.open(io.BytesIO(data))
     w, h = img.size
     if w * h > MAX_PIXELS:
-        raise refuse(
-            "file", "image-too-large", "Too large: the image must be at most 40 million pixels."
-        )
+        raise refuse("file", "image-too-large")
     return ImageOps.exif_transpose(img)
 
 
@@ -175,12 +173,7 @@ class Prepared:
 def _media(name: str, data: bytes) -> str:
     media = sniff(data[:16])
     if media is None:
-        raise refuse(
-            "file",
-            "type-not-allowed",
-            f"{name}: only PDF, JPEG, PNG, WebP and HEIC files can be documents.",
-            415,
-        )
+        raise refuse("file", "type-not-allowed", 415, name=name)
     return media
 
 
@@ -415,10 +408,10 @@ def get(
     p = access.perms(s, Document, document_id, user_id)
     r = s.get(Document, document_id) if p is not None else None
     if r is None:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     want = {"read": None, "write": "writable"}.get(need, need)
     if want is not None and not getattr(p, want):
-        raise Problem(403, "owner-only", "Only the document's owner can do this.")
+        raise Problem(403, "document-owner-only")
     return r, p
 
 
@@ -427,12 +420,7 @@ def to_attach(s: Session, user_id: str, document_id: str, field: str = "document
     what it is attached to. A read share shows a document and attaches it nowhere (S9.6)."""
     r, p = get(s, user_id, document_id)
     if not p.writable:
-        raise refuse(
-            field,
-            "document-read-only",
-            "That document is shared with you to read: it cannot be attached to anything else.",
-            403,
-        )
+        raise refuse(field, "document-read-only", 403)
     return r
 
 
@@ -492,7 +480,7 @@ def link(s: Session, user_id: str, r: Document, kind: str, item_id: str, link_id
     )
     have = by_key(s, DocumentLink, documentId=r.id, kind=kind, itemId=item_id)
     if have is not None and not have.deleted:
-        raise refuse("itemId", "already-attached", "The document is attached to that already.", 409)
+        raise refuse("itemId", "already-attached", 409)
     s.add(ln)
     s.flush()
     return ln
@@ -502,7 +490,7 @@ def unlink(s: Session, user_id: str, ln: DocumentLink) -> None:
     """A link taken away by whoever can change what it names: one the user loads names
     something they read (DocumentLinkAccess)."""
     if not target(s, user_id, ln.kind, ln.itemId).writable:
-        raise Problem(403, "read-only", "Only who can change it can take its document away.")
+        raise Problem(403, "detach-read-only")
     ln.mark_deleted(user_id, clock.now())
 
 
@@ -595,12 +583,7 @@ def keep_set(s: Session, user_id: str, kind: str, item_id: str, was, now) -> Non
 
 def delete(s: Session, user_id: str, r: Document) -> None:
     if links(s, r.id) or on_tax_documents(s, r.id):
-        raise refuse(
-            None,
-            "document-linked",
-            "Detach it from everything first: a document is deleted only when nothing links to it.",
-            409,
-        )
+        raise refuse(None, "document-linked", 409)
     r.mark_deleted(user_id)
 
 

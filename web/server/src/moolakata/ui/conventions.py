@@ -285,7 +285,7 @@ def _cursor(token: str, model) -> str:
     mark = token.removeprefix(CURSOR)
     prefix = model.__mapper__.local_table.info["prefix"]
     if not token.startswith(CURSOR) or not (mark == NONE or ids.is_id(mark, prefix)):
-        raise refuse("cursorToken", "cursor-invalid", "This list's place is not one it gave.", 400)
+        raise refuse("cursorToken", "cursor-invalid", 400)
     return mark
 
 
@@ -422,11 +422,7 @@ def if_match(request: Request) -> int:
     when missing. A PUT that creates what doesn't exist yet sends 0."""
     value = request.headers.get("if-match", "").strip().strip('"').removeprefix("W/").strip('"')
     if not value.isdigit():
-        raise Problem(
-            428 if not value else 400,
-            "version-required",
-            "The record's version is required in If-Match.",
-        )
+        raise Problem(428 if not value else 400, "version-required")
     return int(value)
 
 
@@ -460,12 +456,7 @@ def stale(current: Any, version: int | None = None) -> Problem:
     if version is None and isinstance(body, dict):
         version = body.get("version")
     extra = {"current": body} if version is None else {"current": body, "version": version}
-    return Problem(
-        412,
-        "stale-version",
-        "This record changed since you loaded it: reload it and try again.",
-        extra=extra,
-    )
+    return Problem(412, "stale-version", extra=extra)
 
 
 class Gone(BaseModel):

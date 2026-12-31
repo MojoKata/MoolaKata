@@ -51,16 +51,14 @@ def common() -> frozenset[str]:
     return frozenset(gzip.decompress(COMMON_FILE.read_bytes()).decode().split("\n")) - {""}
 
 
-def problem(password: str, min_length: int) -> tuple[str, str] | None:
-    """Why a new password is refused, as (code, message), or None."""
+def problem(password: str, min_length: int) -> tuple[str, dict] | None:
+    """Why a new password is refused, as (code, values), or None."""
     if len(password) < min_length:
-        return "password-too-short", f"Must be at least {min_length} characters."
+        return "password-too-short", {"min_length": min_length}
     if len(password) > 1024:
-        return "password-too-long", "Must be at most 1,024 characters."
+        return "password-too-long", {}
     if password in common() or password.lower() in common():
-        return "password-too-common", (
-            "Too common: this password is on the list of the most common ones. Choose another."
-        )
+        return "password-too-common", {}
     return None
 
 
@@ -90,7 +88,7 @@ class Chosen:
     keeps it, so a hash never holds up the server's one writer (S13.7.3): why it is refused,
     or its hash."""
 
-    problem: tuple[str, str] | None
+    problem: tuple[str, dict] | None
     hash: str | None = field(default=None, repr=False)
 
 

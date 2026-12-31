@@ -87,6 +87,7 @@ def creates_json(entity) -> dict:
 PROBLEM_CALLS = {
     "Problem",
     "refuse",
+    "relay",
     "FieldError",
     "_send_problem",
     "problem_response",
@@ -111,16 +112,23 @@ FIELD_CODE = "^invalid-[a-z0-9-]+$"
 
 def problem_codes() -> list[str]:
     """Every stable code the server answers a problem with (S13.8.3), read from its source:
-    the second argument of Problem(), refuse(), FieldError() and the middleware's problems,
-    the codes text_problems() and name_problems() make after the subject they are given, a
-    code and its words each character a text may not have is refused with, and the `CODES` an
-    error class declares, which a route passes on through a variable."""
+    the second argument of Problem(), refuse(), relay(), FieldError() and the middleware's
+    problems, the codes text_problems() and name_problems() make after the subject they are
+    given, the code each character a text may not have is refused with, the `CODES` an error
+    class declares, which a route passes on through a variable, the request model's
+    (`invalid-<kind>`), and each code of the message table (S17.3.11) the source names, as a
+    helper that returns the code of a refusal does."""
     import ast
 
+    from . import errors, words
+
     subjects = _subject_calls()
-    codes: set[str] = set()
+    codes: set[str] = {errors.refused_code(k) for k in errors.REFUSED} | {"invalid-value"}
+    literals: set[str] = set()
     for path in paths.PACKAGE.rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text())):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                literals.add(node.value)
             if isinstance(node, ast.ClassDef):
                 for item in node.body:
                     if (
@@ -144,10 +152,8 @@ def problem_codes() -> list[str]:
                 codes.update(f"{arg.value}-{c}" for c in subjects[name])
                 for k in node.keywords:
                     if k.arg == "without" and isinstance(k.value, ast.Dict):
-                        codes.update(
-                            v.elts[0].value for v in k.value.values if isinstance(v, ast.Tuple)
-                        )
-    return sorted(codes | set(HANDLER_CODES))
+                        codes.update(v.value for v in k.value.values if isinstance(v, ast.Constant))
+    return sorted(codes | set(HANDLER_CODES) | (set(words.TABLE) & literals))
 
 
 def _problems(doc: dict) -> None:
@@ -170,8 +176,11 @@ def _problems(doc: dict) -> None:
                 ]
             },
             "message": {"type": "string"},
-            # The amounts its message names, each at its `{n}` (S12.3); none, left out.
-            "amounts": {"type": "array", "items": {"type": "number", "format": "money"}},
+            # The values its code's template names (S17.3.11), an amount among them a number
+            # (S12.3); left out when the words came from elsewhere, said as they came.
+            "values": {"type": "object"},
+            # The words in pieces, each value its own, a money one with its style (S17.3.11).
+            "parts": {"type": "array"},
         },
     }
     schemas["Problem"] = {
@@ -183,7 +192,10 @@ def _problems(doc: dict) -> None:
             "title": {"type": "string"},
             "status": {"type": "integer"},
             "detail": {"type": "string"},
-            # The amounts the detail names, each at its `{n}` (S12.3); none, left out.
+            # The values its code's template names (S17.3.11), as a field's refusal has them.
+            "values": {"type": "object"},
+            "parts": {"type": "array"},
+            # The amounts a closed year's detail names, each at its `{n}` (S12.3, S2.8.2).
             "amounts": {"type": "array", "items": {"type": "number", "format": "money"}},
             "code": {"type": "string", "enum": codes},
             "errorId": {"type": "string"},

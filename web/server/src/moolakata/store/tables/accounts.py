@@ -481,8 +481,8 @@ Reimbursement = record(
     seen=Seen.rule(
         creates=AllOf(
             (
-                Via("spendingId", missing=("not-found", "No such transaction.")),
-                Via("paybackId", missing=("not-found", "No such deposit.")),
+                Via("spendingId", missing="transaction-not-found"),
+                Via("paybackId", missing="deposit-not-found"),
             )
         )
     ),

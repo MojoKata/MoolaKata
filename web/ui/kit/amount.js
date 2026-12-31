@@ -29,11 +29,12 @@ export function Amt({ v, signed = false, cents = true, cls = '', title }) {
 const PLACE = /\{\{|\}\}|\{(\d+)(?::([+0]+))?\}/g;
 
 /**
- * Words as the server sends them: text, or text that names amounts with the amounts beside it.
- * Several problems at one place are a `list` of them, drawn one an item (`problems`); `after`
- * is what follows the list, a field's label where they show away from it.
+ * Words as the server sends them: text; words made from the message table in pieces (`parts`,
+ * S17.3.11), each amount its own; or a closed year's text that names amounts with the amounts
+ * beside it. Several problems at one place are a `list` of them, drawn one an item
+ * (`problems`); `after` is what follows the list, a field's label where they show away from it.
  * @typedef {string | { text: string, amounts?: (string | number)[], list?: Words[],
- *   after?: string }} Words
+ *   after?: string, parts?: import('./words.js').Piece[], values?: { [name: string]: any } }} Words
  */
 
 /**
@@ -63,6 +64,7 @@ export function said(s) {
       ...(s.after ? [s.after] : []),
     ];
   }
+  if (s.parts) return drawn(s.parts, s.values || {});
   const amounts = s.amounts || [];
   if (!amounts.length) return [s.text];
   /** @type {any[]} */
@@ -87,6 +89,31 @@ export function said(s) {
 }
 
 /**
+ * The table's pieces drawn: text as text, an amount as an Amt by its style, a tag's words as
+ * they are (no tag is mapped yet). Nothing here is read as markup (S17.3.11).
+ * @param {import('./words.js').Piece[]} pieces @param {{ [name: string]: any }} values
+ * @returns {any[]}
+ */
+function drawn(pieces, values) {
+  return pieces.flatMap((p) => {
+    if (typeof p === 'string') return [p];
+    if ('tag' in p) return drawn(p.parts, values);
+    if (p.type !== 'money') return [p.text];
+    const style = p.style || '';
+    return [
+      html`
+        <${Amt} v=${String(values[p.value])} signed=${style.includes('signed')}
+          cents=${!style.includes('whole')} />
+      `,
+    ];
+  });
+}
+
+/** The pieces' words as one text. @param {import('./words.js').Piece[]} pieces @returns {string} */
+const joined = (pieces) =>
+  pieces.map((p) => (typeof p === 'string' ? p : 'tag' in p ? joined(p.parts) : p.text)).join('');
+
+/**
  * Words that name amounts as plain text, for what is no drawing (an Error's message).
  * @param {Words | null | undefined} s
  * @returns {string}
@@ -94,6 +121,7 @@ export function said(s) {
 export function plainSaid(s) {
   if (s == null || typeof s === 'string') return s ?? '';
   if (s.list) return [...s.list.map(plainSaid), ...(s.after ? [s.after] : [])].join(' ');
+  if (s.parts) return joined(s.parts);
   const amounts = s.amounts || [];
   if (!amounts.length) return s.text;
   return s.text.replace(
@@ -106,11 +134,15 @@ export function plainSaid(s) {
 }
 
 /**
- * A refusal's words as the server sent them: with its amounts, words to draw (said); without,
- * the text.
- * @param {{ message: string, amounts?: (string | number)[] }} e
+ * A refusal's words as the server sent them: in the pieces it made them in from the message
+ * table, each amount drawn as one (S17.3.11, S12.3), when it sent them with its values; else
+ * its text as it came (words another program made), or a closed year's text with its amounts.
+ * @param {{ message: string, values?: { [name: string]: any },
+ *   parts?: import('./words.js').Piece[], amounts?: (string | number)[] }} e
+ * @returns {Words}
  */
 export function refusal(e) {
+  if (e.parts && e.values) return { text: e.message, parts: e.parts, values: e.values };
   return e.amounts?.length ? { text: e.message, amounts: e.amounts } : e.message;
 }
 
@@ -134,6 +166,9 @@ export function awayFrom(e, labels = {}) {
   const label = `[${labels[e.field] ?? labels[last] ?? fieldWords(last).join(' ')}]`;
   const m = e.message;
   if (typeof m === 'string') return `${m} ${label}`;
+  if (m.parts && !m.list) {
+    return { ...m, text: `${m.text} ${label}`, parts: [...m.parts, ` ${label}`] };
+  }
   // In words that name amounts, a brace in the label would read as a place for one: doubled,
   // as the words' own are.
   const placed = m.amounts?.length && !m.list ? label.replace(/[{}]/g, '$&$&') : label;

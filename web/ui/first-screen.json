@@ -1,6 +1,6 @@
 {
   "frame": {
-    "total": 82465,
+    "total": 82972,
     "modules": [
       "api/client.js",
       "app/config.js",
@@ -122,7 +122,7 @@
   "screens": {
     "screens/account.js": {
       "grid": true,
-      "total": 186791,
+      "total": 196704,
       "modules": [
         "account-types/401k.js",
         "account-types/403b.js",
@@ -193,11 +193,14 @@
         "kit/kinds.js",
         "kit/list-actions.js",
         "kit/listbox.js",
+        "kit/messages.js",
+        "kit/messages.json",
         "kit/numbers.js",
         "kit/picker.js",
         "kit/tags.js",
         "kit/typedown.js",
         "kit/typing.js",
+        "kit/words.js",
         "screens/account.js",
         "screens/accounts.js",
         "screens/new-account.js"
@@ -205,7 +208,7 @@
     },
     "screens/accounts.js": {
       "grid": true,
-      "total": 36125,
+      "total": 46041,
       "modules": [
         "account-types/401k.js",
         "account-types/403b.js",
@@ -244,6 +247,9 @@
         "components/listgrid.js",
         "kit/dialog.js",
         "kit/grid/row-actions.js",
+        "kit/messages.js",
+        "kit/messages.json",
+        "kit/words.js",
         "screens/accounts.js"
       ]
     },
@@ -268,7 +274,7 @@
     },
     "screens/budgets.js": {
       "grid": true,
-      "total": 116541,
+      "total": 126432,
       "modules": [
         "api/fields.js",
         "app/categories.js",
@@ -291,10 +297,13 @@
         "kit/info-bar.js",
         "kit/kinds.js",
         "kit/list-actions.js",
+        "kit/messages.js",
+        "kit/messages.json",
         "kit/numbers.js",
         "kit/picker.js",
         "kit/typedown.js",
         "kit/typing.js",
+        "kit/words.js",
         "screens/budgets.js"
       ]
     },
@@ -319,7 +328,7 @@
     },
     "screens/documents.js": {
       "grid": true,
-      "total": 107897,
+      "total": 117810,
       "modules": [
         "api/fields.js",
         "app/draft.js",
@@ -348,17 +357,20 @@
         "kit/kinds.js",
         "kit/list-actions.js",
         "kit/listbox.js",
+        "kit/messages.js",
+        "kit/messages.json",
         "kit/numbers.js",
         "kit/picker.js",
         "kit/tags.js",
         "kit/typedown.js",
         "kit/typing.js",
+        "kit/words.js",
         "screens/documents.js"
       ]
     },
     "screens/gifts.js": {
       "grid": true,
-      "total": 91392,
+      "total": 101189,
       "modules": [
         "api/fields.js",
         "app/draft.js",
@@ -379,17 +391,20 @@
         "kit/info-bar.js",
         "kit/kinds.js",
         "kit/list-actions.js",
+        "kit/messages.js",
+        "kit/messages.json",
         "kit/numbers.js",
         "kit/picker.js",
         "kit/typedown.js",
         "kit/typing.js",
+        "kit/words.js",
         "screens/gift-parts.js",
         "screens/gifts.js"
       ]
     },
     "screens/giving.js": {
       "grid": true,
-      "total": 118073,
+      "total": 127986,
       "modules": [
         "api/fields.js",
         "app/draft.js",
@@ -416,17 +431,20 @@
         "kit/kinds.js",
         "kit/list-actions.js",
         "kit/listbox.js",
+        "kit/messages.js",
+        "kit/messages.json",
         "kit/numbers.js",
         "kit/picker.js",
         "kit/tags.js",
         "kit/typedown.js",
         "kit/typing.js",
+        "kit/words.js",
         "screens/giving.js"
       ]
     },
     "screens/linked.js": {
       "grid": true,
-      "total": 177235,
+      "total": 187118,
       "modules": [
         "api/fields.js",
         "app/categories.js",
@@ -458,10 +476,13 @@
         "kit/kinds.js",
         "kit/list-actions.js",
         "kit/menu.js",
+        "kit/messages.js",
+        "kit/messages.json",
         "kit/numbers.js",
         "kit/picker.js",
         "kit/typedown.js",
         "kit/typing.js",
+        "kit/words.js",
         "screens/budgets.js",
         "screens/linked.js",
         "screens/portfolio-dialog.js",
@@ -471,7 +492,7 @@
     },
     "screens/locked.js": {
       "grid": false,
-      "total": 46012,
+      "total": 55948,
       "modules": [
         "app/hooks.js",
         "components/auth.js",
@@ -481,10 +502,13 @@
         "kit/fields.js",
         "kit/grid/source.js",
         "kit/kinds.js",
+        "kit/messages.js",
+        "kit/messages.json",
         "kit/numbers.js",
         "kit/picker.js",
         "kit/typedown.js",
         "kit/typing.js",
+        "kit/words.js",
         "screens/locked.js",
         "screens/new-server.js"
       ]
@@ -498,7 +522,7 @@
     },
     "screens/portfolio.js": {
       "grid": true,
-      "total": 92969,
+      "total": 102860,
       "modules": [
         "api/fields.js",
         "app/draft.js",
@@ -520,10 +544,13 @@
         "kit/grid/row-actions.js",
         "kit/info-bar.js",
         "kit/kinds.js",
+        "kit/messages.js",
+        "kit/messages.json",
         "kit/numbers.js",
         "kit/picker.js",
         "kit/typedown.js",
         "kit/typing.js",
+        "kit/words.js",
         "screens/portfolio-dialog.js",
         "screens/portfolio.js"
       ]
@@ -540,7 +567,7 @@
     },
     "screens/positions.js": {
       "grid": true,
-      "total": 95841,
+      "total": 105732,
       "modules": [
         "api/fields.js",
         "app/draft.js",
@@ -562,16 +589,19 @@
         "kit/grid/row-actions.js",
         "kit/info-bar.js",
         "kit/kinds.js",
+        "kit/messages.js",
+        "kit/messages.json",
         "kit/numbers.js",
         "kit/picker.js",
         "kit/typedown.js",
         "kit/typing.js",
+        "kit/words.js",
         "screens/positions.js"
       ]
     },
     "screens/profile.js": {
       "grid": true,
-      "total": 100239,
+      "total": 110290,
       "modules": [
         "api/fields.js",
         "app/draft.js",
@@ -593,17 +623,20 @@
         "kit/info-bar.js",
         "kit/kinds.js",
         "kit/list-actions.js",
+        "kit/messages.js",
+        "kit/messages.json",
         "kit/numbers.js",
         "kit/picker.js",
         "kit/typedown.js",
         "kit/typing.js",
+        "kit/words.js",
         "screens/gift-parts.js",
         "screens/profile.js"
       ]
     },
     "screens/projections.js": {
       "grid": true,
-      "total": 97522,
+      "total": 107405,
       "modules": [
         "api/fields.js",
         "app/draft.js",
@@ -621,16 +654,19 @@
         "kit/fields.js",
         "kit/info-bar.js",
         "kit/kinds.js",
+        "kit/messages.js",
+        "kit/messages.json",
         "kit/numbers.js",
         "kit/picker.js",
         "kit/typedown.js",
         "kit/typing.js",
+        "kit/words.js",
         "screens/projections.js"
       ]
     },
     "screens/reset.js": {
       "grid": false,
-      "total": 42920,
+      "total": 52856,
       "modules": [
         "app/hooks.js",
         "components/auth.js",
@@ -640,16 +676,19 @@
         "kit/fields.js",
         "kit/grid/source.js",
         "kit/kinds.js",
+        "kit/messages.js",
+        "kit/messages.json",
         "kit/numbers.js",
         "kit/picker.js",
         "kit/typedown.js",
         "kit/typing.js",
+        "kit/words.js",
         "screens/reset.js"
       ]
     },
     "screens/settings.js": {
       "grid": true,
-      "total": 145795,
+      "total": 155691,
       "modules": [
         "api/fields.js",
         "api/jobs.js",
@@ -683,16 +722,19 @@
         "kit/info-bar.js",
         "kit/kinds.js",
         "kit/menu.js",
+        "kit/messages.js",
+        "kit/messages.json",
         "kit/numbers.js",
         "kit/picker.js",
         "kit/typedown.js",
         "kit/typing.js",
+        "kit/words.js",
         "screens/settings.js"
       ]
     },
     "screens/setup.js": {
       "grid": false,
-      "total": 83650,
+      "total": 93541,
       "modules": [
         "api/fields.js",
         "app/draft.js",
@@ -713,16 +755,19 @@
         "kit/grid/source.js",
         "kit/info-bar.js",
         "kit/kinds.js",
+        "kit/messages.js",
+        "kit/messages.json",
         "kit/numbers.js",
         "kit/picker.js",
         "kit/typedown.js",
         "kit/typing.js",
+        "kit/words.js",
         "screens/setup.js"
       ]
     },
     "screens/signin.js": {
       "grid": false,
-      "total": 44970,
+      "total": 54906,
       "modules": [
         "app/hooks.js",
         "components/auth.js",
@@ -732,16 +777,19 @@
         "kit/fields.js",
         "kit/grid/source.js",
         "kit/kinds.js",
+        "kit/messages.js",
+        "kit/messages.json",
         "kit/numbers.js",
         "kit/picker.js",
         "kit/typedown.js",
         "kit/typing.js",
+        "kit/words.js",
         "screens/signin.js"
       ]
     },
     "screens/signup-confirm.js": {
       "grid": false,
-      "total": 43338,
+      "total": 53274,
       "modules": [
         "app/hooks.js",
         "components/auth.js",
@@ -751,16 +799,19 @@
         "kit/fields.js",
         "kit/grid/source.js",
         "kit/kinds.js",
+        "kit/messages.js",
+        "kit/messages.json",
         "kit/numbers.js",
         "kit/picker.js",
         "kit/typedown.js",
         "kit/typing.js",
+        "kit/words.js",
         "screens/signup-confirm.js"
       ]
     },
     "screens/taxes.js": {
       "grid": true,
-      "total": 124003,
+      "total": 133916,
       "modules": [
         "api/fields.js",
         "app/draft.js",
@@ -787,17 +838,20 @@
         "kit/kinds.js",
         "kit/list-actions.js",
         "kit/listbox.js",
+        "kit/messages.js",
+        "kit/messages.json",
         "kit/numbers.js",
         "kit/picker.js",
         "kit/tags.js",
         "kit/typedown.js",
         "kit/typing.js",
+        "kit/words.js",
         "screens/taxes.js"
       ]
     },
     "screens/transactions.js": {
       "grid": true,
-      "total": 116954,
+      "total": 126867,
       "modules": [
         "account-types/401k.js",
         "account-types/403b.js",
@@ -854,17 +908,20 @@
         "kit/info-bar.js",
         "kit/kinds.js",
         "kit/listbox.js",
+        "kit/messages.js",
+        "kit/messages.json",
         "kit/numbers.js",
         "kit/picker.js",
         "kit/tags.js",
         "kit/typedown.js",
         "kit/typing.js",
+        "kit/words.js",
         "screens/transactions.js"
       ]
     },
     "screens/users.js": {
       "grid": true,
-      "total": 81546,
+      "total": 91437,
       "modules": [
         "api/fields.js",
         "app/draft.js",
@@ -883,16 +940,19 @@
         "kit/info-bar.js",
         "kit/kinds.js",
         "kit/list-actions.js",
+        "kit/messages.js",
+        "kit/messages.json",
         "kit/numbers.js",
         "kit/picker.js",
         "kit/typedown.js",
         "kit/typing.js",
+        "kit/words.js",
         "screens/users.js"
       ]
     },
     "screens/watchlist.js": {
       "grid": true,
-      "total": 79076,
+      "total": 88967,
       "modules": [
         "api/fields.js",
         "app/draft.js",
@@ -910,17 +970,20 @@
         "kit/grid/row-actions.js",
         "kit/info-bar.js",
         "kit/kinds.js",
+        "kit/messages.js",
+        "kit/messages.json",
         "kit/numbers.js",
         "kit/picker.js",
         "kit/spark.js",
         "kit/typedown.js",
         "kit/typing.js",
+        "kit/words.js",
         "screens/watchlist.js"
       ]
     },
     "screens/welcome.js": {
       "grid": false,
-      "total": 43118,
+      "total": 53054,
       "modules": [
         "app/hooks.js",
         "components/auth.js",
@@ -930,10 +993,13 @@
         "kit/fields.js",
         "kit/grid/source.js",
         "kit/kinds.js",
+        "kit/messages.js",
+        "kit/messages.json",
         "kit/numbers.js",
         "kit/picker.js",
         "kit/typedown.js",
         "kit/typing.js",
+        "kit/words.js",
         "screens/welcome.js"
       ]
     }

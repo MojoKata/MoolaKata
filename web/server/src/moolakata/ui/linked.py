@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from pydantic import Field
 from sqlalchemy import false, select
 
-from .. import activity, exactjson, palette, settings
+from .. import activity, exactjson, palette, settings, words
 from ..errors import Problem, refuse
 from ..links import copies
 from ..links.changes import waiting
@@ -169,7 +169,7 @@ def _state(srv, s, c: Caller, link_id: str) -> CopyState:
         or link.id not in mine
         or link.state not in ("active", "paused")
     ):
-        raise Problem(404, "not-found", "This household has not shared anything with you.")
+        raise Problem(404, "nothing-shared")
     from ..links import workers
 
     o = srv.copies.get(link_id, for_person=False)
@@ -217,7 +217,7 @@ def unlock(link_id: str, body: Unlock, request: Request, c: Caller = Depends(cal
     except CopyError as e:
         headers = {"Retry-After": str(int(e.wait) + 1)} if e.wait else None
         status = 429 if e.wait else 422
-        raise Problem(status, e.code, e.message, headers=headers) from None
+        raise Problem(status, e.code, headers=headers, said=e.message) from None
     with srv.db.read(user=c.id) as s:
         return _state(srv, s, c, link_id)
 
@@ -251,7 +251,7 @@ def _color_create(ctx, record_id: str, body: ColorRecord) -> None:
     _color_check(ctx, body)
     have = by_key(ctx.s, LinkColor, userId=ctx.caller.id, linkId=body.linkId)
     if have is not None and not have.deleted:
-        raise refuse("linkId", "color-chosen", "Already set: a color is chosen. Change it.", 409)
+        raise refuse("linkId", "color-chosen", 409)
     ctx.s.add(LinkColor(id=record_id, userId=ctx.caller.id, linkId=body.linkId, color=body.color))
 
 
@@ -260,13 +260,13 @@ def _color_editable(ctx, record_id: str):
 
     row = ctx.s.get(LinkColor, record_id)
     if row is None or row.deleted or row.userId != ctx.caller.id:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     return row
 
 
 def _color_update(ctx, row, body: ColorRecord) -> None:
     if body.linkId != row.linkId:
-        raise refuse("linkId", "color-fixed", "Cannot move this color to another household.")
+        raise refuse("linkId", "color-fixed")
     _color_check(ctx, body)
     row.color = body.color
 
@@ -323,7 +323,7 @@ def _open(srv, s, c: Caller, link_id: str):
     _state(srv, s, c, link_id)
     o = srv.copies.get(link_id)
     if o is None:
-        raise Problem(423, "copy-locked", "This household's copy is locked: enter its access key.")
+        raise Problem(423, "copy-locked")
     _note_viewed(srv, c.id, link_id)
     return o
 
@@ -381,7 +381,7 @@ def _window(request: Request, c: Caller, link_id: str, stream: bool = False) -> 
             srv, link, c.id, request.method, request.url.path, request.url.query, items=named
         )
     except workers.WindowError as e:
-        raise Problem(e.status, e.code, e.message) from None
+        raise Problem(e.status, e.code, said=e.message) from None
     if status >= 400:
         raise _refused(status, workers.body_of(pieces))
     passed = dict(workers.guarded(headers))
@@ -418,11 +418,9 @@ def _refused(status: int, body: bytes) -> Problem:
     except ValueError:
         got = None
     got = got if isinstance(got, dict) else {}
-    detail = shown(
-        got.get("detail"), "The window answered in no shape this server reads: try again."
-    )
+    detail = shown(got.get("detail"), words.text("window-answer-unread"))
     return Problem(
-        status if 400 <= status < 600 else 503, workers.own_code(got.get("code")), detail
+        status if 400 <= status < 600 else 503, workers.own_code(got.get("code")), said=detail
     )
 
 
@@ -506,18 +504,13 @@ def release_file(request: Request, link_id: str, version: str, rel: str) -> Resp
     c = caller_of_files(request)
     drawn = _drawn(request, link_id, c)
     if drawn is None or drawn[1] != version:
-        raise Problem(
-            404,
-            "old-version",
-            "This page is not from the household's current release: reload it.",
-            headers={"Cache-Control": "no-store"},
-        )
+        raise Problem(404, "old-release", headers={"Cache-Control": "no-store"})
     try:
         status, headers, pieces = workers.forward(
             server(request), drawn[0], c.id, "GET", request.url.path, "", accept="*/*"
         )
     except workers.WindowError as e:
-        raise Problem(e.status, e.code, e.message) from None
+        raise Problem(e.status, e.code, said=e.message) from None
     passed = {k: v for k, v in headers if k.lower() in ("content-type", "cache-control")}
     passed["X-Content-Type-Options"] = "nosniff"
     return Response(workers.body_of(pieces), status_code=status, headers=passed)
@@ -531,9 +524,7 @@ def _listed(answer: Response) -> list:
     except ValueError:
         got = None
     if answer.status_code != 200 or not isinstance(got, list):
-        raise Problem(
-            503, "worker", "The window answered in no shape this server reads: try again."
-        )
+        raise Problem(503, "worker")
     return exactjson.marked(got)
 
 
@@ -659,7 +650,7 @@ def person_files(person_id: str, request: Request, c: Caller = Depends(caller)):
                     srv, link, c.id, "GET", f"/ui/api/linked/{link.id}/files", "", items=named
                 )
             except workers.WindowError as e:
-                raise Problem(e.status, e.code, e.message) from None
+                raise Problem(e.status, e.code, said=e.message) from None
             if status >= 400:
                 raise _refused(status, workers.body_of(pieces))
             listed = _listed(Response(workers.body_of(pieces), status_code=status))

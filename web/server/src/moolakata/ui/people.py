@@ -160,7 +160,7 @@ def join_person(person_id: str, body: JoinIn, request: Request, c: Caller = Depe
         p = people.get(s, c.id, person_id, change=True)
         remote = s.get(User, body.userId)
         if remote is None or remote.linkId is None:
-            raise Problem(404, "not-found", "Not found")
+            raise Problem(404, "not-found")
         people.join(s, c.id, p, remote)
         activity.record(s, "person.joined", actor=c.id, owner=c.id)
         s.flush()
@@ -181,7 +181,7 @@ def ask_to_share(person_id: str, request: Request, c: Caller = Depends(caller)):
             )
         ).first()
         if p is None:
-            raise Problem(404, "not-found", "Not found")
+            raise Problem(404, "not-found")
         if access.perms(s, Person, p.id, c.id) is not None:
             return Asked(asked=False)
         activity.record(
@@ -326,7 +326,7 @@ def _apply(s, c: Caller, r: Relationship, body: RelationshipIn, kept=()) -> None
         *people.unchoosable(s, "person2Id", [body.person2Id], kept),
     ])  # fmt: skip
     if not people.may_relate(s, c.id, body.person1Id, body.person2Id):
-        raise Problem(403, "not-in-it", "Only an admin can add a relationship you are not in.")
+        raise Problem(403, "not-in-it")
     if body.relation != "family":
         # Only family has a label (S10.10.4): another relation sent one refuses it (R3.11).
         refuse_all(not_of_kind({"label": body.label}))
@@ -348,7 +348,7 @@ def _apply(s, c: Caller, r: Relationship, body: RelationshipIn, kept=()) -> None
         )
     ).first()
     if dup is not None:
-        raise refuse("relation", "relationship-exists", "That relationship is already here.", 409)
+        raise refuse("relation", "relationship-exists", 409)
 
 
 def _rewash(s, *rels: tuple[str, str, str]) -> None:
@@ -381,11 +381,11 @@ def _relate(s, c: Caller, body, rel_id: str) -> Relationship:
 def _editable(s, c: Caller, rel_id: str) -> Relationship:
     r = s.get(Relationship, rel_id)
     if r is None or r.deleted:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     for i in (r.person1Id, r.person2Id):
         people.get(s, c.id, i)
     if not people.may_relate(s, c.id, r.person1Id, r.person2Id):
-        raise Problem(403, "not-in-it", "Only an admin can change a relationship you are not in.")
+        raise Problem(403, "not-in-it-change")
     return r
 
 
@@ -396,13 +396,13 @@ def confirm_relationship(rel_id: str, request: Request, c: Caller = Depends(call
     with server(request).db.tx(user=c.id) as s:
         r = s.get(Relationship, rel_id)
         if r is None or r.deleted:
-            raise Problem(404, "not-found", "Not found")
+            raise Problem(404, "not-found")
         for i in (r.person1Id, r.person2Id):
             people.get(s, c.id, i)
         if r.relation != "spouse":
-            raise Problem(409, "not-a-marriage", "Only a marriage is confirmed.")
+            raise Problem(409, "not-a-marriage")
         if not people.confirm(s, c.id, r):
-            raise Problem(403, "not-yours-to-confirm", "Only the other spouse confirms this.")
+            raise Problem(403, "not-yours-to-confirm")
         s.flush()
         _rewash(s, (r.relation, r.person1Id, r.person2Id))
         activity.record(s, "relationship.confirmed", actor=c.id, owner=c.id)
@@ -472,11 +472,7 @@ def _person_create(ctx, record_id: str, body: PersonRecord) -> None:
     if not body.differentPerson:
         refuse_clash(s, values["name"], values["birthYear"])
     elif people.clash(s, values["name"], values["birthYear"]) is not None:
-        raise refuse(
-            "birthYear",
-            "not-told-apart",
-            "Must tell them apart: give both birth years, different ones.",
-        )
+        raise refuse("birthYear", "not-told-apart")
     s.add(Person(id=record_id, ownerId=c.id, private=body.private, **values))
 
 
@@ -507,13 +503,9 @@ def _person_update(ctx, p: Person, body: PersonRecord) -> None:
         refuse_clash(s, values["name"], values["birthYear"], exclude=p.id)
     if body.private != p.private and _local_user(s, p.id):
         # Every user is a person the household sees (S10.10.1), whoever added them first.
-        raise refuse(
-            "private",
-            "person-is-user",
-            "Cannot make a user private: a user is seen by the whole household.",
-        )
+        raise refuse("private", "person-is-user")
     if body.private != p.private and p.ownerId != c.id:
-        raise refuse("private", "not-creator", "Only whoever added them makes them private.")
+        raise refuse("private", "not-creator")
     died = p.diedOn != body.diedOn
     values["private"] = body.private
     people.change(s, p, {k: v for k, v in values.items() if getattr(p, k) != v})
@@ -531,9 +523,7 @@ def _person_delete(ctx, p: Person) -> None:
     (S7.8.6). Their residence periods go with them, on every home of the household, seen by the
     saver or not (S1.10.4, R3.10)."""
     if people.user_of(ctx.s, p.id) is not None:
-        raise refuse(
-            None, "person-is-user", "Cannot delete a user's person: make the user inactive."
-        )
+        raise refuse(None, "person-is-user-delete")
     gifts.delete_person(ctx.s, p, ctx.caller.id)
     with scoping.as_server(ctx.s, "a deleted person's residence periods go with them") as srv:
         for period in srv.scalars(

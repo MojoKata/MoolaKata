@@ -165,18 +165,14 @@ def _make_book(s, c: Caller, body, book_id: str) -> tuple[TaxBook, list[str]]:
     year older, leaving out and naming those past a qualifying child's age (S8.14.4)."""
     year = clock.today().year
     if not year - 10 <= body.year <= year + 1:
-        raise refuse("year", "year-invalid", "Must be a recent tax year.")
+        raise refuse("year", "tax-year-invalid")
     who = list(dict.fromkeys(body.filers or [c.id]))
     if c.id not in who:
-        raise refuse("filers", "filers-without-you", "Must include you as a filer.")
+        raise refuse("filers", "filers-without-you")
     if len(who) > 2:
-        raise refuse("filers", "filers-invalid", "Must be one filer, or two who are married.")
+        raise refuse("filers", "filers-invalid")
     if len(who) == 2 and not people.joint_filers(s, who[0], who[1], body.year):
-        raise refuse(
-            "filers",
-            "not-married",
-            "Two filers file together only if married on the last day of the year.",
-        )
+        raise refuse("filers", "not-married")
     _one_a_year(s, c.id, body.year, "filers")
     # One save, one moment: the book, its filers, what it copies and its Activity entry.
     now = clock.now()
@@ -218,9 +214,7 @@ def _one_a_year(s, user_id: str, year: int, field: str, but: str | None = None) 
         fs = _filers(s, other)
         with_ = [f.name.split(" ")[0] for f in fs if f.id != user_id]
         whose = f" with {' and '.join(with_)}" if with_ else ""
-        raise refuse(
-            field, "filer-has-a-book", f"Already a filer: you are on {year}'s tax book{whose}."
-        )
+        raise refuse(field, "filer-has-a-book", year=year, whose=whose)
 
 
 def _from_last_year(s, b: TaxBook, now: dt.datetime) -> list[str]:
@@ -275,7 +269,7 @@ def accept(book_id: str, request: Request, c: Caller = Depends(caller)):
             )
         ).first()
         if f is None:
-            raise Problem(404, "not-found", "Not found")
+            raise Problem(404, "not-found")
         book = s.scalars(
             scoping.unscoped(select(TaxBook.year).where(TaxBook.id == book_id), "its year")
         ).first()
@@ -304,7 +298,7 @@ def decline(book_id: str, request: Request, c: Caller = Depends(caller)):
             )
         ).first()
         if f is None:
-            raise Problem(404, "not-found", "Not found")
+            raise Problem(404, "not-found")
         with scoping.as_server(s, "a filer declines a tax book") as srv:
             row = srv.get(TaxBookFiler, f.id)
             book = srv.get(TaxBook, book_id)
@@ -691,7 +685,7 @@ class BookAccountRecord(Model):
 def _book_account_filer(ctx, book_id: str):
     b, held = books.get(ctx.s, ctx.caller.id, book_id, "read")
     if not held.configurable:  # a helper edits filings, never what the book counts (S8.14.3)
-        raise refuse(None, "filers-only", "Only its filers add or leave out accounts.", 403)
+        raise refuse(None, "filers-only-accounts", 403)
     return b
 
 
@@ -701,7 +695,7 @@ def _book_account_create(ctx, record_id: str, body: BookAccountRecord) -> None:
     access.account(s, c.id, body.accountId)
     have = by_key(s, TaxBookAccount, bookId=b.id, accountId=body.accountId)
     if have is not None and not have.deleted:
-        raise refuse("accountId", "account-in-book", "Already in the book: change it.", 409)
+        raise refuse("accountId", "account-in-book", 409)
     s.add(
         TaxBookAccount(
             id=record_id,
@@ -716,18 +710,14 @@ def _book_account_create(ctx, record_id: str, body: BookAccountRecord) -> None:
 def _book_account_editable(ctx, record_id: str) -> TaxBookAccount:
     row = ctx.s.get(TaxBookAccount, record_id)
     if row is None or row.deleted:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     _book_account_filer(ctx, row.bookId)
     return row
 
 
 def _book_account_update(ctx, row: TaxBookAccount, body: BookAccountRecord) -> None:
     if (body.bookId, body.accountId) != (row.bookId, row.accountId):
-        raise refuse(
-            "accountId",
-            "account-fixed",
-            "Cannot move this tax book's account to another book or account.",
-        )
+        raise refuse("accountId", "tax-book-account-fixed")
     row.counted, row.addedById = body.counted, ctx.caller.id
 
 
@@ -798,29 +788,25 @@ class DependentIn(Model):
 def _dependent_values(s, c: Caller, b: TaxBook, body: DependentIn, row_id: str | None) -> dict:
     e: list[FieldError] = []
     if body.claimedAs not in dependents.CLAIMS:
-        e.append(
-            FieldError("claimedAs", "claimed-as-invalid", "Must be qualifying child or relative.")
-        )
+        e.append(FieldError("claimedAs", "claimed-as-invalid"))
     if not 0 <= body.months <= 12:
-        e.append(FieldError("months", "months-invalid", "Must be from 0 to 12."))
+        e.append(FieldError("months", "months-invalid"))
     refuse_all(e)
     try:
         p = people.get(s, c.id, body.personId)
     except Problem:
-        raise refuse(
-            "personId", "person-unknown", "Must be one of the household's people."
-        ) from None
+        raise refuse("personId", "person-not-of-household") from None
     # One the book already claims stays, though no longer offered (R3.14).
     kept = [d.personId for d in dependents.of_book(s, b) if d.id == row_id]
     refuse_all(people.unchoosable(s, "personId", [p.id], kept))
     if p.id in dependents.filer_people(s, b):
-        raise refuse("personId", "dependent-filer", "A filer is not their own dependent.")
+        raise refuse("personId", "dependent-filer")
     for d in dependents.of_book(s, b):
         if d.personId == p.id and d.id != row_id:
-            raise refuse("personId", "dependent-twice", "Already a dependent in this book.")
+            raise refuse("personId", "dependent-twice")
     counted = {a.id for a in books.counted(s, b).accounts}
     if any(i not in counted for i in body.accountIds):
-        raise refuse("accountIds", "account-not-counted", "Must be accounts this book counts.")
+        raise refuse("accountIds", "account-not-counted")
     return {
         "personId": p.id,
         "claimedAs": body.claimedAs,
@@ -832,7 +818,7 @@ def _dependent_values(s, c: Caller, b: TaxBook, body: DependentIn, row_id: str |
 def _own_dependent(s, c: Caller, dep_id: str) -> tuple[TaxBookDependent, TaxBook, str]:
     d = s.get(TaxBookDependent, dep_id)
     if d is None or d.deleted:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     b, held = books.get(s, c.id, d.bookId, "write")
     return d, b, held
 
@@ -853,23 +839,17 @@ def _filing_values(s, c: Caller, b: TaxBook, body: FilingRecord) -> dict:
     e: list[FieldError] = []
     place = (body.place or "").strip()
     if body.jurisdiction != "federal" and not place:
-        e.append(FieldError("place", "place-missing", "This field is required."))
+        e.append(FieldError("place", "place-missing"))
     if not body.form.strip():
-        e.append(FieldError("form", "form-missing", "This field is required."))
+        e.append(FieldError("form", "form-missing"))
     if body.progress not in ("not started", "in progress", "filed", "accepted", "rejected"):
-        e.append(FieldError("progress", "progress-invalid", "Must say where it is."))
+        e.append(FieldError("progress", "progress-invalid"))
     if body.filingStatus and body.filingStatus not in STATUSES:
-        e.append(
-            FieldError("filingStatus", "status-invalid", "Must be one of the filing statuses.")
-        )
+        e.append(FieldError("filingStatus", "filing-status-invalid"))
     if body.sentBy and body.sentBy not in ("e-file", "paper"):
-        e.append(FieldError("sentBy", "sent-invalid", "Must be e-file or paper."))
+        e.append(FieldError("sentBy", "sent-invalid"))
     if body.resultKind and body.resultKind not in ("refund", "owed", "none"):
-        e.append(
-            FieldError(
-                "resultKind", "result-invalid", "Must be a refund, an amount owed or nothing."
-            )
-        )
+        e.append(FieldError("resultKind", "result-invalid"))
     # A federal return has no state or locality; only a refund or an amount owed has an
     # amount and the transaction it was paid or received in (S8.15). Sent, refused (R3.11).
     e += not_of_kind(
@@ -886,43 +866,35 @@ def _filing_values(s, c: Caller, b: TaxBook, body: FilingRecord) -> dict:
         }
     )
     if body.progress in ("filed", "accepted") and not body.filedOn:
-        e.append(FieldError("filedOn", "filed-on-missing", "This field is required."))
+        e.append(FieldError("filedOn", "filed-on-missing"))
     # An extension is judged by its new due date, which is typed, never read from a blank
     # (R3.11, S8.15.3): a federal filing's field offers the default.
     if body.extensionFiledOn and not body.extendedDue:
-        e.append(FieldError("extendedDue", "extended-due-missing", "This field is required."))
+        e.append(FieldError("extendedDue", "extended-due-missing"))
     # An original return's due date is typed, never read from a blank (R3.11, S8.15.3): a
     # federal filing's field offers the tax tables' date as its default. An amended return
     # has none of its own.
     if not body.amendsId and body.dueDate is None:
-        e.append(FieldError("dueDate", "due-date-missing", "This field is required."))
+        e.append(FieldError("dueDate", "due-date-missing"))
     bases = body.carried.basis8606 or {}
     on = {f.userId for f in books.filers(s, b)}
     for u, v in bases.items():
         if u not in on:
-            e.append(
-                FieldError(
-                    "carried.basis8606", "filer-unknown", "Must be one of the book's filers."
-                )
-            )
+            e.append(FieldError("carried.basis8606", "filer-unknown"))
         elif v < 0:
-            e.append(FieldError("carried.basis8606", "amount-invalid", "Must be zero or more."))
+            e.append(FieldError("carried.basis8606", "amount-invalid"))
     refuse_all(e)
     if body.amendsId:
         amended = s.get(Filing, body.amendsId)
         if amended is None or amended.deleted or amended.bookId != b.id:
-            raise refuse("amendsId", "filing-unknown", "Must be one of this book's filings.")
+            raise refuse("amendsId", "filing-unknown")
         # An amendment follows the return it amends (S8.15, S2.8.1): never filed before it.
         if body.filedOn and amended.filedOn and body.filedOn < amended.filedOn:
-            raise refuse(
-                "filedOn",
-                "filed-before-original",
-                "Must be on or after the day the return it amends was filed.",
-            )
+            raise refuse("filedOn", "filed-before-original")
     if body.resultTransactionId:
         t = s.get(Transaction, body.resultTransactionId)
         if t is None or t.deleted:
-            raise refuse("resultTransactionId", "not-found", "No such transaction.")
+            raise refuse("resultTransactionId", "transaction-not-found")
         access.account(s, c.id, t.accountId)
     return {
         "jurisdiction": body.jurisdiction,
@@ -955,7 +927,7 @@ def _amending(s, c: Caller, b: TaxBook, f: Filing) -> None:
 def _own_filing(s, c: Caller, filing_id: str) -> tuple[Filing, TaxBook, str]:
     f = s.get(Filing, filing_id)
     if f is None or f.deleted:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     b, held = books.get(s, c.id, f.bookId, "write")
     return f, b, held
 
@@ -976,11 +948,11 @@ class DocumentIn(Model):
 def _doc_values(s, c: Caller, b: TaxBook, body: DocumentIn, had: str | None = None) -> dict:
     e: list[FieldError] = []
     if body.direction not in ("received", "filed"):
-        e.append(FieldError("direction", "direction-invalid", "Must be received or filed."))
+        e.append(FieldError("direction", "form-direction-invalid"))
     if not body.form.strip():
-        e.append(FieldError("form", "form-missing", "This field is required."))
+        e.append(FieldError("form", "form-missing"))
     if body.direction == "filed" and not body.filingId:
-        e.append(FieldError("filingId", "filing-missing", "This field is required."))
+        e.append(FieldError("filingId", "filing-missing"))
     # A document filed is kept in a filing; one received, in the tax book (S8.16): a filing
     # sent with it is refused at it (R3.11).
     if body.direction == "received":
@@ -989,7 +961,7 @@ def _doc_values(s, c: Caller, b: TaxBook, body: DocumentIn, had: str | None = No
     if body.filingId:
         f = s.get(Filing, body.filingId)
         if f is None or f.deleted or f.bookId != b.id:
-            raise refuse("filingId", "filing-unknown", "Must be one of this book's filings.")
+            raise refuse("filingId", "filing-unknown")
     if body.accountId:
         access.account(s, c.id, body.accountId)
     if body.documentId and body.documentId != had:
@@ -1008,7 +980,7 @@ def _doc_values(s, c: Caller, b: TaxBook, body: DocumentIn, had: str | None = No
 def _own_doc(s, c: Caller, doc_id: str) -> tuple[TaxDocument, TaxBook, str]:
     d = s.get(TaxDocument, doc_id)
     if d is None or d.deleted:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     b, held = books.get(s, c.id, d.bookId, "write")
     return d, b, held
 
@@ -1086,9 +1058,9 @@ def _filing_current(ctx, f: Filing) -> dict:
 def _filing_update(ctx, f: Filing, body: FilingRecord) -> None:
     s, c = ctx.s, ctx.caller
     if body.bookId != f.bookId:
-        raise refuse("bookId", "filing-fixed", "Cannot move a filing to another book.")
+        raise refuse("bookId", "filing-fixed")
     if body.amendsId == f.id:
-        raise refuse("amendsId", "amends-itself", "A filing cannot amend itself.")
+        raise refuse("amendsId", "amends-itself")
     b, _ = books.get(s, c.id, f.bookId, "write")
     was = f.jurisdiction == "federal" and f.amendsId is not None
     values = _filing_values(s, c, b, body)
@@ -1100,11 +1072,7 @@ def _filing_update(ctx, f: Filing, body: FilingRecord) -> None:
         )
     )
     if body.filedOn and amended_on and body.filedOn > amended_on:
-        raise refuse(
-            "filedOn",
-            "filed-after-amendment",
-            f"Must be on or before the day its amended return was filed ({amended_on:%b %-d, %Y}).",
-        )
+        raise refuse("filedOn", "filed-after-amendment", amended_on=amended_on)
     for k, v in values.items():
         setattr(f, k, v)
     if not was:
@@ -1128,14 +1096,14 @@ def _filing_read(ctx, record_id: str) -> FilingOut:
 def _payment_values(ctx, body: PaymentRecord) -> dict:
     e: list[FieldError] = []
     if not 1 <= body.quarter <= 4:
-        e.append(FieldError("quarter", "quarter-invalid", "Must be 1 to 4."))
+        e.append(FieldError("quarter", "quarter-invalid"))
     if body.amount < 0:
-        e.append(FieldError("amount", "amount-invalid", "Must be zero or more."))
+        e.append(FieldError("amount", "amount-invalid"))
     refuse_all(e)
     if body.transactionId:
         t = ctx.s.get(Transaction, body.transactionId)
         if t is None or t.deleted:
-            raise refuse("transactionId", "not-found", "No such transaction.")
+            raise refuse("transactionId", "transaction-not-found")
         access.account(ctx.s, ctx.caller.id, t.accountId)
     return body.model_dump(exclude={"filingId"})
 
@@ -1148,7 +1116,7 @@ def _payment_create(ctx, record_id: str, body: PaymentRecord) -> None:
 def _payment_editable(ctx, record_id: str) -> EstimatedPayment:
     p = ctx.s.get(EstimatedPayment, record_id)
     if p is None or p.deleted:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     _own_filing(ctx.s, ctx.caller, p.filingId)
     return p
 
@@ -1158,7 +1126,7 @@ PAYMENT_FIELDS = ("quarter", "dueDate", "amount", "paidOn", "transactionId")
 
 def _payment_update(ctx, p: EstimatedPayment, body: PaymentRecord) -> None:
     if body.filingId != p.filingId:
-        raise refuse("filingId", "payment-fixed", "Cannot move a payment to another filing.")
+        raise refuse("filingId", "payment-fixed")
     for k, v in _payment_values(ctx, body).items():
         setattr(p, k, v)
 
@@ -1262,7 +1230,7 @@ def _book_update(ctx, b: TaxBook, body: BookRecord) -> None:
     current = _book_current(ctx, b)
     for fixed in ("year", "filers", "fromLastYear"):
         if getattr(body, fixed) != current[fixed]:
-            raise refuse(fixed, "book-fixed", "Cannot change a book's year or filers.")
+            raise refuse(fixed, "book-fixed")
     b.bitcoinFees = body.bitcoinFees
     for share, v in _carryover_shares(body).items():
         setattr(b, share, v)
@@ -1275,9 +1243,7 @@ def _carryover_shares(body: BookRecord) -> dict[str, Decimal | None]:
     shares = {k: getattr(body, k) for k in ("carryoverShareShort", "carryoverShareLong")}
     for share, v in shares.items():
         if v is not None and v < 0:
-            raise refuse(
-                share, "amount-invalid", "Must be a loss carried over, as a positive amount."
-            )
+            raise refuse(share, "loss-carried-negative")
     return shares
 
 
@@ -1314,7 +1280,7 @@ def _dep_current(ctx, d: TaxBookDependent) -> dict:
 def _dep_update(ctx, d: TaxBookDependent, body: DependentRecord) -> None:
     s, c = ctx.s, ctx.caller
     if body.bookId != d.bookId:
-        raise refuse("bookId", "dependent-fixed", "Cannot move a dependent to another book.")
+        raise refuse("bookId", "dependent-fixed")
     _, b, _ = _own_dependent(s, c, d.id)
     for k, v in _dependent_values(s, c, b, body, d.id).items():
         setattr(d, k, v)
@@ -1345,7 +1311,7 @@ def _doc_update(ctx, d: TaxDocument, body: TaxDocumentRecord) -> None:
     when it is newly given, so a co-filer changes a document the other filer filed."""
     s, c = ctx.s, ctx.caller
     if body.bookId != d.bookId:
-        raise refuse("bookId", "document-fixed", "Cannot move a document to another book.")
+        raise refuse("bookId", "document-fixed")
     _, b, _ = _own_doc(s, c, d.id)
     for k, v in _doc_values(s, c, b, body, d.documentId).items():
         setattr(d, k, v)

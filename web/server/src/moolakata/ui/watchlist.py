@@ -186,13 +186,13 @@ def watchlist(request: Request, c: Caller = Depends(caller)):
 def _create(ctx, record_id: str, body: WatchRecord) -> None:
     symbol = body.symbol.strip().upper()
     if not symbol:
-        raise refuse("symbol", "symbol-missing", "This field is required.")
+        raise refuse("symbol", "symbol-missing")
     if not repo.TICKER.fullmatch(symbol):
-        raise refuse("symbol", "symbol-invalid", "Must be letters, such as AAPL or BRK.B.")
+        raise refuse("symbol", "symbol-letters-invalid")
     cls = "crypto" if body.coin else repo.class_by_symbol(symbol)
     inst = repo.instrument(ctx.s, symbol, None, cls)
     if inst.instrumentClass not in WATCHABLE:
-        raise refuse("symbol", "symbol-unwatchable", f"{symbol} has no price of its own to watch.")
+        raise refuse("symbol", "symbol-unwatchable", symbol=symbol)
     taken = ctx.s.scalars(
         select(WatchedInstrument.id).where(
             WatchedInstrument.userId == ctx.caller.id,
@@ -201,7 +201,7 @@ def _create(ctx, record_id: str, body: WatchRecord) -> None:
         )
     ).first()
     if taken is not None:
-        raise refuse("symbol", "symbol-watched", f"Already on your Watchlist: {symbol}.", 409)
+        raise refuse("symbol", "symbol-watched", 409, symbol=symbol)
     ctx.s.add(WatchedInstrument(id=record_id, userId=ctx.caller.id, instrumentId=inst.id))
     srv = server(ctx.request)
     # Its closes and its quote come at once, from the sources an admin enabled (R3.5).
@@ -212,12 +212,12 @@ def _create(ctx, record_id: str, body: WatchRecord) -> None:
 def _editable(ctx, record_id: str) -> WatchedInstrument:
     w = ctx.s.get(WatchedInstrument, record_id)
     if w is None or w.deleted or w.userId != ctx.caller.id:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     return w
 
 
 def _update(ctx, w: WatchedInstrument, body: WatchRecord) -> None:
-    raise refuse(None, "watch-fixed", "An entry is not changed: remove it and add another.")
+    raise refuse(None, "watch-fixed")
 
 
 def _delete(ctx, w: WatchedInstrument) -> None:

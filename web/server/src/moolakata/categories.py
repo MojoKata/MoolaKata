@@ -353,17 +353,19 @@ class Refused(Exception):
     # Every code it is made with: the merge route answers them, so the OpenAPI document lists
     # them (S13.8.3).
     CODES = (
-        "category-kept",
+        "category-kept-merge",
+        "category-kept-merge-moves",
+        "merge-child-unknown",
         "merge-children",
         "merge-itself",
         "merge-kind",
         "merge-level",
-        "name-taken",
+        "merge-name-taken",
     )
 
-    def __init__(self, field: str | None, code: str, message: str) -> None:
-        super().__init__(field, code, message)
-        self.field, self.code, self.message = field, code, message
+    def __init__(self, field: str | None, code: str, values: dict | None = None) -> None:
+        super().__init__(field, code, values)
+        self.field, self.code, self.values = field, code, values or {}
 
 
 def plan(s: Session, source: Category, target: Category, mapping: dict[str, str]) -> Plan:
@@ -373,28 +375,17 @@ def plan(s: Session, source: Category, target: Category, mapping: dict[str, str]
     with children merges only into a top-level category. Raises `Refused` naming what is
     wrong, at the first child (in the order they were made) for a child's."""
     if target.id == source.id:
-        raise Refused(
-            "into", "merge-itself", "Must be another category: it cannot be merged into itself."
-        )
+        raise Refused("into", "merge-itself")
     if target.kind != source.kind:
-        raise Refused("into", "merge-kind", f"Must be another {source.kind} category.")
+        raise Refused("into", "merge-kind", {"kind": source.kind})
     if server_named(source):
-        raise Refused(
-            None,
-            "category-kept",
-            f"Cannot merge this category: {counted_in(source)} is counted in it, so it is kept.",
-        )
+        raise Refused(None, "category-kept-merge", {"counted_in": counted_in(source)})
     kids = sorted(children(s, source.id), key=sort_key(Category, "oldest first"))
     if kids and target.parentId:
-        raise Refused(
-            "into",
-            "merge-level",
-            "Cannot merge this category into a subcategory: it has categories of its own, and "
-            "there are only two levels. Merge it into a top-level category.",
-        )
+        raise Refused("into", "merge-level")
     theirs = {c.id: c for c in children(s, target.id)}
     if set(mapping) != {c.id for c in kids}:
-        raise Refused("children", "merge-children", "Must say where each of its categories goes.")
+        raise Refused("children", "merge-children")
     pairs: list[tuple[Category, Category]] = [(source, target)]
     moved: list[Category] = []
     names = {c.name.lower() for c in theirs.values()}
@@ -403,25 +394,20 @@ def plan(s: Session, source: Category, target: Category, mapping: dict[str, str]
         if to == c.id:
             if c.name.lower() in names:
                 raise Refused(
-                    f"children.{c.id}",
-                    "name-taken",
-                    f"{target.name} has a {c.name} already: merge {c.name} into it.",
+                    f"children.{c.id}", "merge-name-taken", {"target": target.name, "child": c.name}
                 )
             moved.append(c)
             continue
         into = theirs.get(to)
         if into is None:
-            raise Refused(
-                f"children.{c.id}", "merge-children", f"Must be one of {target.name}'s categories."
-            )
+            raise Refused(f"children.{c.id}", "merge-child-unknown", {"name": target.name})
         if into.kind != c.kind:
-            raise Refused(f"children.{c.id}", "merge-kind", f"Must be another {c.kind} category.")
+            raise Refused(f"children.{c.id}", "merge-kind", {"kind": c.kind})
         if server_named(c):
             raise Refused(
                 f"children.{c.id}",
-                "category-kept",
-                f"Cannot merge {c.name} into another category: {counted_in(c)} is counted in it, "
-                "so it moves across as it is.",
+                "category-kept-merge-moves",
+                {"name": c.name, "counted_in": counted_in(c)},
             )
         pairs.append((c, into))
     return Plan(source=source, target=target, pairs=pairs, moved=moved)

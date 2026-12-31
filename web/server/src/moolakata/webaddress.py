@@ -7,10 +7,11 @@ MOST = 2000  # characters: what browsers and servers commonly take
 
 
 def why_not(text: str, schemes: tuple[str, ...] = ("http", "https")) -> str | None:
-    """Why `text` isn't a web address with one of `schemes` and a host, or None."""
+    """Why `text` isn't a web address with one of `schemes` and a host, as the refusal's code
+    (`link-too-long` names MOST as `most`), or None."""
     if len(text) > MOST:
-        return f"At most {MOST:,} characters."
-    refused = "Must be a web address starting with https:// or http://."
+        return "link-too-long"
+    refused = "link-invalid"
     if any(c.isspace() for c in text):
         return refused
     try:

@@ -504,7 +504,7 @@ def _month(value: str | None) -> dt.date:
     try:
         return budgets.month_of(dt.date.fromisoformat(value + "-01" if len(value) == 7 else value))
     except ValueError:
-        raise Problem(422, "month-invalid", "Must be a month such as 2026-10.") from None
+        raise Problem(422, "month-invalid") from None
 
 
 @router.get("/budgets", response_model=list[BudgetRow])
@@ -575,12 +575,7 @@ def get_budget(budget_id: str, request: Request, c: Caller = Depends(caller)):
 
 def _make_budget(s, c: Caller, body, budget_id: str) -> Budget:
     if body.method not in ("tracking", "envelope"):
-        raise Problem(
-            422,
-            "method-invalid",
-            "Must be tracking or envelope.",
-            [FieldError("method", "method-invalid", "Must be tracking or envelope.")],
-        )
+        raise Problem(422, "method-invalid", {}, [FieldError("method", "method-invalid")])
     refuse_all(_check(body))
     b = Budget(
         id=budget_id,
@@ -614,11 +609,7 @@ def _change_budget(s, c: Caller, b: Budget, body, sent: set[str]) -> None:
         value = getattr(body, option)
         if option in sent and value != getattr(b, option):
             if option == "moves" and b.method == "envelope" and not value:
-                raise refuse(
-                    "moves",
-                    "moves-needed",
-                    "Must have moves: an envelope budget always has them.",
-                )
+                raise refuse("moves", "moves-needed")
             setattr(b, option, value)
             fields.append(option)
     if fields:
@@ -736,37 +727,23 @@ def _line_errors(s, b: Budget, ln, cats: dict, elsewhere: set, at: str = "") -> 
     target, held-in account and projection. `at` prefixes each field's name."""
     errors = []
     if ln.categoryId not in cats or cats[ln.categoryId].kind == "transfer":
-        errors.append(
-            FieldError(f"{at}categoryId", "category-unknown", "Must be a category from the list.")
-        )
+        errors.append(FieldError(f"{at}categoryId", "category-unknown"))
     if ln.amount < 0:
-        errors.append(FieldError(f"{at}amount", "amount-negative", "Must be zero or more."))
+        errors.append(FieldError(f"{at}amount", "amount-negative"))
     if ln.cadence not in ("month", "year"):
-        errors.append(FieldError(f"{at}cadence", "cadence-invalid", "Must be monthly or yearly."))
+        errors.append(FieldError(f"{at}cadence", "cadence-invalid"))
     # Taking a line out lets the plans set it (S7.7.4).
     if ln.categoryId in elsewhere and not ln.out:
-        errors.append(
-            FieldError(
-                f"{at}categoryId",
-                "planned-elsewhere",
-                "Not here: your gift or giving plans plan this category.",
-            )
-        )
+        errors.append(FieldError(f"{at}categoryId", "planned-elsewhere"))
     if ln.overspend not in ("carry", "next"):
-        errors.append(
-            FieldError(
-                f"{at}overspend",
-                "overspend-invalid",
-                "Must be carried negative, or from next month's To Budget.",
-            )
-        )
+        errors.append(FieldError(f"{at}overspend", "overspend-invalid"))
     # A reserve is a monthly line in a budget with reserves, its money held in one of the
     # budget's accounts; a projection follows a savings category (S7.10, S7.1.2). Any other
     # line sent one is refused at it (R3.11).
     reserve = b.reserves and ln.cadence == "month"
     savings = ln.categoryId in cats and cats[ln.categoryId].kind == "savings"
     errors += [
-        FieldError(f"{at}{e.field}", e.code, e.message)
+        FieldError(f"{at}{e.field}", e.code, e.values)
         for e in not_of_kind(
             {
                 "target": None if reserve else ln.target,
@@ -776,21 +753,15 @@ def _line_errors(s, b: Budget, ln, cats: dict, elsewhere: set, at: str = "") -> 
         )
     ]
     if ln.target is not None and reserve and ln.target <= 0:
-        errors.append(FieldError(f"{at}target", "target-invalid", "Must be more than zero."))
+        errors.append(FieldError(f"{at}target", "target-invalid"))
     if (
         ln.heldInId
         and ln.target is not None
         and ln.heldInId not in _budget_accounts(s, b, ln.fromMonth)
     ):
-        errors.append(
-            FieldError(f"{at}heldInId", "account-unknown", "Must be one of the budget's accounts.")
-        )
+        errors.append(FieldError(f"{at}heldInId", "account-unknown"))
     if ln.projectionId and savings and not _projection_ok(s, b, ln.projectionId):
-        errors.append(
-            FieldError(
-                f"{at}projectionId", "projection-unknown", "Must be a projection from the list."
-            )
-        )
+        errors.append(FieldError(f"{at}projectionId", "projection-unknown"))
     return errors
 
 
@@ -974,7 +945,7 @@ def _line_create(ctx, record_id: str, body: LineIn) -> None:
     b, month = _line_checked(ctx, body)
     every = budgets.lines(ctx.s, b)
     if body.categoryId in budgets.in_force(every, month):
-        raise refuse("categoryId", "category-twice", "Must name each category once.")
+        raise refuse("categoryId", "category-twice")
     for ln in every:
         if ln.categoryId == body.categoryId and ln.fromMonth == month:
             ln.mark_deleted(ctx.caller.id)
@@ -994,7 +965,7 @@ def _line_create(ctx, record_id: str, body: LineIn) -> None:
 def _line_editable(ctx, record_id: str) -> BudgetLine:
     ln = ctx.s.get(BudgetLine, record_id)
     if ln is None or ln.deleted:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     access.budget(ctx.s, ctx.caller.id, ln.budgetId, "write")
     return ln
 
@@ -1015,12 +986,10 @@ def _line_update(ctx, ln: BudgetLine, body: LineIn) -> None:
     envelope taken out of the plan with a balance; a line of 0 stays in the plan and keeps its
     balance."""
     if body.budgetId != ln.budgetId or body.categoryId != ln.categoryId:
-        raise refuse(
-            "categoryId", "line-fixed", "Cannot move a line to another budget or category."
-        )
+        raise refuse("categoryId", "line-fixed")
     b, month = _line_checked(ctx, body)
     if month < ln.fromMonth:
-        raise refuse("fromMonth", "month-earlier", "Must hold from its own month on.")
+        raise refuse("fromMonth", "month-earlier")
     values = _values(body)
     stops = (values["out"] and not ln.out) or (ln.target is not None and values["target"] is None)
     if stops:
@@ -1062,11 +1031,7 @@ def _line_update(ctx, ln: BudgetLine, body: LineIn) -> None:
 
 
 def _line_delete(ctx, ln: BudgetLine) -> None:
-    raise refuse(
-        None,
-        "plan-line-delete",
-        "Cannot take a plan line out this way: set it to nothing from a month on.",
-    )
+    raise refuse(None, "plan-line-delete")
 
 
 def _line_read(ctx, record_id: str) -> LineOut:
@@ -1145,7 +1110,7 @@ def _move(s, c: Caller, b: Budget, body: MoveIn, move_id: str) -> BudgetMove:
     envelope budget, from or to To Budget (S7.11). Made by hand, recorded in Activity."""
     month = budgets.month_of(body.month)
     if not b.moves:
-        raise refuse("moves", "moves-off", "Not on: turn on moves in the budget's settings.")
+        raise refuse("moves", "moves-off")
     cats = {
         x.id: x
         for x in s.scalars(ordered(select(Category).where(Category.deleted == false()), "default"))
@@ -1153,7 +1118,7 @@ def _move(s, c: Caller, b: Budget, body: MoveIn, move_id: str) -> BudgetMove:
     for f in ("fromCategoryId", "toCategoryId"):
         v = getattr(body, f)
         if v is not None and (v not in cats or cats[v].kind == "transfer"):
-            raise refuse(f, "category-unknown", "Must be a category from the list.")
+            raise refuse(f, "category-unknown")
     if body.cardId is not None:
         # One of the budget's cards, shared with the one moving or not: the budget names it
         # to everyone it is shared with (S10.3.4).
@@ -1167,19 +1132,15 @@ def _move(s, c: Caller, b: Budget, body: MoveIn, move_id: str) -> BudgetMove:
             or card.id not in counted
             or body.toCategoryId is not None
         ):
-            raise refuse("cardId", "card-unknown", "Must be one of an envelope budget's cards.")
+            raise refuse("cardId", "card-unknown")
     elif body.fromCategoryId == body.toCategoryId or (
         b.method != "envelope" and (body.fromCategoryId is None or body.toCategoryId is None)
     ):
-        raise refuse(
-            "toCategoryId",
-            "move-invalid",
-            "From one category to another; To Budget only in an envelope budget.",
-        )
+        raise refuse("toCategoryId", "move-invalid")
     if body.amount <= 0:
-        raise refuse("amount", "amount-invalid", "Must be more than nothing.")
+        raise refuse("amount", "amount-nothing")
     if body.note is not None and len(body.note) > 200:
-        raise refuse("note", "note-too-long", "At most 200 characters.")
+        raise refuse("note", "note-too-long")
     mv = BudgetMove(
         id=move_id,
         budgetId=b.id,
@@ -1210,7 +1171,7 @@ def in_budgets(txn_id: str, request: Request, c: Caller = Depends(caller)):
     with server(request).db.read(user=c.id) as s:
         t = s.get(Transaction, txn_id)
         if t is None or t.deleted:
-            raise Problem(404, "not-found", "No such transaction.")
+            raise Problem(404, "transaction-not-found")
         access.account(s, c.id, t.accountId)
         tr = budgets.tree(s)
         parts = s.scalars(
@@ -1406,15 +1367,15 @@ def _give_landed(s, c: Caller, b: Budget, body, move_id: str) -> BudgetMove:
         mem = basis.mem
         found = reserves.held_in(srv, basis, m)
     if t is None or t.deleted or not mem.counts(t.accountId, t.date) or t.amount <= 0:
-        raise refuse("transactionId", "not-found", "No such money landed.")
+        raise refuse("transactionId", "landing-not-found")
     if body.fromCategoryId is not None or body.cardId is not None:
-        raise refuse("fromCategoryId", "move-invalid", "Must come from where the money landed.")
+        raise refuse("fromCategoryId", "move-source-invalid")
     if m < budgets.month_of(t.date):
-        raise refuse("month", "month-invalid", "Must be the month it landed, or one after.")
+        raise refuse("month", "move-month-invalid")
     h = {x.accountId: x for x in found}.get(t.accountId)
     if h is None:
         # Money is landed only where reserves are held (S7.10.5).
-        raise refuse("transactionId", "no-reserve-held", "No reserve is held where it landed.")
+        raise refuse("transactionId", "no-reserve-held")
     own = body.toCategoryId is None
     free = next((x.free for x in h.unassigned if x.transactionId == t.id), None)
     if free is None and own:
@@ -1423,9 +1384,9 @@ def _give_landed(s, c: Caller, b: Budget, body, move_id: str) -> BudgetMove:
             (x.free for x, kept in h.transfers if x.transactionId == t.id and not kept), None
         )
     if free is None or body.amount <= 0 or body.amount > free:
-        raise refuse("amount", "amount-invalid", "No more than is unassigned of it.")
+        raise refuse("amount", "amount-over-unassigned")
     if not own and body.toCategoryId not in {k for k, _ in h.reserves}:
-        raise refuse("toCategoryId", "reserve-unknown", "Must be one of the reserves held there.")
+        raise refuse("toCategoryId", "reserve-unknown")
     mv = BudgetMove(
         id=move_id,
         budgetId=b.id,
@@ -1462,7 +1423,7 @@ def copy_budget(budget_id: str, body: CopyIn, request: Request, c: Caller = Depe
     chosen, with this month's moves when asked. The copy is the caller's; the budget they
     follow doesn't change."""
     if body.method not in ("tracking", "envelope"):
-        raise refuse("method", "method-invalid", "Must be tracking or envelope.")
+        raise refuse("method", "method-invalid")
     refuse_all(text_problems("name", "name", body.name, 80))
     month = budgets.month_of(clock.today())
     with server(request).db.tx(user=c.id) as s:
@@ -2013,9 +1974,7 @@ def _budget_current(ctx, b: Budget) -> dict:
 def _budget_update(ctx, b: Budget, body: BudgetRecord) -> None:
     current = _budget_current(ctx, b)
     if body.method != current["method"]:
-        raise refuse(
-            "method", "method-fixed", "Cannot change a budget's method: copy it as a scenario."
-        )
+        raise refuse("method", "method-fixed")
     sent = {f for f in ("name", "reserves", "moves") if getattr(body, f) != current[f]}
     access.budget(ctx.s, ctx.caller.id, b.id, "write")
     _change_budget(ctx.s, ctx.caller, b, body, sent)
@@ -2092,13 +2051,13 @@ def _move_create(ctx, record_id: str, body: MoveRecord) -> None:
 def _move_editable(ctx, record_id: str) -> BudgetMove:
     mv = ctx.s.get(BudgetMove, record_id)
     if mv is None or mv.deleted:
-        raise Problem(404, "not-found", "No such move.")
+        raise Problem(404, "move-not-found")
     access.budget(ctx.s, ctx.caller.id, mv.budgetId, "write")
     return mv
 
 
 def _move_update(ctx, mv: BudgetMove, body: MoveRecord) -> None:
-    raise refuse(None, "move-fixed", "A move is not changed: delete it, and move again.")
+    raise refuse(None, "move-fixed")
 
 
 def _move_delete(ctx, mv: BudgetMove) -> None:
@@ -2167,32 +2126,28 @@ def _ba_checked(ctx, body: BudgetAccountRecord, record_id: str) -> Budget:
     accounts."""
     b, held = access.budget(ctx.s, ctx.caller.id, body.budgetId, "write")
     if not held.configurable:
-        raise Problem(403, "owner-only", "Only the owner chooses the accounts.")
+        raise Problem(403, "owner-only")
     seen = {a.id for a, _ in access.accounts(ctx.s, ctx.caller.id)}
     if body.accountId not in seen:
-        raise refuse(
-            "accountId", "account-unknown", "Must be accounts you own or that are shared with you."
-        )
+        raise refuse("accountId", "account-unshared")
     for f in ("fromMonth", "untilMonth"):
         v = getattr(body, f)
         if v is not None and v.day != 1:
-            raise refuse(f, "month-invalid", "Must be a month: its first day.")
+            raise refuse(f, "month-not-first-day")
     if body.fromMonth and body.untilMonth and body.untilMonth < body.fromMonth:
-        raise refuse("untilMonth", "months-order", "Must be after the first month.")
+        raise refuse("untilMonth", "months-order")
     mine = budgets.Span(body.accountId, body.fromMonth, body.untilMonth)
     for other in _ba_rows(ctx.s, b):
         if other.id == record_id or other.accountId != body.accountId:
             continue
         theirs = budgets.Span(other.accountId, other.fromMonth, other.untilMonth)
         if _overlap(mine, theirs):
-            raise refuse(
-                "fromMonth", "months-overlap", "The budget counts this account then already."
-            )
+            raise refuse("fromMonth", "months-overlap")
     counted = {m.accountId for m in _ba_rows(ctx.s, b)} | {body.accountId}
     for f in ("paidFromId", "movedFromId"):
         v = getattr(body, f)
         if v is not None and v not in counted:
-            raise refuse(f, "account-unknown", "Must be one of the budget's accounts.")
+            raise refuse(f, "account-unknown")
     return b
 
 
@@ -2218,7 +2173,7 @@ def _ba_create(ctx, record_id: str, body: BudgetAccountRecord) -> None:
 def _ba_editable(ctx, record_id: str) -> BudgetAccount:
     m = ctx.s.get(BudgetAccount, record_id)
     if m is None or m.deleted:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     access.budget(ctx.s, ctx.caller.id, m.budgetId, "write")
     return m
 
@@ -2229,7 +2184,7 @@ def _ba_current(ctx, m: BudgetAccount) -> dict:
 
 def _ba_update(ctx, m: BudgetAccount, body: BudgetAccountRecord) -> None:
     if body.budgetId != m.budgetId or body.accountId != m.accountId:
-        raise refuse("accountId", "account-fixed", "Cannot change a budget account's account.")
+        raise refuse("accountId", "account-fixed")
     b = _ba_checked(ctx, body, m.id)
     for f in ("fromMonth", "untilMonth", "paidFromId", "movedFromId"):
         setattr(m, f, getattr(body, f))
@@ -2241,7 +2196,7 @@ def _ba_delete(ctx, m: BudgetAccount) -> None:
     on sets its last month instead."""
     b, held = access.budget(ctx.s, ctx.caller.id, m.budgetId, "write")
     if not held.configurable:
-        raise Problem(403, "owner-only", "Only the owner chooses the accounts.")
+        raise Problem(403, "owner-only")
     m.mark_deleted(ctx.caller.id)
     _ba_changed(ctx, b)
 

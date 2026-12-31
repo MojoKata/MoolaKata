@@ -84,14 +84,14 @@ def group_row(s, g: Group) -> GroupRow:
 def _user(s, user_id: str) -> User:
     u = s.get(User, user_id)
     if u is None or u.deleted or u.linkId is not None:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     return u
 
 
 def _group(s, group_id: str) -> Group:
     g = s.get(Group, group_id)
     if g is None or g.deleted:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     return g
 
 
@@ -234,7 +234,7 @@ class GroupRecord(Model):
 
 def _admin_ctx(ctx) -> Caller:
     if not ctx.caller.admin:
-        raise Problem(403, "admins-only", "Only admins can do this.")
+        raise Problem(403, "admins-only")
     return ctx.caller
 
 
@@ -265,7 +265,7 @@ def _user_update(ctx, u: User, body: UserRecord) -> None:
     current = _user_current(ctx, u)
     sent = {f for f in UserRecord.model_fields if getattr(body, f) != current[f]}
     if "username" in sent:
-        raise refuse("username", "username-fixed", "Cannot change a user's username.")
+        raise refuse("username", "username-fixed")
     if u.id == ctx.caller.id and not sent & {"email", "active", "groupIds"}:
         # Their own Profile: their name among it.
         profile.change(ctx.s, u, body, sent & set(profile.PROFILE_FIELDS))
@@ -273,12 +273,7 @@ def _user_update(ctx, u: User, body: UserRecord) -> None:
     theirs = sent & (set(profile.PROFILE_FIELDS) - {"displayName"})
     if theirs:
         # Refused at the first field sent that only its user changes (their name an admin may).
-        raise refuse(
-            min(theirs),
-            "own-profile",
-            "Cannot change this user's profile: it is theirs to change.",
-            403,
-        )
+        raise refuse(min(theirs), "own-profile", 403)
     c, s = _admin_ctx(ctx), ctx.s
     srv = server(ctx.request)
     # Each callee finds what changed itself: the same name, address or groups change nothing.
@@ -302,7 +297,7 @@ def _user_read(ctx, record_id: str):
 
 
 def _user_delete(ctx, u: User) -> None:
-    raise refuse(None, "user-delete", "Cannot delete a user: make them inactive.")
+    raise refuse(None, "user-delete")
 
 
 def _group_create(ctx, record_id: str, body: GroupRecord) -> None:
@@ -328,7 +323,6 @@ def _group_update(ctx, g: Group, body: GroupRecord) -> None:
         raise refuse(
             "name" if body.name != g.name else "active" if body.active != g.active else "memberIds",
             "group-built-in",
-            "Cannot change the Everyone group: it holds every user here by itself.",
         )
     if g.builtIn == "admins" and members is not None:
         # Making or unmaking an admin: the password again (S13.7.2).
@@ -336,17 +330,13 @@ def _group_update(ctx, g: Group, body: GroupRecord) -> None:
     if g.builtIn and (body.name != g.name or body.active != g.active):
         # Refused at the field sent: the name, else Active.
         field = "name" if body.name != g.name else "active"
-        raise refuse(
-            field,
-            "group-built-in",
-            "Cannot rename the Admins group or make it inactive: it is built in.",
-        )
+        raise refuse(field, "admins-group-built-in")
     # update_group finds what changed itself: the same name or flag changes nothing.
     accounts.update_group(ctx.s, c.user, g, body.name, body.active, members)
 
 
 def _group_delete(ctx, g: Group) -> None:
-    raise refuse(None, "group-delete", "Cannot delete a group: make it inactive.")
+    raise refuse(None, "group-delete")
 
 
 save.register(

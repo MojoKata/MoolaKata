@@ -162,7 +162,7 @@ def plan_by_id(
     perms = access.perms(s, GiftPlan, plan_id, user_id)
     gp = s.get(GiftPlan, plan_id) if perms is not None else None
     if gp is None or (need == "write" and not perms.writable):
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     return _plans(s, [(gp, perms)])[0]
 
 

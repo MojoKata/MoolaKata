@@ -1,0 +1,467 @@
+"""Messages (requirements S17.3.11): the formatters are agents' own, copied byte for byte from
+the pin, and pass its cases; the one table of codes to templates loads, the server's words and
+the browser's are made from it alike, and a call site names a code and its values, never words.
+
+The rules held here:
+- each formatter matches its file at the agents/ pin, and the Python copy makes every case of
+  agents/messages/cases.json (the JavaScript copy's run is kit/tests/messages.test.js);
+- every code the server or the browser answers or refuses with is in the table, unless its
+  words come from elsewhere (SAID), and every code in the table is used;
+- no refusal call site passes words: the server's give a code and values, the browser's make
+  their words by `text(code, values)` (kit/words.js);
+- both formatters render the whole table alike, each code with sample values for every plural
+  category and select case.
+Tests elsewhere check a refusal by its code and values; the words are checked here and by the
+wording rules (test_refusal_wording)."""
+
+import ast
+import json
+import re
+import subprocess
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+from moolakata import contract, errors, messages, paths, words
+
+AGENTS = paths.ROOT / "agents" / "messages"
+SERVER = paths.PACKAGE
+UI = paths.UI
+
+
+# ---------- the formatters, as agents' ----------
+
+
+@pytest.mark.parametrize(
+    ("ours", "pinned"),
+    [(SERVER / "messages.py", "messages.py"), (UI / "kit" / "messages.js", "messages.js")],
+)
+def test_each_formatter_is_agents_own_at_its_pin(ours, pinned):
+    """A copy, since the app's build does not ship agents/: changed only by copying it again
+    when the pin moves."""
+    assert ours.read_bytes() == (AGENTS / pinned).read_bytes(), f"copy {pinned} from agents/ again"
+
+
+CASES = json.loads((AGENTS / "cases.json").read_text())
+# The cases' types, as agents' own runners define them (cases.json's "about").
+TYPES = {
+    "money": lambda v, style: (
+        f"${v}" if style is None else f"{v} USD" if style == "code" else f"{v} ({style})"
+    ),
+    "date": lambda v, style: f"{v[5:7]}/{v[8:10]}/{v[:4]}",
+    "bad": lambda v, style: 5,
+}
+
+
+def _numbered(row):
+    case = {"template": f"{{n, number, {row['style']}}}" if "style" in row else "{n, number}",
+            "values": {"n": row["number"]}}  # fmt: skip
+    if row.get("error"):
+        return {**case, "error": True}
+    return {
+        **case,
+        "text": row["text"],
+        "parts": [{"value": "n", "text": row["text"], "type": "number"}],
+    }
+
+
+ALL_CASES = CASES["cases"] + [_numbered(r) for r in CASES["numbers"]]
+
+
+def _special(v):
+    return float(v["special"]) if isinstance(v, dict) and list(v) == ["special"] else v
+
+
+@pytest.mark.parametrize("case", ALL_CASES, ids=[f"case{i}" for i in range(len(ALL_CASES))])
+def test_the_python_formatter_makes_each_of_agents_cases(case):
+    given = {"tags": case.get("tags", ()), "types": {n: TYPES[n] for n in case.get("types", ())}}
+    values = {k: _special(v) for k, v in case["values"].items()}
+    if case.get("error"):
+        with pytest.raises(messages.MessageError):
+            messages.Messages({"case": case["template"]}, **given).format_parts("case", values)
+        return
+    m = messages.Messages({"case": case["template"]}, **given)
+    assert m.format("case", values) == case["text"]
+    assert m.format_parts("case", values) == case["parts"]
+
+
+# ---------- the table ----------
+
+# Codes whose words come from elsewhere, said as they came (`relay`, `said=`), by why; none is
+# in the table. Each is a refusal another program made or an internal check's own words, which
+# the message sweep's next step moves into the table.
+SAID = {
+    "another program's: a linked server's, Courier's, the connector's, a release catalog's": {
+        "already-linked",
+        "answer-invalid",
+        "answer-unsigned",
+        "bad-signature",
+        "busy",
+        "cant-show",
+        "certificate-changed",
+        "certificate-mismatch",
+        "certificate-unread",
+        "change-failed",
+        "change-refused",
+        "clock-skew",
+        "code-invalid",
+        "code-used",
+        "copy-later",
+        "fingerprint-mismatch",
+        "host-changed",
+        "key-exists",
+        "link-active",
+        "link-ended",
+        "link-invited",
+        "link-paused",
+        "link-pending",
+        "link-requested",
+        "no-address",
+        "no-certificate",
+        "not-arrived",
+        "not-confirmed",
+        "not-linked",
+        "not-moolakata",
+        "not-moolakata-courier",
+        "not-named",
+        "not-requested",
+        "not-shared",
+        "protocol-unsupported",
+        "refused",
+        "release-attested",
+        "replayed",
+        "state-invalid",
+        "too-many-tries",
+        "too-many-wrong",
+        "unreachable",
+        "unsigned",
+        "file-refused",
+        "file-type",
+        "file-unreadable",
+        "limit",
+        "address-invalid",
+        "source-failed",
+        "courier-not-paired",
+    },
+    "an internal check's own words: a setting's, a duration's, a file's reading, a payee "
+    "pattern's, a wallet key's, a set's figures, a re-encryption's start": {
+        "invalid-setting",
+        "setting-not-in-steps",
+        "setting-required",
+        "setting-too-large",
+        "setting-too-long",
+        "setting-too-small",
+        "duration-invalid",
+        "mapping-does-not-read",
+        "pattern-invalid",
+        "pattern-required",
+        "pattern-too-long",
+        "descriptor-checksum",
+        "descriptor-ending",
+        "descriptor-invalid",
+        "descriptor-unsupported",
+        "private-key",
+        "testnet",
+        "assumption-invalid",
+        "reencrypt-pending",
+    },
+    "a closed year's question, its amounts a list (S2.8.2)": {"closed-year"},
+}
+SAID_CODES = set().union(*SAID.values())
+
+# A call of the browser's formatter: text('code', …) or msg.text('code', …).
+UI_CALL = re.compile(r"\btext\(\s*'([a-z0-9-]+)'")
+# Each browser module that makes its words itself still, with why (the sweep's next step).
+UI_WORDS = {
+    "kit/note-check.js": "a note's structure checked against note-spec.json, as the server "
+    "checks it: its own words for a malformed note",
+}
+
+
+def _ui_sources():
+    for f in sorted(UI.rglob("*.js")):
+        rel = f.relative_to(UI).as_posix()
+        if (
+            rel.startswith(("vendor/", "mockup/"))
+            or "/tests/" in f"/{rel}"
+            or rel == "kit/messages.js"
+        ):
+            continue
+        yield rel, f.read_text()
+
+
+def _server_literals() -> set[str]:
+    out = set()
+    for f in SERVER.rglob("*.py"):
+        for n in ast.walk(ast.parse(f.read_text())):
+            if isinstance(n, ast.Constant) and isinstance(n.value, str):
+                out.add(n.value)
+    return out
+
+
+def test_every_code_answered_or_refused_with_is_in_the_table():
+    server = set(contract.problem_codes()) - SAID_CODES
+    browser = {c for _, src in _ui_sources() for c in UI_CALL.findall(src)}
+    assert not server - set(words.TABLE), sorted(server - set(words.TABLE))
+    own = json.loads(words.TABLE_FILES[0].read_text())["messages"]
+    assert not browser - set(own), f"not in the browser's own file: {sorted(browser - set(own))}"
+    assert not set(own) - browser, f"not the browser's: {sorted(set(own) - browser)}"
+    assert not SAID_CODES & set(words.TABLE), "said as they came, yet in the table"
+
+
+def test_every_code_in_the_table_is_used():
+    """A code is used where the server names it (a call, a helper that returns it, a rule) or
+    the browser formats it, or as the request model's or a typed text's code."""
+    used = _server_literals() | {c for _, src in _ui_sources() for c in UI_CALL.findall(src)}
+    used |= {errors.refused_code(k) for k in errors.REFUSED} | {"invalid-value", "http-error"}
+    used |= set(contract.problem_codes())
+    assert not set(words.TABLE) - used, sorted(set(words.TABLE) - used)
+
+
+# ---------- no words at a call site ----------
+
+CALLS = {"refuse", "relay", "FieldError", "Problem", "problem_response", "_send_problem"}
+# The files that pass words made elsewhere (`relay`, `said=`), each for a code of SAID.
+SAID_FILES = {
+    "errors.py",
+    "settings.py",
+    "taxes/closed.py",
+    "releases/upload.py",
+    "ui/connector.py",
+    "ui/courier.py",
+    "ui/imports.py",
+    "ui/linked.py",
+    "ui/links.py",
+    "ui/projections.py",
+    "ui/rules.py",
+    "ui/settings.py",
+    "ui/unlock.py",
+    "ui/wallets.py",
+}
+
+
+def _words(n) -> bool:
+    """Whether a node is words: a sentence's text, never a select's key or a code."""
+    if isinstance(n, ast.JoinedStr):
+        return True
+    if isinstance(n, ast.BinOp):
+        return (
+            _words(n.left)
+            or _words(n.right)
+            or (isinstance(n.left, ast.Constant) and isinstance(n.left.value, str))
+        )
+    return isinstance(n, ast.Constant) and isinstance(n.value, str) and " " in n.value.strip()
+
+
+def test_no_server_call_site_passes_words():
+    wrong = []
+    for f in sorted(SERVER.rglob("*.py")):
+        rel = f.relative_to(SERVER).as_posix()
+        if rel == "messages.py" or rel.startswith("dev/"):
+            continue
+        for n in ast.walk(ast.parse(f.read_text())):
+            if not isinstance(n, ast.Call):
+                continue
+            name = getattr(n.func, "id", getattr(n.func, "attr", ""))
+            if name not in CALLS or (name == "Problem" and rel == "ledger/lots.py"):
+                continue
+            given = list(n.args[2:]) + [
+                k.value for k in n.keywords if k.arg not in ("said", "headers", "extra")
+            ]
+            given += [v for a in given if isinstance(a, ast.Dict) for v in a.values]
+            if name == "relay" or any(k.arg == "said" for k in n.keywords):
+                if rel not in SAID_FILES:
+                    wrong.append(f"{rel}:{n.lineno}: words from elsewhere, not listed")
+                continue
+            if any(_words(a) for a in given):
+                wrong.append(f"{rel}:{n.lineno}: {ast.unparse(n)[:90]}")
+    assert not wrong, "a call site names a code and its values (S17.3.11):\n" + "\n".join(wrong)
+
+
+def _named(n: ast.Call, name: str) -> tuple[str, set[str]] | None:
+    """A call's literal code and the value names it gives, when both are written at it."""
+    code_at = 1
+    if len(n.args) <= code_at or not isinstance(n.args[code_at], ast.Constant):
+        return None
+    code = n.args[code_at].value
+    if name == "refuse":
+        if any(k.arg is None for k in n.keywords):
+            return None
+        return code, {k.arg for k in n.keywords}
+    third = (
+        n.args[2]
+        if len(n.args) > 2
+        else next((k.value for k in n.keywords if k.arg == "values"), None)
+    )
+    if third is None:
+        return code, set()
+    if not isinstance(third, ast.Dict) or None in third.keys:
+        return None
+    return code, {k.value for k in third.keys}
+
+
+def test_each_call_site_gives_the_values_its_template_names():
+    """A value its code's template names, not given, would fail when the words are made."""
+    wrong = []
+    for f in sorted(SERVER.rglob("*.py")):
+        rel = f.relative_to(SERVER).as_posix()
+        if rel == "messages.py" or rel.startswith("dev/"):
+            continue
+        for n in ast.walk(ast.parse(f.read_text())):
+            name = getattr(
+                getattr(n, "func", None), "id", getattr(getattr(n, "func", None), "attr", "")
+            )
+            if (
+                not isinstance(n, ast.Call)
+                or name not in CALLS - {"relay"}
+                or rel == "ledger/lots.py"
+            ):
+                continue
+            if any(k.arg == "said" for k in n.keywords) or not (got := _named(n, name)):
+                continue
+            code, given = got
+            if isinstance(code, str) and code in words.TABLE and words.MESSAGES.names(code) - given:
+                wrong.append(
+                    f"{rel}:{n.lineno}: {code} needs {sorted(words.MESSAGES.names(code) - given)}"
+                )
+    assert not wrong, "\n".join(wrong)
+
+
+# The places the browser puts words for a person to read, as test_refusal_wording finds them.
+UI_PLACES = re.compile(
+    r"\b(?:error|refused)\s*:\s*['\"`][A-Z]|\.refuse\(\s*[^,()]+,\s*['\"`][A-Z]"
+    r"|\b(?:setMark|problems\.push)\(\s*['\"`][A-Z]|\bformError\s*=\s*['\"`][A-Z]"
+    r"|\bnew Error\(\s*['\"`][A-Z]"
+)
+
+
+def test_no_browser_call_site_passes_words():
+    wrong = [
+        f"{rel}:{src.count(chr(10), 0, m.start()) + 1}"
+        for rel, src in _ui_sources()
+        if rel not in UI_WORDS
+        for m in UI_PLACES.finditer(src)
+    ]
+    assert not wrong, "the browser's words come from text(code, values) (S17.3.11):\n" + "\n".join(
+        wrong
+    )
+
+
+def test_each_listed_place_still_makes_its_own_words():
+    sources = dict(_ui_sources())
+    assert all(UI_PLACES.search(sources[f]) for f in UI_WORDS), "take it off UI_WORDS"
+    literals = _server_literals()
+    assert {c for c in SAID_CODES if c in literals} == SAID_CODES, "take it off SAID"
+
+
+# ---------- both formatters alike ----------
+
+
+def _samples(code: str) -> list[dict]:
+    """Values for a code's template: one of each kind, then each plural category and each
+    select case in turn, so every branch is rendered."""
+    base, turns = {}, []
+
+    def walk(nodes):
+        for n in nodes:
+            if not isinstance(n, tuple):
+                continue
+            if n[0] == "arg":
+                base.setdefault(n[1], "…")
+            elif n[0] == "typed":
+                kind = n[2]
+                base.setdefault(
+                    n[1],
+                    {"number": 1234.5, "money": Decimal("-1234.5"), "date": "2026-10-14"}[kind],
+                )
+            elif n[0] == "plural":
+                base.setdefault(n[1], 3)
+                turns.extend(
+                    (n[1], v) for v in (1, 3, *(float(k[1:]) for k in n[2] if k.startswith("=")))
+                )
+            elif n[0] == "select":
+                base.setdefault(n[1], "other-case")
+                turns.extend((n[1], k) for k in n[2])
+            if n[0] == "tag":
+                walk(n[2])
+            elif n[0] in ("plural", "select"):
+                for sub in n[2].values():
+                    walk(sub)
+
+    walk(messages.parse(words.TABLE[code]))
+    return [base] + [{**base, k: v} for k, v in turns]
+
+
+def _plain(parts):
+    """The pieces with no style where a money value has none (JSON's null, JavaScript's
+    undefined)."""
+    return [
+        p
+        if isinstance(p, str)
+        else {
+            k: _plain(v) if k == "parts" else v
+            for k, v in p.items()
+            if not (k == "style" and v is None)
+        }
+        for p in parts
+    ]
+
+
+def test_both_formatters_render_the_whole_table_alike(tmp_path: Path):
+    asked, want = [], []
+    for code in sorted(words.TABLE):
+        for values in _samples(code):
+            asked.append({"code": code, "values": words.wire(code, values)})
+            want.append({"text": words.text(code, values), "parts": words.wire_parts(code, values)})
+    given = tmp_path / "asked.json"
+    given.write_text(json.dumps(asked, default=str))
+    deno = next(paths.WEB.glob(".tools/deno-*/deno"))
+    code = (
+        "import { formatter } from './kit/words.js';"
+        "const read = (f) => JSON.parse(Deno.readTextFileSync(f)).messages;"
+        f"const files = {json.dumps([str(t) for t in words.TABLE_FILES])};"
+        "const f = formatter(Object.assign({}, ...files.map(read)));"
+        f"const asked = JSON.parse(Deno.readTextFileSync({json.dumps(str(given))}));"
+        "console.log(JSON.stringify(asked.map((a) => "
+        "({ text: f.text(a.code, a.values), parts: f.parts(a.code, a.values) }))));"
+    )
+    run = [
+        str(deno),
+        "eval",
+        "--config",
+        "deno.json",
+        "--import-map",
+        "tests/import_map.json",
+        code,
+    ]
+    out = subprocess.run(run, cwd=UI, capture_output=True, text=True, timeout=120)
+    assert out.returncode == 0, out.stderr
+    got = json.loads(out.stdout)
+    assert len(got) == len(want)
+    differ = [
+        f"{a['code']} {a['values']}: {w['text']!r} / {g['text']!r}"
+        for a, w, g in zip(asked, want, got, strict=True)
+        if w["text"] != g["text"] or _plain(w["parts"]) != _plain(g["parts"])
+    ]
+    assert not differ, "the formatters differ:\n" + "\n".join(differ[:40])
+
+
+def test_an_answer_carries_the_words_beside_the_code_and_its_values():
+    """The one place a problem's words are made (S17.3.11): its answer, for a reader of the
+    API or MCP, holds the sentence; the browser makes the same from the code and values."""
+    body = errors.problem_body(
+        422, "amount-mismatch", {"amount": Decimal("1234.5")},
+        [errors.FieldError("amount", "amount-mismatch", {"amount": Decimal("1234.5")})],
+    )  # fmt: skip
+    assert body["detail"] == "Does not match: the trade comes to $1,234.50."
+    assert body["values"] == {"amount": Decimal("1234.50")}
+    amount = {"value": "amount", "text": "$1,234.50", "type": "money", "style": None}
+    pieces = ["Does not match: the trade comes to ", amount, "."]
+    assert body["parts"] == pieces
+    assert body["errors"] == [
+        {"field": "amount", "code": "amount-mismatch", "message": body["detail"],
+         "values": {"amount": Decimal("1234.50")}, "parts": pieces}
+    ]  # fmt: skip
+    said = errors.problem_body(502, "unreachable", said="The server did not answer.")
+    assert said["detail"] == "The server did not answer." and "values" not in said

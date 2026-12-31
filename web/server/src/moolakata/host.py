@@ -54,7 +54,7 @@ def break_glass(request: Request):
 
     srv = server(request)
     if srv.store is None:
-        raise Problem(503, "locked", "Unlock the server first: a locked server issues no code.")
+        raise Problem(503, "locked-no-code")
     code, until = srv.break_glass.issue()
     with srv.db.tx(unscoped="host: break glass") as s:
         activity.record(
@@ -79,7 +79,7 @@ def backup(request: Request):
 
     srv = server(request)
     if srv.store is None:
-        raise Problem(503, "locked", "The server is locked: unlock it first.")
+        raise Problem(503, "host-locked")
     with srv.maintenance_lock:
         path = maintenance.backup(srv.config, srv.store)
         with srv.db.read(unscoped="host: backup") as s:

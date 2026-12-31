@@ -58,20 +58,13 @@ def words_wrong(made: Offer, typed: dict[str, str]) -> None:
         i for i in made.picks if not matches(words[i], typed.get(str(i + 1), "").strip().lower())
     ]
     if wrong:
-        errors = [
-            FieldError(f"word{i + 1}", "word-wrong", "Not the word shown: check your sheet.")
-            for i in wrong
-        ]
-        raise Problem(
-            422, "words-wrong", "Those are not the words shown: check your sheet.", errors
-        )
+        errors = [FieldError(f"word{i + 1}", "word-wrong") for i in wrong]
+        raise Problem(422, "words-wrong", {}, errors)
 
 
 def _uninitialized(srv) -> None:
     if srv.store is not None or srv.config.keyring_path.exists():
-        raise Problem(
-            409, "initialized", "This server already has its key: unlock it with its phrase."
-        )
+        raise Problem(409, "initialized")
 
 
 @router.post("/phrase", response_model=Offered)
@@ -100,7 +93,7 @@ async def make_key(body: Confirm, request: Request):
     _uninitialized(srv)
     made = srv.phrases.get(body.token)
     if made is None:
-        raise Problem(410, "phrase-gone", "Those words are not on offer now: show a new phrase.")
+        raise Problem(410, "phrase-words-gone")
     words_wrong(made, body.words)
     srv.phrases.clear()
     _uninitialized(srv)  # another browser's welcome may have made one meanwhile

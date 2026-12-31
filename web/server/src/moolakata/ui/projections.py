@@ -15,13 +15,11 @@ from sqlalchemy import false, select
 from .. import access, activity, clock, exactjson, gifts, ids, projections
 from ..access import Perms
 from ..errors import (
-    REQUIRED,
     FieldError,
     Problem,
     not_of_kind,
     refuse,
     refuse_all,
-    refused_words,
     text_problems,
 )
 from ..projections import assumptions, bitcoin, modelfigures, taxtables
@@ -171,10 +169,10 @@ def _get(s, user_id: str, pid: str, need: str = "read") -> tuple[Projection, Per
     perms = access.perms(s, Projection, pid, user_id)
     p = s.get(Projection, pid) if perms is not None else None
     if p is None:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     want = {"read": None, "write": "writable"}.get(need, need)
     if want is not None and not getattr(perms, want):
-        raise Problem(403, "owner-only", "Only the projection's owner can do this.")
+        raise Problem(403, "projection-owner-only")
     return p, perms
 
 
@@ -188,7 +186,7 @@ def _extra(field: str, others: Collection[str] = ()) -> FieldError:
     refuses one its model doesn't know."""
     if field.rsplit(".", 1)[-1] in others:
         return not_of_kind({field: True})[0]
-    return FieldError(field, "invalid-extra-forbidden", refused_words("extra_forbidden"))
+    return FieldError(field, "invalid-extra-forbidden")
 
 
 def _check_set(s, owner_id: str, set_id) -> list[FieldError]:
@@ -201,7 +199,7 @@ def _check_set(s, owner_id: str, set_id) -> list[FieldError]:
     with scoping.as_server(s, why, expire=False) as srv:
         mine = {r.id for r in assumptions.rows_of(srv, owner_id)}
     if not isinstance(set_id, str) or set_id not in mine:
-        return [FieldError("inputs.assumptionSetId", "set-unknown", "Must be a set from the list.")]
+        return [FieldError("inputs.assumptionSetId", "set-unknown")]
     return []
 
 
@@ -214,9 +212,7 @@ def _check(
     if name is not None:
         errors += text_problems("name", "name", str(name), 80)
     if goal is not None and goal not in GOALS:
-        errors.append(
-            FieldError("goal", "goal-invalid", "Must be retirement, education or a savings target.")
-        )
+        errors.append(FieldError("goal", "goal-invalid"))
     if built is not None:
         kind = built.get("kind")
         if kind in BUILT_ON:
@@ -226,28 +222,20 @@ def _check(
                 for k in sorted(built.keys() - {"kind"} - BUILT_ON[kind])
             ]
         if kind not in BUILT_ON:
-            errors.append(
-                FieldError("builtOn", "built-on-invalid", "Must say what it is built on.")
-            )
+            errors.append(FieldError("builtOn", "built-on-invalid"))
         elif kind == "typed":
             if not _amount(built.get("amount")):
-                errors.append(FieldError("builtOn.amount", "amount-invalid", "Must be an amount."))
+                errors.append(FieldError("builtOn.amount", "amount-not-amount"))
             if "allocation" in built and not _mix(built["allocation"]):
-                errors.append(
-                    FieldError(
-                        "builtOn.allocation",
-                        "allocation-invalid",
-                        "Must give each class's share from 0 to 100, with some of it held.",
-                    )
-                )
+                errors.append(FieldError("builtOn.allocation", "allocation-invalid"))
         elif kind == "portfolio":
             try:
                 if not isinstance(built.get("id"), str):
-                    raise Problem(404, "not-found", "Not found")
+                    raise Problem(404, "not-found")
                 access.portfolio(s, user_id, built["id"])
             except Problem:
                 # A portfolio gone is none named: the field is blank again (R3.11).
-                errors.append(FieldError("builtOn", "portfolio-required", REQUIRED))
+                errors.append(FieldError("builtOn", "portfolio-required"))
         else:
             mine = {a.id for a, _ in access.accounts(s, user_id)}
             ids = built.get("ids")
@@ -256,9 +244,7 @@ def _check(
                 or not isinstance(ids, list)
                 or any(not isinstance(i, str) or i not in mine for i in ids)
             ):
-                errors.append(
-                    FieldError("builtOn", "accounts-unknown", "Must be accounts from the list.")
-                )
+                errors.append(FieldError("builtOn", "accounts-unknown"))
     # The inputs are always a group of figures (Loose), an empty one when none are sent.
     errors += _check_inputs(inputs, goal)
     errors += _check_set(s, user_id, inputs.get("assumptionSetId"))
@@ -271,8 +257,7 @@ def _check(
         # refused by name, never stood in for (S6.2.2, R3.11).
         row = projections.person_row(s, who.get("id"))
         if row is not None and row.birthYear is None:
-            words = projections.no_birth_year(row)
-            errors.append(FieldError("inputs.beneficiary", "birth-year-unset", words))
+            errors.append(FieldError("inputs.beneficiary", *projections.no_birth_year(row)))
     # What reads the people themselves, once the inputs are each of their kind.
     if goal == "retirement" and not errors:
         errors += _check_people(s, user_id, inputs, kept_people)
@@ -295,16 +280,16 @@ def _check_people(s, user_id: str, inputs: dict, kept_people=()) -> list[FieldEr
         row = projections.person_row(s, p["personId"])
         if row is None:
             # A person gone is no person named: the field is blank again (R3.11).
-            errors.append(FieldError(f"inputs.people.{i}.personId", "person-required", REQUIRED))
+            errors.append(FieldError(f"inputs.people.{i}.personId", "person-required"))
         elif p["personId"] not in kept_people and not people.readable(s, user_id, row.id):
-            errors.append(FieldError(f"inputs.people.{i}.personId", "person-unknown",
-                                     "Must be a person from the list."))  # fmt: skip
+            errors.append(FieldError(f"inputs.people.{i}.personId", "person-unknown"))  # fmt: skip
         elif gone := people.unchoosable(s, f"inputs.people.{i}.personId", [row.id],
                                         kept_people):  # fmt: skip
             errors += gone
         elif row.birthYear is None:
-            errors.append(FieldError(f"inputs.people.{i}.birthYear", "birth-year-unset",
-                                     projections.no_birth_year(row)))  # fmt: skip
+            errors.append(
+                FieldError(f"inputs.people.{i}.birthYear", *projections.no_birth_year(row))
+            )
         else:
             rows.append({"birthYear": row.birthYear, "retireAge": p.get("retireAge")})
     if errors:
@@ -314,21 +299,15 @@ def _check_people(s, user_id: str, inputs: dict, kept_people=()) -> list[FieldEr
     retire = max(r["birthYear"] + int(r["retireAge"]) for r in rows)
     # Its horizon is the youngest's age (S6.2.1), never before the household retires.
     if max(r["birthYear"] for r in rows) + int(inputs["horizonAge"]) < retire:
-        errors.append(
-            FieldError("inputs.horizonAge", "input-invalid", "Must be at retirement or later.")
-        )
+        errors.append(FieldError("inputs.horizonAge", "input-invalid"))
     until = inputs.get("until")
     if not isinstance(until, dict):
         return errors
     if "age" in until:
         if rows[until["person"]]["birthYear"] + until["age"] > retire:
-            errors.append(
-                FieldError("inputs.until.age", "until-too-late", "Must be before retirement.")
-            )
+            errors.append(FieldError("inputs.until.age", "until-too-late"))
     elif dt.date.fromisoformat(until["date"]).year >= retire:
-        errors.append(
-            FieldError("inputs.until.date", "until-too-late", "Must be before retirement.")
-        )
+        errors.append(FieldError("inputs.until.date", "until-too-late"))
     return errors
 
 
@@ -345,18 +324,15 @@ def _check_saving_until(s, user_id: str, inputs: dict, kept_people=()) -> list[F
     p = s.get(Person, until["personId"])
     kept = p is not None and p.id in kept_people
     if p is None or not (kept or people.readable(s, user_id, p.id)):
-        return [
-            FieldError("inputs.until.personId", "person-unknown", "Must be a person from the list.")
-        ]
+        return [FieldError("inputs.until.personId", "person-unknown")]
     if gone := people.unchoosable(s, "inputs.until.personId", [p.id], kept_people):
         return gone
     if p.birthYear is None:
         # An age is reached in a year only a birth year gives; nothing stands in (R3.11).
-        words = f"{p.name}'s birth year is not set: choose a date, or set it."
-        return [FieldError("inputs.until.personId", "birth-year-unset", words)]
+        return [FieldError("inputs.until.personId", "birth-year-unset-or-date", {"name": p.name})]
     # The target date is a date by now: the inputs' check refuses one that isn't.
     if p.birthYear + until["age"] > dt.date.fromisoformat(inputs["date"]).year:
-        return [FieldError("inputs.until.age", "until-too-late", "Must be before the target date.")]
+        return [FieldError("inputs.until.age", "until-past-target")]
     return []
 
 
@@ -372,14 +348,13 @@ def _check_school_until(s, inputs: dict) -> list[FieldError]:
     if "age" in until:
         if school["birthYear"] is None:
             # An age is reached in a year only a birth year gives; nothing stands in (R3.11).
-            words = f"{school['name']}'s birth year is not set: choose a date."
-            return [FieldError("inputs.until.age", "birth-year-unset", words)]
-        if until["age"] >= int(inputs["startAge"]):
             return [
-                FieldError("inputs.until.age", "until-too-late", "Must be before school starts.")
+                FieldError("inputs.until.age", "birth-year-unset-date", {"name": school["name"]})
             ]
+        if until["age"] >= int(inputs["startAge"]):
+            return [FieldError("inputs.until.age", "until-past-school")]
     elif dt.date.fromisoformat(until["date"]) >= dt.date(school["firstYear"], 9, 1):
-        return [FieldError("inputs.until.date", "until-too-late", "Must be before school starts.")]
+        return [FieldError("inputs.until.date", "until-past-school")]
     return []
 
 
@@ -389,7 +364,7 @@ def _check_beneficiary(s, user_id: str, who) -> list[FieldError]:
     from .. import people
     from ..store.entities.education import Person
 
-    bad = [FieldError("inputs.beneficiary", "beneficiary-invalid", "Must say who it is for.")]
+    bad = [FieldError("inputs.beneficiary", "beneficiary-required")]
     if not isinstance(who, dict) or who.get("kind") != "person":
         return bad
     ident = who.get("id")
@@ -441,7 +416,7 @@ def _num(
     lo: float,
     hi: float,
     errors: list,
-    message: str,
+    code: str,
     required=False,
     asked=False,
 ) -> None:
@@ -459,9 +434,9 @@ def _num(
             v, there = None, False
     if (v is None or v == "") and ((there and required) or asked):
         # A missing value's one problem (R3.11), a blank's as one left out.
-        errors.append(FieldError(f"inputs.{path}", "input-required", REQUIRED))
+        errors.append(FieldError(f"inputs.{path}", "input-required"))
     elif v is not None and not _number(v, lo, hi):
-        errors.append(FieldError(f"inputs.{path}", "input-invalid", message))
+        errors.append(FieldError(f"inputs.{path}", code))
 
 
 def _shape(inputs: dict, e: list) -> bool:
@@ -474,16 +449,12 @@ def _shape(inputs: dict, e: list) -> bool:
             and not isinstance(inputs[key], dict)
             and (key != "withdrawal" or inputs[key] is not None)
         ):
-            e.append(FieldError(f"inputs.{key}", "input-not-group", "Must be a group of figures."))
+            e.append(FieldError(f"inputs.{key}", "input-not-group"))
     for key in ("people", "income"):
         items = inputs.get(key)
         for i, item in enumerate(items if isinstance(items, list) else []):
             if not isinstance(item, dict):
-                e.append(
-                    FieldError(
-                        f"inputs.{key}.{i}", "input-not-group", "Must be a group of figures."
-                    )
-                )
+                e.append(FieldError(f"inputs.{key}.{i}", "input-not-group"))
     return not e
 
 
@@ -494,27 +465,25 @@ def _check_overrides(overrides: dict, e: list) -> None:
         at = f"inputs.overrides.{k}"
         if k == "inflation":
             if not _number(v, 0, 20):
-                e.append(FieldError(at, "input-invalid", "Must be between 0% and 20%."))
+                e.append(FieldError(at, "input-rate-invalid"))
         elif k != "classes":
-            e.append(FieldError(at, "input-unknown", "Not a figure a projection overrides."))
+            e.append(FieldError(at, "input-unknown"))
         elif not isinstance(v, dict):
-            e.append(FieldError(at, "input-not-group", "Must be a group of figures."))
+            e.append(FieldError(at, "input-not-group"))
         else:
             for cls, figures in v.items():
                 where = f"{at}.{cls}"
                 if cls not in assumptions.CLASS_KEYS or not isinstance(figures, dict):
-                    e.append(
-                        FieldError(where, "class-unknown", "Must be an asset class's figures.")
-                    )
+                    e.append(FieldError(where, "class-unknown"))
                     continue
-                for name, (lo, hi, words) in {
-                    "return": (-50, 100, "Must be between −50% and 100%."),
-                    "volatility": (0, 200, "Must be between 0% and 200%."),
+                for name, (lo, hi, code) in {
+                    "return": (-50, 100, "input-return-invalid"),
+                    "volatility": (0, 200, "input-volatility-invalid"),
                 }.items():
                     if name in figures and not _number(figures[name], lo, hi):
-                        e.append(FieldError(f"{where}.{name}", "input-invalid", words))
+                        e.append(FieldError(f"{where}.{name}", code))
                 for name in figures.keys() - {"return", "volatility"}:
-                    e.append(FieldError(f"{where}.{name}", "input-unknown", "Not a figure."))
+                    e.append(FieldError(f"{where}.{name}", "figure-unknown"))
 
 
 def _check_until(inputs: dict, goal, people: list, e: list) -> None:
@@ -532,7 +501,7 @@ def _check_until(inputs: dict, goal, people: list, e: list) -> None:
         "savings": {"age", "personId", "date"},
     }.get(goal, {"age", "date"})
     if len(keys) != 1 or set(until) - allowed:
-        e.append(FieldError(at, "until-invalid", "Must be an age or a date."))
+        e.append(FieldError(at, "until-invalid"))
         return
     if "date" in until:
         # A date names no one: whose age is read only beside an age (R3.11).
@@ -541,16 +510,16 @@ def _check_until(inputs: dict, goal, people: list, e: list) -> None:
     if "age" in until:
         age = until["age"]
         if not _number(age, 0, 120) or not isinstance(age, int):
-            e.append(FieldError(f"{at}.age", "input-invalid", "Must be between 0 and 120."))
+            e.append(FieldError(f"{at}.age", "input-age-invalid"))
             return
         if goal == "savings" and not isinstance(until.get("personId"), str):
-            e.append(FieldError(f"{at}.personId", "person-required", REQUIRED))
+            e.append(FieldError(f"{at}.personId", "person-required"))
             return
         if goal != "retirement":
             return
         who = until.get("person")
         if isinstance(who, bool) or not isinstance(who, int) or not 0 <= who < max(1, len(people)):
-            e.append(FieldError(f"{at}.person", "person-unknown", "Must be one of the people."))
+            e.append(FieldError(f"{at}.person", "person-not-of-projection"))
             return
         return
     try:
@@ -558,19 +527,19 @@ def _check_until(inputs: dict, goal, people: list, e: list) -> None:
             raise ValueError
         when = dt.date.fromisoformat(until["date"])
     except ValueError:
-        e.append(FieldError(f"{at}.date", "date-invalid", "Must be a date."))
+        e.append(FieldError(f"{at}.date", "date-invalid"))
         return
     if when <= clock.today():
-        e.append(FieldError(f"{at}.date", "date-past", "Must be a date in the future."))
+        e.append(FieldError(f"{at}.date", "date-past"))
     elif goal == "savings" and isinstance(inputs.get("date"), str):
         try:
             target = dt.date.fromisoformat(inputs["date"])
         except ValueError:
             return
         if when >= target:
-            e.append(FieldError(f"{at}.date", "until-too-late", "Must be before the target date."))
+            e.append(FieldError(f"{at}.date", "until-past-target"))
     if when.year > year + 100:
-        e.append(FieldError(f"{at}.date", "date-too-far", "Must be a date within 100 years."))
+        e.append(FieldError(f"{at}.date", "date-too-far"))
 
 
 # What each rule of withdrawal reads beside its name (S6.2.1).
@@ -596,60 +565,55 @@ def _check_inputs(inputs: dict, goal=None) -> list[FieldError]:
     if not _shape(inputs, e):
         return extra + e
     reads = READS.get(goal, ())
-    for path, lo, hi, words in (
-        ("contribution.amount", 0, 10_000_000, "Must be zero or more."),
-        ("contribution.growth", -20, 50, "Must be between −20% and 50%."),
-        ("monthly", 0, 1_000_000, "Must be zero or more."),
-        ("horizonAge", 60, 120, "Must be between 60 and 120."),
-        ("fees", 0, 5, "Must be between 0% and 5%."),
+    for path, lo, hi, code in (
+        ("contribution.amount", 0, 10_000_000, "input-negative"),
+        ("contribution.growth", -20, 50, "input-growth-invalid"),
+        ("monthly", 0, 1_000_000, "input-negative"),
+        ("horizonAge", 60, 120, "input-horizon-invalid"),
+        ("fees", 0, 5, "input-fees-invalid"),
     ):
-        _num(inputs, path, lo, hi, e, words, asked=path in reads)
-    _num(inputs, "target", 0, MOST, e, "Must be zero or more.", asked="target" in reads)
+        _num(inputs, path, lo, hi, e, code, asked=path in reads)
+    _num(inputs, "target", 0, MOST, e, "input-negative", asked="target" in reads)
     # An education goal's school is the age it starts, its years and the cost of a year, each
     # given (S6.2.2): one left out is refused, never read as 18, 4 or the public average.
     school = goal == "education"
-    _num(inputs, "startAge", 3, 40, e, "Must be between 3 and 40.", asked=school)
-    _num(inputs, "schoolYears", 1, 12, e, "Must be between 1 and 12.", asked=school)
+    _num(inputs, "startAge", 3, 40, e, "input-start-age-invalid", asked=school)
+    _num(inputs, "schoolYears", 1, 12, e, "input-school-years-invalid", asked=school)
     basis = inputs.get("costBasis")
     if school and basis in (None, ""):
-        e.append(FieldError("inputs.costBasis", "input-required", REQUIRED))
+        e.append(FieldError("inputs.costBasis", "input-required"))
     elif basis is not None and basis not in ("public", "private", "typed"):
-        e.append(
-            FieldError("inputs.costBasis", "input-invalid", "Must be public, private or typed.")
-        )
+        e.append(FieldError("inputs.costBasis", "input-source-invalid"))
     if basis in ("public", "private") and "cost" in inputs:
         # A shipped average reads no typed cost (R3.11).
         e.append(_extra("inputs.cost", {"cost"}))
     else:
-        _num(inputs, "cost", 0, 1_000_000, e, "Must be zero or more.", asked=basis == "typed")
+        _num(inputs, "cost", 0, 1_000_000, e, "input-negative", asked=basis == "typed")
     # People that aren't a list are refused whole below, nothing in them read; each in a list
     # is a group (`_shape`).
     listed = inputs["people"] if isinstance(inputs.get("people"), list) else []
     for i, person in enumerate(listed):
         # Each person's retirement age is read as given: a blank is refused, never read as 65
         # (R3.11); the field's default link fills that in. More than a couple is refused whole.
-        _num(inputs, f"people.{i}.retireAge", 30, 90, e, "Must be between 30 and 90.",
+        _num(inputs, f"people.{i}.retireAge", 30, 90, e, "input-retire-age-invalid",
              asked=goal == "retirement" and len(listed) <= 2)  # fmt: skip
         age = person.get("retireAge")
         if isinstance(age, float) and 30 <= age <= 90 and not age.is_integer():
-            e.append(FieldError(f"inputs.people.{i}.retireAge", "input-not-whole",
-                                "Must be a whole number of years."))  # fmt: skip
-    _num(inputs, "runs", 100, 5000, e, "Must be between 100 and 5,000.", required=True)
+            e.append(FieldError(f"inputs.people.{i}.retireAge", "input-not-whole"))  # fmt: skip
+    _num(inputs, "runs", 100, 5000, e, "input-runs-invalid", required=True)
     if goal == "savings" and not inputs.get("date"):
-        e.append(FieldError("inputs.date", "date-required", REQUIRED))
+        e.append(FieldError("inputs.date", "date-required"))
     elif inputs.get("date"):
         try:
             if not isinstance(inputs["date"], str):
                 raise ValueError
             when = dt.date.fromisoformat(inputs["date"])
             if when <= clock.today():
-                e.append(FieldError("inputs.date", "date-past", "Must be a date in the future."))
+                e.append(FieldError("inputs.date", "date-past"))
             elif when.year > clock.today().year + 100:
-                e.append(
-                    FieldError("inputs.date", "date-too-far", "Must be a date within 100 years.")
-                )
+                e.append(FieldError("inputs.date", "date-too-far"))
         except ValueError:
-            e.append(FieldError("inputs.date", "date-invalid", "Must be a date."))
+            e.append(FieldError("inputs.date", "date-invalid"))
     # The years a projection runs are bounded: a birth year within the last 120 years, a date
     # or first year of school within the next 100 (S6.4).
     year = clock.today().year
@@ -657,24 +621,22 @@ def _check_inputs(inputs: dict, goal=None) -> list[FieldError]:
     # Who retires is given: one person or a couple, each with their own birth year and
     # retirement age; none listed is refused, never read as the owner retiring at 65 (R3.11).
     if not isinstance(people, list) or len(people) > 2 or (goal == "retirement" and not people):
-        e.append(FieldError("inputs.people", "people-invalid", "Must be one person, or a couple."))
+        e.append(FieldError("inputs.people", "people-invalid"))
         people = []
     # Each names a household person, whose name and birth year are read from them, never
     # copied here (S6.2.1, S10.10): only who and their retirement age are kept.
     for i, p in enumerate(people):
         if set(p) - {"personId", "retireAge"}:
-            e.append(FieldError(f"inputs.people.{i}", "input-invalid",
-                                "Must have a person and their retirement age."))  # fmt: skip
+            e.append(FieldError(f"inputs.people.{i}", "input-retirement-invalid"))  # fmt: skip
         elif not isinstance(p.get("personId"), str):
-            e.append(FieldError(f"inputs.people.{i}.personId", "person-required", REQUIRED))
+            e.append(FieldError(f"inputs.people.{i}.personId", "person-required"))
     named = [p.get("personId") for p in people]
     if len(named) == 2 and named[0] == named[1] and isinstance(named[0], str):
-        e.append(FieldError("inputs.people.1.personId", "person-repeated",
-                            "Must be someone else: a couple is two people."))  # fmt: skip
-    _num(inputs, "firstYear", year - 1, year + 100, e, "Must be a year within the next 100.")
+        e.append(FieldError("inputs.people.1.personId", "person-repeated"))  # fmt: skip
+    _num(inputs, "firstYear", year - 1, year + 100, e, "input-year-invalid")
     income = inputs.get("income") or []
     if not isinstance(income, list) or len(income) > 10:
-        e.append(FieldError("inputs.income", "income-too-many", "At most 10 sources of income."))
+        e.append(FieldError("inputs.income", "income-too-many"))
     else:
         # Whose age an income starts at: one of the people, the owner when none are listed.
         whose = max(1, len(people))
@@ -683,43 +645,35 @@ def _check_inputs(inputs: dict, goal=None) -> list[FieldError]:
             # Whose it is, the age it starts at, its amount a month and whether it rises with
             # inflation are each given (S6.2.1): one left out is refused, never read as a
             # default (R3.11).
-            _num(inputs, f"{at}.person", 0, whose - 1, e, "Must be one of the people.", asked=True)
-            _num(inputs, f"{at}.fromAge", 0, 120, e, "Must be between 0 and 120.", asked=True)
-            _num(inputs, f"{at}.monthly", 0, 1_000_000, e, "Must be zero or more.", asked=True)
+            _num(inputs, f"{at}.person", 0, whose - 1, e, "input-person-invalid", asked=True)
+            _num(inputs, f"{at}.fromAge", 0, 120, e, "input-age-invalid", asked=True)
+            _num(inputs, f"{at}.monthly", 0, 1_000_000, e, "input-negative", asked=True)
             if item.get("inflates") is None:
-                e.append(FieldError(f"inputs.{at}.inflates", "input-required", REQUIRED))
+                e.append(FieldError(f"inputs.{at}.inflates", "input-required"))
             elif not isinstance(item["inflates"], bool):
-                e.append(FieldError(f"inputs.{at}.inflates", "input-invalid", "Must be yes or no."))
+                e.append(FieldError(f"inputs.{at}.inflates", "input-flag-invalid"))
             if not isinstance(item.get("label", ""), str):
-                e.append(FieldError(f"inputs.{at}.label", "input-invalid", "Must be text."))
+                e.append(FieldError(f"inputs.{at}.label", "input-text-invalid"))
     # No withdrawal is the 4% rule (S6.2.1). One given is its rule and what that rule reads,
     # each given, never read as the 4% rule or as 4%; any other figure is refused (R3.11).
     withdrawal = inputs.get("withdrawal")
     if withdrawal is not None:
         w = withdrawal.get("method")
         if w in (None, ""):
-            e.append(FieldError("inputs.withdrawal.method", "input-required", REQUIRED))
+            e.append(FieldError("inputs.withdrawal.method", "input-required"))
         elif w not in WITHDRAWALS:
-            e.append(
-                FieldError(
-                    "inputs.withdrawal.method", "input-invalid", "Must be a rule from the list."
-                )
-            )
+            e.append(FieldError("inputs.withdrawal.method", "input-rule-invalid"))
         else:
             e += [_extra(f"inputs.withdrawal.{k}", set().union(*WITHDRAWALS.values()))
                   for k in sorted(withdrawal.keys() - {"method"} - WITHDRAWALS[w])]  # fmt: skip
         if w == "fixed":
-            _num(inputs, "withdrawal.amount", 0, 10_000_000, e, "Must be zero or more.", asked=True)
+            _num(inputs, "withdrawal.amount", 0, 10_000_000, e, "input-negative", asked=True)
         elif w == "percent":
-            _num(
-                inputs, "withdrawal.percent", 0, 100, e, "Must be between 0% and 100%.", asked=True
-            )
+            _num(inputs, "withdrawal.percent", 0, 100, e, "input-percent-invalid", asked=True)
     _check_overrides(inputs.get("overrides") or {}, e)
     _check_until(inputs, goal, people, e)
     if inputs.get("bitcoinModel") not in (None, "", *(m for m, _ in assumptions.BITCOIN_MODELS)):
-        e.append(
-            FieldError("inputs.bitcoinModel", "input-invalid", "Must be a model from the list.")
-        )
+        e.append(FieldError("inputs.bitcoinModel", "input-model-invalid"))
     return extra + e
 
 
@@ -767,19 +721,14 @@ def activate(
             if (REPLACES, o.id) not in confirmed
         ]
         if asks:
-            raise Problem(
-                409,
-                "confirm-needed",
-                "Cannot make this projection active without your confirmation.",
-                extra={"asks": asks},
-            )
+            raise Problem(409, "confirm-needed", extra={"asks": asks})
         replaced = []
         for other, _shared in others:
             other.active, other.baseline, other.baselineAt = False, None, None
             replaced.append(other.name)
         result = projections.compute(s, p, c.id)
         # Nothing to follow while it can't be worked out: each reason at its field (R3.11).
-        refuse_all([FieldError(x["field"], x["code"], x["message"])
+        refuse_all([FieldError(x["field"], x["code"], x["values"])
                     for x in result.get("unready", [])])  # fmt: skip
         p.active = True
         p.baseline = exactjson.dumps(projections.make_baseline(result))
@@ -852,7 +801,7 @@ def _unseen(s, user_id: str, p: Projection, built) -> list[str]:
 def _projection_update(ctx, p: Projection, body: ProjectionRecord) -> None:
     s, c = ctx.s, ctx.caller
     if body.goal != p.goal:
-        raise refuse("goal", "goal-fixed", "Cannot change a projection's goal: make another.")
+        raise refuse("goal", "goal-fixed")
     before = json.loads(p.inputs)
     kept = before.get("beneficiary")
     kept_people = [x.get("personId") for x in before.get("people") or [] if isinstance(x, dict)]
@@ -1033,17 +982,16 @@ def _figures_check(figures: dict) -> None:
     """Every figure of a set, checked together, refused at the first (S6.3, R3.11)."""
     problems = assumptions.check(figures)
     if problems:
-        errors = [FieldError(f"figures.{f}", "assumption-invalid", m) for f, m in problems]
-        raise Problem(422, "assumption-invalid", errors[0].message, errors)
+        refuse_all([FieldError(f"figures.{f}", "assumption-invalid", said=m) for f, m in problems])
 
 
 def _assumptions_check(s, user_id: str, body: AssumptionsRecord, record_id: str) -> None:
     """A set's name, the user's own and never blank (S6.3.2.4); then its figures."""
     name = body.name.strip()
     if not name:
-        raise refuse("name", "name-required", REQUIRED)
+        raise refuse("name", "name-required")
     if any(r.name == name and r.id != record_id for r in assumptions.rows_of(s, user_id)):
-        raise refuse("name", "name-taken", "Already taken: you have a set by that name.")
+        raise refuse("name", "name-taken")
     _figures_check(body.figures)
 
 
@@ -1064,7 +1012,7 @@ def _assumptions_create(ctx, record_id: str, body: AssumptionsRecord) -> None:
     _assumptions_check(s, c.id, body, record_id)
     if not assumptions.rows_of(s, c.id) and not body.isDefault:
         if body.name.strip() == assumptions.FIRST:
-            raise refuse("name", "name-taken", "Already taken: you have a set by that name.")
+            raise refuse("name", "name-taken")
         first = AssumptionSet(
             id=ids.new_id("Asmpt"),
             ownerId=c.id,
@@ -1089,7 +1037,7 @@ def _assumptions_create(ctx, record_id: str, body: AssumptionsRecord) -> None:
 def _assumptions_editable(ctx, record_id: str) -> AssumptionSet:
     row = ctx.s.get(AssumptionSet, record_id)
     if row is None or row.deleted or row.ownerId != ctx.caller.id:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     return row
 
 
@@ -1097,12 +1045,7 @@ def _assumptions_update(ctx, row: AssumptionSet, body: AssumptionsRecord) -> Non
     s, c = ctx.s, ctx.caller
     _assumptions_check(s, c.id, body, row.id)
     if row.isDefault and not body.isDefault:
-        raise refuse(
-            "isDefault",
-            "default-kept",
-            "Cannot unset the default: make another set the default first.",
-            409,
-        )
+        raise refuse("isDefault", "default-kept", 409)
     row.name = body.name.strip()
     row.figures = json.dumps(body.figures, sort_keys=True)
     if body.isDefault and not row.isDefault:
@@ -1115,12 +1058,7 @@ def _assumptions_delete(ctx, row: AssumptionSet) -> None:
     default (S6.3.2.3)."""
     s, c = ctx.s, ctx.caller
     if row.isDefault:
-        raise refuse(
-            None,
-            "default-kept",
-            "Cannot delete the default set: make another set the default first.",
-            409,
-        )
+        raise refuse(None, "default-kept-delete", 409)
     q = select(Projection).where(Projection.ownerId == c.id, Projection.deleted == false())
     using = [
         p
@@ -1267,15 +1205,15 @@ class FigureRecord(Model):
 
 def _figure_check(body: FigureRecord):
     if body.year not in taxtables.SHIPPED:
-        raise refuse("year", "year-unknown", "That year's tables do not ship with this release.")
+        raise refuse("year", "year-unknown")
     if body.key not in taxtables.SHIPPED[body.year]:
-        raise refuse("key", "figure-not-of-year", "That year does not ship it.")
+        raise refuse("key", "figure-not-of-year")
     try:
         value = taxtables.check(body.key, body.value)
     except taxtables.Invalid as e:
-        raise refuse(body.key, "figure-invalid", f"Must be {e}.") from None
+        raise refuse(body.key, "figure-invalid", why=e) from None
     if value == taxtables.SHIPPED[body.year].get(body.key):
-        raise refuse(body.key, "figure-shipped", "Not a correction: that is the figure as shipped.")
+        raise refuse(body.key, "figure-shipped")
     return value
 
 
@@ -1288,7 +1226,7 @@ def _figure_noted(ctx, row: TaxFigure) -> None:
 
     def fit() -> None:
         for key, why in taxtables.clashes(taxtables.figures(ctx.s, year)).items():
-            raise refuse(key, "figures-clash", f"{taxtables.BY_KEY[key].label}: {why}")
+            raise refuse(key, "figures-clash", label=taxtables.BY_KEY[key].label, why=why)
 
     ctx.verify(f"tax-tables-{year}", fit)
 
@@ -1307,14 +1245,14 @@ def _figure_noted(ctx, row: TaxFigure) -> None:
 
 def _figure_admin(ctx) -> None:
     if not ctx.caller.admin:
-        raise Problem(403, "admins-only", "Only admins can do this.")
+        raise Problem(403, "admins-only")
 
 
 def _figure_create(ctx, record_id: str, body: FigureRecord) -> None:
     _figure_admin(ctx)
     value = _figure_check(body)
     if body.key in taxtables.corrected(ctx.s, body.year):
-        raise refuse("key", "figure-corrected", "Already corrected: change its correction.", 409)
+        raise refuse("key", "figure-corrected", 409)
     row = TaxFigure(
         id=record_id,
         year=body.year,
@@ -1330,13 +1268,13 @@ def _figure_editable(ctx, record_id: str) -> TaxFigure:
     _figure_admin(ctx)
     row = ctx.s.get(TaxFigure, record_id)
     if row is None or row.deleted:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     return row
 
 
 def _figure_update(ctx, row: TaxFigure, body: FigureRecord) -> None:
     if (body.year, body.key) != (row.year, row.key):
-        raise refuse("key", "figure-fixed", "Cannot move a correction to another figure or year.")
+        raise refuse("key", "figure-fixed")
     value = _figure_check(body)
     row.value, row.changedById = exactjson.dumps(value), ctx.caller.id
     _figure_noted(ctx, row)
@@ -1440,9 +1378,9 @@ def _model_figure_check(body: ModelFigureRecord) -> float:
     try:
         value = modelfigures.check(body.key, body.value)
     except modelfigures.Invalid as e:
-        raise refuse(body.key, "figure-invalid", f"Must be {e}.") from None
+        raise refuse(body.key, "figure-invalid", why=e) from None
     if value == modelfigures.SHIPPED[body.key]:
-        raise refuse(body.key, "figure-shipped", "Not a correction: that is the figure as shipped.")
+        raise refuse(body.key, "figure-shipped")
     return value
 
 
@@ -1463,11 +1401,7 @@ def _model_figure_noted(ctx, row: ModelFigure) -> None:
 
     def fit() -> None:
         for name, key in modelfigures.out_of_order(modelfigures.figures(ctx.s)):
-            raise refuse(
-                key,
-                "figures-clash",
-                f"{name}: its bear must be below its base, and its base below its bull.",
-            )
+            raise refuse(key, "scenarios-out-of-order", name=name)
 
     ctx.verify("bitcoin-models", record)
     ctx.verify("bitcoin-models-order", fit)
@@ -1477,7 +1411,7 @@ def _model_figure_create(ctx, record_id: str, body: ModelFigureRecord) -> None:
     _figure_admin(ctx)
     value = _model_figure_check(body)
     if body.key in modelfigures.corrected(ctx.s):
-        raise refuse("key", "figure-corrected", "Already corrected: change its correction.", 409)
+        raise refuse("key", "figure-corrected", 409)
     row = ModelFigure(
         id=record_id, key=body.key, value=exactjson.dumps(value), changedById=ctx.caller.id
     )
@@ -1489,13 +1423,13 @@ def _model_figure_editable(ctx, record_id: str) -> ModelFigure:
     _figure_admin(ctx)
     row = ctx.s.get(ModelFigure, record_id)
     if row is None or row.deleted:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     return row
 
 
 def _model_figure_update(ctx, row: ModelFigure, body: ModelFigureRecord) -> None:
     if body.key != row.key:
-        raise refuse("key", "figure-fixed", "Cannot move a correction to another figure.")
+        raise refuse("key", "correction-figure-fixed")
     value = _model_figure_check(body)
     row.value, row.changedById = exactjson.dumps(value), ctx.caller.id
     _model_figure_noted(ctx, row)

@@ -22,7 +22,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import access, clock, exactjson, ids, money
-from ..errors import FieldError, Problem, refuse, refuse_all, refused_words
+from ..errors import FieldError, Problem, model_refusal, refuse, refuse_all
 from ..store import scoping
 from ..store.tables._base import AllOf, ByKind, Creates, Via, creates_of
 from .conventions import ExactRoute, Gone, Model, check
@@ -190,9 +190,7 @@ def _fields(kind: Kind, values: dict, record_id: str) -> Any:
         errors = []
         for err in e.errors():
             loc = ".".join(str(x) for x in err["loc"])
-            code = "invalid-" + err["type"].replace("_", "-")
-            words = refused_words(err["type"], err.get("ctx"))
-            errors.append(FieldError(loc or None, code, words, record_id))
+            errors.append(model_refusal(loc or None, err["type"], err.get("ctx"), record_id))
         refuse_all(errors)
 
 
@@ -215,14 +213,12 @@ def _new_id(ctx: Ctx, kind: Kind, record_id: str) -> None:
     """A create's id, made in the browser (schema.md §2): its form, its table, its time, and
     not already taken (S13.8.11.2)."""
     if not ids.is_id(record_id, kind.prefix):
-        raise refuse("id", "id-invalid", f"Not an id of {kind.prefix}.")
+        raise refuse("id", "id-invalid", TARGETS=kind.prefix)
     made = ids.time_of(record_id)
     if abs(made - clock.now()) > CLOCK_SLACK:
-        raise refuse(
-            "id", "id-clock", "Cannot save: this computer's clock is off by more than a day."
-        )
+        raise refuse("id", "id-clock")
     if ctx.s.get(kind.entity, record_id) is not None:
-        raise refuse("id", "id-taken", "This id is already taken.", status=409)
+        raise refuse("id", "id-taken", 409)
 
 
 def may_create(ctx: Ctx, kind: Kind, fields: dict) -> None:
@@ -257,22 +253,22 @@ def _may(ctx: Ctx, table, rule: Creates, fields: dict) -> None:
         held = access.perms(ctx.s, entity, item_id, ctx.caller.id)
         if held is None:
             if rule.missing:
-                raise refuse(rule.key, *rule.missing, 404)
-            raise Problem(404, "not-found", "Not found")
+                raise refuse(rule.key, rule.missing, 404)
+            raise Problem(404, "not-found")
         if not getattr(held, rule.permission):
             if rule.refused:
-                raise refuse(rule.key, *rule.refused, 403)
+                raise refuse(rule.key, rule.refused, 403)
             try:
                 access.need(
                     ctx.s, entity, item_id, ctx.caller.id, rule.permission, _in_words(parent.name)
                 )
             except Problem as e:
-                raise refuse(rule.key, e.code, e.detail, 403) from e
+                raise refuse(rule.key, e.code, 403, **e.values) from e
         return
     if rule == "admin" and not ctx.caller.admin:
-        raise Problem(403, "admins-only", "Only admins can do this.")
+        raise Problem(403, "admins-only")
     if rule == "never":
-        raise Problem(403, "server-only", "Only the server itself makes records of this kind.")
+        raise Problem(403, "server-only")
 
 
 def _in_words(table: str) -> str:
@@ -287,9 +283,9 @@ def _apply(ctx: Ctx, op: Op, kind: Kind) -> None:
         kind.create(ctx, op.id, _fields(kind, op.fields, op.id))
         return
     if not ids.is_id(op.id, kind.prefix):
-        raise refuse("id", "id-invalid", f"Not an id of {kind.prefix}.")
+        raise refuse("id", "id-invalid", TARGETS=kind.prefix)
     if op.version is None:
-        raise Problem(428, "version-required", "The record's version is required.")
+        raise Problem(428, "save-version-required")
     record = kind.editable(ctx, op.id)
     check(record, op.version, lambda: kind.read(ctx, op.id))
     if op.op == "update":
@@ -326,21 +322,21 @@ class _Outcome:
             self.statuses.add(p.status)
             if p.errors:
                 self.errors += [
-                    FieldError(e.field, e.code, e.message, e.id or record_id, e.amounts)
+                    FieldError(e.field, e.code, e.values, e.id or record_id, e.said)
                     for e in p.errors
                 ]
             else:
-                self.errors.append(FieldError(None, p.code, p.detail, record_id))
+                self.errors.append(FieldError(None, p.code, p.values, record_id, p.said))
 
-    def refuse(self, field_: str, code: str, message: str, record_id: str) -> None:
-        self.errors.append(FieldError(field_, code, message, record_id))
+    def refuse(self, field_: str, code: str, record_id: str, **values) -> None:
+        self.errors.append(FieldError(field_, code, values, record_id))
         self.statuses.add(422)
 
 
 def apply(s: Session, c: Caller, request: Request, body: SaveIn) -> tuple[list[Saved], Ctx]:
     """Apply the ops in `s`, raising one Problem for everything refused (S13.8.11.4, .5)."""
     if len(body.ops) > MAX_OPS:
-        raise Problem(413, "too-many-ops", f"A save holds at most {MAX_OPS} changes.")
+        raise Problem(413, "too-many-ops", {"MAX_OPS": MAX_OPS})
     ctx = Ctx(s, c, request, frozenset((x.code, x.id) for x in body.confirm))
     # Foreign keys are checked at the commit, so the order of the ops can't break a reference.
     s.execute(text("PRAGMA defer_foreign_keys = ON"))
@@ -349,10 +345,10 @@ def apply(s: Session, c: Caller, request: Request, body: SaveIn) -> tuple[list[S
     for op in _ordered(body.ops):
         kind = KINDS.get(op.entity)
         if kind is None:
-            out.refuse("entity", "entity-unknown", "Not a kind of record a dialog saves.", op.id)
+            out.refuse("entity", "entity-unknown", op.id)
             continue
         if op.id in seen:
-            out.refuse("id", "id-repeated", "At most one change per record.", op.id)
+            out.refuse("id", "id-repeated", op.id)
             continue
         seen.add(op.id)
         ctx.record_id = op.id
@@ -389,24 +385,12 @@ def apply(s: Session, c: Caller, request: Request, body: SaveIn) -> tuple[list[S
             )
     errors, statuses, stale, asks = out.errors, out.statuses, out.stale, out.asks
     if stale:
-        raise Problem(
-            412,
-            "stale-version",
-            "This record changed since you loaded it: reload it and try again.",
-            extra={"current": stale},
-        )
+        raise Problem(412, "stale-version", extra={"current": stale})
     if errors:
         status = statuses.pop() if len(statuses) == 1 else 422
-        raise Problem(
-            status, "save-refused", "Nothing was saved: not every change is accepted.", errors
-        )
+        raise Problem(status, "save-refused", {}, errors)
     if asks:
-        raise Problem(
-            409,
-            "confirm-needed",
-            "Cannot save this without your confirmation.",
-            extra={"asks": asks},
-        )
+        raise Problem(409, "save-confirm-needed", extra={"asks": asks})
     saved = []
     for op in body.ops:
         kind = KINDS[op.entity]
@@ -444,9 +428,7 @@ def save(body: SaveIn, request: Request, c: Caller = Depends(caller)):
         with srv.db.tx(user=c.id) as s:
             saved, ctx = apply(s, c, request, body)
     except IntegrityError as e:
-        raise Problem(
-            422, "reference-missing", "A change refers to a record that does not exist."
-        ) from e
+        raise Problem(422, "reference-missing") from e
     for fn in ctx._after.values():
         fn()
     if saved:

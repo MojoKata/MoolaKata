@@ -66,7 +66,7 @@ class PlanOut(Model):
 def _account(s, c: Caller, account_id: str, need: str = "read") -> tuple[Account, Perms]:
     a, held = access.account(s, c.id, account_id, need)
     if a.type != "529":
-        raise Problem(409, "not-a-529", "This account is not a 529 plan.")
+        raise Problem(409, "not-a-529")
     return a, held
 
 
@@ -132,14 +132,12 @@ def _plan_values(ctx, body: EducationPlanRecord, current: str | None = None) -> 
     """`current`: the beneficiary the plan names, who stays whether or not the writer sees
     them (R3.14); another is one they see."""
     if body.stateDeduction is not None and body.stateDeduction < 0:
-        raise refuse("stateDeduction", "amount-invalid", "Must be zero or more.")
+        raise refuse("stateDeduction", "amount-invalid")
     if body.openedOn is not None and body.openedOn > clock.today():
-        raise refuse("openedOn", "date-ahead", "Not after today.")
+        raise refuse("openedOn", "date-ahead")
     b = body.beneficiaryId
     if b and b != current and _person_of(ctx.s, ctx.caller, "person", b) is None:
-        raise refuse(
-            "beneficiaryId", "beneficiary-invalid", "Must be one of the household's people."
-        )
+        raise refuse("beneficiaryId", "beneficiary-invalid")
     refuse_all(people.unchoosable(ctx.s, "beneficiaryId", [b], [current]))
     return {
         "planState": (body.planState or "").strip() or None,
@@ -165,9 +163,7 @@ def _plan_changed(ctx, a: Account) -> None:
 def _plan_create(ctx, record_id: str, body: EducationPlanRecord) -> None:
     a, _ = _account(ctx.s, ctx.caller, body.accountId)
     if education.plan_of(ctx.s, a) is not None:
-        raise refuse(
-            "accountId", "plan-exists", "Already set: this 529 has its plan. Change it.", 409
-        )
+        raise refuse("accountId", "plan-exists", 409)
     ctx.s.add(EducationPlan(id=record_id, accountId=a.id, **_plan_values(ctx, body)))
     _plan_changed(ctx, a)
 
@@ -175,7 +171,7 @@ def _plan_create(ctx, record_id: str, body: EducationPlanRecord) -> None:
 def _plan_editable(ctx, record_id: str) -> EducationPlan:
     plan = ctx.s.get(EducationPlan, record_id)
     if plan is None or plan.deleted:
-        raise Problem(404, "not-found", "Not found")
+        raise Problem(404, "not-found")
     _account(ctx.s, ctx.caller, plan.accountId, "write")
     return plan
 
@@ -185,7 +181,7 @@ PLAN_FIELDS = ("planState", "planName", "beneficiaryId", "openedOn", "stateDeduc
 
 def _plan_update(ctx, plan: EducationPlan, body: EducationPlanRecord) -> None:
     if body.accountId != plan.accountId:
-        raise refuse("accountId", "plan-fixed", "Cannot move a plan to another account.")
+        raise refuse("accountId", "plan-fixed")
     # The writer's access to it was checked by _plan_editable, which the save runs first.
     a = ctx.s.get(Account, plan.accountId)
     for k, v in _plan_values(ctx, body, plan.beneficiaryId).items():
@@ -194,7 +190,7 @@ def _plan_update(ctx, plan: EducationPlan, body: EducationPlanRecord) -> None:
 
 
 def _plan_delete(ctx, plan: EducationPlan) -> None:
-    raise refuse(None, "plan-delete", "Cannot change a 529's plan: delete the account instead.")
+    raise refuse(None, "plan-delete")
 
 
 def _plan_read(ctx, record_id: str) -> PlanOut:
@@ -257,7 +253,7 @@ def _contributor(s, c: Caller, key: str) -> str | None:
     kind, _, ident = key.partition(":")
     p = _person_of(s, c, kind, ident)
     if p is None:
-        raise refuse("contributor", "contributor-invalid", "Must be the owner or a person.")
+        raise refuse("contributor", "contributor-invalid")
     # Asked only of one named anew: one the contribution names already stays (R3.14).
     refuse_all(people.unchoosable(s, "contributor", [p.id]))
     return p.id
@@ -309,11 +305,11 @@ def _new_deposit(s, c: Caller, a: Account, body) -> Transaction:
     """A deposit into the 529, with who made it; from a bank account, both halves."""
     e = []
     if body.amount is None:
-        e.append(FieldError("amount", "amount-required", "This field is required."))
+        e.append(FieldError("amount", "amount-required"))
     elif body.amount <= 0:
-        e.append(FieldError("amount", "amount-not-positive", "Must be more than zero."))
+        e.append(FieldError("amount", "amount-not-positive"))
     if body.date is None:
-        e.append(FieldError("date", "date-missing", "This field is required."))
+        e.append(FieldError("date", "date-missing"))
     refuse_all(e)
     # A closed account has no money moving after the day it closed (S1.2).
     repo.within_open(a, body.date)
@@ -379,9 +375,9 @@ def _contribution_create(ctx, record_id: str, body: ContributionRecord) -> None:
         )
         txn = s.get(Transaction, body.transactionId)
         if txn is None or txn.deleted or txn.accountId != a.id or txn.amount <= 0:
-            raise refuse("transactionId", "not-found", "No such contribution.")
+            raise refuse("transactionId", "contribution-not-found")
         if _tag_of(s, txn.id) is not None:
-            raise refuse("transactionId", "tagged", "Already tagged: change its tag.", 409)
+            raise refuse("transactionId", "tagged", 409)
     s.add(Contribution(id=record_id, transactionId=txn.id, fromPersonId=from_person,
                        fiveYear=body.fiveYear))  # fmt: skip
 
@@ -389,7 +385,7 @@ def _contribution_create(ctx, record_id: str, body: ContributionRecord) -> None:
 def _contribution_editable(ctx, record_id: str) -> Contribution:
     t = ctx.s.get(Contribution, record_id)
     if t is None or t.deleted:
-        raise Problem(404, "not-found", "No such contribution.")
+        raise Problem(404, "contribution-not-found")
     _account(ctx.s, ctx.caller, ctx.s.get(Transaction, t.transactionId).accountId, "write")
     return t
 
@@ -407,11 +403,7 @@ def _contribution_update(ctx, t: Contribution, body: ContributionRecord) -> None
     fixed = [f for f in ("accountId", "transactionId", "date", "amount", "fromAccountId")
              if getattr(body, f) != current[f]]  # fmt: skip
     if fixed:
-        raise refuse(
-            fixed[0],
-            "contribution-fixed",
-            "Cannot change this contribution's deposit here: change it on the Transactions tab.",
-        )
+        raise refuse(fixed[0], "contribution-fixed")
     # One it already names stays, seen by the writer or not (R3.14); another is checked.
     if body.contributor != current["contributor"]:
         t.fromPersonId = _contributor(ctx.s, ctx.caller, body.contributor)
@@ -511,19 +503,15 @@ def list_withdrawals(account_id: str, request: Request, c: Caller = Depends(call
 
 def _expense_values(body) -> dict:
     if body.kind not in education.KINDS:
-        raise refuse("kind", "kind-invalid", "Must be one of the qualified expenses.")
+        raise refuse("kind", "expense-kind-invalid")
     if body.amount <= 0:
-        raise refuse("amount", "amount-invalid", "Must be more than zero.")
+        raise refuse("amount", "amount-not-positive")
     # Another year is the one before or after the year paid (spring tuition paid in December),
     # checked against the date at every save, so a date changed later never leaves it further
     # off; a given year is kept, never cleared for the date's (S1.8.3).
     paid = body.date.year
     if body.year is not None and abs(body.year - paid) > 1:
-        raise refuse(
-            "year",
-            "year-too-far",
-            f"Must be within a year of the year paid: {paid - 1} to {paid + 1}.",
-        )
+        raise refuse("year", "year-too-far", first=paid - 1, last=paid + 1)
     return {
         "date": body.date,
         "year": body.year,
@@ -536,7 +524,7 @@ def _expense_values(body) -> dict:
 def _expense(s, c: Caller, expense_id: str) -> tuple[QualifiedExpense, Account, str]:
     e = s.get(QualifiedExpense, expense_id)
     if e is None or e.deleted:
-        raise Problem(404, "not-found", "No such expense.")
+        raise Problem(404, "expense-not-found")
     a, held = _account(s, c, e.accountId, "write")
     return e, a, held
 
@@ -555,7 +543,7 @@ def _expense_create(ctx, record_id: str, body: ExpenseRecord) -> None:
 
 def _expense_update(ctx, e: QualifiedExpense, body: ExpenseRecord) -> None:
     if body.accountId != e.accountId:
-        raise refuse("accountId", "expense-fixed", "Cannot move an expense to another 529.")
+        raise refuse("accountId", "expense-fixed")
     for k, v in _expense_values(body).items():
         setattr(e, k, v)
 
@@ -632,9 +620,7 @@ def start_goal(account_id: str, request: Request, c: Caller = Depends(caller)):
         # from that reference, never chosen anew (R3.14).
         b = education.beneficiary(s, education.plan_of(s, a))
         if b is None:
-            raise Problem(
-                409, "no-beneficiary", "This 529 has no beneficiary: choose one in Settings first."
-            )
+            raise Problem(409, "no-beneficiary")
         mine = [x.id for x, _ in access.accounts(s, c.id)]
         built = education.accounts_for(s, b.id, mine) or [a.id]
         rows = education.contributions(s, a)

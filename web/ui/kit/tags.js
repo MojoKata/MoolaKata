@@ -9,6 +9,7 @@
 // and then scrolls; kept to one line, it scrolls sideways behind a count of the chips out of
 // sight. The picker knows nothing of the records behind its chips: an item's look (a color, a
 // padlock) comes with it.
+import * as msg from './words.js';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { html } from './html.js';
 import { Icon } from './icon.js';
@@ -292,7 +293,7 @@ export function TagInput({
     const r = addNames(value, items, names, allowNew);
     const keys = [...r.keys];
     for (const name of r.made) keys.push(onCreate ? onCreate(name) : name);
-    if (r.refused.length && !confirmed) setMark('No match.');
+    if (r.refused.length && !confirmed) setMark(msg.text('tag-no-match'));
     if (keys.length !== value.length) {
       const added = [...r.keys.slice(value.length).map(labelOf), ...r.made];
       change(keys, `Added ${added.join(', ')}`);

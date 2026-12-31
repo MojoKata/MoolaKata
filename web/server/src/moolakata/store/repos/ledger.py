@@ -796,18 +796,13 @@ def after_closing(account: Account, day: dt.date) -> bool:
     return account.closedOn is not None and day > account.closedOn
 
 
-def closed_after(closed: dt.date) -> str:
-    """The words refusing a transaction dated after its account closed (S1.2)."""
-    return f"A closed account's transaction cannot be dated after it closed ({closed:%b %-d, %Y})."
-
-
 def within_open(account: Account, day: dt.date, field: str = "date") -> None:
     """A transaction a path would make dated after its account closed, refused at `field` in
     the transaction save's words (S1.2)."""
     if after_closing(account, day):
         from ...errors import refuse
 
-        raise refuse(field, "date-after-closing", closed_after(account.closedOn))
+        raise refuse(field, "date-after-closing", closed=account.closedOn)
 
 
 def loan_start(s: Session, account: Account) -> dt.date | None:
@@ -902,12 +897,15 @@ def add_left_out(s: Session, account: Account, user_id: str, imp: Import, which:
         start = loan_start(srv, account)
         for n, i in enumerate(which):
             if i not in kept or i in which[:n]:
-                raise refuse(
-                    f"rows.{n}", "row-unknown", f"Must be one of the {len(kept)} rows left out."
-                )
+                raise refuse(f"rows.{n}", "row-unknown", kept_count=len(kept))
         for n, i in enumerate(which):
             if start is not None and kept[i].date < start:
-                raise refuse(f"rows.{n}", "date-before-loan", _before_start(kept[i].amount, start))
+                raise refuse(
+                    f"rows.{n}",
+                    "date-before-loan",
+                    what="payment" if kept[i].amount > 0 else "draw",
+                    start=start,
+                )
             within_open(account, kept[i].date, f"rows.{n}")
         added = []
         for i in which:

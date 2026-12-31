@@ -10,7 +10,7 @@ from sqlalchemy import false, select
 
 from ..courier import client, manage
 from ..courier.client import CourierError
-from ..errors import Problem, refuse
+from ..errors import Problem, refuse, relay
 from ..links import keys
 from ..people import owners
 from ..store.entities.courier import CourierCredential
@@ -251,20 +251,15 @@ def view(s, srv) -> CourierOut:
 STATUS = {"not-found": 404, "not-confirmed": 409, "host-changed": 422, "box-invalid": 422}
 # Courier's refusals of what a box holds, at the dialog's field that typed it: a price source's
 # key (S4.2.3), in the words of the browser's own check (`keyProblem`).
-AT_FIELD = {
-    "key-invalid": (
-        "apiKey",
-        "Must be the key as the source gives it: 8 to 200 characters, with no spaces.",
-    ),
-}
+AT_FIELD = {"key-invalid": "apiKey"}
 
 
 def _problem(e: CourierError) -> Problem:
     """The server's own codes as they are; a refusal of Courier's own, which its protocol
     names (courier/protocol.md §7), as `courier-refused` with Courier's words."""
     if e.code in CourierError.CODES or e.code == "not-found":
-        return refuse(None, e.code, e.message, status=STATUS.get(e.code, 502))
-    return refuse(None, "courier-refused", f"Not taken by Courier: {e.message}", status=502)
+        return relay(None, e.code, e.message, STATUS.get(e.code, 502))
+    return refuse(None, "courier-refused", 502, why=e.message)
 
 
 @router.get("/settings/courier", response_model=CourierOut)
@@ -299,7 +294,7 @@ def confirm(request: Request, c: Caller = Depends(admin)):
     srv = server(request)
     try:
         if not manage.confirm(srv, c.id):
-            raise Problem(404, "not-found", "No Courier is paired.")
+            raise Problem(404, "courier-unpaired")
     except CourierError as e:
         raise _problem(e) from None
     with srv.db.read(user=c.id) as s:
@@ -313,7 +308,7 @@ def unpair(request: Request, c: Caller = Depends(admin)):
     recent_auth(c)
     srv = server(request)
     if manage.unpair(srv, c.id) is None:
-        raise Problem(404, "not-found", "No Courier is paired.")
+        raise Problem(404, "courier-unpaired")
     from .prices import apply_egress
 
     apply_egress(srv)
@@ -342,7 +337,6 @@ def seal_credential(
     if problem in AT_FIELD:
         # Courier opened it and refused what it holds: said at the dialog's field, in the
         # words the browser's own check uses (S4.2.3), never Courier's.
-        field_name, words = AT_FIELD[problem]
-        raise refuse(field_name, problem, words)
+        raise refuse(AT_FIELD[problem], problem)
     with srv.db.read(user=c.id) as s:
         return view(s, srv)

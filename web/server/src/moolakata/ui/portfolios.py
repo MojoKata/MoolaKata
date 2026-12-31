@@ -181,22 +181,10 @@ def _check(s, user_id: str, body) -> list[FieldError]:
     errors = []
     errors += text_problems("name", "name", body.name, 80)
     if body.benchmark not in BENCHMARKS:
-        errors.append(
-            FieldError(
-                "benchmark",
-                "benchmark-invalid",
-                "Must be a benchmark such as VT, SPY or a 60/40 mix.",
-            )
-        )
+        errors.append(FieldError("benchmark", "benchmark-invalid"))
     mine = {a.id for a, _ in access.accounts(s, user_id)}
     if any(a not in mine for a in body.accountIds):
-        errors.append(
-            FieldError(
-                "accountIds",
-                "account-unknown",
-                "Must be accounts you own or that are shared with you.",
-            )
-        )
+        errors.append(FieldError("accountIds", "account-unshared"))
     return errors
 
 
@@ -284,7 +272,7 @@ def _portfolio_update(ctx, p: Portfolio, body: PortfolioRecord) -> None:
             fields.append(f)
     if moved:
         if not held.configurable:
-            raise refuse("accountIds", "owner-only", "Only the owner chooses the accounts.", 403)
+            raise refuse("accountIds", "owner-only", 403)
         _set_members(s, p, body.accountIds, c.id)
         # Its accounts are rows of their own, so its stamp is set by hand and its version moves
         # with them. A stamp set to the instant it already holds (a fixed clock, S12.9) moves

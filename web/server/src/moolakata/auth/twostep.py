@@ -135,7 +135,7 @@ def _use_recovery_code(s: Db, user: User, code: str) -> bool:
 def begin(s: Db, key: bytes, user: User) -> str:
     """A new seed, sealed apart until a code from it is confirmed."""
     if is_on(user):
-        raise refuse(None, "two-step-on", "Two-step sign-in is already on.", 409)
+        raise refuse(None, "two-step-on", 409)
     seed = new_seed()
     secret_repo.put(s, key, "User", user.id, PENDING_SEED, seed, user.id)
     return seed
@@ -144,20 +144,10 @@ def begin(s: Db, key: bytes, user: User) -> str:
 def confirm(s: Db, svc, key: bytes, user: User, code: str) -> list[str]:
     seed = secret_repo.use(s, key, "User", user.id, PENDING_SEED)
     if seed is None:
-        raise refuse(
-            None,
-            "two-step-not-started",
-            "Cannot confirm yet: start setting up two-step sign-in first.",
-            409,
-        )
+        raise refuse(None, "two-step-not-started", 409)
     step = matching_step(seed, code, None)
     if step is None:
-        raise refuse(
-            "code",
-            "code-wrong",
-            "That code is not right: check the app shows this server's name, "
-            "and the phone's clock.",
-        )
+        raise refuse("code", "code-wrong")
     secret_repo.put(s, key, "User", user.id, SEED, seed, user.id)
     secret_repo.remove(s, "User", user.id, PENDING_SEED)
     user.twoStepAt = clock.now()
@@ -178,7 +168,7 @@ def confirm(s: Db, svc, key: bytes, user: User, code: str) -> list[str]:
 
 def new_recovery_codes(s: Db, user: User) -> list[str]:
     if not is_on(user):
-        raise refuse(None, "two-step-off", "Cannot make new codes: two-step sign-in is off.", 409)
+        raise refuse(None, "two-step-off", 409)
     codes = _new_codes(s, user)
     activity.record(
         s,
@@ -194,9 +184,7 @@ def new_recovery_codes(s: Db, user: User) -> list[str]:
 def turn_off(s: Db, svc, user: User, by: User) -> None:
     """By the user in Profile, or by an admin as the last resort."""
     if not is_on(user):
-        raise refuse(
-            None, "two-step-off", "Cannot turn off two-step sign-in: it is already off.", 409
-        )
+        raise refuse(None, "two-step-already-off", 409)
     user.twoStepAt = None
     user.totpLastStep = None
     secret_repo.remove(s, "User", user.id, SEED)
@@ -288,7 +276,7 @@ def pending_user(s: Db, token: str) -> User:
     # One found at its end isn't deleted here: the refusal rolls the unit of work back, and
     # the hourly prune removes expired tokens.
     if row is None or row.purpose != "two-step" or row.expiresAt <= clock.now():
-        raise Problem(401, "two-step-expired", "That took too long. Sign in again.")
+        raise Problem(401, "two-step-expired")
     return s.get(User, row.userId)
 
 

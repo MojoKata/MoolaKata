@@ -271,3 +271,32 @@
           (`palette.js`, its keys' names and the folding of a key, beside the theme's tokens),
           and a test holds that every theme in `tokens.css` sets the same keys, as many as
           the palette has, each with a text color that reads on it at 4.5:1 or better.
+   11. **Messages**: a message's words (a refusal, an answer's detail, a check's mark) are made
+       only by the formatter from one table of codes to templates, `web/ui/kit/messages.json`,
+       which the server and the browser both read. The templates are agents' subset of ICU
+       MessageFormat, and the formatters are agents' own, copied byte for byte from the
+       `agents/` pin: `moolakata/messages.py` on the server (`moolakata/words.py` loads the
+       table) and `kit/messages.js` in the browser (`kit/words.js`), a test holding each copy to
+       its pin and both to agents' cases. The project's own types, `{a, money}` (with the styles
+       `whole`, `signed` and `signed-whole`) and `{d, date}`, are written alike by both.
+       1. **A call site names a code and its values**, never words: `refuse(field, code,
+          **values)`, `FieldError(field, code, values)`, `Problem(status, code, values)` on the
+          server, `text(code, values)` in the browser. A code names one problem, and one
+          template.
+       2. **The words are made in one place on the server**: where a problem becomes its answer
+          (`problem_body`). The answer carries the words (`detail`, each refusal's `message`)
+          beside the code and its `values`, so a reader of the API or MCP has sentences, and the
+          browser makes the same words from the code and values in pieces, each amount drawn as
+          one (S12.3). Words another program made (a linked server's, Courier's, the
+          connector's) are said as they came, with no `values`.
+       3. **A change of template engine** changes the table and the two formatters, nothing else.
+       4. **Tests check a refusal by its code and values**; the words are checked by the wording
+          rules (R3.11, R3.15, R3.16) over the table and by one test that renders the whole
+          table with both formatters, every plural category and select case among the samples,
+          and gets the same words and pieces. A test holds that no call site passes words, that
+          every code the server answers or the browser refuses with is in the table, and that
+          every code in the table is used.
+       5. **Text, never markup**: every piece goes to the page as text (Preact's own escaping),
+          and a test holds that no HTML sink (`innerHTML =`, `outerHTML =`,
+          `insertAdjacentHTML(`, `dangerouslySetInnerHTML`) appears in the browser app's code
+          outside its vendored libraries.

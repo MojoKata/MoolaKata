@@ -11,7 +11,7 @@ from sqlalchemy import false, select
 
 from .. import activity, clock
 from ..connector import manage, sealed
-from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all, refused_words
+from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all
 from ..links import keys
 from ..store.entities.accounts import Account
 from ..store.entities.connector import Connection
@@ -103,14 +103,11 @@ def _address_refused(address: str) -> str | None:
         u = urlsplit(address)
         u.port  # noqa: B018 - a port that isn't a number raises here
     except ValueError:
-        return "Must be an https address."
+        return "settings-address-invalid"
     if u.scheme != "https" or not u.hostname:
-        return "Must be an https address."
+        return "settings-address-invalid"
     if "@" in u.netloc:
-        return (
-            "Must be an https address, without a user name or password: those "
-            "go in the credentials."
-        )
+        return "settings-address-signed"
     return None
 
 
@@ -123,9 +120,7 @@ def _check_settings(driver: str, settings: dict) -> dict:
     others = [k for k in settings if k not in shape]
     errors = not_of_kind({f"settings.{k}": settings[k] for k in others if k in known})
     errors += [
-        FieldError(f"settings.{k}", "invalid-extra-forbidden", refused_words("extra_forbidden"))
-        for k in others
-        if k not in known
+        FieldError(f"settings.{k}", "invalid-extra-forbidden") for k in others if k not in known
     ]
     for key, kind in shape.items():
         v = settings.get(key)
@@ -135,35 +130,27 @@ def _check_settings(driver: str, settings: dict) -> dict:
             if v is None:
                 continue
             if isinstance(v, bool) or not str(v).strip().isdigit() or not 1 <= int(v) <= 90:
-                errors.append(
-                    FieldError(f"settings.{key}", "settings-out-of-range", "Must be 1 to 90 days.")
-                )
+                errors.append(FieldError(f"settings.{key}", "settings-out-of-range"))
                 continue
             out[key] = int(v)
             continue
         if kind is None:  # optional text
             if v not in (None, "") and not isinstance(v, str):
-                errors.append(FieldError(f"settings.{key}", "settings-not-text", "Not text."))
+                errors.append(FieldError(f"settings.{key}", "settings-not-text"))
             elif isinstance(v, str) and len(v) > 500:
-                errors.append(
-                    FieldError(f"settings.{key}", "settings-too-long", "At most 500 characters.")
-                )
+                errors.append(FieldError(f"settings.{key}", "settings-too-long"))
             elif isinstance(v, str) and v.strip():
                 out[key] = v.strip()
             continue
         if not isinstance(v, str) or not v.strip():
-            errors.append(
-                FieldError(f"settings.{key}", "settings-required", "This field is required.")
-            )
+            errors.append(FieldError(f"settings.{key}", "settings-required"))
             continue
         if len(v) > 500:
-            errors.append(
-                FieldError(f"settings.{key}", "settings-too-long", "At most 500 characters.")
-            )
+            errors.append(FieldError(f"settings.{key}", "settings-too-long"))
             continue
         why = _address_refused(v.strip()) if ADDRESS.get(driver) == key else None
         if why:
-            errors.append(FieldError(f"settings.{key}", "settings-address-invalid", why))
+            errors.append(FieldError(f"settings.{key}", why))
             continue
         out[key] = v.strip()
     refuse_all(errors)
@@ -173,7 +160,7 @@ def _check_settings(driver: str, settings: dict) -> dict:
 def _mine(s, c: Caller, connection_id: str) -> Connection:
     row = s.get(Connection, connection_id)
     if row is None or row.deleted or row.ownerId != c.id:
-        raise Problem(404, "not-found", "No such connection.")
+        raise Problem(404, "connection-not-found")
     return row
 
 
@@ -194,16 +181,14 @@ def list_connections(request: Request, c: Caller = Depends(caller)):
 
 def _make(s, c: Caller, body: NewConnection, connection_id: str) -> Connection:
     if body.driver not in DRIVERS:
-        raise refuse("driver", "driver-invalid", "Must be Schwab or OFX Direct Connect.")
+        raise refuse("driver", "driver-invalid")
     label = body.label.strip()
     if not 1 <= len(label) <= 60:
-        raise refuse(
-            "label", "label-invalid", "Must be a name to tell it apart, of up to 60 letters."
-        )
+        raise refuse("label", "label-invalid")
     settings = _check_settings(body.driver, body.settings)
     row = manage.paired(s)
     if row is None:
-        raise refuse(None, "no-connector", "Not paired: pair a connector first.", 409)
+        raise refuse(None, "no-connector", 409)
     twice = s.scalars(
         select(Connection).where(
             Connection.ownerId == c.id,
@@ -212,7 +197,7 @@ def _make(s, c: Caller, body: NewConnection, connection_id: str) -> Connection:
         )
     ).first()
     if twice is not None:
-        raise refuse("label", "label-taken", "You already have a connection with that name.")
+        raise refuse("label", "label-taken")
     conn = Connection(
         id=connection_id,
         ownerId=c.id,
@@ -248,16 +233,11 @@ def put_credential(
 
     recent_auth(c)
     if not sealed.looks_sealed(body.sealed) or len(body.sealed) > 20000:
-        raise refuse("sealed", "sealed-invalid", "Not a sealed credential.")
+        raise refuse("sealed", "sealed-invalid")
     with server(request).db.tx(user=c.id) as s:
         paired = manage.paired(s)
         if paired is None or paired.confirmedAt is None:
-            raise refuse(
-                None,
-                "pairing-unconfirmed",
-                "An admin must confirm the connector's pairing before a sign-in is sealed.",
-                409,
-            )
+            raise refuse(None, "pairing-unconfirmed", 409)
         row = _mine(s, c, connection_id)
         row.sealedCredential = body.sealed
         row.sealedAt = clock.now()
@@ -287,11 +267,11 @@ def _connection_current(ctx, row: Connection) -> dict:
 def _connection_update(ctx, row: Connection, body: ConnectionRecord) -> None:
     c = ctx.caller
     if body.driver != row.driver:
-        raise refuse("driver", "driver-fixed", "Cannot change a connection's driver: make another.")
+        raise refuse("driver", "driver-fixed")
     changed = []
     label = body.label.strip()
     if not 1 <= len(label) <= 60:
-        raise refuse("label", "label-invalid", "Must be a name of up to 60 letters.")
+        raise refuse("label", "connection-label-invalid")
     if label != row.label:
         row.label = label
         changed.append("label")

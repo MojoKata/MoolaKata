@@ -135,45 +135,31 @@ def _check(s, c: Caller, body: RuleFields, tagged: int) -> list[FieldError]:
     try:
         match.compile_pattern(body.payeeMatch)
     except match.Invalid as x:
-        e.append(FieldError("payeeMatch", x.code, str(x)))
+        e.append(FieldError("payeeMatch", x.code, said=str(x)))
     if body.direction not in DIRECTIONS:
-        e.append(FieldError("direction", "direction-invalid", "Must be money in, out, or either."))
+        e.append(FieldError("direction", "direction-invalid"))
     for f in ("amountMin", "amountMax"):
         v = getattr(body, f)
         if v is not None and v < 0:
-            e.append(
-                FieldError(f, "amount-invalid", "Must be the amount without its sign: 0 or more.")
-            )
+            e.append(FieldError(f, "amount-signed"))
     if (
         body.amountMin is not None
         and body.amountMax is not None
         and body.amountMax < body.amountMin
     ):
-        e.append(FieldError("amountMax", "range-invalid", "At least the amount it starts from."))
+        e.append(FieldError("amountMax", "range-invalid"))
     if body.accountId and body.accountId not in _writable(s, c.id):
-        e.append(
-            FieldError(
-                "accountId", "account-unknown", "Must be one of the accounts you can change."
-            )
-        )
+        e.append(FieldError("accountId", "account-not-changeable"))
     if body.categoryId:
         cat = s.get(Category, body.categoryId)
         if cat is None or cat.deleted:
-            e.append(
-                FieldError("categoryId", "category-unknown", "Must be a category from the list.")
-            )
+            e.append(FieldError("categoryId", "category-unknown"))
     if body.payee is not None and len(body.payee.strip()) > 200:
-        e.append(FieldError("payee", "payee-too-long", "At most 200 characters."))
+        e.append(FieldError("payee", "payee-too-long"))
     if tagged > match.MAX_TAGS:
-        e.append(FieldError("tagIds", "tags-invalid", "At most 10 tags."))
+        e.append(FieldError("tagIds", "tags-invalid"))
     if not body.categoryId and not (body.payee or "").strip() and not tagged:
-        e.append(
-            FieldError(
-                "categoryId",
-                "rule-sets-nothing",
-                "Must set something: a category, a payee or a tag.",
-            )
-        )
+        e.append(FieldError("categoryId", "rule-sets-nothing"))
     return e
 
 
@@ -222,7 +208,7 @@ def list_rules(request: Request, c: Caller = Depends(caller)):
 def _own(s, c: Caller, rule_id: str) -> Rule:
     r = s.get(Rule, rule_id)
     if r is None or r.deleted or r.ownerId != c.id:
-        raise Problem(404, "not-found", "No such rule.")
+        raise Problem(404, "rule-not-found")
     return r
 
 
@@ -243,7 +229,7 @@ def _rule_create(ctx, record_id: str, body: RuleRecord) -> None:
     tags.usable(s, c.id, body.tagIds)
     rules = repo.of_user(s, c.id)
     if len(rules) >= 500:
-        raise refuse(None, "too-many-rules", "At most 500 rules.")
+        raise refuse(None, "too-many-rules")
     r = Rule(id=record_id, ownerId=c.id, position=len(rules), **_values(body))
     s.add(r)
     s.flush()

@@ -14,8 +14,8 @@ from typing import Any
 from sqlalchemy import exists, or_, select
 from sqlalchemy.orm import Session
 
-from .. import access, clock, valuation
-from ..errors import REQUIRED, Problem, away_from
+from .. import access, clock, valuation, words
+from ..errors import Problem, away_from
 from ..ledger import types as atypes
 from ..said import Said, said
 from ..store import scoping
@@ -304,6 +304,13 @@ class Unready(Exception):
         self.errors = errors
 
 
+def unready(field: str, code: str, values: dict | None = None) -> dict:
+    """One reason it cannot be worked out, as the result carries it: its field, code and
+    values, and its words (S17.3.11)."""
+    values = values or {}
+    return {"field": field, "code": code, "values": values, "message": words.text(code, values)}
+
+
 def person_row(s: Session, ident) -> Any:
     """A household person a projection names, read live, seen by the reader or not (as a
     beneficiary is): their id, name and birth year, and whether they are a user here."""
@@ -320,10 +327,10 @@ def person_row(s: Session, ident) -> Any:
     return s.execute(scoping.unscoped(q, "a projection's person, for their age")).first()
 
 
-def no_birth_year(row) -> str:
-    """Why a person's age can't be worked out: where their birth year is set."""
-    where = "in their Profile" if row.userId else "on Gifts › People"
-    return f"{row.name}'s birth year is not set: it is set {where}."
+def no_birth_year(row) -> tuple[str, dict]:
+    """Why a person's age can't be worked out, as its code and values: where their birth year
+    is set."""
+    return "birth-year-unset", {"name": row.name, "where": "profile" if row.userId else "people"}
 
 
 def people_of(s: Session, inputs: dict) -> list[dict]:
@@ -335,21 +342,14 @@ def people_of(s: Session, inputs: dict) -> list[dict]:
         row = person_row(s, p.get("personId"))
         if row is None:
             # A person gone is none named: the field is blank again (R3.11).
-            errors.append(
-                {"field": f"inputs.people.{i}.personId", "code": "person-required",
-                 "message": REQUIRED}
-            )  # fmt: skip
+            errors.append(unready(f"inputs.people.{i}.personId", "person-required"))
         elif row.birthYear is None:
-            errors.append({"field": f"inputs.people.{i}.birthYear", "code": "birth-year-unset",
-                           "message": no_birth_year(row)})  # fmt: skip
+            errors.append(unready(f"inputs.people.{i}.birthYear", *no_birth_year(row)))
         else:
             out.append({"personId": row.id, "name": row.name, "birthYear": row.birthYear,
                         "retireAge": int(p["retireAge"])})  # fmt: skip
     if errors or not out:
-        couple = "Must be one person, or a couple."
-        raise Unready(
-            errors or [{"field": "inputs.people", "code": "people-invalid", "message": couple}]
-        )
+        raise Unready(errors or [unready("inputs.people", "people-invalid")])
     return out
 
 
@@ -461,7 +461,7 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
     base = base_of(s, p, viewer)
     if base.unchosen:
         # Its owner chooses again what it is built on, as a save of it asks (R3.11).
-        raise Unready([{"field": "builtOn", "code": "portfolio-required", "message": REQUIRED}])
+        raise Unready([unready("builtOn", "portfolio-required")])
     today = clock.today()
     year = today.year
     retire_index = target_index = None
@@ -685,8 +685,7 @@ def education_school(s: Session, inputs: dict, year: int) -> dict:
     if inputs.get("firstYear") is not None:
         first = int(inputs["firstYear"])
     elif row.birthYear is None:
-        raise Unready([{"field": "inputs.beneficiary", "code": "birth-year-unset",
-                        "message": no_birth_year(row)}])  # fmt: skip
+        raise Unready([unready("inputs.beneficiary", *no_birth_year(row))])
     else:
         first = row.birthYear + int(inputs["startAge"])
     basis = inputs["costBasis"]
