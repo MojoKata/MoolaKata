@@ -117,7 +117,7 @@ def test_a_529s_beneficiary_and_a_contributions_from(doe):
 def _retire(c, *people):
     inputs = {
         "people": [{"personId": p, "retireAge": 65} for p in people],
-        "contribution": {"amount": 1000, "growth": 3},
+        "contribution": {"taxable": 1000, "growth": 3},
         "horizonAge": 95,
         "fees": 0.1,
     }

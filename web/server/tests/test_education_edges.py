@@ -371,7 +371,7 @@ def test_the_goal_tab_finds_the_projection_for_its_beneficiary(server, jane):
                         "retireAge": 65,
                     }
                 ],
-                "contribution": {"amount": 0, "growth": 0},
+                "contribution": {"taxable": 0, "growth": 0},
                 "horizonAge": 95,
                 "fees": 0.1,
             }
@@ -1003,7 +1003,7 @@ def test_the_goal_is_the_active_education_projection_for_the_beneficiary_else_th
     made(make(jane, "Prjct", name="A retirement", goal="retirement",
               builtOn={"kind": "typed", "taxable": 1000},
               inputs={"people": [{"personId": sam["id"], "retireAge": 65}],
-                      "contribution": {"amount": 0, "growth": 0}, "horizonAge": 95,
+                      "contribution": {"taxable": 0, "growth": 0}, "horizonAge": 95,
                       "fees": 0.1}))  # fmt: skip
     school = {
         "goal": "education",

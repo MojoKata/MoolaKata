@@ -20,8 +20,14 @@ LIFE = 15 * 60
 ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
 
+BODY = 8
+
+
 def _normal(code: str) -> str:
-    return "".join(ch for ch in code.upper() if ch.isalnum()).removeprefix("BG")
+    # The `BG` in front is dropped only when it is there: by the length, since a body may itself
+    # start with BG (S15.5.2).
+    s = "".join(ch for ch in code.upper() if ch.isalnum())
+    return s[2:] if len(s) == BODY + 2 and s.startswith("BG") else s
 
 
 def _hash(code: str) -> bytes:
@@ -37,7 +43,7 @@ class BreakGlass:
         self._until = 0.0
 
     def issue(self) -> tuple[str, dt.datetime]:
-        body = "".join(secrets.choice(ALPHABET) for _ in range(8))
+        body = "".join(secrets.choice(ALPHABET) for _ in range(BODY))
         code = f"BG-{body[:4]}-{body[4:]}"
         with self._lock:
             self._hash, self._until = _hash(code), time.monotonic() + LIFE

@@ -158,7 +158,11 @@ def monthly_contribution(s: Session, projection_id: str) -> tuple[str, Decimal] 
         return None
     inputs = json.loads(p.inputs)
     if p.goal == "retirement":
-        yearly = Decimal(str((inputs.get("contribution") or {}).get("amount") or 0))
+        # A year's contributions are its three amounts together, a blank none (S6.1.2).
+        from ..projections.buckets import TYPED
+
+        given = inputs.get("contribution") or {}
+        yearly = sum((Decimal(str(given.get(k) or 0)) for k in TYPED), Decimal(0))
         monthly = yearly / 12
     else:
         monthly = Decimal(str(inputs.get("monthly") or 0))

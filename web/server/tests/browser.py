@@ -715,7 +715,7 @@ def transactions(h: Household) -> dict:
             builtOn={"kind": "portfolio", "id": portfolio["id"]},
             inputs={
                 "people": [{"personId": me, "retireAge": 62}],
-                "contribution": {"amount": 30000, "growth": 3},
+                "contribution": {"taxable": 30000, "growth": 3},
                 "withdrawal": {"method": "fixed", "amount": 60000},
                 "income": [
                     {
@@ -724,6 +724,7 @@ def transactions(h: Household) -> dict:
                         "fromAge": 67,
                         "monthly": 2900,
                         "inflates": True,
+                        "taxed": 85,
                     }
                 ],
                 "fees": 0.2,

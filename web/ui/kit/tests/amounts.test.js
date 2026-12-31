@@ -3,7 +3,7 @@
 // the amounts as data; each is drawn as an Amt, blurred in privacy mode, and nothing is read as
 // markup. Written out, they read as money() writes them.
 import { equal } from './assert.js';
-import { plainSaid, problems, refusal, said } from '../amount.js';
+import { awayFrom, plainSaid, problems, refusal, said } from '../amount.js';
 
 /** What said drew: words as they are, an amount as [v signed cents]. @param {any} s */
 const drawn = (s) =>
@@ -61,4 +61,33 @@ Deno.test('a refusal keeps its amounts with its words, or is its words alone', (
   });
   equal(refusal({ message: 'A name.' }), 'A name.');
   equal(refusal({ message: 'A name.', amounts: [] }), 'A name.');
+});
+
+Deno.test('words in pieces draw each amount as one, through a tag, and read as their text', () => {
+  const parts = [
+    'Owed ',
+    { tag: 'b', parts: [{ value: 'a', text: '$1,234.50', type: 'money', style: 'signed' }] },
+    ' on ',
+    { value: 'd', text: 'Oct 14, 2026', type: 'date' },
+    ', ',
+    { value: 'w', text: '$5', type: 'money', style: 'whole' },
+  ];
+  const s = { text: 'Owed +$1,234.50 on Oct 14, 2026, $5', parts, values: { a: '1234.5', w: 5 } };
+  equal(drawn(s), ['Owed ', '[1234.5 signed]', ' on ', 'Oct 14, 2026', ', ', '[5 whole]']);
+  equal(plainSaid(s), 'Owed $1,234.50 on Oct 14, 2026, $5');
+  // A refusal keeps its pieces only when one of them is an amount, a tag's among them.
+  equal(refusal({ message: s.text, parts, values: s.values }), s);
+  const plain = [{ tag: 'b', parts: ['Must be ', { value: 'n', text: '3', type: 'number' }] }];
+  equal(refusal({ message: 'Must be 3', parts: plain, values: { n: 3 } }), 'Must be 3');
+});
+
+Deno.test('words in pieces said away from their field end with its label, a piece of its own', () => {
+  const m = {
+    text: 'Must be over {0}.',
+    parts: ['Must be over ', { value: 'a', text: '$5.00', type: 'money' }, '.'],
+    values: { a: 5 },
+  };
+  const got = /** @type {any} */ (awayFrom({ field: 'inputs.target', message: m }));
+  equal(got.text, 'Must be over {0}. [target]');
+  equal(got.parts.at(-1), ' [target]');
 });

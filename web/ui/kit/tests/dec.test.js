@@ -32,11 +32,11 @@ Deno.test('JSON numbers with a point arrive as decimals, whole numbers as number
 
 Deno.test('a copy keeps each decimal in it, and changing it leaves the first as it was', () => {
   const first = parseJson(
-    '{"fees": 0.1, "people": [{"age": 62}], "contribution": {"amount": 20.5}}',
+    '{"fees": 0.1, "people": [{"age": 62}], "contribution": {"taxable": 20.5}}',
   );
   const copy = copied(first);
   truthy(copy.fees instanceof Dec);
-  equal(JSON.stringify(copy), '{"fees":0.1,"people":[{"age":62}],"contribution":{"amount":20.5}}');
+  equal(JSON.stringify(copy), '{"fees":0.1,"people":[{"age":62}],"contribution":{"taxable":20.5}}');
   copy.people[0].age = 65;
   equal(first.people[0].age, 62);
 });

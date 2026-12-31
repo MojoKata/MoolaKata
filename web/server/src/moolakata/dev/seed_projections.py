@@ -17,7 +17,7 @@ def seed_projections(s, people: dict) -> None:
     retirement = s.scalars(select(Portfolio).where(Portfolio.name == "Retirement")).first()
     couple = [{"personId": household.of_user(s, u.id).id, "retireAge": 62} for u in (john, jane)]
     base = {
-        "contribution": {"amount": 30000, "growth": 3},
+        "contribution": {"taxable": 10000, "deferred": 20000, "growth": 3},
         "withdrawal": {"method": "fixed", "amount": 70000},
         "drawFrom": ["taxable", "deferred", "free"],
         "income": [
@@ -27,6 +27,7 @@ def seed_projections(s, people: dict) -> None:
                 "fromAge": 67,
                 "monthly": 2900,
                 "inflates": True,
+                "taxed": 85,
             },
             {
                 "label": "John's Social Security",
@@ -34,6 +35,7 @@ def seed_projections(s, people: dict) -> None:
                 "fromAge": 67,
                 "monthly": 2400,
                 "inflates": True,
+                "taxed": 85,
             },
         ],
         "horizonAge": 95,

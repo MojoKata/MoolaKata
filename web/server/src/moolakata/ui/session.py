@@ -598,7 +598,7 @@ def events(request: Request, c: Caller = Depends(caller_quiet)):
 
     hello = {"version": srv.version, "badges": srv.badges(c)}
     return StreamingResponse(
-        stream(srv.events, sub, hello, ended, seconds=srv.stream_seconds),
+        stream(srv.events, sub, hello, ended, seconds=srv.stream_seconds, receive=request.receive),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
     )

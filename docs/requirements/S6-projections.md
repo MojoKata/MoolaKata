@@ -25,7 +25,9 @@
       one its owner no longer reads, deleted since or not, is *a portfolio not shared with
       you*.
    2. **Contributions**: an amount, a year for retirement and a month for education and a
-      savings target, as their answers are worded; its growth per year (0% by default); and
+      savings target, as their answers are worded (for a retirement three, one per bucket:
+      taxable, tax-deferred and tax-free, a blank none, S6.5.1); its growth per year (0% by
+      default), which a retirement's three share; and
       **until** when. By default they go on until retirement (the year the last of its people
       reaches the retirement age set in that projection, so a scenario's ages move it), school's
       start or the target date; or they stop earlier, at an age (one of retirement's people's,
@@ -43,13 +45,17 @@
       **withdrawals** (the 4% rule: 4% of the balance at retirement, then that amount rising
       with inflation; a fixed amount rising with inflation; or a percentage of each year's
       balance) set against **other income**: Social Security, a pension, each with its name,
-      whose it is, the age it starts at, its amount a month, and whether it rises with
-      inflation, added and removed as rows. A withdrawal is what the year needs after tax:
+      whose it is, the age it starts at, its amount a month before tax (as a statement shows
+      it), whether it rises with inflation, and the share of it that is **Taxed** (S6.5.2),
+      added as rows by kind (**Social Security**, **Pension** or **Other Income**), which fills
+      in its name and its taxed share (85% for Social Security, 100% for a pension or any other),
+      and removed. A withdrawal is what the year needs after tax:
       drawn from the taxable, tax-deferred and tax-free buckets in its **Draw From** order,
       after the year's RMDs, and grossed up for the tax it pays (S6.5). The answer: the
       **chance the money lasts** to the horizon (the youngest's age, 95 by default, at the
-      household's retirement or later), the balance by age, the **taxes over retirement**
-      (the median) and the year **RMDs** start, and whose (S6.5.5).
+      household's retirement or later), the balance by age, the **taxes on withdrawals and
+      RMDs** (the median run's, in today's dollars) and the year **RMDs** start, and whose
+      (S6.5.5).
    2. **Education**, for one beneficiary, built on their 529 accounts (S1.8). The beneficiary's
       birth year and the age school starts give the first year of school, which starts on
       Sep 1; contributions go on until then. A birth year not set is refused at Save, by name,
@@ -181,27 +187,35 @@
    a savings target draws nothing before its date.
    1. **Which money is which**, by account type. **Tax-deferred**: a 401(k), a 403(b), a
       457(b) and a traditional IRA. **Tax-free**: a Roth IRA, and an HSA, read as kept for
-      medical costs. **Taxable**: brokerage, cash, crypto, metals and every other account. A
-      401(k) holding Roth money has a **Roth part** in the projection, the percentage of it
-      that is tax-free, a blank meaning none. Tax-deferred money is its account owner's when
-      they are one of the projection's people, otherwise the first person's. Built on a typed
-      amount, it is typed as three amounts, one per bucket, a blank meaning none, its
-      tax-deferred money the first person's. Each bucket grows by the projection's mix
-      (S6.4.2.2); contributions are split among them as the money is today, all of them
-      taxable while there is none.
+      medical costs. **Taxable**: brokerage, cash, crypto, metals and every other account. An
+      employer plan holding Roth money (a 401(k), a 403(b) or a 457(b)) has a **Roth part** in
+      the projection, the percentage of it that is tax-free, a blank meaning none. Tax-deferred
+      money is its account owner's when they are one of the projection's people; an account
+      owned by neither counts under the first person's RMDs, and is named under the chart
+      (*Ann's IRA: counted with Jane's RMDs*). Built on a typed amount, it is typed as three
+      amounts, one per bucket, a blank meaning none; for a couple, its tax-deferred money is
+      the person chosen in its **Whose** (the first person's at first). Each bucket grows by
+      the projection's mix (S6.4.2.2); contributions go to each bucket as their own three
+      amounts say (S6.1.2), never split as the money is today, their tax-deferred part the
+      people's as their tax-deferred money is today (the first person's while there is
+      none).
    2. **How each is taxed**, at two rates of the user's own, kept in their assumption set
       (S6.3) and never worked out from the tax tables: the **income tax rate** on what is
       drawn from tax-deferred money and on each RMD, and the **gains tax rate** on the gain's
       share of what is drawn from taxable money. That share starts from the unrealized gain of
-      the accounts' lots today (S3), cash, metals and a holding whose basis is not known yet
-      counting none, a typed amount none, and grows with the returns. What is drawn from
-      tax-free money is untaxed. Other income is set against the need as it is typed.
+      the accounts' lots today (S3), a metals fund's by its lots and a metals item's by its own
+      cost basis (S1.10), cash counting none and a typed amount none; a holding whose basis is
+      not known counts its whole value as gain, and is named under the chart (*Basis not
+      known: VTSAX in Schwab counted as all gain*). It grows with the returns. What is drawn
+      from tax-free money is untaxed. Other income's **Taxed** share pays the income tax rate,
+      and what is left of it after tax is set against the need.
    3. **RMDs** come first. From each person's required age, which their birth year sets (72
       born by 1950, 73 born 1951 to 1959, 75 born 1960 or later), a year's RMD is their
       tax-deferred money at the end of the year before over the Uniform Lifetime Table's
-      period for their age. The ages and the table are those of IRS Publication 590-B,
-      shipped with the app and updated with it, kept once rather than by tax year. A
-      401(k)'s Roth part, a Roth IRA and an HSA take none. An RMD, less its tax, pays the
+      period for their age. The ages and the table are those of IRS Publication 590-B, in
+      the tax tables (S16.11), shipped and corrected like their other figures; a projection
+      reads this year's, as it runs into years no table ships, and a tax book its own year's
+      (S8.6). An employer plan's Roth part, a Roth IRA and an HSA take none. An RMD, less its tax, pays the
       year's need first; what is left of it after tax is reinvested in the taxable bucket,
       before retirement too.
    4. **Draw From**: the order the rest of each year's need is drawn from the buckets, in the
@@ -211,8 +225,9 @@
    5. **Shown**: the fan stays the total balance. Under it, **Balance by Bucket** shows the
       median run's three balances (the run in the middle by its final balance) as stacked
       areas over the same years, the first RMD year marked; as the mix is, it shows only to
-      one shared every account it is built on (S6.1). The answer adds *Taxes over retirement
-      (median): $…*, the median of the runs' taxes over the years, in nominal dollars, and
+      one shared every account it is built on (S6.1). The answer adds *Taxes on withdrawals
+      and RMDs (median, today's dollars): $…*, the taxes of that median run, counted from its
+      first withdrawal or RMD, whichever comes first, each year's in today's dollars, and
       *RMDs from <year> (<person> at <age>)*, the first person to reach their required age
       with tax-deferred money, when one does within the horizon.
 6. **Scenarios compare** side by side, for example retiring at 60 against 65, or contributing

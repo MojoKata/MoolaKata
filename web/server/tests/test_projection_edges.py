@@ -51,10 +51,10 @@ def test_a_typed_amount_of_nothing_its_most_or_a_decimal_is_taken(jane):
 
 RETIRE = {"people": [{"personId": "@me", "retireAge": 62}],
           "income": [{"label": "Pension", "person": 0, "fromAge": 67, "monthly": 900,
-                      "inflates": True}],
-          "contribution": {"amount": 30000, "growth": 3}, "horizonAge": 95,
+                      "inflates": True, "taxed": 100}],
+          "contribution": {"taxable": 30000, "growth": 3}, "horizonAge": 95,
           "fees": 0.1}  # fmt: skip
-PENSION = {"person": 0, "fromAge": 67, "monthly": 1, "inflates": True}
+PENSION = {"person": 0, "fromAge": 67, "monthly": 1, "inflates": True, "taxed": 100}
 US = "overrides.classes.usStocks"
 TYPED = {"kind": "typed", "amount": 500000, "allocation": {"usStocks": 60, "bonds": 40}}
 # A retirement's typed amount is one per bucket (S6.5).
@@ -733,7 +733,7 @@ def test_a_figure_left_blank_is_refused_only_where_it_is_read_as_it_is_or_asked_
 def test_the_inputs_the_form_sends_are_taken(jane):
     r = _retire(jane, withdrawal={"method": "fixed", "amount": 60000},
                 overrides={"inflation": 3, "classes": {"bonds": {"return": 3.5}}},
-                bitcoinModel="", contribution={"amount": 0, "growth": -20})  # fmt: skip
+                bitcoinModel="", contribution={"taxable": 0, "growth": -20})  # fmt: skip
     assert r.status_code == 200, r.text
     assert r.json()["result"]["assumptions"]["inflation"] == 3
     r = _retire(jane, {**TYPED_RET, "allocation": {"usStocks": 100, "cash": 0}},
@@ -1074,7 +1074,9 @@ def test_a_figure_a_past_year_doesnt_ship_is_the_earliest_years_that_has_it(serv
     assert (f["collegePublic"], f["slvOzPerShare"]) == (26000, 0.8634)  # 2025's, not 2026's
 
 
-@pytest.mark.parametrize("key", ["iraLimit", "collectiblesRate", "rmdAge", "federalDueMonth"])
+@pytest.mark.parametrize(
+    "key", ["iraLimit", "collectiblesRate", "rmdAge1951To1959", "rmdPeriod80", "federalDueMonth"]
+)
 def test_no_figure_is_nan_or_infinite(key):
     """R3.11: a correction is a number, never NaN or an infinity, whatever its kind."""
     from moolakata.projections import modelfigures, taxtables
@@ -1093,6 +1095,11 @@ def test_no_figure_is_nan_or_infinite(key):
         ("iraLimit", -1, "a number, zero or more"),
         ("iraLimit", True, "a number, zero or more"),
         ("noSuchFigure", 1, "there is no such figure"),
+        ("rmdAge", 73, "there is no such figure"),  # the age is by year of birth (S6.5.3)
+        ("rmdAgeFrom1960", 74.5, "a whole age, 1 to 120"),
+        ("rmdAgeBy1950", 0, "a whole age, 1 to 120"),
+        ("rmdAgeBy1950", 121, "a whole age, 1 to 120"),
+        ("rmdPeriod90", 0, "a number above zero"),
     ],
 )
 def test_a_correction_is_of_its_figures_kind(key, value, words):
@@ -1105,6 +1112,8 @@ def test_a_correction_is_of_its_figures_kind(key, value, words):
     assert str(e.value) == words
     assert taxtables.check("iraLimit", 0) == 0  # zero, on the bound, is an amount
     assert taxtables.check("collectiblesRate", 100) == 100
+    assert taxtables.check("rmdAgeFrom1960", 76.0) == 76 and taxtables.check("rmdAgeBy1950", 120)
+    assert taxtables.check("rmdPeriod120", 0.1) == 0.1
 
 
 @pytest.mark.parametrize(
@@ -2515,17 +2524,43 @@ GIVEN = {
 BLANK = object()  # the key left out
 
 
+@pytest.mark.parametrize("blank", [BLANK, None], ids=["missing", "null"])
+def test_a_retirements_contribution_is_three_amounts_a_blank_none(jane, server, blank):
+    """S6.1.2: its contributions are a taxable, a tax-deferred and a tax-free amount, sharing
+    one growth; a blank is none, never refused, and a year's contribution is their sum."""
+    contribution = {"growth": 3, "taxable": 1000, "free": 500}
+    if blank is not BLANK:
+        contribution["deferred"] = blank
+    p = made(_retire(jane, contribution=contribution))
+    prep, _ = _prepared(server, p)
+    assert prep.plan.contribution == 1500.0
+    assert prep.plan.buckets.shares() == (pytest.approx(2 / 3), [0.0], pytest.approx(1 / 3))
+
+
+@pytest.mark.parametrize(
+    ("contribution", "field", "code"),
+    [
+        ({"growth": 3, "deferred": -1}, "contribution.deferred", "input-negative"),
+        ({"growth": 3, "free": "lots"}, "contribution.free", "input-negative"),
+        ({"growth": 3, "amount": 1000}, "contribution.amount", "invalid-extra-forbidden"),
+    ],
+    ids=["negative", "words", "one-amount"],
+)
+def test_a_contribution_amount_not_of_its_kind_is_refused(jane, contribution, field, code):
+    refused(_retire(jane, contribution=contribution), f"inputs.{field}", code)
+
+
 @pytest.mark.parametrize("blank", [BLANK, None, ""], ids=["missing", "null", "empty"])
 @pytest.mark.parametrize(
     ("goal", "path"),
-    [("retirement", "contribution.amount"), ("retirement", "contribution.growth"),
+    [("retirement", "contribution.growth"),
      ("retirement", "horizonAge"), ("retirement", "fees"), ("savings", "monthly"),
      ("savings", "fees"),
      ("education", "monthly"), ("education", "fees"), ("education", "startAge"),
      ("education", "schoolYears"), ("education", "costBasis")],
 )  # fmt: skip
 def test_a_blank_the_model_would_read_as_0_or_its_default_is_refused(jane, goal, path, blank):
-    """R3.11: a contribution and its growth, a monthly saving, the fees, the age a retirement
+    """R3.11: a contribution's growth, a monthly saving, the fees, the age a retirement
     runs to, and an education goal's age school starts, years of school and cost basis are
     each refused blank at their field, never read as 0 or the default (18, 4, the public
     average); made or changed."""
@@ -2844,7 +2879,7 @@ def test_a_fixed_withdrawal_rises_with_prices_less_other_income_from_the_year_it
 
     plan = _sure_cash(100_000.0, 4, inflation=0.1, withdraw_from=1,
                       withdrawal={"method": "fixed", "amount": 10_000},
-                      income=[(1, 1000.0, True), (2, 500.0, False)])  # fmt: skip
+                      income=[(1, 1000.0, True, 0.0), (2, 500.0, False, 0.0)])  # fmt: skip
     # Each year 10,000 × 1.1^t, less 1,000 × 1.1^t, less 500 from the second year.
     want = [100_000.0, 100_000 - 9900, 100_000 - 9900 - 10_390, 100_000 - 9900 - 10_390 - 11_479]
     assert engine.run(plan).percentiles[50] == pytest.approx(want)
@@ -2916,10 +2951,13 @@ def test_a_retirement_needing_nothing_lasts_whatever_it_holds():
         return engine.run(_sure_cash(held, 4, withdraw_from=1, **withdrawal)).lasted
 
     assert lasted(0.0, withdrawal={"method": "fourPercent"}) == 1.0
-    covered = {"withdrawal": {"method": "fixed", "amount": 1000}, "income": [(1, 1000.0, False)]}
+    covered = {
+        "withdrawal": {"method": "fixed", "amount": 1000},
+        "income": [(1, 1000.0, False, 0.0)],
+    }
     assert lasted(0.0, **covered) == 1.0
     assert lasted(0.0, withdrawal={"method": "fixed", "amount": 1}) == 0.0
-    late = {"withdrawal": {"method": "fixed", "amount": 1000}, "income": [(2, 1000.0, False)]}
+    late = {"withdrawal": {"method": "fixed", "amount": 1000}, "income": [(2, 1000.0, False, 0.0)]}
     assert lasted(0.0, **late) == 0.0
 
 
@@ -2968,13 +3006,13 @@ SCHOOL = {"costBasis", "startAge", "schoolYears", "cost", "firstYear"}  # an edu
         ({"date": "2026-10-13"}, "date", "date-past", "Must be a date in the future."),
         ({"date": "3000-01-01"}, "date", "date-too-far", "Must be a date within 100 years."),
         # Each figure just past a bound of its own, low or high.
-        ({"contribution": {"amount": 10_000_001, "growth": 3}}, "contribution.amount",
+        ({"contribution": {"taxable": 10_000_001, "growth": 3}}, "contribution.taxable",
          "input-negative",
          "Must be zero or more."),
-        ({"contribution": {"amount": 30000, "growth": -21}}, "contribution.growth",
+        ({"contribution": {"taxable": 30000, "growth": -21}}, "contribution.growth",
          "input-growth-invalid",
          "Must be between −20% and 50%."),
-        ({"contribution": {"amount": 30000, "growth": 51}}, "contribution.growth",
+        ({"contribution": {"taxable": 30000, "growth": 51}}, "contribution.growth",
          "input-growth-invalid",
          "Must be between −20% and 50%."),
         ({"horizonAge": 121}, "horizonAge", "input-horizon-invalid", "Must be between 60 and 120."),
@@ -3355,9 +3393,9 @@ def test_a_couples_retirement_plan_is_read_from_its_people_and_inputs(server, ja
                                    {"personId": "@jim", "retireAge": 60}],
                      until={"age": 55, "person": 1},
                      income=[{"label": "Pension", "person": 1, "fromAge": 70, "monthly": 1000,
-                              "inflates": False},
+                              "inflates": False, "taxed": 100},
                              {"label": "Rent", "person": 0, "fromAge": 40, "monthly": 250.5,
-                              "inflates": True}],
+                              "inflates": True, "taxed": 50}],
                      runs=200))  # fmt: skip
     prep, inputs = _prepared(server, p)
     plan = dict(prep.plan.__dict__)
@@ -3389,7 +3427,7 @@ def test_a_couples_retirement_plan_is_read_from_its_people_and_inputs(server, ja
         "withdraw_from": 15,
         "withdrawal": {"method": "fourPercent"},
         # Jim's pension at 70 (2050), not inflating; Jane's rent, at 40 long since, at once.
-        "income": [(24, 12000.0, False), (1, 3006.0, True)],
+        "income": [(24, 12000.0, False, 1.0), (1, 3006.0, True, 0.5)],
         "crypto_path": None,
         "bitcoin_share": 0.0,  # no crypto: nothing for a model to drive
         "runs": 200,
@@ -3495,7 +3533,7 @@ def test_a_bitcoin_model_draws_a_path_only_for_bitcoin_held(
         assert prep.plan.crypto_path[0] == 1.0 and len(prep.plan.crypto_path) == prep.plan.years
 
 
-@pytest.mark.parametrize("key", ["person", "fromAge", "monthly", "inflates"])
+@pytest.mark.parametrize("key", ["person", "fromAge", "monthly", "inflates", "taxed"])
 def test_an_income_missing_whose_it_is_its_age_its_amount_or_its_rise_is_refused(jane, key):
     """S6.2.1, R3.11: each income is whose it is, the age it starts at, its amount a month and
     whether it rises with inflation, each given: one left out is refused at its field, as a

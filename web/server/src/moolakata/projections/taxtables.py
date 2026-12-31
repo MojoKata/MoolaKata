@@ -4,8 +4,9 @@ before an update. Projections take contribution limits and the bitcoin models' p
 figures from here; taxes, 529s and giving take the rest as they are built.
 
 Each figure is one value, with a kind that says how it is checked and shown: money
-(dollars), percent, number, or month. Figures that go together are checked together at Save
-(`clashes`): a Roth IRA phase-out's end above its start, the due date's day one its month has.
+(dollars), percent, number, age (whole years), period (a divisor above zero), or month. Figures
+that go together are checked together at Save (`clashes`): a Roth IRA phase-out's end above its
+start, the due date's day one its month has.
 The bitcoin models' figures are kept apart, once (modelfigures.py, S16.19).
 """
 
@@ -25,10 +26,33 @@ from ..store.sortings import ordered
 class Figure:
     key: str
     label: str
-    kind: str  # money, percent, number, month
+    kind: str  # money, percent, number, age, period, month
     group: str
     source: str
 
+
+# Required minimum distributions (S6.5.3, S8.6), from IRS Publication 590-B (Appendix B,
+# Table III; Treas. Reg. 1.401(a)(9)-9 as of 2022), shipped with each year's figures like the
+# rest and corrected as they are: the age they start at by year of birth (SECURE 2.0 Act §107:
+# 72 born by 1950, 73 born 1951 to 1959, 75 born 1960 or later), which tax books and
+# projections read alike, and the Uniform Lifetime Table's distribution periods. A projection
+# runs on into years no table ships, so it reads this year's.
+RMD_GROUP = "Required minimum distributions"
+RMD_SPANS = (("By1950", "by 1950"), ("1951To1959", "1951 to 1959"), ("From1960", "1960 or later"))
+RMD_SOURCE = "IRS Publication 590-B"
+UNIFORM_FIRST = 72
+UNIFORM_LAST = 120  # the table's last row, "120 and over"
+_UNIFORM = (
+    27.4, 26.5, 25.5, 24.6, 23.7, 22.9, 22.0, 21.1, 20.2, 19.4, 18.5, 17.7, 16.8, 16.0, 15.2,
+    14.4, 13.7, 12.9, 12.2, 11.5, 10.8, 10.1, 9.5, 8.9, 8.4, 7.8, 7.3, 6.8, 6.4, 6.0, 5.6, 5.2,
+    4.9, 4.6, 4.3, 4.1, 3.9, 3.7, 3.5, 3.4, 3.3, 3.1, 3.0, 2.9, 2.8, 2.7, 2.5, 2.3, 2.0,
+)  # fmt: skip
+RMD = {
+    "rmdAgeBy1950": 72,
+    "rmdAge1951To1959": 73,
+    "rmdAgeFrom1960": 75,
+    **{f"rmdPeriod{UNIFORM_FIRST + i}": p for i, p in enumerate(_UNIFORM)},
+}
 
 FIGURES = [
     Figure("iraLimit", "IRA contribution limit", "money", "Retirement", "IRS"),
@@ -39,7 +63,6 @@ FIGURES = [
     Figure("hsaSelf", "HSA, self-only", "money", "Retirement", "IRS"),
     Figure("hsaFamily", "HSA, family", "money", "Retirement", "IRS"),
     Figure("hsaCatchUp", "HSA catch-up (55+)", "money", "Retirement", "IRS"),
-    Figure("rmdAge", "RMD starting age", "number", "Retirement", "IRS"),
     # Where a Roth IRA contribution phases out, by the return's filing status: the modified
     # AGI it starts at and the one it ends at (S8.6).
     *(
@@ -86,25 +109,41 @@ FIGURES = [
     Figure("slvOzPerShare", "Silver per SLV share (troy oz)", "number", "Metal spot", "iShares"),
     Figure("ppltOzPerShare", "Platinum per PPLT share (troy oz)", "number", "Metal spot", "abrdn"),
     Figure("pallOzPerShare", "Palladium per PALL share (troy oz)", "number", "Metal spot", "abrdn"),
+    # Required minimum distributions (S6.5.3, S8.6): the age they start at by year of birth,
+    # and the Uniform Lifetime Table's distribution period at each age.
+    *(
+        Figure(f"rmdAge{key}", f"RMD age, born {who}", "age", RMD_GROUP, RMD_SOURCE)
+        for key, who in RMD_SPANS
+    ),
+    *(
+        Figure(
+            f"rmdPeriod{age}",
+            f"Uniform Lifetime period at {age}{' and over' if age == UNIFORM_LAST else ''}",
+            "period",
+            RMD_GROUP,
+            RMD_SOURCE,
+        )
+        for age in range(UNIFORM_FIRST, UNIFORM_LAST + 1)
+    ),
 ]
 BY_KEY = {f.key: f for f in FIGURES}
 
 # The figures of a tax year, for every year a tax book may cover (ten back, S8.14): the IRS's
 # limits and thresholds as they were. 2019's and 2020's returns were due on the postponed
 # dates; the 60-63 catch-up starts in 2025 (before, it is the usual one); a 529 rolled over to
-# a Roth from 2024; the RMD age was 70½ until 2019.
+# a Roth from 2024.
 _PAST = (
-    # year, IRA, catch-up, 401(k), catch-up, 60-63, HSA self, family, RMD age, gift
-    # exclusion, 529 to Roth, QCD, Form 8615, federal due
-    (2016, 5500, 1000, 18000, 6000, 6000, 3350, 6750, 70.5, 14000, 0, 100000, 2100, [4, 15]),
-    (2017, 5500, 1000, 18000, 6000, 6000, 3400, 6750, 70.5, 14000, 0, 100000, 2100, [4, 15]),
-    (2018, 5500, 1000, 18500, 6000, 6000, 3450, 6900, 70.5, 15000, 0, 100000, 2100, [4, 15]),
-    (2019, 6000, 1000, 19000, 6000, 6000, 3500, 7000, 70.5, 15000, 0, 100000, 2200, [7, 15]),
-    (2020, 6000, 1000, 19500, 6500, 6500, 3550, 7100, 72, 15000, 0, 100000, 2200, [5, 17]),
-    (2021, 6000, 1000, 19500, 6500, 6500, 3600, 7200, 72, 15000, 0, 100000, 2200, [4, 15]),
-    (2022, 6000, 1000, 20500, 6500, 6500, 3650, 7300, 72, 16000, 0, 100000, 2300, [4, 15]),
-    (2023, 6500, 1000, 22500, 7500, 7500, 3850, 7750, 73, 17000, 0, 100000, 2500, [4, 15]),
-    (2024, 7000, 1000, 23000, 7500, 7500, 4150, 8300, 73, 18000, 35000, 105000, 2600, [4, 15]),
+    # year, IRA, catch-up, 401(k), catch-up, 60-63, HSA self, family, gift exclusion, 529 to
+    # Roth, QCD, Form 8615, federal due
+    (2016, 5500, 1000, 18000, 6000, 6000, 3350, 6750, 14000, 0, 100000, 2100, [4, 15]),
+    (2017, 5500, 1000, 18000, 6000, 6000, 3400, 6750, 14000, 0, 100000, 2100, [4, 15]),
+    (2018, 5500, 1000, 18500, 6000, 6000, 3450, 6900, 15000, 0, 100000, 2100, [4, 15]),
+    (2019, 6000, 1000, 19000, 6000, 6000, 3500, 7000, 15000, 0, 100000, 2200, [7, 15]),
+    (2020, 6000, 1000, 19500, 6500, 6500, 3550, 7100, 15000, 0, 100000, 2200, [5, 17]),
+    (2021, 6000, 1000, 19500, 6500, 6500, 3600, 7200, 15000, 0, 100000, 2200, [4, 15]),
+    (2022, 6000, 1000, 20500, 6500, 6500, 3650, 7300, 16000, 0, 100000, 2300, [4, 15]),
+    (2023, 6500, 1000, 22500, 7500, 7500, 3850, 7750, 17000, 0, 100000, 2500, [4, 15]),
+    (2024, 7000, 1000, 23000, 7500, 7500, 4150, 8300, 18000, 35000, 105000, 2600, [4, 15]),
 )
 # The Roth IRA phase-out's modified AGI by year, as the IRS published it: single and head of
 # household, then married filing jointly and qualifying surviving spouse. Married filing
@@ -148,7 +187,6 @@ _KEYS = (
     "k401CatchUp6063",
     "hsaSelf",
     "hsaFamily",
-    "rmdAge",
     "giftExclusion",
     "rothFrom529",
     "qcdLimit",
@@ -165,11 +203,13 @@ SHIPPED: dict[int, dict] = {
             "collectiblesRate": 28,
             "hsaCatchUp": 1000,
             **_roth(row[0]),
+            **RMD,
         }
         for row in _PAST
     },
     2025: {
         **_roth(2025),
+        **RMD,
         "iraLimit": 7000,
         "iraCatchUp": 1000,
         "k401Deferral": 23500,
@@ -178,7 +218,6 @@ SHIPPED: dict[int, dict] = {
         "hsaSelf": 4300,
         "hsaFamily": 8550,
         "hsaCatchUp": 1000,
-        "rmdAge": 73,
         "giftExclusion": 19000,
         "rothFrom529": 35000,
         "qcdLimit": 108000,
@@ -194,6 +233,7 @@ SHIPPED: dict[int, dict] = {
     },
     2026: {
         **_roth(2026),
+        **RMD,
         "iraLimit": 7500,
         "iraCatchUp": 1100,
         "k401Deferral": 24500,
@@ -202,7 +242,6 @@ SHIPPED: dict[int, dict] = {
         "hsaSelf": 4400,
         "hsaFamily": 8750,
         "hsaCatchUp": 1000,
-        "rmdAge": 73,
         "giftExclusion": 19000,
         "rothFrom529": 35000,
         "qcdLimit": 111000,
@@ -219,41 +258,23 @@ SHIPPED: dict[int, dict] = {
 }
 
 
-# Required minimum distributions (S6.5, S8.6), shipped with the app and updated with it, kept
-# once rather than by tax year: the law's starting age by year of birth, and the Uniform
-# Lifetime Table's distribution periods, from IRS Publication 590-B (Appendix B, Table III;
-# Treas. Reg. 1.401(a)(9)-9 as of 2022). The year's `rmdAge` figure above is the age a tax book
-# reads for its own year; a projection runs on into years no table ships, so it reads the age
-# a person's birth year sets (SECURE 2.0 Act §107): 72 born by 1950 (70½ before July 1949, a
-# start long past for any projection), 73 born 1951–1959, 75 born 1960 or later.
-RMD_SOURCE = "IRS Publication 590-B"
-RMD_AGES = ((1950, 72), (1959, 73))
-RMD_AGE_LATER = 75
-UNIFORM_LIFETIME = {
-    72: 27.4, 73: 26.5, 74: 25.5, 75: 24.6, 76: 23.7, 77: 22.9, 78: 22.0, 79: 21.1, 80: 20.2,
-    81: 19.4, 82: 18.5, 83: 17.7, 84: 16.8, 85: 16.0, 86: 15.2, 87: 14.4, 88: 13.7, 89: 12.9,
-    90: 12.2, 91: 11.5, 92: 10.8, 93: 10.1, 94: 9.5, 95: 8.9, 96: 8.4, 97: 7.8, 98: 7.3,
-    99: 6.8, 100: 6.4, 101: 6.0, 102: 5.6, 103: 5.2, 104: 4.9, 105: 4.6, 106: 4.3, 107: 4.1,
-    108: 3.9, 109: 3.7, 110: 3.5, 111: 3.4, 112: 3.3, 113: 3.1, 114: 3.0, 115: 2.9, 116: 2.8,
-    117: 2.7, 118: 2.5, 119: 2.3, 120: 2.0,
-}  # fmt: skip
-UNIFORM_LAST = 120  # the table's last row, "120 and over"
+def rmd_age(figures: dict, birth_year: int) -> int:
+    """The age a person's required minimum distributions start at, by their year of birth, as
+    a year's figures (`figures`) give it."""
+    if birth_year <= 1950:
+        return int(figures["rmdAgeBy1950"])
+    if birth_year <= 1959:
+        return int(figures["rmdAge1951To1959"])
+    return int(figures["rmdAgeFrom1960"])
 
 
-def rmd_age(birth_year: int) -> int:
-    """The age a person's required minimum distributions start at, by their year of birth."""
-    for last, age in RMD_AGES:
-        if birth_year <= last:
-            return age
-    return RMD_AGE_LATER
-
-
-def rmd_period(age: int) -> float | None:
-    """The Uniform Lifetime Table's distribution period at an age: a year's RMD is the balance
-    at the end of the year before over it. None below the table's first age."""
-    if age < min(UNIFORM_LIFETIME):
+def rmd_period(figures: dict, age: int) -> float | None:
+    """The Uniform Lifetime Table's distribution period at an age, as a year's figures give it:
+    a year's RMD is the balance at the end of the year before over it. None below the table's
+    first age; its last row from that age on."""
+    if age < UNIFORM_FIRST:
         return None
-    return UNIFORM_LIFETIME[min(age, UNIFORM_LAST)]
+    return float(figures[f"rmdPeriod{min(age, UNIFORM_LAST)}"])
 
 
 def years() -> list[int]:
@@ -323,9 +344,13 @@ def check(key: str, value) -> object:
         raise Invalid("a percentage up to 100")
     if f.kind == "month" and (value != int(value) or not 1 <= value <= 12):
         raise Invalid("a month")
+    if f.kind == "age" and (value != int(value) or not 1 <= value <= UNIFORM_LAST):
+        raise Invalid("a whole age, 1 to 120")
+    if f.kind == "period" and value <= 0:
+        raise Invalid("a number above zero")
     if key == "federalDueDay" and (value != int(value) or not 1 <= value <= 31):
         raise Invalid("a day of the month, 1 to 31")
-    return int(value) if f.kind == "month" or key == "federalDueDay" else value
+    return int(value) if f.kind in ("month", "age") or key == "federalDueDay" else value
 
 
 def clashes(values: dict) -> dict[str, str]:

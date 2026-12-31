@@ -52,7 +52,7 @@ def test_a_new_projection_opens_within_the_app(browser, household):
         assert page.evaluate("() => window.cov_stayed === true"), "the page was loaded afresh"
         assert projection(h, pid)["inputs"]["income"] == [
             {"label": "Social Security", "person": 0, "fromAge": 67, "monthly": 2500,
-             "inflates": True}
+             "inflates": True, "taxed": 85}
         ]  # fmt: skip
     finally:
         made(remove(h.c, "Prjct", projection(h, pid), confirm=True))
@@ -282,7 +282,7 @@ def test_a_mix_and_its_returns_list_the_classes_in_their_stated_order(browser, h
     h = household
     inputs = {
         "people": [{"personId": h.c.get("/ui/api/profile").json()["personId"], "retireAge": 62}],
-        "contribution": {"amount": 20000, "growth": 0},
+        "contribution": {"taxable": 20000, "growth": 0},
         "horizonAge": 95,
         "fees": 0.1,
     }
