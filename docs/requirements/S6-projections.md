@@ -182,15 +182,16 @@
          part of a year's saving.
    3. **Glide path**: the mix changes over a projection's run as the user describes it in its
       **Mix over Time**, with no schedule built in, as the plan is the user's (R1.16). It is a
-      list of points, added and removed as Other Income's rows are (S6.2.1), each a time and
-      the mix then: a percentage per asset class, a blank none, the row adding up to 100%. A
+      list of points, added (**Add Point**, starting from the point before it, or from the mix
+      it starts from) and removed as Other Income's rows are (S6.2.1), each a time and the mix
+      then: a percentage per asset class, a blank none, the row adding up to 100%. A
       time is a date, or an age of one of the projection's people (a retirement's people, an
       education goal's beneficiary: *Jane at 65*), the year that person reaches it; a savings
       target's points are dates. No points: the mix it starts from holds for the whole run.
       1. **The path** starts from the mix it starts from (S6.4.2.2: the holdings', or a typed
          amount's own) and moves evenly to the first point by its time, then from point to
-         point; past the last point, the last mix holds. A point this year by age sets the mix
-         it starts from. A shift from one mix to another over a span is two points. A point
+         point; past the last point, the last mix holds. A point at an age the person reaches
+         this year sets the mix it starts from. A shift from one mix to another over a span is two points. A point
          that has passed since it was saved is left behind, the path starting from the holdings
          toward the next; when every point has passed, the last mix holds from today.
       2. **Each year grows by the mix it starts with**, in the deterministic model and in each
