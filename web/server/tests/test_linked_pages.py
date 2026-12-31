@@ -18,6 +18,7 @@ from test_link_worker import _jane_id, _set, _shared, _unlocked
 from moolakata import pages, paths
 from moolakata.links import window, worker, workers
 from moolakata.releases import catalog, this_arch
+from moolakata.said import Said
 from moolakata.static import YEAR, page_csp, release_csp
 from moolakata.ui import linked
 
@@ -179,7 +180,7 @@ def test_a_page_its_worker_couldnt_give_is_this_servers_own(server, setup, relea
     assert _own(jane.get(path))
 
     def broken(*a, **k):
-        raise workers.WindowError(503, "worker", "Its window could not be drawn")
+        raise workers.WindowError(503, "worker", Said("window-undrawn", {"error": "gone"}))
 
     monkeypatch.setattr(workers, "forward", broken)
     assert _own(jane.get(path))

@@ -14,6 +14,7 @@ from ..errors import Problem, passed_on, refuse
 from ..links import keys, manage
 from ..links.client import LinkError
 from ..people import owners
+from ..said import text_of
 from ..store.entities.links import Link
 from ..store.entities.users import User
 from ..store.sortings import ordered
@@ -261,10 +262,10 @@ def _copy(s, srv, link: Link) -> CopyOut | None:
         locksInSeconds=int(left) if left is not None else None,
         release=r.version,
         releaseState=r.state,
-        releaseMissing=r.missing(link.peerName),
-        releaseNotice=r.notice(link.peerName),
+        releaseMissing=text_of(r.missing(link.peerName)),
+        releaseNotice=text_of(r.notice(link.peerName)),
         devBuild=dev_build_out(s, r.dev),
-        inboxFull=workers.blocked(srv, link),
+        inboxFull=text_of(workers.blocked(srv, link)),
     )
 
 

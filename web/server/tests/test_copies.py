@@ -14,6 +14,7 @@ from moolakata import clock, ids
 from moolakata import words as msg
 from moolakata.ids import SYSTEM
 from moolakata.links import copy as lcopy
+from moolakata.said import Said
 from moolakata.store.entities.links import Link, LinkedItem
 
 
@@ -612,7 +613,7 @@ def test_a_linked_users_card_its_worker_refuses_is_this_servers_refusal(server, 
     path = f"/ui/api/persons/{candace}/linked-documents"
 
     def broken(*a, **k):
-        raise workers.WindowError(503, "worker", "Its window could not be drawn")
+        raise workers.WindowError(503, "worker", Said("window-undrawn", {"error": "gone"}))
 
     monkeypatch.setattr(workers, "forward", broken)
     r = jane.get(path)

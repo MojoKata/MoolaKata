@@ -14,6 +14,7 @@ from ..errors import Problem, refuse
 from ..links import copies
 from ..links.changes import waiting
 from ..links.copy import CopyError
+from ..said import text_of
 from ..store.entities.links import Link, LinkedItem
 from ..store.entities.users import User
 from ..store.rows import by_key
@@ -179,10 +180,10 @@ def _state(srv, s, c: Caller, link_id: str) -> CopyState:
     return CopyState(
         release=r.version,
         releaseMark=r.mark,
-        releaseMissing=r.missing(link.peerName),
-        releaseNotice=r.notice(link.peerName),
+        releaseMissing=text_of(r.missing(link.peerName)),
+        releaseNotice=text_of(r.notice(link.peerName)),
         devBuild=dev_build_out(s, r.dev),
-        inboxFull=workers.blocked(srv, link),
+        inboxFull=text_of(workers.blocked(srv, link)),
         household=_household(
             srv,
             link,
@@ -381,13 +382,22 @@ def _window(request: Request, c: Caller, link_id: str, stream: bool = False) -> 
             srv, link, c.id, request.method, request.url.path, request.url.query, items=named
         )
     except workers.WindowError as e:
-        raise Problem(e.status, e.code, said=e.message) from None
+        raise _refused_window(e) from None
     if status >= 400:
         raise _refused(status, workers.body_of(pieces))
     passed = dict(workers.guarded(headers))
     if stream:
         return StreamingResponse(pieces, status_code=status, headers=passed)
     return Response(workers.body_of(pieces), status_code=status, headers=passed)
+
+
+def _refused_window(e) -> Problem:
+    """The window's refusal by its own code, which the routes answer (S13.8.3), its words the
+    table's, by their own code and values (S17.3.11)."""
+    s = e.said
+    values = words.wire(s.code, s.values)
+    parts = words.wire_parts(s.code, s.values)
+    return Problem(e.status, e.code, values, said=s.plain(), parts=parts)
 
 
 def _named_for(s, link_id: str, user_id: str) -> list[str]:
@@ -510,7 +520,7 @@ def release_file(request: Request, link_id: str, version: str, rel: str) -> Resp
             server(request), drawn[0], c.id, "GET", request.url.path, "", accept="*/*"
         )
     except workers.WindowError as e:
-        raise Problem(e.status, e.code, said=e.message) from None
+        raise _refused_window(e) from None
     passed = {k: v for k, v in headers if k.lower() in ("content-type", "cache-control")}
     passed["X-Content-Type-Options"] = "nosniff"
     return Response(workers.body_of(pieces), status_code=status, headers=passed)
@@ -650,7 +660,7 @@ def person_files(person_id: str, request: Request, c: Caller = Depends(caller)):
                     srv, link, c.id, "GET", f"/ui/api/linked/{link.id}/files", "", items=named
                 )
             except workers.WindowError as e:
-                raise Problem(e.status, e.code, said=e.message) from None
+                raise _refused_window(e) from None
             if status >= 400:
                 raise _refused(status, workers.body_of(pieces))
             listed = _listed(Response(workers.body_of(pieces), status_code=status))

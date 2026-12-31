@@ -1054,7 +1054,7 @@ def _period(every: str, first: dt.date, last: dt.date, today: dt.date) -> dict:
         if every == "year":
             return [words.entry("said-pledge-year", year=d.year)]
         now = "yes" if d.year == today.year else "no"
-        return [words.entry("said-pledge-month", month=d.month, year=d.year, now=now)]
+        return [words.entry("said-month", month=d.month, year=d.year, now=now)]
 
     return {"first": one(first), "last": one(last), "range": "yes" if first != last else "no"}
 

@@ -40,7 +40,9 @@ from pathlib import Path
 
 from sqlalchemy import false, select
 
-from .. import activity, clock, ids
+from .. import activity, clock, ids, words
+from ..said import Reason
+from ..said import entry_of as reason_of
 from ..store.sortings import ordered
 from . import attest, bundle, bundle_name, machine_arch, published_kind, this_arch
 
@@ -53,8 +55,9 @@ MAX_ATTESTATION = 1024 * 1024
 CHECK_AGAIN = dt.timedelta(days=1)  # how long "not published" stands before asking again
 
 
-class FetchError(Exception):
-    """Why a release could not be fetched, in words safe to show an admin."""
+class FetchError(Reason):
+    """Why a release could not be fetched: a reason of the table's, by its code and values
+    (S17.3.11)."""
 
 
 class Refused(Exception):
@@ -426,12 +429,12 @@ def _not_published(data_dir: Path, version: str) -> bool:
 
 # Courier's refusals of a release, as an admin reads why it could not be fetched (S11.10.4).
 WHY = {
-    "not-published": "it is not a published release",
-    "not-built": "the release has no bundle for this architecture",
-    "no-attestation": "its attestation is missing",
-    "release-too-large": "the release lists a file larger than one can be",
-    "locked": "Courier is locked",
-    "certificate-mismatch": "Courier shows another certificate than the one paired",
+    "not-published": "said-fetch-unpublished",
+    "not-built": "said-fetch-unbuilt",
+    "no-attestation": "said-attest-missing",
+    "release-too-large": "said-fetch-too-large",
+    "locked": "said-fetch-courier-locked",
+    "certificate-mismatch": "said-fetch-courier-certificate",
 }
 
 
@@ -445,7 +448,9 @@ def ask_courier(srv, version: str, arch: str, work: Path) -> tuple[Path, dict | 
     with srv.db.read(unscoped="releases.catalog: Courier") as s:
         row = manage.paired(s)
         if row is None or row.confirmedAt is None:
-            raise FetchError("Courier is not paired" if row is None else "Courier is not confirmed")
+            raise FetchError(
+                "said-fetch-courier-unpaired" if row is None else "said-fetch-courier-unconfirmed"
+            )
         peer = manage.peer(s, row)
     limits = {"attestation": MAX_ATTESTATION, "bundle": MAX_BUNDLE}
     try:
@@ -453,9 +458,12 @@ def ask_courier(srv, version: str, arch: str, work: Path) -> tuple[Path, dict | 
     except client.CourierError as e:
         if e.code == "not-published":
             _keep_date(srv.config.data_dir, version, None)
+        if e.code in WHY:
+            raise FetchError(WHY[e.code]) from None
         # Unreached or cut off part-way, in the client's own words, which say which.
-        why = WHY.get(e.code) or (e.message.rstrip(".") if e.code == "unreachable" else None)
-        raise FetchError(why or f"Courier could not fetch it: {e.message}") from None
+        if e.code == "unreachable":
+            raise FetchError("said-words", words=str(e.message).rstrip(".")) from None
+        raise FetchError("said-fetch-courier-refused", why=[reason_of(e)]) from None
     try:
         proof = json.loads((work / "attestation").read_bytes())
     except ValueError:
@@ -484,17 +492,16 @@ def fetch(srv, version: str, trust: attest.Trust | None = None, build: str | Non
     not kept. Raises FetchError, AttestError, BundleError or Refused, each saying why not."""
     data_dir, arch = srv.config.data_dir, this_arch()
     if arch is None:
-        raise FetchError(f"no release is built for {machine_arch()}, this server's architecture")
+        raise FetchError("said-fetch-no-arch", arch=machine_arch())
     with srv.db.read(unscoped="releases.catalog: fetch") as s:
         there = entry_of(s, version, build, arch)
         if there is not None and there.attested:
             return there.id
     if not published_kind(version) or _not_published(data_dir, version):
-        raise FetchError("it is not a published release")
-    other = f"it runs another build of {version} than the published one"
+        raise FetchError("said-fetch-unpublished")
     published_build = known_build(data_dir, version)
     if build is not None and published_build is not None and published_build != build:
-        raise FetchError(other)
+        raise FetchError("said-fetch-other-build", version=version)
     work = root(data_dir) / f".fetch-{version}-{arch}"
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
@@ -504,7 +511,7 @@ def fetch(srv, version: str, trust: attest.Trust | None = None, build: str | Non
         got = bundle.build_of(path)
         _keep_date(data_dir, version, at, got)
         if build is not None and got != build:
-            raise FetchError(other)
+            raise FetchError("said-fetch-other-build", version=version)
         return store(srv, path, version, arch, published=at, by=None)
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -516,7 +523,8 @@ class Fetches:
 
     lock: threading.Lock = field(default_factory=threading.Lock)
     running: set[str] = field(default_factory=set)
-    failed: dict[str, str] = field(default_factory=dict)
+    # Each a reason as an entry of the table's (S17.3.11).
+    failed: dict[str, dict] = field(default_factory=dict)
 
 
 _FETCHES: dict[Path, Fetches] = {}
@@ -541,12 +549,12 @@ def fetch_soon(srv, version: str, done=None, build: str | None = None) -> bool:
         try:
             fetch(srv, version, build=build)
         except (FetchError, attest.AttestError, bundle.BundleError) as e:
-            state.failed[version] = str(e)
+            state.failed[version] = e.entry
         except Refused as e:
-            state.failed[version] = e.message
+            state.failed[version] = words.entry(e.code, **e.values)
         except Exception as e:  # the network, the disk: said by kind, logged here
             log.warning("fetching release %s failed: %s", version, e)
-            state.failed[version] = f"it could not be downloaded ({type(e).__name__})"
+            state.failed[version] = words.entry("said-fetch-download-failed", kind=type(e).__name__)
         finally:
             with state.lock:
                 state.running.discard(version)
