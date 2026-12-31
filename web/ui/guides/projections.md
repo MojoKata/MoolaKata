@@ -109,8 +109,9 @@ shared with you, as its mix is.
 
 A holding in a taxable account whose cost basis is not known yet counts its whole value as gain,
 so its withdrawals pay the gains rate on all of it, never less tax than it may owe. Each is named
-under the chart by its name, its ticker after it, and its account (*Basis not known: Vanguard
-Total Stock Market (VTSAX) in Schwab counted as all gain*); its lots' basis, once set, takes its
+under the chart by its ticker, its name after it when one is recorded (an item by its name), and
+its account (*Basis not known: VTSAX (Vanguard Total Stock Market) in Schwab counted as all
+gain*); its lots' basis, once set, takes its
 place. Cash counts no gain; a precious-metals item counts the gain over its own cost basis.
 
 ## Taxes on withdrawals and RMDs {#taxes-on-withdrawals}

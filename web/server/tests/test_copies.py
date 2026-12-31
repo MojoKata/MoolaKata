@@ -234,7 +234,7 @@ def test_a_copys_key_lock_and_unlock_are_refused_for_a_link_or_person_it_isnt_fo
         "copy-link-inactive",
         {},
     )
-    not_named = ("not-named", "This household has not shared anything with you.")
+    not_named = ("copy-unshared", {})
     assert refused(copies.unlock, link_id, john_id, "words") == not_named
     assert refused(copies.lock, link_id, john_id, False) == not_named
     copies.lock(server, link_id, john_id, True)  # an admin locks whomever it names

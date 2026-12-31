@@ -1104,7 +1104,7 @@
     "said-roth-partly": "partly eligible for a Roth IRA at the MAGI typed ({magi, money}): at most {allowed, money}, the phase-out running {start, money, whole} to {end, money, whole}",
     "said-roth-waits": "Roth eligibility waits: {why, select, magi {type the return's MAGI} other {choose the federal filing's status}}",
     "said-savings-chance": "{chance, number, ::precision-integer}% chance of {target, money, whole} by {date, date}",
-    "said-ticker-in": "{holding} ({ticker}) in {account}",
+    "said-ticker-in": "{ticker} ({holding}) in {account}",
     "said-wash-sale": "Possible wash sale: {symbol} sold at a loss of {loss, money} on {sold, date, day} in {account}, near {near, list}: for the preparer to decide",
     "said-year-move": "{year} by {move, money, signed}",
     "sale-fees-required": "<subject>Fees</subject> is required to record a sale",

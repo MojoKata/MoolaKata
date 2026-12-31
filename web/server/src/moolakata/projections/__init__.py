@@ -264,9 +264,9 @@ def _basis(part) -> Decimal | None:
 
 
 def holding_named(s: Session, part) -> tuple[str, str | None]:
-    """A holding as a note under the chart names it, as the app does: its name, and a
-    security's ticker after it (*Vanguard Total Stock Market (VTSAX)*); a security with no
-    name by its ticker alone, an item by its name (S6.5.2)."""
+    """A holding as a note under the chart names it: a security's ticker, its name after it
+    when one is recorded (*VTSAX (Vanguard Total Stock Market)*), else its ticker alone; an
+    item by its name (S6.5.2)."""
     if part.kind == "security":
         inst = s.get(Instrument, part.position.instrumentId)
         if inst.name and inst.symbol:

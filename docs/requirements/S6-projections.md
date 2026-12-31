@@ -278,9 +278,10 @@
       share of what is drawn from taxable money. That share starts from the unrealized gain of
       the accounts' lots today (S3), a metals fund's by its lots and a metals item's by its own
       cost basis (S1.10), cash counting none and a typed amount none; a holding whose basis is
-      not known counts its whole value as gain, and is named under the chart by its name, a
-      security's ticker after it in parentheses, and its account (*Basis not known: Vanguard
-      Total Stock Market (VTSAX) in Schwab counted as all gain*). It grows with the returns.
+      not known counts its whole value as gain, and is named under the chart by a security's
+      ticker, its name after it in parentheses when one is recorded, an item by its name, and its
+      account (*Basis not known: VTSAX (Vanguard Total Stock Market) in Schwab counted as all
+      gain*). It grows with the returns.
       What is drawn from tax-free money is untaxed. Other income's **Taxed** share pays the
       income tax rate, and what is left of it after tax is set against the need.
    3. **RMDs** come first. From each person's required age, which their birth year sets (72

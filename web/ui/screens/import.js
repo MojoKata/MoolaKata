@@ -143,7 +143,9 @@ export function ImportDialog({ close, accounts, accountId }) {
         <div><div class="k">Transfers matched</div><div class="v">${result.transfers}</div></div>
       </div>
       <p class="small dim">Covers ${date(result.coveredFrom)} to ${date(result.coveredTo)}.</p>
-      ${result.warnings.map((/** @type {any} */ w) => html`<div class="notice warn">${said(w)}</div>`)}
+      ${
+      result.warnings.map((/** @type {any} */ w) => html`<div class="notice warn">${said(w)}</div>`)
+    }
     </${Dialog}>`;
   }
 
@@ -237,9 +239,7 @@ export function ImportDialog({ close, accounts, accountId }) {
 
   // A statement whose lines can't be read, refused or empty or a photo, is offered to be kept
   // as it is (S1.3.3.6), the message saying why.
-  const empty = error?.uploadId
-    ? error
-    : null;
+  const empty = error?.uploadId ? error : null;
   return html`
     <${Dialog} title=${keeping ? 'Keep a Statement' : 'Import Transactions'} close=${close}
       onSubmit=${start}

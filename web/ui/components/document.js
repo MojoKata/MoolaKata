@@ -417,8 +417,9 @@ export function DocumentDialog({ close, id, account }) {
             `
             : r.readStatus === 'failed'
             ? html`
-              <${Attention} tone="bad" icon=${html`<${Icon} name="alert" />`}>${said(r.readError)}</${
-                Attention}>
+              <${Attention} tone="bad" icon=${html`<${Icon} name="alert" />`}>${said(
+                r.readError,
+              )}</${Attention}>
             `
             : r.totalChecked === false && !rec.get('totalChecked')
             ? html`
