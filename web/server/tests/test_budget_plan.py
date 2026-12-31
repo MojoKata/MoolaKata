@@ -441,8 +441,9 @@ def test_a_percentage_giving_plan_of_a_typed_income_plans_giving_from_that_incom
 
 def test_a_savings_lines_projection_assumes_its_monthly_contribution_in_whole_dollars(unscoped):
     """S7.2.1: an active projection shows what it assumes is put in a month, in whole dollars
-    rounded half up: a retirement plan's yearly contribution a twelfth a month, another goal's
-    monthly; nothing put in is 0. A projection deleted, even while active, or not active shows
+    rounded half up: a retirement plan's yearly contributions, its three amounts together (a
+    blank none, S6.1.2), a twelfth a month, rounded once, another goal's monthly; nothing put
+    in is 0. A projection deleted, even while active, or not active shows
     none."""
     s, owner = unscoped
 
@@ -461,8 +462,12 @@ def test_a_savings_lines_projection_assumes_its_monthly_contribution_in_whole_do
     def assumed(pid):
         return money_plan.monthly_contribution(s, pid)
 
-    retire = projection("retirement", {"contribution": {"amount": 30}})
+    # $6, $6 and $18 a year: each a twelfth rounded would be $1, $1 and $2; together, $2.50.
+    three = {"taxable": 6, "deferred": 6, "free": 18, "growth": 0}
+    retire = projection("retirement", {"contribution": three})
     assert assumed(retire) == ("Retirement", Decimal(3)), "2.50 a month, rounded half up"
+    blank = projection("retirement", {"contribution": {"deferred": 30, "free": None}})
+    assert assumed(blank) == ("Retirement", Decimal(3))
     assert assumed(projection("savings", {"monthly": 250})) == ("Savings", Decimal(250))
     assert assumed(projection("education", {"monthly": 0})) == ("Education", Decimal(0))
     assert assumed(projection("savings", {"monthly": 250}, gone=True)) is None
