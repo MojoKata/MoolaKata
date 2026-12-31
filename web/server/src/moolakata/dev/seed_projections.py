@@ -1,5 +1,6 @@
 """Dev mode's projections (requirements S17.7): Jane and John's retirement, active on their
-Retirement portfolio, two scenarios beside it, and a savings target over the emergency fund."""
+Retirement portfolio, two scenarios beside it (one with a Mix over Time), and a savings target
+over the emergency fund."""
 
 import json
 
@@ -17,7 +18,7 @@ def seed_projections(s, people: dict) -> None:
     retirement = s.scalars(select(Portfolio).where(Portfolio.name == "Retirement")).first()
     couple = [{"personId": household.of_user(s, u.id).id, "retireAge": 62} for u in (john, jane)]
     base = {
-        "contribution": {"amount": 30000, "growth": 3},
+        "contribution": {"taxable": 10000, "deferred": 20000, "growth": 3},
         "withdrawal": {"method": "fixed", "amount": 70000},
         "drawFrom": ["taxable", "deferred", "free"],
         "income": [
@@ -27,6 +28,7 @@ def seed_projections(s, people: dict) -> None:
                 "fromAge": 67,
                 "monthly": 2900,
                 "inflates": True,
+                "taxed": 85,
             },
             {
                 "label": "John's Social Security",
@@ -34,6 +36,7 @@ def seed_projections(s, people: dict) -> None:
                 "fromAge": 67,
                 "monthly": 2400,
                 "inflates": True,
+                "taxed": 85,
             },
         ],
         "horizonAge": 95,
@@ -68,10 +71,17 @@ def seed_projections(s, people: dict) -> None:
         "retirement",
         {**base, "people": [{**x, "retireAge": 60} for x in couple]},
     )
+    # Its mix moving toward bonds as Jane nears 65 (S6.4.3).
+    glide = [
+        {"date": f"{clock.today().year + 5}-01-01",
+         "mix": {"usStocks": 50, "intlStocks": 15, "bonds": 30, "cash": 5}},
+        {"age": 65, "person": 1,
+         "mix": {"usStocks": 30, "intlStocks": 10, "bonds": 50, "cash": 10}},
+    ]  # fmt: skip
     make(
         "Retire at 65",
         "retirement",
-        {**base, "people": [{**x, "retireAge": 65} for x in couple]},
+        {**base, "people": [{**x, "retireAge": 65} for x in couple], "mixOverTime": glide},
     )
     fund = s.scalars(select(Account).where(Account.name == "Emergency savings")).first()
     if fund is not None:

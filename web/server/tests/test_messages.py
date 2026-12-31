@@ -453,3 +453,75 @@ def test_an_answer_carries_the_words_beside_the_code_and_its_values():
     ]  # fmt: skip
     said = errors.problem_body(502, "unreachable", said="The server did not answer.")
     assert said["detail"] == "The server did not answer." and "values" not in said
+
+
+# ---------- our copy's refusals, and the project's types ----------
+
+
+def test_the_copy_refuses_a_table_it_cannot_make_words_of():
+    """Our copy of agents' formatter refuses at load what it could not say: a type named as a
+    built-in, a type given no function, tags given as one name; and when the words are made,
+    a number that is not finite, or a code not in the table."""
+    with pytest.raises(messages.MessageError, match="built in"):
+        messages.Messages({"a": "x"}, types={"number": lambda v, s: str(v)})
+    with pytest.raises(messages.MessageError, match="function"):
+        messages.Messages({"a": "x"}, types={"money": "dollars"})
+    with pytest.raises(messages.MessageError, match="list of names"):
+        messages.Messages({"a": "x"}, tags="b")
+    table = messages.Messages({"n": "{n, number}", "b": "A", "a": "{x} and {y}"})
+    with pytest.raises(messages.MessageError, match="finite"):
+        table.format("n", {"n": Decimal("NaN")})
+    for ask in (table.format_parts, table.names):
+        with pytest.raises(messages.MessageError, match="no message"):
+            ask("nope")
+    assert table.codes() == ["a", "b", "n"]
+    assert table.names("a") == {"x", "y"}
+    assert messages.format_template("{n, plural, one {# lot} other {# lots}}", {"n": 3}) == "3 lots"
+
+
+def test_the_projects_types_write_each_style_and_refuse_any_other():
+    """S17.3.11: {a, money} as a form shows it, whole, signed and signed-whole; {d, date}; any
+    other style refused when the words are made."""
+    assert words._money("1234.5", None) == "$1,234.50"
+    assert words._money("1234.5", "whole") == "$1,235"
+    assert words._money("-1234.5", "signed-whole") == "−$1,235"
+    assert words._money("12", "signed") == "+$12.00"
+    with pytest.raises(ValueError, match="no money style"):
+        words._money(1, "round")
+    assert words._date("2026-10-14T09:00:00", None) == "Oct 14, 2026"
+    with pytest.raises(ValueError, match="no date style"):
+        words._date("2026-10-14", "long")
+
+
+def test_a_code_in_both_of_the_tables_files_is_refused(tmp_path, monkeypatch):
+    for name in ("a.json", "b.json"):
+        (tmp_path / name).write_text(json.dumps({"messages": {"same": "Same."}}))
+    monkeypatch.setattr(words, "TABLE_FILES", (tmp_path / "a.json", tmp_path / "b.json"))
+    with pytest.raises(ValueError, match="in both"):
+        words._load()
+
+
+def test_an_answers_pieces_style_money_inside_a_tag(monkeypatch):
+    """S17.3.11: a money piece keeps its style however deep in the words, a tag's included."""
+    table = {"zz-tagged": "Owed <b>{a, money, whole}</b>, {n, plural, one {# day} other {# days}}"}
+    monkeypatch.setattr(words, "TABLE", table)
+    monkeypatch.setattr(words, "MESSAGES", messages.Messages(table, types=words.TYPES, tags=["b"]))
+    got = words.wire_parts("zz-tagged", {"a": 5, "n": 2})
+    assert got[1] == {
+        "tag": "b",
+        "parts": [{"value": "a", "text": "$5", "type": "money", "style": "whole"}],
+    }
+    rest = "".join(p if isinstance(p, str) else p["text"] for p in got[2:])
+    assert got[0] == "Owed " and rest == ", 2 days"
+
+
+@pytest.mark.parametrize(
+    ("kind", "ctx"),
+    [("too_short", {"min_length": "two"}), ("too_short", {})],
+    ids=["bound-not-a-number", "bound-missing"],
+)
+def test_a_model_refusal_without_its_bound_is_said_as_any_other(kind, ctx):
+    """A bound that is no number, or one its words name and the library did not give, is not
+    said: the refusal is the plain one, never words with a value missing."""
+    got = errors.model_refusal("name", kind, ctx)
+    assert (got.field, got.code, got.values) == ("name", "invalid-value", {})

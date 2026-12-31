@@ -940,6 +940,7 @@ def test_the_rotation_reminder_is_changed(browser, household):
         ("prices", "**/ui/api/price-sources"),
         ("tax-tables", "**/ui/api/settings/tax-tables*"),
         ("bitcoin-models", "**/ui/api/settings/bitcoin-models"),
+        ("past-returns", "**/ui/api/settings/past-returns"),
         ("email", "**/ui/api/settings/email"),
         ("backups", "**/ui/api/settings/backups"),
         ("keys", "**/ui/api/settings/keys"),
@@ -953,4 +954,23 @@ def test_each_section_that_fails_to_load_says_so(browser, household, section, pa
     page.goto(h.base + f"/ui/settings/{section}")
     wait(page, "main .notice.bad", problems)
     assert [p for p in problems if "500 for" not in p] == []
+    page.close()
+
+
+def test_past_returns_show_each_class_its_years_and_the_returns_by_year(browser, household):
+    """S16.21: read only, each class shipped with its series and years, the source and the date
+    taken, the classes that ship none named, and the returns one year to a row."""
+    h = household
+    page, problems = signed_in(browser, h, "/ui/settings/past-returns", "main .card h3")
+    series = page.locator('main [data-help="past-series"] .list-item')
+    expect(series).to_have_count(5)
+    expect(series.first).to_contain_text("US stocks")
+    expect(series.first).to_contain_text("1928 to")
+    expect(page.locator('main [data-help="none-shipped"]')).to_have_text(
+        "None shipped: International stocks, Crypto"
+    )
+    expect(page.locator("main").get_by_text("taken Dec 10, 2026")).to_have_count(1)
+    expect(page.locator(f"main {GRID_ROWS}").first).to_contain_text("43.81")
+    expect(page.locator("main input")).to_have_count(0)
+    assert problems == []
     page.close()

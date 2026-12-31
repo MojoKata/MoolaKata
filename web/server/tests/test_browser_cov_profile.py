@@ -346,6 +346,8 @@ def test_two_step_sign_in_is_turned_on_its_codes_made_again_and_turned_off(brows
 
 
 def test_the_assumptions_are_changed_and_a_blank_refused(browser, household):
+    """S6.3: each of a set's figures is changed and saved, its tax rates among them; a blank
+    one is refused at its field."""
     h = household
     join(h, "ada", "Ada Assumes")
     page, problems = signed_in_as(browser, h, "ada", "/ui/profile", "#f-general-inflation")
@@ -359,6 +361,12 @@ def test_the_assumptions_are_changed_and_a_blank_refused(browser, household):
     first_volatility.fill("14")
     page.fill("#f-general-inflation", "2.8")
     page.fill("#f-education-inflation", "4.5")
+    # A tax rate left blank is refused at its field, never read as the shipped one (S6.5.2).
+    page.fill("#f-income-tax-rate", "")
+    page.click(f"{form} button.primary")
+    wait(page, f"{form} .field:has(#f-income-tax-rate) .err", problems)
+    page.fill("#f-income-tax-rate", "24")
+    page.fill("#f-gains-tax-rate", "18.5")
     models = choices(page, "#f-bitcoin-model", values=True)
     chosen = picked(page, "#f-bitcoin-model")
     other = next(m for m in models if m != chosen)
@@ -370,6 +378,7 @@ def test_the_assumptions_are_changed_and_a_blank_refused(browser, household):
     c.close()
     figures = next(x for x in view["sets"] if x["isDefault"])["figures"]
     assert (figures["inflation"], figures["educationInflation"]) == (2.8, 4.5)
+    assert (figures["incomeTaxRate"], figures["gainsTaxRate"]) == (24, 18.5)
     assert figures["bitcoinModel"] == other
     # The screen's first row is the view's first class; the figures are keyed, not ordered.
     first = figures["classes"][view["classes"][0][0]]

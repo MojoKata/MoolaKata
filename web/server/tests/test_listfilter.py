@@ -278,3 +278,14 @@ def test_a_moment_in_python_is_its_day_in_the_time_zone():
     on = predicate('{"at": "2026-10-10"}', f, dt.date(2026, 10, 12))
     assert on(late) and not on(dt.datetime(2026, 10, 12, 3, 0, tzinfo=dt.UTC))
     assert predicate(None, f, dt.date(2026, 10, 12)) is None
+
+
+@pytest.mark.parametrize(
+    ("why", "text"), [("too-long", '{"v": "' + "x" * 8000 + '"}'), ("json", "{not json")]
+)
+def test_rows_worked_out_in_python_refuse_a_filter_as_sql_does(why, text):
+    """S13.8.5.3.4: the Python reader's filter refused alike: too long, or not JSON."""
+    with pytest.raises(Problem) as e:
+        predicate(text, {"v": Field("text", get=lambda r: r)}, dt.date(2026, 10, 11))
+    assert (e.value.status, e.value.errors[0].code) == (400, "filter-invalid")
+    assert e.value.errors[0].values["why"] == why

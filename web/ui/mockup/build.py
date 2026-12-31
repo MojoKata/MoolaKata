@@ -88,6 +88,7 @@ SETTINGS = (
     "documents",
     "tax-tables",
     "bitcoin-models",
+    "past-returns",
     "backups",
     "storage",
     "keys",

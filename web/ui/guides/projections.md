@@ -52,22 +52,36 @@ default.
 
 A retirement's money in its three buckets, by how it is taxed: **taxable** (brokerage, cash,
 crypto, metals and the rest), **tax-deferred** (a 401(k), 403(b), 457(b) or traditional IRA) and
-**tax-free** (a Roth IRA, an HSA kept for medical costs, a 401(k)'s Roth part). It is the median
+**tax-free** (a Roth IRA, an HSA kept for medical costs, an employer plan's Roth part). It is the median
 run's: the one in the middle by its final balance, stacked year by year under the fan, which is
 their total. The dashed line marks the first year an RMD is taken. Shown only when every account
 it is built on is shared with you, as its mix is.
+
+## Mix by Year {#mix-by-year}
+
+The mix of asset classes each year as its Mix over Time moves it: each class's share of the
+whole, stacked, its first year the mix it starts from. Each point is marked by its date or age
+(*Jane at 65*), here and on the fan. Shown for a projection with points, and only when every
+account it is built on is shared with you, as its mix is.
 
 ## Projected Value {#projected-value}
 
 A model, not a forecast. Under the chart, what it is worked out from: the value it starts from and
 its mix of asset classes; each class's return and volatility, from its owner's assumptions in
-Profile, drawn log-normal, each class on its own; inflation; and the fees taken from the balance
-each year. Where a bitcoin model is chosen, bitcoin follows it, a model others publish; other coins
-keep the crypto assumption. Its runs are seeded, so the same inputs give the same figures. The
+Profile, drawn log-normal, each class on its own, or as whole past years; inflation; and the
+fees taken from the balance each year. Where a bitcoin model is chosen, bitcoin follows it, a
+model others publish; other coins keep the crypto assumption. Its runs are seeded, so the same inputs give the same figures. The
 money lasts in a run that pays each year's need in full, to the cent, however little is left: with
 nothing to pay, in every run. Shared a projection but not every account it is built on, you see
 the value it starts from, but not their mix: *its mix: not shared with you*. For retirement, it
 also names the two tax rates and the order its needs are drawn in.
+
+## Whole past years {#past-years}
+
+Drawing returns from past years, each year of each run is one whole year of its span, every
+class what it returned that year, so they move together as they did: *Returns: whole past years,
+1928 to 2025*. The fan and the answer come from those runs; the path at expected returns still
+grows by the assumptions.
 
 ## Left Out {#left-out}
 
@@ -75,17 +89,40 @@ What a projection does not grow, named under its chart with its value today: a l
 car or another item, and options. A projection grows cash, securities and precious metals, the
 money that can be drawn on; a home is not sold to pay for retirement, and a car loses value.
 
-## Taxes over retirement (median) {#taxes-over-retirement}
+## Counted with RMDs {#counted-with-rmds}
 
-The taxes a run pays on its withdrawals and RMDs over the years, at your two rates, in nominal
-dollars: the median of the runs'.
+A tax-deferred account owned by none of the people in it, such as a parent's IRA you manage, is
+counted with the first person's money: its RMDs start at their age. Each is named under the chart
+(*Ann's IRA: counted with Jane's RMDs*).
+
+## Drawn from {#drawn-otherwise}
+
+Drawing from past years, each class it holds that is not drawn from them in every year: one with
+no figure for a year draws it log-normal from the assumptions, while the others take that year
+(*International stocks: drawn from your assumptions*, as none ship; *US stocks: drawn from your
+assumptions before 1928*, for a span reaching back past the first year). Crypto always follows
+its bitcoin model (*Crypto: drawn from its bitcoin model*), or the crypto assumption: bitcoin's
+short history is not a sample of its future. Shown only when every account it is built on is
+shared with you, as its mix is.
+
+## Basis not known {#basis-not-known}
+
+A holding in a taxable account whose cost basis is not known yet counts its whole value as gain,
+so its withdrawals pay the gains rate on all of it, never less tax than it may owe. Each is named
+under the chart, by its symbol and its account; its lots' basis, once set, takes its place. Cash counts no gain; a precious-metals item counts the gain over its own cost
+basis.
+
+## Taxes on withdrawals and RMDs {#taxes-on-withdrawals}
+
+The taxes the median run pays (the one Balance by Bucket shows), at your two rates, from its first
+withdrawal or RMD, whichever comes first, each year's in today's dollars.
 
 ## RMDs from {#rmds-from}
 
 The first year a required minimum distribution is taken, whose, and at what age. RMDs start at the
 age a birth year sets: 72 born by 1950, 73 born 1951 to 1959, 75 born 1960 or later. Each year's is
 the tax-deferred money at the end of the year before over the Uniform Lifetime Table's period for
-that age, from IRS Publication 590-B. It is taken first, taxed at the income rate, and pays the
+that age, from IRS Publication 590-B; both are in Settings › Tax Tables. It is taken first, taxed at the income rate, and pays the
 year's need; what is left after tax goes into the taxable money, before retirement too.
 
 ## Built on
@@ -119,16 +156,22 @@ it is none.
 ## Tax-deferred {#typed-deferred}
 
 The money in a 401(k), 403(b), 457(b) or traditional IRA: taxed at the income rate when drawn, with
-RMDs from the required age of the first person in it. Left blank, it is none.
+RMDs from the required age of the person it is whose. Left blank, it is none.
+
+## Whose {#typed-whose}
+
+For a couple, which of the two the typed tax-deferred money is: its RMDs start at their age. The
+first person's to start with.
 
 ## Tax-free {#typed-free}
 
-The money in a Roth IRA, an HSA or a 401(k)'s Roth part: drawn untaxed. Left blank, it is none.
+The money in a Roth IRA, an HSA or an employer plan's Roth part: drawn untaxed. Left blank, it is
+none.
 
 ## Roth part (%) {#roth-part}
 
-For a 401(k) it is built on, the share of it that is Roth money, from 0% to 100%: tax-free, with no
-RMDs. The rest is tax-deferred. Left blank, it is none.
+For a 401(k), 403(b) or 457(b) it is built on, the share of it that is Roth money, from 0% to
+100%: tax-free, with no RMDs. The rest is tax-deferred. Left blank, it is none.
 
 ## Retirement age
 
@@ -148,10 +191,13 @@ The age it runs to, of the youngest of the people in it: the answer is the chanc
 until then. From 60 to 120, and at the household's retirement or later: **default** fills in 95.
 Left blank, it is refused.
 
-## Contribution per year {#contribution}
+## Contributions per Year {#contributions}
 
-What is added each year until retirement: **min** fills in $0.00 for none. Left blank, it is
-refused.
+What is added each year until retirement, by where it goes: **Taxable** (a brokerage account,
+savings), **Tax-deferred** (a 401(k), 403(b), 457(b) or traditional IRA, the people's as their
+tax-deferred money is today) and **Tax-free** (a Roth IRA or Roth part, an HSA). Each is its own
+amount, never split as the money is today; all three rise by the one growth and stop together.
+Left blank, one is none.
 
 ## Grows yearly by (%) {#contribution-growth}
 
@@ -197,8 +243,9 @@ untaxed.
 
 ## Other Income {#other-income}
 
-Social Security, a pension or an annuity, a row each: it covers part of each withdrawal. **Add
-Income** adds a row; the × at its end removes it.
+Social Security, a pension or an annuity, a row each: what is left of it after tax covers part
+of each withdrawal. **Add Income** adds a row of the kind chosen, **Social Security**, **Pension**
+or **Other Income**, its name and its taxed share filled in; the × at its end removes it.
 
 ## Name {#income-label}
 
@@ -214,7 +261,14 @@ The age it starts at. Left blank, it is refused.
 
 ## A month {#income-monthly}
 
-What it pays a month, in today's dollars, after any tax on it. Left blank, it is refused.
+What it pays a month, in today's dollars, before tax, as its statement shows it. Left blank, it
+is refused.
+
+## Taxed (%) {#income-taxed}
+
+The share of it taxed, at the income tax rate, from 0% to 100%: filled in by its kind when it is
+added, 85% for Social Security (the most of it that can be taxed) and 100% for a pension or any
+other income. Left blank, it is refused.
 
 ## Rises with inflation {#income-inflates}
 
@@ -276,6 +330,33 @@ The day the saving stops; part of its year counts. Left blank, it is refused.
 The age it stops at, the beneficiary's or the person's chosen, the year they reach it. Left
 blank, it is refused.
 
+## Mix over Time {#mix-over-time}
+
+How the mix changes over the run, as you plan it: a point each, with the mix you mean to hold
+then. From the mix it starts from (what it is built on holds today, or a typed amount's own),
+it moves evenly to the first point by its time, then from point to point; after the last, the
+last holds. Each year grows by the mix it starts with, a retirement's three buckets alike. A
+shift from one mix to another over a span is two points. **Add Point** adds one, starting from
+the one before it, or from the mix today; the × at its end removes it. At most 10. With none,
+the mix it starts from holds for the whole run. A point that has passed is left behind.
+
+## When {#mix-when}
+
+On a date, or at an age of one of the people in it, the year they reach it (*Jane at 65*): a
+retirement's people, or an education goal's beneficiary, whose birth year it needs. A savings
+target's points are dates. Each point comes after the one before it.
+
+## Date or age {#mix-at}
+
+When the mix is reached, after the point before it. A **date**: in the future, within 100
+years. An **age**: the year the person reaches it, their age this year or more; at their age
+this year, it is the mix from today. Left blank, it is refused.
+
+## Shares (%) {#mix-share}
+
+Each asset class's share of the whole at that point, from 0% to 100%; left blank, it is none.
+A point's shares add up to 100%.
+
 ## Fees a year (%) {#fees}
 
 Fund and advisory fees, taken from the balance each year, from 0% to 5%: **default** fills in
@@ -299,7 +380,8 @@ fan, and no model named: they follow the bitcoin in its mix.
 ## Assumptions
 
 This projection's own figures in place of its set's: an asset class's return or volatility,
-inflation, or for retirement a tax rate. A blank one follows the set, and shows its figure.
+inflation, how its runs draw their returns and from which years, or for retirement a tax rate. A
+blank one follows the set, and shows its figure.
 
 ## Return (%) {#override-return}
 
@@ -312,6 +394,23 @@ How much a year's return swings, from 0% to 200%.
 ## Inflation (%) {#override-inflation}
 
 General inflation a year, from 0% to 20%.
+
+## Draw Returns {#override-draw-returns}
+
+How its Monte Carlo runs draw each year's returns: **as its set draws them**, **from the
+assumptions**, each class on its own, log-normal, or **from past years**, one whole year of the
+span, every class what it returned then. A class without that year draws from the assumptions;
+crypto always follows its bitcoin model.
+
+## From {#override-span-from}
+
+The first past year its runs draw from, a whole year. Left blank, it is its set's. It must be no
+later than To, its own or its set's, and no later than the last year shipped.
+
+## To {#override-span-to}
+
+The last past year its runs draw from, a whole year. Left blank, it is its set's. It must be no
+earlier than From, its own or its set's, and no earlier than 1928, the first year shipped.
 
 ## Income tax rate (%) {#income-tax-rate}
 

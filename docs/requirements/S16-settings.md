@@ -3,7 +3,8 @@
 One screen with a section list on the left, **General first** and selected when Settings opens.
 Each section has its own help guide. In the order below, except Storage (17), which follows
 Backups, Connector (18), which follows Linked servers, Bitcoin models (19), which follows Tax
-tables, and Courier (20), which follows Connector; 15 is not a section:
+tables, Past returns (21), which follows Bitcoin models, and Courier (20), which follows
+Connector; 15 is not a section:
 
 1. **General**: server name (shown to linked servers), the **household name and avatar** (a
    PNG, JPEG or WebP image of up to 192 KB, or one to three letters on a color; shown at the top of the sidebar here, and sent to linked servers,
@@ -116,9 +117,12 @@ tables, and Courier (20), which follows Connector; 15 is not a section:
     lifetime limit, the QCD limit, the collectibles rate, the unearned income above which Form
     8615 applies (S8.14.5.3), the federal return's due date (its **month** and **day** in the
     year after, before IRC §7503's moves, S8.15.3), the shipped college-cost averages (S6.2.2),
-    and the metal per share of SLV, PPLT and PALL (S4.3). Each field holds one value, with its
-    own label and refusal: a phase-out's end is above its start, and the due date's day is one
-    its month has, each refused at Save. A corrected figure is marked, with the shipped value
+    the metal per share of SLV, PPLT and PALL (S4.3), and the required minimum distributions'
+    rules (S6.5.3, S8.6): the age they start at for each span of birth years (born by 1950,
+    1951 to 1959, 1960 or later) and the Uniform Lifetime Table's period at each age from 72 to
+    *120 and over*. Each field holds one value, with its own label and refusal: an age is a
+    whole one, 1 to 120; a period is above zero; a phase-out's end is above its start, and the
+    due date's day is one its month has, each refused at Save. A corrected figure is marked, with the shipped value
     beside it; setting it back to the shipped value removes the correction. A year after the
     latest shipped uses the latest: for the due date, its month and day in the year after that
     year. The college-cost averages and the metal per share arrive with the features that use
@@ -198,3 +202,10 @@ tables, and Courier (20), which follows Connector; 15 is not a section:
     `https://courier:37376` when empty; **Pair**, **Confirm** and **Unpair**, each with the
     password again, S13.7.2), its state, when it was last heard from, its version and protocol,
     and the hosts it reaches, never its credentials, which the sections that set them show.
+21. **Past returns** (S6.4.2.5): the yearly returns a projection draws whole past years from,
+    read only: each class by its name, with its series, its source, its first and last year
+    and the date they were taken, then a grid of the returns, one year to a row and one class
+    to a column. A class with none shipped (international stocks, crypto) is named so, as one
+    drawn from its assumptions. They
+    ship with MoolaKata and are updated with the tax tables; a past year's return is not
+    corrected here.

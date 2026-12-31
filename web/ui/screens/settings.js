@@ -55,7 +55,7 @@ import { rowActions } from '../kit/grid/row-actions.js';
 const YEAR_MS = 365 * 24 * 60 * 60 * 1000;
 
 /** The sections in S16's order: as numbered, but Storage follows Backups, Connector follows
- * Linked servers, and Courier follows Connector. */
+ * Linked servers, Courier follows Connector, and Past Returns follows Bitcoin Models. */
 const SECTIONS = /** @type {[string, string][]} */ ([
   ['general', 'General'],
   ['email', 'Email (SMTP)'],
@@ -71,6 +71,7 @@ const SECTIONS = /** @type {[string, string][]} */ ([
   ['documents', 'Documents'],
   ['tax-tables', 'Tax Tables'],
   ['bitcoin-models', 'Bitcoin Models'],
+  ['past-returns', 'Past Returns'],
   ['backups', 'Backups'],
   ['storage', 'Storage'],
   ['keys', 'Key Storage'],
@@ -115,6 +116,8 @@ export default function Settings({ section }) {
         ? html`<${TaxTables} />`
         : current === 'bitcoin-models'
         ? html`<${BitcoinModels} />`
+        : current === 'past-returns'
+        ? html`<${PastReturns} />`
         : html`<${Plain} section=${current} />`}</div>
     </div>
   `;
@@ -932,6 +935,64 @@ function BitcoinModels() {
         `
       )}
     </${DraftForm}>
+  `;
+}
+
+/**
+ * Past returns (S16.21): the yearly returns a projection draws whole past years from, read
+ * only: each class with its series and years, the source and when they were taken, the classes
+ * that ship none, and a grid of the returns by year.
+ */
+function PastReturns() {
+  const res = useApi('/settings/past-returns');
+  const v = /** @type {any} */ (res.data);
+  if (res.error) return html`<${Failed} error=${res.error} />`;
+  if (!v) return html`<${Loading} />`;
+  const shipped = v.classes.filter((/** @type {any} */ c) => c.first != null);
+  const none = v.classes.filter((/** @type {any} */ c) => c.first == null);
+  const columns = [
+    {
+      id: 'year',
+      header: 'Year',
+      width: 90,
+      sortable: true,
+      value: (/** @type {any} */ r) => r.year,
+      cell: (/** @type {any} */ r) => String(r.year),
+    },
+    ...shipped.map((/** @type {any} */ c) => ({
+      id: c.assetClass,
+      header: `${c.label} (%)`,
+      width: 130,
+      num: true,
+      sortable: true,
+      value: (/** @type {any} */ r) => asNumber(r.returns[c.assetClass]),
+      cell: (/** @type {any} */ r) => String(r.returns[c.assetClass]),
+    })),
+  ];
+  return html`
+    <div class="card content-narrow">
+      <h3>Past Returns</h3>
+      <div data-help="past-series">${shipped.map((/** @type {any} */ c) =>
+        html`
+          <div class="list-item">
+            <div
+              class="grow">${c.label}<div class="small dim">${c.series} · ${c.first} to ${c
+                .last}</div></div>
+          </div>
+        `
+      )}</div>
+      <p class="small dim">${shipped[0]?.source} · taken ${date(v.taken)}</p>
+      ${none.length
+        ? html`
+          <p class="small dim"
+            data-help="none-shipped">None shipped: ${none.map((
+              /** @type {any} */ c,
+            ) => c.label).join(', ')}</p>
+        `
+        : null}
+      <${ListGrid} label="Past returns by year" name="past-returns" rows=${v.years}
+        rowKey=${(/** @type {any} */ r) => String(r.year)} columns=${columns} />
+    </div>
   `;
 }
 

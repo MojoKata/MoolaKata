@@ -12,6 +12,7 @@ from moolakata import words as msg
 from moolakata.projections import buckets, engine, taxtables
 
 FIRST = 2026
+T = taxtables.SHIPPED[2026]  # a year's tax tables, with their RMD figures
 
 
 def _plan(b: engine.Buckets, years: int = 3, need: float = 0.0, **given) -> engine.Plan:
@@ -140,25 +141,59 @@ def test_with_zero_rates_the_buckets_are_the_one_balance():
 # ---------- contributions
 
 
-def test_a_contribution_is_split_as_the_money_is_today():
-    b = _b(taxable=500.0, deferred=[300.0, 100.0], free=100.0)
+def test_a_contribution_goes_to_each_bucket_as_its_amounts_split_it():
+    """S6.1.2: never as the money is today: $500 held taxable takes only its own share."""
+    b = _b(taxable=500.0, deferred=[300.0, 100.0], free=100.0, split=(0.5, [0.2, 0.1], 0.2))
     sim = _run(_plan(b, years=2, contribution=1000.0, contribute_years=1, withdraw_from=None))
-    assert _at(sim, 1) == (1000.0, 800.0, 200.0)
+    assert _at(sim, 1) == (1000.0, 700.0, 300.0)
 
 
-def test_with_nothing_held_a_contribution_is_taxable_and_its_own_basis():
-    b = _b(gains_rate=0.5)
+def test_with_no_split_a_contribution_is_taxable_and_its_own_basis():
+    b = _b(gains_rate=0.5, deferred=[100.0])
     sim = _run(_plan(b, years=3, contribution=1000.0, contribute_years=1, withdraw_from=2,
                      need=100))  # fmt: skip
-    assert _at(sim, 1) == (1000.0, 0.0, 0.0)
-    assert _at(sim, 2) == (900.0, 0.0, 0.0) and sim.taxes.tolist() == [0.0]
+    assert _at(sim, 1) == (1000.0, 100.0, 0.0)
+    assert _at(sim, 2) == (900.0, 100.0, 0.0) and sim.taxes.tolist() == [0.0]
+
+
+@pytest.mark.parametrize(
+    ("contribution", "deferred", "got"),
+    [
+        ({"taxable": 600, "deferred": 300, "free": 100}, [0.0], (0.6, [0.3], 0.1)),
+        # A blank is none; the tax-deferred part follows each person's money today.
+        ({"deferred": 1000, "free": None}, [300.0, 100.0], (0.0, [0.75, 0.25], 0.0)),
+        # Neither holds any yet: the first person's.
+        ({"taxable": "", "deferred": 500}, [0.0, 0.0], (0.0, [1.0, 0.0], 0.0)),
+        ({"taxable": 0, "growth": 3}, [5.0], None),
+        ({}, [5.0], None),
+    ],
+)
+def test_a_contributions_three_amounts_give_its_split(contribution, deferred, got):
+    assert buckets.contribution_split(contribution, deferred) == got
+
+
+# ---------- other income
+
+
+def test_other_incomes_taxed_share_pays_the_income_rate_before_it_meets_the_need():
+    """S6.5.2: $1,000 a year 85% taxed at 20% covers $830 of a $1,000 need; the other $170
+    comes from tax-free money. Untaxed, it covers the whole need."""
+    b = _b(free=1000.0, income_rate=0.2)
+    taxed = _run(_plan(b, years=2, need=1000, income=[(1, 1000.0, False, 0.85)]))
+    assert _at(taxed, 1) == (0.0, 0.0, 830.0)
+    untaxed = _run(_plan(b, years=2, need=1000, income=[(1, 1000.0, False, 0.0)]))
+    assert _at(untaxed, 1) == (0.0, 0.0, 1000.0)
+    # No buckets, no rate: an income is set against the need as typed.
+    one = _run(_plan(b, years=2, need=1000, income=[(1, 1000.0, False, 1.0)], buckets=None,
+                     start=1000.0))  # fmt: skip
+    assert one.path[0, 1] == 1000.0
 
 
 # ---------- RMDs
 
 
 def _rmd(birth: int, years: int) -> list[float]:
-    return buckets.periods(birth, FIRST, years)
+    return buckets.periods(T, birth, FIRST, years)
 
 
 def test_no_rmd_before_the_required_age_and_one_from_it():
@@ -166,7 +201,7 @@ def test_no_rmd_before_the_required_age_and_one_from_it():
     year-end balance before over the table's period."""
     b = _b(deferred=[26500.0], periods=[_rmd(1953, 3)], income_rate=0.0)
     sim = _run(_plan(b, withdraw_from=None))
-    first = 26500.0 / taxtables.UNIFORM_LIFETIME[74]
+    first = 26500.0 / taxtables.rmd_period(T, 74)
     assert _at(sim, 1) == (round(first, 6), round(26500.0 - first, 6), 0.0)
     young = _b(deferred=[26500.0], periods=[_rmd(1980, 3)])
     assert _at(_run(_plan(young, withdraw_from=None)), 2) == (0.0, 26500.0, 0.0)
@@ -206,33 +241,47 @@ def test_a_couple_takes_each_persons_rmd_from_their_own_age():
 
 
 def test_the_rmd_age_follows_the_birth_year():
-    assert [taxtables.rmd_age(y) for y in (1945, 1950, 1951, 1959, 1960, 1990)] == [
+    assert [taxtables.rmd_age(T, y) for y in (1945, 1950, 1951, 1959, 1960, 1990)] == [
         72, 72, 73, 73, 75, 75,
     ]  # fmt: skip
+    # The tax tables' figures, as corrected: each age by its birth years.
+    moved = {**T, "rmdAgeBy1950": 70, "rmdAge1951To1959": 74, "rmdAgeFrom1960": 76}
+    assert [taxtables.rmd_age(moved, y) for y in (1950, 1951, 1959, 1960)] == [70, 74, 74, 76]
 
 
 def test_the_uniform_lifetime_table_runs_from_72_and_holds_its_last_period_from_120():
-    assert taxtables.rmd_period(71) is None and taxtables.rmd_period(72) == 27.4
-    assert taxtables.rmd_period(120) == taxtables.rmd_period(130) == 2.0
-    periods = [taxtables.UNIFORM_LIFETIME[a] for a in range(72, 121)]
+    assert taxtables.rmd_period(T, 71) is None and taxtables.rmd_period(T, 72) == 27.4
+    assert taxtables.rmd_period(T, 120) == taxtables.rmd_period(T, 130) == 2.0
+    periods = [taxtables.rmd_period(T, a) for a in range(72, 121)]
     assert periods == sorted(periods, reverse=True), "each age's period shorter than the last"
+    assert taxtables.rmd_period({**T, "rmdPeriod80": 10.0}, 80) == 10.0
+
+
+def test_every_year_ships_the_rmd_rules_alike():
+    """S16.11: each tax year carries the ages and the table, so a tax book of any year and a
+    projection read them as that year's figures."""
+    keys = {k for k in T if k.startswith(("rmdAge", "rmdPeriod"))}
+    assert len(keys) == 3 + 49
+    shipped = taxtables.SHIPPED.values()
+    assert all({k: y[k] for k in keys} == {k: T[k] for k in keys} for y in shipped)
+    assert "rmdAge" not in T
 
 
 def test_periods_are_none_before_the_age_and_never_for_today():
-    got = buckets.periods(1960, FIRST, 12)
+    got = buckets.periods(T, 1960, FIRST, 12)
     # 75 in 2035, index 9.
     assert got[:9] == [0.0] * 9 and got[9:] == [24.6, 23.7, 22.9]
-    assert buckets.periods(1940, FIRST, 2)[0] == 0.0
+    assert buckets.periods(T, 1940, FIRST, 2)[0] == 0.0
 
 
 def test_the_first_rmd_is_the_earliest_person_with_tax_deferred_money():
     names, births = ["Jane", "John"], [1979, 1962]
-    assert buckets.first_rmd(names, births, [1.0, 1.0], FIRST, 60) == {
+    assert buckets.first_rmd(T, names, births, [1.0, 1.0], FIRST, 60) == {
         "year": 2037, "name": "John", "age": 75,
     }  # fmt: skip
-    assert buckets.first_rmd(names, births, [1.0, 0.0], FIRST, 60)["name"] == "Jane"
-    assert buckets.first_rmd(names, births, [0.0, 0.0], FIRST, 60) is None
-    assert buckets.first_rmd(names, births, [1.0, 1.0], FIRST, 5) is None, "past the horizon"
+    assert buckets.first_rmd(T, names, births, [1.0, 0.0], FIRST, 60)["name"] == "Jane"
+    assert buckets.first_rmd(T, names, births, [0.0, 0.0], FIRST, 60) is None
+    assert buckets.first_rmd(T, names, births, [1.0, 1.0], FIRST, 5) is None, "past the horizon"
 
 
 # ---------- the median run
@@ -244,16 +293,27 @@ def test_the_median_run_is_the_middle_by_final_balance_ties_by_how_long_it_laste
     assert engine.median_run(path) == 0
 
 
-def test_a_run_gives_the_median_runs_buckets_and_the_median_of_the_taxes():
+def test_a_run_gives_the_median_runs_buckets_and_its_taxes_in_todays_dollars():
+    """S6.5.5: the one middle run's buckets and taxes, its taxes each year deflated to today's
+    dollars."""
     b = _b(deferred=[100000.0], income_rate=0.25)
     plan = _plan(b, years=5, need=5000.0, vols={"cash": 0.3}, returns={"cash": 0.05}, runs=9,
-                 seed=4)  # fmt: skip
+                 seed=4, inflation=0.03)  # fmt: skip
     r = engine.run(plan)
     run = engine.median_run(r.at)
     total = [sum(r.by_bucket[k][t] for k in engine.BUCKETS) for t in range(plan.years)]
     assert total == pytest.approx(r.at[run].tolist())
-    assert r.median_taxes == pytest.approx(float(np.median(r.taxes)))
+    assert 0 < r.median_taxes < float(r.taxes[run])  # nominal, less in today's dollars
     assert engine.run(_plan(b, buckets=None)).median_taxes is None
+
+
+def test_the_taxes_in_todays_dollars_deflate_each_year_by_its_own_prices():
+    """A $750 need rising 10% a year, at 25%: $825 in year 1 pays $275 of tax and $907.50 in
+    year 2 pays $302.50, each $250 in today's dollars."""
+    b = _b(deferred=[10000.0], income_rate=0.25)
+    sim = _run(_plan(b, years=3, need=750, inflation=0.1))
+    assert sim.taxes.tolist() == [pytest.approx(250 * 1.1 + 250 * 1.21)]
+    assert sim.taxes_real.tolist() == [pytest.approx(500.0)]
 
 
 # ---------- which money is which
@@ -266,7 +326,9 @@ def test_each_account_type_is_its_bucket():
     assert {buckets.bucket_of(t) for t in others} == {"taxable"}
 
 
-def test_a_401k_roth_part_is_tax_free_and_deferred_money_is_its_owners():
+def test_an_employer_plans_roth_part_is_tax_free_and_deferred_money_is_its_owners():
+    """S6.5.1: a 401(k), a 403(b) and a 457(b) each may have a Roth part; an account of none of
+    its people counts with the first's, named, unless it holds no tax-deferred money."""
     D = Decimal
     held = [
         ("a", "brokerage", "Persn_jane", D(1000), D(600)),
@@ -274,27 +336,33 @@ def test_a_401k_roth_part_is_tax_free_and_deferred_money_is_its_owners():
         ("c", "401k", "Persn_jane", D(400), D(400)),
         ("d", "ira", "Persn_sam", D(100), D(100)),  # not one of its people: the first's
         ("e", "roth-ira", "Persn_jane", D(50), D(0)),
+        ("f", "403b", "Persn_john", D(200), D(200)),
+        ("g", "457b", None, D(200), D(200)),  # all of it Roth: no tax-deferred money
+        ("h", "ira", "Persn_john", D(0), D(0)),
     ]
-    got = buckets.split(held, ["Persn_jane", "Persn_john"], {"b": 25, "c": None})
-    assert got == (D(1000), D(600), [D(500), D(750)], D(300))
+    got = buckets.split(held, ["Persn_jane", "Persn_john"], {"b": 25, "c": None, "f": 50,
+                                                            "g": 100})  # fmt: skip
+    assert got == buckets.Split(D(1000), D(600), [D(500), D(850)], D(600), ["d"])
 
 
 def test_the_buckets_a_plan_gets_follow_its_inputs_and_figures():
     figures = {"incomeTaxRate": 22.0, "gainsTaxRate": 15.0}
-    got = buckets.plan_buckets(1.0, 1.0, [2.0], 3.0, [1960], {}, figures, FIRST, 3)
+    got = buckets.plan_buckets(1.0, 1.0, [2.0], 3.0, [1960], {}, figures, T, FIRST, 3)
     assert (got.order, got.income_rate, got.gains_rate) == (engine.BUCKETS, 0.22, 0.15)
+    assert got.split is None and got.periods == [[0.0, 0.0, 0.0]]
     mine = buckets.plan_buckets(
         1.0,
         1.0,
         [2.0],
         3.0,
         [1960],
-        {"drawFrom": ["free", "taxable", "deferred"]},
+        {"drawFrom": ["free", "taxable", "deferred"], "contribution": {"free": 10}},
         figures,
+        T,
         FIRST,
         3,
     )
-    assert mine.order == ("free", "taxable", "deferred")
+    assert mine.order == ("free", "taxable", "deferred") and mine.split == (0.0, [0.0], 1.0)
 
 
 # ---------- the inputs' refusals
@@ -328,7 +396,7 @@ def test_the_bucket_inputs_are_each_of_their_kind(inputs, goal, found):
     assert [(e.field, e.code) for e in buckets.problems(inputs, goal)] == found
 
 
-def test_a_roth_part_is_only_a_401k_it_is_built_on():
+def test_a_roth_part_is_only_an_employer_plan_it_is_built_on():
     inputs = {"rothPart": {"Acct_a": 10, "Acct_x": 10}}
     got = buckets.roth_problems(inputs, {"Acct_a"})
     assert [(e.field, e.code, e.message) for e in got] == [
@@ -337,3 +405,24 @@ def test_a_roth_part_is_only_a_401k_it_is_built_on():
     assert buckets.roth_problems({}, set()) == []
     # One it holds already stays: a 401(k) deleted since is read for no account.
     assert buckets.roth_problems(inputs, {"Acct_a"}, {"Acct_x": 10}) == []
+
+
+# ---------- a taxable part's basis
+
+
+def test_a_parts_basis_is_its_lots_its_items_or_its_cash_and_none_when_not_known():
+    """S6.5.2: a holding's lots' basis (a metals fund's too), a metals item's own cost basis
+    (S1.10), cash its value; a holding whose basis is not known, none, so it is all gain."""
+    from types import SimpleNamespace as NS
+
+    from moolakata import projections
+    from moolakata.valuation import Part
+
+    D = Decimal
+    lots = Part("security", "Instr_a", D(1100), position=NS(costBasis=D(1000)))
+    unknown = Part("security", "Instr_b", D(1100), position=NS(costBasis=None))
+    coins = Part("item", "Eagles", D(5000), item=NS(costBasis=D(3200)))
+    cash = Part("cash", "Schwab", D(250))
+    got = [projections._basis(p) for p in (lots, unknown, coins, cash)]
+    assert got == [D(1000), None, D(3200), D(250)]
+    assert projections.holding_name(None, coins) == "Eagles"

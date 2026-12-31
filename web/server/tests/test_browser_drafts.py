@@ -1506,15 +1506,15 @@ def test_an_active_projections_new_inputs_ask_about_its_baseline(browser, househ
 
 def test_a_projections_blank_figures_are_refused_and_their_words_fill_them_in(browser, household):
     """R3.11: fees left blank are refused at their field, never read as the default, which
-    **default** under the field fills in; the age it runs to and the contribution have theirs."""
+    **default** under the field fills in; the age it runs to has its own, and a contribution's
+    three amounts, a blank none (S6.1.2), say so in place of one."""
     h = household
     p = h.extra["retire"]
     page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#f-fees")
     form = 'form.card:has-text("Inputs")'
     assert page.get_by_role("button", name="Use the default: 95").is_disabled()
-    assert page.locator(".field:has(#f-contribution) .value-bar button").all_inner_texts() == [
-        "min"
-    ]
+    for k in ("taxable", "deferred", "free"):
+        assert page.get_attribute(f"#x-contribution-{k}", "placeholder") == "None"
     fees = page.get_by_role("button", name="Use the default: 0.1%")
     page.fill("#f-fees", "")
     page.click(f"{form} button.primary")

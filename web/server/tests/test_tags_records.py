@@ -290,3 +290,14 @@ def test_a_deleted_tag_is_on_no_item_even_where_its_link_was_left_live(world):
     work.mark_deleted(jane)
     s.flush()
     assert tags.of(s, "transaction", jane, [a]) == {a: [coffee]}
+
+
+def test_a_tag_its_reader_does_not_see_is_not_found(world):
+    """A tag read for a user who sees none by that id answers 404, never another's."""
+    from moolakata.ui import tags as tags_ui
+
+    s, jane, john, *_ = world
+    theirs = tags.make(s, john, "Johns own")
+    with pytest.raises(Problem) as e:
+        tags_ui._one(s, jane, theirs.id)
+    assert e.value.status == 404

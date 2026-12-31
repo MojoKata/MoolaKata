@@ -49,7 +49,8 @@ produces worksheets and exports. It never files, and says so (R1.16).
    exchange's file brings them as its *Staking Income* and *Rewards Income* lines.
 6. **Retirement**: contributions per account against the year's limits (with catch-up by
    age), Roth eligibility by MAGI as the user enters it, backdoor-Roth steps (non-deductible
-   contribution, conversion, Form 8606 figures), distributions, and RMDs due. The MAGI is the
+   contribution, conversion, Form 8606 figures), distributions, and RMDs due (from the age the owner's year of birth sets, by the year's tax
+   tables, S16.11). The MAGI is the
    tax book's, typed from its return; each Roth IRA contribution is read against the year's
    phase-out for the federal return's filing status (a joint book's is joint; S16.11):
    eligible, partly, with the most it allows (the limit cut in proportion, raised to the next

@@ -17,6 +17,7 @@ from browser import (
     grid_headers,
     made,
     pass_on,
+    picked,
     signed_in,
     wait,
 )
@@ -105,7 +106,7 @@ def test_a_plan_made_active_while_the_dialog_is_open_is_asked_about_anew(browser
 def _retire(h, name, age):
     inputs = {
         "people": [{"personId": h.c.get("/ui/api/profile").json()["personId"], "retireAge": age}],
-        "contribution": {"amount": 20000, "growth": 0},
+        "contribution": {"taxable": 20000, "growth": 0},
         "horizonAge": 95,
         "fees": 0.1,
     }
@@ -374,25 +375,45 @@ def test_a_retirements_contributions_stop_at_an_age_or_a_date(browser, household
         _drop(h, p)
 
 
-def test_other_income_is_rows_added_and_removed(browser, household):
-    """S6.2.1, R3.11: other income is a row each, its name, whose, from what age, a month and
-    whether it rises with inflation; a blank age or amount is refused at its field."""
+def test_other_income_is_rows_added_by_kind_and_removed(browser, household):
+    """S6.2.1, S6.5.2, R3.11: other income is a row each, its name, whose, from what age, a
+    month, its taxed share and whether it rises with inflation, added by kind, which fills in
+    its name and taxed share; a blank age, amount or share is refused at its field."""
     h = household
     p = _retire(h, "Income rows", 62)
     try:
         page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#f-until")
         assert page.locator('[data-help="income-label"]').count() == 0
         page.click('button:has-text("Add Income")')
+        assert page.get_by_role("menuitem").all_inner_texts() == [
+            "Social Security", "Pension", "Other Income",
+        ]  # fmt: skip
+        page.get_by_role("menuitem", name="Pension").click()
+        assert page.input_value("#x-income-label-0") == "Pension"
+        assert page.input_value("#x-income-taxed-0") == "100"
         page.fill("#x-income-label-0", "Teachers' pension")
         _run(page, problems, refused=" is required")
         page.fill("#x-income-from-0", "60")
         _run(page, problems, refused=" is required")
         page.fill("#x-income-monthly-0", "1850")
+        page.fill("#x-income-taxed-0", "")
+        _run(page, problems, refused="This field is required.")
+        page.fill("#x-income-taxed-0", "90")
         page.click('[data-help="income-inflates"]')
         _run(page, problems)
         assert _inputs(h, p)["income"] == [{"label": "Teachers' pension", "person": 0,
                                              "fromAge": 60, "monthly": 1850,
-                                             "inflates": False}]  # fmt: skip
+                                             "inflates": False, "taxed": 90}]  # fmt: skip
+        page.click('button:has-text("Add Income")')
+        page.get_by_role("menuitem", name="Social Security").click()
+        assert page.input_value("#x-income-label-1") == "Social Security"
+        assert page.input_value("#x-income-taxed-1") == "85"
+        page.click('button:has-text("Add Income")')
+        page.get_by_role("menuitem", name="Other Income").click()
+        assert page.input_value("#x-income-label-2") == ""
+        assert page.input_value("#x-income-taxed-2") == "100"
+        page.click('button[aria-label="Remove this income"]')
+        page.click('button[aria-label="Remove Social Security"]')
         page.click('button[aria-label="Remove Teachers\' pension"]')
         _run(page, problems)
         assert _inputs(h, p)["income"] == []
@@ -593,10 +614,10 @@ def test_a_savings_target_saves_until_a_household_persons_age(browser, household
 
 
 def test_a_retirement_shows_its_buckets_and_saves_its_draw_from_order(browser, household):
-    """S6.5: a retirement's answer names its taxes over retirement and its first RMD (Admin,
-    born 1979, at 75); under the fan, Balance by Bucket, its table each bucket by year; Draw
-    from saves the order chosen; a typed amount is three, a blank none; a tax rate of its own
-    is refused past 60% at its field."""
+    """S6.5: a retirement's answer names its taxes on withdrawals and RMDs and its first RMD
+    (Admin, born 1979, at 75); under the fan, Balance by Bucket, its table each bucket by year;
+    Draw from saves the order chosen; a typed amount is three, a blank none, and so are its
+    contributions (S6.1.2); a tax rate of its own is refused past 60% at its field."""
     h = household
     p = _retire(h, "Buckets", 62)
     on = {"kind": "typed", "taxable": 100000, "deferred": 300000}
@@ -604,7 +625,9 @@ def test_a_retirement_shows_its_buckets_and_saves_its_draw_from_order(browser, h
     try:
         page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#f-draw-from")
         kpi = page.locator(".card.kpi")
-        expect(kpi).to_contain_text("Taxes over retirement (median): $", timeout=30_000)
+        expect(kpi).to_contain_text(
+            "Taxes on withdrawals and RMDs (median, today's dollars): $", timeout=30_000
+        )
         expect(kpi).to_contain_text("RMDs from 2054 (Admin at 75)")
         card = page.locator('[data-help="balance-by-bucket"]')
         _show_table(page, card, problems)
@@ -621,8 +644,11 @@ def test_a_retirement_shows_its_buckets_and_saves_its_draw_from_order(browser, h
         choose(page, "#f-draw-from", "free,deferred,taxable")
         page.fill("#f-typed-free", "5000")
         page.fill("#f-typed-deferred", "")
+        page.fill("#x-contribution-taxable", "")
+        page.fill("#x-contribution-deferred", "15000")
         _run(page, problems)
         assert _inputs(h, p)["drawFrom"] == ["free", "deferred", "taxable"]
+        assert _inputs(h, p)["contribution"] == {"taxable": None, "deferred": 15000, "growth": 0}
         built = h.c.get(f"/ui/api/projections/{p['id']}").json()["builtOn"]
         assert built == {"kind": "typed", "taxable": 100000, "free": 5000}
         page.click('summary:has-text("Assumptions")')
@@ -631,6 +657,137 @@ def test_a_retirement_shows_its_buckets_and_saves_its_draw_from_order(browser, h
         page.fill("#f-income-tax-rate", "10")
         _run(page, problems)
         assert _inputs(h, p)["overrides"] == {"incomeTaxRate": 10}
+        assert [x for x in problems if "422" not in x] == []
+        page.close()
+    finally:
+        _drop(h, p)
+
+
+def test_a_roth_part_is_typed_kept_with_its_plan_and_dropped_without_it(browser, household):
+    """S6.5.1: an employer plan's Roth part (a 403(b)'s here) is typed in the inputs, a blank
+    none; the plan unticked, or another base chosen, keeps none."""
+    from test_accounts import new_account
+
+    h = household
+    plan = new_account(h.c, name="Roth test 403(b)", type="403b")
+    brk = new_account(h.c, name="Roth test brokerage", type="brokerage")
+    p = _retire(h, "Roth parts", 62)
+    p = saved(change(h.c, "Prjct", p, builtOn={"kind": "accounts", "ids": [plan["id"], brk["id"]]}))
+    roth = f"#x-roth-part-{plan['id']}"
+    tick = f'label.list-item:has-text("{plan["name"]}") input[type=checkbox]'
+    try:
+        page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", roth)
+        page.fill(roth, "25")
+        _run(page, problems)
+        assert _inputs(h, p)["rothPart"] == {plan["id"]: 25}
+        page.fill(roth, "")
+        _run(page, problems)
+        assert "rothPart" not in _inputs(h, p)
+        page.fill(roth, "40")
+        page.click(tick)
+        expect(page.locator(roth)).to_have_count(0)
+        _run(page, problems)
+        assert "rothPart" not in _inputs(h, p)
+        # Ticked again, its field comes with the result worked out on it.
+        page.click(tick)
+        _run(page, problems)
+        page.fill(roth, "30")
+        choose(page, "#f-built-on", "typed")
+        _run(page, problems)
+        assert "rothPart" not in _inputs(h, p)
+        assert [x for x in problems if "422" not in x] == []
+        page.close()
+    finally:
+        _drop(h, p)
+        for a in (plan, brk):
+            made(remove(h.c, "Acct", h.c.get(f"/ui/api/accounts/{a['id']}").json(), confirm=True))
+
+
+def test_a_couples_typed_tax_deferred_money_is_whose_it_is_chosen(browser, household):
+    """S6.5.1: for a couple, a typed amount's tax-deferred money has a Whose, the first
+    person's at first; one person's has none."""
+    h = household
+    partner = made(make(h.c, "Persn", name="Whose partner", sex="male", birthYear=1975))
+    p = _retire(h, "Whose", 62)
+    me = h.c.get("/ui/api/profile").json()["personId"]
+    couple = [{"personId": me, "retireAge": 62}, {"personId": partner["id"], "retireAge": 62}]
+    p = saved(change(h.c, "Prjct", p, builtOn={"kind": "typed", "deferred": 300000},
+                     inputs={**p["inputs"], "people": couple}))  # fmt: skip
+    try:
+        page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#x-typed-whose")
+        assert choices(page, "#x-typed-whose")[1] == "Whose partner"
+        assert picked(page, "#x-typed-whose") == "0"
+        choose(page, "#x-typed-whose", "1")
+        _run(page, problems)
+        built = h.c.get(f"/ui/api/projections/{p['id']}").json()["builtOn"]
+        assert built == {"kind": "typed", "deferred": 300000, "whose": 1}
+        expect(page.locator(".card.kpi")).to_contain_text("(Whose partner at 75)")
+        assert [x for x in problems if "422" not in x] == []
+        page.close()
+    finally:
+        _drop(h, p)
+        made(remove(h.c, "Persn", h.c.get(f"/ui/api/persons/{partner['id']}").json(),
+                    confirm=True))  # fmt: skip
+
+
+def test_a_new_projections_typed_amount_follows_the_goal_chosen(browser, household):
+    """S6.5.1: a retirement's typed amount is three, another goal's one: moved between them,
+    the whole stays, taxable; a base not typed stays as it is."""
+    h = household
+    page, problems = signed_in(browser, h, "/ui/projections", 'button:has-text("New Projection")')
+    page.click('button:has-text("New Projection")')
+    dialog = page.locator(".dialog")
+    expect(dialog.locator("#f-typed-taxable")).to_have_value(re.compile(r"^100,?000(\.00)?$"))
+    dialog.get_by_role("radio", name="Savings target").click()
+    expect(dialog.locator("#f-typed-amount")).to_have_value(re.compile(r"^100,?000(\.00)?$"))
+    dialog.locator("#f-typed-amount").fill("7500")
+    dialog.get_by_role("radio", name="Retirement").click()
+    expect(dialog.locator("#f-typed-taxable")).to_have_value(re.compile(r"^7,?500(\.00)?$"))
+    # Its picker by its place in the dialog: the projection behind it has one of its own.
+    dialog.locator("#f-built-on").click()
+    page.get_by_role("option", name="Chosen accounts").click()
+    dialog.get_by_role("radio", name="Education").click()
+    expect(dialog.locator("legend", has_text="Accounts")).to_have_count(1)
+    assert problems == []
+    page.close()
+
+
+def test_a_mix_over_time_is_added_refused_by_row_charted_and_removed(browser, household):
+    """S6.4.3: Add Point starts from the mix today (the typed amount's 60/40); a row's shares
+    not adding up to 100% are refused under them at Run; saved, Mix by Year shows each class by
+    year under the fan; a point at the person's age saves whose it is; removed, it goes, and
+    so does the chart."""
+    h = household
+    p = _retire(h, "Mix over time", 62)
+    try:
+        page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#f-fees")
+        page.click('button:has-text("Add Point")')
+        expect(page.locator("#x-mix-usStocks-0")).to_have_value("60")
+        expect(page.locator("#x-mix-bonds-0")).to_have_value("40")
+        page.fill("#x-mix-date-0", "2040-01-01")
+        page.fill("#x-mix-usStocks-0", "50")
+        _run(page, problems, refused="Mix must add up to 100%.")
+        page.fill("#x-mix-bonds-0", "50")
+        _run(page, problems)
+        assert _inputs(h, p)["mixOverTime"] == [
+            {"date": "2040-01-01", "mix": {"usStocks": 50, "bonds": 50}}
+        ]
+        card = page.locator('[data-help="mix-by-year"]')
+        _show_table(page, card, problems)
+        assert card.locator(".chart-table thead th").all_inner_texts() == [
+            "Year", "US stocks", "Bonds"]  # fmt: skip
+        assert card.locator(".chart-table tbody tr").first.inner_text().split("\t")[1:] == [
+            "60%", "40%"]  # fmt: skip
+        choose(page, "#x-mix-when-0", "age:0")
+        page.fill("#x-mix-age-0", "70")
+        _run(page, problems)
+        assert _inputs(h, p)["mixOverTime"] == [
+            {"age": 70, "person": 0, "mix": {"usStocks": 50, "bonds": 50}}
+        ]
+        page.click('button[aria-label="Remove this point"]')
+        _run(page, problems)
+        assert _inputs(h, p)["mixOverTime"] == []
+        expect(page.locator('[data-help="mix-by-year"]')).to_have_count(0)
         assert [x for x in problems if "422" not in x] == []
         page.close()
     finally:

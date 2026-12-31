@@ -36,8 +36,6 @@ from . import books, closed, dependents
 ZERO = Decimal(0)
 CENT = Decimal("0.01")
 WASH_DAYS = 30
-# The Uniform Lifetime Table's distribution periods, shipped once with the tax tables (S6.5).
-UNIFORM = taxtables.UNIFORM_LIFETIME
 
 
 def _span(year: int) -> tuple[dt.date, dt.date]:
@@ -950,13 +948,17 @@ def retirement(s: Session, book: TaxBook) -> Retirement:
         if taken:
             distributions.append((a.name, taken))
             taken_from[a.id] = taken
-        rmd_age = Decimal(str(figures["rmdAge"]))  # 70½ until 2019
-        if age and age >= rmd_age and a.type in ("ira", "401k", "403b", "457b") and age in UNIFORM:
+        # From the age the owner's year of birth sets, by the year's table (S8.6, S16.11).
+        factor = (
+            taxtables.rmd_period(figures, age)
+            if age and born and age >= taxtables.rmd_age(figures, born)
+            else None
+        )
+        if factor and a.type in ("ira", "401k", "403b", "457b"):
             from .. import valuation
 
             led = repo.load(s, a)
             bal = valuation.account_value(s, led, True, dt.date(y - 1, 12, 31))
-            factor = UNIFORM[age]
             rmds.append(
                 Rmd(
                     a.name,

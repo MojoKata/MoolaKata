@@ -298,6 +298,9 @@
  * @property {Array<SetView>} sets
  * @property {Array<Array<unknown>>} classes
  * @property {Array<Array<unknown>>} bitcoinModels
+ * @property {Array<Array<unknown>>} draws
+ * @property {number} pastFirst
+ * @property {number} pastLast
  */
 
 /**
@@ -3653,6 +3656,31 @@
  */
 
 /**
+ * @typedef {Object} PastReturns
+ * @property {string} taken
+ * @property {Array<PastSeries>} classes
+ * @property {Array<PastYear>} years
+ */
+
+/**
+ * One asset class's past returns as shipped (S16.21): its series, source and first and
+ * last year; all none for a class that ships none, drawn from its assumptions.
+ * @typedef {Object} PastSeries
+ * @property {string} assetClass
+ * @property {string} label
+ * @property {(string | null)} [series]
+ * @property {(string | null)} [source]
+ * @property {(number | null)} [first]
+ * @property {(number | null)} [last]
+ */
+
+/**
+ * @typedef {Object} PastYear
+ * @property {number} year
+ * @property {Object<string, string>} returns
+ */
+
+/**
  * @typedef {Object} PauseIn
  * @property {(string | null)} [for]
  */
@@ -4241,6 +4269,7 @@
  *   | "donation-kind-invalid"
  *   | "draw-from-invalid"
  *   | "draw-invalid"
+ *   | "draw-returns-invalid"
  *   | "driver-fixed"
  *   | "driver-invalid"
  *   | "due-date-missing"
@@ -4488,6 +4517,11 @@
  *   | "method-fixed"
  *   | "method-invalid"
  *   | "method-not-allowed"
+ *   | "mix-age-reached"
+ *   | "mix-point-order"
+ *   | "mix-point-when"
+ *   | "mix-points-invalid"
+ *   | "mix-total-invalid"
  *   | "month-earlier"
  *   | "month-invalid"
  *   | "month-not-first-day"
@@ -4808,6 +4842,13 @@
  *   | "source-invalid"
  *   | "source-needs-stubs"
  *   | "source-unknown"
+ *   | "span-from-after-shipped"
+ *   | "span-from-after-to"
+ *   | "span-invalid"
+ *   | "span-required"
+ *   | "span-to-before-from"
+ *   | "span-to-before-shipped"
+ *   | "span-year-invalid"
  *   | "split-fixed"
  *   | "split-not-kept-with"
  *   | "split-trade"
@@ -5159,6 +5200,7 @@
  *       | "donation-kind-invalid"
  *       | "draw-from-invalid"
  *       | "draw-invalid"
+ *       | "draw-returns-invalid"
  *       | "driver-fixed"
  *       | "driver-invalid"
  *       | "due-date-missing"
@@ -5406,6 +5448,11 @@
  *       | "method-fixed"
  *       | "method-invalid"
  *       | "method-not-allowed"
+ *       | "mix-age-reached"
+ *       | "mix-point-order"
+ *       | "mix-point-when"
+ *       | "mix-points-invalid"
+ *       | "mix-total-invalid"
  *       | "month-earlier"
  *       | "month-invalid"
  *       | "month-not-first-day"
@@ -5726,6 +5773,13 @@
  *       | "source-invalid"
  *       | "source-needs-stubs"
  *       | "source-unknown"
+ *       | "span-from-after-shipped"
+ *       | "span-from-after-to"
+ *       | "span-invalid"
+ *       | "span-required"
+ *       | "span-to-before-from"
+ *       | "span-to-before-shipped"
+ *       | "span-year-invalid"
  *       | "split-fixed"
  *       | "split-not-kept-with"
  *       | "split-trade"
