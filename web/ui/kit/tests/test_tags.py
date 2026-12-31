@@ -6,6 +6,8 @@ in rows or on one line behind a count."""
 from conftest import open_page
 from playwright.sync_api import expect
 
+from moolakata import words as msg
+
 
 def box(page, demo: str):
     return page.locator(f"[data-demo='{demo}'] .tag-box input")
@@ -110,7 +112,7 @@ def test_people_are_picked_only_and_a_name_matching_none_is_refused(page, kit):
     expect(page.locator("[data-demo='people'] .tag-list .none")).to_have_text("No match")
     page.keyboard.press("Enter")
     expect(b).to_have_attribute("aria-invalid", "true")
-    expect(b).to_have_attribute("data-tip", "No match.")
+    expect(b).to_have_attribute("data-tip", msg.text("tag-no-match"))
     assert chips(page, "people") == ["Lisa Doe"]
     b.fill("")
     page.keyboard.type("noah")

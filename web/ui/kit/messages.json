@@ -69,7 +69,7 @@
     "price-key-required": "<subject>Key</subject> is required",
     "sats-unread": "<subject>Value</subject> must be whole sats, such as 12,345,678",
     "set-name-required": "<subject>Name</subject> is required",
-    "tag-no-match": "<subject>Tag</subject> must be one from the list",
+    "tag-no-match": "<subject>Value</subject> must be one from the list",
     "time-unread": "<subject>Time</subject> must be a time, such as 5:30 PM",
     "wallet-secret-typed": "<subject>Keys and addresses</subject> must be public: that looks like a {what}, and secrets are never taken (enter an extended public key, such as an xpub, ypub or zpub, a public descriptor or addresses instead)",
     "whole-unread": "<subject>Value</subject> must be a whole number"

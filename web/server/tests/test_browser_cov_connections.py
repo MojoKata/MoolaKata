@@ -14,6 +14,8 @@ from devapp import api_items, toast, visit
 from edits import make
 from playwright.sync_api import expect
 
+from moolakata import words as msg
+
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_connections")]
 
 CARD = "#connections"
@@ -105,9 +107,7 @@ def test_a_schwab_connection_is_made_and_its_seal_refused_unconfirmed(page):
     page.fill("#f-schwab-app-secret", "a secret")
     page.fill("#f-landed", "https://127.0.0.1/?code=abc")
     dialog.get_by_role("button", name="Seal and Send").click()
-    expect(dialog.locator(".notice.bad")).to_contain_text(
-        "The connector's sealing key is not signed by the key an admin confirmed"
-    )
+    expect(dialog.locator(".notice.bad")).to_have_text(msg.text("connector-key-unsigned"))
     dialog.get_by_role("button", name="Close").click()
     ask = page.locator(".dialog-ask")
     if ask.count():
