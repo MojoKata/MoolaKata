@@ -4,17 +4,19 @@ What the build has reached, the conventions it keeps, the stack, and setting up 
 work on it. [`README.md`](README.md) says what MoolaKata is; the requirements
 ([`docs/requirements/`](docs/requirements/README.md)) say what it does.
 
-**Status:** the nine milestones of the first release are built:
-the server in `web/`, the MoolaKata Connector in `connector/`. Milestones 8 and 9 built what the
+**Status:** the eleven milestones are built: the server in `web/`, the MoolaKata Connector in
+`connector/` (S18) and MoolaKata Courier in `courier/` (S19), which makes the server's calls to
+the internet. Milestones 8 and 9 built what the
 second review of the requirements against the code found the release still needed
 ([`docs/reviews/initial-code-review-2.md`](https://github.com/MojoKata/MoolaKata/blob/244af0ae/docs/reviews/initial-code-review-2.md)); its
 section 12 says where each finding went, which no review has checked yet, and the choices
-milestone 9 made. What the build couldn't try for real is in
-[`docs/test-plan.md`](docs/test-plan.md); the gaps and the open questions are listed in the
-requirements' README. Milestone 10, budgets as S7 describes them, is built.
-Milestone 11 is built: every form that changes records, dialogs and screen forms
-alike, edits a draft (S12.15, `web/ui/app/draft.js`) and saves it in one request,
-`POST /ui/api/save` (S13.8.11).
+milestone 9 made. Milestone 10 built budgets as S7 describes them, and milestone 11 a draft
+for every form that changes records, dialogs and screen forms alike (S12.15,
+`web/ui/app/draft.js`), saved in one request, `POST /ui/api/save` (S13.8.11). A linked
+server's copy is drawn by a worker of its source's release, installed from that release's
+attested bundle (S11.10), which the release workflow builds for each architecture
+(S17.10.2). What the build cannot try for real is in [`docs/test-plan.md`](docs/test-plan.md);
+the gaps and the open questions are listed in the requirements' README.
 
 **Milestones.** The product is built in milestones, each ending with `web/check` passing, a
 Docker image that runs, and the generated mockup covering what was built. What each one held
@@ -70,8 +72,8 @@ A Python server (FastAPI under Hypercorn, SQLite encrypted with SQLCipher, SQLAl
 tables mapped onto plain dataclasses, Alembic migrations) and a browser app with no build step
 (Preact, HTM, signals and preact-iso as vendored ES modules under a strict CSP, charts with
 Apache ECharts). Deno type-checks the JavaScript, and Playwright for Python runs the browser
-tests. No Node.js. One Docker image for the server, for amd64 and arm64, on port 37373, and
-one for the connector (S18). See requirements S17; [`docs/dependencies.md`](docs/dependencies.md)
+tests. No Node.js. One Docker image for the server, for amd64 and arm64, on port 37373, one
+for the connector (S18) and one for Courier (S19). See requirements S17; [`docs/dependencies.md`](docs/dependencies.md)
 lists every library with its purpose, its risks and when to look at it again.
 
 The Alembic revisions start from one baseline, `0001`, folded from the revisions before it.

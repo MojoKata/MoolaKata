@@ -371,28 +371,32 @@ for backups and emails.
 1. Open `https://<address>:37373` (`https://192.168.1.50:37373` for the VM,
    `https://192.168.1.20:37373` for the NAS). The browser warns that the certificate isn't
    trusted, since MoolaKata made it itself: continue to the site.
-2. A new server shows **Welcome to MoolaKata**. Have paper and a pen ready, then **Show my
-   recovery phrase**.
+2. A new server shows **Welcome to MoolaKata**. Have paper and a pen ready, then **Show My
+   Recovery Phrase**.
 
    ![The welcome](deploy/moolakata-welcome.png)
 
 3. **Write the 12 words down**, in order, with the fingerprint. They're the master key, and
    nothing shows them again: keep two copies in two places, one of them offline, and never
    with the backups (S15.6). Every visit, or another browser, shows other words; only the ones
-   you confirm become the key. Then tick **I have written down the 12 words**.
+   you confirm become the key. Then tick **I have written down the 12 words**, and
+   **Continue**.
 
    ![The recovery phrase (blurred here: never put a real one in a picture)](deploy/moolakata-phrase.png)
 
-4. **Type three of the words back**, by their number, then **Make the key**. MoolaKata writes
-   its key and opens.
-5. **Set up the admin account**: a name, sex, an email address and a password of at least 12
-   characters. You sign in as **`admin`** from now on (S10.1.2).
+4. **Check What You Wrote**: type three of the words back, by their number, then **Make
+   Key**. MoolaKata writes its key and opens.
+5. **Set Up the Admin Account**: a name, sex, an email address and a password of at least 12
+   characters, then **Save and Continue**. You sign in as **`admin`** from now on (S10.1.2).
 
    ![The admin's account](deploy/moolakata-setup.png)
 
-6. Then the **Dashboard**. **Users and Groups** invites the other testers. An invitation is
+6. **Price Sources**: the sources that need no key, each off and naming the hosts it calls
+   (through Courier, §9). Turn on the ones to use, then **Continue**; the rest wait in
+   **Settings › Prices**.
+7. Then the **Dashboard**. **Users and Groups** invites the other testers. An invitation is
    an email: until **Settings › Email** has an SMTP server, each is kept in its outbox
-   instead, sent nowhere, with **Open** to show the link to pass on.
+   instead, sent nowhere, its eye (**Open**) showing the link to pass on.
    The help pane (**F1**) explains every screen, and `/demo` on the same address is the
    clickable mockup with sample data.
 
@@ -405,7 +409,7 @@ the host: `docker compose exec moolakata moolakata keys unlock` in `~/moolakata`
 
 ![The locked screen](deploy/moolakata-locked.png)
 
-**Check a copy of the phrase** once a year with **Verify key** in Settings › Key storage, and
+**Check a copy of the phrase** once a year with **Verify Key** in Settings › Key Storage, and
 whenever you make a new copy; the yearly alert opens it.
 
 ## 6. A new release
@@ -473,9 +477,9 @@ household's password manager.
    ```
 
 2. Open `https://192.168.1.50:37374`, past the certificate's warning as for MoolaKata. **Welcome
-   to MoolaKata Connector**, then **Show my words**: put the 12 words in the password manager,
-   **I have kept them**, type three of them back, and **Make the vault**. The page then shows
-   its status, unlocked.
+   to the Connector**, then **Show my words**: put the 12 words in the password manager, tick
+   **I have kept them** and **Continue**, type three of them back, and **Make the vault**. The
+   page then shows its status, unlocked.
 
    ![The welcome makes the vault](deploy/connector-welcome.png)
 
@@ -544,13 +548,13 @@ networks:
 
 ### 8.3 Pairing
 
-1. In MoolaKata, **Settings › Connector › The connector reaches MoolaKata at** must be the
+1. In MoolaKata, **Settings › Connector › The connector reaches this server at** must be the
    address the connector reaches it at (`https://192.168.1.50:37373` on the VM,
    `https://192.168.1.20:37373` on the NAS): the pairing code carries it. Left empty, the code
    carries **Settings › General › Public URL**, which serves when the connector reaches that
    too.
-2. **Settings › Connector › Pair** (your password again) shows a one-time code, good for 24
-   hours: **Copy the code**.
+2. **Settings › Connector › Pair…** (your password again) shows a one-time code, good for 24
+   hours: **Copy Code**.
 3. On the connector's page, **Pair…**: paste the code, give the words, **Pair**. It shows the
    connector's fingerprint.
 4. Back in **Settings › Connector**, compare that fingerprint with the one shown there. If they
@@ -633,7 +637,7 @@ unlocked for the first time, after its welcome, it leaves a one-time code in the
 share, Courier takes it within seconds, and within a minute or two **Settings › Courier** shows
 Courier paired and unlocked, with Courier's fingerprint and the server's for reference. No one
 compares them: the code was never shown, so no other service can have answered it, and
-MoolaKata confirms the pairing itself. After an Unpair, **Pair** (your password again) leaves a
+MoolaKata confirms the pairing itself. After an Unpair, **Pair…** (your password again) leaves a
 new code there the same way.
 
 **A Courier installed on its own** (on another host, or added after the server) is paired on
@@ -676,7 +680,7 @@ networks:
 
 2. Set **Settings › Courier › The server reaches Courier at** to the address the server
    reaches it at (`https://192.168.1.21:37376`).
-3. **Pair** (your password again) shows a one-time code, good for 24 hours: **Copy the code**.
+3. **Pair…** (your password again) shows a one-time code, good for 24 hours: **Copy Code**.
 4. Open Courier's page, `https://<its address>:37376/`, within 15 minutes of Courier's start
    (restart it to open the page again: only someone who can restart it pairs it there), paste
    the code and **Pair**. It shows Courier's fingerprint.
