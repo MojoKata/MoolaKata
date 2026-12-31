@@ -255,7 +255,7 @@ function Plain({ section }) {
                   ? html`<button type="button" class="btn sm" onClick=${remove}>Remove</button>`
                   : null}</div>
               ${pickErr || (image && avErr)
-                ? html`<div class="err">${pickErr || avErr}</div>`
+                ? html`<div class="err">${said(pickErr || avErr)}</div>`
                 : null}</div>
             ${image ? null : html`
               <div class="row">

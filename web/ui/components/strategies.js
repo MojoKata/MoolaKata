@@ -8,7 +8,7 @@ import { api } from '../api/client.js';
 import { useApi, useSubmit } from '../app/hooks.js';
 import { date, quantity, symbol } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
-import { Amt, said } from '../kit/amount.js';
+import { Amt, plainSaid } from '../kit/amount.js';
 import { Dec, dec } from '../kit/dec.js';
 import { Empty, Failed, Loading } from '../kit/bits.js';
 import { Dialog, openDialog } from '../kit/dialog.js';
@@ -400,7 +400,8 @@ function AdjustDialog({ close }) {
       drop: (/** @type {any} */ c) => typed.take(`${c.instrumentId}:${k}`),
       error: (/** @type {any} */ c) => {
         const e = errAt(save.error, `contracts.${g.contracts.indexOf(c)}.${k}`);
-        return e ? said(e) : null;
+        // A tooltip is text: the words in one (S17.3.11).
+        return e ? plainSaid(e) : null;
       },
     },
   });

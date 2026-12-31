@@ -13,6 +13,7 @@ from browser import PASSWORD, client, made, open_page, pass_on, start, stop, unl
 from edits import change, make, save_settings
 from jscoverage import keep
 
+from moolakata import words as msg
 from moolakata.auth import twostep
 from moolakata.config import load
 from moolakata.dev.waits import eventually
@@ -101,7 +102,9 @@ def test_an_invitations_link_refuses_a_short_password_then_signs_in(site, browse
     page.locator("#f-password").fill("too short")
     page.get_by_role("button", name="Join").click()
     wait(page, "#f-password-err", problems)
-    assert page.locator("#f-password-err").inner_text() == "Must be at least 12 characters."
+    assert page.locator("#f-password-err").inner_text() == msg.text(
+        "password-too-short", {"min_length": 12}
+    )
     assert page.locator(".notice.bad").count() == 0  # the field says it, not the form too
     page.locator("#f-password").fill(GOOD)
     keep(page)  # joined, the page replaces itself with the app's
@@ -125,7 +128,9 @@ def test_a_reset_link_refuses_a_short_password_then_changes_it(site, browser):
     page.locator("#f-password").fill("short")
     page.get_by_role("button", name="Change Password").click()
     wait(page, "#f-password-err", problems)
-    assert page.locator("#f-password-err").inner_text() == "Must be at least 12 characters."
+    assert page.locator("#f-password-err").inner_text() == msg.text(
+        "password-too-short", {"min_length": 12}
+    )
     page.locator("#f-password").fill("another long passphrase")
     page.get_by_role("button", name="Change Password").click()
     heading(page, "Password Changed")
@@ -253,7 +258,7 @@ def test_a_disabled_account_asks_to_be_made_active_again(site, browser):
     page.locator("#f-username-or-email").fill("")
     page.get_by_role("button", name="Ask to Be Made Active Again").click()
     wait(page, "#f-username-or-email-err", problems)
-    assert page.locator("#f-username-or-email-err").inner_text() == "This field is required."
+    assert page.locator("#f-username-or-email-err").inner_text() == msg.text("login-missing")
     assert page.locator(".notice.bad").count() == 0  # at its field, not the form's foot too
     page.locator("#f-username-or-email").fill("dina")
     page.get_by_role("button", name="Ask to Be Made Active Again").click()
@@ -294,7 +299,7 @@ def test_the_two_step_code_switches_to_a_recovery_code_and_back(site, browser):
     page.locator("#f-code").fill("000000")
     page.get_by_role("button", name="Sign In", exact=True).click()
     wait(page, "#f-code-err", problems)
-    assert page.locator("#f-code-err").inner_text() == "That code is not right."
+    assert page.locator("#f-code-err").inner_text() == msg.text("sign-in-code-wrong")
     page.get_by_role("button", name="Use a recovery code").click()
     page.locator("#f-recovery-code").wait_for()
     assert page.locator("#f-code-err").count() == 0  # the code's refusal goes with it
@@ -414,7 +419,7 @@ def test_a_new_servers_welcome_offers_a_new_phrase_once_its_own_is_gone(tmp_path
         assert (
             page.locator(".notice.bad")
             .inner_text()
-            .startswith("Those words are not on offer now: show a new phrase.")
+            .startswith(msg.text("phrase-gone", {"what": "words"}))
         )
         assert page.get_by_role("button", name="Make Key").count() == 0
         page.get_by_role("button", name="Show New Phrase").click()

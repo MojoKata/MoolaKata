@@ -20,6 +20,8 @@ from browser import (
 from joined import JOINED_PW, join, their_client
 from playwright.sync_api import expect
 
+from moolakata import words as msg
+
 pytestmark = pytest.mark.browser
 
 # The Users and the Groups, each a list on the grid (#932).
@@ -52,10 +54,7 @@ def test_a_new_user_is_invited_into_the_groups_ticked_and_a_taken_name_refused(b
     dialog.get_by_label("Household").check()
     page.click(f"{DIALOG} footer button.primary")
     wait(page, f"{DIALOG} #f-username-err", problems)
-    assert (
-        page.locator(f"{DIALOG} #f-username-err").inner_text()
-        == "Already taken: choose another username."
-    )
+    assert page.locator(f"{DIALOG} #f-username-err").inner_text() == msg.text("username-taken")
     dialog.get_by_label("Username", exact=True).fill("nia")
     page.click(f"{DIALOG} footer button.primary")
     wait(page, f'{SAVED_TOAST}:has-text("Invitation sent to nia@home.lan")', problems)
@@ -119,7 +118,7 @@ def test_the_last_admin_cant_be_switched_off(browser, household):
     page, problems = signed_in(browser, h, "/ui/users", USERS)
     drawn_row(page, USERS, "admin@home.lan")
     page.click("#x-active-admin")
-    words = "Cannot make the last active admin inactive: make someone else an admin first."
+    words = msg.text("last-admin")
     wait(page, f'{SAVED_TOAST}:has-text("{words}")', problems)
     assert page.get_attribute("#x-active-admin", "aria-checked") == "true"
     assert [p for p in problems if not p.startswith("409 for")] == []
@@ -158,8 +157,11 @@ def requests_answered(page, answers: dict):
 def test_a_sign_up_request_is_approved_into_a_group_once_the_password_is_given(browser, household):
     h = household
     page, problems = signed_in(browser, h, "/ui/users", USERS)
-    again = {"code": "reauth-required", "detail": "Your password is required again to do this."}
-    taken = {"code": "email-taken", "detail": "erin@shaw.family already has an account."}
+    again = {"code": "reauth-required", "detail": msg.text("reauth-required")}
+    taken = {
+        "code": "email-taken",
+        "detail": msg.text("email-taken", {"email": "erin@shaw.family"}),
+    }
     sent = requests_answered(
         page, {"approve": [(409, taken), (403, again), (200, {**REQUEST, "groupIds": []})]}
     )
@@ -173,7 +175,11 @@ def test_a_sign_up_request_is_approved_into_a_group_once_the_password_is_given(b
     choose(page.get_by_label("Group for Erin Shaw"), None, group["id"])
     page.locator(card).get_by_role("button", name="Approve").click()
     # Refused: its words beside the request.
-    wait(page, f'{card} .err:has-text("erin@shaw.family already has an account.")', problems)
+    wait(
+        page,
+        f'{card} .err:has-text("{msg.text("email-taken", {"email": "erin@shaw.family"})}")',
+        problems,
+    )
     page.locator(card).get_by_role("button", name="Approve").click()
     wait(page, '.dialog:has-text("Your Password Again")', problems)
     page.fill("#f-reauth-password", PASSWORD)
@@ -234,7 +240,7 @@ def test_a_users_two_step_sign_in_is_reset_once_the_password_is_given(browser, h
                 status=403,
                 json={
                     "code": "reauth-required",
-                    "detail": "Your password is required again to do this.",
+                    "detail": msg.text("reauth-required"),
                 },
             )
         else:
@@ -245,7 +251,7 @@ def test_a_users_two_step_sign_in_is_reset_once_the_password_is_given(browser, h
     wait(page, f"{DIALOG} #f-reauth-password", problems)
     page.fill("#f-reauth-password", "not the password")
     page.get_by_role("button", name="Turn It Off").click()
-    wait(page, f'{DIALOG} .notice.bad:has-text("That is not your password.")', problems)
+    wait(page, f'{DIALOG} .notice.bad:has-text("{msg.text("sign-in-password-wrong")}")', problems)
     page.fill("#f-reauth-password", PASSWORD)
     page.get_by_role("button", name="Turn It Off").click()
     wait(page, f'{SAVED_TOAST}:has-text("Two-step sign-in is off for Tess Twostep")', problems)
@@ -281,7 +287,7 @@ def test_a_group_is_made_switched_off_and_the_admins_keep_an_admin(browser, hous
     expect(page.locator(DIALOG).get_by_role("switch", name="Active")).to_have_count(0)
     page.locator(f'{DIALOG} label:has(span.grow:text-is("Admin")) input').uncheck()
     page.click(f"{DIALOG} footer button.primary")
-    words = "The Admins group must keep at least one active admin."
+    words = msg.text("last-admin-group")
     wait(page, f'{DIALOG} fieldset .err:has-text("{words}")', problems)
     page.keyboard.press("Escape")
     assert [p for p in problems if not p.startswith("409 for")] == []

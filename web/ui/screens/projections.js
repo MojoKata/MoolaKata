@@ -1239,7 +1239,7 @@ function Overrides({ f, setF, e, x }) {
       aria-label=${`${name}: ${fig} (%)`} data-help=${`override-${fig}`}
       aria-invalid=${err ? 'true' : undefined}
       onInput=${(/** @type {string} */ v) => put(['classes', k, fig], v)} />${
-      err ? html`<div class="err" role="alert">${err}</div>` : null
+      err ? html`<div class="err" role="alert">${said(err)}</div>` : null
     }</td>`;
   };
   return html`
@@ -1356,7 +1356,7 @@ function BuiltOn({ value, onChange: given, error, label, goal, e }) {
                 ids: ids.includes(a.id) ? ids.filter((i) => i !== a.id) : [...ids, a.id],
               })} /><span class="grow">${a.name}</span></label>`
           )}
-          ${error ? html`<div class="err" role="alert">${error}</div>` : null}
+          ${error ? html`<div class="err" role="alert">${said(error)}</div>` : null}
         </fieldset>
       `
       : null}

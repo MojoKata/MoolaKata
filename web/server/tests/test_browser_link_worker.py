@@ -13,6 +13,8 @@ from browser import GRID_ROWS, pass_on
 from devapp import api_items, toast, visit, wait_guide
 from playwright.sync_api import expect
 
+from moolakata import words as msg
+
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("link_worker")]
 
 COPIES = '.card:has(h3:text-is("Linked Copies"))'
@@ -427,17 +429,17 @@ def test_an_upload_refused_says_so_at_the_file(page):
             {
                 "status": 422,
                 "code": "own-release",
-                "detail": "Not needed: it is this server's own release.",
+                "detail": msg.text("own-release"),
                 "errors": [
                     {
                         "field": "bundle",
                         "code": "own-release",
-                        "message": "Not needed: it is this server's own release.",
+                        "message": msg.text("own-release"),
                     },
                     {
                         "field": "bundle",
                         "code": "bundle-arch",
-                        "message": "Must be built for amd64, this server's architecture.",
+                        "message": msg.text("bundle-arch", {"arch": "amd64"}),
                     },
                 ],
             }
@@ -453,8 +455,8 @@ def test_an_upload_refused_says_so_at_the_file(page):
         dialog.get_by_role("button", name="Upload").click()
         page.get_by_role("button", name="Upload Build").click()
         err = dialog.locator("#f-release-bundle-err")
-        expect(err).to_contain_text("Not needed: it is this server's own release.")
-        expect(err).to_contain_text("Must be built for amd64, this server's architecture.")
+        expect(err).to_contain_text(msg.text("own-release"))
+        expect(err).to_contain_text(msg.text("bundle-arch", {"arch": "amd64"}))
         assert [x for x in page.problems if "422" not in x] == []
         page.problems.clear()  # the refusal asked for
     finally:

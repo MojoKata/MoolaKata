@@ -24,13 +24,14 @@ from joined import JOINED_PW, join, signed_in_as, their_client
 from jscoverage import keep
 from playwright.sync_api import expect
 
+from moolakata import words as msg
 from moolakata.dev.waits import until
 
 pytestmark = pytest.mark.browser
 
 RELS = "[data-help=relationships]"
 DIALOG = ".dialog"
-AGAIN = {"code": "reauth-required", "detail": "Your password is required again to do this."}
+AGAIN = {"code": "reauth-required", "detail": msg.text("reauth-required")}
 
 
 def asks_once(page, pattern: str) -> list:
@@ -64,7 +65,7 @@ def test_a_birthday_typed_otherwise_is_refused_at_its_field(browser, household):
     page.click(f"{form} button.primary")
     err = ".field:has(#f-birthday) .err"
     wait(page, err, problems)
-    assert page.locator(err).inner_text() == "Must have a day."
+    assert page.locator(err).inner_text() == msg.text("birthday-no-day")
     page.fill("#f-birthday", "May 6, 1990")
     page.click(f"{form} button.primary")
     wait(page, f'{SAVED_TOAST}:has-text("Saved")', problems)
@@ -176,7 +177,7 @@ def test_an_email_address_and_a_password_are_refused_then_changed(browser, house
     email.get_by_role("button", name="Send Confirmation Link").click()
     err = ".field:has(#f-new-email-address) .err"
     wait(page, err, problems)
-    assert page.locator(err).inner_text() == "Already taken: another user has this email address."
+    assert page.locator(err).inner_text() == msg.text("email-taken-user")
     # Asked for the password again, then sent.
     asked = asks_once(page, "**/ui/api/profile/email")
     page.fill("#f-new-email-address", "eve@new.lan")
@@ -194,7 +195,7 @@ def test_an_email_address_and_a_password_are_refused_then_changed(browser, house
     pw.get_by_role("button", name="Change Password").click()
     err = ".field:has(#f-current-password) .err"
     wait(page, err, problems)
-    assert page.locator(err).inner_text() == "That is not your current password."
+    assert page.locator(err).inner_text() == msg.text("password-wrong")
     page.fill("#f-current-password", JOINED_PW)
     pw.get_by_role("button", name="Change Password").click()
     words = "Password changed: your other sessions were signed out"
@@ -334,7 +335,7 @@ def test_two_step_sign_in_is_turned_on_its_codes_made_again_and_turned_off(brows
     wait(page, "#f-two-step-password", problems)
     page.fill("#f-two-step-password", "not the password")
     card.get_by_role("button", name="Turn Off").click()
-    wait(page, '#two-step .notice.bad:has-text("That is not your password.")', problems)
+    wait(page, f'#two-step .notice.bad:has-text("{msg.text("sign-in-password-wrong")}")', problems)
     page.fill("#f-two-step-password", JOINED_PW)
     card.get_by_role("button", name="Turn Off").click()
     wait(page, f'{SAVED_TOAST}:has-text("Two-step sign-in is off")', problems)

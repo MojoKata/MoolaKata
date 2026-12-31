@@ -7,6 +7,7 @@ import { api } from '../api/client.js';
 import { send } from '../api/send.js';
 import { finished } from '../api/jobs.js';
 import { useApi, useSubmit } from '../app/hooks.js';
+import { said } from '../kit/amount.js';
 import { ago } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
 import { formatDuration, parseDuration } from '../kit/duration.js';
@@ -1194,7 +1195,7 @@ function UploadRelease({ close }) {
         `}
         <${Acknowledge} label="Without attestation" id="dev-build" on=${dev}
           onChange=${setDev} />
-        ${devError ? html`<div class="err" role="alert">${devError}</div>` : null}
+        ${devError ? html`<div class="err" role="alert">${said(devError)}</div>` : null}
         <${FormError} error=${go.error} shown=${['bundle', 'attestation', 'unattested']} />
         </${Dialog}>
   `;

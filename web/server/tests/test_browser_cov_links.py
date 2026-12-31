@@ -12,12 +12,14 @@ from devapp import toast, visit
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import expect
 
+from moolakata import words as msg
+
 # Its tests share one page and its dev server, one after another.
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_links")]
 
 PASSWORD = "moolakata-dev"
 COPIES = '.card:has(h3:text-is("Linked Copies"))'
-AGAIN = {"code": "reauth-required", "detail": "Your password is required again to do this."}
+AGAIN = {"code": "reauth-required", "detail": msg.text("reauth-required")}
 
 
 def copy_row(page):
@@ -441,7 +443,7 @@ def test_a_pause_refuses_a_blank_then_runs_its_time_and_resumes(page):
     dialog = page.locator(".dialog")
     expect(dialog.get_by_role("heading")).to_have_text("Pause the Link with doe-parents")
     dialog.get_by_role("button", name="Pause").click()
-    expect(page.locator("#f-pause-for-err")).to_have_text("This field is required.")
+    expect(page.locator("#f-pause-for-err")).to_have_text(msg.text("duration-required"))
     page.fill("#f-pause-for", "2h")
     expect(dialog).to_contain_text("Resumes on its own")
     dialog.get_by_role("button", name="Pause").click()

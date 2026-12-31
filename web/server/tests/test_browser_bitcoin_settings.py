@@ -19,6 +19,8 @@ from browser import (
     wait,
 )
 
+from moolakata import words as msg
+
 pytestmark = pytest.mark.browser
 
 FORM = 'form.card:has(h3:text-is("Bitcoin"))'
@@ -172,12 +174,12 @@ def test_an_own_esplora_left_blank_is_refused_not_read_as_the_public_one(tmp_pat
         assert value_of(choice) == "esplora"
         page.locator(f"{FORM} #f-esplora-url").wait_for()
         # Nothing is said while it is being filled; Save is when a blank is refused.
-        assert page.locator(f'{FORM} :text("This field is required.")').count() == 0
+        assert page.locator(f'{FORM} :text("{msg.text("esplora-url-required")}")').count() == 0
         page.click(f"{FORM} button.primary:enabled")
-        wait(page, f'{FORM} .err:has-text("This field is required.")', problems)
+        wait(page, f'{FORM} .err:has-text("{msg.text("esplora-url-required")}")', problems)
         assert "bitcoinSource" not in c.get("/ui/api/settings").json()["records"]
         choose(choice, None, "blockstream")
-        assert page.locator(f'{FORM} :text("This field is required.")').count() == 0
+        assert page.locator(f'{FORM} :text("{msg.text("esplora-url-required")}")').count() == 0
         page.click(f"{FORM} button.primary:enabled")
         wait(page, SAVED_TOAST, problems)
         page.locator(SAVED_TOAST).first.wait_for(state="detached", timeout=30_000)

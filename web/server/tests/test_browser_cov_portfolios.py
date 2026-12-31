@@ -13,6 +13,7 @@ from browser import PASSWORD, RESET_RETRIES, asked_discard, made, open_page, sig
 from edits import make, remove, share
 from playwright.sync_api import expect
 
+from moolakata import words as msg
 from moolakata.dev.waits import until
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_portfolios")]
@@ -114,9 +115,9 @@ def test_a_refusal_at_a_field_the_dialog_doesnt_draw_shows_in_its_bar(browser, h
     joint = pia["joint"]
     refused = json.dumps({
         "status": 422, "code": "save-refused",
-        "detail": "Nothing was saved: not every change is accepted.",
+        "detail": msg.text("save-refused"),
         "errors": [{"field": "accountIds", "code": "owner-only",
-                    "message": "Only the owner chooses the accounts.", "id": joint["id"]}],
+                    "message": msg.text("owner-only"), "id": joint["id"]}],
     })  # fmt: skip
     page, problems = as_pia(browser, h, f"/ui/portfolios/{joint['id']}", "h1, h2")
     page.get_by_role("button", name="Edit", exact=True).click()
@@ -128,10 +129,10 @@ def test_a_refusal_at_a_field_the_dialog_doesnt_draw_shows_in_its_bar(browser, h
     )
     dialog.locator("#f-name").fill("Joint fund")
     dialog.locator("footer button.primary").click()
-    said = dialog.locator(".info-bar[role=alert]", has_text="Only the owner chooses the accounts.")
+    said = dialog.locator(".info-bar[role=alert]", has_text=msg.text("owner-only"))
     said.wait_for()
     # The field the dialog does not draw is named by its words already: no label (S12.15.4).
-    assert said.inner_text().strip() == "Only the owner chooses the accounts."
+    assert said.inner_text().strip() == msg.text("owner-only")
     assert dialog.locator(".err").count() == 0, "no field of the dialog's holds it"
     page.unroute("**/ui/api/save")
     escaped(page, page.locator(".dialog"))
@@ -155,9 +156,7 @@ def test_new_portfolio_refuses_an_account_no_longer_shared_at_the_accounts(brows
     try:
         dialog.locator("footer button.primary").click()
         wait(page, ".dialog fieldset .err", problems)
-        assert dialog.locator("fieldset .err").inner_text() == (
-            "Must be accounts you own or that are shared with you."
-        )
+        assert dialog.locator("fieldset .err").inner_text() == msg.text("account-unshared")
     finally:
         made(share(h.c, "account", h.checking["id"], users={pia["id"]: "read"}))
     checking.locator("input[type=checkbox]").uncheck()

@@ -10,6 +10,8 @@ from browser import GRID_ROWS, press_in_dialog
 from devapp import visit
 from playwright.sync_api import expect
 
+from moolakata import words as msg
+
 # Its tests share one page and its dev server, one after another.
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("words_saved")]
 
@@ -66,7 +68,7 @@ def test_words_closed_unsaved_ask_for_no_pull(page):
 
 def test_a_done_the_server_cant_take_stays_open_and_says_why(page):
     visit(page, "/ui/settings/links")
-    no_key = {"status": 409, "code": "no-key", "detail": "This copy has no access key yet."}
+    no_key = {"status": 409, "code": "no-key", "detail": msg.text("no-key")}
     page.route(
         "**/ui/api/settings/links/*/copy-key/saved",
         lambda route: route.fulfill(
@@ -81,7 +83,7 @@ def test_a_done_the_server_cant_take_stays_open_and_says_why(page):
     page.check("#f-words-saved")
     done = dialog.get_by_role("button", name="Done", exact=True)
     done.click()
-    expect(dialog.locator(".notice.bad")).to_contain_text("This copy has no access key yet.")
+    expect(dialog.locator(".notice.bad")).to_contain_text(msg.text("no-key"))
     expect(dialog.locator(".words .word")).to_have_count(12)  # the words stay to be saved
     done.click()  # the next one is taken
     expect(dialog).to_have_count(0)

@@ -10,6 +10,8 @@ from edits import make
 from joined import join, signed_in_as, their_client
 from playwright.sync_api import expect
 
+from moolakata import words as msg
+
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("assumption_sets")]
 
 FORM = "form.card:has(#f-assumption-set)"
@@ -54,7 +56,7 @@ def test_a_set_is_added_renamed_made_the_default_and_deleted(browser, household)
     choose(page, "#f-assumption-set", "new")
     page.locator(".dialog #f-name").fill("Careful")
     page.locator(".dialog").get_by_role("button", name="Save", exact=True).click()
-    expect(page.locator(".dialog")).to_contain_text("Already taken: you have a set by that name.")
+    expect(page.locator(".dialog")).to_contain_text(msg.text("name-taken"))
     page.keyboard.press("Escape")
     # Rename… is kept in the card's draft, saved with Save; while changed, the picker is off.
     _named(page, "Rename…").click()
@@ -134,14 +136,14 @@ def test_a_sets_name_and_delete_are_refused_where_they_should_be(browser, househ
     # A blank name, in New Set…
     choose(page, "#f-assumption-set", "new")
     page.locator(".dialog").get_by_role("button", name="Save", exact=True).click()
-    expect(page.locator(".dialog")).to_contain_text("This field is required.")
+    expect(page.locator(".dialog")).to_contain_text(msg.text("set-name-required"))
     page.keyboard.press("Escape")
     expect(page.locator(".dialog")).to_have_count(0)
     # A name another set has, in Rename…
     _named(page, "Rename…").click()
     page.locator(".dialog #f-name").fill("My assumptions")
     page.locator(".dialog").get_by_role("button", name="Done", exact=True).click()
-    expect(page.locator(".dialog")).to_contain_text("Already taken: you have a set by that name.")
+    expect(page.locator(".dialog")).to_contain_text(msg.text("name-taken"))
     page.keyboard.press("Escape")
     # Delete… answered No keeps it.
     _named(page, "Delete…").click()

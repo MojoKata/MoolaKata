@@ -10,6 +10,8 @@ from playwright.sync_api import expect
 from test_descriptors import TR_XPUB, as_xpub
 from test_wallets import HEX, WIF, XPRV, XPUB, ZPUB
 
+from moolakata import words as msg
+
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_wallet")]
 
 CARD = '.card:has(h3:text-is("Keys and Addresses"))'
@@ -72,11 +74,7 @@ def test_the_keys_box_clears_each_kind_of_secret_before_anything_is_sent(browser
     ]
     for text, what in cases:
         box.fill(text)
-        expect(err).to_have_text(
-            f"That looks like a {what}, which this server never accepts. Nothing was saved: "
-            "enter an extended public key (xpub, ypub or zpub), a public descriptor or "
-            "addresses instead."
-        )
+        expect(err).to_have_text(msg.text("wallet-secret-typed", {"what": what}))
         expect(box).to_have_value("")
     # Words broken by other text, twice over, are no phrase.
     box.fill("abandon abandon 1x2 bc1q9 about abandon zz9 about")

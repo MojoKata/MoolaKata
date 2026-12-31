@@ -13,6 +13,7 @@ import { Failed, Loading } from '../kit/bits.js';
 import { toast } from '../kit/toast.js';
 import { Action } from '../kit/state.js';
 import { ListGrid } from './listgrid.js';
+import { text } from '../kit/words.js';
 
 const SCRIPT = /** @type {Record<string, string>} */ ({
   p2pkh: 'legacy (1…)',
@@ -65,9 +66,8 @@ export function looksSecret(text) {
   return null;
 }
 
-/** @param {string} what */
-const refusal = (what) =>
-  `That looks like a ${what}, which this server never accepts. Nothing was saved: enter an extended public key (xpub, ypub or zpub), a public descriptor or addresses instead.`;
+/** A secret typed, refused at once (R3.6), in the server's words for it. @param {string} what */
+const refusal = (what) => text('wallet-secret-typed', { what });
 
 /**
  * The keys box and gap limit, fields of the account's draft in the New account form and the

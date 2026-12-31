@@ -5,6 +5,9 @@ digits, a paste read whole, and what each way of holding a number reports."""
 from conftest import open_page
 from playwright.sync_api import expect
 
+from moolakata import words as msg
+from moolakata import words as table
+
 
 def field(page, demo: str):
     return page.locator(f"[data-demo='{demo}'] input")
@@ -69,7 +72,9 @@ def test_a_paste_is_read_as_a_whole_amount(page, kit):
     # A letter is refused and marked with what the field takes.
     page.keyboard.press("x")
     expect(f).to_have_value("1,234.50")
-    expect(f).to_have_attribute("data-tip", "Invalid characters (allowed: digits, . and -).")
+    expect(f).to_have_attribute(
+        "data-tip", msg.text("chars-allowed", {"allowed": "digits, . and -"})
+    )
 
 
 def test_typed_as_written_the_commas_appear_and_the_caret_keeps_its_digits(page, kit):
@@ -91,7 +96,7 @@ def test_typed_as_written_the_commas_appear_and_the_caret_keeps_its_digits(page,
     # A minus is no quantity's here: refused and marked.
     page.keyboard.press("-")
     expect(f).to_have_value("1,394,567")
-    expect(f).to_have_attribute("data-tip", "Invalid characters (allowed: digits and .).")
+    expect(f).to_have_attribute("data-tip", msg.text("chars-allowed", {"allowed": "digits and ."}))
 
 
 def test_leaving_a_field_typed_as_written_pads_its_places(page, kit):
@@ -115,7 +120,7 @@ def test_bounds_fill_in_and_refuse(page, kit):
     expect(f).to_have_value("5,000.00")
     page.keyboard.press("Tab")
     expect(f).to_have_attribute("aria-invalid", "true")
-    assert "At most" in (f.get_attribute("data-tip") or "")
+    assert "must be at most" in (f.get_attribute("data-tip") or "")
 
 
 def test_off_and_read(page, kit):
@@ -133,7 +138,7 @@ def test_each_way_of_holding_a_number_reports_what_it_holds(page, kit):
     page.keyboard.type("12.5")
     expect(report(page, "held-number")).to_have_text("12.5")
     page.keyboard.type("1234567890123")
-    expect(f).to_have_attribute("data-tip", "At most 15 digits.")
+    expect(f).to_have_attribute("data-tip", msg.text("digits-too-many", {"n": 15}))
     # Cents: a BigInt of the smallest unit.
     cents = field(page, "held-minor")
     expect(cents).to_have_value("1,234.56")
@@ -171,5 +176,5 @@ def test_bitcoin_is_typed_in_the_pages_unit_unless_the_field_names_its_own(page,
     # Sats are whole: a point is refused as typed, and the field keeps what it had.
     sats.press("End")
     page.keyboard.type(".")
-    expect(sats).to_have_attribute("data-tip", "Must be a whole number.")
+    expect(sats).to_have_attribute("data-tip", table.text("invalid-int-from-float"))
     expect(sats).to_have_value("100,000,000")
