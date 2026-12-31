@@ -329,3 +329,12 @@
           and a test holds that no HTML sink (`innerHTML =`, `outerHTML =`,
           `insertAdjacentHTML(`, `dangerouslySetInnerHTML`) appears in the browser app's code
           outside its vendored libraries.
+       6. **A stored message keeps its code, its values and the words made when it was
+          stored** (an alert's title, why a link's last exchange failed, why an email failed,
+          docs/schema.md §11), and is read from its code and values while the table has the
+          code and the values give every name its template takes, else by the words kept: a
+          code the code no longer raises leaves the table, and its rows read as they did.
+          Words from outside the table (a linked server's, Courier's, the connector's, a
+          library's) are one value, kept as they came. An email's words are Courier's table's,
+          each sentence a code named with the email's values (S19.7.3), its subject starting
+          *MoolaKata · *.

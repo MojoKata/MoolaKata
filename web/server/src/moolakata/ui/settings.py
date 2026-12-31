@@ -13,11 +13,12 @@ from sqlalchemy import false, func, select, text
 from .. import activity, clock, mailcheck, settings, timezones
 from ..errors import FieldError, Problem, refuse, refuse_all
 from ..people import owners
+from ..said import Said
 from ..store import scoping
 from ..store.entities.core import Setting
 from ..store.sortings import ordered
 from . import save
-from .conventions import Deleted, ExactRoute, Model
+from .conventions import Deleted, ExactRoute, Model, SaidText
 from .deps import Caller, admin, server
 from .imports import JobOut, accepted
 from .welcome import Offered
@@ -428,7 +429,7 @@ class OutboxEmail(Model):
     sentAt: dt.datetime | None
     failedAt: dt.datetime | None
     reply: str | None
-    error: str | None
+    error: SaidText | None  # why it failed or waits (S17.3.11)
 
 
 class EmailView(Model):
@@ -436,7 +437,7 @@ class EmailView(Model):
     # Courier is paired and confirmed, so a password can be sealed for it (S19.6.2).
     sealable: bool
     # Why emails wait for Courier now (S16.2: *waiting for Courier*); none when it takes them.
-    courier: str | None
+    courier: SaidText | None
     outbox: list[OutboxEmail]
 
 
@@ -685,7 +686,8 @@ def email_test(request: Request, c: Caller = Depends(admin)):
     if smtp is None:
         raise Problem(422, "smtp-not-set", {}, [FieldError("smtpHost", "smtp-not-set")])
     if where is None:
-        raise Problem(409, "courier-away", {"why": away or "Courier is locked"})
+        why = away or Said("said-courier-locked")
+        raise Problem(409, "courier-away", {"why": why.plain()})
     test = Email(c.user.email, "test", {"server": name})
     values = mailcheck.check(test.template, test.values, smtp.address)
     call = courier_mail.body(ids.new_id("Email"), smtp, test.to, test.template, values,
@@ -693,11 +695,11 @@ def email_test(request: Request, c: Caller = Depends(admin)):
     try:
         answer = courier_mail.send(srv, where, call)
     except courier_mail.Away as e:
-        raise Problem(502, "courier-away", {"why": e.why}) from None
+        raise Problem(502, "courier-away", {"why": e.why.plain()}) from None
     if answer.capped:
         courier_mail.capped(srv)
     if answer.result != "sent":
-        why = answer.why or answer.reply or answer.result
+        why = answer.why.plain() if answer.why else answer.reply or answer.result
         raise Problem(502, "smtp-failed", {"why": why})
     return TestEmail(to=c.user.email)
 

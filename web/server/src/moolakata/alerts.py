@@ -12,7 +12,6 @@ account's name or figures (S10.2).
 """
 
 import datetime as dt
-import json
 import logging
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
@@ -21,7 +20,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import and_, false, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
-from . import clock, ids, settings, timezones, words
+from . import clock, ids, said, settings, timezones
 from .said import Said
 from .store.entities.alerts import Alert, AlertState
 from .store.entities.users import User
@@ -61,24 +60,27 @@ def check(fn: Check) -> Check:
 
 
 def _kept(x: Said | None) -> tuple[str | None, str]:
-    """Words as an alert keeps them: their code and their values as JSON, a value no JSON holds
-    (a date, an amount) as its text, as the formatter takes it."""
-    if x is None:
-        return None, "{}"
-    return x.code, json.dumps(x.values, default=str, sort_keys=True, ensure_ascii=False)
+    """Words as an alert keeps them, but for the words made then: their code and values."""
+    return said.kept(x)[:2]
 
 
-def _words(code: str | None, values: str) -> str:
-    return words.text(code, json.loads(values)) if code else ""
+def title_of(a: Alert) -> Said | str:
+    """An alert's title, made from its code and values when it is read while the table makes
+    them, else as it was made when the alert was raised (S12.11, S17.3.11)."""
+    return said.read(a, "title")
 
 
-def title_of(a: Alert) -> str:
-    """An alert's title, made from its code and values when it is read (S12.11, S17.3.11)."""
-    return _words(a.titleCode, a.titleValues)
+def about_of(a: Alert) -> Said | str | None:
+    return said.read(a, "about")
 
 
-def about_of(a: Alert) -> str:
-    return _words(a.aboutCode, a.aboutValues)
+def resolution_of(a: Alert) -> Said | str | None:
+    return said.read(a, "resolution")
+
+
+def _text(x: Said | str | None) -> str:
+    """Words read back as one text, an email's value: none as none."""
+    return said.written(x) or ""
 
 
 def _shown(a: Alert) -> tuple:
@@ -86,8 +88,8 @@ def _shown(a: Alert) -> tuple:
 
 
 def _keep(a: Alert, cause: Cause) -> None:
-    a.titleCode, a.titleValues = _kept(cause.title)
-    a.aboutCode, a.aboutValues = _kept(cause.about)
+    said.keep(a, "title", cause.title)
+    said.keep(a, "about", cause.about)
     a.link, a.fix = cause.link, cause.fix
 
 
@@ -109,7 +111,7 @@ def price_sources(s: Session, server) -> Iterable[Cause]:
     limit = settings.span(s, "alertSourceMinutes")
     now = clock.now()
     for src in enabled(s, server.config.dev):
-        if not src.lastError:
+        if not src.lastErrorCode:
             continue
         since = src.lastOkAt or src.createdAt
         label = SOURCES[src.name].label if src.name in SOURCES else src.name
@@ -117,7 +119,7 @@ def price_sources(s: Session, server) -> Iterable[Cause]:
             key=f"prices:{src.name}",
             kind="source-failing",
             title=Said("alert-price-source-title", {"label": label, "ago": _ago(now - since)}),
-            about=Said("alert-price-source-about", {"error": src.lastError}),
+            about=Said("alert-price-source-about", {"error": said.text_of(src, "lastError")}),
             link="/ui/settings/prices",
             fix="Prices Settings",
             icon="sync",
@@ -233,7 +235,10 @@ def linked_servers(s: Session, server) -> Iterable[Cause]:
         refusing = Cause(
             key=f"link-refused:{link.id}",
             kind="link-refusing",
-            title=Said("alert-link-refusing-title", {"name": name, "refusal": link.refusal}),
+            title=Said(
+                "alert-link-refusing-title",
+                {"name": name, "refusal": said.text_of(link, "refusal")},
+            ),
             about=Said("alert-linked-server-about"),
             link="/ui/settings/links",
             fix="Linked Servers",
@@ -250,7 +255,7 @@ def linked_servers(s: Session, server) -> Iterable[Cause]:
             icon="link",
         )
         if link.state == "paused":
-            if link.refusal:
+            if link.refusalCode:
                 yield refusing
             if link.peerRefusal:
                 yield refused_by
@@ -279,11 +284,11 @@ def linked_servers(s: Session, server) -> Iterable[Cause]:
                 icon="link",
             )
             continue
-        if link.refusal:
+        if link.refusalCode:
             yield refusing
         if link.peerRefusal:
             yield refused_by
-        if link.failingSince and link.lastError:
+        if link.failingSince and link.lastErrorCode:
             yield Cause(
                 key=f"link:{link.id}",
                 kind="source-failing",
@@ -291,7 +296,9 @@ def linked_servers(s: Session, server) -> Iterable[Cause]:
                     "alert-link-unreached-title",
                     {"name": name, "ago": _ago(now - link.failingSince)},
                 ),
-                about=Said("alert-link-unreached-about", {"error": link.lastError}),
+                about=Said(
+                    "alert-link-unreached-about", {"error": said.text_of(link, "lastError")}
+                ),
                 link="/ui/settings/links",
                 fix="Linked Servers",
                 icon="link",
@@ -422,7 +429,7 @@ def connector(s: Session, server) -> Iterable[Cause]:
         title = Said(
             "alert-connection-title", {"label": c.label, "needs": "yes" if needs else "no"}
         )
-        about = Said("alert-connection-about", {"why": c.message or c.driver})
+        about = Said("alert-connection-about", {"why": said.text_of(c, "message") or c.driver})
         # Admins, and the owner of each account it keeps current (S18.5.3).
         owners = {c.ownerId} | set(
             s.scalars(
@@ -451,7 +458,7 @@ def connector(s: Session, server) -> Iterable[Cause]:
             title=title,
             about=Said(
                 "alert-connection-admins-about",
-                {"owner": owner.displayName, "why": c.message or c.driver},
+                {"owner": owner.displayName, "why": said.text_of(c, "message") or c.driver},
             )
             if owner is not None
             else about,
@@ -569,7 +576,7 @@ def email(s: Session, server) -> Iterable[Cause]:
         key="mail",
         kind="source-failing",
         title=Said("alert-email-title", {"waiting": len(waiting)}),
-        about=Said("alert-email-courier-about", {"why": away})
+        about=Said("alert-email-courier-about", {"why": away.plain()})
         if away
         else Said("alert-email-smtp-about", {"why": latest}),
         link="/ui/settings/email",
@@ -770,13 +777,14 @@ def act(a: Alert) -> tuple[str | None, str | None]:
     return None, None
 
 
-def resolve(s: Session, key: str, resolution: str) -> None:
+def resolve(s: Session, key: str, resolution: Said) -> None:
     """The open alert of a cause a person just cleared, resolved at once rather than at the
     next run of the checks (S12.11.2)."""
     for a in s.scalars(
         ordered(select(Alert).where(Alert.causeKey == key, Alert.resolvedAt.is_(None)), "default")
     ):
-        a.resolvedAt, a.resolution = clock.now(), resolution
+        a.resolvedAt = clock.now()
+        said.keep(a, "resolution", resolution)
 
 
 @check
@@ -1195,7 +1203,8 @@ def evaluate(server) -> list[Alert]:
         for alert_id in resolve:
             a = s.get(Alert, alert_id)
             if a is not None and a.resolvedAt is None:
-                a.resolvedAt, a.resolution = now, "the cause cleared"
+                a.resolvedAt = now
+                said.keep(a, "resolution", Said("alert-resolved-cleared"))
         for alert_id, (cause, opens) in change.items():
             a = s.get(Alert, alert_id)
             if a is None or a.resolvedAt is not None:
@@ -1212,6 +1221,7 @@ def evaluate(server) -> list[Alert]:
                 causeKey=cause.key,
                 userId=cause.user_id,
                 titleCode="",
+                titleText="",
                 icon=cause.icon,
                 seenSince=since,
                 openedAt=now if since + cause.delay <= now else None,
@@ -1299,8 +1309,8 @@ def _announce(s: Session, server, a: Alert) -> None:
                 "alert",
                 {
                     "name": u.displayName,
-                    "title": title_of(a)[:200],
-                    "about": about_of(a)[:500],
+                    "title": _text(title_of(a))[:200],
+                    "about": _text(about_of(a))[:500],
                     "fix": a.fix or "See It",
                     "link": _where(s, server, a),
                 },
@@ -1431,7 +1441,8 @@ def daily_summaries(server) -> int:
             if not fresh:
                 continue
             listed = [
-                {"title": title_of(a)[:200], "about": about_of(a)[:500]} for a in fresh[:DIGEST]
+                {"title": _text(title_of(a))[:200], "about": _text(about_of(a))[:500]}
+                for a in fresh[:DIGEST]
             ]
             server.services.mailer.send(
                 s,

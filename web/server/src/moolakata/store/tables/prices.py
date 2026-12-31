@@ -13,7 +13,7 @@ from sqlalchemy import (
 )
 
 from ..types import Day, Dec, UtcTimestamp
-from ._base import Seen, exception, record, unique_live
+from ._base import Seen, exception, record, said, unique_live
 
 PriceSource = record(
     "PriceSource",
@@ -25,7 +25,7 @@ PriceSource = record(
     Column("preference", Text, nullable=False, server_default=text("'{}'")),
     Column("lastRunAt", UtcTimestamp),
     Column("lastOkAt", UtcTimestamp),
-    Column("lastError", Text),
+    *said("lastError"),  # why its last run failed (S17.3.11)
     Column("createdById", Text, ForeignKey("User.id"), nullable=False),
     seen=Seen.admin(),
     sortings={"default": ("createdAt", "id")},

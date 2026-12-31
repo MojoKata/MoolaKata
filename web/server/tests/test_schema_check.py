@@ -6,7 +6,7 @@ from sqlalchemy import Boolean, CheckConstraint, Column, Computed, ForeignKey, M
 
 from moolakata.store import access_views, schema_check, views
 from moolakata.store.tables import metadata
-from moolakata.store.tables._base import DELETED, DELETED_BY, Seen
+from moolakata.store.tables._base import DELETED, DELETED_BY, SAID, Seen, said
 
 SERVER = {"softDelete": False, "exception": "§4.4", "seen": Seen.server()}
 
@@ -430,3 +430,68 @@ def test_a_record_table_soft_deletes_and_a_counter_does_not():
         "store.db: Tally is a counter (schema.md §10) and soft-deletes nothing",
         "store.db: Uniq has a UNIQUE column that counts deleted rows (schema.md §4.3)",
     ]
+
+
+def _listed(*columns: str) -> str:
+    """schema.md §3, empty, and §11's list of these columns, each with a reason."""
+    rows = "\n".join(f"| `{c}` | a reason |" for c in columns)
+    return _prefixes() + f"\n## 11. Stored messages\n\n| Column | Why |\n|---|---|\n{rows}\n"
+
+
+def test_a_stored_message_is_its_code_its_values_and_its_words():
+    """§5.8: `said` declares the three columns; one missing, values that may be empty or have
+    another default, or words not set exactly when the code is, is named."""
+    md = MetaData()
+    Table("Whole", md, *said("why"), *said("title", required=True), info=SERVER)
+    Table("Half", md, *said("why")[:2], info=SERVER)
+    tag = {SAID: "why"}
+    Table("Open", md, Column("whyCode", Text, info=tag), Column("whyValues", Text, info=tag),
+          Column("whyText", Text, info=tag), info=SERVER)  # fmt: skip
+    Table("Uneven", md, Column("whyCode", Text, nullable=False, info=tag),
+          *said("why")[1:], info=SERVER)  # fmt: skip
+    assert _problems(md) == [
+        "Half.why: a stored message is whyCode, whyValues and whyText",
+        "Open.whyValues: NOT NULL, '{}' by default",
+        "Uneven.whyText: set exactly when whyCode is",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("column", "wordy"),
+    [("error", True), ("lastError", True), ("message", True), ("reason", True),
+     ("refusal", True), ("peerRefusal", True), ("resolution", True), ("text", True),
+     ("readErrorText", True), ("why", True), ("reply", True), ("lastFailure", True),
+     ("ciphertext", False), ("errors", False), ("reasonable", False), ("note", False),
+     ("context", False), ("textId", False)],
+)  # fmt: skip
+def test_a_column_named_for_words_is_a_stored_message_or_listed(column, wordy):
+    """§11: a column whose name says it holds words is one of a message's three, or listed in
+    §11 with why; one listed that holds no words, or no longer is, is named too."""
+    md = MetaData()
+    Table("Thing", md, Column(column, Text), info=SERVER)
+    named = [f"Thing.{column} holds words: its code, values and words (schema.md §11)"]
+    assert _problems(md) == (named if wordy else [])
+    assert _problems(md, _listed(f"Thing.{column}")) == [], "listed, with why: held to nothing"
+
+
+def test_s11_lists_only_columns_that_are_there_and_hold_no_stored_message():
+    md = MetaData()
+    Table("Thing", md, Column("error", Text), *said("why"), info=SERVER)
+    assert _problems(md, _listed("Thing.error", "Thing.whyText", "Thing.gone", "Other.why")) == [
+        "schema.md §11 lists Other.why, which holds no words",
+        "schema.md §11 lists Thing.gone, which holds no words",
+        "schema.md §11 lists Thing.whyText, which holds no words",
+    ]
+    assert schema_check.not_said(_prefixes()) == set(), "no §11: nothing listed"
+
+
+def test_the_servers_listed_columns_are_s11s_own():
+    """The real §11 names the columns it lists and nothing past its table."""
+    assert schema_check.not_said() == {
+        ("Courier", "lastFailure"),
+        ("CourierCredential", "problem"),
+        ("Document", "text"),
+        ("Link", "peerRefusal"),
+        ("QueuedEmail", "reply"),
+        ("TaskRun", "error"),
+    }

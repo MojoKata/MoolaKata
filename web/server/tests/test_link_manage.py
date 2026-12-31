@@ -9,6 +9,7 @@ import hashlib
 import json
 import threading
 
+import kept_words as stored
 import pytest
 from conftest import make_user, sign_in
 from edits import attach, make, saved, share
@@ -178,22 +179,28 @@ def test_a_certificate_key_presented_unannounced_waits_for_an_admin_and_the_link
     said = "peer.test presented a certificate key other than the one this link was made with."
     peer.answer = _refusing(client.LinkError("certificate-changed", said=said, offered=ROGUE))
     first = _link(server, peerCert=PINNED, peerCertNext=NEXT)
-    again = _link(server, peerCert=PINNED, lastError="unreachable", failingSince=EARLIER)
+    again = _link(
+        server, peerCert=PINNED, **stored.columns("lastError", "unreachable"), failingSince=EARLIER
+    )
     for link_id in (first, again):
         with pytest.raises(client.LinkError) as e:
             manage.call(server, link_id, "/link/v1/ping")
         assert e.value.code == "certificate-changed"
     row = _row(server, first)
     assert (row.peerCert, row.peerCertNext, row.peerCertOffered) == (PINNED, NEXT, ROGUE)
-    assert (row.lastError, row.failingSince) == (said, NOW)
+    assert (stored.text_of(row, "lastError"), row.failingSince) == (said, NOW)
     row = _row(server, again)
-    assert (row.peerCertOffered, row.lastError, row.failingSince) == (ROGUE, said, EARLIER)
+    assert (row.peerCertOffered, stored.text_of(row, "lastError"), row.failingSince) == (
+        ROGUE,
+        said,
+        EARLIER,
+    )
 
     admin, before = _admin(server), _activity_ids(server)
     manage.accept_certificate(server, first, admin)
     row = _row(server, first)
     assert (row.peerCert, row.peerCertNext, row.peerCertOffered) == (ROGUE, None, None)
-    assert (row.lastError, row.failingSince) == (None, None)
+    assert (stored.text_of(row, "lastError"), row.failingSince) == (None, None)
     assert _activity_since(server, before) == [
         ("link.certificate-accepted", admin, "link", first, True)
     ]
@@ -214,7 +221,7 @@ def test_a_peer_with_no_link_with_this_one_marks_the_link_broken_and_says_what_t
             manage.call(server, link_id, "/link/v1/exchange", {})
         assert (e.value.code, e.value.message) == ("not-linked", "no such link")
     got = {
-        link_id: (r.state, r.brokenAt, r.lastError, r.failingSince)
+        link_id: (r.state, r.brokenAt, stored.text_of(r, "lastError"), r.failingSince)
         for link_id in (fresh, failing, ended)
         for r in [_row(server, link_id)]
     }
@@ -248,7 +255,9 @@ def test_an_answer_over_the_pinned_certificate_keeps_it_and_one_over_the_announc
 def test_an_announcement_of_no_new_certificate_key_changes_nothing(server):
     """§4.5: only a fingerprint other than the pinned one is kept as the next; anything else
     leaves the link's keys and its failure as they were."""
-    alone = _link(server, peerCert=PINNED, lastError="unreachable", failingSince=EARLIER)
+    alone = _link(
+        server, peerCert=PINNED, **stored.columns("lastError", "unreachable"), failingSince=EARLIER
+    )
     waiting = _link(server, peerCert=PINNED, peerCertNext=NEXT)
     for link_id in (alone, waiting):
         for said in ("not one", PINNED, None):
@@ -256,7 +265,7 @@ def test_an_announcement_of_no_new_certificate_key_changes_nothing(server):
             assert manage.answer_certificate(server, row, {"fingerprint": said}) == {"ok": True}
     row = _row(server, alone)
     assert (row.peerCert, row.peerCertNext, row.peerCertOffered) == (PINNED, None, None)
-    assert (row.lastError, row.failingSince) == ("unreachable", EARLIER)
+    assert (stored.text_of(row, "lastError"), row.failingSince) == ("unreachable", EARLIER)
     row = _row(server, waiting)
     assert (row.peerCert, row.peerCertNext, row.peerCertOffered) == (PINNED, NEXT, None)
 
@@ -825,7 +834,10 @@ def test_approving_a_request_names_the_admin_and_tells_the_other_server_when_it_
         assert (row.state, row.approvedById, row.approvedAt) == ("active", admin, NOW)
         assert _activity_since(server, before) == [("link.approved", admin, "link", link_id, True)]
         assert [path for _, path, _ in peer.calls][:1] == ["/link/v1/exchange"]
-    assert (_row(server, unreached).lastError, _row(server, unreached).failingSince) == (
+    assert (
+        stored.text_of(_row(server, unreached), "lastError"),
+        _row(server, unreached).failingSince,
+    ) == (
         UNREACHABLE.message,
         NOW,
     )
@@ -950,7 +962,7 @@ def _set_row(srv, link_id: str, **values) -> None:
     with srv.db.tx(unscoped="test") as s:
         row = s.get(Link, link_id)
         for k, v in values.items():
-            setattr(row, k, v)
+            stored.assign(row, k, v)
 
 
 def _answer(state: str = "active", **more) -> dict:
@@ -975,7 +987,7 @@ def test_a_link_waiting_for_the_other_servers_admin_sends_no_directory_and_waits
     assert manage.exchange(server, link_id) is None
     assert _sent(peer) == [{"have": 4, "wantFull": False}]
     row = _row(server, link_id)
-    assert (row.state, row.lastError, row.failingSince, row.lastOkAt) == (
+    assert (row.state, stored.text_of(row, "lastError"), row.failingSince, row.lastOkAt) == (
         "pending",
         None,
         None,
@@ -999,7 +1011,9 @@ def test_a_link_approved_over_there_turns_active_and_sends_its_directory_at_once
     ]
     row = _row(server, link_id)
     assert (row.state, row.lastOkAt, row.failingSince) == ("active", NOW, None)
-    assert row.lastError == (manage.PEER_PAUSED if there == "paused" else None)
+    assert stored.text_of(row, "lastError") == (
+        manage.PEER_PAUSED.plain() if there == "paused" else None
+    )
 
 
 def test_a_link_paused_here_sends_its_removals_alone_and_its_copy_key_only_once_it_has_one(
@@ -1060,7 +1074,11 @@ def test_an_exchange_refused_for_now_or_failing_says_so_on_the_link(server, peer
             manage.exchange(server, link_id)
         assert e.value is refusal
         row = _row(server, link_id)
-        assert (row.state, row.lastError, row.failingSince) == ("active", said, failing)
+        assert (row.state, stored.text_of(row, "lastError"), row.failingSince) == (
+            "active",
+            said,
+            failing,
+        )
 
 
 def test_an_exchange_the_peer_ended_or_has_no_link_for_is_kept_as_the_call_said(server, peer):
@@ -1076,7 +1094,12 @@ def test_an_exchange_the_peer_ended_or_has_no_link_for_is_kept_as_the_call_said(
     )
     assert manage.exchange(server, ended) is None
     row = _row(server, ended)
-    assert (row.state, row.endedAt, row.lastError, row.failingSince) == ("ended", NOW, None, None)
+    assert (row.state, row.endedAt, stored.text_of(row, "lastError"), row.failingSince) == (
+        "ended",
+        NOW,
+        None,
+        None,
+    )
 
     broken = _link(server)
     peer.answer = _exchanges(
@@ -1090,7 +1113,7 @@ def test_an_exchange_the_peer_ended_or_has_no_link_for_is_kept_as_the_call_said(
         manage.exchange(server, broken)
     assert e.value.code == "not-linked"
     row = _row(server, broken)
-    assert (row.brokenAt, row.lastError, row.failingSince) == (
+    assert (row.brokenAt, stored.text_of(row, "lastError"), row.failingSince) == (
         NOW,
         words.text("link-gone-there"),
         NOW,
@@ -1172,10 +1195,14 @@ def test_a_change_the_peer_sent_that_fails_here_shows_the_link_refusing_it(serve
     peer.answer = _exchanges(_answer(change={"upTo": 1, "signature": "AAAA"}))
     with pytest.raises(client.LinkError) as e:
         manage.exchange(server, link_id)
-    said = "Change 1 is not signed by the linked server's key."
+    said = words.text("change-unsigned", {"seq": "1"})
     assert (e.value.code, e.value.message) == ("change-failed", said)
     row = _row(server, link_id)
-    assert (row.refusal, row.lastError, row.failingSince) == (said, None, None)
+    assert (stored.text_of(row, "refusal"), stored.text_of(row, "lastError"), row.failingSince) == (
+        said,
+        None,
+        None,
+    )
     # The peer is told, so it shows refused by this side (link-protocol.md §4.3.5).
     assert peer.answer.told == [{"message": said}]
 
@@ -1350,7 +1377,7 @@ def test_a_document_that_cant_be_fetched_is_asked_for_once_in_an_exchange(
     assert asked == ["r1"]
     with server.db.read(unscoped="test") as s:
         f = s.scalars(select(LinkFile).where(LinkFile.linkId == link_id)).one()
-        assert (f.fileId, f.tries, f.error) == ("r1", 1, UNREACHABLE.message)
+        assert (f.fileId, f.tries, stored.text_of(f, "error")) == ("r1", 1, UNREACHABLE.message)
         assert f.missedAt is not None, "not arrived"
     assert _row(server, link_id).gotUpTo == 2
 
@@ -1608,9 +1635,9 @@ def test_an_exchange_answered_here_says_where_this_side_is_and_keeps_the_peers_v
         server,
         gotUpTo=5,
         needsFull=True,
-        lastError="it failed",
+        **stored.columns("lastError", "it failed"),
         failingSince=EARLIER,
-        refusal="it refused",
+        **stored.columns("refusal", "it refused"),
         peerVersion="0.9.0",
         peerProtocol=7,
     )
@@ -1628,8 +1655,8 @@ def test_an_exchange_answered_here_says_where_this_side_is_and_keeps_the_peers_v
     assert (
         row.lastOkAt,
         row.failingSince,
-        row.lastError,
-        row.refusal,
+        stored.text_of(row, "lastError"),
+        stored.text_of(row, "refusal"),
         row.peerVersion,
         row.peerProtocol,
     ) == (NOW, None, None, None, "1.2.0", 3)
@@ -1656,7 +1683,7 @@ def test_a_peer_paused_there_is_answered_with_removals_alone(server, peer):
         "wantFull": False,
         "registryOnly": True,
     }
-    assert _row(server, link_id).lastError == manage.PEER_PAUSED
+    assert stored.text_of(_row(server, link_id), "lastError") == manage.PEER_PAUSED.plain()
 
 
 def test_a_peer_whose_copy_cant_take_data_gets_the_registry_alone(server, peer):
@@ -1667,7 +1694,7 @@ def test_a_peer_whose_copy_cant_take_data_gets_the_registry_alone(server, peer):
     _shared_with_kim(server, link_id)
     out = _answered(server, link_id, {**PEERS, "have": 0, "registryOnly": True})
     assert "users" in out and "registryOnly" not in out
-    assert _row(server, link_id).lastError is None
+    assert _row(server, link_id).lastErrorCode is None
     change = out["change"]
     assert change["items"] and "sealed" not in change and "cursor" not in change
     assert _row(server, link_id).pendingUpTo is None

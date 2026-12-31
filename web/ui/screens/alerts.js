@@ -11,6 +11,7 @@ import { useLocation } from 'preact-iso';
 import { Icon } from '../kit/icon.js';
 import { RowActions } from '../kit/list-actions.js';
 import { toast } from '../kit/toast.js';
+import { plainSaid, said } from '../kit/amount.js';
 
 const EMAILS = /** @type {Record<string, string>} */ ({
   each: 'each alert',
@@ -44,10 +45,14 @@ export default function Alerts() {
       <div class="list-item" style=${{ alignItems: 'flex-start' }}>
         <div class=${'tile ' + (a.resolvedAt ? 't-other' : 't-liability')}><${Icon} name=${a
           .icon} /></div>
-        <div class="grow"><span class="row-name">${a.title}</span>
-          <div class="row-more">${a.about ? a.about + ' · ' : ''}opened ${fmt.moment(a.openedAt)}${a
+        <div class="grow"><span class="row-name">${said(a.title)}</span>
+          <div class="row-more">${a.about ? [...said(a.about), ' · '] : ''}opened ${fmt.moment(
+            a.openedAt,
+          )}${a
               .resolvedAt
-            ? ` · resolved ${fmt.moment(a.resolvedAt)}${a.resolution ? ': ' + a.resolution : ''}`
+            ? ` · resolved ${fmt.moment(a.resolvedAt)}${
+              a.resolution ? ': ' + plainSaid(a.resolution) : ''
+            }`
             : ''}</div></div>
         ${a.resolvedAt
           ? html`<span class="pill ok">resolved</span>`

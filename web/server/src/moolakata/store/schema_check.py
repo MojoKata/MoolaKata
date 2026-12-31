@@ -9,7 +9,7 @@ from sqlalchemy import MetaData, Table
 
 from .. import paths
 from . import access_views, sortings, views
-from .tables._base import COUNTER, DELETED, DELETED_BY, Seen
+from .tables._base import COUNTER, DELETED, DELETED_BY, SAID, Seen
 
 SCHEMA_MD = paths.ROOT / "docs" / "schema.md"
 INFRA = {"SchemaRevision"}
@@ -58,6 +58,7 @@ def check_metadata(metadata: MetaData, text: str | None = None) -> list[str]:
             problems.append(f"schema.md §3: prefix {r.prefix} is listed twice")
         seen.add(r.prefix)
     documented = {r.table: r.prefix for r in rows}
+    exempt = not_said(text)
 
     for t in metadata.sorted_tables:
         problems += _check_names(t)
@@ -78,6 +79,7 @@ def check_metadata(metadata: MetaData, text: str | None = None) -> list[str]:
                 problems.append(f"{t.name} lacks {sorted(KEPT - set(t.c.keys()))} (schema.md §2)")
         problems += _check_soft_delete(t)
         problems += _check_who(t)
+        problems += _check_messages(t, exempt)
         problems += _check_seen(t)
         problems += _check_counters(t)
         problems += check_sortings(t)
@@ -91,6 +93,10 @@ def check_metadata(metadata: MetaData, text: str | None = None) -> list[str]:
     for name in sorted(theirs):
         if sum(name in names for names in elsewhere.values()) > 1:
             problems.append(f"schema.md §10 names {name} in more than one database")
+    for table, column in sorted(exempt):
+        t = metadata.tables.get(table)
+        if t is None or column not in t.c or SAID in t.c[column].info:
+            problems.append(f"schema.md §11 lists {table}.{column}, which holds no words")
     problems += _check_defaults_written(metadata, text)
     return problems
 
@@ -360,6 +366,39 @@ def _check_soft_delete(t: Table) -> list[str]:
         texts = {str(getattr(c, "sqltext", "")) for c in t.constraints}
         if DELETED_BY not in texts:
             out.append(f"{t.name} lacks the soft-delete CHECK")
+    return out
+
+
+# A column whose name says it holds words (schema.md §11).
+WORDS_IN = "Error|Message|Reason|Refusal|Resolution|Why|Problem|Text|Words|Reply|Failure"
+WORDY = re.compile(f"^(?:{WORDS_IN.lower()})$|[a-z0-9](?:{WORDS_IN})$")
+MESSAGES = "## 11. Stored messages"
+
+
+def not_said(text: str | None = None) -> set[tuple[str, str]]:
+    """The columns schema.md §11 lists as named for words yet holding none of MoolaKata's."""
+    text = text if text is not None else SCHEMA_MD.read_text()
+    section = text.split(MESSAGES, 1)[1].split("\n## ", 1)[0] if MESSAGES in text else ""
+    return set(re.findall(r"^\|\s*`([A-Z][A-Za-z]*)\.([a-z][A-Za-z]*)`\s*\|", section, re.M))
+
+
+def _check_messages(t: Table, exempt: set[tuple[str, str]]) -> list[str]:
+    """schema.md §11: words kept beside their code and values, as `said` declares the three;
+    any other column named for words is one §11 lists."""
+    out = []
+    names = {c.info[SAID] for c in t.columns if SAID in c.info}
+    for n in sorted(names):
+        code, values, words = (t.c.get(f"{n}{part}") for part in ("Code", "Values", "Text"))
+        if any(c is None or c.info.get(SAID) != n for c in (code, values, words)):
+            out.append(f"{t.name}.{n}: a stored message is {n}Code, {n}Values and {n}Text")
+        elif values.nullable or str(getattr(values.server_default, "arg", "")) != "'{}'":
+            out.append(f"{t.name}.{n}Values: NOT NULL, '{{}}' by default")
+        elif code.nullable != words.nullable:
+            out.append(f"{t.name}.{n}Text: set exactly when {n}Code is")
+    for c in t.columns:
+        if SAID in c.info or (t.name, c.name) in exempt or not WORDY.search(c.name):
+            continue
+        out.append(f"{t.name}.{c.name} holds words: its code, values and words (schema.md §11)")
     return out
 
 

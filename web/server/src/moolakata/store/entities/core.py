@@ -47,7 +47,9 @@ class QueuedEmail(Record):
     sentAt: dt.datetime | None = None
     failedAt: dt.datetime | None = None
     reply: str | None = None
-    error: str | None = None
+    errorCode: str | None = None
+    errorValues: str = "{}"
+    errorText: str | None = None
     eml: str | None = None  # kept: the message whole as Courier wrote it (S19.7.3.4)
 
 

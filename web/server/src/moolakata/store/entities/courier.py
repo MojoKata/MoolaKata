@@ -29,7 +29,9 @@ class Courier(Record):
     jobs: str = "{}"
     keyHandedAt: dt.datetime | None = None
     wrongKey: bool = False
-    lastError: str | None = None
+    lastFailure: str | None = None
+    lastErrorCode: str | None = None
+    lastErrorValues: str = "{}"
     lastErrorText: str | None = None
     capReachedAt: dt.datetime | None = None
 

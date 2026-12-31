@@ -6,6 +6,7 @@ attention."""
 import datetime as dt
 from decimal import Decimal
 
+import kept_words as kept
 import pytest
 from conftest import make_user, sign_in
 from edits import giving_plan, make, plain, saved, share
@@ -728,7 +729,7 @@ def test_a_failing_dev_only_source_needs_the_admins_of_a_dev_server(server, admi
         ok = clock.now() - dt.timedelta(days=3)
         s.add(PriceSource(createdById=SYSTEM,
                           id=ids.new_id("Src"), name="stub", enabled=True, lastOkAt=ok,
-                          lastError="refused"))  # fmt: skip
+                          **kept.columns("lastError", "refused")))  # fmt: skip
     with server.db.read(user=admin_id) as s:
         admin = SimpleNamespace(id=admin_id, admin=True)
         got = {
@@ -779,7 +780,7 @@ def test_a_price_source_failing_past_the_threshold_needs_the_admins(server, admi
         ok = clock.now() - dt.timedelta(hours=47)
         s.add(PriceSource(createdById=SYSTEM,
                           id=ids.new_id("Src"), name="tiingo", enabled=True, lastOkAt=ok,
-                          lastError="HTTP 401"))  # fmt: skip
+                          **kept.columns("lastError", "HTTP 401")))  # fmt: skip
     assert attention(admin_client, "source-failing") == []
     clock.fix(T0 + dt.timedelta(hours=2))
     (a,) = attention(admin_client, "source-failing")
@@ -795,7 +796,8 @@ def test_a_price_source_failing_for_exactly_the_threshold_needs_nothing_yet(
     does, once."""
     with server.db.tx(unscoped="test") as s:
         s.add(PriceSource(createdById=SYSTEM, id=ids.new_id("Src"), name="tiingo", enabled=True,
-                          lastOkAt=T0 - dt.timedelta(days=2), lastError="HTTP 401"))  # fmt: skip
+                          lastOkAt=T0 - dt.timedelta(days=2),
+                          **kept.columns("lastError", "HTTP 401")))  # fmt: skip
     assert attention(admin_client, "source-failing") == []
     clock.fix(T0 + dt.timedelta(seconds=1))
     assert attention(admin_client, "source-failing") == [

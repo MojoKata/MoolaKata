@@ -7,7 +7,7 @@ import logging
 
 from sqlalchemy import false, select
 
-from .. import activity, clock, ids, settings
+from .. import activity, clock, ids, said, settings
 from ..checkpoints import checkpoint
 from ..store.entities.links import Link, LinkedItem
 from ..store.sortings import ordered
@@ -120,7 +120,7 @@ def reset(srv, link_id: str, by: str) -> None:
         link.needsFull = True
         # A refusal the copy made of its source goes with it, and its worker's stops.
         if link.refusedRelease is not None:
-            link.refusal = None
+            said.keep(link, "refusal", None)
         link.refusedRelease, link.refusedStuck, link.refusedTold = None, False, False
         link.applyDying, link.applyDeaths = None, 0
         activity.record(s, "link.copy-reset", actor=by, **activity.about_link(link_id))

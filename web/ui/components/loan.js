@@ -10,7 +10,7 @@ import { api } from '../api/client.js';
 import { useApi, useList, useSubmit } from '../app/hooks.js';
 import { date, money } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
-import { Amt } from '../kit/amount.js';
+import { Amt, plainSaid } from '../kit/amount.js';
 import { Empty, Failed, Loading } from '../kit/bits.js';
 import { openDialog } from '../kit/dialog.js';
 import { useDialogGuide } from './help.js';
@@ -449,7 +449,9 @@ function KeptRows({ a, i, done }) {
       html`<div class="list-item"><div class="grow">${x.payee || 'Row'}<div
         class="small dim">${date(x.date)}${x.fits ? ' · on or after the start now' : ''}</div></div>
         <${Amt} v=${x.amount} />${
-        x.fits ? null : html`<${StatePill} tone="warn" why=${x.reason}>Before start</${StatePill}>`
+        x.fits
+          ? null
+          : html`<${StatePill} tone="warn" why=${plainSaid(x.reason)}>Before start</${StatePill}>`
       }</div>`
     )}
     <div

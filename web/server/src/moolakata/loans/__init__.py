@@ -225,12 +225,12 @@ def _category_keys(s: Session) -> dict[str, str]:
     }
 
 
-def before_start(what: str, start: dt.date) -> str:
+def before_start(what: str, start: dt.date):
     """The words refusing a loan's payment or draw dated before the loan starts (S1.9.3), for
     an import's row left out, which keeps them."""
-    from .. import words
+    from ..said import Said
 
-    return words.text("date-before-loan", {"what": what, "start": start})
+    return Said("date-before-loan", {"what": what, "start": start})
 
 
 def automatic(recorded: bool, connected: bool) -> str:

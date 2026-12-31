@@ -5,6 +5,7 @@ the shares it brings in and sends, oldest first, and what an invitation or a joi
 import datetime as dt
 import json
 
+import kept_words as kept
 import pytest
 from conftest import make_user, sign_in
 from copyview import copy_engine
@@ -332,8 +333,8 @@ def test_a_link_shows_its_peer_its_times_its_sync_and_its_people_there_by_name(
                 address="https://parents.test", peerKey=keys.b64(key), peerVersion="0.4.1",
                 peerBuild="b" * 64,
                 peerProtocol=1, codeExpiresAt=T0 - 29 * day,  # its code's, joined since
-                lastOkAt=T0 - 2 * hour, lastError="parents.test did not answer",
-                failingSince=T0 - hour, refusal="a change from the future",
+                lastOkAt=T0 - 2 * hour, **kept.columns("lastError", "parents.test did not answer"),
+                failingSince=T0 - hour, **kept.columns("refusal", "a change from the future"),
                 peerRefusal="a directory too long", createdAt=T0 - 30 * day,
                 syncFrom=dt.date(2020, 1, 2), syncThrough=dt.date(2026, 5, 1),
                 syncRecords=1200, syncRecordsTotal=5000, syncFileBytes=10,
@@ -380,8 +381,10 @@ def test_a_link_shows_its_peer_its_times_its_sync_and_its_people_there_by_name(
                         "uploadedAt": None, "pickedBy": None, "pickedAt": None, "choices": [],
                         "noArch": None},
             "peerProtocol": 1, "codeExpiresAt": None, "lastOkAt": _iso(T0 - 2 * hour),
-            "lastError": "parents.test did not answer", "failingSince": _iso(T0 - hour),
-            "refusal": "a change from the future", "peerRefusal": "a directory too long",
+            "lastError": kept.answered("parents.test did not answer"),
+            "failingSince": _iso(T0 - hour),
+            "refusal": kept.answered("a change from the future"),
+            "peerRefusal": "a directory too long",
             "createdAt": _iso(T0 - 30 * day), "endedAt": None, "pausedUntil": None,
             "syncFrom": "2020-01-02", "syncThrough": "2026-05-01", "syncRecords": 1200,
             "syncRecordsTotal": 5000, "syncFileBytes": 10, "syncFileBytesTotal": 40,

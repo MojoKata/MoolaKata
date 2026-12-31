@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 from sqlalchemy import false, select
 
-from .. import activity, clock, ids, settings
+from .. import activity, clock, ids, said, settings
 from ..links import keys
 from ..store.entities.accounts import Account
 from ..store.entities.connector import Connection, Connector
@@ -382,7 +382,9 @@ def apply_report(
             state = rep.get("state")
             if state in STATES:
                 c.state = state
-            c.message = _short(rep.get("message"))
+            # The connector's own words, as they came (S17.3.11).
+            told = _short(rep.get("message"))
+            said.keep(c, "message", said.given(told) if told else None)
             c.lastRunAt = _when(rep.get("lastRunAt")) or c.lastRunAt
             added = rep.get("lastRunAdded")
             # A count, or unknown: what a column holds and the page shows whole.
@@ -537,7 +539,7 @@ def credential_taken(srv, row: Connector, connection_id: str, at: str | None = N
         c.signInAddress = None
         if c.state in ("new", "needs-sign-in"):
             c.state = "ok"
-            c.message = "credentials received"
+            said.keep(c, "message", said.Said("said-connection-credentials"))
         return True
 
 
@@ -588,7 +590,7 @@ def sign_in_address(srv, row: Connector, connection_id: str, address: str) -> bo
             return None
         c.signInAddress = address
         c.state = "needs-sign-in"
-        c.message = "sign in at the institution's page"
+        said.keep(c, "message", said.Said("said-connection-sign-in"))
         return True
 
 

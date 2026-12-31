@@ -6,6 +6,7 @@ import datetime as dt
 from decimal import Decimal as D
 
 import pytest
+from kept_words import told
 from conftest import make_user, sign_in
 from edits import change, default_set, edit, loan_payment, make, remove, saved, share, terms
 from sqlalchemy import select
@@ -1437,8 +1438,9 @@ def test_rows_left_out_alert_the_owner_until_the_start_moves_and_they_are_added(
     assert job["state"] == "done", job["error"]
     imp = job["result"]["importId"]
     a = _left_out_alert(server, c)
-    assert a["title"] == (
-        "Home: 2 rows of the Oct 13 import left out, dated before the loan starts (Jan 1, 2026)"
+    assert told(a["title"]) == (
+        "alert-left-out-before-title",
+        {"account": "Home", "rows": 2, "made": "Oct 13", "start": "2026-01-01"},
     )
     assert (a["link"], a["fix"]) == (f"/ui/accounts/{loan['id']}/settings", "Move Start")
     assert (a["act"], a["actPath"]) == ("Leave Them Out", f"/imports/{imp}/left-out")
@@ -1480,14 +1482,16 @@ def test_rows_left_out_alert_the_owner_until_the_start_moves_and_they_are_added(
     assert (row["added"], row["leftOutRows"]) == (1, 1)
     saved(terms(c, loan["id"], startDate="2025-12-01"))
     a = _left_out_alert(server, c)
-    assert a["title"] == "Home: 1 row of the Oct 13 import can be added now"
+    assert told(a["title"]) == (
+        "alert-left-out-title", {"account": "Home", "rows": 1, "made": "Oct 13"}
+    )  # fmt: skip
     assert (a["link"], a["fix"]) == (f"/ui/accounts/{loan['id']}", "Add Them")
     assert c.post(path, json={"rows": [payment["id"]]}).json() == []
     got = c.get(f"/ui/api/transactions?account={loan['id']}").json()["items"]
     assert sorted(x["date"] for x in got) == ["2025-12-15", "2025-12-20"]
     assert _left_out_alert(server, c) is None
     resolved = c.get("/ui/api/alerts").json()["resolved"]
-    assert [x["resolution"] for x in resolved] == ["the rows were added"]
+    assert [told(x["resolution"]) for x in resolved] == [("alert-resolved-added", {})]
 
 
 def test_a_row_left_out_dated_after_the_loan_closed_is_refused_at_its_place(server, frozen):
@@ -1529,7 +1533,7 @@ def test_leave_them_out_lets_the_rows_go_and_ends_the_alert(server, frozen):
     assert _leave_out(john, _kept(john, imp)).status_code == 200
     assert _kept(c, imp) == []
     resolved = c.get("/ui/api/alerts").json()["resolved"]
-    assert [x["resolution"] for x in resolved] == ["the rows were left out"]
+    assert [told(x["resolution"]) for x in resolved] == [("alert-resolved-left-out", {})]
     assert _left_out_alert(server, c) is None
     assert c.get(f"/ui/api/transactions?account={loan['id']}").json()["items"] == []
     assert c.get(f"/ui/api/imports/{imp}x/left-out").status_code == 404

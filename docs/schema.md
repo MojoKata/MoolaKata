@@ -339,6 +339,9 @@ A test fails when:
    database; a record table of §10 lacks `deletedAt` or `deleted` generated from it, or has a
    unique column or index that counts its deleted rows, or a counter has either column; or
    §10 names a table its database lacks, or one the server's database has.
+8. a stored message lacks one of its three columns, its values may be empty or are not `'{}'`
+   by default, or its words are not set exactly when its code is; or a column named for words
+   is none of the three and not one of §11's (§11).
 
 ## 6. Ended records
 
@@ -754,3 +757,34 @@ Connector's vault (`vault.db`, requirements S18.3), whose tables `docs/connector
    Each service's tests open a new vault or store and hold its tables to this section (§5.7):
    a record table to its two columns and its partial unique indexes, a counter to neither
    column.
+
+## 11. Stored messages
+
+A table never stores MoolaKata's words except beside their code and values (requirements
+S17.3.11). A message a row keeps (why a link's last exchange failed, an alert's title, why an
+email failed) is three columns, which `said(name)` in `store/tables/_base.py` declares:
+
+1. `<name>Code`, a code of the message table;
+2. `<name>Values`, its values as JSON, `NOT NULL` and `'{}'` by default: a value no JSON holds
+   (a date, an amount) as its text, as the formatter takes it;
+3. `<name>Text`, the words made when it was stored, set exactly when the code is.
+
+It is read from its code and values while the table has the code and the values give every name
+its template takes (`words.fits`), so the words follow the table as it is now; else from the
+words stored, so a code retired from the table, or a template that takes values the row does not
+have, still reads as it did. A table's code leaves it once the code no longer raises it: no code
+stays for the rows' sake. Words from outside the table (a linked server's, Courier's, the
+Connector's, a library's) are one value of `said-given`, kept as they came.
+
+A column whose name says it holds words (`error`, `message`, `reason`, `refusal`, `resolution`,
+`text`, `why`, … or one ending so: `lastError`) is one of the three, or one of these, which hold
+no words of MoolaKata's:
+
+| Column | Why |
+|---|---|
+| `Courier.lastFailure` | the failed call's code by the protocol (S19.9), never words |
+| `CourierCredential.problem` | the code of Courier's refusal of a box (S19.6.2) |
+| `Document.text` | the text read off the document itself (S9.3) |
+| `Link.peerRefusal` | the linked server's own reason, as it is shown (S13.7.9) |
+| `QueuedEmail.reply` | the SMTP server's own reply, as Courier passed it on (S16.2) |
+| `TaskRun.error` | a failed run's exception type, never its words (S13.7.9) |

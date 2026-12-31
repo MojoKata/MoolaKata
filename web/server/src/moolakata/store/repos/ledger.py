@@ -817,10 +817,13 @@ def loan_start(s: Session, account: Account) -> dt.date | None:
     return row.startDate if row is not None else None
 
 
-def _before_start(amount: Decimal, start: dt.date) -> str:
-    from ... import loans
+def _before_start(amount: Decimal, start: dt.date) -> dict:
+    """Why a row is left out, as the transaction save refuses it (S1.9.3), as its row keeps
+    it: its code, values and words (S17.3.11)."""
+    from ... import loans, said
 
-    return loans.before_start("payment" if amount > 0 else "draw", start)
+    why = loans.before_start("payment" if amount > 0 else "draw", start)
+    return dict(zip(("reasonCode", "reasonValues", "reasonText"), said.kept(why), strict=True))
 
 
 def left_out(imp: Import, row, start: dt.date) -> ImportLeftOut:
@@ -835,19 +838,21 @@ def left_out(imp: Import, row, start: dt.date) -> ImportLeftOut:
         payee=row.payee,
         memo=row.memo,
         fitId=row.fitId,
-        reason=_before_start(row.amount, start),
+        **_before_start(row.amount, start),
     )
 
 
 def left_shown(x: ImportLeftOut) -> dict:
     """A kept row as an import's result names it, its amount written exactly (R1.9)."""
+    from ... import said
+
     return {
         "id": x.id,
         "date": x.date.isoformat(),
         "kind": x.kind,
         "amount": str(x.amount),
         "payee": x.payee,
-        "reason": x.reason,
+        "reason": said.text_of(x, "reason"),
     }
 
 

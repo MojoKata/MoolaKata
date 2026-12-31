@@ -14,7 +14,9 @@ class PriceSource(Record):
     preference: str = "{}"
     lastRunAt: dt.datetime | None = None
     lastOkAt: dt.datetime | None = None
-    lastError: str | None = None
+    lastErrorCode: str | None = None
+    lastErrorValues: str = "{}"
+    lastErrorText: str | None = None
     createdById: str
 
 
