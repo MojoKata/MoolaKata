@@ -354,15 +354,16 @@ def check(key: str, value) -> object:
 
 
 def clashes(values: dict) -> dict[str, str]:
-    """Figures of a year that don't fit together, by the key to refuse and why: a phase-out's
-    end at or below its start (S8.6), the due date's day one its month hasn't (S8.15.3)."""
+    """Figures of a year that don't fit together, by the key to refuse and the code of why: a
+    phase-out's end at or below its start (S8.6), the due date's day one its month hasn't
+    (S8.15.3)."""
     out = {}
     for status in ("Single", "Joint", "Separate"):
         start, end = values[f"rothPhaseOut{status}Start"], values[f"rothPhaseOut{status}End"]
         if end <= start:
-            out[f"rothPhaseOut{status}End"] = "Must be above where the phase-out starts."
+            out[f"rothPhaseOut{status}End"] = "phase-out-end-below-start"
     try:
         dt.date(2001, int(values["federalDueMonth"]), int(values["federalDueDay"]))
     except ValueError:
-        out["federalDueDay"] = "Must be a day its month has."
+        out["federalDueDay"] = "due-day-not-in-month"
     return out

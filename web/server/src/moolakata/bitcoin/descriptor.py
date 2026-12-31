@@ -40,9 +40,7 @@ def checksum(desc: str) -> str:
     for ch in desc:
         pos = INPUT_CHARSET.find(ch)
         if pos == -1:
-            raise bk.Refused(
-                "descriptor-invalid", "Invalid character: a descriptor cannot hold it."
-            )
+            raise bk.Refused("descriptor-character")
         c = _polymod(c, pos & 31)
         cls = cls * 3 + (pos >> 5)
         clscount += 1
@@ -120,7 +118,7 @@ def taproot(pub: bytes) -> str:
     internal = bk._point(b"\x02" + x)
     t = int.from_bytes(_tagged("TapTweak", x), "big")
     if t >= bk.N:
-        raise bk.Refused("descriptor-invalid", "Unsupported key: it cannot make a taproot address.")
+        raise bk.Refused("descriptor-taproot-key")
     q = bk._add(internal, bk._mul(t))
     return bk.segwit_encode(1, q[0].to_bytes(32, "big"))
 
@@ -144,36 +142,19 @@ def _split_top(args: str) -> list[str]:
 def _key(text: str) -> tuple[Key, str]:
     m = KEY.match(text)
     if not m:
-        raise bk.Refused("descriptor-invalid", "Invalid descriptor key: check it was copied whole.")
+        raise bk.Refused("descriptor-key-unread")
     fp, path, xpub, rest = m.groups()
     if xpub[:4] in ("xprv", "tprv", "yprv", "zprv"):
-        raise bk.Refused(
-            "private-key",
-            (
-                "Private keys are not accepted: that descriptor holds an extended private "
-                "key. Export the wallet's public descriptor instead. Nothing was saved."
-            ),
-        )
+        raise bk.Refused("private-key", where="descriptor-extended")
     if len(xpub) in (51, 52) and xpub[0] in "5KLc9":
-        raise bk.Refused(
-            "private-key",
-            (
-                "Private keys are not accepted: that descriptor holds a private key. Export "
-                "the wallet's public descriptor instead. Nothing was saved."
-            ),
-        )
+        raise bk.Refused("private-key", where="descriptor")
     if not xpub.startswith("xpub"):
         if xpub.startswith("tpub"):
-            raise bk.Refused("testnet", "Bitcoin testnet keys are unsupported: use mainnet only.")
-        raise bk.Refused(
-            "descriptor-invalid", "Unsupported descriptor key: each one must be an xpub."
-        )
+            raise bk.Refused("testnet", what="keys")
+        raise bk.Refused("descriptor-key-kind")
     # An ending is one of these as written: none is hardened, so none is read in h or H.
     if rest not in ENDINGS:
-        raise bk.Refused(
-            "descriptor-ending",
-            "Unsupported key path: a descriptor's keys must end /0/*, /1/* or /<0;1>/*.",
-        )
+        raise bk.Refused("descriptor-ending")
     origin = f"[{fp}{path}]" if fp else ""
     return Key(origin, xpub, bk.extended(xpub)), rest
 
@@ -183,59 +164,33 @@ def parse(text: str) -> Descriptor:
     text = "".join(text.split())
     body, _, given = text.partition("#")
     if given and checksum(body) != given:
-        raise bk.Refused(
-            "descriptor-checksum",
-            "The descriptor's checksum does not match: check it was copied whole.",
-        )
+        raise bk.Refused("descriptor-checksum")
     m = re.match(r"^(\w+)\((.*)\)$", body)
     if not m:
-        raise bk.Refused(
-            "descriptor-invalid",
-            (
-                "Unsupported descriptor: use pkh(), "
-                "wpkh(), sh(wpkh()), tr() or wsh() "
-                "with multi() or sortedmulti()."
-            ),
-        )
+        raise bk.Refused("descriptor-kind")
     outer, inner = m.groups()
     if outer == "sh":
         m2 = re.match(r"^wpkh\((.*)\)$", inner)
         if not m2:
-            raise bk.Refused(
-                "descriptor-unsupported", "Of sh() descriptors, only sh(wpkh(…)) is read."
-            )
+            raise bk.Refused("descriptor-sh")
         outer, inner = "sh-wpkh", m2.group(1)
     if outer in ("pkh", "wpkh", "tr", "sh-wpkh"):
         if "," in inner:
-            raise bk.Refused(
-                "descriptor-unsupported",
-                "A taproot descriptor with scripts is not read yet: its key path only.",
-            )
+            raise bk.Refused("descriptor-tr-scripts")
         k, ending = _key(inner)
         return Descriptor(outer, (k,), ENDINGS[ending], 1, ending)
     if outer == "wsh":
         mm = MULTI.match(inner)
         if not mm:
-            raise bk.Refused(
-                "descriptor-unsupported",
-                "Of wsh() descriptors, only sortedmulti and multi are read.",
-            )
+            raise bk.Refused("descriptor-wsh")
         kind, k, rest = mm.groups()
         parsed = [_key(x) for x in _split_top(rest)]
         endings = {e for _, e in parsed}
         threshold = int(k)
         if len(endings) != 1 or not 1 <= threshold <= len(parsed) <= 15:
-            raise bk.Refused(
-                "descriptor-invalid",
-                (
-                    "Invalid multisig descriptor: "
-                    "its keys must share one ending, "
-                    "with 1 to 15 keys and a threshold "
-                    "no higher than their number."
-                ),
-            )
+            raise bk.Refused("descriptor-multisig")
         ending = endings.pop()
         return Descriptor(
             f"wsh-{kind}", tuple(k for k, _ in parsed), ENDINGS[ending], threshold, ending
         )
-    raise bk.Refused("descriptor-unsupported", f"{outer}() descriptors are not read.")
+    raise bk.Refused("descriptor-outer", outer=outer)

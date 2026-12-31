@@ -12,6 +12,7 @@ from conftest import LOOPBACK, ORIGIN, make_user, new_client, sign_in
 from fastapi.testclient import TestClient
 
 from moolakata import paths
+from moolakata import words as msg
 from moolakata.auth import passwords
 from moolakata.errors import Problem
 from moolakata.ids import SYSTEM
@@ -314,9 +315,9 @@ def test_a_blank_login_is_refused_at_its_field_before_anything_counts(
         {
             "field": "login",
             "code": "login-missing",
-            "message": "This field is required.",
+            "message": msg.text("login-missing"),
             "values": {},
-            "parts": ["This field is required."],
+            "parts": msg.parts("login-missing"),
         }
     ]
     assert server.sign_in.held() == before and hashed == []

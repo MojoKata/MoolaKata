@@ -15,6 +15,7 @@ from test_copies import setup  # noqa: F401 - the fixture
 from test_release_bundles import LOGGED, Signer, _inputs
 
 from moolakata import clock, ids, releases
+from moolakata import words as msg
 from moolakata.ids import SYSTEM
 from moolakata.links import workers
 from moolakata.middleware import RELEASE_BUNDLE_LIMIT, BodyLimit
@@ -416,7 +417,9 @@ def test_a_source_that_reports_no_build_is_drawn_by_the_upload_an_admin_chose(
     assert line["choices"][0]["build"] == entry.build[:8]
     r = admin.post(f"/ui/api/settings/links/{link_id}/release-pick", json={"releaseId": "nope"})
     assert (r.status_code, _errors(r)) == (422, [("releaseId", "release-not-offered")])
-    assert r.json()["errors"][0]["message"] == "Must be an uploaded build of version 1.6.0-dev."
+    assert r.json()["errors"][0]["message"] == msg.text(
+        "release-not-offered", {"peerVersion": "1.6.0-dev"}
+    )
     r = admin.post(f"/ui/api/settings/links/{link_id}/release-pick", json={"releaseId": entry.id})
     assert r.status_code == 200, r.text
     line = r.json()["release"]
@@ -507,8 +510,8 @@ def test_a_bundle_for_another_architecture_this_servers_own_or_unpublished_is_re
     assert _errors(r) == [("bundle", "bundle-arch"), ("unattested", "release-not-published")]
     words = [e["message"] for e in r.json()["errors"]]
     assert words == [
-        f"Must be built for {ARCH}, this server's architecture.",
-        "1.5.0-dev is not a published release: upload its build without attestation.",
+        msg.text("bundle-arch", {"arch": ARCH}),
+        msg.text("release-not-published", {"version": "1.5.0-dev"}),
     ]
     r = _upload(admin, b"not a tar at all", unattested=True)
     assert _errors(r) == [("bundle", "bundle-invalid")]
@@ -525,7 +528,7 @@ def test_this_servers_own_release_is_never_uploaded(server, setup, tmp_path):  #
     finally:
         server.build = None
     assert (r.status_code, _errors(r)) == (422, [("bundle", "own-release")])
-    assert r.json()["errors"][0]["message"] == "Not needed: it is this server's own release."
+    assert r.json()["errors"][0]["message"] == msg.text("own-release")
 
 
 @pytest.mark.parametrize(
@@ -637,7 +640,7 @@ def test_a_bundle_this_server_cannot_install_is_refused_at_the_bundle(
     r = _upload(admin, data, unattested=True)
     assert (r.status_code, _errors(r)) == (422, [("bundle", "bundle-unusable")])
     assert r.json()["errors"][0]["message"] == (
-        "Cannot be installed here: no room left on the data volume."
+        msg.text("bundle-unusable", {"why": "no room left on the data volume"})
     )
     assert _entry(server, "1.6.0-dev") is None
 

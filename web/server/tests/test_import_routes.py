@@ -4,6 +4,7 @@ no lines, a brokerage photo, a row left out that is gone or changed meanwhile, a
 run: its job, what the reader's worker is asked and the mapping it reads a CSV with."""
 
 import datetime as dt
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -14,6 +15,7 @@ from test_reading import text_pdf
 from test_statements import COMBINED, UMB, _body, _import
 
 from moolakata import clock, settings
+from moolakata import words as msg
 from moolakata.ids import SYSTEM
 from moolakata.ui import imports
 
@@ -57,20 +59,25 @@ def test_an_upload_too_large_empty_or_not_a_statement_is_refused(server, jane):
         f"/ui/api/accounts/{a['id']}/statements/keep",
     ):
         r = jane.post(path, files={"file": ("big.csv", big)})
-        assert _refused(r) == (413, None, "too-large", "Too large: files must be at most 1 MB.")
+        assert _refused(r) == (
+            413,
+            None,
+            "too-large",
+            msg.text("too-large", {"what": "file", "megabytes": 1}),
+        )
         r = jane.post(path, files={"file": ("empty.csv", b"")})
         assert _refused(r) == (
             422,
             "file",
             "file-empty",
-            "Empty file: choose one with something in it.",
+            msg.text("file-empty"),
         )
     r = jane.post(f"/ui/api/accounts/{a['id']}/statements/keep", files={"file": ("a.csv", CSV)})
     assert _refused(r) == (
         415,
         None,
         "statement-type-unsupported",
-        "Must be a statement: a PDF or a photo of one.",
+        msg.text("statement-type-unsupported"),
     )
 
 
@@ -190,7 +197,7 @@ def test_an_upload_is_gone_to_its_routes_from_the_instant_it_expires(monkeypatch
         imports._held_for(key, jane)
 
 
-GONE = (404, None, "upload-gone", "That upload has expired: choose the file again.")
+GONE = (404, None, "upload-gone", msg.text("upload-gone"))
 
 
 def test_another_persons_upload_is_gone_to_you(server, jane):
@@ -281,14 +288,14 @@ def test_a_statements_save_and_keep_refuse_a_period_backwards_or_missing(server,
         422,
         "periodEnd",
         "period-backwards",
-        "Must end after it starts.",
+        msg.text("period-backwards"),
     )
     keep = f"/ui/api/imports/{review['uploadId']}/keep"
     assert _refused(jane.post(keep, json={"periodStart": "2026-09-01"})) == (
         422,
         "periodEnd",
         "period-missing",
-        "This field is required.",
+        msg.text("period-missing"),
     )
     r = jane.post(keep, json={"periodStart": "2026-10-01", "periodEnd": "2026-09-30"})
     assert _refused(r)[1:3] == ("periodEnd", "period-backwards")
@@ -314,8 +321,7 @@ def test_a_statement_that_doesnt_add_up_is_refused_by_how_much_and_a_line_left_o
         422,
         "acceptDifference",
         "statement-does-not-add-up",
-        "Not balanced: the transactions are 3,079.42 short of the closing balance. "
-        "Correct them, or accept the difference.",
+        msg.text("statement-does-not-add-up", {"difference": Decimal("3079.42")}),
     )
     r = jane.post(url, json={**body, "acceptDifference": True})
     assert r.status_code == 200, r.text
@@ -453,7 +459,7 @@ def test_a_statement_saved_by_one_who_now_only_reads_the_account_writes_nothing(
         403,
         None,
         "share-read-only",
-        "You can read this account but not change it.",
+        msg.text("share-read-only", {"what": "account"}),
     )
     kept = server.config.documents_dir
     assert not kept.exists() or [p for p in kept.rglob("*") if p.is_file()] == []
@@ -471,7 +477,7 @@ def test_a_part_that_isnt_one_of_the_statements_is_refused(server, jane):
             422,
             "part",
             "part-unknown",
-            "Must be one of the statement's 2 parts.",
+            msg.text("part-unknown", {"n": 2}),
         )
 
 
@@ -619,7 +625,7 @@ def test_a_brokerage_save_refuses_what_isnt_its_statement(server, jane):
         422,
         "periodEnd",
         "period-backwards",
-        "Must end after it starts.",
+        msg.text("period-backwards"),
     )
     stranger = {"label": "X", "instrumentId": "Instr_01m8gc3c7ceds8ftpyrfccktqg", "cash": False}
     r = jane.post(url, json={**body, "positions": [stranger]})
@@ -627,7 +633,7 @@ def test_a_brokerage_save_refuses_what_isnt_its_statement(server, jane):
         422,
         "positions",
         "instrument-unknown",
-        "Must be one of the instruments here.",
+        msg.text("instrument-unknown"),
     )
     bank = new_account(jane, institution="UMB Bank")
     other = _import(jane, bank["id"], text_pdf(UMB.splitlines()))["result"]
@@ -660,9 +666,9 @@ def test_a_brokerage_position_saved_without_its_name_is_refused_naming_it(server
     ]:
         r = jane.post(url, json={**body, "positions": positions})
         message = (
-            f"A name is required for each position ({named})."
+            msg.text("position-unnamed-at", {"who": named})
             if named
-            else "A name is required for each position."
+            else msg.text("position-unnamed")
         )
         code = "position-unnamed-at" if named else "position-unnamed"
         assert _refused(r) == (422, "positions", code, message)
@@ -736,7 +742,7 @@ def test_an_import_or_a_row_left_out_that_isnt_there_is_not_found(server):
     c, _, loan = _mortgage_and_checking(server)
     imp = upload(c, loan["id"], "home.ofx", loan_ofx(*BEFORE))["result"]["importId"]
     r = c.get(f"/ui/api/imports/{imp}x/left-out")
-    assert _refused(r) == (404, None, "not-found", "Not found")
+    assert _refused(r) == (404, None, "not-found", msg.text("not-found"))
     payment, _ = _kept(c, imp)
     assert _leave_out(c, [payment]).status_code == 200
     r = _leave_out(c, [payment])
@@ -761,13 +767,13 @@ def test_a_row_left_out_is_never_made_or_changed_by_a_save_and_says_so(server):
     assert (e["field"], e["code"], e["message"]) == (
         None,
         "left-out-kept",
-        "Cannot add a row left out here: it is kept by its import.",
+        msg.text("left-out-kept"),
     )
     [e] = change(c, "ImpLO", payment, reason="changed").json()["errors"]
     assert (e["field"], e["code"], e["message"], e["id"]) == (
         None,
         "left-out-unchanged",
-        "Cannot change a row left out: add it, or leave it out.",
+        msg.text("left-out-unchanged"),
         payment["id"],
     )
     assert _kept(c, imp)[0] == payment
@@ -925,14 +931,14 @@ def test_a_statements_part_is_refused_as_it_is_decided_without_an_account_it_may
         422,
         "accountId",
         "account-missing",
-        "This field is required.",
+        msg.text("account-missing"),
     )
     r = jane.post(url, json=_body(part, part=1, accountId=savings["id"]))
     assert _refused(r) == (
         403,
         None,
         "share-read-only",
-        "You can read this account but not change it.",
+        msg.text("share-read-only", {"what": "account"}),
     )
     assert imports._held[review["uploadId"]].decisions == {}
 
@@ -1254,7 +1260,7 @@ def test_an_import_by_one_who_only_reads_the_account_fails_in_its_refusals_words
     assert (job.state, job.result) == ("failed", None)
     assert job.error == {
         "code": "import-failed",
-        "message": "You can read this account but not change it.",
+        "message": msg.text("share-read-only", {"what": "account"}),
     }
 
 
@@ -1422,7 +1428,6 @@ def test_a_card_statement_with_no_period_is_read_dated_by_today_and_on_the_cards
     statement naming no period has the dates of its lines, which take today's year; each line
     says how sure its sign is and whether the account already holds it, a transaction in
     another account being none of its own (S1.3.3.3)."""
-    from decimal import Decimal
 
     from test_accounts import add
     from test_statements import CARD
@@ -1524,7 +1529,6 @@ def test_a_statement_of_several_accounts_offers_each_part_to_the_accounts_it_cou
     it nor its account names one), its lines marked as already in its account or not
     (S1.3.3.3), and the whole is held, with the first part's parse and each part's, for its
     check."""
-    from decimal import Decimal
 
     from test_accounts import add
 
@@ -1708,7 +1712,6 @@ def _instruments(server, *made: tuple) -> dict[str, str]:
 
 def _bought(c, account_id: str, *buys: tuple) -> None:
     """Buys entered in an account: (symbol, quantity, price, day) each."""
-    from decimal import Decimal
 
     from edits import make
 
@@ -2109,7 +2112,7 @@ def test_a_statement_read_refused_write_access_ends_its_job_in_the_refusals_word
     data = text_pdf(UMB.splitlines())
     imports._run_statement(server, job, acct["id"], ids["john"], data, "s.pdf", "application/pdf")
     assert (job.state, job.result) == ("failed", None)
-    assert job.error["message"] == "You can read this account but not change it."
+    assert job.error["message"] == msg.text("share-read-only", {"what": "account"})
 
 
 def test_a_statement_into_an_account_naming_no_institution_is_known_by_the_one_it_names(
@@ -2175,7 +2178,6 @@ def test_each_transaction_there_answers_for_one_line_of_the_same_date_and_amount
     """S1.3.3.3: a statement's lines are marked as already in the account by date and amount,
     each transaction there answering for one line only."""
     from collections import Counter
-    from decimal import Decimal
 
     from moolakata.importers.statements import StatementRow
 

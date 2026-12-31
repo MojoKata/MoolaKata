@@ -43,7 +43,8 @@ export function NoteInput(
   useEffect(() => {
     if (!reading && !mod) loadEditor().then(setMod);
   }, [reading]);
-  const check = () => setBad(value ? checkNote(value).problems[0] : undefined);
+  // Every problem the note has is said (R3.11).
+  const check = () => setBad(value ? checkNote(value).problems.join('; ') || undefined : undefined);
   if (reading) {
     return html`
       <${NoteView} doc=${value} pages=${pages} open=${open} id=${id} heading=${heading}

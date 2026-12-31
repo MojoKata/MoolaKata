@@ -173,10 +173,14 @@ def test_one_book_a_year_for_each_filer_and_a_waiting_book_declined(couple):
     w = couple
     mine = w.book(2025, "jane", ())
     r = make(w.c["jane"], "TaxBk", year=2025, filers=[w.uid["jane"]])
-    assert r.status_code == 422 and "Already a filer: you are on 2025's tax book." in r.text, r.text
+    assert r.status_code == 422 and any(
+        e["code"] == "filer-has-a-book" and e["values"]["year"] == 2025 for e in r.json()["errors"]
+    ), r.text
     invite = w.book(2025, "john", ("jane:pending",))
     r = w.c["jane"].post(f"/ui/api/tax-books/{invite['id']}/accept")
-    assert r.status_code == 422 and "Already a filer: you are on 2025's tax book." in r.text, r.text
+    assert r.status_code == 422 and any(
+        e["code"] == "filer-has-a-book" and e["values"]["year"] == 2025 for e in r.json()["errors"]
+    ), r.text
     assert w.c["jane"].post(f"/ui/api/tax-books/{invite['id']}/decline").status_code == 204
     assert w.c["jane"].get("/ui/api/tax-books").json()["waiting"] == []
     d = w.c["john"].get(f"/ui/api/tax-books/{invite['id']}").json()

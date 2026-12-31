@@ -689,7 +689,7 @@ def test_one_of_two_admins_may_be_switched_off_and_the_last_is_refused_with_the_
     rows = {u["username"]: u for u in admin_client.get("/ui/api/users").json()["items"]}
     assert saved(change(admin_client, "User", rows["amy"], active=False))["id"] == amy.id
     r = change(admin_client, "User", rows["admin"], active=False)
-    words = "Cannot make the last active admin inactive: make someone else an admin first."
+    words = table.text("last-admin")
     assert r.status_code == 409
     [error] = r.json()["errors"]
     assert (error["field"], error["code"], error["message"]) == ("active", "last-admin", words)
@@ -1027,7 +1027,7 @@ def test_the_first_admin_is_made_once_an_admin_and_logged_as_their_own_doing(sto
     assert (e.value.status, e.value.code, e.value.detail) == (
         409,
         "admin-exists",
-        "This server's admin is set up already: sign in.",
+        table.text("admin-exists"),
     )
 
 
@@ -1038,14 +1038,14 @@ def test_the_first_admins_refusals_come_at_once_each_at_its_field_with_the_words
     with pytest.raises(Problem) as e, store.db.tx(unscoped="test") as s:
         accounts.make_first_admin(s, name, "other", "nope", short)
     p = e.value
-    words = "This field is required." if not name else "At most 80 characters."
+    words = table.text("name-required") if not name else table.text("name-too-long", {"most": 80})
     code = "name-required" if not name else "name-too-long"
     assert (p.status, p.code, p.detail) == (422, code, words)
     assert [(f.field, f.code, f.message) for f in p.errors] == [
         ("displayName", code, words),
-        ("sex", "sex-invalid", "Must be female or male."),
+        ("sex", "sex-invalid", table.text("sex-invalid")),
         ("password", short.problem[0], table.text(*short.problem)),
-        ("email", "email-invalid", "Must be an email address."),
+        ("email", "email-invalid", table.text("email-invalid")),
     ]
     with store.db.read(unscoped="test") as s:
         assert not accounts.has_users(s)
@@ -1071,24 +1071,19 @@ def test_the_once_published_password_is_refused_only_at_the_welcome(store):
 
 
 @pytest.mark.parametrize(
-    ("name", "words"),
+    ("name", "code", "values"),
     [
-        ("N" * 80, None),
-        (" " + "N" * 80 + " ", None),
-        ("N" * 81, "At most 80 characters."),
-        ("  ", "This field is required."),
-        ("Pat\tTester", ONE_LINE),
+        ("N" * 80, None, None),
+        (" " + "N" * 80 + " ", None, None),
+        ("N" * 81, "name-too-long", {"most": 80}),
+        ("  ", "name-required", {}),
+        ("Pat\tTester", "name-not-one-line", {}),
     ],
 )
-def test_a_name_is_one_line_of_at_most_80_characters_refused_at_its_field(name, words):
+def test_a_name_is_one_line_of_at_most_80_characters_refused_at_its_field(name, code, values):
     # S10.1.1, at the field the caller names (a group's is "name").
-    code = {"At most 80 characters.": "name-too-long", ONE_LINE: "name-not-one-line"}.get(
-        words, "name-required"
-    )
-    values = {"most": 80} if code == "name-too-long" else {}
-    expected = [] if words is None else [FieldError("name", code, values)]
+    expected = [] if code is None else [FieldError("name", code, values)]
     assert accounts._name_problems(name, "name") == expected
-    assert [e.message for e in expected] == ([] if words is None else [words])
 
 
 def test_a_username_a_user_holds_is_taken_at_its_field_with_the_words_shown(server):
@@ -1169,7 +1164,7 @@ def test_a_link_is_good_for_its_own_purpose_until_its_very_end_refused_with_the_
             assert (e.value.status, e.value.code, e.value.detail) == (
                 404,
                 "link-not-valid",
-                "This link has expired or was already used.",
+                table.text("link-not-valid"),
             ), token
 
 
@@ -1235,11 +1230,10 @@ def test_an_invitations_refusals_come_at_once_each_at_its_field_with_the_words_s
         (
             "username",
             "username-invalid",
-            "Must be 2 to 32 lowercase letters, digits, dots, dashes or underscores, starting "
-            "with a letter or digit.",
+            table.text("username-invalid"),
         ),
-        ("sex", "sex-invalid", "Must be female or male."),
-        ("groupIds", "group-unknown", "Must be existing groups."),
+        ("sex", "sex-invalid", table.text("sex-invalid")),
+        ("groupIds", "group-unknown", table.text("group-unknown")),
     ]
     with server.db.read(unscoped="test") as s:
         assert accounts.by_login(s, "eve") is None
@@ -1253,7 +1247,7 @@ def test_an_invitation_resent_to_a_user_who_has_joined_is_refused_with_the_words
         accounts.resend_invitation(
             s, dev_services(server), accounts.by_login(s, "admin"), s.get(User, ann.id)
         )
-    words = "Ann has already joined."
+    words = table.text("already-joined", {"displayName": "Ann"})
     assert (e.value.status, e.value.code, e.value.detail) == (409, "already-joined", words)
     assert [(f.field, f.code, f.message) for f in e.value.errors] == [
         (None, "already-joined", words)
@@ -1351,7 +1345,7 @@ def test_a_link_of_a_user_removed_or_switched_off_opens_nothing(server, frozen, 
         assert (e.value.status, e.value.code, e.value.detail) == (
             404,
             "link-not-valid",
-            "This link has expired or was already used.",
+            table.text("link-not-valid"),
         ), u.username
         with server.db.read(unscoped="test") as s:
             assert s.get(User, u.id).passwordHash == u.passwordHash, u.username
@@ -1391,7 +1385,7 @@ def test_a_password_change_is_refused_at_the_current_password_unless_it_was_foun
         with pytest.raises(Problem) as e, server.db.tx(user=gus.id) as s:
             accounts.change_password(s, server.services, s.get(User, gus.id), checked, new)
         assert [(f.field, f.code, f.message) for f in e.value.errors] == [
-            ("currentPassword", "password-wrong", "That is not your current password.")
+            ("currentPassword", "password-wrong", table.text("password-wrong"))
         ], checked
     with server.db.read(unscoped="test") as s:
         assert s.get(User, gus.id).passwordHash == gus.passwordHash
@@ -1553,7 +1547,7 @@ def test_an_email_change_link_of_a_user_removed_or_switched_off_changes_nothing(
         assert (e.value.status, e.value.code, e.value.detail) == (
             404,
             "link-not-valid",
-            "This link has expired or was already used.",
+            table.text("link-not-valid"),
         ), u.username
         with server.db.read(unscoped="test") as s:
             assert s.get(User, u.id).email == u.email, u.username
@@ -1707,7 +1701,7 @@ def test_a_rename_to_someone_here_is_refused_with_their_name_unless_birth_years_
     assert (e.value.status, e.value.code, e.value.detail, e.value.errors) == (
         409,
         "person-exists",
-        "Max Ray is already here.",
+        table.text("person-exists", {"name": "Max Ray"}),
         [FieldError("displayName", "person-exists", {"name": "Max Ray"})],
     )
     with server.db.tx(unscoped="test") as s:
@@ -1818,7 +1812,7 @@ def test_a_group_name_another_group_holds_in_any_case_is_refused_at_its_name_say
     assert (e.value.status, e.value.code, e.value.detail, e.value.errors) == (
         422,
         "group-name-taken",
-        "Already taken: another group has this name.",
+        table.text("group-name-taken"),
         [FieldError("name", "group-name-taken")],
     )
 
@@ -1997,7 +1991,7 @@ def test_the_admins_group_keeps_an_active_admin_refused_with_the_words_shown(ser
         wanted = [amy.id]
     with pytest.raises(Problem) as e:
         _set_members(server, admins, wanted)
-    words = "The Admins group must keep at least one active admin."
+    words = table.text("last-admin-group")
     assert (e.value.status, e.value.code, e.value.detail, e.value.errors) == (
         409,
         "last-admin-group",

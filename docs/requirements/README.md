@@ -329,25 +329,30 @@ The rulings the rest of the requirements apply.
     *(deleted)*: a gift keeps a deleted person (`schema.md` §6).
 11. **Input means what it says.** A value that looks wrong (a blank, 0, one out of range) is
     refused, never taken to mean all, none or the default. Every rejection, a field's refusal
-    or any other (a file that cannot be read, a session that has expired), describes the
-    problem, not the field, and says what is needed, never only what is wanted (*One of the
-    palette's colors.* is guidance, not a refusal): *Must be a whole number.*, *At most 2
-    places.*, *Cannot change an account's type.*, *Unsupported segwit version (0 and 1 are
-    supported).*, *That upload has expired: choose the file again.* It is read whole, as the
-    person sees it, and says plainly why: one statement, its object named before any pronoun
-    refers to it (*Cannot remove this line: it is part of the split of Whole Foods, Mar 3.*,
-    never *Cannot remove it: …*). A blank or missing value is checked first, and that is its
-    one problem: *This field is required.*, or, where the field is needed only sometimes,
-    succinctly with what needs it (*This field is required to explain a balance
-    adjustment.*). A value given is checked for every problem it has, and each is said (*At
-    most 60 characters.* and *Must not have ›.*, both). A bound is named, as the field declares
-    it (*At least 3.*, *At most 500 characters.*). A refusal says what is not accepted and names
-    what is (*Bitcoin testnet keys are unsupported: use mainnet only.*), a character it does not
-    take by the ones it does (*Invalid characters (allowed: digits and .).*), and never names
-    the product. A save that
-    sends a field its chosen kind doesn't have is refused at that field (*Not a field of the
-    kind chosen.*),
-    never taken and dropped, and a dialog clears such a field when its kind is switched, so
+    or any other (a file that cannot be read, a session that has expired), says what is wrong
+    and what is needed, never only what is wanted, in one of two forms. **At its field** a
+    refusal speaks of the value, its subject first, and says what a correct one is, since the
+    label is beside it: *Value must be a whole number*, *Value must have at most 2 places*,
+    *Address must start with https://*; for a relation between values, on the one to change
+    (*End date must be on or after the start date*). Away from its field (the info bar, a
+    toast, a row's problem) the field's label is its subject (*Trust address must be a git
+    repository root URL (ending in .git)*), never a suffix (S12.15.4). **An action** that
+    failed or was refused before it started says *thing state: cause (remedy)*: *Type not
+    changed: an account keeps its type*, *Upload not finished: it has expired (choose the file
+    again)*, the remedy left out where there is none, never a filler such as *(try again
+    later)*. It is read whole, as the person sees it, and says plainly why: one statement, with
+    no period, its object named before any pronoun refers to it (*Line not removed: it is part
+    of the split of Whole Foods, Mar 3*, never *Cannot remove it: …*). A blank or missing value
+    is checked first, and that is its one problem: *Value is required*, or, where the value is
+    needed only sometimes and the screen does not show why, with what needs it (*Note is
+    required to explain a balance adjustment*); a field shown only under its condition says
+    *Note is required*. A value given is checked for every problem it has, and each is said
+    (*Name must be at most 60 characters* and *Name must not have ›*, both). A limit is named,
+    as the field declares it, never what the value is over (*Value must be at least 3*, *Value
+    must be at most 500 characters*). A refusal names what is accepted, a character it does not
+    take by the ones it does (*Value must have only digits and .*), and never names the
+    product. A save that sends a field its chosen kind doesn't have is refused at that field
+    (*Field must be one of the kind chosen*), never taken and dropped, and a dialog clears such a field when its kind is switched, so
     switching never trips the refusal. A field with such a value offers it
     as a control that fills the field in, saved like anything typed: inside the field, at its
     end, **×** clears it (shown while it holds something) and leaves the focus in it, set after

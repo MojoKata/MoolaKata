@@ -72,9 +72,9 @@ def test_what_isnt_a_segwit_address_is_refused_as_no_address(what):
     assert bk.segwit_decode(text) is None
     with pytest.raises(bk.Refused) as e:
         bk.address_script(text)
-    assert (e.value.code, str(e.value)) == (
-        "address-invalid",
-        "Not a bitcoin address: check it was copied whole.",
+    assert (e.value.code, e.value.values) == (
+        "bitcoin-address-invalid",
+        {},
     )
 
 
@@ -87,26 +87,26 @@ def test_a_segwit_version_not_read_is_refused_saying_so(version, length):
     """Taproot is version 1 of 32 bytes: neither the version nor the length alone makes one."""
     with pytest.raises(bk.Refused) as e:
         bk.address_script(bk.segwit_encode(version, bytes(length)))
-    assert (e.value.code, str(e.value)) == (
-        "address-invalid",
-        "Unsupported segwit version (0 and 1 are supported).",
+    assert (e.value.code, e.value.values) == (
+        "address-segwit-version",
+        {},
     )
 
 
 KEYS = {
-    "a key not copied whole": (ZPUB[:-1], "key-invalid",
-                               "Not a valid extended public key: check it was copied whole."),
+    "a key not copied whole": (ZPUB[:-1], "wallet-key-unread",
+                               {}),
     "a testnet key": (_with(ZPUB, "043587cf"), "testnet",
-                      "Bitcoin testnet keys are unsupported: use mainnet only."),
-    "a multisig Zpub": (_with(ZPUB, "02aa7ed3"), "key-invalid", "Not an xpub, ypub or zpub."),
-    "a key not compressed": (_with(ZPUB, at=45, byte=4), "key-invalid",
-                             "Not a valid extended public key."),
+                      {"what": "keys"}),
+    "a multisig Zpub": (_with(ZPUB, "02aa7ed3"), "wallet-key-not-public", {}),
+    "a key not compressed": (_with(ZPUB, at=45, byte=4), "wallet-key-invalid",
+                             {}),
     "a key off the curve": (bk.b58check_encode(bk.b58check_decode(ZPUB)[:45] + _off_curve()),
-                            "key-invalid", "Not a valid extended public key."),
+                            "wallet-key-invalid", {}),
     # A large x, whose cube a float would round to a multiple of the field's size.
     "a key off the curve, x past 2^255": (
         bk.b58check_encode(bk.b58check_decode(ZPUB)[:45] + _off_curve(2**255)),
-        "key-invalid", "Not a valid extended public key."),
+        "wallet-key-invalid", {}),
 }  # fmt: skip
 
 
@@ -115,7 +115,7 @@ def test_an_extended_key_that_isnt_a_mainnet_public_one_is_refused(what):
     text, code, words = KEYS[what]
     with pytest.raises(bk.Refused) as e:
         bk.parse(text)
-    assert (e.value.code, str(e.value)) == (code, words)
+    assert (e.value.code, e.value.values) == (code, words)
 
 
 def test_an_extended_private_key_is_refused_even_past_the_secret_check():
@@ -123,17 +123,16 @@ def test_an_extended_private_key_is_refused_even_past_the_secret_check():
     xprv = _with(ZPUB, "0488ade4")
     with pytest.raises(bk.Refused) as e:
         bk.extended(xprv)
-    assert (e.value.code, str(e.value)) == (
+    assert (e.value.code, e.value.values) == (
         "private-key",
-        "Private keys are not accepted: that is an extended private key. Export the extended "
-        "public key (xpub, ypub or zpub) instead. Nothing was saved.",
+        {"where": "key"},
     )
 
 
 def test_a_secret_in_a_wallets_text_is_refused_naming_its_kind():
     with pytest.raises(bk.Refused) as e:
         bk.parse("abandon " * 11 + "about")
-    assert (e.value.code, str(e.value)) == ("secret-refused", bk.REFUSAL.format(what="seed phrase"))
+    assert (e.value.code, e.value.values) == ("secret-refused", {"what": "seed phrase"})
 
 
 @pytest.mark.parametrize(
@@ -220,8 +219,8 @@ def test_a_wallets_text_holds_descriptors_keys_and_addresses_each_once():
 @pytest.mark.parametrize(
     ("length", "code", "words"),
     [
-        (101, "key-invalid", "Not a valid extended public key: check it was copied whole."),
-        (100, "address-invalid", "Not a bitcoin address: check it was copied whole."),
+        (101, "wallet-key-unread", {}),
+        (100, "bitcoin-address-invalid", {}),
     ],
 )
 def test_text_with_pub_in_its_place_is_a_key_past_100_characters(length, code, words):
@@ -229,7 +228,7 @@ def test_text_with_pub_in_its_place_is_a_key_past_100_characters(length, code, w
     first character is read as a key from 101 characters, and refused in a key's words."""
     with pytest.raises(bk.Refused) as e:
         bk.parse(ZPUB[:length])
-    assert (e.value.code, str(e.value)) == (code, words)
+    assert (e.value.code, e.value.values) == (code, words)
 
 
 P2WSH = "bc1qrp33g0q5c5txsp9arysrx4k6zdkfs4nce4xj0gdcccefvpysxf3qccfmv3"  # BIP 173's
@@ -249,7 +248,7 @@ def test_each_kind_of_mainnet_address_reads_as_its_script(address, script):
     assert bk.address_script(address) == script
 
 
-TESTNET_WORDS = "Bitcoin testnet addresses are unsupported: use mainnet only."
+TESTNET_WORDS = {"what": "addresses"}
 OTHER_NETWORKS = {
     "testnet P2PKH, m": (bk.b58check_encode(b"\x6f" + bytes(20)), "testnet", TESTNET_WORDS),
     "testnet P2PKH, n": (bk.b58check_encode(b"\x6f" + b"\xff" * 20), "testnet", TESTNET_WORDS),
@@ -259,8 +258,8 @@ OTHER_NETWORKS = {
     "regtest in capitals": (bk.segwit_encode(0, bytes(20), "bcrt").upper(), "testnet",
                             TESTNET_WORDS),
     # Another coin's Base58Check: a Dash address starts with X.
-    "another coin's": (bk.b58check_encode(b"\x4c" + bytes(20)), "address-invalid",
-                       "Not a bitcoin address: check it was copied whole."),
+    "another coin's": (bk.b58check_encode(b"\x4c" + bytes(20)), "bitcoin-address-invalid",
+                       {}),
 }  # fmt: skip
 
 
@@ -269,7 +268,7 @@ def test_an_address_of_another_network_is_refused_saying_which(what):
     text, code, words = OTHER_NETWORKS[what]
     with pytest.raises(bk.Refused) as e:
         bk.parse(text)
-    assert (e.value.code, str(e.value)) == (code, words)
+    assert (e.value.code, e.value.values) == (code, words)
 
 
 # Each kind, and the highest segwit version with the shortest program: 4 bytes of script.
@@ -299,7 +298,7 @@ def test_a_script_of_no_address_kind_has_none(script):
 def test_an_address_no_script_has():
     with pytest.raises(bk.Refused) as e:
         bk.script_of("not an address")
-    assert e.value.code == "address-invalid"
+    assert e.value.code == "bitcoin-address-invalid"
 
 
 @pytest.mark.parametrize(

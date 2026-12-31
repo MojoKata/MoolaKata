@@ -24,6 +24,7 @@ from test_copies import setup  # noqa: F401 - the fixture
 from test_link_worker import _jane_id, _set, _shared, _words
 
 from moolakata import paths
+from moolakata import words as msg
 from moolakata.dev.waits import until
 from moolakata.links import workers
 from moolakata.releases import catalog, this_arch
@@ -225,7 +226,7 @@ def test_a_window_its_release_couldnt_draw_says_so(server, setup, release, brows
         page.goto(f"{ORIGIN}/ui/linked/{link_id}/")
         _reloaded_itself(page, served)
         failed = page.locator(".content .notice.bad")
-        expect(failed).to_have_text("Version 1.6.0 could not draw this window: reload the page.")
+        expect(failed).to_have_text(msg.text("linked-window-failed", {"release": "1.6.0"}))
         expect(page.locator('meta[name="mk-version"]')).to_have_attribute("content", server.version)
         assert asked == [], "nothing of the copy read by another release's code"
     finally:

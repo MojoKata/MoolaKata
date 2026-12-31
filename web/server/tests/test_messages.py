@@ -24,6 +24,7 @@ from pathlib import Path
 import pytest
 
 from moolakata import contract, errors, messages, paths, words
+from moolakata.ui import activity
 
 AGENTS = paths.ROOT / "agents" / "messages"
 SERVER = paths.PACKAGE
@@ -89,8 +90,8 @@ def test_the_python_formatter_makes_each_of_agents_cases(case):
 # ---------- the table ----------
 
 # Codes whose words come from elsewhere, said as they came (`relay`, `said=`), by why; none is
-# in the table. Each is a refusal another program made or an internal check's own words, which
-# the message sweep's next step moves into the table.
+# in the table. Each is words another program made (a linked server of another release, Courier
+# or the connector answering with words of their own), or a file's reader's.
 SAID = {
     "another program's: a linked server's, Courier's, the connector's, a release catalog's": {
         "already-linked",
@@ -144,27 +145,8 @@ SAID = {
         "source-failed",
         "courier-not-paired",
     },
-    "an internal check's own words: a setting's, a duration's, a file's reading, a payee "
-    "pattern's, a wallet key's, a set's figures, a re-encryption's start": {
-        "invalid-setting",
-        "setting-not-in-steps",
-        "setting-required",
-        "setting-too-large",
-        "setting-too-long",
-        "setting-too-small",
-        "duration-invalid",
+    "a file that cannot be read, its reader's own words (the importers' ReadError)": {
         "mapping-does-not-read",
-        "pattern-invalid",
-        "pattern-required",
-        "pattern-too-long",
-        "descriptor-checksum",
-        "descriptor-ending",
-        "descriptor-invalid",
-        "descriptor-unsupported",
-        "private-key",
-        "testnet",
-        "assumption-invalid",
-        "reencrypt-pending",
     },
     "a closed year's question, its amounts a list (S2.8.2)": {"closed-year"},
 }
@@ -172,11 +154,8 @@ SAID_CODES = set().union(*SAID.values())
 
 # A call of the browser's formatter: text('code', …) or msg.text('code', …).
 UI_CALL = re.compile(r"\btext\(\s*'([a-z0-9-]+)'")
-# Each browser module that makes its words itself still, with why (the sweep's next step).
-UI_WORDS = {
-    "kit/note-check.js": "a note's structure checked against note-spec.json, as the server "
-    "checks it: its own words for a malformed note",
-}
+# Each browser module that makes its words itself, with why: none does (S17.3.11).
+UI_WORDS: dict[str, str] = {}
 
 
 def _ui_sources():
@@ -216,6 +195,8 @@ def test_every_code_in_the_table_is_used():
     used = _server_literals() | {c for _, src in _ui_sources() for c in UI_CALL.findall(src)}
     used |= {errors.refused_code(k) for k in errors.REFUSED} | {"invalid-value", "http-error"}
     used |= set(contract.problem_codes())
+    # Activity's sentences, each its kind's code (S10.8).
+    used |= {activity.code_of(k) for k in activity.KINDS}
     assert not set(words.TABLE) - used, sorted(set(words.TABLE) - used)
 
 
@@ -332,15 +313,18 @@ def test_each_call_site_gives_the_values_its_template_names():
 UI_PLACES = re.compile(
     r"\b(?:error|refused)\s*:\s*['\"`][A-Z]|\.refuse\(\s*[^,()]+,\s*['\"`][A-Z]"
     r"|\b(?:setMark|problems\.push)\(\s*['\"`][A-Z]|\bformError\s*=\s*['\"`][A-Z]"
-    r"|\bnew Error\(\s*['\"`][A-Z]"
+    r"|\bnew Error\(\s*['\"`][A-Z]|\bmessage\s*:\s*['\"`][A-Z]"
+    # A check that returns its refusal's words: "Must be …", "This field is required."
+    r"|\breturn\s+['\"`](?:Must|This field|At most|At least|Cannot|Not a |No such|Too )"
 )
 
 
 def test_no_browser_call_site_passes_words():
+    """The app's code, not the kit's pages, which show its components with words of their own."""
     wrong = [
         f"{rel}:{src.count(chr(10), 0, m.start()) + 1}"
         for rel, src in _ui_sources()
-        if rel not in UI_WORDS
+        if rel not in UI_WORDS and not rel.startswith("kit/pages/")
         for m in UI_PLACES.finditer(src)
     ]
     assert not wrong, "the browser's words come from text(code, values) (S17.3.11):\n" + "\n".join(
@@ -421,7 +405,7 @@ def test_both_formatters_render_the_whole_table_alike(tmp_path: Path):
         "import { formatter } from './kit/words.js';"
         "const read = (f) => JSON.parse(Deno.readTextFileSync(f)).messages;"
         f"const files = {json.dumps([str(t) for t in words.TABLE_FILES])};"
-        "const f = formatter(Object.assign({}, ...files.map(read)));"
+        "const f = formatter(Object.assign({}, ...files.map(read)), ['subject']);"
         f"const asked = JSON.parse(Deno.readTextFileSync({json.dumps(str(given))}));"
         "console.log(JSON.stringify(asked.map((a) => "
         "({ text: f.text(a.code, a.values), parts: f.parts(a.code, a.values) }))));"
@@ -449,19 +433,23 @@ def test_both_formatters_render_the_whole_table_alike(tmp_path: Path):
 
 def test_an_answer_carries_the_words_beside_the_code_and_its_values():
     """The one place a problem's words are made (S17.3.11): its answer, for a reader of the
-    API or MCP, holds the sentence; the browser makes the same from the code and values."""
+    API or MCP, holds the sentence; the browser makes the same from the code and values. At
+    its field a refusal opens with its subject; the problem's own words stand away from it, the
+    field's label in the subject's place (S12.15.4)."""
     body = errors.problem_body(
         422, "amount-mismatch", {"amount": Decimal("1234.5")},
-        [errors.FieldError("amount", "amount-mismatch", {"amount": Decimal("1234.5")})],
+        [errors.FieldError("tradeAmount", "amount-mismatch", {"amount": Decimal("1234.5")})],
     )  # fmt: skip
-    assert body["detail"] == "Does not match: the trade comes to $1,234.50."
+    assert body["detail"] == "Trade amount must match the trade, which comes to $1,234.50"
     assert body["values"] == {"amount": Decimal("1234.50")}
     amount = {"value": "amount", "text": "$1,234.50", "type": "money", "style": None}
-    pieces = ["Does not match: the trade comes to ", amount, "."]
-    assert body["parts"] == pieces
+    rest = [" must match the trade, which comes to ", amount]
+    assert body["parts"] == [{"tag": "subject", "parts": ["Trade amount"]}, *rest]
     assert body["errors"] == [
-        {"field": "amount", "code": "amount-mismatch", "message": body["detail"],
-         "values": {"amount": Decimal("1234.50")}, "parts": pieces}
+        {"field": "tradeAmount", "code": "amount-mismatch",
+         "message": "Amount must match the trade, which comes to $1,234.50",
+         "values": {"amount": Decimal("1234.50")},
+         "parts": [{"tag": "subject", "parts": ["Amount"]}, *rest]}
     ]  # fmt: skip
     said = errors.problem_body(502, "unreachable", said="The server did not answer.")
     assert said["detail"] == "The server did not answer." and "values" not in said

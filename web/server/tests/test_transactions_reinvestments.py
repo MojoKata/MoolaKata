@@ -7,6 +7,7 @@ from test_accounts import _reinvesting, _rows, add
 from test_loans_routes import _refused_at
 
 from moolakata import ids
+from moolakata import words as msg
 from moolakata.store.entities.accounts import Instrument, Transaction
 
 
@@ -90,8 +91,14 @@ def test_a_sweeps_reinvested_income_is_interest(server):
     # Its figures are the reinvestment's, refused in the words of the row it is (R3.11).
     r = change(c, "Txn", _income(c, a), amount="4.00")
     assert [e["message"] for e in r.json()["errors"]] == [
-        "Cannot change this interest payment's figures: it came with the reinvestment of SWEEP "
-        "on Sep 30, 2026. Change the reinvestment, and this interest payment changes with it."
+        msg.text(
+            "made-by-reinvestment",
+            {
+                "row": "interest",
+                "what": "figures",
+                "with": "the reinvestment of SWEEP on Sep 30, 2026",
+            },
+        )
     ]
 
 
@@ -101,7 +108,7 @@ def test_a_reinvestment_is_refused_from_a_cent_in_and_kept_at_none(server):
     c, a = _reinvesting(server)
     r = make(c, "Txn", accountId=a, date="2026-09-04", amount="0.01", kind="reinvest",
              symbol="VXUS", quantity="1", price="50", fees="0")  # fmt: skip
-    words = "Must be negative: a reinvestment is money out."
+    words = msg.text("reinvestment-sign")
     assert _refused_at(r) == (422, [("amount", "reinvestment-sign", words)])
     add(c, a, "0.00", "2026-09-04", kind="reinvest", symbol="VXUS", quantity="1", price="0",
         fees="0")  # fmt: skip

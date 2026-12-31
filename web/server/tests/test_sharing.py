@@ -6,6 +6,7 @@ from edits import change, create, make, new_id, remove, saved, share_prefix, tag
 from edits import share as shared
 from test_accounts import add, new_account
 
+from moolakata import words as msg
 from moolakata.ids import EVERYONE, SYSTEM
 
 
@@ -90,7 +91,7 @@ def test_inactive_users_cant_be_added(server, admin_client):
     )
     saved(change(admin_client, "User", row, active=False))
     r = shared(c["jane"], "account", a["id"], users={u["bart"].id: "read"})
-    _refused(r, 422, "userId", "user-inactive", "Bart is not active and cannot be added.")
+    _refused(r, 422, "userId", "user-inactive", msg.text("user-inactive", {"displayName": "Bart"}))
 
 
 def test_count_in_my_totals_and_all_my_accounts(server):
@@ -107,8 +108,7 @@ def test_count_in_my_totals_and_all_my_accounts(server):
     assert everything["value"] == "1010.00"
     r = create(c["jane"], "CntAc", accountId=hers["id"], counted=True)
     _refused(r, 409, None, "owner-counts",
-             ("Not needed: your own accounts count by their "
-                 "Count in net worth setting."))  # fmt: skip
+             msg.text("owner-counts"))  # fmt: skip
 
 
 def test_a_portfolio_names_anothers_account_only_to_one_it_is_shared_with_too(server):
@@ -278,36 +278,42 @@ def test_a_grant_names_one_active_user_or_group_once(server, admin_client):
     a = new_account(c["jane"])
     grant = {"targetId": a["id"], "allow": "read"}
     _refused(create(c["jane"], "AcShr", **grant), 422, "userId", "grantee-missing",
-             "Must be a user or a group.")  # fmt: skip
+             msg.text("grantee-missing"))  # fmt: skip
     for who in (u["jane"].id, ids_new("User")):  # oneself, or no one
         _refused(create(c["jane"], "AcShr", **grant, userId=who), 422, "userId", "user-not-listed",
-                 "Must be a user from the list.")  # fmt: skip
+                 msg.text("user-not-listed"))  # fmt: skip
     g = make(admin_client, "Group", name="Household", memberIds=[u["john"].id]).json()
     both = {**grant, "userId": u["john"].id, "groupId": g["id"]}
     _refused(create(c["jane"], "AcShr", **both), 422, "userId", "grantee-missing")
     from moolakata import ids
 
     _refused(create(c["jane"], "AcShr", **grant, groupId=ids.new_id("Group")), 422, "groupId",
-             "group-not-listed", "Must be a group from the list.")  # fmt: skip
+             "group-not-listed", msg.text("group-not-listed"))  # fmt: skip
     idle = make(admin_client, "Group", name="Idle", memberIds=[u["bart"].id]).json()
     saved(change(admin_client, "Group", idle, active=False))
     _refused(create(c["jane"], "AcShr", **grant, groupId=idle["id"]), 422, "groupId",
-             "group-inactive", "Idle is not active and cannot be added.")  # fmt: skip
+             "group-inactive", msg.text("group-inactive", {"name": "Idle"}))  # fmt: skip
     first = saved(create(c["jane"], "AcShr", **grant, groupId=g["id"]))
     _refused(create(c["jane"], "AcShr", **grant, groupId=g["id"]), 409, "groupId", "shared",
-             "Already shared with them: change what it allows.")  # fmt: skip
+             msg.text("shared"))  # fmt: skip
     _refused(change(c["jane"], "AcShr", first, groupId=None, userId=u["bart"].id), 422,
              "userId", "share-fixed",
-             "Cannot move a grant to another item or grantee.")  # fmt: skip
+             msg.text("share-fixed"))  # fmt: skip
     johns = saved(create(c["jane"], "AcShr", **grant, userId=u["john"].id))
     _refused(create(c["jane"], "AcShr", **grant, userId=u["john"].id), 409, "userId", "shared",
-             "Already shared with them: change what it allows.")  # fmt: skip
+             msg.text("shared"))  # fmt: skip
     saved(remove(c["jane"], "AcShr", first))
     gone = {**first, "version": first["version"] + 1}
-    _refused(change(c["jane"], "AcShr", gone, allow="write"), 404, None, "not-found", "Not found")
+    _refused(
+        change(c["jane"], "AcShr", gone, allow="write"),
+        404,
+        None,
+        "not-found",
+        msg.text("not-found"),
+    )
     never = {**johns, "id": new_id("AcShr")}  # a grant never made
     _refused(change(c["jane"], "AcShr", never, allow="write"), 404, None, "not-found",
-             "Not found")  # fmt: skip
+             msg.text("not-found"))  # fmt: skip
 
 
 def test_a_grant_to_a_linked_server_is_read_only_and_needs_its_link_live(server):
@@ -327,9 +333,9 @@ def test_a_grant_to_a_linked_server_is_read_only_and_needs_its_link_live(server)
     grant = {"targetId": a["id"]}
     _refused(create(c["jane"], "AcShr", **grant, userId=ann, allow="write"), 422, "allow",
              "linked-user-read-only",
-             "Ann is on a linked server: shares there are read only.")  # fmt: skip
+             msg.text("linked-user-read-only", {"displayName": "Ann"}))  # fmt: skip
     _refused(create(c["jane"], "AcShr", **grant, userId=ended, allow="read"), 422, "userId",
-             "link-not-active", "That server's link is not active.")  # fmt: skip
+             "link-not-active", msg.text("link-not-active"))  # fmt: skip
     v = c["jane"].get(f"/ui/api/shares/account/{a['id']}").json()
     assert gone_link not in [x["linkId"] for x in v["links"]]
     assert [x["users"][0]["displayName"] for x in v["links"]] == ["Ann"]
@@ -347,14 +353,16 @@ def test_count_in_my_totals_is_set_once_per_account_and_stays_with_it(server):
     share(c["jane"], "account", other["id"], users={u["john"].id: "read"})
     mine = saved(create(c["john"], "CntAc", accountId=hers["id"], counted=True))
     _refused(create(c["john"], "CntAc", accountId=hers["id"], counted=False), 409, "accountId",
-             "counted-set", "Already set: change it.")  # fmt: skip
+             "counted-set", msg.text("counted-set"))  # fmt: skip
     _refused(change(c["john"], "CntAc", mine, accountId=other["id"]), 422, "accountId",
-             "counted-fixed", "Cannot move this choice to another account.")  # fmt: skip
+             "counted-fixed", msg.text("counted-fixed"))  # fmt: skip
     mine = saved(change(c["john"], "CntAc", mine, counted=False))
     assert mine["counted"] is False
     r = change(c["bart"], "CntAc", mine, counted=True)
     assert r.status_code == 404, r.text
-    assert [(e["code"], e["message"]) for e in r.json()["errors"]] == [("not-found", "Not found")]
+    assert [(e["code"], e["message"]) for e in r.json()["errors"]] == [
+        ("not-found", msg.text("not-found"))
+    ]
 
 
 def test_activity_goes_to_the_people_concerned_without_amounts(server, admin_client):
@@ -530,7 +538,7 @@ def test_a_share_to_the_admins_group_is_refused_at_the_group(server):
     r = create(c["jane"], "AcShr", targetId=a["id"], allow="read", groupId=admins)
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("groupId", "group-admins", "Not needed: nothing is shared with Admins.")
+        ("groupId", "group-admins", msg.text("group-admins"))
     ]
 
 
@@ -649,7 +657,7 @@ def test_more_sent_to_a_linked_server_needs_the_password_again(server):
     bea, _ = _linked_user(server, "Bea")
     beas = saved(create(c["jane"], "AcShr", targetId=a["id"], userId=bea, allow="read"))
     stale(server)
-    again = (403, None, "reauth-required", "Your password is required again to do this.")
+    again = (403, None, "reauth-required", msg.text("reauth-required"))
     _refused(create(c["jane"], "AcShr", targetId=a["id"], userId=ann, allow="read"), *again)
     saved(create(c["jane"], "AcShr", targetId=a["id"], userId=u["john"].id, allow="read"))
     beas = saved(change(c["jane"], "AcShr", beas, includeReceipts=False))
@@ -869,7 +877,7 @@ def test_count_in_my_totals_is_its_receivers_own_even_read_as_the_server(server)
             with pytest.raises(Problem) as refused:
                 sharing._counted_editable(ctx(s, "john"), row["id"])
             assert (refused.value.status, refused.value.code, refused.value.detail) == (
-                404, "not-found", "Not found")  # fmt: skip
+                404, "not-found", msg.text("not-found"))  # fmt: skip
         # Bart sets his own on A, which John counts.
         new = new_id("CntAc")
         sharing._counted_create(

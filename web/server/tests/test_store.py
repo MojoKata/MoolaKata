@@ -12,6 +12,7 @@ from alembic.runtime.migration import MigrationContext
 from sqlalchemy import Column, ForeignKey, MetaData, Table, Text, select, text
 
 from moolakata import ids, paths, settings
+from moolakata import words as msg
 from moolakata.config import RefuseStart
 from moolakata.ids import SYSTEM
 from moolakata.keys import master
@@ -2033,7 +2034,7 @@ def test_a_change_the_users_access_doesnt_allow_is_refused_by_name(db):
         assert (e.value.status, e.value.code, e.value.detail) == (
             403,
             "write-refused",
-            f"This change needs {wants} on a Account the user cannot.",
+            msg.text("write-refused", {"wants": wants, "name": "Account"}),
         )
 
 

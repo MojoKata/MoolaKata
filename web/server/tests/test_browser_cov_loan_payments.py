@@ -14,6 +14,8 @@ from edits import change, loan_payment, make, remove
 from playwright.sync_api import expect
 from test_browser_loans import iso, new_loan  # noqa: F401 (a fixture)
 
+from moolakata import words as msg
+
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_loan_payments")]
 
 FACTS = '.card.facts:has(h3:has-text("Loan"))'
@@ -152,8 +154,8 @@ def test_the_principal_owed_cleared_is_refused_at_its_field(browser, household, 
     page.fill("#f-owed", "")
     page.click(".dialog footer button.primary")
     wait(page, ".dialog .field:has(#f-owed) .err", problems)
-    assert (
-        page.locator(".dialog .field:has(#f-owed) .err").inner_text() == "This field is required."
+    assert page.locator(".dialog .field:has(#f-owed) .err").inner_text() == msg.text(
+        "draft-required"
     )
     assert h.c.get(f"/ui/api/accounts/{a['id']}/loan").json()["servicer"] is None
     assert problems == []

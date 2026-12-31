@@ -26,6 +26,8 @@ from test_accounts import add, new_account
 from test_giving import T0, _cat, org
 
 from moolakata import clock, giving
+from moolakata import words as msg
+from moolakata import words as table
 from moolakata.errors import Problem
 from moolakata.store.entities.accounts import Transaction
 from moolakata.store.entities.giving import Donation, GivingPlan, Organization
@@ -74,36 +76,41 @@ def _new_plan(c, **fields):
             {"targetKind": "share"},
             "targetKind",
             "target-kind-invalid",
-            "Must be a percentage or an amount.",
+            msg.text("target-kind-invalid"),
         ),
-        ({"percent": "0"}, "percent", "percent-invalid", "Must be between 0% and 100%."),
-        ({"percent": "100.01"}, "percent", "percent-invalid", "Must be between 0% and 100%."),
-        ({"percent": None}, "percent", "percent-invalid", "Must be between 0% and 100%."),
-        ({"targetKind": "amount"}, "amount", "amount-not-positive", "Must be more than zero."),
+        ({"percent": "0"}, "percent", "percent-invalid", msg.text("percent-invalid")),
+        ({"percent": "100.01"}, "percent", "percent-invalid", msg.text("percent-invalid")),
+        ({"percent": None}, "percent", "percent-invalid", msg.text("percent-invalid")),
+        (
+            {"targetKind": "amount"},
+            "amount",
+            "amount-not-positive",
+            msg.text("amount-not-positive"),
+        ),
         (
             {"targetKind": "amount", "amount": "0"},
             "amount",
             "amount-not-positive",
-            "Must be more than zero.",
+            msg.text("amount-not-positive"),
         ),
         (
             {"incomeBasis": "net"},
             "incomeBasis",
             "basis-invalid",
-            "Must be take-home, gross or AGI.",
+            msg.text("basis-invalid"),
         ),
-        ({"incomeBasis": "agi"}, "income", "income-missing", "This field is required."),
+        ({"incomeBasis": "agi"}, "income", "income-missing", msg.text("income-missing")),
         (
             {"incomeBasis": "gross", "income": "0"},
             "income",
             "income-missing",
-            "This field is required.",
+            msg.text("income-missing"),
         ),
         (
             {"dafCounted": "never"},
             "dafCounted",
             "daf-invalid",
-            "Must be when funded, or when it grants.",
+            msg.text("daf-invalid"),
         ),
     ],
 )
@@ -123,15 +130,17 @@ def test_a_plan_refuses_every_field_wrong_at_once_and_takes_its_edges(jane):
 def test_a_year_has_one_plan_which_keeps_its_year(jane):
     p = saved(giving_plan(jane, 2026, percent="10"))
     refused(_new_plan(jane, year=2026), "year", "giving-plan-exists",
-            "Already set: this year has its plan. Change it.", 409)  # fmt: skip
+            msg.text("giving-plan-exists"), 409)  # fmt: skip
     refused(
         change(jane, "GvPln", p, year=2027),
         "year",
         "plan-year-fixed",
-        "Cannot change a plan's year.",
+        msg.text("plan-year-fixed"),
     )
     ghost = {**p, "id": new_id("GvPln")}
-    refused(change(jane, "GvPln", ghost, percent="5"), None, "not-found", "Not found", 404)
+    refused(
+        change(jane, "GvPln", ghost, percent="5"), None, "not-found", msg.text("not-found"), 404
+    )
 
 
 def test_a_plan_shared_to_read_is_not_changed(server, jane):
@@ -139,7 +148,7 @@ def test_a_plan_shared_to_read_is_not_changed(server, jane):
     p = saved(giving_plan(jane, 2026, percent="10"))
     share(jane, "giving-plan", p["id"], users={john_id: "read"})
     refused(change(john, "GvPln", p, percent="1"), None, "read-only",
-            "Cannot change this plan: it is shared with you to read only.", 403)  # fmt: skip
+            msg.text("read-only"), 403)  # fmt: skip
     assert jane.get("/ui/api/giving").json()["plan"]["percent"] == "10.00"
 
 
@@ -158,7 +167,7 @@ def test_a_plan_chosen_that_isnt_there_is_not_found(jane):
         assert (r.status_code, r.json()["code"], r.json()["detail"]) == (
             404,
             "not-found",
-            "Not found",
+            msg.text("not-found"),
         )
 
 
@@ -168,16 +177,16 @@ def test_a_plan_chosen_that_isnt_there_is_not_found(jane):
 @pytest.mark.parametrize(
     ("fields", "field", "code", "words"),
     [
-        ({"name": "  "}, "name", "name-missing", "This field is required."),
-        ({"ein": "36-21670"}, "ein", "ein-invalid", "Must be nine digits, such as 36-2167053."),
-        ({"ein": "36-216705X"}, "ein", "ein-invalid", "Must be nine digits, such as 36-2167053."),
-        ({"pledge": "-1"}, "pledge", "amount-not-positive", "Must be more than zero."),
-        ({"pledge": "25"}, "pledgeEvery", "every-invalid", "Must be a month or a year."),
+        ({"name": "  "}, "name", "name-missing", msg.text("name-missing")),
+        ({"ein": "36-21670"}, "ein", "ein-invalid", msg.text("ein-invalid")),
+        ({"ein": "36-216705X"}, "ein", "ein-invalid", msg.text("ein-invalid")),
+        ({"pledge": "-1"}, "pledge", "amount-not-positive", msg.text("amount-not-positive")),
+        ({"pledge": "25"}, "pledgeEvery", "every-invalid", msg.text("every-invalid")),
         (
             {"pledge": "25", "pledgeEvery": "week"},
             "pledgeEvery",
             "every-invalid",
-            "Must be a month or a year.",
+            msg.text("every-invalid"),
         ),
     ],
 )
@@ -190,14 +199,14 @@ def test_an_organizations_name_ein_and_pledge_are_refused_at_their_field(
 def test_a_pledge_of_zero_is_refused_never_read_as_no_pledge(jane):
     """S7.9.5, R3.11: a pledge is an amount promised, more than zero; none is left blank."""
     refused(make(jane, "Orgzn", name="Food Bank", pledge="0", pledgeEvery="month"), "pledge",
-            "amount-not-positive", "Must be more than zero.")  # fmt: skip
+            "amount-not-positive", msg.text("amount-not-positive"))  # fmt: skip
     o = org(jane, "Food Bank", pledge="0.01", pledgeEvery="month")
     assert (o["pledge"], o["pledgeEvery"]) == ("0.01", "month")
     refused(
         change(jane, "Orgzn", o, pledge="0"),
         "pledge",
         "amount-not-positive",
-        "Must be more than zero.",
+        msg.text("amount-not-positive"),
     )
     o = saved(change(jane, "Orgzn", o, pledge=None, pledgeEvery=None))
     assert (o["pledge"], o["pledgeEvery"]) == (None, None)
@@ -213,7 +222,7 @@ def test_an_organization_keeps_its_ein_causes_and_pledge_tidy(jane):
         None,
     )
     refused(change(jane, "Orgzn", o, name=""), "name", "name-missing",
-            "This field is required.")  # fmt: skip
+            msg.text("name-missing"))  # fmt: skip
 
 
 # ---- Donations (S7.9.3) ----
@@ -225,7 +234,7 @@ def test_a_donation_of_no_known_type_is_refused_at_its_type_alone(jane):
     food = org(jane, "Food Bank")
     r = make(jane, "Dnatn", date="2026-04-01", kind="barter", organizationId=food["id"],
              amount="50", description="A sofa", granted=True)  # fmt: skip
-    refused(r, "kind", "donation-kind-invalid", "Must be one of the kinds of donation.")
+    refused(r, "kind", "donation-kind-invalid", msg.text("donation-kind-invalid"))
     assert [e["field"] for e in r.json()["errors"]] == ["kind"]
 
 
@@ -236,30 +245,30 @@ def test_a_donation_of_no_known_type_is_refused_at_its_type_alone(jane):
             {"kind": "barter"},
             "kind",
             "donation-kind-invalid",
-            "Must be one of the kinds of donation.",
+            msg.text("donation-kind-invalid"),
         ),
         (
             {"organizationId": None},
             "organizationId",
             "organization-missing",
-            "This field is required.",
+            table.text("organization-missing"),
         ),
-        ({"kind": "daf-grant"}, "dafAccountId", "fund-missing", "This field is required."),
+        ({"kind": "daf-grant"}, "dafAccountId", "fund-missing", table.text("fund-missing")),
         (
             {"kind": "daf-contribution", "organizationId": None},
             "dafAccountId",
             "fund-missing",
-            "This field is required.",
+            msg.text("fund-missing"),
         ),
-        ({"amount": "0"}, "amount", "amount-not-positive", "Must be more than zero."),
-        ({"amount": None}, "amount", "amount-not-positive", "Must be more than zero."),
+        ({"amount": "0"}, "amount", "amount-not-positive", msg.text("amount-not-positive")),
+        ({"amount": None}, "amount", "amount-not-positive", msg.text("amount-not-positive")),
         (
             {"kind": "goods", "description": " "},
             "description",
             "description-missing",
-            "This field is required.",
+            msg.text("description-missing"),
         ),
-        ({"kind": "goods"}, "description", "description-missing", "This field is required."),
+        ({"kind": "goods"}, "description", "description-missing", msg.text("description-missing")),
     ],
 )
 def test_a_donations_kind_organization_fund_amount_and_goods_are_refused(
@@ -277,17 +286,16 @@ def test_a_donation_names_a_fund_an_organization_and_a_transaction_that_are_ther
     bank = new_account(jane, name="Checking")
     cash = {"date": "2026-04-01", "kind": "cash", "organizationId": food["id"], "amount": "50"}
     refused(make(jane, "Dnatn", **{**cash, "kind": "daf-grant", "dafAccountId": bank["id"]}),
-            "dafAccountId", "not-a-fund", ("Must be a donor-advised fund "
-                "from the list."))  # fmt: skip
+            "dafAccountId", "not-a-fund", msg.text("not-a-fund"))  # fmt: skip
     refused(make(jane, "Dnatn", **{**cash, "organizationId": his["id"]}), "organizationId",
-            "organization-unknown", "Must be an organization from the list.")  # fmt: skip
+            "organization-unknown", msg.text("organization-unknown"))  # fmt: skip
     gone = add(jane, bank["id"], "-50.00", "2026-04-01")
     assert remove(jane, "Txn", gone).status_code == 200
     for missing in (gone["id"], new_id("Txn")):
         refused(make(jane, "Dnatn", **cash, transactionId=missing), "transactionId",
-                "transaction-not-found", "No such transaction.")  # fmt: skip
+                "transaction-not-found", msg.text("transaction-not-found"))  # fmt: skip
     refused(make(jane, "Dnatn", **cash, planId=new_id("GvPln")), "planId", "not-found",
-            "Not found", 404)  # fmt: skip
+            msg.text("not-found"), 404)  # fmt: skip
 
 
 def test_an_uncategorized_transaction_recorded_as_cash_is_filed_under_giving(jane):
@@ -312,11 +320,11 @@ def test_a_donation_recorded_from_money_coming_in_is_refused_at_the_transaction(
     for amount in ("75.00", "0.00"):
         t = add(jane, bank["id"], amount, "2026-04-01", payee="Food Bank")
         refused(make(jane, "Dnatn", **cash, transactionId=t["id"]), "transactionId",
-                "transaction-not-out", "Must be a transaction of money going out.")  # fmt: skip
+                "transaction-not-out", msg.text("transaction-not-out"))  # fmt: skip
     out = add(jane, bank["id"], "-75.00", "2026-04-01", payee="Food Bank")
     for amount in ("0", "-5"):
         refused(make(jane, "Dnatn", **cash, transactionId=out["id"], amount=amount), "amount",
-                "amount-not-positive", "Must be more than zero.")  # fmt: skip
+                "amount-not-positive", msg.text("amount-not-positive"))  # fmt: skip
     assert jane.get("/ui/api/giving").json()["given"] == "0.00"
 
 
@@ -340,7 +348,7 @@ def test_shares_given_without_an_amount_are_valued_at_that_days_price(jane):
     d = made(make(jane, "Dnatn", date="2026-10-01", **shares))
     assert d["amount"] == "663.00" and d["longTerm"] and d["basis"] == "200.00"
     refused(make(jane, "Dnatn", date="2024-01-04", **shares), "amount", "value-missing",
-            "Must be the shares' market value on the day.")  # fmt: skip
+            msg.text("value-missing"))  # fmt: skip
 
 
 def test_shares_come_from_a_lot_in_the_account_named(jane):
@@ -349,7 +357,7 @@ def test_shares_come_from_a_lot_in_the_account_named(jane):
     other = new_account(jane, name="Other brokerage", type="brokerage")
     refused(make(jane, "Dnatn", date="2026-10-01", kind="securities", organizationId=food["id"],
                  fromAccountId=other["id"], lotId=lot["lotId"], quantity="1", amount="300"),
-            "lotId", "lot-unknown", "Must be a lot in that account.")  # fmt: skip
+            "lotId", "lot-unknown", msg.text("lot-unknown"))  # fmt: skip
 
 
 def test_shares_into_a_fund_leave_the_lot_and_arrive_with_its_basis(jane):
@@ -866,7 +874,7 @@ def test_a_refused_plan_or_organization_is_its_first_refusals_code_and_words():
     assert (e.value.status, e.value.code, e.value.detail) == (
         422,
         "amount-not-positive",
-        "Must be more than zero.",
+        msg.text("amount-not-positive"),
     )
     assert [x.code for x in e.value.errors] == ["amount-not-positive", "income-missing"]
     with pytest.raises(Problem) as e:
@@ -874,7 +882,7 @@ def test_a_refused_plan_or_organization_is_its_first_refusals_code_and_words():
     assert (e.value.status, e.value.code, e.value.detail) == (
         422,
         "name-missing",
-        "This field is required.",
+        msg.text("name-missing"),
     )
     assert [x.code for x in e.value.errors] == ["name-missing", "ein-invalid"]
 
@@ -936,7 +944,7 @@ def test_an_organization_of_a_plan_shared_to_read_is_not_changed_even_read_as_th
         assert (e.value.status, e.value.code, e.value.detail) == (
             403,
             "share-read-only",
-            "You can read this organization but not change it.",
+            msg.text("share-read-only", {"what": "organization"}),
         )
     share(jane, "giving-plan", hers["id"], users={john_id: "write"})
     with server.db.read(unscoped="test: only the check") as s:
@@ -1093,7 +1101,7 @@ def test_a_donation_into_anothers_plan_draws_only_on_the_owners_accounts_the_wri
     for account_id in (his["id"], unseen["id"], new_id("Acct")):
         refused(make(john, "Dnatn", planId=hers["id"], fromAccountId=account_id, **cash),
                 "fromAccountId", "account-not-plans",
-                "Must be one of the plan owner's accounts you can change, or none.")  # fmt: skip
+                msg.text("account-not-plans"))  # fmt: skip
 
 
 def test_ones_own_donation_draws_only_on_an_account_one_may_change(server, jane):
@@ -1109,7 +1117,7 @@ def test_ones_own_donation_draws_only_on_an_account_one_may_change(server, jane)
     (e,) = r.json()["errors"]
     assert (e["code"], e["message"]) == (
         "share-read-only",
-        "You can read this account but not change it.",
+        msg.text("share-read-only", {"what": "account"}),
     )
 
 
@@ -1134,11 +1142,11 @@ def test_shares_given_are_more_than_none_and_up_to_what_their_lot_still_holds(ja
               "fromAccountId": brk["id"], "lotId": lot["lotId"], "amount": "300"}  # fmt: skip
     for qty in (None, "0", "10.5"):
         refused(make(jane, "Dnatn", **shares, quantity=qty), "quantity", "quantity-over-lot",
-                "Too much: at most what the lot still holds.")  # fmt: skip
+                msg.text("quantity-over-lot"))  # fmt: skip
     for qty in ("1", "9"):
         assert made(make(jane, "Dnatn", **shares, quantity=qty))["quantity"] == f"{qty}.0"
     refused(make(jane, "Dnatn", **shares, quantity="1"), "quantity", "quantity-over-lot",
-            "Too much: at most what the lot still holds.")  # fmt: skip
+            msg.text("quantity-over-lot"))  # fmt: skip
 
 
 def test_shares_given_leave_as_shares_out_to_whom_they_were_given_by_the_method_of_their_day(
@@ -1214,7 +1222,7 @@ def test_a_gift_of_shares_to_an_organization_names_no_fund(jane):
     r = make(jane, "Dnatn", date="2026-10-01", kind="securities", organizationId=food["id"],
              dafAccountId=fund["id"], fromAccountId=brk["id"], lotId=lot["lotId"],
              quantity="2", amount="600")  # fmt: skip
-    refused(r, "dafAccountId", "not-of-kind", "Not a field of the kind chosen.")
+    refused(r, "dafAccountId", "not-of-kind", msg.text("not-of-kind"))
 
 
 # ---- What recording a donation takes and makes (S7.9.1, S7.9.2, S7.9.3, R3.11) ----
@@ -1239,7 +1247,7 @@ def test_a_refused_donation_is_its_first_refusals_code_and_words():
     assert (e.value.status, e.value.code, e.value.detail) == (
         422,
         "donation-kind-invalid",
-        "Must be one of the kinds of donation.",
+        msg.text("donation-kind-invalid"),
     )
     assert [x.code for x in e.value.errors] == [
         "donation-kind-invalid",
@@ -1262,11 +1270,10 @@ def test_a_donation_into_anothers_plan_names_only_the_owners_fund_and_transactio
     gift = {"planId": hers["id"], "date": "2026-04-01", "organizationId": food["id"]}
     refused(make(john, "Dnatn", **gift, kind="daf-grant", dafAccountId=his_fund["id"],
                  amount="30"), "dafAccountId", "fund-not-plans",
-            "Must be one of the plan owner's donor-advised funds you can change.")  # fmt: skip
+            msg.text("fund-not-plans"))  # fmt: skip
     refused(make(john, "Dnatn", **gift, kind="cash", transactionId=t["id"]), "transactionId",
             "transaction-not-plans",
-            "Must be a transaction in one of the plan owner's accounts you can "
-            "change.")  # fmt: skip
+            msg.text("transaction-not-plans"))  # fmt: skip
 
 
 def test_money_given_from_an_account_is_filed_under_giving_and_into_a_fund_is_a_transfer(jane):
@@ -1317,7 +1324,7 @@ def test_a_donation_keeps_the_account_it_was_paid_from(jane):
     d = saved(change(jane, "Dnatn", d, fromAccountId=bank["id"], notes="Thanked."))
     assert d["notes"] == "Thanked."
     refused(change(jane, "Dnatn", d, fromAccountId=savings["id"]), "fromAccountId",
-            "donation-fixed", "Recorded, a donation changes only after the fact.")  # fmt: skip
+            "donation-fixed", msg.text("donation-fixed"))  # fmt: skip
 
 
 def test_a_gift_of_shares_names_the_lot_they_come_from(jane):
@@ -1327,7 +1334,7 @@ def test_a_gift_of_shares_names_the_lot_they_come_from(jane):
     brk, _, _ = _bought(jane)
     r = make(jane, "Dnatn", date="2026-10-01", kind="securities", organizationId=food["id"],
              fromAccountId=brk["id"])  # fmt: skip
-    refused(r, "lotId", "lot-missing", "This field is required.")
+    refused(r, "lotId", "lot-missing", msg.text("lot-missing"))
 
 
 def test_only_a_grant_says_whether_it_was_paid(jane):
@@ -1336,7 +1343,7 @@ def test_only_a_grant_says_whether_it_was_paid(jane):
     food = org(jane, "Food Bank")
     r = make(jane, "Dnatn", date="2026-04-01", kind="cash", organizationId=food["id"],
              amount="50", granted=True)  # fmt: skip
-    refused(r, "granted", "not-of-kind", "Not a field of the kind chosen.")
+    refused(r, "granted", "not-of-kind", msg.text("not-of-kind"))
 
 
 @pytest.mark.parametrize(
@@ -1364,7 +1371,7 @@ def test_a_field_a_donations_type_doesnt_have_is_refused_at_it(jane, kind, field
             "quantity": "2", "description": "A sofa"}[field]  # fmt: skip
     r = make(jane, "Dnatn", date="2026-04-01", kind=kind, amount="50",
              **{**own, field: sent})  # fmt: skip
-    refused(r, field, "not-of-kind", "Not a field of the kind chosen.")
+    refused(r, field, "not-of-kind", msg.text("not-of-kind"))
     assert [e["field"] for e in r.json()["errors"]] == [field]
 
 
@@ -1379,7 +1386,7 @@ def test_goods_and_a_grant_name_no_account_they_were_paid_from(jane, kind):
     own = {"description": "A sofa"} if kind == "goods" else {"dafAccountId": fund["id"]}
     r = make(jane, "Dnatn", date="2026-04-01", kind=kind, organizationId=food["id"],
              fromAccountId=bank["id"], amount="300", **own)  # fmt: skip
-    refused(r, "fromAccountId", "not-of-kind", "Not a field of the kind chosen.")
+    refused(r, "fromAccountId", "not-of-kind", msg.text("not-of-kind"))
     assert jane.get(f"/ui/api/transactions?account={bank['id']}").json()["items"] == []
 
 
@@ -1411,7 +1418,7 @@ def test_cash_from_a_transaction_names_no_account_it_was_paid_from(jane):
     t = add(jane, bank["id"], "-75.00", "2026-04-01")
     r = make(jane, "Dnatn", date="2026-04-01", kind="cash", organizationId=food["id"],
              transactionId=t["id"], fromAccountId=bank["id"])  # fmt: skip
-    refused(r, "fromAccountId", "not-of-kind", "Not a field of the kind chosen.")
+    refused(r, "fromAccountId", "not-of-kind", msg.text("not-of-kind"))
     assert len(jane.get(f"/ui/api/transactions?account={bank['id']}").json()["items"]) == 1
 
 
@@ -1424,7 +1431,7 @@ def test_an_amount_typed_with_a_transaction_is_more_than_zero(jane, amount):
     t = add(jane, bank["id"], "-75.00", "2026-04-01")
     r = make(jane, "Dnatn", date="2026-04-01", kind="cash", organizationId=food["id"],
              transactionId=t["id"], amount=amount)  # fmt: skip
-    refused(r, "amount", "amount-not-positive", "Must be more than zero.")
+    refused(r, "amount", "amount-not-positive", msg.text("amount-not-positive"))
     given = make(jane, "Dnatn", date="2026-04-01", kind="cash", organizationId=food["id"],
                  transactionId=t["id"])  # fmt: skip
     assert given.status_code == 200, given.text
@@ -1438,7 +1445,7 @@ def test_shares_given_at_a_typed_value_of_nothing_are_refused_at_it(jane):
     brk, _, lot = _bought(jane)
     r = make(jane, "Dnatn", date="2026-10-01", kind="securities", organizationId=food["id"],
              fromAccountId=brk["id"], lotId=lot["lotId"], quantity="1", amount="0")  # fmt: skip
-    refused(r, "amount", "amount-not-positive", "Must be more than zero.")
+    refused(r, "amount", "amount-not-positive", msg.text("amount-not-positive"))
 
 
 def test_how_often_left_blank_without_a_pledge_is_kept_as_none():

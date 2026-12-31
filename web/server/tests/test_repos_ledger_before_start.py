@@ -7,6 +7,7 @@ from decimal import Decimal as D
 from test_repos_ledger_apply_import import DAY, _account, _apply
 from test_repos_ledger_loan_start import _terms
 
+from moolakata import words as msg
 from moolakata.importers.parsed import Row
 
 
@@ -18,6 +19,6 @@ def test_a_row_of_exactly_one_dollar_in_is_a_payment_and_one_out_a_draw(unscoped
     got = _apply(s, uid, a, Row(early, "deposit", D(1), payee="IN"),
                  Row(early, "withdrawal", D(-1), payee="OUT"))  # fmt: skip
     assert [x["reason"] for x in got.leftOut] == [
-        "A loan's payment cannot be dated before it starts (Oct 1, 2026).",
-        "A loan's draw cannot be dated before it starts (Oct 1, 2026).",
+        msg.text("date-before-loan", {"what": "payment", "start": "2026-10-01"}),
+        msg.text("date-before-loan", {"what": "draw", "start": "2026-10-01"}),
     ]

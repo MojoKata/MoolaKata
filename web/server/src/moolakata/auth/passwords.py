@@ -39,7 +39,7 @@ _slots = threading.BoundedSemaphore(AT_ONCE)
 def slot() -> Iterator[None]:
     """One of the hashes that may run at once, or 429 once none comes free in WAIT seconds."""
     if not _slots.acquire(timeout=WAIT):
-        raise too_many(1, "passwords checked at once")
+        raise too_many(1, "passwords")
     try:
         yield
     finally:

@@ -17,40 +17,45 @@ PART = re.compile(r"\s*(\d+)\s*([a-zA-Z]+)\s*")
 # The longest a duration is (S12.13): a pause, the one asked for, ends on its own within a
 # year (S11.7.2).
 LONGEST = dt.timedelta(weeks=52)
-TOO_LONG = "A duration is at most 52w."
 
 
 class DurationError(ValueError):
-    """A duration that doesn't follow the grammar, with why, worded for the field."""
+    """A duration that doesn't follow the grammar: its code and values, the browser's own codes
+    for the same checks (kit/duration.js), so both say the same words (S17.3.11)."""
+
+    def __init__(self, code: str, values: dict | None = None):
+        super().__init__(code)
+        self.code = code
+        self.values = values or {}
 
 
 def parse(text: str) -> dt.timedelta:
     s = (text or "").strip()
     if not s:
-        raise DurationError("This field is required.")
+        raise DurationError("duration-required")
     total, pos, last = dt.timedelta(0), 0, -1
     while pos < len(s):
         m = PART.match(s, pos)
         if not m:
-            raise DurationError(f"“{s[pos:].strip()}” is not a number and a unit (w, d, h or m).")
+            raise DurationError("duration-unread", {"part": s[pos:].strip()})
         unit = m.group(2).lower()
         if unit not in UNITS:
-            raise DurationError(f"“{m.group(2)}” is not a unit: use w, d, h or m.")
+            raise DurationError("duration-unit-unknown", {"unit": m.group(2)})
         at = ORDER.index(unit)
         if at == last:
-            raise DurationError(f"“{unit}” must be given once.")
+            raise DurationError("duration-unit-twice", {"unit": unit})
         if at < last:
-            raise DurationError("Must give the units largest first: w, then d, then h, then m.")
+            raise DurationError("duration-order")
         last = at
         try:
             total += int(m.group(1)) * UNITS[unit]
         except OverflowError, ValueError:  # past what a timedelta, or an int, holds
-            raise DurationError(TOO_LONG) from None
+            raise DurationError("duration-too-long") from None
         pos = m.end()
     if total <= dt.timedelta(0):
-        raise DurationError("A duration is at least a minute.")
+        raise DurationError("duration-too-short")
     if total > LONGEST:
-        raise DurationError(TOO_LONG)
+        raise DurationError("duration-too-long")
     return total
 
 

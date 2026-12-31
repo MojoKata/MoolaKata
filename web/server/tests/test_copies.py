@@ -11,6 +11,7 @@ from sqlalchemy import select
 from test_accounts import wait_job
 
 from moolakata import clock, ids
+from moolakata import words as msg
 from moolakata.ids import SYSTEM
 from moolakata.links import copy as lcopy
 from moolakata.store.entities.links import Link, LinkedItem
@@ -219,7 +220,10 @@ def test_a_copys_key_lock_and_unlock_are_refused_for_a_link_or_person_it_isnt_fo
             fn(server, *args)
         return e.value.code, e.value.message
 
-    assert refused(copies.make_key, "Link_none", jane_id) == ("not-found", "No such link.")
+    assert refused(copies.make_key, "Link_none", jane_id) == (
+        "not-found",
+        "No such link.",
+    )
     assert refused(copies.unlock, link_id, jane_id, "words") == (
         "no-key",
         "An admin has not created this copy's access key yet.",
@@ -332,14 +336,14 @@ def test_a_households_color_is_one_of_the_palette_one_per_person_and_stays_with_
         return r.status_code, e["code"], e["field"], e["message"]
 
     r = create(jane, "LkCol", linkId=link_id, color="c13")
-    assert refusal(r) == (422, "color-invalid", "color", "Must be one of the palette's colors.")
+    assert refusal(r) == (422, "color-invalid", "color", msg.text("color-invalid"))
     assert saved(create(jane, "LkCol", linkId=link_id, color="c3"))
     r = create(jane, "LkCol", linkId=link_id, color="c12")
     assert refusal(r) == (
         409,
         "color-chosen",
         "linkId",
-        "Already set: a color is chosen. Change it.",
+        msg.text("color-chosen"),
     )
     with server.db.read(unscoped="test") as s:
         row = s.query(LinkColor).one()
@@ -349,7 +353,7 @@ def test_a_households_color_is_one_of_the_palette_one_per_person_and_stays_with_
         422,
         "color-fixed",
         "linkId",
-        "Cannot move this color to another household.",
+        msg.text("color-fixed"),
     )
     r = change(john, "LkCol", record, linkId=link_id, color="c12")
     assert r.status_code == 404 and r.json()["errors"][0]["code"] == "not-found", "not theirs"
@@ -613,7 +617,7 @@ def test_a_linked_users_card_its_worker_refuses_is_this_servers_refusal(server, 
     monkeypatch.setattr(workers, "forward", broken)
     r = jane.get(path)
     assert (r.status_code, r.json()["code"]) == (503, "worker")
-    body = json.dumps({"code": "not-found", "detail": "Not found"}).encode()
+    body = json.dumps({"code": "not-found", "detail": msg.text("not-found")}).encode()
     monkeypatch.setattr(workers, "forward", lambda *a, **k: (404, [], iter([body])))
     r = jane.get(path)
     assert (r.status_code, r.json()["code"]) == (404, "not-found")

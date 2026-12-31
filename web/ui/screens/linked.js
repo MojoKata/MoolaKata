@@ -35,6 +35,7 @@ import { AVATAR_COLOR, PageBody, PageHead } from '../components/frame.js';
 import { Grid } from '../kit/grid/grid.js';
 import { asNumber, choicesOf, ListGrid } from '../components/listgrid.js';
 import { heldRows } from '../kit/grid/source.js';
+import * as msg from '../kit/words.js';
 
 /** Which kinds make which screens, in the navigation's order (S12.10.3.4). */
 const SCREENS = /** @type {[string, string, string, string[]][]} */ ([
@@ -203,7 +204,7 @@ function Frame({ id, st, reload, sub, subId, tab }) {
           : null}
         ${gaveUp
           ? html`<${Failed} error=${{
-            message: `Version ${st.release} could not draw this window: reload the page.`,
+            message: msg.text('linked-window-failed', { release: st.release }),
           }} />`
           : foreign
           ? html`<${Loading} lines=${6} />`

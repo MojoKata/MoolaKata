@@ -4,6 +4,7 @@ the test."""
 
 import pytest
 
+from moolakata import words as msg
 from moolakata.errors import Problem
 from moolakata.ratelimit import Window, address_key, too_many
 
@@ -76,14 +77,14 @@ def test_a_limit_is_refused_with_429_its_words_and_the_seconds_to_wait_rounded_u
     assert (p.status, p.code, p.detail, p.headers) == (
         429,
         "rate-limited",
-        "Too many calls. Try again in a moment.",
+        msg.text("rate-limited", {"what": "calls"}),
         {"Retry-After": "10"},
     )
     p = too_many(0.2, "attempts")
     assert (p.status, p.code, p.detail, p.headers) == (
         429,
         "rate-limited",
-        "Too many attempts. Try again in a moment.",
+        msg.text("rate-limited", {"what": "attempts"}),
         {"Retry-After": "1"},
     )
 

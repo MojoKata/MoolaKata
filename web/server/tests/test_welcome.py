@@ -11,6 +11,7 @@ import pytest
 from conftest import ADMIN_PW, LOOPBACK, ORIGIN, make_user, new_client
 from fastapi.testclient import TestClient
 
+from moolakata import words as msg
 from moolakata.app import Server, create_app
 from moolakata.keys import master, phrase
 from moolakata.store.entities.core import Activity
@@ -120,14 +121,14 @@ def test_words_not_the_ones_shown_are_refused_each_under_its_own_field(new_serve
     }
     r = c.post("/ui/api/welcome/key", json={"token": offer["token"], "words": typed})
     assert (r.status_code, r.json()["code"]) == (422, "words-wrong")
-    assert r.json()["detail"] == "Those are not the words shown: check your sheet."
+    assert r.json()["detail"] == msg.text("words-wrong")
     assert r.json()["errors"] == [
         {
             "field": f"word{n}",
             "code": "word-wrong",
-            "message": "Not the word shown: check your sheet.",
+            "message": msg.text("word-wrong"),
             "values": {},
-            "parts": ["Not the word shown: check your sheet."],
+            "parts": msg.parts("word-wrong"),
         }
         for n in (second, third)
     ]
@@ -180,7 +181,7 @@ def test_a_key_made_meanwhile_turns_the_welcome_into_the_locked_screen(new_serve
     # Asking for a phrase now is refused with why, which the welcome shows (S15.4.4).
     r = c.post("/ui/api/welcome/phrase")
     assert (r.status_code, r.json()["code"]) == (409, "initialized")
-    assert r.json()["detail"] == "This server already has its key: unlock it with its phrase."
+    assert r.json()["detail"] == msg.text("initialized")
     r = c.post("/ui/api/unlock", json={"phrase": " ".join(phrase.to_words(key))})
     assert r.status_code == 200 and c.get("/ui/api/unlock").json()["needsAdmin"] is True
 

@@ -11,6 +11,7 @@ from sqlalchemy import select, text
 from test_people import T0, add, me, relate
 
 from moolakata import clock, people, settings
+from moolakata import words as msg
 from moolakata import words as table
 from moolakata.errors import FieldError, Problem
 from moolakata.ids import SYSTEM
@@ -63,27 +64,27 @@ def problem(r, status, code, words):
 @pytest.mark.parametrize(
     ("fields", "field", "code", "words"),
     [
-        ({"name": ""}, "name", "name-required", "This field is required."),
-        ({"name": " "}, "name", "name-required", "This field is required."),
+        ({"name": ""}, "name", "name-required", msg.text("name-required")),
+        ({"name": " "}, "name", "name-required", msg.text("name-required")),
         ({"name": "Ruth\tDoe"}, "name", "name-not-one-line", table.text("name-not-one-line")),
-        ({"name": "A" * 81}, "name", "name-too-long", "At most 80 characters."),
-        ({"sex": "other"}, "sex", "sex-invalid", "Must be female or male."),
+        ({"name": "A" * 81}, "name", "name-too-long", msg.text("name-too-long", {"most": 80})),
+        ({"sex": "other"}, "sex", "sex-invalid", msg.text("sex-invalid")),
         ({"birthMonth": 13, "birthDay": 1}, "birthMonth", "birthday-month-invalid",
-         "Must be a month, 1 to 12."),
+         msg.text("birthday-month-invalid")),
         ({"birthMonth": 5, "birthDay": 32}, "birthDay", "birthday-not-in-month",
-         "Must be a day that month has."),
+         msg.text("birthday-not-in-month")),
         ({"birthMonth": 2, "birthDay": 30}, "birthDay", "birthday-not-in-month",
-         "Must be a day that month has."),
+         msg.text("birthday-not-in-month")),
         ({"birthMonth": 2, "birthDay": 29, "birthYear": 2001}, "birthDay", "birthday-not-in-month",
-         "Must be a day that month has."),
-        ({"birthMonth": 5}, "birthDay", "birthday-no-day", "Must have a day."),
-        ({"birthDay": 5}, "birthMonth", "birthday-no-month", "Must have a month."),
-        ({"birthYear": 1905}, "birthYear", "birth-year-invalid", "Must be a year of birth."),
-        ({"birthYear": 2027}, "birthYear", "birth-year-invalid", "Must be a year of birth."),
+         msg.text("birthday-not-in-month")),
+        ({"birthMonth": 5}, "birthDay", "birthday-no-day", msg.text("birthday-no-day")),
+        ({"birthDay": 5}, "birthMonth", "birthday-no-month", msg.text("birthday-no-month")),
+        ({"birthYear": 1905}, "birthYear", "birth-year-invalid", msg.text("birth-year-invalid")),
+        ({"birthYear": 2027}, "birthYear", "birth-year-invalid", msg.text("birth-year-invalid")),
         ({"diedOn": "2026-10-14"}, "diedOn", "died-on-invalid",
-         "Must be a day since their birth, not ahead."),
+         msg.text("died-on-invalid")),
         ({"birthYear": 1950, "diedOn": "1949-12-31"}, "diedOn", "died-on-invalid",
-         "Must be a day since their birth, not ahead."),
+         msg.text("died-on-invalid")),
     ],
 )  # fmt: skip
 def test_a_persons_fields_are_refused_at_their_field(two, fields, field, code, words):
@@ -129,7 +130,7 @@ def test_a_persons_fields_refused_together_lead_with_the_first():
     )
     assert [(x.field, x.code, x.message) for x in p.errors] == [
         ("name", "name-not-one-line", table.text("name-not-one-line")),
-        ("sex", "sex-invalid", "Must be female or male."),
+        ("sex", "sex-invalid", msg.text("sex-invalid")),
     ]
 
 
@@ -151,7 +152,7 @@ def test_only_whoever_added_a_person_makes_them_private(two, admin_client):
     ruth = add(jane, "Ruth Doe")
     seen = admin_client.get(f"/ui/api/persons/{ruth['id']}").json()
     refused(change(admin_client, "Persn", seen, private=True), "private", "not-creator",
-            "Only whoever added them makes them private.")  # fmt: skip
+            msg.text("not-creator"))  # fmt: skip
     assert saved(change(admin_client, "Persn", seen, birthYear=1950))["birthYear"] == 1950
 
 
@@ -238,9 +239,9 @@ def test_a_person_unseen_is_not_found_and_one_seen_but_not_theirs_is_read_only(s
                 people.get(s, john, person, change)
             refusals.append((e.value.status, e.value.code, e.value.detail))
     assert refusals == [
-        (404, "not-found", "Not found"),
-        (404, "not-found", "Not found"),
-        (403, "person-read-only", "Only the person, whoever added them, or an admin changes them."),
+        (404, "not-found", msg.text("not-found")),
+        (404, "not-found", msg.text("not-found")),
+        (403, "person-read-only", msg.text("person-read-only")),
     ]
 
 
@@ -254,7 +255,7 @@ def test_a_users_death_is_recorded_by_an_admin_never_by_another_user(server, two
     u = make_user(server, "kim")
     with server.db.tx(unscoped="test") as s:
         s.get(User, u.id).personId = kim["id"]
-    words = "Only the person, whoever added them, or an admin changes them."
+    words = msg.text("person-read-only")
     for c, person in ((jane, kim["id"]), (john, kim["id"]), (jane, me(john))):
         seen = c.get(f"/ui/api/persons/{person}").json()
         r = change(c, "Persn", seen, diedOn="2026-10-01")
@@ -286,7 +287,7 @@ def test_only_a_remote_user_is_joined_to_a_person(server, two):
     john_id = john.get("/ui/api/session").json()["user"]["id"]
     for user_id in (john_id, "Usr_nobody"):
         r = jane.post(f"/ui/api/persons/{ruth['id']}/join", json={"userId": user_id})
-        problem(r, 404, "not-found", "Not found")
+        problem(r, 404, "not-found", msg.text("not-found"))
 
 
 def test_a_user_not_offered_is_never_joined(db):
@@ -298,7 +299,7 @@ def test_a_user_not_offered_is_never_joined(db):
     assert (e.value.status, e.value.code, e.value.detail) == (
         409,
         "cannot-join",
-        "That user cannot be joined to this person.",
+        msg.text("cannot-join"),
     )
 
 
@@ -392,7 +393,7 @@ def test_a_remote_user_whose_person_anything_here_names_is_offered_to_no_one(
     seen = admin_client.get(f"/ui/api/persons/{bart}").json()
     assert [u["id"] for u in seen["sameAs"]] == [offered_id]
     r = admin_client.post(f"/ui/api/persons/{bart}/join", json={"userId": named_id})
-    problem(r, 409, "cannot-join", "That user cannot be joined to this person.")
+    problem(r, 409, "cannot-join", msg.text("cannot-join"))
     with server.db.read(unscoped="test") as s:
         assert not s.get(Person, named_person).deleted
 
@@ -497,7 +498,12 @@ def test_asking_to_share_a_person_already_seen_or_not_there(two):
     mine = add(jane, "Ruth Doe", private=True)
     assert jane.post(f"/ui/api/persons/{mine['id']}/ask-to-share").json() == {"asked": False}
     for pid in (new_id("Persn"), add(jane, "Sam Doe", "male")["id"]):
-        problem(john.post(f"/ui/api/persons/{pid}/ask-to-share"), 404, "not-found", "Not found")
+        problem(
+            john.post(f"/ui/api/persons/{pid}/ask-to-share"),
+            404,
+            "not-found",
+            msg.text("not-found"),
+        )
 
 
 def test_a_new_person_of_a_name_here_is_added_once_both_birth_years_tell_them_apart(two):
@@ -509,7 +515,7 @@ def test_a_new_person_of_a_name_here_is_added_once_both_birth_years_tell_them_ap
     assert add(jane, "ruth doe", birthYear=1960)["birthYear"] == 1960
     refused(make(jane, "Persn", name="Ruth Doe", sex="female", differentPerson=True),
             "birthYear", "not-told-apart",
-            "Must tell them apart: give both birth years, different ones.")  # fmt: skip
+            msg.text("not-told-apart"))  # fmt: skip
 
 
 def test_a_person_renamed_to_a_name_here_is_refused_unless_both_birth_years_tell_them_apart(two):
@@ -519,7 +525,7 @@ def test_a_person_renamed_to_a_name_here_is_refused_unless_both_birth_years_tell
     add(jane, "Ruth Doe", birthYear=1950)
     lisa = add(jane, "Lisa Doe")
     refused(change(jane, "Persn", lisa, name="Ruth Doe"), "name", "person-exists",
-            "Ruth Doe is already here.", 409)  # fmt: skip
+            msg.text("person-exists", {"name": "Ruth Doe"}), 409)  # fmt: skip
     ruth = saved(change(jane, "Persn", lisa, name="Ruth Doe", birthYear=1960))
     assert (ruth["id"], ruth["name"], ruth["birthYear"]) == (lisa["id"], "Ruth Doe", 1960)
 
@@ -546,15 +552,15 @@ def test_a_relationship_is_refused_at_its_field(two):
     lisa = add(jane, "Lisa Doe")
     rel = {"person1Id": a, "person2Id": lisa["id"]}
     refused(make(jane, "Rltn", **rel, relation="cousin"), "relation", "relation-invalid",
-            "Must be one of the relations.")  # fmt: skip
+            msg.text("relation-invalid"))  # fmt: skip
     refused(make(jane, "Rltn", person1Id=a, person2Id=a, relation="family"), "person2Id",
-            "same-person", "Must be two different people.")  # fmt: skip
+            "same-person", msg.text("same-person"))  # fmt: skip
     refused(make(jane, "Rltn", **rel, relation="family", fromDate="2020-01-02",
                  toDate="2020-01-01"), "toDate", "dates-invalid",
-            "Must end after it begins.")  # fmt: skip
+            msg.text("dates-invalid"))  # fmt: skip
     relate(jane, a, lisa["id"], "friend", fromDate="2020-01-01")
     refused(make(jane, "Rltn", **rel, relation="friend", fromDate="2020-01-01"), "relation",
-            "relationship-exists", "That relationship is already here.", 409)  # fmt: skip
+            "relationship-exists", msg.text("relationship-exists"), 409)  # fmt: skip
 
 
 def test_a_relationship_is_changed_by_those_in_it_and_once_gone_is_not_found(two, admin_client):
@@ -563,16 +569,22 @@ def test_a_relationship_is_changed_by_those_in_it_and_once_gone_is_not_found(two
     r = relate(jane, me(jane), lisa["id"], "child")
     theirs = relate(admin_client, lisa["id"], bart["id"], "family", label="Cousins")
     refused(change(john, "Rltn", theirs, label="Pals"), None, "not-in-it-change",
-            "Only an admin can change a relationship you are not in.", 403)  # fmt: skip
+            msg.text("not-in-it-change"), 403)  # fmt: skip
     assert remove(jane, "Rltn", r).status_code == 200
-    refused(change(jane, "Rltn", r, fromDate="2018-01-01"), None, "not-found", "Not found", 404)
+    refused(
+        change(jane, "Rltn", r, fromDate="2018-01-01"),
+        None,
+        "not-found",
+        msg.text("not-found"),
+        404,
+    )
 
 
 def test_a_relationship_is_added_by_one_in_it_or_an_admin_and_changed_by_either_side(two):
     """S10.10.4: a user adds relationships they are in, never one between others, nor one
     changed to leave them out; either side changes it, the child as well as the parent."""
     jane, john = two
-    words = "Only an admin can add a relationship you are not in."
+    words = msg.text("not-in-it")
     lisa, bart = add(jane, "Lisa Doe"), add(jane, "Bart Doe", "male")
     others = make(john, "Rltn", person1Id=lisa["id"], person2Id=bart["id"], relation="friend")
     refused(others, None, "not-in-it", words, 403)
@@ -618,7 +630,7 @@ def test_a_relationship_is_entered_once_per_pair_relation_and_start(two):
     relate(jane, a, lisa["id"], "friend")
     relate(jane, a, lisa["id"], "colleague")
     refused(make(jane, "Rltn", person1Id=lisa["id"], person2Id=a, relation="friend"),
-            "relation", "relationship-exists", "That relationship is already here.",
+            "relation", "relationship-exists", msg.text("relationship-exists"),
             409)  # fmt: skip
     relate(jane, a, bart["id"], "spouse", fromDate="1990-01-01", toDate="1995-01-01")
     relate(jane, a, bart["id"], "spouse", fromDate="2000-01-01", toDate="2005-01-01")
@@ -661,12 +673,12 @@ def test_only_a_marriage_is_confirmed_and_by_its_other_spouse(two):
     lisa = add(jane, "Lisa Doe")
     child = relate(jane, me(jane), lisa["id"], "child")
     problem(jane.post(f"/ui/api/relationships/{child['id']}/confirm"), 409, "not-a-marriage",
-            "Only a marriage is confirmed.")  # fmt: skip
+            msg.text("not-a-marriage"))  # fmt: skip
     wed = relate(jane, me(jane), me(john), "spouse", fromDate="2009-11-02")
     problem(jane.post(f"/ui/api/relationships/{wed['id']}/confirm"), 403,
-            "not-yours-to-confirm", "Only the other spouse confirms this.")  # fmt: skip
+            "not-yours-to-confirm", msg.text("not-yours-to-confirm"))  # fmt: skip
     problem(jane.post(f"/ui/api/relationships/{new_id('Rltn')}/confirm"), 404, "not-found",
-            "Not found")  # fmt: skip
+            msg.text("not-found"))  # fmt: skip
 
 
 def test_an_admin_confirms_a_marriage_for_people_who_arent_users(two, admin_client):
@@ -845,7 +857,7 @@ def test_no_one_is_their_own_ancestor_however_many_generations_back(db):
                             relation="child")  # fmt: skip
         with pytest.raises(Problem) as e:
             people.check(s, loop)
-        words = "No one is their own ancestor."
+        words = msg.text("ancestor-loop")
         assert (e.value.status, e.value.code, e.value.detail) == (422, "ancestor-loop", words)
         assert e.value.errors == [FieldError("person2Id", "ancestor-loop")]
         fine = Relationship(id=new_id("Rltn"), person1Id=ids["Kid"], person2Id=ids["New"],
@@ -863,7 +875,7 @@ def test_a_relationships_refusals_are_all_given_the_first_its_problems_own(db):
         with pytest.raises(Problem) as e:
             people.check(s, bad)
     assert (e.value.status, e.value.code, e.value.detail) == (
-        422, "relation-invalid", "Must be one of the relations.")  # fmt: skip
+        422, "relation-invalid", msg.text("relation-invalid"))  # fmt: skip
     assert e.value.errors == [
         FieldError("relation", "relation-invalid"),
         FieldError("person2Id", "same-person"),
@@ -888,7 +900,7 @@ def test_at_most_one_spouse_at_a_time_a_marriage_ending_the_day_the_other_begins
     """S10.10.4.1, S10.10.4.2: a marriage holds from its start up to, not on, its end, so
     Ann may marry again on the day a divorce ends her marriage to Bo, or have had a marriage
     end the day that one began; one overlapping it by any day is refused at its start."""
-    words = "At most one spouse at a time."
+    words = msg.text("one-spouse")
     wed, split = dt.date(2000, 1, 1), dt.date(2005, 1, 1)
     with db.tx(unscoped="test") as s:
         ids = _people(s, ("Ann", "female"), ("Bo", "male"), ("Cy", "male"))
@@ -1432,7 +1444,7 @@ def test_a_person_of_neither_sex_is_refused_at_sex_in_its_words(db):
     assert (e.value.status, e.value.code, e.value.detail, e.value.errors) == (
         422,
         "sex-invalid",
-        "Must be female or male.",
+        msg.text("sex-invalid"),
         [FieldError("sex", "sex-invalid")],
     )
 

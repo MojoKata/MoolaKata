@@ -1107,8 +1107,7 @@ class AssumptionsRecord(Model):
 
 def _figures_check(figures: dict) -> None:
     """Every figure of a set, checked together, refused at the first (S6.3, R3.11)."""
-    problems = [FieldError(f"figures.{f}", "assumption-invalid", said=m)
-                for f, m in assumptions.check(figures)]  # fmt: skip
+    problems = [FieldError(f"figures.{f}", code) for f, code in assumptions.check(figures)]
     # Its Draw Returns and Span of Years, each by its code (S6.4.2.5.6).
     problems += [FieldError(f"figures.{f}", code, values)
                  for f, code, values in assumptions.draw_problems(figures)]  # fmt: skip
@@ -1356,8 +1355,8 @@ def _figure_noted(ctx, row: TaxFigure) -> None:
     year = row.year
 
     def fit() -> None:
-        for key, why in taxtables.clashes(taxtables.figures(ctx.s, year)).items():
-            raise refuse(key, "figures-clash", label=taxtables.BY_KEY[key].label, why=why)
+        for key, code in taxtables.clashes(taxtables.figures(ctx.s, year)).items():
+            raise refuse(key, code, label=taxtables.BY_KEY[key].label)
 
     ctx.verify(f"tax-tables-{year}", fit)
 

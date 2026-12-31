@@ -10,6 +10,7 @@ from test_accounts import add, new_account
 
 from moolakata import clock
 from moolakata import loans as L
+from moolakata import words as msg
 from moolakata.loans import payoff as P
 
 T0 = dt.datetime(2026, 10, 13, 12, tzinfo=dt.UTC)
@@ -387,7 +388,7 @@ def test_a_lump_sum_needs_its_date_and_amount_or_is_refused_at_them(server, froz
         assert [e["field"] for e in r.json()["errors"]] == refused
         if lump.get("amount") != "0":
             assert {(e["code"], e["message"]) for e in r.json()["errors"]} == {
-                ("lump-incomplete", "This field is required for a lump sum.")
+                ("lump-incomplete", msg.text("lump-incomplete"))
             }
 
 
@@ -465,7 +466,7 @@ def test_a_loan_borrowed_something_but_a_heloc_may_open_at_zero(server, kind, pr
         return
     assert r.status_code == 422, r.text
     [e] = [e for e in r.json()["errors"] if e["field"] == "principal"]
-    want = "Must be zero or more." if kind == "heloc" else "Must be more than zero."
+    want = msg.text("principal-negative") if kind == "heloc" else msg.text("principal-not-positive")
     code = "principal-negative" if kind == "heloc" else "principal-not-positive"
     assert (e["code"], e["message"]) == (code, want)
 

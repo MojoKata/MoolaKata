@@ -13,6 +13,7 @@ from test_accounts import new_account
 from test_documents import png, upload
 from test_gift_plan_save import doe, frozen  # noqa: F401 (fixtures)
 
+from moolakata import words as msg
 from moolakata.documents import lines as document_lines
 from moolakata.documents import parser, reading
 from moolakata.store.entities.documents import Document
@@ -300,7 +301,7 @@ def test_split_by_lines_saves_the_parts_and_marks_each_line_with_its_part(server
     r = remove(jane, "DcLin", got[0])
     assert r.status_code == 422
     assert [(e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("line-used", "Cannot remove this line: it is part of the split of Whole Foods, Oct 3.")
+        ("line-used", msg.text("line-used", {"part": "part of the split of Whole Foods, Oct 3"}))
     ]
     _read(server, rid, ["WHOLE FOODS MARKET", "NEW 1.00", "TOTAL 14.60"])
     assert [x["description"] for x in _lines(jane, rid)][:2] == ["ORGANIC BANANAS", "MILK"]

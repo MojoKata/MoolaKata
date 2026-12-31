@@ -2,6 +2,7 @@
 status, code and words, and the corners the main tests pass by."""
 
 import io
+from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
@@ -13,6 +14,7 @@ from test_documents import png, upload
 from test_reader_worker import huge_png
 
 from moolakata import documents
+from moolakata import words as msg
 from moolakata.errors import Problem
 from moolakata.ids import SYSTEM
 from moolakata.store.entities.documents import Document, DocumentLink
@@ -72,7 +74,7 @@ def test_a_thumbnail_of_an_image_past_the_pixel_cap_is_refused_not_left_out():
         documents.thumbnail(huge_png(10_000, 5_000), "image/png")
     assert (e.value.code, e.value.detail) == (
         "image-too-large",
-        "Too large: the image must be at most 40 million pixels.",
+        msg.text("image-too-large"),
     )
 
 
@@ -90,7 +92,7 @@ def test_an_image_of_exactly_the_pixel_cap_is_drawn_and_one_pixel_more_is_refuse
         documents.thumbnail(huge_png(40_000_001, 1), "image/png")
     (err,) = e.value.errors
     assert (err.field, err.code, err.message) == (
-        "file", "image-too-large", "Too large: the image must be at most 40 million pixels."
+        "file", "image-too-large", msg.text("image-too-large")
     )  # fmt: skip
 
 
@@ -181,7 +183,7 @@ def test_a_document_shared_to_read_is_kept_with_none_of_the_readers_things(serve
         r,
         "documentIds",
         "document-read-only",
-        "That document is shared with you to read: it cannot be attached to anything else.",
+        msg.text("document-read-only"),
         403,
     )
 
@@ -228,7 +230,7 @@ def test_a_link_to_what_the_reader_cant_see_is_not_found_to_them(server, jane):
     saved(attach(jane, rid, t["id"]))
     link = saved(attach(jane, rid, hers["id"]))
     john = john_reads(server, jane, shared["id"])
-    refused(remove(john, "DcLnk", link), None, "not-found", "Not found", 404)
+    refused(remove(john, "DcLnk", link), None, "not-found", msg.text("not-found"), 404)
 
 
 @pytest.mark.parametrize(
@@ -327,8 +329,7 @@ def test_a_document_is_on_only_the_tax_documents_that_name_it(server, jane):
     labels = [x["label"] for x in jane.get(f"/ui/api/documents/{on}").json()["links"]]
     assert labels == ["1099-INT in the 2026 tax book"]
     refused(drop(jane, "Docmt", f"/ui/api/documents/{on}"), None, "document-linked",
-            "Detach it from everything first: a document is deleted only when nothing links "
-            "to it.", 409)  # fmt: skip
+            msg.text("document-linked"), 409)  # fmt: skip
 
 
 def test_a_link_keeps_a_document_only_with_a_record_of_the_kind_it_names(server, jane):
@@ -363,7 +364,7 @@ def test_every_transaction_asked_about_has_its_documents_once_however_many_are_a
 def test_a_file_of_no_documents_type_is_refused_by_its_name_at_the_file(jane):
     """S9.1, S9.4: the type is read from the content, whatever the name says."""
     r = upload(jane, b"MZ\x90\x00 not a document", name="document.pdf")
-    words = "document.pdf: only PDF, JPEG, PNG, WebP and HEIC files can be documents."
+    words = msg.text("type-not-allowed", {"name": "document.pdf"})
     refused(r, "file", "type-not-allowed", words, 415)
 
 
@@ -382,7 +383,6 @@ def test_a_document_names_what_it_is_kept_with_leaving_out_what_was_deleted(serv
     description or *a cause*; a link to a record deleted, or kept in an account deleted, or a
     tax document of a deleted book, is left out."""
     import datetime as dt
-    from decimal import Decimal
 
     from test_assets import item
 
@@ -474,25 +474,25 @@ def test_the_routes_refuse_at_their_field_or_status(server, jane, admin_client):
     from edits import new_id, save_settings
 
     r = jane.post("/ui/api/documents", files={"file": ("r.png", b"", "image/png")})
-    refused(r, "file", "file-empty", "Empty file: choose one with something in it.", 422)
+    refused(r, "file", "file-empty", msg.text("file-empty"), 422)
     made = {"op": "create", "entity": "Docmt", "id": new_id("Docmt"), "fields": {}}
     refused(jane.post("/ui/api/save", json={"ops": [made]}), None, "document-uploaded",
-            "Cannot make a document here: upload its file.", 422)  # fmt: skip
+            msg.text("document-uploaded"), 422)  # fmt: skip
     rid = upload(jane, png((8, 1, 8))).json()["id"]
     got = jane.get(f"/ui/api/documents/{rid}").json()
     refused(change(jane, "Docmt", got, payee="p" * 201), "payee", "payee-too-long",
-            "At most 200 characters.", 422)  # fmt: skip
+            msg.text("payee-too-long"), 422)  # fmt: skip
     refused(change(jane, "Docmt", got, notes="n" * 2001), "notes", "document-notes-too-long",
-            "At most 2,000 characters.", 422)  # fmt: skip
+            msg.text("document-notes-too-long"), 422)  # fmt: skip
     assert change(jane, "Docmt", got, payee="p" * 200, notes="n" * 2000).status_code == 200
     assert save_settings(admin_client, {"readReceipts": False}).status_code == 200
     r = jane.post(f"/ui/api/documents/{rid}/read")
     assert (r.status_code, r.json()["code"], r.json()["detail"]) == (
         409, "reading-off",
-        "Cannot read this document: reading receipts is off in Settings › Documents."
+        msg.text("reading-off")
     )  # fmt: skip
     gone = {"id": "DcLnk_00000000000000000000000000", "version": 1}
-    refused(remove(jane, "DcLnk", gone), None, "not-found", "Not found", 404)
+    refused(remove(jane, "DcLnk", gone), None, "not-found", msg.text("not-found"), 404)
     with server.db.tx(unscoped="test") as s:
         s.get(Document, rid).thumbnail = None
     r = jane.get(f"/ui/api/documents/{rid}/thumbnail")
@@ -521,7 +521,7 @@ def test_a_heic_photo_is_served_as_jpeg_drawn_in_the_worker(server, jane, monkey
     monkeypatch.setattr(parsing, "as_jpeg", broken)
     got = jane.get(f"/ui/api/documents/{rid}/file")
     assert (got.status_code, got.json()["code"], got.json()["detail"]) == (
-        415, "document-unshowable", "The photo cannot be shown: not a photo"
+        415, "document-unshowable", msg.text("document-unshowable", {"why": "not a photo"})
     )  # fmt: skip
 
 
@@ -533,7 +533,7 @@ def test_a_file_lost_on_disk_is_refused_naming_no_path(server, jane):
     path.unlink()
     r = jane.get(f"/ui/api/documents/{rid}/file")
     assert (r.status_code, r.json()["code"], r.json()["detail"]) == (
-        500, "document-unreadable", "The document's file cannot be read."
+        500, "document-unreadable", msg.text("document-unreadable")
     )  # fmt: skip
     assert str(server.config.documents_dir) not in r.text
 
@@ -553,10 +553,18 @@ def test_a_document_the_user_doesnt_read_is_not_found_in_any_session(server, jan
     rid = upload(jane, png((4, 4, 1))).json()["id"]
     make_user(server, "john")
     r = sign_in(server, "john").get(f"/ui/api/documents/{rid}")
-    assert (r.status_code, r.json()["code"], r.json()["detail"]) == (404, "not-found", "Not found")
+    assert (r.status_code, r.json()["code"], r.json()["detail"]) == (
+        404,
+        "not-found",
+        msg.text("not-found"),
+    )
     with server.db.read(unscoped="test") as s, pytest.raises(Problem) as e:
         documents.get(s, user_id(server, "john"), rid)
-    assert (e.value.status, e.value.code, e.value.detail) == (404, "not-found", "Not found")
+    assert (e.value.status, e.value.code, e.value.detail) == (
+        404,
+        "not-found",
+        msg.text("not-found"),
+    )
 
 
 def test_only_a_documents_owner_deletes_it_not_who_changes_it_through_what_its_kept_with(
@@ -574,7 +582,7 @@ def test_only_a_documents_owner_deletes_it_not_who_changes_it_through_what_its_k
         u["displayName"]: u["id"]
         for u in jane.get(f"/ui/api/shares/account/{acct['id']}").json()["users"]
     }
-    words = "Only the document's owner can do this."
+    words = msg.text("document-owner-only")
     for level in ("write", "read"):
         assert share(jane, "account", acct["id"], users={users["John"]: level}).status_code == 200
         assert john.get(f"/ui/api/documents/{rid}").json()["access"]["writable"] == (
@@ -596,7 +604,7 @@ def test_a_document_shared_to_read_is_attached_to_nothing_refused_where_its_name
     rid = upload(jane, png((6, 2, 1))).json()["id"]
     saved(attach(jane, rid, t["id"]))
     john = john_reads(server, jane, acct["id"])
-    words = "That document is shared with you to read: it cannot be attached to anything else."
+    words = msg.text("document-read-only")
     his = add(john, new_account(john, name="John's")["id"], "-42.18", "2026-10-02")
     refused(attach(john, rid, his["id"]), "documentId", "document-read-only", words, 403)
     taxes = book(john, 2026, [user_id(server, "john")])
@@ -657,10 +665,10 @@ def test_a_link_is_made_once_by_who_attaches_it_and_taken_away_by_who_changes_it
     t = add(jane, acct["id"], "-42.18", "2026-10-02")
     rid = upload(jane, png((6, 5, 1))).json()["id"]
     link = saved(attach(jane, rid, t["id"]))
-    words = "The document is attached to that already."
+    words = msg.text("already-attached")
     refused(attach(jane, rid, t["id"]), "itemId", "already-attached", words, 409)
     john = john_reads(server, jane, acct["id"])
-    words = "Only who can change it can take its document away."
+    words = msg.text("detach-read-only")
     refused(remove(john, "DcLnk", link), None, "detach-read-only", words, 403)
     assert detach(jane, rid, t["id"]).status_code == 200
     me = user_id(server, "jane")
@@ -723,7 +731,7 @@ def test_a_document_is_kept_on_an_account_or_its_item_only_by_who_changes_the_ac
             assert (e.value.status, e.value.code, e.value.detail) == (
                 403,
                 "share-read-only",
-                "You can read this account but not change it.",
+                msg.text("share-read-only", {"what": "account"}),
             )
 
 
@@ -746,7 +754,7 @@ def test_a_document_shared_to_read_is_kept_with_none_of_the_readers_gifts_or_don
     rid = upload(jane, png((8, 3, 1))).json()["id"]
     saved(attach(jane, rid, t["id"]))
     john = john_reads(server, jane, acct["id"])
-    words = "That document is shared with you to read: it cannot be attached to anything else."
+    words = msg.text("document-read-only")
     g = gift(
         john, people=[person(john, "Lisa Doe")], status="given", occasionYear=2026, cost="40.00"
     )

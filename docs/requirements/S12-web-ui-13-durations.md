@@ -7,7 +7,7 @@
     (minutes), largest first, each unit at most once, with or without spaces between them:
     `1d`, `90m`, `2w 3d 4h`, `2w3d`. A duration is at least a minute and at most 52 weeks
     (`52w`). It is read by one helper on each side (`web/ui/kit/duration.js`,
-    `moolakata/duration.py`), which refuses anything else and says why (*A duration is at most
-    52w.*), and shown back the same way, so `2w 3d 4h` reads as typed. A field with a range of
-    its own names its ends as durations (*At most 1w.*), as a number field names its own
-    (*At most 100.*).
+    `moolakata/duration.py`), which refuses anything else and says why (*Duration must be at most
+    52w*), and shown back the same way, so `2w 3d 4h` reads as typed. A field with a range of
+    its own names its ends as durations (*Value must be at most 1w*), as a number field names its own
+    (*Value must be at most 100*).

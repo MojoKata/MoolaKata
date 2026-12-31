@@ -7,6 +7,7 @@ import json
 from conftest import open_page
 from playwright.sync_api import expect
 
+from moolakata import words as msg
 from moolakata.dev.waits import idle
 
 
@@ -161,7 +162,7 @@ def test_an_address_typed_becomes_a_link_and_the_popover_makes_changes_and_refus
     expect(field).to_be_focused()
     field.fill("javascript:alert(1)")
     page.keyboard.press("Enter")
-    expect(page.locator(f"{d} .note-pop")).to_contain_text("Only http and https addresses.")
+    expect(page.locator(f"{d} .note-pop")).to_contain_text(msg.text("note-link-scheme"))
     # This server's address: kept as the page alone.
     field.fill("https://moolakata.loco/ui/budgets/Bud_3K9")
     page.keyboard.press("Enter")
@@ -338,7 +339,7 @@ def test_past_its_limit_the_count_shows_and_the_note_is_marked_when_left(page, k
     page.keyboard.press("Tab")
     expect(page.locator(f"{d} .note")).to_have_class("note bad")
     expect(page.locator(f"{d} .note")).to_have_attribute(
-        "data-tip", "At most 20,000 characters (this has 20,085)."
+        "data-tip", msg.text("note-doc-too-long", {"most": 20000})
     )
     # Any change clears the mark.
     editor(page, "note-long").click()

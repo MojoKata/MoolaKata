@@ -16,6 +16,7 @@ import { useDialogGuide } from './help.js';
 import { CountInput, errAt, Field, FormError, Seg, TypedInput } from '../kit/fields.js';
 import { toast } from '../kit/toast.js';
 import { dec } from '../kit/dec.js';
+import { text } from '../kit/words.js';
 
 export const ACTIONS = /** @type {[string, string][]} */ ([
   ['buy-to-open', 'Buy to open'],
@@ -147,8 +148,9 @@ export function Settle({ close, row }) {
   const save = useSubmit(async () => {
     // A blank is refused at its field, never sent (R3.11): its **all** fills in those held.
     if (!clean(f.contracts)) {
-      const required = { field: 'contracts', code: 'required', message: 'This field is required.' };
-      throw new ApiError(422, { detail: 'This field is required.', errors: [required] });
+      const message = text('draft-required');
+      const required = { field: 'contracts', code: 'draft-required', message };
+      throw new ApiError(422, { detail: message, errors: [required] });
     }
     await api.post(`/accounts/${row.accountId}/options/${row.instrumentId}/settle`, {
       how: f.how,

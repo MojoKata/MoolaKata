@@ -10,6 +10,8 @@ from edits import change, create, make, option_trade, plain, remove, saved
 from test_accounts import add, new_account
 
 from moolakata import clock, money
+from moolakata import words as msg
+from moolakata import words as table
 from moolakata.ids import SYSTEM
 
 T0 = dt.datetime(2026, 10, 13, 12, tzinfo=dt.UTC)
@@ -247,15 +249,11 @@ def test_a_stock_trade_from_an_assignment_or_exercise_goes_only_with_it(
     r = jane.post(f"/ui/api/accounts/{brk['id']}/options/{held['instrumentId']}/settle",
                   json={"how": how, "date": "2026-11-20", "contracts": "1"})  # fmt: skip
     end, stock = r.json()
-    told = (
-        f"Cannot delete this trade: it came with the {word} of {payee} on Nov 20, 2026; delete "
-        "that, and this goes with it."
-    )
+    told = msg.text("made-by-an-assignment", {"ending": f"the {word} of {payee} on Nov 20, 2026"})
     assert _refused(remove(jane, "Txn", stock)) == [(None, "made-by-an-assignment", told)]
     fixed = f"This trade came with the {word} of {payee} on Nov 20, 2026: change that."
-    refused = (
-        f"Cannot change this trade's figures: it came with the {word} of {payee} on Nov 20, "
-        "2026. Change that instead."
+    refused = msg.text(
+        "made-by-an-ending", {"what": "figures", "with": f"the {word} of {payee} on Nov 20, 2026"}
     )
     for field, value in (("quantity", "50"), ("amount", "-1.00"), ("date", "2026-11-21")):
         r = change(jane, "Txn", stock, **{field: value})
@@ -281,9 +279,9 @@ def test_a_stock_trade_from_an_assignment_is_never_paired_as_a_transfer(server, 
                   json={"how": "assign", "date": "2026-11-20", "contracts": "1"})  # fmt: skip
     _, stock = r.json()
     cash = add(jane, bank["id"], "48000.00", "2026-11-20", kind="deposit")
-    fixed = (
-        "Cannot change this trade's pairing: it came with the assignment of MSFT 20 Nov 26 480 P "
-        "on Nov 20, 2026. Change that instead."
+    fixed = msg.text(
+        "made-by-an-ending",
+        {"what": "pairing", "with": "the assignment of MSFT 20 Nov 26 480 P on Nov 20, 2026"},
     )
     r = change(jane, "Txn", stock, transferWithId=cash["id"])
     assert _refused(r) == [("transferWithId", "made-by-an-ending", fixed)]
@@ -652,15 +650,17 @@ def _adjusted(cash, *symbols):
 @pytest.mark.parametrize(
     ("held", "how", "contracts", "error"),
     [
-        ("shares", "assign", "1", ("instrumentId", "not-an-option", "That is not an option.")),
+        ("shares", "assign", "1", ("instrumentId", "not-an-option", msg.text("not-an-option"))),
         ("closed", "expired", None,
-         ("instrumentId", "nothing-open", "Not open in this account.")),
-        ("short", "assign", "3", ("contracts", "contracts-too-many", "At most 2 contracts.")),
-        ("short", "assign", "0", ("contracts", "contracts-too-many", "At most 2 contracts.")),
+         ("instrumentId", "nothing-open", msg.text("nothing-open"))),
+        ("short", "assign", "3", ("contracts", "contracts-too-many",
+         msg.text("contracts-too-many", {"held": 2}))),
+        ("short", "assign", "0", ("contracts", "contracts-too-many",
+         msg.text("contracts-too-many", {"held": 2}))),
         ("short", "exercise", "1",
-         ("how", "short-exercise", "A short option is assigned, not exercised.")),
+         ("how", "short-exercise", msg.text("short-exercise"))),
         ("long", "assign", "1",
-         ("how", "long-assign", "A long option is exercised, not assigned.")),
+         ("how", "long-assign", msg.text("long-assign"))),
     ],
 )  # fmt: skip
 def test_a_settlement_refused_names_its_field_and_says_why(server, jane, held, how, contracts,
@@ -868,30 +868,31 @@ def _refused(r):
 @pytest.mark.parametrize(
     ("changed", "error"),
     [
-        ({"right": "Call"}, ("right", "right-invalid", "Must be a call or a put.")),
-        ({"right": None}, ("right", "right-invalid", "Must be a call or a put.")),
-        ({"symbol": None}, ("symbol", "symbol-required", "This field is required.")),
-        ({"symbol": "   "}, ("symbol", "symbol-required", "This field is required.")),
+        ({"right": "Call"}, ("right", "right-invalid", msg.text("right-invalid"))),
+        ({"right": None}, ("right", "right-invalid", msg.text("right-invalid"))),
+        ({"symbol": None}, ("symbol", "symbol-required", msg.text("symbol-required"))),
+        ({"symbol": "   "}, ("symbol", "symbol-required", msg.text("symbol-required"))),
         ({"symbol": "ABCDEFGHIJKLM"},
-         ("symbol", "symbol-too-long", "At most 12 characters.")),
-        ({"strike": "0"}, ("strike", "strike-not-positive", "Must be more than zero.")),
-        ({"strike": None}, ("strike", "strike-required", "This field is required.")),
-        ({"quantity": "0"}, ("quantity", "contracts-not-positive", "Must be more than zero.")),
-        ({"quantity": "-1"}, ("quantity", "contracts-not-positive", "Must be more than zero.")),
-        ({"quantity": None}, ("quantity", "contracts-required", "This field is required.")),
-        ({"quantity": "1.5"}, ("quantity", "contracts-not-whole", ("Must be a whole number of "
-            "contracts."))),
-        ({"price": "-0.01"}, ("price", "premium-negative", "Must be zero or more, a share.")),
-        ({"price": None}, ("price", "premium-required", "This field is required.")),
-        ({"fees": "-0.01"}, ("fees", "fees-negative", "Must be zero or more.")),
-        ({"fees": None}, ("fees", "option-fees-required", "This field is required.")),
-        ({"expiry": None}, ("expiry", "expiry-required", "This field is required.")),
+         ("symbol", "symbol-too-long", msg.text("symbol-too-long", {"most": 12}))),
+        ({"strike": "0"}, ("strike", "strike-not-positive", table.text("strike-not-positive"))),
+        ({"strike": None}, ("strike", "strike-required", table.text("strike-required"))),
+        ({"quantity": "0"}, ("quantity", "contracts-not-positive",
+         table.text("contracts-not-positive"))),
+        ({"quantity": "-1"}, ("quantity", "contracts-not-positive",
+         table.text("contracts-not-positive"))),
+        ({"quantity": None}, ("quantity", "contracts-required", table.text("contracts-required"))),
+        ({"quantity": "1.5"}, ("quantity", "contracts-not-whole", msg.text("contracts-not-whole"))),
+        ({"price": "-0.01"}, ("price", "premium-negative", msg.text("premium-negative"))),
+        ({"price": None}, ("price", "premium-required", table.text("premium-required"))),
+        ({"fees": "-0.01"}, ("fees", "fees-negative", msg.text("fees-negative"))),
+        ({"fees": None}, ("fees", "option-fees-required", table.text("option-fees-required"))),
+        ({"expiry": None}, ("expiry", "expiry-required", table.text("expiry-required"))),
         ({"expiry": "2026-09-01"}, ("expiry", "expired",
-         "Must be after the trade: it expired before it.")),
+         msg.text("expired"))),
         ({"multiplier": 0}, ("multiplier", "multiplier-invalid",
-                              "Must be the shares a contract delivers, such as 100.")),
+                              msg.text("multiplier-invalid"))),
         ({"multiplier": 10001}, ("multiplier", "multiplier-invalid",
-                              "Must be the shares a contract delivers, such as 100.")),
+                              msg.text("multiplier-invalid"))),
     ],
 )  # fmt: skip
 def test_an_option_trade_refused_names_its_field_and_says_why(jane, changed, error):
@@ -934,7 +935,7 @@ def test_an_option_trade_takes_each_field_on_its_bound(jane, changed, symbol):
 def test_options_belong_in_an_investing_account(jane):
     chk = new_account(jane, name="Checking")["id"]
     assert _refused(_trade(jane, chk)) == [
-        ("kind", "kind-needs-investing", "Must be an investing account: options belong in one.")
+        ("kind", "kind-needs-investing", msg.text("kind-needs-investing"))
     ]
 
 
@@ -954,7 +955,11 @@ def test_a_close_is_of_contracts_held_on_its_side(jane, opened, kind, contracts,
         assert opt(jane, brk, opened, "2026-09-01", "6.40", contracts="2").status_code == 200
     r = opt(jane, brk, kind, "2026-09-02", "1.00", contracts=contracts)
     assert _refused(r) == [
-        ("quantity", "nothing-to-close", f"Too many: the account holds {holds} contracts of it.")
+        (
+            "quantity",
+            "nothing-to-close",
+            msg.text("nothing-to-close", dict(zip(("held", "side"), holds.split(), strict=True))),
+        )
     ]
 
 
@@ -972,12 +977,12 @@ def test_an_option_trade_comes_to_its_cash_or_is_refused_saying_what(jane):
     brk = new_account(jane, name="Brokerage", type="brokerage")["id"]
     r = _trade(jane, brk, quantity="20", amount="12799.00")
     assert _refused(r) == [
-        ("amount", "amount-mismatch", "Does not match: the trade comes to $12,799.35.")
+        ("amount", "amount-mismatch", msg.text("amount-mismatch", {"amount": D("12799.35")}))
     ]
     # Its amount is data beside the words, its own piece of them (S12.3, S17.3.11).
     (e,) = r.json()["errors"]
     assert (e["code"], e["values"]) == ("amount-mismatch", {"amount": 12799.35})
-    assert e["parts"][1] == {
+    assert e["parts"][-1] == {
         "value": "amount",
         "text": "$12,799.35",
         "type": "money",
@@ -994,7 +999,7 @@ def test_a_trade_in_a_contract_named_by_id_is_refused_for_anything_else(jane):
     [vti] = jane.get("/ui/api/positions").json()["open"]
     for iid in (vti["instrumentId"], "Instr_01m4tj4gg0f02s596bvjcn26rw"):
         assert _refused(_trade(jane, brk, instrumentId=iid)) == [
-            ("instrumentId", "not-an-option", "That is not an option.")], iid  # fmt: skip
+            ("instrumentId", "not-an-option", msg.text("not-an-option"))], iid  # fmt: skip
 
 
 @pytest.mark.parametrize(
@@ -1050,23 +1055,27 @@ def test_contracts_move_whole_and_no_more_out_than_held_that_day(jane):
     assert opt(jane, brk, "sell-to-open", "2026-09-01", "1.00", right="call").status_code == 200
     held = {r["symbol"]: r["instrumentId"] for r in jane.get("/ui/api/positions").json()["open"]}
     put, call = held["MSFT 20NOV26 480 P"], held["MSFT 20NOV26 480 C"]
-    whole = ("quantity", "contracts-not-whole", "Must be a whole number of contracts.")
+    whole = ("quantity", "contracts-not-whole", msg.text("contracts-not-whole"))
     assert _refused(_moved(jane, brk, "2026-09-02", "transfer-in", put, "1.5")) == [whole]
     assert _refused(_moved(jane, brk, "2026-09-02", "transfer-out", put, "0.5")) == [whole]
     for day, iid, count, holds in (("2026-09-02", put, "3", "2 long"),
                                    ("2026-08-31", put, "1", "0 long"),
                                    ("2026-09-02", call, "1", "1 short")):  # fmt: skip
         assert _refused(_moved(jane, brk, day, "transfer-out", iid, count)) == [
-            ("quantity", "more-than-held", f"Too many: the account holds {holds} contracts of it.")
+            (
+                "quantity",
+                "more-than-held",
+                msg.text("more-than-held", dict(zip(("held", "side"), holds.split(), strict=True))),
+            )
         ], (day, count)
     out = saved(_moved(jane, brk, "2026-09-02", "transfer-out", put, "2"))
     assert _refused(change(jane, "Txn", out, quantity="2.5")) == [whole]
     assert _refused(change(jane, "Txn", out, quantity="3")) == [
-        ("quantity", "more-than-held", ("Too many: the account holds 2 long "
-            "contracts of it."))]  # fmt: skip
+        ("quantity", "more-than-held",
+         msg.text("more-than-held", {"held": 2, "side": "long"}))]  # fmt: skip
     assert _refused(change(jane, "Txn", out, date="2026-08-31")) == [
-        ("quantity", "more-than-held", ("Too many: the account holds 0 long "
-            "contracts of it."))]  # fmt: skip
+        ("quantity", "more-than-held",
+         msg.text("more-than-held", {"held": 0, "side": "long"}))]  # fmt: skip
     assert saved(change(jane, "Txn", out, quantity="1"))["quantity"] == "1.0"
     shares = saved(create(jane, "Txn", accountId=brk, date="2026-09-02", amount="0.00",
                           kind="transfer-in", symbol="VTI", quantity="1.5", fees="0"))  # fmt: skip
@@ -1108,9 +1117,9 @@ def _holding(c, symbol="FB", qty="10", account_type="brokerage"):
     [
         ({"kind": "dividend"},
          ("kind", "corporate-action-kind-invalid",
-          "Must be a split, symbol change, spin-off or merger.")),
+          msg.text("corporate-action-kind-invalid"))),
         ({"instrumentId": "Instr_01m4tj4gg0f02s596bvjcn26rw"},
-         ("instrumentId", "holding-not-listed", "Must be a holding from the list.")),
+         ("instrumentId", "holding-not-listed", msg.text("holding-not-listed"))),
     ],
 )  # fmt: skip
 def test_a_corporate_action_refused_names_its_field_and_says_why(jane, changed, error):
@@ -1127,9 +1136,7 @@ def test_a_corporate_action_is_of_shares_in_an_investing_account(jane):
     [put] = jane.get("/ui/api/positions").json()["open"]
     r = create(jane, "CorpA", accountId=brk, instrumentId=put["instrumentId"],
                kind="split", date="2026-10-01", ratio="2")  # fmt: skip
-    assert _refused(r) == [
-        ("instrumentId", "holding-not-listed", "Must be a holding from the list.")
-    ]
+    assert _refused(r) == [("instrumentId", "holding-not-listed", msg.text("holding-not-listed"))]
     chk = new_account(jane, name="Checking")["id"]
     r = create(jane, "CorpA", accountId=chk, instrumentId=put["instrumentId"],
                kind="split", date="2026-10-01", ratio="2")  # fmt: skip
@@ -1137,7 +1144,7 @@ def test_a_corporate_action_is_of_shares_in_an_investing_account(jane):
         (
             "kind",
             "kind-needs-investing-actions",
-            "Must be an investing account: these belong in one.",
+            msg.text("kind-needs-investing-actions"),
         )
     ]
 
@@ -1171,7 +1178,7 @@ def test_a_corporate_action_is_deleted_and_recorded_again_never_changed(jane):
         (
             None,
             "action-fixed",
-            "Cannot change a corporate action: delete it, and record it again if it differs.",
+            msg.text("action-fixed"),
         )
     ]
     assert remove(jane, "CorpA", {"id": "CorpA_01m4tj4gg0f02s596bvjcn26rw", "version": 1}
@@ -1208,12 +1215,10 @@ def test_an_end_is_expired_assigned_or_exercised_of_an_option_there(jane):
     a, put = _put(jane)
     r = jane.post(f"/ui/api/accounts/{a}/options/{put}/settle",
                    json={"how": "sold", "date": "2026-11-20", "contracts": "1"})  # fmt: skip
-    assert _refused(r) == [
-        ("how", "option-close-invalid", "Must be expired, assigned or exercised.")
-    ]
+    assert _refused(r) == [("how", "option-close-invalid", msg.text("option-close-invalid"))]
     r = jane.post(f"/ui/api/accounts/{a}/options/Instr_01m4tj4gg0f02s596bvjcn26rw/settle",
                    json={"how": "expired", "date": "2026-11-20", "contracts": "1"})  # fmt: skip
-    assert _refused(r) == [("instrumentId", "option-not-found", "No such option.")]
+    assert _refused(r) == [("instrumentId", "option-not-found", msg.text("option-not-found"))]
     r = jane.post(f"/ui/api/accounts/{a}/options/{put}/settle",
                    json={"how": "expired", "date": "2026-11-20", "contracts": "1"})  # fmt: skip
     assert r.status_code == 201, r.text
@@ -1232,7 +1237,9 @@ def test_a_count_of_contracts_takes_a_quantitys_places_and_no_more(jane):
     url = f"/ui/api/accounts/{a}/options/{put}/settle"
     over, bound = "1." + "0" * (money.QUANTITY_PLACES + 1), "1." + "0" * money.QUANTITY_PLACES
     r = jane.post(url, json={"how": "expired", "date": "2026-11-20", "contracts": over})
-    assert _refused(r) == [("contracts", "contracts-too-many", "At most 2 contracts.")]
+    assert _refused(r) == [
+        ("contracts", "contracts-too-many", msg.text("contracts-too-many", {"held": 2}))
+    ]
     r = jane.post(url, json={"how": "expired", "date": "2026-11-20", "contracts": bound})
     assert r.status_code == 201, r.text
     assert [(t["kind"], t["quantity"]) for t in r.json()] == [("expire", "1.0")]
@@ -1252,16 +1259,18 @@ def test_an_adjustment_refused_names_its_contracts_field_and_says_why(jane):
     shares = add(jane, a, "-4000.00", "2026-09-01", kind="buy", symbol="MSFT", quantity="10",
                  price="400")["instrumentId"]  # fmt: skip
     assert _refused(_adjust(jane)) == [
-        ("contracts", "contracts-missing", "At least one contract.")]  # fmt: skip
+        ("contracts", "contracts-missing", msg.text("contracts-missing"))]  # fmt: skip
     assert _refused(_adjust(jane, _to(put), _to(shares))) == [
-        ("contracts.1.instrumentId", "contract-not-open", "Must be an open contract.")]  # fmt: skip
+        ("contracts.1.instrumentId", "contract-not-open",
+         msg.text("contract-not-open"))]  # fmt: skip
     assert _refused(_adjust(jane, _to(put, root="MSFT"))) == [
-        ("contracts.0.root", "root-invalid", "Must be the new root, such as XYZ1.")]  # fmt: skip
+        ("contracts.0.root", "root-invalid", msg.text("root-invalid"))]  # fmt: skip
     assert _refused(_adjust(jane, _to(put, strike="0"))) == [
-        ("contracts.0.strike", "strike-not-above-zero", "Must be a strike above 0.")]  # fmt: skip
+        ("contracts.0.strike", "strike-not-above-zero",
+         msg.text("strike-not-above-zero"))]  # fmt: skip
     assert _refused(_adjust(jane, _to(put, deliverable=()))) == [
         ("contracts.0.deliverable", "deliverable-missing",
-         "This field is required.")]  # fmt: skip
+         msg.text("deliverable-missing"))]  # fmt: skip
 
 
 def test_an_adjustment_moves_each_contract_in_every_account_the_caller_may_change(server):
@@ -1345,7 +1354,7 @@ def test_a_corporate_action_deleted_is_marked_by_who_deleted_it(server, jane):
         assert (gone.deleted, gone.deletedById) == (True, _me(jane))
         assert all(s.get(Transaction, t["id"]).deleted for t in act["transactions"])
     r = remove(jane, "CorpA", act)
-    assert (r.status_code, _refused_as(r)) == (404, [(None, "not-found", "Not found")])
+    assert (r.status_code, _refused_as(r)) == (404, [(None, "not-found", msg.text("not-found"))])
 
 
 @pytest.mark.parametrize(
@@ -1501,10 +1510,7 @@ def test_a_corporate_actions_transactions_keep_their_figures_and_take_their_note
                        "2026-11-20", "1", "6.40", "0"))  # fmt: skip
     made = split(jane, a, "2026-06-12", "2", symbol="META")
     assert made.status_code == 200, made.text
-    words = (
-        "Cannot change this transaction's figures: a corporate action made it, so only its "
-        "memo, category, tags and mark change."
-    )
+    words = msg.text("made-by-an-action", {"what": "figures"})
     with_split = [t for t in jane.get("/ui/api/transactions", params={"account": a}).json()[
         "items"] if t["kind"] in ("symbol-change", "split", "option-adjust")]  # fmt: skip
     assert {t["kind"] for t in with_split} == {"symbol-change", "split", "option-adjust"}

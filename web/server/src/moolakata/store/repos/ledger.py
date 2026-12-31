@@ -1071,7 +1071,7 @@ def _settle(s, account, user_id, imp, row, instruments, leg, result) -> list[Tra
                 row.quantity,
             )
         except Problem as e:
-            why = e.detail
+            why = e.away + "."  # one sentence of the warning, as its own reasons are
     if why is not None:
         name = shown(inst.symbol) if inst is not None else "An option"
         result.warnings.append(

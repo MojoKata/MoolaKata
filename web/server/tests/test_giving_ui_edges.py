@@ -13,6 +13,7 @@ from test_accounts import new_account
 from test_giving import T0, org
 
 from moolakata import clock
+from moolakata import words as msg
 
 
 @pytest.fixture
@@ -65,7 +66,7 @@ def test_a_reader_of_a_donation_is_told_he_may_not_change_it(server, jane):
     d = made(make(jane, "Dnatn", date="2026-03-02", kind="cash", organizationId=food["id"],
                   amount="20"))  # fmt: skip
     refused(change(john, "Dnatn", d, acknowledged=True), None, "share-read-only",
-            "You can read this donation but not change it.", 403)  # fmt: skip
+            msg.text("share-read-only", {"what": "donation"}), 403)  # fmt: skip
 
 
 def test_a_donation_names_none_of_its_owners_organizations_once_deleted(jane):
@@ -74,7 +75,7 @@ def test_a_donation_names_none_of_its_owners_organizations_once_deleted(jane):
     assert remove(jane, "Orgzn", food).status_code == 200
     refused(make(jane, "Dnatn", date="2026-04-01", kind="cash", organizationId=food["id"],
                  amount="50"), "organizationId", "organization-unknown",
-            "Must be an organization from the list.")  # fmt: skip
+            msg.text("organization-unknown"))  # fmt: skip
 
 
 def test_a_donation_names_an_organization_of_its_own_giving_not_one_of_a_plan_it_reads(
@@ -89,10 +90,10 @@ def test_a_donation_names_an_organization_of_its_own_giving_not_one_of_a_plan_it
     shelter = org(john, "Night Shelter")
     cash = {"date": "2026-03-01", "kind": "cash", "amount": "25"}
     refused(make(john, "Dnatn", organizationId=food["id"], **cash), "organizationId",
-            "organization-unknown", "Must be an organization from the list.")  # fmt: skip
+            "organization-unknown", msg.text("organization-unknown"))  # fmt: skip
     d = made(make(john, "Dnatn", organizationId=shelter["id"], **cash))
     refused(change(john, "Dnatn", d, organizationId=food["id"]), "organizationId",
-            "organization-unknown", "Must be an organization from the list.")  # fmt: skip
+            "organization-unknown", msg.text("organization-unknown"))  # fmt: skip
 
 
 def test_a_plan_changed_is_one_the_caller_reads_and_not_deleted_whatever_the_session(server, jane):
@@ -111,7 +112,11 @@ def test_a_plan_changed_is_one_the_caller_reads_and_not_deleted_whatever_the_ses
         for plan in (his, mine):
             with pytest.raises(Problem) as e:
                 _gplan_editable(ctx, plan["id"])
-            assert (e.value.status, e.value.code, e.value.detail) == (404, "not-found", "Not found")
+            assert (e.value.status, e.value.code, e.value.detail) == (
+                404,
+                "not-found",
+                msg.text("not-found"),
+            )
 
 
 def test_nothing_is_added_to_a_plan_shared_to_read(server, jane):
@@ -120,11 +125,11 @@ def test_nothing_is_added_to_a_plan_shared_to_read(server, jane):
     hers = saved(giving_plan(jane, 2026, percent="10"))
     share(jane, "giving-plan", hers["id"], users={john_id: "read"})
     refused(make(john, "Orgzn", name="Food Bank", planId=hers["id"]), None, "read-only",
-            "Cannot change this plan: it is shared with you to read only.", 403)  # fmt: skip
+            msg.text("read-only"), 403)  # fmt: skip
     shelter = org(john, "Night Shelter")
     refused(make(john, "Dnatn", date="2026-03-02", kind="cash", organizationId=shelter["id"],
                  amount="10", planId=hers["id"]), None, "read-only",
-            "Cannot change this plan: it is shared with you to read only.", 403)  # fmt: skip
+            msg.text("read-only"), 403)  # fmt: skip
 
 
 def test_a_donation_added_to_a_plan_shown_is_in_the_plans_year(server, jane):
@@ -135,7 +140,7 @@ def test_a_donation_added_to_a_plan_shown_is_in_the_plans_year(server, jane):
     food = org(jane, "Food Bank")
     refused(make(john, "Dnatn", date="2025-12-31", kind="cash", organizationId=food["id"],
                  amount="5", planId=hers["id"]), "date", "date-outside-plan",
-            "Must be in 2026, the plan's year.")  # fmt: skip
+            msg.text("date-outside-plan", {"year": 2026}))  # fmt: skip
 
 
 def test_a_plan_neither_shared_nor_there_is_not_found_to_change(server, jane):
@@ -143,10 +148,10 @@ def test_a_plan_neither_shared_nor_there_is_not_found_to_change(server, jane):
     whether it exists."""
     john, _ = _john(server)
     his = saved(giving_plan(john, 2026, percent="5"))
-    refused(change(jane, "GvPln", his, percent="1"), None, "not-found", "Not found", 404)
+    refused(change(jane, "GvPln", his, percent="1"), None, "not-found", msg.text("not-found"), 404)
     mine = saved(giving_plan(jane, 2026, percent="10"))
     assert remove(jane, "GvPln", mine).status_code == 200
-    refused(change(jane, "GvPln", mine, percent="1"), None, "not-found", "Not found", 404)
+    refused(change(jane, "GvPln", mine, percent="1"), None, "not-found", msg.text("not-found"), 404)
 
 
 def test_a_plan_a_writer_changes_reads_back_with_what_he_holds(server, jane):
@@ -213,7 +218,7 @@ def test_a_donation_sent_back_with_its_amount_unchanged_is_not_refused(jane):
     d = saved(_save(jane, op, False))
     assert d["notes"] == "Spring drive"
     refused(change(jane, "Dnatn", d, amount="301"), "amount", "donation-fixed",
-            "Recorded, a donation changes only after the fact.")  # fmt: skip
+            msg.text("donation-fixed"))  # fmt: skip
 
 
 def test_a_change_naming_the_plan_shown_moves_nothing_and_is_not_refused(server, jane):
@@ -248,7 +253,7 @@ def test_only_a_grant_from_a_fund_is_paid_or_not(jane):
     d = made(make(jane, "Dnatn", date="2026-04-01", kind="cash", organizationId=food["id"],
                   amount="30"))  # fmt: skip
     refused(change(jane, "Dnatn", d, granted=True), "granted", "not-of-kind",
-            "Not a field of the kind chosen.")  # fmt: skip
+            msg.text("not-of-kind"))  # fmt: skip
     fund = new_account(jane, name="Giving fund", type="daf")
     g = made(make(jane, "Dnatn", date="2026-04-01", kind="daf-grant", organizationId=food["id"],
                   dafAccountId=fund["id"], amount="300", granted=True))  # fmt: skip
@@ -273,7 +278,7 @@ def test_a_contribution_into_a_fund_is_given_to_no_organization(jane):
     fund = new_account(jane, name="Giving fund", type="daf")
     bank = new_account(jane, name="Checking")
     into = {"kind": "daf-contribution", "dafAccountId": fund["id"], "amount": "400"}
-    words = "Not a field of the kind chosen."
+    words = msg.text("not-of-kind")
     r = make(jane, "Dnatn", date="2026-04-01", fromAccountId=bank["id"],
              organizationId=food["id"], **into)  # fmt: skip
     refused(r, "organizationId", "not-of-kind", words)

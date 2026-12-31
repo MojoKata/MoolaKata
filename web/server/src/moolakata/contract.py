@@ -153,7 +153,9 @@ def problem_codes() -> list[str]:
                 for k in node.keywords:
                     if k.arg == "without" and isinstance(k.value, ast.Dict):
                         codes.update(v.value for v in k.value.values if isinstance(v, ast.Constant))
-    return sorted(codes | set(HANDLER_CODES) | (set(words.TABLE) & literals))
+    # The table's statements (an alert's words, an Activity entry's) are no problem's codes.
+    refusals = {c for c in words.TABLE if not c.startswith(words.STATEMENTS)}
+    return sorted(codes | set(HANDLER_CODES) | (refusals & literals))
 
 
 def _problems(doc: dict) -> None:

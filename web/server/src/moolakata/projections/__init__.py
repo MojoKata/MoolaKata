@@ -379,7 +379,13 @@ def unready(field: str, code: str, values: dict | None = None) -> dict:
     """One reason it cannot be worked out, as the result carries it: its field, code and
     values, and its words (S17.3.11)."""
     values = values or {}
-    return {"field": field, "code": code, "values": values, "message": words.text(code, values)}
+    return {
+        "field": field,
+        "code": code,
+        "values": values,
+        "message": words.text(code, values),
+        "parts": words.wire_parts(code, values),
+    }
 
 
 def span_problems(figures: dict, inputs: dict) -> list[tuple[str, str, dict]]:
@@ -1010,7 +1016,7 @@ def headline(result: dict) -> Said:
         # Why it cannot be worked out names no amount: its words, and the field's label when
         # they do not name it, as the screen says them away from it (S12.15.4).
         first = result["unready"][0]
-        return Said(away_from(first["field"], first["message"], UNREADY_LABELS))
+        return Said(away_from(first["field"], first["code"], first["values"], UNREADY_LABELS))
     if answer["kind"] == "education":
         return said(
             f"{answer['funded']:.0f}% funded for {answer['name']}'s {answer['years']} years"

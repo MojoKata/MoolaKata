@@ -9,6 +9,8 @@ from browser import choose, made, signed_in, value_of, wait
 from edits import create
 from playwright.sync_api import expect
 
+from moolakata import words as msg
+
 pytestmark = pytest.mark.browser
 
 ZONE = "Pacific/Kiritimati"  # UTC+14: often a day ahead of the browser
@@ -41,7 +43,11 @@ def test_changing_the_time_zone_asks_since_when(browser, household):
         assert page.input_value("#f-since-when") == shown, "a move: today, where it is now"
         page.fill("#f-since-when", "")
         page.get_by_role("button", name="Save", exact=True).first.click()
-        wait(page, '.field:has(#f-since-when) .err:has-text("This field is required.")', problems)
+        wait(
+            page,
+            f'.field:has(#f-since-when) .err:has-text("{msg.text("since-required")}")',
+            problems,
+        )
         assert h.c.get("/ui/api/profile").json()["timeZone"] == was, "nothing saved"
         assert [x for x in problems if "422" not in x] == []
         problems.clear()  # the refusal asked for

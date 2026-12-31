@@ -1141,7 +1141,7 @@ def key_reencrypt(body: ReencryptIn, request: Request, c: Caller = Depends(admin
         try:
             reencrypt.schedule(srv.config, choices, c.id, "settings")
         except RefuseStart as e:
-            raise Problem(409, "reencrypt-pending", said=str(e)) from None
+            raise Problem(409, "reencrypt-pending", {"why": str(e)}) from None
     with srv.db.tx(user=c.id) as s:
         activity.record(
             s, "keys.reencrypt-scheduled", actor=c.id, for_admins=True, detail={"copies": choices}
@@ -1228,7 +1228,7 @@ def rotate(body: RotateIn, request: Request, c: Caller = Depends(admin)):
                 srv.config, srv.store, made.key, choices, c.id
             )
         except RefuseStart as e:
-            raise Problem(409, "reencrypt-pending", said=str(e)) from None
+            raise Problem(409, "reencrypt-pending", {"why": str(e)}) from None
     srv.rotations.clear()
     new_fp = master.fingerprint(made.key)
     with srv.db.tx(user=c.id) as s:

@@ -135,7 +135,7 @@ def _check(s, c: Caller, body: RuleFields, tagged: int) -> list[FieldError]:
     try:
         match.compile_pattern(body.payeeMatch)
     except match.Invalid as x:
-        e.append(FieldError("payeeMatch", x.code, said=str(x)))
+        e.append(FieldError("payeeMatch", x.code, x.values))
     if body.direction not in DIRECTIONS:
         e.append(FieldError("direction", "direction-invalid"))
     for f in ("amountMin", "amountMax"):

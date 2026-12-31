@@ -8,6 +8,7 @@ from conftest import make_user, sign_in
 from edits import edit, save_settings, saved, wallet
 from test_accounts import new_account
 
+from moolakata import words as msg
 from moolakata.bitcoin import keys
 from moolakata.ids import SYSTEM
 
@@ -50,9 +51,9 @@ def test_addresses_are_checked():
     tr = "bc1p5d7rjq7g6rdk2yhzks9smlaqtedr4dekq08ge8ztwac72sfr9rusxg3297"
     assert keys.address_script(tr) == "p2tr"
     for bad, code in (
-        ("1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN3", "address-invalid"),  # checksum
+        ("1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN3", "bitcoin-address-invalid"),  # checksum
         ("tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx", "testnet"),
-        ("hello", "address-invalid"),
+        ("hello", "bitcoin-address-invalid"),
     ):
         with pytest.raises(keys.Refused) as e:
             keys.address_script(bad)
@@ -91,8 +92,8 @@ def test_a_bad_key_or_address_is_refused_at_the_field_in_its_own_words():
     err = e.value.errors[0]
     assert (err.field, err.code, err.message) == (
         "walletKeys",
-        "address-invalid",
-        "Not a bitcoin address: check it was copied whole.",
+        "bitcoin-address-invalid",
+        msg.text("bitcoin-address-invalid"),
     )
 
 
@@ -110,36 +111,35 @@ def _many_addresses(n: int) -> str:
             20,
             "walletKeys",
             "too-long",
-            "At most 200,000 characters of keys and addresses.",
+            msg.text("too-long"),
         ),
         (
             lambda: SEED,
             20,
             "walletKeys",
             "secret-refused",
-            "Secrets are not accepted: that looks like a seed phrase. Nothing was saved. Enter an "
-            "extended public key (xpub, ypub or zpub), a public descriptor or addresses instead.",
+            msg.text("secret-refused", {"what": "seed phrase"}),
         ),
         (
             lambda: _many_addresses(1001),
             20,
             "walletKeys",
             "wallet-entries-too-many",
-            "At most 1,000 keys and addresses a wallet.",
+            msg.text("wallet-entries-too-many", {"most": 1000}),
         ),
         (
             lambda: ZPUB,
             0,
             "gapLimit",
             "gap-invalid",
-            "Must be from 1 to 200 unused addresses: 20 is usual.",
+            msg.text("gap-invalid"),
         ),
         (
             lambda: ZPUB,
             201,
             "gapLimit",
             "gap-invalid",
-            "Must be from 1 to 200 unused addresses: 20 is usual.",
+            msg.text("gap-invalid"),
         ),
     ],
     ids=["too-long", "secret", "too-many", "gap-0", "gap-201"],
@@ -255,11 +255,11 @@ def test_only_a_wallet_holds_keys(jane):
     assert (err["field"], err["code"], err["message"]) == (
         "walletKeys",
         "not-of-kind",
-        "Not a field of the kind chosen.",
+        msg.text("not-of-kind"),
     )
     w = new_account(jane, name="Cold storage", type="crypto-wallet")
     r = wallet(jane, w["id"], ZPUB[:-1] + "a")
-    assert r.json()["errors"][0]["code"] == "key-invalid"
+    assert r.json()["errors"][0]["code"] == "wallet-key-unread"
 
 
 def test_a_wallets_keys_all_taken_out_leave_it_watching_nothing(jane):
@@ -1296,7 +1296,7 @@ def test_the_table_holds_a_gap_limit_from_1_to_200_as_the_form_does(server, jane
 def test_only_a_wallet_is_read_or_synced_and_the_refusal_says_so(server, jane):
     """S1.6.1: a wallet's keys and addresses are a self-custody wallet's alone."""
     b = new_account(jane, name="Brokerage", type="brokerage")
-    words = "Only a self-custody wallet holds keys and addresses."
+    words = msg.text("not-a-wallet")
     for r in (
         jane.get(f"/ui/api/accounts/{b['id']}/wallet"),
         jane.post(f"/ui/api/accounts/{b['id']}/wallet/sync"),
@@ -1331,7 +1331,7 @@ def test_a_wallet_shared_to_read_is_read_but_never_synced_by_its_reader(server, 
     assert r.status_code == 403
     assert (r.json()["code"], r.json()["detail"]) == (
         "share-read-only",
-        "You can read this account but not change it.",
+        msg.text("share-read-only", {"what": "account"}),
     ), r.text
 
 

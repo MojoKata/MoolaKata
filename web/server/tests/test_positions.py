@@ -10,6 +10,7 @@ from edits import change, create, instrument, remove, saved
 from test_accounts import add, new_account
 
 from moolakata import clock
+from moolakata import words as msg
 
 T0 = dt.datetime(2026, 10, 13, 12, tzinfo=dt.UTC)
 
@@ -458,16 +459,8 @@ def test_a_mergers_cash_is_asked_of_every_merger(server, jane, symbol, cash, ref
         assert r.status_code == 422, r.text
         first = r.json()["errors"][0]
         assert (first["field"], first["code"]) == ("cashPerShare", refused)
-        said = {
-            (
-                "MSFT",
-                None,
-            ): "This field is required for a merger (0 when it was paid all in shares).",
-            ("MSFT", "-1"): "Must be zero or more.",
-            (None, None): "This field is required for a merger paid in cash.",
-            (None, "0"): "Must be more than zero for a merger paid all in cash.",
-        }
-        assert first["message"] == said[(symbol, cash)]
+        values = {"MSFT": {"paid": "shares"}, None: {"paid": "cash"}}[symbol]
+        assert first["values"] == (values if refused == "cash-required" else {})
         return
     assert r.status_code == 200, r.text
     lots, disposals = _lots(server, a)
@@ -756,49 +749,49 @@ def test_an_adjusted_contracts_trade_goes_on_under_it_on_the_side_it_was(jane):
             {"kind": "split"},
             "ratio",
             "ratio-required",
-            "This field is required for a split.",
+            msg.text("ratio-required", {"kind": "split"}),
         ),
         (
             {"kind": "split", "ratio": "0"},
             "ratio",
             "ratio-not-positive",
-            "Must be more than zero.",
+            msg.text("ratio-not-positive"),
         ),
         (
             {"kind": "split", "ratio": "-2"},
             "ratio",
             "ratio-not-positive",
-            "Must be more than zero.",
+            msg.text("ratio-not-positive"),
         ),
         (
             {"kind": "symbol-change"},
             "newSymbol",
             "new-symbol-required",
-            "This field is required for a symbol change.",
+            msg.text("new-symbol-required", {"kind": "symbol-change"}),
         ),
         (
             {"kind": "symbol-change", "newSymbol": "  "},
             "newSymbol",
             "new-symbol-required",
-            "This field is required for a symbol change.",
+            msg.text("new-symbol-required", {"kind": "symbol-change"}),
         ),
         (
             {"kind": "symbol-change", "newSymbol": "twtr"},
             "newSymbol",
             "symbol-invalid",
-            "Must be another instrument's symbol.",
+            msg.text("symbol-invalid"),
         ),
         (
             {"kind": "symbol-change", "newSymbol": "ABCDEFGHIJKLM"},
             "newSymbol",
             "symbol-invalid",
-            "Must be another instrument's symbol.",
+            msg.text("symbol-invalid"),
         ),
         (
             {"kind": "spin-off", "ratio": "1", "basisShare": "10"},
             "newSymbol",
             "new-symbol-required",
-            "This field is required for a spin-off.",
+            msg.text("new-symbol-required", {"kind": "spin-off"}),
         ),
     ],
 )

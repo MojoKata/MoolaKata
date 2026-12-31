@@ -129,7 +129,7 @@
             its key, and given when the tag is made: the one it is made with, or, made without
             one, the next in turn: the count of tags its maker sees then (their private tags and the household's public ones), modulo the palette's
             size, so tags made one after another differ. A color that is none of the palette's
-            keys is refused, at the color (*Must be one of the palette's colors.*).
+            keys is refused, at the color (*Color must be one of the palette's colors*).
          2. **Changed on the Tags page** (S12.2.3.3), with the tag's color picker button
             (S17.3.10.9), by whoever may rename the tag (above): a
             public tag's by its maker or an admin, so everyone sees the color they chose; a

@@ -11,6 +11,7 @@ from sqlalchemy import select
 from told import kinds, mails
 
 from moolakata import clock
+from moolakata import words as msg
 from moolakata.auth import twostep
 from moolakata.auth.tokens import digest
 from moolakata.store.entities.core import Activity, Secret
@@ -377,7 +378,7 @@ def test_a_wrong_code_while_turning_it_on_is_refused_at_the_code_with_the_words_
     good = {code(seed, offset) for offset in (-1, 0, 1)}
     wrong = next(w for w in ("000000", "111111", "222222", "333333") if w not in good)
     r = c.post("/ui/api/profile/two-step/confirm", json={"code": wrong})
-    words = "That code is not right: check the app shows this server's name, and the phone's clock."
+    words = msg.text("code-wrong")
     assert (r.status_code, r.json()["code"], r.json()["detail"]) == (422, "code-wrong", words)
     [error] = r.json()["errors"]
     assert (error["field"], error["code"], error["message"]) == ("code", "code-wrong", words)
@@ -422,7 +423,7 @@ def test_new_recovery_codes_are_logged_about_their_user_as_their_own_doing(serve
 def test_turning_it_off_while_it_is_off_is_refused_with_the_words_shown(server):
     make_user(server, "jane")
     r = sign_in(server, "jane").post("/ui/api/profile/two-step/off")
-    words = "Cannot turn off two-step sign-in: it is already off."
+    words = msg.text("two-step-already-off")
     assert (r.status_code, r.json()["code"], r.json()["detail"]) == (
         409,
         "two-step-already-off",
@@ -551,7 +552,7 @@ def test_a_sign_in_waiting_for_its_code_ends_at_its_very_end_with_the_words_show
         ]
         later(twostep.SIGN_IN_MINUTES * 60)
         r = b.post("/ui/api/session/two-step", json={"token": token, "code": code(seed)})
-    words = "That took too long. Sign in again."
+    words = msg.text("two-step-expired", {"why": "time"})
     assert (r.status_code, r.json()["code"], r.json()["detail"]) == (401, "two-step-expired", words)
 
 

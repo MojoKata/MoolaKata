@@ -10,6 +10,7 @@ from test_accounts import add, new_account
 from test_budgets import _budget, _figures_world, _txn, month, row, setup_budget
 
 from moolakata import clock, ids
+from moolakata import words as msg
 from moolakata.budgets import Members, Span, Tree
 from moolakata.budgets.reserves import (
     Between,
@@ -610,7 +611,7 @@ def test_money_in_given_or_kept_stays_money_in_while_any_of_it_is(server, frozen
             assert bad.status_code == 422, bad.text
             (err,) = bad.json()["errors"]
             assert (err["field"], err["code"], err["message"]) == (
-                "amount", "amount-given", "Must stay money in: part of it is given in a budget."
+                "amount", "amount-given", msg.text("amount-given")
             )  # fmt: skip
             assert c.get(path).json()["amount"] == txn["amount"]
     path = f"/ui/api/transactions/{pair['id']}"

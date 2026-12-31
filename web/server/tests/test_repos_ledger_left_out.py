@@ -7,6 +7,7 @@ from decimal import Decimal as D
 from test_repos_ledger_apply_import import DAY, _account, _apply
 from test_repos_ledger_loan_start import _terms
 
+from moolakata import words as msg
 from moolakata.importers.parsed import Row
 from moolakata.store.entities.accounts import Import, Transaction
 from moolakata.store.repos import ledger
@@ -22,7 +23,7 @@ def test_a_row_left_out_is_kept_whole_and_added_as_the_file_s_row(unscoped):
     (x,) = ledger.left_out_of(s, [got.importId])
     assert (x.importId, x.date, x.kind, x.amount, x.payee, x.memo, x.fitId, x.reason) == (
         got.importId, early, "deposit", D("1500.25"), "PAYMENT", "Escrow too", "F1",
-        "A loan's payment cannot be dated before it starts (Oct 1, 2026).",
+        msg.text("date-before-loan", {"what": "payment", "start": "2026-10-01"}),
     )  # fmt: skip
     terms.startDate = early
     s.flush()

@@ -24,6 +24,8 @@ from browser import (
 from edits import change, make, new_id, share
 from playwright.sync_api import expect
 
+from moolakata import words as msg
+
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("tags")]
 
 TESS_PW = "a long passphrase for tess"
@@ -203,7 +205,7 @@ def test_a_change_refused_says_why_and_the_list_is_read_again(browser, household
     assert change(h.c, "Tag", was, name="cov-fresh", public=False).status_code == 200
     row(page, "cov-stale").get_by_role("button", name="Make Public…").click()
     page.get_by_role("alertdialog").get_by_role("button", name="Yes").click()
-    expect(page.locator(SAVED_TOAST, has_text="This tag changed since you read it")).to_be_visible()
+    expect(page.locator(SAVED_TOAST, has_text=msg.text("tag-stale"))).to_be_visible()
     expect(row(page, "cov-fresh")).to_have_count(1)
     expect(row(page, "cov-stale")).to_have_count(0)
     assert "cov-fresh:private" in tags_of(h.c)

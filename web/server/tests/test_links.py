@@ -10,6 +10,7 @@ from linkpair import Wire, make_server
 from sqlalchemy import select
 
 from moolakata import alerts, clock, ids
+from moolakata import words as msg
 from moolakata.ids import SYSTEM
 from moolakata.links import client, copyapply, keys, signing
 from moolakata.store.entities.alerts import Alert
@@ -279,8 +280,9 @@ def test_a_directory_that_doesnt_fit_is_refused_whole_and_said_on_the_link(admin
     out = ca.post(f"/ui/api/settings/links/{a_id}/pull").json()
     # Refusing, never unreachable: it answered (S11.7).
     why = (
-        "its household's avatar is not initials or an image, so the household and users kept "
-        "before stay"
+        "its household's avatar is refused: "
+        + msg.text("setting-avatar-kind")
+        + ", so the household and users kept before stay"
     )
     assert out["refusal"] == why
     assert out["failingSince"] is None and out["lastError"] is None, "it was reached"
@@ -357,10 +359,13 @@ def test_a_peers_avatar_color_that_is_no_key_never_stops_the_link(admins, color)
     ("payload", "why"),
     [
         ({"household": ["x"]}, "its household is not an object"),
-        ({"household": {"avatar": ["x"]}}, "its household's avatar is not initials or an image"),
+        (
+            {"household": {"avatar": ["x"]}},
+            "its household's avatar is refused: " + msg.text("setting-avatar-kind"),
+        ),
         (
             {"household": {"avatar": {"kind": "image", "image": "data:image/gif;base64,R0"}}},
-            "its household's avatar is not a PNG, JPEG or WebP image of up to 192 KB",
+            "its household's avatar is refused: " + msg.text("setting-avatar-image"),
         ),
         ({"household": {"serverName": 7}}, "its server name is not text"),
         ({"household": {"name": "x" * 61}}, "its household's name is longer than 60 characters"),
@@ -810,9 +815,11 @@ def test_a_pause_lasts_its_duration_and_the_peer_isnt_alerted(admins):
 
     a, _b, ca, cb, _ = admins
     a_id, b_id = linked(ca, cb)
-    for text in ("a week", "52w 1m", "1000000w"):  # a pause is at most 52 weeks (S11.7.2)
+    # A pause is at most 52 weeks (S11.7.2); each refusal by the browser's own code for it.
+    for text, want in (("a week", "duration-unread"), ("52w 1m", "duration-too-long"),
+                       ("1000000w", "duration-too-long")):  # fmt: skip
         r = ca.post(f"/ui/api/settings/links/{a_id}/pause", json={"for": text})
-        assert (r.status_code, r.json()["code"]) == (422, "duration-invalid"), text
+        assert (r.status_code, r.json()["code"]) == (422, want), text
     out = ca.post(f"/ui/api/settings/links/{a_id}/pause", json={"for": "2d"}).json()
     assert out["state"] == "paused" and out["pausedUntil"]
     pulled = cb.post(f"/ui/api/settings/links/{b_id}/pull").json()

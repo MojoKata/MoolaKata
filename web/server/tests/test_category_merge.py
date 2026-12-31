@@ -16,6 +16,7 @@ from test_budgets import save_plan
 from test_categories import new, rows
 
 from moolakata import clock, ids
+from moolakata import words as msg
 from moolakata.categories import Line, merge_lines, per
 from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Category, Loan, Rule, Split, Transaction
@@ -364,21 +365,21 @@ REFUSALS = [
         "lonely",
         "lonely",
         {},
-        (422, "into", "merge-itself", "Must be another category: it cannot be merged into itself."),
+        (422, "into", "merge-itself", msg.text("merge-itself")),
     ),
     (
         "into one deleted",
         "lonely",
         "gone",
         {},
-        (422, "into", "category-unknown", "Must be a category from the list."),
+        (422, "into", "category-unknown", msg.text("category-unknown")),
     ),
     (
         "into another kind",
         "lonely",
         "wage",
         {},
-        (422, "into", "merge-kind", "Must be another expense category."),
+        (422, "into", "merge-kind", msg.text("merge-kind", {"kind": "expense"})),
     ),
     (
         "a parent into a child",
@@ -389,8 +390,7 @@ REFUSALS = [
             422,
             "into",
             "merge-level",
-            "Cannot merge this category into a subcategory: it has categories of its own, and "
-            "there are only two levels. Merge it into a top-level category.",
+            msg.text("merge-level"),
         ),
     ),
     (
@@ -398,35 +398,45 @@ REFUSALS = [
         "pet",
         "pets",
         {"dog": "dogs"},
-        (422, "children", "merge-children", "Must say where each of its categories goes."),
+        (422, "children", "merge-children", msg.text("merge-children")),
     ),
     (
         "a child not its own",
         "lonely",
         "pets",
         {"dog": "dogs"},
-        (422, "children", "merge-children", "Must say where each of its categories goes."),
+        (422, "children", "merge-children", msg.text("merge-children")),
     ),
     (
         "into a child outside the target",
         "pet",
         "pets",
         {"dog": "groceries", "toy": "self"},
-        (422, "children.dog", "merge-child-unknown", "Must be one of Pets's categories."),
+        (
+            422,
+            "children.dog",
+            "merge-child-unknown",
+            msg.text("merge-child-unknown", {"name": "Pets"}),
+        ),
     ),
     (
         "a child into another kind",
         "pet",
         "pets",
         {"dog": "dogs", "toy": "dogs"},
-        (422, "children.toy", "merge-kind", "Must be another savings category."),
+        (422, "children.toy", "merge-kind", msg.text("merge-kind", {"kind": "savings"})),
     ),
     (
         "a child kept beside its namesake",
         "pet",
         "pets",
         {"dog": "self", "toy": "self"},
-        (422, "children.dog", "merge-name-taken", "Pets has a Dog already: merge Dog into it."),
+        (
+            422,
+            "children.dog",
+            "merge-name-taken",
+            msg.text("merge-name-taken", {"target": "Pets", "child": "Dog"}),
+        ),
     ),
     (
         "a category the server counts in",
@@ -437,7 +447,7 @@ REFUSALS = [
             422,
             None,
             "category-kept-merge",
-            "Cannot merge this category: a gift plan's spending is counted in it, so it is kept.",
+            msg.text("category-kept-merge", {"counted_in": "a gift plan's spending"}),
         ),
     ),
 ]
@@ -479,8 +489,10 @@ def test_a_child_the_server_counts_in_moves_but_is_never_merged_away(people):
         422,
         f"children.{tax}",
         "category-kept-merge-moves",
-        "Cannot merge Property tax into another category: a loan payment's escrow for property "
-        "tax is counted in it, so it moves across as it is.",
+        msg.text(
+            "category-kept-merge-moves",
+            {"name": "Property tax", "counted_in": "a loan payment's escrow for property tax"},
+        ),
     )
     r = merge(admin, housing, other["id"], kids)
     assert r.status_code == 200, r.text
@@ -496,7 +508,7 @@ def test_only_an_admin_merges_and_a_stale_one_is_refused(people):
         403,
         None,
         "admins-only-merge",
-        "Only admins merge categories.",
+        msg.text("admins-only-merge"),
     )
     assert next(x for x in admin.get("/ui/api/categories").json()["items"] if x["id"] == pet["id"])[
         "allowed"
@@ -504,7 +516,11 @@ def test_only_an_admin_merges_and_a_stale_one_is_refused(people):
     saved(change(jane, "Cat", source, name="Pet!"))
     assert merge(admin, source, pets["id"]).status_code == 412
     r = merge(admin, {"id": ids.new_id("Cat"), "version": 1}, pets["id"])
-    assert (r.status_code, r.json()["code"], r.json()["detail"]) == (404, "not-found", "Not found")
+    assert (r.status_code, r.json()["code"], r.json()["detail"]) == (
+        404,
+        "not-found",
+        msg.text("not-found"),
+    )
 
 
 def test_a_merge_in_a_large_household_takes_moments(people, server):
@@ -842,7 +858,7 @@ def test_a_refusal_at_a_child_names_the_first_one_made(people):
         422,
         f"children.{oat['id']}",
         "merge-name-taken",
-        "Barn has a Oat already: merge Oat into it.",
+        msg.text("merge-name-taken", {"target": "Barn", "child": "Oat"}),
     )
     assert answer(merge(admin, source, barn["id"], children)) == want
 

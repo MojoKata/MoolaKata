@@ -17,7 +17,7 @@ import threading
 
 from sqlalchemy import false, or_, select
 
-from .. import activity, clock, ids, people, settings
+from .. import activity, clock, ids, people, settings, words
 from ..checkpoints import checkpoint
 from ..releases import build_named, own_build
 from ..store.entities.education import Person
@@ -404,7 +404,9 @@ def _checked(payload: dict) -> tuple[dict | None, list[dict] | None]:
             try:
                 avatar = settings.avatar(avatar)
             except settings.Invalid as e:
-                raise BadDirectory(f"its household's avatar is not {e}") from e
+                raise BadDirectory(
+                    f"its household's avatar is refused: {words.text(e.code, e.values)}"
+                ) from e
         h = {
             "serverName": _name(h.get("serverName"), "its server name", 60),
             "name": _name(h.get("name"), "its household's name", 60),

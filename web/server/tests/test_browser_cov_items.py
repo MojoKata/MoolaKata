@@ -14,6 +14,7 @@ from playwright.sync_api import expect
 from test_browser_cov_documents import uploaded  # noqa: F401 (a fixture)
 from test_documents import png
 
+from moolakata import words as msg
 from moolakata.dev.waits import eventually, until
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_items")]
@@ -155,8 +156,8 @@ def test_a_valuation_and_an_improvement_refused_show_why_on_their_lines(browser,
     page.click(".dialog footer button.primary")
     wait(page, '.dialog [role=tab][aria-selected=true]:has-text("Valuation")', problems)
     wait(page, '.dialog .list-item:has-text("Appraisal") .err', problems)
-    assert row.locator(".err").inner_text() == "Not after today."
-    assert roof.locator(".err").inner_text() == "Not after today."
+    assert row.locator(".err").inner_text() == msg.text("date-ahead")
+    assert roof.locator(".err").inner_text() == msg.text("date-ahead")
     # Each taken out of the draft, the item saves as it was.
     page.click('.dialog button[aria-label="Remove New roof"]')
     page.click('.dialog button[aria-label^="Remove the "][aria-label$=" valuation"]')
@@ -287,7 +288,7 @@ def test_a_documents_refusal_shows_under_them_and_uploading_says_so(browser, hou
     held[0].continue_()
     page.locator(".dialog .list-item", has_text="card.png").wait_for()
     page.unroute("**/ui/api/documents")
-    why = "That document is shared with you to read: it cannot be attached to anything else."
+    why = msg.text("document-read-only")
     refused = {"status": 403, "code": "document-read-only", "detail": why,
                "errors": [{"id": card["id"], "field": "documentIds", "code": "document-read-only",
                            "message": why}]}  # fmt: skip

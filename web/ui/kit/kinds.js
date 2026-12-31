@@ -192,7 +192,7 @@ export function check(k, b, text, format = String, now = undefined) {
   // bounds are checked too.
   if (bad && !(k.places != null && bad === PLACES(k.places))) return bad;
   const out = [bad, bounded(k, b, t, format, now)].filter(Boolean);
-  return out.length ? out.join(' ') : null;
+  return out.length ? out.join('; ') : null;
 }
 
 /**
@@ -204,10 +204,10 @@ function bounded(k, b, t, format, now) {
   if (k.date) {
     const iso = /** @type {string} */ (readDate(t, now ?? today(DEFAULT_TIMEZONE)));
     if (b.min != null && iso < String(b.min)) {
-      return text('date-before-min', { min: date(String(b.min)) });
+      return text('date-before-min', { min: String(b.min) });
     }
     if (b.max != null && iso > String(b.max)) {
-      return text('date-after-max', { max: date(String(b.max)) });
+      return text('date-after-max', { max: String(b.max) });
     }
     return null;
   }

@@ -41,17 +41,15 @@ Deno.test('words with no amounts are shown as they are, braces and all', () => {
   equal(plainSaid(undefined), '');
 });
 
-Deno.test('several problems are a bullet list, one an item, then what follows it', () => {
+Deno.test('several problems are a bullet list, one an item, read one after the other', () => {
   const two = /** @type {any} */ (
-    problems(['At most 80 characters.', { text: 'At least {0}.', amounts: ['5'] }])
+    problems(['At most 80 characters', { text: 'At least {0}', amounts: ['5'] }])
   );
-  equal(plainSaid(two), 'At most 80 characters. At least $5.00.');
+  equal(plainSaid(two), 'At most 80 characters; At least $5.00', 'a semicolon between them');
   const [list] = said(two);
   equal(list.props.className ?? list.type, 'ul');
   equal(said(two).length, 1, 'nothing after it');
-  equal(said({ ...two, after: '[name]' })[1], '[name]', 'a label after the list');
-  equal(plainSaid({ ...two, after: '[name]' }), 'At most 80 characters. At least $5.00. [name]');
-  equal(problems(['One.']), 'One.', 'one alone as it is');
+  equal(problems(['One']), 'One', 'one alone as it is');
 });
 
 Deno.test('a refusal keeps its amounts with its words, or is its words alone', () => {
@@ -81,13 +79,14 @@ Deno.test('words in pieces draw each amount as one, through a tag, and read as t
   equal(refusal({ message: 'Must be 3', parts: plain, values: { n: 3 } }), 'Must be 3');
 });
 
-Deno.test('words in pieces said away from their field end with its label, a piece of its own', () => {
+Deno.test('words in pieces said away from their field take its label as their subject', () => {
+  const amount = { value: 'a', text: '$5.00', type: 'money' };
   const m = {
-    text: 'Must be over {0}.',
-    parts: ['Must be over ', { value: 'a', text: '$5.00', type: 'money' }, '.'],
+    text: 'Value must be over $5.00',
+    parts: [{ tag: 'subject', parts: ['Value'] }, ' must be over ', amount],
     values: { a: 5 },
   };
-  const got = /** @type {any} */ (awayFrom({ field: 'inputs.target', message: m }));
-  equal(got.text, 'Must be over {0}. [target]');
-  equal(got.parts.at(-1), ' [target]');
+  const got = /** @type {any} */ (awayFrom({ field: 'inputs.goalAmount', message: m }));
+  equal(got.text, 'Goal amount must be over $5.00');
+  equal(got.parts, [{ tag: 'subject', parts: ['Goal amount'] }, ' must be over ', amount]);
 });

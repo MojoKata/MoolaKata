@@ -11,6 +11,7 @@ from conftest import make_user, sign_in
 from edits import asked, change, make, remove, saved
 
 from moolakata import clock
+from moolakata import words as msg
 
 T0 = dt.datetime(2026, 10, 11, 12, tzinfo=dt.UTC)  # a Sunday
 
@@ -226,8 +227,7 @@ def test_a_receiver_with_gifts_in_the_plan_is_not_taken_away(doe):
     r = change(doe.jane, "GfPln", p, receivers={"add": [], "remove": [doe.lisa]})
     assert refused(r) == [("receivers", "receiver-has-gifts")]
     assert r.json()["errors"][0]["message"] == (
-        "Cannot remove Lisa Doe from this plan's receivers: the plan has gifts for them. Move "
-        "those gifts to another receiver first."
+        msg.text("receiver-has-gifts", {"names": "Lisa Doe"})
     )
     saved(change(doe.jane, "Gift", g, people={"add": [], "remove": [doe.lisa]}))
     p = read(doe.jane, p["id"])
@@ -281,9 +281,7 @@ def test_a_receivers_own_user_is_refused_as_a_giver(doe):
     made to John's birthday by Jane add him later, nor make him its receiver while he gives."""
     r = make(doe.jane, "GfPln", receivers=[doe.john_p], givers=[doe.jane_id, doe.john_id])
     assert refused(r) == [("givers", "giver-receives")]
-    assert r.json()["errors"][0]["message"] == (
-        "Cannot give: John receives in this plan, and a receiver is never a giver."
-    )
+    assert r.json()["errors"][0]["message"] == msg.text("giver-receives", {"displayName": "John"})
     p = plan(doe.jane, [doe.john_p])
     r = change(doe.jane, "GfPln", p, givers={"add": [doe.john_id], "remove": []})
     assert refused(r) == [("givers", "giver-receives")]

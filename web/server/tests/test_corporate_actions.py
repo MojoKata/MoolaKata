@@ -2,6 +2,7 @@
 (R3.7, R3.11), and the transactions it makes, named for it and by who recorded it."""
 
 import datetime as dt
+from decimal import Decimal
 
 import pytest
 from conftest import make_user, sign_in
@@ -9,6 +10,7 @@ from edits import create, saved
 from test_accounts import add, new_account
 
 from moolakata import clock, corporate, words
+from moolakata import words as msg
 
 T0 = dt.datetime(2026, 10, 13, 12, tzinfo=dt.UTC)
 
@@ -44,9 +46,7 @@ def test_an_action_on_a_day_nothing_was_held_is_refused_at_its_instrument(jane):
     bought, nothing was. The refusal as a whole is its first one's code and words (R3.7)."""
     a, fb = _holding(jane)
     r = _action(jane, a, fb, "symbol-change", day="2025-01-01", newSymbol="META")
-    assert _refused(r) == [
-        ("instrumentId", "nothing-held", "Not held: nothing of it is held here.")
-    ]
+    assert _refused(r) == [("instrumentId", "nothing-held", msg.text("nothing-held"))]
 
 
 def test_a_refused_action_is_its_first_refusals_code_and_words(server, jane):
@@ -65,7 +65,7 @@ def test_a_refused_action_is_its_first_refusals_code_and_words(server, jane):
     assert (p.status, p.code, p.detail) == (
         422,
         "nothing-held",
-        "Not held: nothing of it is held here.",
+        msg.text("nothing-held"),
     )
     assert [e.code for e in p.errors] == [
         "nothing-held", "ratio-required", "new-symbol-required", "share-required"
@@ -106,9 +106,7 @@ def test_a_spin_offs_basis_share_is_more_than_0_and_less_than_100_percent(jane, 
     if taken:
         assert saved(r)["basisShare"] == share
     else:
-        assert _refused(r) == [
-            ("basisShare", "share-out-of-range", "Must be more than 0% and less than 100%.")
-        ]
+        assert _refused(r) == [("basisShare", "share-out-of-range", msg.text("share-out-of-range"))]
 
 
 @pytest.mark.parametrize(("price", "taken"), [("0", False), ("0.01", True)])
@@ -121,7 +119,7 @@ def test_a_merger_paid_in_cash_and_shares_asks_a_new_shares_price_above_0(jane, 
     if taken:
         assert saved(r)["newPrice"] == price
     else:
-        assert _refused(r) == [("newPrice", "price-not-positive", "Must be more than zero.")]
+        assert _refused(r) == [("newPrice", "price-not-positive", msg.text("price-not-positive"))]
 
 
 def _made(server, act) -> list[tuple]:
@@ -179,7 +177,6 @@ def test_an_all_cash_merger_sells_by_the_accounts_lot_method_average_cost_includ
     """S2.3: a merger paid all in cash sells every lot by the method in force: in an account
     at average cost, a fund's shares each take the pool's average ($1,500 for 10 of 20 bought
     at $100 and $200), as a sale of them would; a listed share still goes first in."""
-    from decimal import Decimal
 
     from moolakata.store.entities.accounts import Account
     from moolakata.store.repos import ledger as repo
@@ -242,7 +239,7 @@ def test_a_field_the_actions_kind_doesnt_have_is_refused_at_it(jane, kind, field
     a, fb = _holding(jane)
     r = _action(jane, a, fb, kind, **fields, **extra)
     [field] = extra
-    assert _refused(r) == [(field, "not-of-kind", "Not a field of the kind chosen.")]
+    assert _refused(r) == [(field, "not-of-kind", msg.text("not-of-kind"))]
 
 
 def test_undoing_an_action_deletes_its_live_leg_and_no_other_row_pointing_at_it(server, jane):

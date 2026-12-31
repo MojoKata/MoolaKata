@@ -15,6 +15,8 @@ from PIL import Image
 from test_documents import png
 from test_reading import text_pdf
 
+from moolakata import errors
+from moolakata import words as msg
 from moolakata.documents import ocr, worker
 
 FIXTURES = Path(__file__).parent / "fixtures" / "imports"
@@ -117,7 +119,7 @@ def test_an_image_past_the_pixel_cap_is_refused_in_words_safe_to_show():
     """S9.8.4.3: its head is read, never its pixels."""
     with pytest.warns(Image.DecompressionBombWarning):
         got = worker.handle({"op": "jpeg"}, huge_png(10_000, 5_000))
-    assert got == {"error": "Too large: the image must be at most 40 million pixels."}
+    assert got == {"error": errors.away_from("file", "image-too-large")}
 
 
 @pytest.mark.filterwarnings("ignore:Encountered private extension tag")
@@ -133,7 +135,7 @@ def test_an_import_is_parsed_in_the_worker_and_answered_as_json():
     assert worker.handle({"op": "csv-propose", "trades": True}, data)["proposal"]["headers"]
     parsed = worker.handle({"op": "csv", "mapping": proposal["mapping"]}, data)["parsed"]
     assert (parsed["format"], len(parsed["rows"])) == ("csv", 6)
-    assert worker.handle({"op": "csv"}, data) == {"error": "Must choose the date column."}
+    assert worker.handle({"op": "csv"}, data) == {"error": msg.text("mapping-no-date")}
 
 
 @pytest.mark.parametrize(

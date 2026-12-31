@@ -11,6 +11,7 @@ import pytest
 from test_loans_routes import _body as loan_terms
 
 from moolakata import ids, words
+from moolakata import words as msg
 from moolakata.errors import FieldError, Problem, not_of_kind
 from moolakata.ui import accounts as UA
 from moolakata.ui import giving as UG
@@ -18,7 +19,7 @@ from moolakata.ui import items as UI
 from moolakata.ui import loans as UL
 from moolakata.ui import transactions as UT
 
-WORDS = "Not a field of the kind chosen."
+WORDS = msg.text("not-of-kind")
 
 
 def refused(field: str) -> list[tuple[str, str, str]]:

@@ -35,26 +35,38 @@ TESTNET = {bytes.fromhex(v) for v in ("043587cf", "044a5262", "045f1cf6")}  # tp
 
 
 class Refused(ValueError):
-    """Text that is not public bitcoin data. `code` says what it looked like."""
+    """Text that is not public bitcoin data: the code of what it looked like and its values,
+    the words made from the message table where it becomes its answer (S17.3.11)."""
 
     # Every code it is made with: a wallet's keys are refused by it, so the OpenAPI document
     # lists them (S13.8.3).
     CODES = (
-        "address-invalid",
+        "bitcoin-address-invalid",
+        "address-segwit-version",
+        "descriptor-character",
         "descriptor-checksum",
         "descriptor-ending",
-        "descriptor-invalid",
-        "descriptor-unsupported",
-        "key-invalid",
+        "descriptor-key-kind",
+        "descriptor-key-unread",
+        "descriptor-kind",
+        "descriptor-multisig",
+        "descriptor-outer",
+        "descriptor-sh",
+        "descriptor-taproot-key",
+        "descriptor-tr-scripts",
+        "descriptor-wsh",
         "private-key",
         "secret-refused",
         "testnet",
+        "wallet-key-invalid",
+        "wallet-key-not-public",
+        "wallet-key-unread",
     )
 
-    def __init__(self, code: str, message: str):
-        super().__init__(message)
+    def __init__(self, code: str, **values):
+        super().__init__(code)
         self.code = code
-        self.message = message
+        self.values = values
 
 
 # ---- encodings
@@ -313,25 +325,19 @@ def extended(s: str) -> ExtendedKey:
     """An xpub, ypub or zpub, read; Refused for a private or testnet key, or a bad one."""
     raw = b58check_decode(s)
     if raw is None or len(raw) != 78:
-        raise Refused("key-invalid", "Not a valid extended public key: check it was copied whole.")
+        raise Refused("wallet-key-unread")
     version = raw[:4]
     if version in PRIVATE:
-        raise Refused(
-            "private-key",
-            (
-                "Private keys are not accepted: that is an extended private key. Export "
-                "the extended public key (xpub, ypub or zpub) instead. Nothing was saved."
-            ),
-        )
+        raise Refused("private-key", where="key")
     if version in TESTNET:
-        raise Refused("testnet", "Bitcoin testnet keys are unsupported: use mainnet only.")
+        raise Refused("testnet", what="keys")
     if version not in PUBLIC:
-        raise Refused("key-invalid", "Not an xpub, ypub or zpub.")
+        raise Refused("wallet-key-not-public")
     key = raw[45:]
     try:
         _point(key)
     except ValueError:
-        raise Refused("key-invalid", "Not a valid extended public key.") from None
+        raise Refused("wallet-key-invalid") from None
     return ExtendedKey(PUBLIC[version], raw[13:45], key)
 
 
@@ -344,13 +350,13 @@ def address_script(s: str) -> str:
             return "p2wpkh" if len(prog) == 20 else "p2wsh"
         if version == 1 and len(prog) == 32:
             return "p2tr"
-        raise Refused("address-invalid", "Unsupported segwit version (0 and 1 are supported).")
+        raise Refused("address-segwit-version")
     raw = b58check_decode(s)
     if raw is not None and len(raw) == 21 and raw[0] in (0, 5):
         return "p2pkh" if raw[0] == 0 else "p2sh"
     if s[:1] in "mn2" or s.lower().startswith(("tb1", "bcrt1")):
-        raise Refused("testnet", "Bitcoin testnet addresses are unsupported: use mainnet only.")
-    raise Refused("address-invalid", "Not a bitcoin address: check it was copied whole.")
+        raise Refused("testnet", what="addresses")
+    raise Refused("bitcoin-address-invalid")
 
 
 # ---- secrets refused
@@ -365,13 +371,6 @@ def _bip39() -> set[str]:
         f = Path(__file__).parent.parent / "keys" / "bip39-english.txt"
         _WORDS = set(f.read_text().split())
     return _WORDS
-
-
-REFUSAL = (
-    "Secrets are not accepted: that looks like a {what}. Nothing was saved. Enter "
-    "an extended public key (xpub, ypub or zpub), a public descriptor or addresses "
-    "instead."
-)
 
 
 _NUMBER = re.compile(r"\d+[.):]?")
@@ -425,7 +424,7 @@ def parse(text: str) -> list[Entry]:
     by spaces or commas. Refused, naming the first problem, for a secret or a bad entry."""
     what = secret_kind(text)
     if what:
-        raise Refused("secret-refused", REFUSAL.format(what=what))
+        raise Refused("secret-refused", what=what)
     out: list[Entry] = []
     seen = set()
     from . import descriptor
@@ -460,7 +459,7 @@ def script_of(address: str) -> bytes:
         return bytes([0x50 + version if version else 0, len(prog)]) + prog
     raw = b58check_decode(address)
     if raw is None or len(raw) != 21:
-        raise Refused("address-invalid", "Not a bitcoin address.")
+        raise Refused("bitcoin-address-invalid")
     if raw[0] == 0:
         return b"\x76\xa9\x14" + raw[1:] + b"\x88\xac"
     return b"\xa9\x14" + raw[1:] + b"\x87"

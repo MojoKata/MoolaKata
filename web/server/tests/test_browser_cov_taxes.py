@@ -22,6 +22,8 @@ from browser import (
 from edits import change, make, remove, share
 from playwright.sync_api import expect
 
+from moolakata import words as msg
+
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_taxes")]
 
 TIA_PW = "a long passphrase for tia"
@@ -199,7 +201,7 @@ def test_a_filing_added_is_deleted_again_and_says_so(browser, household):
     dialog.locator("#f-form").fill("IT 1040")
     dialog.locator("footer button.primary").click()
     wait(page, "#f-due-date-err", problems)
-    assert dialog.locator("#f-due-date-err").inner_text() == "This field is required."
+    assert dialog.locator("#f-due-date-err").inner_text() == msg.text("due-date-missing")
     dialog.locator("#f-due-date").fill("Apr 15, 2026")
     dialog.locator("footer button.primary").click()
     page.locator(SAVED_TOAST, has_text="Filing saved").wait_for()

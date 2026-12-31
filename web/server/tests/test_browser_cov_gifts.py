@@ -30,6 +30,8 @@ from edits import make, remove
 from joined import join, signed_in_as, their_client
 from playwright.sync_api import expect
 
+from moolakata import words as msg
+
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov-gifts")]
 
 DIALOG = ".dialog"
@@ -307,7 +309,7 @@ def test_a_custom_date_and_a_birthdays_receivers_are_refused_at_their_field(brow
     page.click(SAVE)
     err = f"{DIALOG} .field:has(#f-receivers) .err"
     wait(page, err, problems)
-    assert page.locator(err).inner_text() == "Must be one person: whose birthday it is."
+    assert page.locator(err).inner_text() == msg.text("receivers-count", {"occasion": "birthday"})
     # A custom occasion's date is typed as its month and day.
     choose(page, f"{DIALOG} #f-occasion", "custom")
     page.fill(f"{DIALOG} #f-occasion-name", "Graduation")
@@ -315,7 +317,7 @@ def test_a_custom_date_and_a_birthdays_receivers_are_refused_at_their_field(brow
     page.click(SAVE)
     date_err = f"{DIALOG} .field:has(#f-date) .err"
     wait(page, date_err, problems)
-    assert page.locator(date_err).inner_text() == "Must be the month, then the day, such as 06-05."
+    assert page.locator(date_err).inner_text() == msg.text("month-day-unread")
     page.fill(f"{DIALOG} #f-date", "06-05")
     page.fill(f"{DIALOG} #f-year-it-began", "2024")
     page.click(SAVE)
@@ -537,8 +539,8 @@ def test_a_gift_put_into_a_plan_says_who_sees_it_and_only_its_maker_takes_it_out
     wait(page, f"{SAVE}:enabled", problems)
     locked = page.locator(f"{DIALOG} #f-plan")
     assert locked.get_attribute("aria-disabled") == "true"
-    assert locked.get_attribute("data-tip") == (
-        "Only Nia Gifts, who made it, takes it out of its plan."
+    assert (
+        locked.get_attribute("data-tip") == "Only Nia Gifts, who made it, takes it out of its plan."
     )
     press_in_dialog(page, "Escape")
     wait(page, DIALOG, problems, state="detached")

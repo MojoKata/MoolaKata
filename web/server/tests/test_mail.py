@@ -14,6 +14,7 @@ from standin_courier import HOST, paired_courier, sealed, set_up_smtp, stand_in,
 from told import kinds, mails
 
 from moolakata import settings
+from moolakata import words as msg
 from moolakata.courier.client import CourierError
 from moolakata.ids import SYSTEM
 from moolakata.mail import Email, smtp_settings
@@ -75,7 +76,7 @@ def test_a_password_sealed_for_another_host_or_not_sealed_is_refused_at_the_pass
         assert (e["field"], e["code"], e["message"]) == (
             "smtpPassword",
             "box-invalid",
-            "Must be a credential sealed for Courier.",
+            msg.text("box-invalid"),
         )
     r = save_settings(admin_client, {"smtpHost": HOST, "smtpPassword": sealed()})
     assert r.status_code == 200, r.text
@@ -454,7 +455,7 @@ def test_send_a_test_email_through_courier(admin_client, server, smtp):
     smtp.answer = lambda body: {"status": "try-again", "reply": None, "why": "did not answer"}
     r = admin_client.post("/ui/api/settings/email/test")
     assert r.status_code == 502 and r.json()["code"] == "smtp-failed"
-    assert r.json()["detail"] == "The test email was not sent: did not answer."
+    assert r.json()["detail"] == msg.text("smtp-failed", {"why": "did not answer"})
     # Courier past its daily cap: not sent, and the cap is marked reached for the alert.
     from moolakata.courier import manage
 
@@ -462,16 +463,19 @@ def test_send_a_test_email_through_courier(admin_client, server, smtp):
     smtp.answer = lambda body: {"status": "try-again", "reply": None, "why": cap, "every": True,
                                 "capped": True}  # fmt: skip
     r = admin_client.post("/ui/api/settings/email/test")
-    assert (r.status_code, r.json()["detail"]) == (502, f"The test email was not sent: {cap}.")
+    assert (r.status_code, r.json()["detail"]) == (502, msg.text("smtp-failed", {"why": cap}))
     with server.db.read(unscoped="test") as s:
         assert manage.paired(s).capReachedAt is not None
     smtp.answer = lambda body: CourierError("locked", "Courier is locked.")
     r = admin_client.post("/ui/api/settings/email/test")
     assert (r.status_code, r.json()["code"]) == (502, "courier-away")
-    assert r.json()["detail"] == "Not sent: Courier is locked."
+    assert r.json()["detail"] == msg.text("courier-away", {"why": "Courier is locked"})
     paired_courier(server, locked=True)
     r = admin_client.post("/ui/api/settings/email/test")
-    assert (r.status_code, r.json()["detail"]) == (409, "Not sent: Courier is locked.")
+    assert (r.status_code, r.json()["detail"]) == (
+        409,
+        msg.text("courier-away", {"why": "Courier is locked"}),
+    )
 
 
 def test_settings_check_the_smtp_fields(admin_client):
@@ -486,24 +490,24 @@ def test_settings_check_the_smtp_fields(admin_client):
 
 
 @pytest.mark.parametrize(
-    ("value", "code", "words"),
+    ("value", "code", "values"),
     [
-        (0, "setting-too-small", "At least 1."),
-        (201, "setting-too-large", "At most 200."),
-        (None, "setting-required", "This field is required."),
-        ("", "setting-required", "This field is required."),
-        ("50", "invalid-setting", "Must be a whole number."),
-        (2.5, "invalid-setting", "Must be a whole number."),
+        (0, "setting-too-small", {"least": 1}),
+        (201, "setting-too-large", {"most": 200}),
+        (None, "setting-required", {}),
+        ("", "setting-required", {}),
+        ("50", "setting-whole", {}),
+        (2.5, "setting-whole", {}),
     ],
 )
 def test_most_emails_a_day_can_only_lower_couriers_cap_and_a_blank_is_refused(
-    admin_client, value, code, words
+    admin_client, value, code, values
 ):
     """S16.2: from 1 to 200, Courier's own cap; a blank is refused, never read as 200."""
     r = save_settings(admin_client, {"mailDailyMost": value})
     assert r.status_code == 422, r.text
     (e,) = r.json()["errors"]
-    assert (e["field"], e["code"], e["message"]) == ("mailDailyMost", code, words)
+    assert (e["field"], e["code"], e["values"]) == ("mailDailyMost", code, values)
 
 
 def test_most_emails_a_day_is_200_until_set_and_each_call_carries_it(admin_client, server, smtp):
@@ -724,7 +728,7 @@ def test_a_new_smtp_host_needs_the_password_again_for_it(admin_client, server, s
     assert (e["field"], e["code"], e["message"]) == (
         "smtpPassword",
         "password-needed",
-        "This field is required to sign in with the username.",
+        msg.text("password-needed"),
     )
     with server.db.read(unscoped="test") as s:
         assert manage.bound_here(s, "smtpPassword"), "nothing saved"
@@ -828,10 +832,7 @@ def test_links_come_from_the_public_url_or_in_dev_mode_localhost(stored, config)
         mail.link(None, config, "/ui/reset")
     [error] = e.value.errors
     assert (e.value.status, error.field, error.code) == (422, "publicUrl", "public-url-needed")
-    assert error.message == (
-        "Cannot send: set the server's public URL in Settings › General first. Links in emails "
-        "are built from it."
-    )
+    assert error.message == msg.text("public-url-needed")
     stored["publicUrl"] = "https://money.example.lan"
     assert mail.link(None, config, "/ui/x") == "https://money.example.lan/ui/x"
 
@@ -896,7 +897,7 @@ def test_security_none_refuses_a_sign_in_at_save(admin_client, server):
     assert r.status_code == 422, r.text
     (e,) = r.json()["errors"]
     assert (e["field"], e["code"]) == ("smtpSecurity", "sign-in-needs-tls")
-    assert e["message"] == "Must be STARTTLS or TLS to sign in."
+    assert e["message"] == msg.text("sign-in-needs-tls")
     # The username taken away takes the password with it: a relay on the household's own
     # network.
     r = save_settings(admin_client, {"smtpSecurity": "none", "smtpUsername": None})

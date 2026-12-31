@@ -31,10 +31,10 @@ Connector; 15 is not a section:
    or one not whole is refused at Save, and its guide says the most it allows is 200. Every
    email is one of Courier's own templates, its words Courier's and its subject starting with
    *MoolaKata ·* (S19.7.3). A sign-in needs STARTTLS or TLS: with security
-   none, a username or a stored password is refused at Save (*Must be STARTTLS or TLS to sign in.*),
+   none, a username or a stored password is refused at Save (*Security must be STARTTLS or TLS to sign in*),
    and MoolaKata signs in only over an encrypted connection, so none is for a relay that needs
    no sign-in. A username signs in with its password: one with no password stored is refused
-   at Save, at the password (*This field is required to sign in with the username.*), and
+   at Save, at the password (*Password is required to sign in with the username*), and
    clearing the username clears the password. Changing the host asks for the password again and
    clears the stored SMTP password, which is entered again for the new host (S13.7.2). Until a
    host is set, an email is **kept** in the **outbox**, a table in the database, which is

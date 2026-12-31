@@ -172,9 +172,9 @@ class SignInGuard:
             if q:
                 self._trim(q, now)
             if left > 0:
-                refused: Problem | None = too_many(left, "failed sign-ins from this address")
+                refused: Problem | None = too_many(left, "failed-sign-ins")
             elif (len(q) if q else 0) + self._trying.get(key, 0) >= threshold:
-                refused = too_many(1, "sign-ins at once from this address")
+                refused = too_many(1, "sign-ins")
             else:
                 refused = None
                 self._trying[key] = self._trying.get(key, 0) + 1

@@ -115,7 +115,7 @@ def handle(job: dict, data: bytes) -> dict:
     except (ocr.ReadError, ReadError) as e:
         return {"error": str(e)}
     except Problem as e:
-        return {"error": e.detail}
+        return {"error": e.away}
     except MemoryError:
         return {"error": "it needed more memory than the reader may use"}
     except Exception as e:  # anything else a broken file sets off

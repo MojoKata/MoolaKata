@@ -10,6 +10,7 @@ from edits import change, create, make, remove, saved
 from sqlalchemy import func, select
 
 from moolakata import clock, figures, ids, valuation
+from moolakata import words as msg
 from moolakata.ids import SYSTEM
 from moolakata.ledger.types import investing
 from moolakata.prices import SOURCES, SourceError, TickerSource, register
@@ -1430,11 +1431,13 @@ def test_add_a_source_is_refused_at_its_name_unless_shipped_and_not_already_adde
     admin = sign_in(server, "admin", ADMIN_PW)
     unknown = make(admin, "Src", name="stub")  # dev-only, on a server that isn't (S17.7)
     assert unknown.status_code == 422
-    assert _refusals(unknown) == [("name", "source-unknown", "Must be one of the sources offered.")]
+    assert _refusals(unknown) == [("name", "source-unknown", msg.text("source-unknown"))]
     first = make(admin, "Src", name="tiingo")
     again = make(admin, "Src", name="tiingo")
     assert again.status_code == 409
-    assert _refusals(again) == [("name", "source-added", "Tiingo is already added.")]
+    assert _refusals(again) == [
+        ("name", "source-added", msg.text("source-added", {"label": "Tiingo"}))
+    ]
     assert remove(admin, "Src", first.json()).status_code == 200
     assert make(admin, "Src", name="tiingo").status_code == 200
 
@@ -1482,7 +1485,7 @@ def test_only_an_admin_changes_or_removes_a_source(server):
     make_user(server, "bob")
     src = make(sign_in(server, "admin", ADMIN_PW), "Src", name="tiingo").json()
     bob = sign_in(server, "bob")
-    only = [(None, "admins-only", "Only admins can do this.")]
+    only = [(None, "admins-only", msg.text("admins-only"))]
     for r in (change(bob, "Src", src, enabled=True), remove(bob, "Src", src)):
         assert r.status_code == 403
         assert _refusals(r) == only
@@ -1509,7 +1512,7 @@ def test_a_source_moolakata_no_longer_ships_or_one_removed_is_not_found_to_chang
     for src_id in ids_:
         r = change(admin, "Src", {"id": src_id, "version": 1}, enabled=False)
         assert r.status_code == 404
-        assert _refusals(r) == [(None, "not-found", "Not found")]
+        assert _refusals(r) == [(None, "not-found", msg.text("not-found"))]
 
 
 def test_turning_a_source_off_keeps_its_places(server):
@@ -1532,7 +1535,7 @@ def test_a_keyed_source_is_on_only_with_its_key_sealed_for_courier(server):
 
     admin = sign_in(server, "admin", ADMIN_PW)
     src = make(admin, "Src", name="tiingo").json()
-    refused = [("enabled", "key-needed", "Cannot enable Tiingo without its key: set it first.")]
+    refused = [("enabled", "key-needed", msg.text("key-needed", {"label": "Tiingo"}))]
     r = change(admin, "Src", src, enabled=True)
     assert r.status_code == 422 and _refusals(r) == refused
     confirmed(server)
