@@ -320,7 +320,7 @@ def test_the_server_refusals_still_in_the_source_are_gathered(server_refusals):
     """Every kind of place words still made outside the table are written is read (S17.3.11):
     an internal check's own words, followed to the constant or the helper's return."""
     got = {(str(f), w) for f, _, w in server_refusals}
-    assert len(got) > 100
+    assert len(got) > 50
     for f, w in [
         ("importers/ofx.py", "The file holds no statement."),  # a file that cannot be read
         ("documents/ocr.py", "the image is too large (over 40 million pixels)"),

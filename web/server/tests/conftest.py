@@ -581,7 +581,7 @@ def courier_job(courier_ready, monkeypatch, tmp_path):
 
     class Nowhere(egress.Guard):
         def check(self, host, hosts, typed=frozenset()):
-            raise egress.Refused(f"{host} is not reached in a test")
+            raise egress.Refused("host-not-the-jobs", host=host)
 
     class Stand:
         guard = Nowhere(own=())
@@ -594,9 +594,7 @@ def courier_job(courier_ready, monkeypatch, tmp_path):
         try:
             out = job.run(Stand(), json.loads(json.dumps(body)))
         except Refused as e:
-            raise sources._refused(
-                CourierError(e.code, e.message, 403, {"code": e.code, **e.extra})
-            ) from None
+            raise sources._refused(CourierError.refused(e.answer(), 403)) from None
         return json.loads(json.dumps(out))
 
     monkeypatch.setattr(sources.CourierSource, "_call", call)

@@ -198,7 +198,7 @@ def test_each_address_is_sent_once_in_batches_and_every_answer_is_the_history(mo
 
 
 def _error(code: str, message: str = "", **detail) -> CourierError:
-    return CourierError(code, message, 403, {"code": code, **detail})
+    return CourierError(code, 403, {"code": code, **detail}, said=message)
 
 
 @pytest.mark.parametrize(
@@ -221,7 +221,7 @@ def _error(code: str, message: str = "", **detail) -> CourierError:
             "Courier is locked: it is unlocked at the server's next check.",
         ),
         (
-            CourierError("unreachable", "Courier cannot be reached at https://courier:37376."),
+            CourierError("unreachable", said="Courier cannot be reached at https://courier:37376."),
             sources.SourceError,
             "Courier could not be reached: Courier cannot be reached at https://courier:37376.",
         ),

@@ -371,7 +371,10 @@ institution with nothing to fetch from has no driver: its files are uploaded by 
 
 ## 7. Refusals
 
-A refusal is JSON `{code, message}` with HTTP 403 (426 for a protocol, 415 for a type, 429
+A refusal is JSON `{code, message, reason, values, parts}`: `message` its words, made from the
+server's message table by `reason`, the code of the one problem it is (the code itself unless
+the code names several), with `values`, and `parts` the words in pieces (requirements S17.3.11);
+a reader of an earlier release finds `code` and `message` alone. It has HTTP 403 (426 for a protocol, 415 for a type, 429
 for a limit, 404 for an account or Connection that doesn't exist or isn't this connector's, 413
 for a file too large, 500 for a fault), signed as section 3 says when the call carried a nonce. Four are made
 before the call's signature is checked, on its headers or as its body arrives, and are

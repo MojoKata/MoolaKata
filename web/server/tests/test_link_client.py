@@ -54,9 +54,10 @@ def test_a_links_calls_are_judged_as_the_link_clients_by_the_guard(wire):
         srv.guard.allow(["peer.test"], named)
         with pytest.raises(client.LinkError) as e:
             client.hello(srv, ADDRESS)
-        assert (e.value.code, e.value.message) == (
+        assert (e.value.code, e.value.reason, e.value.values) == (
             "unreachable",
-            "https://peer.test did not answer (EgressRefused).",
+            "link-unreached",
+            {"address": ADDRESS, "kind": "EgressRefused"},
         ), named
     srv.guard.allow(["peer.test"], {"link": ["peer.test"]})
     assert client.hello(srv, ADDRESS) == HELLO
@@ -71,10 +72,9 @@ def test_a_hello_over_a_certificate_other_than_the_pinned_one_names_the_key_it_p
     assert client.hello(srv, ADDRESS, pins=[PRESENTED]) == HELLO
     with pytest.raises(client.LinkError) as e:
         client.hello(srv, ADDRESS + "/mk", pins=["a" * 64])
-    assert (e.value.code, e.value.message, e.value.offered) == (
+    assert (e.value.code, e.value.values, e.value.offered) == (
         "certificate-changed",
-        f"https://peer.test/mk presented a certificate key ({keys.short(PRESENTED)}) other than "
-        "the one this link was made with: its admin can read out the new one.",
+        {"address": "https://peer.test/mk", "key": keys.short(PRESENTED)},
         PRESENTED,
     )
 
@@ -114,9 +114,10 @@ def test_a_document_crosses_a_link_up_to_the_largest_sealed_one_not_a_json_answe
     )
     with pytest.raises(client.LinkError) as e:
         list(client.iter_file(srv, ADDRESS, public, "Docmt_x", []))
-    assert (e.value.code, e.value.message) == (
+    assert (e.value.code, e.value.reason, e.value.values) == (
         "unreachable",
-        "https://peer.test did not answer (ResponseTooLarge).",
+        "link-unreached",
+        {"address": ADDRESS, "kind": "ResponseTooLarge"},
     )
 
 
@@ -126,15 +127,18 @@ def test_a_link_address_keeps_its_path_without_the_slashes_that_end_it():
     assert client.checked_address("https://peer.test/mkX") == "https://peer.test/mkX"
 
 
-ALONE = "The other server does not answer this protocol."
+ALONE = (
+    "peer-refused",
+    {"peer": "protocol-unsupported", "sent": "protocol-unsupported", "status": 426},
+)
 
 
 def test_a_peer_that_doesnt_answer_this_protocol_says_which_it_speaks_and_which_needs_updating():
     # link-protocol.md §7: the list a `protocol-unsupported` answer gives is quoted, with what
     # to do; no list, or one that isn't a list, is said in this server's words alone.
     assert client.refusal("protocol-unsupported", 426, [2, 3]) == (
-        f"The other server speaks link protocol 2, 3; this one speaks {PROTOCOL}. "
-        "The older server needs updating."
+        "peer-protocols",
+        {"spoken": "2, 3", "own": PROTOCOL},
     )
     assert client.refusal("protocol-unsupported", 426) == ALONE
     assert client.refusal("protocol-unsupported", 426, []) == ALONE
@@ -143,8 +147,11 @@ def test_a_peer_that_doesnt_answer_this_protocol_says_which_it_speaks_and_which_
 
 def test_only_a_protocol_refusal_quotes_the_protocols_a_peer_lists():
     # Any other refusal is said in its own code's words, whatever list the peer adds.
-    assert client.refusal("busy", 409, [2]) == client.REFUSALS["busy"]
-    assert client.refusal("link-paused", 403, [2]) == "The link is paused on the other server."
+    assert client.refusal("busy", 409, [2]) == (
+        "peer-refused",
+        {"peer": "busy", "sent": "busy", "status": 409},
+    )
+    assert client.refusal("link-paused", 403, [2]) == ("peer-link-state", {"state": "paused"})
 
 
 # A signed call and its answer (link-protocol.md §3.3, §7).
@@ -219,9 +226,10 @@ def test_a_peer_that_cant_be_reached_is_named_by_its_address(wire):
     answer(down)
     with pytest.raises(client.LinkError) as e:
         client.call(srv, ADDRESS + "/mk", PEER_PUBLIC, "/link/v1/ping")
-    assert (e.value.code, e.value.message) == (
+    assert (e.value.code, e.value.reason, e.value.values) == (
         "unreachable",
-        "https://peer.test/mk did not answer (ConnectError).",
+        "link-unreached",
+        {"address": "https://peer.test/mk", "kind": "ConnectError"},
     )
 
 
@@ -235,7 +243,11 @@ def test_a_refusal_made_before_the_call_could_be_signed_is_said_in_this_servers_
     answer(lambda r: httpx.Response(status, json={"code": "anything", "message": "<b>hi</b>"}))
     with pytest.raises(client.LinkError) as e:
         client.call(srv, ADDRESS, PEER_PUBLIC, "/link/v1/ping")
-    assert (e.value.code, e.value.message) == (code, client.REFUSALS[code])
+    assert (e.value.code, e.value.reason, e.value.values) == (
+        code,
+        "peer-refused",
+        {"peer": code, "sent": code, "status": status},
+    )
 
 
 def test_an_answer_the_peers_key_didnt_sign_is_refused_saying_why(wire):
@@ -244,9 +256,10 @@ def test_an_answer_the_peers_key_didnt_sign_is_refused_saying_why(wire):
     answer(lambda r: httpx.Response(200, json={"state": "active"}))
     with pytest.raises(client.LinkError) as e:
         client.call(srv, ADDRESS, PEER_PUBLIC, "/link/v1/ping")
-    assert (e.value.code, e.value.message) == (
+    assert (e.value.code, e.value.reason, e.value.values) == (
         "answer-unsigned",
-        "The linked server's answer was not signed.",
+        "answer-not-signed",
+        {"who": "link"},
     )
 
 
@@ -260,11 +273,13 @@ def test_a_signed_answer_from_400_up_is_a_refusal_quoting_a_code_this_server_doe
     answer(status, b'{"code":"weird-code","message":"<b>do this</b>"}')
     with pytest.raises(client.LinkError) as e:
         client.call(srv, ADDRESS, PEER_PUBLIC, "/link/v1/ping")
-    assert (e.value.code, e.value.message, e.value.reason) == (
+    assert (e.value.code, e.value.reason, e.value.values, e.value.peer_reason) == (
         "refused",
-        f"The other server refused the call (weird-code, HTTP {status}).",
+        "peer-refused",
+        {"peer": "other", "sent": "weird-code", "status": status},
         None,
     )
+    assert "do this" not in e.value.message
 
 
 def test_a_peers_link_code_of_no_state_is_quoted_never_read_as_this_servers_words(linked):
@@ -274,16 +289,17 @@ def test_a_peers_link_code_of_no_state_is_quoted_never_read_as_this_servers_word
     answer(409, b'{"code":"link-hacked-call-your-bank","message":"x"}')
     with pytest.raises(client.LinkError) as e:
         client.call(srv, ADDRESS, PEER_PUBLIC, "/link/v1/ping")
-    assert (e.value.code, e.value.message) == (
+    assert (e.value.code, e.value.values) == (
         "refused",
-        "The other server refused the call (link-hacked-call-your-bank, HTTP 409).",
+        {"peer": "other", "sent": "link-hacked-call-your-bank", "status": 409},
     )
     answer(409, b'{"code":"link-paused","message":"x"}')
     with pytest.raises(client.LinkError) as e:
         client.call(srv, ADDRESS, PEER_PUBLIC, "/link/v1/ping")
-    assert (e.value.code, e.value.message) == (
+    assert (e.value.code, e.value.reason, e.value.values) == (
         "link-paused",
-        "The link is paused on the other server.",
+        "peer-link-state",
+        {"state": "paused"},
     )
 
 
@@ -297,9 +313,9 @@ def test_a_signed_refusal_without_a_code_in_shape_is_refused_in_this_servers_wor
     answer(409, body)
     with pytest.raises(client.LinkError) as e:
         client.call(srv, ADDRESS, PEER_PUBLIC, "/link/v1/ping")
-    assert (e.value.code, e.value.message) == (
+    assert (e.value.code, e.value.values) == (
         "refused",
-        "The other server refused the call (refused, HTTP 409).",
+        {"peer": "other", "sent": "refused", "status": 409},
     )
 
 
@@ -311,9 +327,10 @@ def test_a_signed_answer_that_isnt_json_is_a_refusal_in_this_servers_words(linke
     answer(status, b"oops")
     with pytest.raises(client.LinkError) as e:
         client.call(srv, ADDRESS, PEER_PUBLIC, "/link/v1/ping")
-    assert (e.value.code, e.value.message) == (
+    assert (e.value.code, e.value.reason, e.value.values) == (
         "not-moolakata",
-        "https://peer.test answered with a body that is not JSON.",
+        "link-not-json",
+        {"address": ADDRESS},
     )
 
 
@@ -428,9 +445,10 @@ def test_a_documents_peer_that_cant_be_reached_is_named_by_its_address(wire):
     answer(down)
     with pytest.raises(client.LinkError) as e:
         list(client.iter_file(srv, ADDRESS + "/mk", PEER_PUBLIC, "Docmt_x", []))
-    assert (e.value.code, e.value.message) == (
+    assert (e.value.code, e.value.reason, e.value.values) == (
         "unreachable",
-        "https://peer.test/mk did not answer (ConnectError).",
+        "link-unreached",
+        {"address": "https://peer.test/mk", "kind": "ConnectError"},
     )
 
 
@@ -542,7 +560,7 @@ def test_a_signed_refusal_of_a_delivered_document_is_read_by_its_code_not_its_st
     answer(429, b'{"code":"busy"}')
     with pytest.raises(client.LinkError) as e:
         client.send_file(srv, ADDRESS, PEER_PUBLIC, DOCUMENT_ID, path, digest)
-    assert (e.value.code, e.value.message) == ("busy", client.REFUSALS["busy"])
+    assert (e.value.code, e.value.values["peer"]) == ("busy", "busy")
 
 
 @pytest.mark.parametrize(
@@ -559,9 +577,9 @@ def test_a_signed_answer_to_a_delivered_document_from_400_up_is_a_refusal(
     answer(status, body)
     with pytest.raises(client.LinkError) as e:
         client.send_file(srv, ADDRESS, PEER_PUBLIC, DOCUMENT_ID, path, digest)
-    assert (e.value.code, e.value.message) == (
+    assert (e.value.code, e.value.values) == (
         "refused",
-        f"The other server refused the call ({told}, HTTP {status}).",
+        {"peer": "other", "sent": told, "status": status},
     )
 
 
@@ -575,7 +593,8 @@ def test_a_signed_refusal_of_a_delivered_document_that_isnt_json_names_the_peers
     answer(409, b"oops")
     with pytest.raises(client.LinkError) as e:
         client.send_file(srv, ADDRESS, PEER_PUBLIC, DOCUMENT_ID, path, digest)
-    assert (e.value.code, e.value.message) == (
+    assert (e.value.code, e.value.reason, e.value.values) == (
         "not-moolakata",
-        "https://peer.test answered with a body that is not JSON.",
+        "link-not-json",
+        {"address": ADDRESS},
     )

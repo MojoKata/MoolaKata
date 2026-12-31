@@ -4,6 +4,8 @@ keys: its action key, or, for a report that it is locked and `unpaired` only, it
 (S18.4.2), checked by the gate before a byte of the body is read; every answer is signed back
 by this server's link key (`links/gate.py`)."""
 
+import math
+
 from fastapi import APIRouter, Request
 from sqlalchemy import false, select
 
@@ -39,11 +41,9 @@ def paired(status: bool = False):
         with srv.db.read(unscoped="connector.routes: find") as s:
             got = manage.by_key(s, caller.public)
         if got is None:
-            raise signing.Refused("not-paired", "This server has no pairing with that connector.")
+            raise signing.Refused("not-paired", reason="connector-unknown")
         if got[1] == "status" and not status:
-            raise signing.Refused(
-                "status-key", "Only the connector's action key makes this call: unlock it first."
-            )
+            raise signing.Refused("status-key")
         return got, keys.b64(caller.public)
 
     return find
@@ -59,7 +59,8 @@ def hello(request: Request):
     host = request.client.host if request.client else None
     wait = srv.conn_unknown.hit(ratelimit.address_key(host))
     if wait:
-        refused = Unsigned("limit", "Too many calls from this address: try again later.", wait)
+        seconds = math.ceil(wait)
+        refused = Unsigned("limit", wait, reason="calls-from-address", seconds=seconds)
         return gate.refusal(request, refused)
     k, fp = own(srv)
     return {
@@ -78,7 +79,7 @@ def pair(call: Call):
         call.srv, call.caller.public, call.json(), call.header("mk-conn-version"), call.protocol
     )
     if "error" in out:
-        raise signing.Refused(*out["error"])
+        raise signing.Refused(out["error"])
     return out
 
 
@@ -111,7 +112,7 @@ def credential_taken(call: Call, connection_id: str):
     if not manage.credential_taken(
         call.srv, row, connection_id, at if isinstance(at, str) else None
     ):
-        raise signing.Refused("not-found", "No such Connection.")
+        raise signing.Refused("not-found", reason="connection-unknown")
     return {"ok": True}
 
 
@@ -121,16 +122,15 @@ def sign_in(call: Call, connection_id: str):
     row, _ = call.found
     address = str(call.json().get("address") or "")
     if not address.startswith("https://"):
-        raise signing.Refused("address-invalid", "The address must be https.")
+        raise signing.Refused("address-invalid", reason="sign-in-not-https")
     if len(address) >= manage.SIGN_IN_LONGEST:
-        raise signing.Refused(
-            "address-invalid", f"The address must be under {manage.SIGN_IN_LONGEST} characters."
-        )
+        most = manage.SIGN_IN_LONGEST - 1
+        raise signing.Refused("address-invalid", reason="sign-in-too-long", most=most)
     took = manage.sign_in_address(call.srv, row, connection_id, address)
     if took is None:
-        raise signing.Refused("address-invalid", "That is not the institution's own sign-in page.")
+        raise signing.Refused("address-invalid", reason="sign-in-elsewhere")
     if not took:
-        raise signing.Refused("not-found", "No such Connection.")
+        raise signing.Refused("not-found", reason="connection-unknown")
     call.srv.tasks.run_now("alerts")
     return {"ok": True}
 
@@ -154,13 +154,11 @@ def post_file(call: Call, account_id: str):
 
     srv, (row, _) = call.srv, call.found
     if row.confirmedAt is None:
-        raise signing.Refused(
-            "not-confirmed", "An admin has not confirmed the pairing yet (S18.4.3)."
-        )
+        raise signing.Refused("not-confirmed", reason="connector-not-confirmed")
     try:
         data, meta = files.parts(call.request, call.body)
     except ValueError as e:
-        raise signing.Refused("file-refused", str(e)) from None
+        raise signing.Refused("file-refused", reason=str(e)) from None
     connection_id = str(meta.get("connectionId") or "")
     with srv.db.read(unscoped="connector.routes: post file") as s:
         c = manage.connection_of(s, row, connection_id)
@@ -168,12 +166,10 @@ def post_file(call: Call, account_id: str):
             select(Account).where(Account.id == account_id, Account.deleted == false())
         ).first()
         if c is None or a is None or a.connectionId != c.id or a.ownerId != c.ownerId:
-            raise signing.Refused(
-                "account-not-synced", "The account's sync does not name this Connection."
-            )
+            raise signing.Refused("account-not-synced")
     try:
         return files.post(srv, c, a, data, meta)
     except files.Limit as e:
-        raise signing.Refused(e.code, e.message, float(e.retry_after)) from None
+        raise signing.Refused(e.code, float(e.retry_after), reason=e.reason) from None
     except files.Refused as e:
-        raise signing.Refused(e.code, e.message) from None
+        raise signing.Refused(e.code, reason=e.reason, said=e.said, **e.values) from None

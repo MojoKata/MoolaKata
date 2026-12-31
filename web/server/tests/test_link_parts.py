@@ -5,6 +5,7 @@ import pytest
 from sqlalchemy import select
 from test_gate import Side, link_side  # noqa: F401
 
+from moolakata import words
 from moolakata.ids import SYSTEM
 from moolakata.links import copyapply, keys, signing
 from moolakata.store.entities.users import User
@@ -35,19 +36,15 @@ def test_an_answer_unsigned_or_from_a_clock_a_minute_off_is_refused(scheme, who)
     for headers in ({}, {scheme.h("Time"): "x", scheme.h("Signature"): "AA"}):
         with pytest.raises(signing.Refused) as e:
             signing.verify_answer(b"", 200, b"{}", asked, headers, scheme=scheme)
-        assert (e.value.code, e.value.message) == (
-            "answer-unsigned",
-            f"The {who}'s answer was not signed.",
-        )
+        assert (e.value.code, e.value.reason) == ("answer-unsigned", "answer-not-signed")
+        assert who in e.value.message
     signed = signing.sign_answer(k, 200, b"{}", asked, now=1000, scheme=scheme)
     public = keys.raw_public(k.public_key())
     signing.verify_answer(public, 200, b"{}", asked, signed, now=1060, scheme=scheme)
     with pytest.raises(signing.Refused) as e:
         signing.verify_answer(public, 200, b"{}", asked, signed, now=1061, scheme=scheme)
-    assert (e.value.code, e.value.message) == (
-        "clock-skew",
-        f"Not accepted: the {who}'s clock is more than a minute off.",
-    )
+    assert (e.value.code, e.value.reason) == ("clock-skew", "answer-clock-off")
+    assert who in e.value.message
 
 
 def test_a_call_with_a_short_key_or_a_nonce_out_of_bounds_is_unsigned():
@@ -61,13 +58,14 @@ def test_a_call_with_a_short_key_or_a_nonce_out_of_bounds_is_unsigned():
     ):
         with pytest.raises(signing.Refused) as e:
             signing.verify_request({**good, **change}, "POST", "/p", b"", fp, signing.Nonces())
-        assert (e.value.code, e.value.message) == (
+        assert (e.value.code, e.value.reason, e.value.values) == (
             "unsigned",
-            "A linked server's call must be signed.",
+            "call-not-signed",
+            {"who": "link"},
         )
     with pytest.raises(signing.Refused) as e:
         signing.verify_request({}, "POST", "/p", b"", fp, signing.Nonces(), scheme=signing.CONN)
-    assert e.value.message == "The connector's call must be signed."
+    assert (e.value.reason, e.value.values) == ("call-not-signed", {"who": "connector"})
 
 
 def test_a_nonce_is_forgotten_two_minutes_after_it_was_seen():
@@ -134,10 +132,7 @@ def test_a_link_address_that_isnt_https_with_a_host_alone_is_refused(address):
 
     with pytest.raises(client.LinkError) as e:
         client.checked_address(address)
-    assert (e.value.code, e.value.message) == (
-        "address-invalid",
-        "A link address is https://, with a host and nothing after its path.",
-    )
+    assert (e.value.code, e.value.reason) == ("address-invalid", "link-address-invalid")
     assert client.checked_address(" https://peer.test/mk/ ") == "https://peer.test/mk"
 
 
@@ -150,10 +145,7 @@ def test_a_hello_that_isnt_a_moolakata_servers_is_refused(peer):
     answer(lambda r: httpx.Response(404, text="Not Found"))
     with pytest.raises(client.LinkError) as e:
         client.hello(srv, ADDRESS)
-    assert (e.value.code, e.value.message) == (
-        "not-moolakata",
-        "https://peer.test does not answer as a linked server would: check the address.",
-    )
+    assert (e.value.code, e.value.values) == ("not-moolakata", {"address": ADDRESS})
 
 
 NONE_SHOWN = "it gave no reason this server shows"
@@ -210,15 +202,15 @@ def test_a_peers_reason_for_refusing_a_change_is_kept_tags_stripped_as_one_short
     answer(refusing("change-refused", message))
     with pytest.raises(client.LinkError) as e:
         client.call(srv, ADDRESS, public, "/link/v1/deliver", {"change": {}})
-    assert (e.value.code, e.value.message, e.value.reason) == (
+    assert (e.value.code, e.value.values["peer"], e.value.peer_reason) == (
         "change-refused",
-        "The other server refused a change this one sent.",
+        "change-refused",
         reason,
     )
     answer(refusing("not-shared", "change 1 fails its signature check"))
     with pytest.raises(client.LinkError) as e:
         client.call(srv, ADDRESS, public, "/link/v1/file", {})
-    assert e.value.reason is None, "only a change refused carries the peer's reason"
+    assert e.value.peer_reason is None, "only a change refused carries the peer's reason"
 
 
 @pytest.mark.parametrize(
@@ -253,10 +245,8 @@ def test_the_protocols_a_peer_says_it_speaks_are_quoted_only_as_shown():
     # server's words alone.
     from moolakata.links import client
 
-    assert client.refusal("protocol-unsupported", 426, [2, 3]).startswith(
-        "The other server speaks link protocol 2, 3; this one speaks"
-    )
-    alone = "The other server does not answer this protocol."
+    assert client.refusal("protocol-unsupported", 426, [2, 3])[1]["spoken"] == "2, 3"
+    alone = client.refusal("protocol-unsupported", 426)
     assert client.refusal("protocol-unsupported", 426, list(range(100))) == alone
     assert client.refusal("protocol-unsupported", 426, ["<b>2</b>"]) == alone
 
@@ -272,15 +262,12 @@ def test_a_document_refused_or_unsigned_is_never_taken(peer):
     answer(lambda r: httpx.Response(404, json={"code": "not-shared"}))
     with pytest.raises(client.LinkError) as e:
         list(client.iter_file(srv, ADDRESS, public, "Docmt_x", []))
-    assert (e.value.code, e.value.message) == ("file-refused", "The file was refused (404).")
+    assert (e.value.code, e.value.values) == ("file-refused", {"status": 404})
     answer(lambda r: httpx.Response(200, content=b"sealed"))
     got: list[str] = []
     with pytest.raises(client.LinkError) as e:
         list(client.iter_file(srv, ADDRESS, public, "Docmt_x", got))
-    assert (e.value.code, e.value.message) == (
-        "answer-unsigned",
-        "The linked server's answer was not signed.",
-    )
+    assert (e.value.code, e.value.reason) == ("answer-unsigned", "answer-not-signed")
     assert got == [], "no digest is given for bytes no signature covers"
     digest = hashlib.sha256(b"sealed").hexdigest()
     answer(
@@ -307,17 +294,17 @@ def test_a_document_sent_to_a_peer_unreachable_limiting_or_not_signing_is_refuse
     def send():
         with pytest.raises(client.LinkError) as e:
             client.send_file(srv, ADDRESS, public, "Docmt_x", sealed, digest)
-        return e.value.code, e.value.message
+        return e.value.code, e.value.reason
 
     def down(r):
         raise httpx.ConnectError("down")
 
     answer(down)
-    assert send() == ("unreachable", "https://peer.test did not answer (ConnectError).")
+    assert send() == ("unreachable", "link-unreached")
     answer(lambda r: httpx.Response(429, json={"code": "limit"}))
-    assert send() == ("limit", "The other server is limiting calls; it is asked again later.")
+    assert send() == ("limit", "peer-refused")
     answer(lambda r: httpx.Response(200, json={"ok": True}))
-    assert send() == ("answer-unsigned", "The linked server's answer was not signed.")
+    assert send() == ("answer-unsigned", "answer-not-signed")
     seen = []
 
     def kept(r):
@@ -350,7 +337,7 @@ def test_a_document_not_shared_or_not_sealable_is_refused_not_shared(link_side, 
 
     assert _post(link_side, "/link/v1/file", {"id": "Docmt_x"}) == (
         403,
-        {"code": "not-shared", "message": "That document is not shared."},
+        signing.Refused("not-shared").answer(),
     )
     monkeypatch.setattr(serve, "allowed_file", lambda srv, link_id, rid: True)
     assert _post(link_side, "/link/v1/file", {"id": "Docmt_x"}) == (
@@ -381,15 +368,12 @@ def test_an_answer_failing_on_a_link_error_of_its_own_is_a_server_error(link_sid
     from moolakata.links import client, manage
 
     def gone(srv, link, body, version):
-        raise client.LinkError("not-found", "No such link.")
+        raise client.LinkError("not-found", said="No such link.")
 
     monkeypatch.setattr(manage, "answer_exchange", gone)
     assert _post(link_side, "/link/v1/exchange", {}) == (
         500,
-        {
-            "code": "server-error",
-            "message": "Cannot answer: this call failed here, and it is logged.",
-        },
+        signing.Refused("server-error", reason="call-failed-here").answer(),
     )
 
 
@@ -417,14 +401,11 @@ def _a_link(srv, state="active") -> str:
 @pytest.mark.parametrize(
     ("code", "why"),
     [
-        ("xyz", "That is not a link code: it starts mkl1."),
-        ("mkl1.a", "The link code is damaged: copy it again whole."),
-        ("mkl1." + keys.b64(b"[1]"), "The link code is damaged: copy it again whole."),
-        (
-            "mkl1." + keys.b64(b'{"a": "x", "f": "y"}'),
-            "The link code is damaged: copy it again whole.",
-        ),
-        ("mkl1." + keys.b64(b"{not json"), "The link code is damaged: copy it again whole."),
+        ("xyz", "link-code-not-one"),
+        ("mkl1.a", "link-code-damaged"),
+        ("mkl1." + keys.b64(b"[1]"), "link-code-damaged"),
+        ("mkl1." + keys.b64(b'{"a": "x", "f": "y"}'), "link-code-damaged"),
+        ("mkl1." + keys.b64(b"{not json"), "link-code-damaged"),
     ],
 )
 def test_a_link_code_that_isnt_one_is_refused(code, why):
@@ -432,7 +413,7 @@ def test_a_link_code_that_isnt_one_is_refused(code, why):
 
     with pytest.raises(client.LinkError) as e:
         manage.decode_code(code)
-    assert (e.value.code, e.value.message) == ("code-invalid", why)
+    assert (e.value.code, e.value.reason) == ("code-invalid", why)
 
 
 def test_a_code_spread_over_lines_reads_whole():
@@ -455,24 +436,20 @@ def test_no_invitation_or_join_without_this_servers_own_address(server, peer):
     from moolakata.links import client, manage
 
     srv, _, public, answer = peer
-    no_address = (
-        "no-address",
-        "Set this server's link address (or its public URL) first, so the other server can "
-        "reach it.",
-    )
+    no_address = ("no-address", "no-address")
     with srv.db.tx(unscoped="test") as s:
         settings.put(s, "publicUrl", None, SYSTEM)
         settings.put(s, "linkAddress", None, SYSTEM)
         admin = s.scalars(select(User.id).where(User.id != SYSTEM)).first()
     with pytest.raises(client.LinkError) as e:
         manage.invite(srv, admin)
-    assert (e.value.code, e.value.message) == no_address
+    assert (e.value.code, e.value.reason) == no_address
     hello = {"protocol": 1, "fingerprint": keys.fingerprint(public), "key": keys.b64(public)}
     answer(lambda r: httpx.Response(200, json=hello))
     code = manage.encode_code(ADDRESS, keys.fingerprint(public), "secret")
     with pytest.raises(client.LinkError) as e:
         manage.join(srv, code, admin)
-    assert (e.value.code, e.value.message) == no_address
+    assert (e.value.code, e.value.reason) == no_address
 
 
 def test_an_invitation_answers_a_join_once_and_only_from_an_address_it_can_call(server):
@@ -491,18 +468,13 @@ def test_an_invitation_answers_a_join_once_and_only_from_an_address_it_can_call(
     secret = manage.decode_code(code)["c"]
     joiner = keys.raw_public(_key().public_key())
     out = manage.answer_join(server, joiner, {"code": secret, "address": "http://joiner.test"})
-    assert out == {
-        "error": (
-            "address-invalid",
-            "A link address is https://, with a host and nothing after its path.",
-        )
-    }
+    assert (out["error"].code, out["error"].reason) == ("address-invalid", "link-address-invalid")
     with server.db.tx(unscoped="test") as s:
         row = s.get(Link, link.id)
         assert row.state == "invited" and row.peerKey is None, "it still waits"
         row.codeExpiresAt = clock.now() - dt.timedelta(seconds=1)
     out = manage.answer_join(server, joiner, {"code": secret, "address": "https://joiner.test"})
-    assert out == {"error": ("code-used", "That link code was used, expired or withdrawn.")}
+    assert out["error"].code == "code-used"
 
 
 def test_a_certificate_presented_before_it_was_announced_is_pinned_by_the_announcement(server):
@@ -663,7 +635,7 @@ def _refused(r) -> tuple[int, str, str]:
 
 
 def test_an_admins_action_on_no_such_link_is_not_found(admin_client):
-    no_such = (404, "link-not-found", "No such link.")
+    no_such = (404, "link-not-found", words.text("link-not-found"))
     for what in ("approve", "resume", "end", "pull", "lock", "accept-certificate"):
         r = admin_client.post(f"/ui/api/settings/links/Link_none/{what}")
         assert _refused(r) == no_such, what
@@ -675,7 +647,7 @@ def test_no_certificate_waiting_is_refused_and_lock_now_answers_the_link(server,
     # link-protocol.md §4.5: nothing to accept is refused at its code, in its words.
     link_id = _a_link(server)
     r = admin_client.post(f"/ui/api/settings/links/{link_id}/accept-certificate")
-    assert _refused(r) == (422, "no-certificate", "No other certificate is waiting to be accepted.")
+    assert _refused(r) == (422, "no-certificate", words.text("no-certificate"))
     r = admin_client.post(f"/ui/api/settings/links/{link_id}/lock")
     assert r.status_code == 200 and r.json()["id"] == link_id
 
@@ -702,11 +674,7 @@ def test_joining_from_a_dev_server_may_reach_the_inviting_one_on_this_machine(
     monkeypatch.setattr(net, "network", lambda g, p: httpx.MockTransport(hello))
     code = manage.encode_code("https://peer.test", "f" * 64, "secret")
     r = admin_client.post("/ui/api/settings/links/join", json={"code": code})
-    assert _refused(r) == (
-        422,
-        "not-moolakata",
-        "https://peer.test does not answer as a linked server would: check the address.",
-    )
+    assert _refused(r) == (422, "not-moolakata", words.text("not-moolakata", {"address": ADDRESS}))
     assert reached == ["peer.test"]
     hosts, named = server.guard.snapshot()
     assert "peer.test" not in hosts | set().union(*named.values()), "allowed for the join alone"
@@ -715,7 +683,8 @@ def test_joining_from_a_dev_server_may_reach_the_inviting_one_on_this_machine(
 def test_resuming_a_link_that_isnt_paused_is_refused_in_its_words(server, admin_client):
     link_id = _a_link(server)
     r = admin_client.post(f"/ui/api/settings/links/{link_id}/resume")
-    assert _refused(r) == (422, "state-invalid", "A link that is active cannot be active.")
+    said = words.text("link-cannot-be", {"state": "active", "to": "active"})
+    assert _refused(r) == (422, "state-invalid", said)
 
 
 def test_what_is_shared_from_here_leaves_out_an_item_since_deleted(server, admin_client):

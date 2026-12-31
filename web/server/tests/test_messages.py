@@ -90,26 +90,21 @@ def test_the_python_formatter_makes_each_of_agents_cases(case):
 # ---------- the table ----------
 
 # Codes whose words come from elsewhere, said as they came (`relay`, `said=`), by why; none is
-# in the table. Each is words another program made (a linked server of another release, Courier
-# or the connector answering with words of their own), or a file's reader's.
+# in the table. Each is words another program made (Courier or the connector answering with
+# words of their own table), a code an interface names whose words are its reason's
+# (`errors.passed_on`), or a file's reader's.
 SAID = {
     "another program's: a linked server's, Courier's, the connector's, a release catalog's": {
-        "already-linked",
         "answer-invalid",
         "answer-unsigned",
         "bad-signature",
-        "busy",
         "cant-show",
-        "certificate-changed",
         "certificate-mismatch",
-        "certificate-unread",
         "change-failed",
         "change-refused",
         "clock-skew",
         "code-invalid",
-        "code-used",
         "copy-later",
-        "fingerprint-mismatch",
         "host-changed",
         "key-exists",
         "link-active",
@@ -118,16 +113,10 @@ SAID = {
         "link-paused",
         "link-pending",
         "link-requested",
-        "no-address",
-        "no-certificate",
         "not-arrived",
         "not-confirmed",
-        "not-linked",
-        "not-moolakata",
         "not-moolakata-courier",
         "not-named",
-        "not-requested",
-        "not-shared",
         "protocol-unsupported",
         "refused",
         "release-attested",
@@ -137,7 +126,6 @@ SAID = {
         "too-many-wrong",
         "unreachable",
         "unsigned",
-        "file-refused",
         "file-type",
         "file-unreadable",
         "limit",

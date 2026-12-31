@@ -49,8 +49,9 @@ class FieldError:
     values: dict[str, Any] = field(default_factory=dict)
     id: str | None = None  # the record, in a save's refusals (S13.8.11.4)
     # Words another program made (a linked server, Courier, the connector), said as they came:
-    # its code may be none of the table's.
+    # its code may be none of the table's; its values and pieces, when it sent them, passed on.
     said: str | None = None
+    parts: list | None = None
 
     @property
     def message(self) -> str:
@@ -78,6 +79,7 @@ class Problem(Exception):
     extra: dict = field(default_factory=dict)
     error_id: str | None = None  # one already in the log with the detail behind it
     said: str | None = None  # as a FieldError's: words another program made
+    parts: list | None = None  # and their pieces, as that program sent them
 
     @property
     def detail(self) -> str:
@@ -101,10 +103,36 @@ def refuse(field_name: str | None, code: str, status: int = 422, /, **values: An
     return Problem(status, code, values, [FieldError(field_name, code, values)])
 
 
-def relay(field_name: str | None, code: str, said: str, status: int = 422) -> Problem:
+def relay(
+    field_name: str | None,
+    code: str,
+    said: str,
+    status: int = 422,
+    values: dict[str, Any] | None = None,
+    parts: list | None = None,
+) -> Problem:
     """A refusal another program made (a linked server, Courier, the connector), its code and
-    its words as they came."""
-    return Problem(status, code, {}, [FieldError(field_name, code, said=said)], said=said)
+    its words as they came, with the values and the words in pieces when it sent them, made
+    from its own table (S17.3.11)."""
+    values = values or {}
+    e = FieldError(field_name, code, values, said=said, parts=parts)
+    return Problem(status, code, values, [e], said=said, parts=parts)
+
+
+def passed_on(field_name: str | None, e: Exception, status: int = 422) -> Problem:
+    """An error of a part that speaks to another program (this server's Courier and link
+    clients, the connector's routes) answered with its code, which an interface names: its words
+    the table's, by their own code (`reason`) and values, or another program's, said as they
+    came with the values and pieces it sent (S17.3.11)."""
+    code = e.code  # type: ignore[attr-defined]
+    said, parts = getattr(e, "said", None), getattr(e, "parts", None)
+    reason, values = getattr(e, "reason", None), dict(getattr(e, "values", None) or {})
+    if said is None and reason is not None and words.known(reason):
+        said, parts = words.text(reason, values), words.wire_parts(reason, values)
+        values = words.wire(reason, values)
+    elif said is None:
+        said = getattr(e, "message", "") or ""
+    return relay(field_name, code, said, status, values, parts)
 
 
 # The kinds of refusal of the request model with words of their own (R3.7), each a code
@@ -252,7 +280,8 @@ def refuse_all(errors: list[FieldError]) -> None:
     """Every refusal found at once, each at its field (R3.7); none, nothing raised. The
     problem's own code and words are the first refusal's, for a caller that reads them."""
     if errors:
-        raise Problem(422, errors[0].code, errors[0].values, errors, said=errors[0].said)
+        first = errors[0]
+        raise Problem(422, first.code, first.values, errors, said=first.said, parts=first.parts)
 
 
 def new_error_id() -> str:
@@ -276,6 +305,7 @@ def problem_body(
     extra=None,
     error_id: str | None = None,
     said: str | None = None,
+    parts: list | None = None,
 ) -> dict:
     """A problem document, its id in the log: the one way every problem is made, a route's
     or the middleware's (S13.8.3), and the one place its words are made (S17.3.11)."""
@@ -312,6 +342,10 @@ def problem_body(
         body["parts"] = (
             words.detached_parts(code, values, label) if label else words.wire_parts(code, values)
         )
+    elif said is not None and parts is not None:
+        # Another program's words, with the values and pieces it made them from its own table.
+        body["values"] = dict(values or {})
+        body["parts"] = parts
     if extra:
         body.update(extra)
     return body
@@ -326,8 +360,9 @@ def problem_response(
     extra=None,
     error_id: str | None = None,
     said: str | None = None,
+    parts: list | None = None,
 ) -> JSONResponse:
-    body = problem_body(status, code, values, errors, extra, error_id, said)
+    body = problem_body(status, code, values, errors, extra, error_id, said, parts)
     return ProblemResponse(body, status_code=status, headers=headers or {}, media_type=PROBLEM)
 
 
@@ -338,6 +373,9 @@ def _field_error(e: FieldError) -> dict:
     if e.said is None and words.known(e.code):
         out["values"] = words.wire(e.code, e.values)
         out["parts"] = words.wire_parts(e.code, e.values)
+    elif e.said is not None and e.parts is not None:
+        out["values"] = dict(e.values)
+        out["parts"] = e.parts
     return out
 
 
@@ -353,6 +391,7 @@ def install(app: FastAPI) -> None:
             exc.extra,
             exc.error_id,
             exc.said,
+            exc.parts,
         )
 
     @app.exception_handler(RequestValidationError)

@@ -492,7 +492,7 @@ def test_an_answer_a_read_cant_use_is_the_wallets_reported_failure(server, jane,
 
     def unread(self, body, read_seconds=None):
         message = "The Electrum server's answer could not be read (ValueError)."
-        raise sources._refused(CourierError("source-failed", message, 403))
+        raise sources._refused(CourierError("source-failed", 403, said=message))
 
     w = new_account(jane, name="Cold storage", type="crypto-wallet")
     saved(wallet(jane, w["id"], ZPUB))

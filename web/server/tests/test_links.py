@@ -459,7 +459,10 @@ def test_any_failure_of_one_links_exchange_is_recorded_on_it_and_the_next_goes_o
     monkeypatch.setattr(manage, "_exchange", broken)
     manage.exchange_all(server)
     assert sorted(called) == sorted(ids_), "each link's exchange is made"
-    why = "the exchange failed here: ValueError: invalid literal for int() with base 10: 'x'"
+    why = msg.text(
+        "link-exchange-failed",
+        {"kind": "ValueError", "detail": "invalid literal for int() with base 10: 'x'"},
+    )
     with server.db.read(unscoped="test") as s:
         for link_id in ids_:
             row = s.get(Link, link_id)
@@ -1084,11 +1087,13 @@ def test_a_peers_refusal_is_told_in_this_servers_own_words():
     # S13.7.9: a linked server's message stays in the log; alerts and emails say it this
     # server's way, by its code.
     assert client.refusal("clock-skew", 403) == (
-        "The other server says this server's time is more than a minute off."
+        "peer-refused",
+        {"peer": "clock-skew", "sent": "clock-skew", "status": 403},
     )
-    assert client.refusal("link-paused", 403) == "The link is paused on the other server."
+    assert client.refusal("link-paused", 403) == ("peer-link-state", {"state": "paused"})
     assert client.refusal("whatever", 403) == (
-        "The other server refused the call (whatever, HTTP 403)."
+        "peer-refused",
+        {"peer": "other", "sent": "whatever", "status": 403},
     )
 
 
@@ -1104,7 +1109,9 @@ def test_a_peers_code_outside_the_protocols_table_is_refused_here(pair, monkeypa
         ("link-bogus", "refused"),
         ("code-used", "code-used"),
     ):
-        monkeypatch.setattr(manage, "answer_join", lambda *_, sent=sent: {"error": (sent, "no")})
+        monkeypatch.setattr(
+            manage, "answer_join", lambda *_, sent=sent: {"error": signing.Refused(sent)}
+        )
         with pytest.raises(client.LinkError) as e:
             client.call(a, url_b, public(b), "/link/v1/join", {})
         assert e.value.code == kept
@@ -1252,10 +1259,7 @@ def test_a_new_certificate_is_told_again_until_each_peer_has_it(admins, monkeypa
         assert s.get(Link, b_id).ownCertTold == "dd" * 32
 
 
-UNREAD = (
-    "This server cannot read its own certificate at its link address: check the link address in "
-    "Settings › Linked Servers."
-)
+UNREAD = msg.text("certificate-unread")
 
 
 def test_no_invitation_while_this_servers_own_certificate_cant_be_read(admins, monkeypatch):
@@ -1852,7 +1856,7 @@ def test_a_refused_change_shows_refusing_here_when_the_peer_cant_be_told_of_it(a
 
     def call(srv, link_id, path, data=None):
         if path == "/link/v1/deliver" and "refused" in (data or {}):
-            raise client.LinkError("unreachable", "the linked server could not be reached")
+            raise client.LinkError("unreachable", said="the linked server could not be reached")
         return real(srv, link_id, path, data)
 
     monkeypatch.setattr(manage, "call", call)
@@ -1892,8 +1896,11 @@ def test_an_exchanges_failure_reaches_the_refusing_alert_only_as_shown(server, m
 
     link_id = link(server, "https://1.test", bytes([1]) * 32)
     for said, why in (
-        ("bad literal: '<b>x</b>'", "the exchange failed here: ValueError: bad literal: 'x'"),
-        ("x" * 201, "the exchange failed here: ValueError"),
+        (
+            "bad literal: '<b>x</b>'",
+            msg.text("link-exchange-failed", {"kind": "ValueError", "detail": "bad literal: 'x'"}),
+        ),
+        ("x" * 201, msg.text("link-exchange-failed", {"kind": "ValueError", "detail": "none"})),
     ):
 
         def broken(srv, link_id, said=said):

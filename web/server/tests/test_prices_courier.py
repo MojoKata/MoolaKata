@@ -215,7 +215,7 @@ def test_a_call_courier_refuses_or_cannot_take_is_worded_for_settings(
     server, now, monkeypatch, code, words
 ):
     def refused(*a, **kw):
-        raise CourierError(code, "Courier's own words")
+        raise CourierError(code, said="Courier's own words")
 
     monkeypatch.setattr(via_courier.client, "call", refused)
     confirmed(server)

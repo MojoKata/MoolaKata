@@ -8,7 +8,7 @@ import re
 import time
 from urllib.parse import quote, urlsplit, urlunsplit
 
-from .. import exactjson, net
+from .. import exactjson, net, words
 from ..releases import own_build
 from . import PROTOCOL, keys, sealed, signing
 
@@ -24,42 +24,31 @@ def _build_header(srv) -> dict:
 _CODE = re.compile(r"^[a-z][a-z0-9-]{0,39}$")
 # The refusals made before a call's signature could be checked, so unsigned (§7), by status.
 UNSIGNED = {429: "limit", 503: "locked", 413: "too-large"}
-# A peer's refusal in this server's own words, by its code (link-protocol.md §7).
-REFUSALS = {
-    "unsigned": "The other server says the call was not signed.",
-    "clock-skew": "The other server says this server's time is more than a minute off.",
-    "bad-signature": "The other server did not accept this server's signature.",
-    "replayed": "The other server says it has seen this call already.",
-    "not-linked": "The other server has no link with this one.",
-    "limit": "The other server is limiting calls; it is asked again later.",
-    "busy": "The other server is pulling from this one; it is asked again at the next exchange.",
-    "locked": "The other server is locked; it is asked again at the next exchange.",
-    "not-shared": "The other server shares no such file with this one.",
-    "protocol-unsupported": "The other server does not answer this protocol.",
-    "code-used": "The link code was used, has expired, or was withdrawn.",
-    "already-linked": "The two servers are already linked.",
-    "change-refused": "The other server refused a change this one sent.",
-    "too-large": "The other server says the call is larger than it takes.",
-    "server-error": "The other server failed on the call; its admin can read its log.",
-}
+# A peer's refusals said in this server's own words, by its code (link-protocol.md §7): the
+# table's `peer-refused`, a case each.
+REFUSALS = frozenset(
+    {"unsigned", "clock-skew", "bad-signature", "replayed", "not-linked", "limit", "busy",
+     "locked", "not-shared", "protocol-unsupported", "code-used", "already-linked",
+     "change-refused", "too-large", "server-error"}
+)  # fmt: skip
 
 
-def refusal(code: str, status: int, protocols=None) -> str:
+def refusal(code: str, status: int, protocols=None) -> tuple[str, dict]:
+    """A peer's refusal as this server says it: the code of its words and their values
+    (S17.3.11), never the peer's own words (S13.7.9)."""
     if code == "protocol-unsupported" and isinstance(protocols, list) and protocols:
         # The peer's list, quoted as `shown` keeps it, else this server's words alone.
         spoken = shown(", ".join(str(int(p)) for p in protocols if isinstance(p, int)), "")
         if spoken:
-            return (
-                f"The other server speaks link protocol {spoken}; this one speaks {PROTOCOL}. "
-                "The older server needs updating."
-            )
+            return "peer-protocols", {"spoken": spoken, "own": PROTOCOL}
     from .lifecycle import STATES
 
     # A state of a link's alone: any other `link-` code a peer sends is quoted as a code, never
     # read into this server's own words (S13.7.9).
     if code.startswith("link-") and code.removeprefix("link-") in STATES:
-        return f"The link is {code.removeprefix('link-')} on the other server."
-    return REFUSALS.get(code, f"The other server refused the call ({code}, HTTP {status}).")
+        return "peer-link-state", {"state": code.removeprefix("link-")}
+    return "peer-refused", {"peer": code if code in REFUSALS else "other", "sent": code,
+                            "status": status}  # fmt: skip
 
 
 def peer_code(code) -> str:
@@ -120,17 +109,32 @@ class LinkError(Exception):
         "unsigned",
     )
 
-    def __init__(
-        self, code: str, message: str, offered: str | None = None, reason: str | None = None
-    ):
-        super().__init__(message)
+    def __init__(self, code: str, reason: str | None = None, *, offered: str | None = None,
+                 peer_reason: str | None = None, said: str | None = None,
+                 **values):  # fmt: skip
+        # Its words: the table's by their own code (`reason`, the code itself unless that names
+        # several problems) and values (S17.3.11), or words made elsewhere, said as they came.
         self.code = code
-        self.message = message
+        self.reason = reason or code
+        self.values = values
+        self.said = said
         # A certificate key the peer presented that isn't the one pinned for it.
         self.offered = offered
         # The peer's own reason for refusing a change this server sent, as `shown` keeps it
         # (S11.7).
-        self.reason = reason
+        self.peer_reason = peer_reason
+        super().__init__(self.message)
+
+    @property
+    def message(self) -> str:
+        if self.said is not None:
+            return self.said
+        return words.text(self.reason, self.values) if words.known(self.reason) else ""
+
+    @classmethod
+    def of(cls, e) -> LinkError:
+        """A signed answer's refusal (signing.Refused) as a LinkError, its words kept."""
+        return cls(e.code, e.reason, said=e.said, **e.values)
 
 
 SHOWN_MAX = 200  # the longest text a peer chose that this server's alerts carry (S13.7.9)
@@ -166,9 +170,7 @@ def checked_address(address: str) -> str:
     except ValueError:
         u = None
     if u is None or u.scheme != "https" or not u.hostname or u.query or u.fragment:
-        raise LinkError(
-            "address-invalid", "A link address is https://, with a host and nothing after its path."
-        )
+        raise LinkError("address-invalid", "link-address-invalid")
     return urlunsplit((u.scheme, u.netloc, u.path.rstrip("/"), "", ""))
 
 
@@ -187,11 +189,11 @@ def _unreachable(address: str, e: Exception) -> LinkError:
     if isinstance(e, net.CertificateRefused):
         return LinkError(
             "certificate-changed",
-            f"{address} presented a certificate key ({keys.short(e.fingerprint)}) other than "
-            "the one this link was made with: its admin can read out the new one.",
             offered=e.fingerprint,
+            address=address,
+            key=keys.short(e.fingerprint),
         )
-    return LinkError("unreachable", f"{address} did not answer ({type(e).__name__}).")
+    return LinkError("unreachable", "link-unreached", address=address, kind=type(e).__name__)
 
 
 def _own(srv):
@@ -205,10 +207,7 @@ def hello(srv, address: str, pins=None) -> dict:
     except net.httpx.HTTPError as e:
         raise _unreachable(address, e) from None
     if r.status_code != 200:
-        raise LinkError(
-            "not-moolakata",
-            f"{address} does not answer as a linked server would: check the address.",
-        )
+        raise LinkError("not-moolakata", address=address)
     return r.json()
 
 
@@ -249,12 +248,13 @@ def call(
         # Refused before the answering server could sign to the call: it limits calls, it is
         # locked, or the call is past its size; asked again later (link-protocol.md §7).
         code = UNSIGNED[r.status_code]
-        raise LinkError(code, refusal(code, r.status_code))
+        reason, values = refusal(code, r.status_code)
+        raise LinkError(code, reason, **values)
     asked = signing.Asked(signed.nonce, own_fp, signed.body_hash)
     try:
         signing.verify_answer(peer_key, r.status_code, content, asked, r.headers, now=arrived)
     except signing.Refused as e:
-        raise LinkError(e.code, e.message) from None
+        raise LinkError.of(e) from None
     if seen is not None and (key := net.presented(r)):
         seen.append(key)
     out = _json(address, r.headers, content)
@@ -276,9 +276,7 @@ def _json(address: str, headers, content: bytes):
             raise ValueError("not sent as JSON")
         return exactjson.loads(content)
     except ValueError:
-        raise LinkError(
-            "not-moolakata", f"{address} answered with a body that is not JSON."
-        ) from None
+        raise LinkError("not-moolakata", "link-not-json", address=address) from None
 
 
 def _refused(address: str, path: str, status: int, out) -> LinkError:
@@ -290,8 +288,9 @@ def _refused(address: str, path: str, status: int, out) -> LinkError:
     log.info("%s refused %s: %r %r", address, path, str(sent)[:40], str(out.get("message"))[:200])
     code = peer_code(sent)
     told = sent if code == "refused" and isinstance(sent, str) and _CODE.match(sent) else code
-    reason = shown(out.get("message")) if code == "change-refused" else None
-    return LinkError(code, refusal(told, status, out.get("protocols")), reason=reason)
+    peer_reason = shown(out.get("message")) if code == "change-refused" else None
+    reason, values = refusal(told, status, out.get("protocols"))
+    return LinkError(code, reason, peer_reason=peer_reason, **values)
 
 
 def iter_file(srv, address: str, peer_key: bytes, file_id: str, digest_out: list, pins=None):
@@ -325,7 +324,7 @@ def iter_file(srv, address: str, peer_key: bytes, file_id: str, digest_out: list
             arrived = time.time()
             if r.status_code != 200:
                 r.read()
-                raise LinkError("file-refused", f"The file was refused ({r.status_code}).")
+                raise LinkError("file-refused", status=r.status_code)
             for piece in r.iter_bytes():
                 h.update(piece)
                 yield piece
@@ -337,7 +336,7 @@ def iter_file(srv, address: str, peer_key: bytes, file_id: str, digest_out: list
     try:
         signing.verify_answer(peer_key, 200, b"", asked, answer_headers, now=arrived, digest=digest)
     except signing.Refused as e:
-        raise LinkError(e.code, e.message) from None
+        raise LinkError.of(e) from None
     digest_out.append(digest)
 
 
@@ -371,11 +370,12 @@ def send_file(srv, address: str, peer_key: bytes, file_id: str, path, digest: st
         raise _unreachable(address, e) from None
     if r.status_code in UNSIGNED and "mk-link-signature" not in r.headers:
         code = UNSIGNED[r.status_code]
-        raise LinkError(code, refusal(code, r.status_code))
+        reason, values = refusal(code, r.status_code)
+        raise LinkError(code, reason, **values)
     asked = signing.Asked(signed.nonce, own_fp, digest)
     try:
         signing.verify_answer(peer_key, r.status_code, r.content, asked, r.headers)
     except signing.Refused as e:
-        raise LinkError(e.code, e.message) from None
+        raise LinkError.of(e) from None
     if r.status_code >= 400:
         raise _refused(address, call_path, r.status_code, _json(address, r.headers, r.content))

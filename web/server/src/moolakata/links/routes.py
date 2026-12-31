@@ -4,6 +4,7 @@ link code vouches for), checked by the gate before its body is read, and every a
 signed back (`gate.py`)."""
 
 import contextlib
+import math
 import re
 import threading
 
@@ -50,7 +51,7 @@ def link_in(name: str):
                 select(Link).where(Link.peerKey == keys.b64(caller.public), Link.deleted == false())
             ).first()
         if link is None:
-            raise signing.Refused("not-linked", "This server has no link with yours.")
+            raise signing.Refused("not-linked")
         if link.state not in states:
             raise in_state(link)
         return link, link.id
@@ -62,12 +63,10 @@ def in_state(link: Link) -> signing.Refused:
     """The refusal of a call the link's state doesn't allow: `link-<state>`, a pause saying
     until when."""
     until = (
-        f" until {link.pausedUntil:%b %-d, %H:%M} UTC"
-        if link.state == "paused" and link.pausedUntil
-        else ""
+        f"{link.pausedUntil:%b %-d, %H:%M}" if link.state == "paused" and link.pausedUntil else ""
     )
     return signing.Refused(
-        f"link-{link.state}", f"Not now: the link is {link.state} on this side{until}."
+        f"link-{link.state}", reason="link-in-state", state=link.state, until=until or "none"
     )
 
 
@@ -84,7 +83,7 @@ def answering(link_id: str):
     except LinkError as e:
         if e.code != "busy":
             raise
-        raise signing.Refused("busy", e.message, BUSY_SECONDS) from None
+        raise signing.Refused("busy", BUSY_SECONDS) from None
 
 
 BUSY_SECONDS = 60
@@ -100,7 +99,8 @@ def hello(request: Request):
     host = request.client.host if request.client else None
     wait = srv.link_unknown.hit(ratelimit.address_key(host))
     if wait:
-        refused = Unsigned("limit", "Too many calls from this address: try again later.", wait)
+        seconds = math.ceil(wait)
+        refused = Unsigned("limit", wait, reason="calls-from-address", seconds=seconds)
         return gate.refusal(request, refused)
     public, fp = keys.own_public(srv)
     return {"protocol": PROTOCOL, "fingerprint": fp, "key": keys.b64(public)}
@@ -127,7 +127,7 @@ def join(call: Call):
 
     out = answer_join(call.srv, call.caller.public, call.json(), call.protocol)
     if "error" in out:
-        raise signing.Refused(*out["error"])
+        raise out["error"]
     return {**out, "state": "requested", "version": call.srv.version, **own_build(call.srv)}
 
 
@@ -219,7 +219,7 @@ def deliver(call: Call):
         named = call.request.query_params.getlist("file")
         fid = named[0] if len(named) == 1 else ""
         if not FILE_ID.fullmatch(fid):
-            raise signing.Refused("file-refused", "The file is not named.")
+            raise signing.Refused("file-refused", reason="link-file-unnamed")
         from .copies import incoming_store
         from .receive import keep_delivered
 
@@ -236,7 +236,7 @@ def deliver(call: Call):
         with answering(link.id):
             return answer_deliver(srv, link, call.json())
     except ChangeError as e:
-        raise signing.Refused("change-refused", str(e)) from None
+        raise signing.Refused("change-refused", said=str(e)) from None
 
 
 @router.post("/certificate")
@@ -260,11 +260,11 @@ def file(call: Call):
     srv, link = call.srv, call.found
     rid = str(call.json().get("id") or "")
     if not allowed_file(srv, link.id, rid):
-        raise signing.Refused("not-shared", "That document is not shared.")
+        raise signing.Refused("not-shared")
     try:
         path, digest = sealed_document(srv, link.id, rid)
     except ChangeError as e:
-        raise signing.Refused("not-shared", str(e)) from None
+        raise signing.Refused("not-shared", said=str(e)) from None
     # Sealed to the caller's copy key, and signed over the sealed bytes (link-protocol.md §4).
     return StreamingResponse(
         stream_file(path),

@@ -32,9 +32,10 @@ def _verify(headers, now=NOW, nonces=None, scheme=signing.LINK):
 
 
 def _refused(headers, **kw) -> tuple[str, str]:
+    """A refusal's code and the code of its words (S17.3.11)."""
     with pytest.raises(signing.Refused) as e:
         _verify(headers, **kw)
-    return e.value.code, e.value.message
+    return e.value.code, e.value.reason
 
 
 def test_a_calls_time_may_be_off_by_a_minute_and_not_more_by_the_receivers_clock():
@@ -45,7 +46,7 @@ def test_a_calls_time_may_be_off_by_a_minute_and_not_more_by_the_receivers_clock
     for off in (-61, 61):
         assert _refused(_call(key, f"nonce{off:+04d}", NOW + off)) == (
             "clock-skew",
-            "Not accepted: the call's time is more than a minute off this server's.",
+            "call-clock-off",
         )
 
 
@@ -55,7 +56,7 @@ def test_a_call_signed_by_another_key_than_it_names_is_refused():
     forged["mk-link-key"] = keys.b64(keys.raw_public(key.public_key()))
     assert _refused(Headers(forged)) == (
         "bad-signature",
-        "The call's signature does not match its key.",
+        "call-forged",
     )
 
 
@@ -68,5 +69,5 @@ def test_a_nonce_is_refused_again_from_its_key_and_taken_from_another():
     assert _verify(_call(other, "n" * 22), nonces=nonces).nonce == "n" * 22
     assert _refused(_call(key, "n" * 22), nonces=nonces) == (
         "replayed",
-        "This call was already made.",
+        "call-replayed",
     )

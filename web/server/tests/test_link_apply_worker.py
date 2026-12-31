@@ -415,7 +415,7 @@ def test_a_full_inbox_without_a_worker_asks_for_the_registry_alone(server, setup
 
     def call(srv, lid, path, body, **kw):
         sent[path] = body
-        raise manage.LinkError("unreachable", "no answer")
+        raise manage.LinkError("unreachable", said="no answer")
 
     monkeypatch.setattr(manage, "call", call)
     _full(server, link_id)

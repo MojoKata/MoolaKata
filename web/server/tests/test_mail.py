@@ -62,7 +62,7 @@ def test_a_password_sealed_for_another_host_or_not_sealed_is_refused_at_the_pass
     r = save_settings(admin_client, {"smtpHost": HOST, "smtpPassword": sealed("smtp.old.lan")})
     (e,) = r.json()["errors"]
     assert (e["field"], e["code"]) == ("smtpPassword", "host-changed")
-    assert e["message"] == f"Must be sealed for {HOST}, its host now."
+    assert e["message"] == msg.text("courier-host-changed", {"host": HOST})
     for bad in (
         "app password",
         {"box": "x"},
@@ -201,7 +201,7 @@ def test_with_courier_away_emails_wait_for_it_untried(admin_client, server, smtp
     set_up_smtp(admin_client)
     set_public_url(server)
     _make_users(admin_client, "dave")
-    smtp.answer = lambda body: CourierError("unreachable", "Courier cannot be reached.")
+    smtp.answer = lambda body: CourierError("unreachable", said="Courier cannot be reached.")
     assert server.services.mailer.send_waiting(server) == 0
     (w,) = server.services.mailer.waiting()
     assert (w.tries, w.error) == (0, None)
@@ -212,7 +212,9 @@ def test_with_courier_away_emails_wait_for_it_untried(admin_client, server, smtp
     from moolakata.courier import manage
 
     paired_courier(server, lastError=None)
-    smtp.answer = lambda body: CourierError("locked", "Courier is locked: the server unlocks it.")
+    smtp.answer = lambda body: CourierError(
+        "locked", said="Courier is locked: the server unlocks it."
+    )
     assert server.services.mailer.send_waiting(server) == 0
     with server.db.read(unscoped="test") as s:
         row = manage.paired(s)
@@ -230,22 +232,22 @@ def test_with_courier_away_emails_wait_for_it_untried(admin_client, server, smtp
 @pytest.mark.parametrize(
     ("refusal", "state", "words"),
     [
-        (CourierError("needs-credential", "The SMTP password is set for a.lan: enter it again "
+        (CourierError("needs-credential", said="The SMTP password is set for a.lan: enter it again "
                       "for smtp.home.lan."), "waiting",
          "The SMTP password is set for a.lan: enter it again for smtp.home.lan."),
-        (CourierError("too-large", "The message is larger than 1 MB."), "failed",
+        (CourierError("too-large", said="The message is larger than 1 MB."), "failed",
          "Courier refused it: The message is larger than 1 MB."),
         # Values its template does not take, or links elsewhere, fail at once (S19.7.3).
-        (CourierError("mail-link-elsewhere", "Must be a link at https://a.lan: link is not."),
+        (CourierError("mail-link-elsewhere", said="Must be a link at https://a.lan: link is not."),
          "failed", "Courier refused it: Must be a link at https://a.lan: link is not."),
         # Courier paired with another address waits, untried, for its pairing again
         # (S19.7.3.2).
-        (CourierError("mail-address-changed", "Must be the address Courier was paired with, "
+        (CourierError("mail-address-changed", said="Must be the address Courier was paired with, "
                       "https://a.lan: pair Courier again to mail links to https://b.lan."),
          "waiting", None),
-        (CourierError("mail-template-unknown", "No such email: 'x' is not a template."),
+        (CourierError("mail-template-unknown", said="No such email: 'x' is not a template."),
          "failed", "Courier refused it: No such email: 'x' is not a template."),
-        (CourierError("failed", "Courier failed on the call: OSError."), "waiting",
+        (CourierError("failed", said="Courier failed on the call: OSError."), "waiting",
          "Courier failed on the call: OSError."),
     ],
 )  # fmt: skip
@@ -466,7 +468,7 @@ def test_send_a_test_email_through_courier(admin_client, server, smtp):
     assert (r.status_code, r.json()["detail"]) == (502, msg.text("smtp-failed", {"why": cap}))
     with server.db.read(unscoped="test") as s:
         assert manage.paired(s).capReachedAt is not None
-    smtp.answer = lambda body: CourierError("locked", "Courier is locked.")
+    smtp.answer = lambda body: CourierError("locked", said="Courier is locked.")
     r = admin_client.post("/ui/api/settings/email/test")
     assert (r.status_code, r.json()["code"]) == (502, "courier-away")
     assert r.json()["detail"] == msg.text("courier-away", {"why": "Courier is locked"})
@@ -1215,9 +1217,9 @@ def test_a_kept_email_courier_refuses_shows_its_values_and_courier_away_ends_the
     assert server.services.mailer.write_kept(server) == 0 and fake.calls == [], "no Courier"
     paired_courier(server)
     fake.answer = lambda body: (
-        CourierError("mail-value-invalid", "Must be text: by is not.")
+        CourierError("mail-value-invalid", said="Must be text: by is not.")
         if body["id"] == first
-        else CourierError("locked", "Courier is locked: the server unlocks it.")
+        else CourierError("locked", said="Courier is locked: the server unlocks it.")
     )
     assert server.services.mailer.write_kept(server) == 0
     assert [b["id"] for b in fake.calls] == [first, second], "the run ends at Courier away"
@@ -1332,7 +1334,7 @@ def test_couriers_written_email_is_taken_only_whole(server, monkeypatch):
         assert e.value.code == "answer-invalid"
 
     def refused(srv, where, name, b):
-        raise CourierError(answer, "said so")
+        raise CourierError(answer, said="said so")
 
     monkeypatch.setattr(courier_mail, "call", refused)
     answer = "locked"

@@ -24,7 +24,7 @@ from ..store.entities.education import Person
 from ..store.entities.links import Link
 from ..store.entities.users import User
 from ..store.sortings import ordered
-from . import client, keys, lifecycle
+from . import client, keys, lifecycle, signing
 from .changes import ChangeError
 from .client import LinkError
 
@@ -109,12 +109,12 @@ def pins(link: Link) -> frozenset[str] | None:
 def decode_code(code: str) -> dict:
     code = "".join(code.split())
     if not code.startswith("mkl1."):
-        raise LinkError("code-invalid", "That is not a link code: it starts mkl1.")
+        raise LinkError("code-invalid", "link-code-not-one")
     try:
         out = json.loads(keys.unb64(code[5:]))
         assert isinstance(out, dict) and {"a", "f", "c"} <= set(out)
     except ValueError, AssertionError:
-        raise LinkError("code-invalid", "The link code is damaged: copy it again whole.") from None
+        raise LinkError("code-invalid", "link-code-damaged") from None
     return out
 
 
@@ -145,7 +145,7 @@ def call(srv, link_id: str, path: str, data: dict | None = None) -> dict:
                 row = _get(s, link_id)
                 with contextlib.suppress(LinkError):  # an ended or new link takes no mark
                     lifecycle.apply(row, "not-linked")
-                row.lastError = "The other server has no link with this one: end it, or link again."
+                row.lastError = words.text("link-gone-there")
                 row.failingSince = row.failingSince or clock.now()
         raise
     if seen and announced and seen[0] == announced:
@@ -176,7 +176,7 @@ def accept_certificate(srv, link_id: str, by: str) -> Link:
     with srv.db.tx(unscoped="links.manage: accept certificate") as s:
         link = _get(s, link_id)
         if not link.peerCertOffered:
-            raise LinkError("no-certificate", "No other certificate is waiting to be accepted.")
+            raise LinkError("no-certificate")
         link.peerCert, link.peerCertNext = link.peerCertOffered, None
         link.peerCertOffered = None
         link.lastError = link.failingSince = None
@@ -244,15 +244,11 @@ def invite(srv, by: str) -> tuple[Link, str]:
     try:
         cert = certs.own_key_read(srv)
     except certs.Unread:
-        raise LinkError("certificate-unread", certs.UNREAD) from None
+        raise LinkError("certificate-unread") from None
     with srv.db.tx(unscoped="links.manage: invite") as s:
         address = own_address(s)
         if not address:
-            raise LinkError(
-                "no-address",
-                "Set this server's link address (or its public URL) first, so the other server "
-                "can reach it.",
-            )
+            raise LinkError("no-address")
         own = keys.private_key(s, srv.keys.secrets, by)
         fp = keys.fingerprint(keys.raw_public(own.public_key()))
         # A one-time secret (S11.1.1, link-protocol.md §4.1): its size no requirement names, and
@@ -283,18 +279,11 @@ def join(srv, code: str, by: str) -> Link:
     hi = client.hello(srv, c["a"], pinned)
     peer = keys.unb64(hi.get("key", ""))
     if keys.fingerprint(peer) != c["f"]:
-        raise LinkError(
-            "fingerprint-mismatch",
-            "The server at that address does not have the key the code names: nothing was sent.",
-        )
+        raise LinkError("fingerprint-mismatch")
     with srv.db.tx(unscoped="links.manage: join") as s:
         address = own_address(s)
         if not address:
-            raise LinkError(
-                "no-address",
-                "Set this server's link address (or its public URL) first, so the other server "
-                "can reach it.",
-            )
+            raise LinkError("no-address")
         old = _with_key(s, peer)
         if old is not None:
             lifecycle.step(old.state, old.brokenAt is not None, "link-again")  # or refused
@@ -335,12 +324,12 @@ def answer_join(srv, caller_key: bytes, body: dict, protocol: int | None = None)
         # Only a waiting invitation holds a code, and none is removed (the table's checks).
         link = s.scalars(select(Link).where(Link.codeHash == _hash(code))).first()
         if link is None or link.codeExpiresAt <= clock.now():
-            return {"error": ("code-used", "That link code was used, expired or withdrawn.")}
+            return {"error": signing.Refused("code-used")}
         try:
             address = client.checked_address(str(body.get("address") or ""))
             gone = _link_again(s, caller_key, ids.SYSTEM)  # the peer asked: the server acts
         except LinkError as e:
-            return {"error": (e.code, e.message)}
+            return {"error": signing.Refused(e.code, reason=e.reason, said=e.said, **e.values)}
         lifecycle.apply(link, "join-arrives")
         link.codeHash = None
         link.peerKey = keys.b64(caller_key)
@@ -526,7 +515,7 @@ def end_users(s, link: Link, by: str) -> None:
 def _get(s, link_id: str) -> Link:
     link = s.get(Link, link_id)
     if link is None or link.deleted:
-        raise LinkError("not-found", "No such link.")
+        raise LinkError("not-found", "link-unknown")
     return link
 
 
@@ -574,9 +563,7 @@ def set_state(srv, link_id: str, by: str, state: str, until: dt.datetime | None 
         try:
             lifecycle.apply(link, event)
         except LinkError:
-            raise LinkError(
-                "state-invalid", f"A link that is {link.state} cannot be {state}."
-            ) from None
+            raise LinkError("state-invalid", "link-cannot-be", state=link.state, to=state) from None
         link.pausedUntil = until if state == "paused" else None
         if state == "ended":
             link.codeHash = None
@@ -616,7 +603,7 @@ class Pulls:
     def answering(self, link_id: str):
         lock = self._of(link_id)
         if not lock.acquire(blocking=False):
-            raise LinkError("busy", "This server is pulling from yours: ask at the next exchange.")
+            raise LinkError("busy")
         try:
             yield
         finally:
@@ -627,7 +614,7 @@ PULLS = Pulls()
 # Refused for the moment, never a failing link: asked again at the next exchange, unalerted.
 FOR_NOW = ("link-paused", "busy")
 # Said on a link whose peer has paused it (S11.7.2): not a failure, so no one is alerted.
-PEER_PAUSED = client.refusal("link-paused", 403)
+PEER_PAUSED = words.text(*client.refusal("link-paused", 403))
 
 
 def exchange(srv, link_id: str) -> None:
@@ -647,9 +634,9 @@ def exchange(srv, link_id: str) -> None:
             log.exception("exchanging with link %s failed", link_id)
             # Its words may quote what the peer sent, so only as `shown` keeps them (S13.7.9).
             said = client.shown(str(e), "")
-            why = f"the exchange failed here: {type(e).__name__}" + (f": {said}" if said else "")
-            refused(srv, link_id, why)
-            raise LinkError("refused", why) from e
+            failed = {"kind": type(e).__name__, "detail": said or "none"}
+            refused(srv, link_id, words.text("link-exchange-failed", failed))
+            raise LinkError("refused", "link-exchange-failed", **failed) from e
 
 
 def _exchange(srv, link_id: str) -> None:
@@ -709,7 +696,7 @@ def _exchange(srv, link_id: str) -> None:
                 # A clock more than a minute off is named as such (S12.11.1.1): the fix is
                 # NTP on one host, not the network.
                 link.lastError = (
-                    f"the clocks disagree: {e.message}" if e.code == "clock-skew" else e.message
+                    words.text("link-clocks-disagree") if e.code == "clock-skew" else e.message
                 )
                 link.failingSince = link.failingSince or clock.now()
         raise
@@ -757,14 +744,14 @@ def _exchange(srv, link_id: str) -> None:
         # whichever side called (link-protocol.md §4.3.5).
         refused(srv, link_id, str(e))
         _tell_refused(srv, link_id, str(e))
-        raise LinkError("change-failed", str(e)) from e
+        raise LinkError("change-failed", said=str(e)) from e
     except LinkError as e:
         with srv.db.tx(unscoped="links.manage: exchange") as s:
             link = _get(s, link_id)
             if e.code == "change-refused":
                 # The peer refused what this side sent: it answered, so the link shows refused
                 # by it, with its reason, never unreachable (S11.7).
-                link.peerRefusal = e.reason
+                link.peerRefusal = e.peer_reason
             else:
                 # A call after the first that got no answer is recorded on the link like a
                 # failed call, so a link that keeps failing is alerted (S12.11.1), never left
