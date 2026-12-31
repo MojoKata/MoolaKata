@@ -44,8 +44,8 @@ def bundle_name(version: str, arch: str) -> str:
     return f"moolakata-{version}-{arch}.bundle.tar"
 
 
-def _failed(message: str) -> Refused:
-    return Refused("github-failed", message, 502)
+def _failed(reason: str, **values) -> Refused:
+    return Refused("github-failed", 502, reason=reason, **values)
 
 
 def _get(client: httpx.Client, url: str) -> httpx.Response:
@@ -54,21 +54,19 @@ def _get(client: httpx.Client, url: str) -> httpx.Response:
     for _ in range(REDIRECTS + 1):
         parts = urlsplit(url)
         if parts.scheme != "https" or (parts.hostname or "") not in HOSTS:
-            raise _failed(
-                "Not followed: GitHub sent the download somewhere other than its own hosts."
-            )
+            raise _failed("github-elsewhere")
         try:
             r = client.send(client.build_request("GET", url), stream=True)
         except egress.Refused as e:
-            raise _failed(f"GitHub could not be reached: {e}") from None
+            raise _failed(e.reason, **e.values) from None
         except httpx.HTTPError as e:
-            raise _failed(f"GitHub could not be reached: {type(e).__name__}.") from None
+            raise _failed("github-unreached", kind=type(e).__name__) from None
         if r.status_code in (301, 302, 303, 307, 308) and "location" in r.headers:
             r.close()
             url = str(httpx.URL(url).join(r.headers["location"]))
             continue
         return r
-    raise _failed("GitHub sent the download round too many times.")
+    raise _failed("github-redirects", most=REDIRECTS)
 
 
 def _assets(courier, version: str) -> dict[str, int]:
@@ -78,19 +76,21 @@ def _assets(courier, version: str) -> dict[str, int]:
         r = _get(client, API.format(version=version))
         try:
             if r.status_code == 404:
-                raise Refused("not-published", f"Version {version} is not a published release.")
+                raise Refused("not-published", version=version)
             if r.status_code != 200:
-                raise _failed(f"GitHub did not give the release: it answered {r.status_code}.")
+                raise _failed("github-release-status", status=r.status_code)
             try:
                 doc = json.loads(r.read())
-            except (httpx.HTTPError, egress.TooLarge, ValueError) as e:
-                raise _failed(f"GitHub's answer for the release cannot be read: {e}") from None
+            except egress.TooLarge as e:
+                raise _failed(e.reason, **e.values) from None
+            except (httpx.HTTPError, ValueError) as e:
+                raise _failed("github-release-unread", kind=type(e).__name__) from None
         finally:
             r.close()
     if not isinstance(doc, dict) or not isinstance(doc.get("assets"), list):
-        raise _failed("GitHub's answer for the release is not in the shape it gives.")
+        raise _failed("github-release-shape")
     if doc.get("draft") is not False or not doc.get("published_at"):
-        raise Refused("not-published", f"Version {version} is not a published release.")
+        raise Refused("not-published", version=version)
     out = {}
     for a in doc["assets"]:
         if isinstance(a, dict) and isinstance(a.get("name"), str):
@@ -114,8 +114,8 @@ def _opened(courier, url: str, size: int, limit: int) -> tuple[httpx.Client, htt
         r.close()
         client.close()
         if r.status_code != 200:
-            raise _failed(f"GitHub did not give the download: it answered {r.status_code}.")
-        raise _failed("GitHub's download is not the size its release lists.")
+            raise _failed("github-download-status", status=r.status_code)
+        raise _failed("github-download-size")
     return client, r
 
 
@@ -126,36 +126,37 @@ def _exactly(r: httpx.Response, size: int):
     for chunk in r.iter_bytes():
         n += len(chunk)
         if n > size:
-            raise ValueError("GitHub's download is longer than its release lists")
+            raise ValueError("github-download-size")  # the code of its words
         yield chunk
     if n != size:
-        raise ValueError("GitHub's download ended before its length")
+        raise ValueError("github-download-short")
 
 
 def _release(courier, call: dict) -> Streamed:
     version, arch = call.get("version"), call.get("arch")
     if not isinstance(version, str) or not VERSION.fullmatch(version) or arch not in ARCHES:
-        raise Refused(
-            "release-invalid",
-            "A release must be asked for by a published version and architecture.",
-        )
+        raise Refused("release-invalid", arches=" or ".join(ARCHES))
     name = bundle_name(version, arch)
     proof = name + ".sigstore.json"
     assets = _assets(courier, version)
     if name not in assets:
-        raise Refused("not-built", f"Version {version} has no bundle for {arch}.")
+        raise Refused("not-built", version=version, arch=arch)
     if proof not in assets:
-        raise Refused("no-attestation", f"Version {version} has no attestation beside its bundle.")
+        raise Refused("no-attestation", version=version)
     if assets[name] > MAX_BUNDLE or assets[proof] > MAX_ATTESTATION:
         raise Refused(
-            "release-too-large", "Too large: the release lists a file larger than one can be."
+            "release-too-large", bundle=MAX_BUNDLE >> 30, attestation=MAX_ATTESTATION >> 20
         )
     url = lambda n: DOWNLOAD.format(version=version, name=n)  # noqa: E731
     client, r = _opened(courier, url(proof), assets[proof], MAX_ATTESTATION)
     try:
         attestation = b"".join(_exactly(r, assets[proof]))
-    except (httpx.HTTPError, egress.TooLarge, ValueError) as e:
-        raise _failed(f"The attestation could not be downloaded: {e}") from None
+    except egress.TooLarge as e:
+        raise _failed(e.reason, **e.values) from None
+    except ValueError as e:
+        raise _failed(str(e)) from None
+    except httpx.HTTPError as e:
+        raise _failed("attestation-unread", kind=type(e).__name__) from None
     finally:
         r.close()
         client.close()

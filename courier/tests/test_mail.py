@@ -15,7 +15,7 @@ import time
 
 import pytest
 from calling import Server, seal
-from moolakata_courier import egress, keys, store
+from moolakata_courier import egress, keys, store, texts
 from moolakata_courier.core import Courier
 from moolakata_courier.jobs import mail
 
@@ -93,7 +93,7 @@ def mailer(tmp_path, clock, smtp):
     def check(host, hosts, typed=frozenset()):
         guard.asked.append((host, hosts, typed))
         if host not in hosts:
-            raise egress.Refused(f"{host} is not a host this job reaches")
+            raise egress.Refused("host-not-the-jobs", host=host)
         return ["127.0.0.1"]
 
     guard.check = check
@@ -259,9 +259,9 @@ def test_a_pairing_with_no_address_mails_no_link_and_one_not_an_address_is_refus
     assert out["code"] == "mail-link-elsewhere"
     out = call(c, server, clock, id="Email_0003", port=port)[1]
     assert (out["code"], out["held"]) == ("mail-address-changed", None)
-    assert out["message"] == (
-        f"Must be the address Courier was paired with, none: pair Courier again to mail links "
-        f"to {ADDRESS}."
+    assert (out["reason"], out["values"]) == (
+        "mail-address-changed",
+        {"held": "none", "named": ADDRESS},
     )
     c.store.lock()
     other = Courier(tmp_path / "other", guard=guard, clock=clock)
@@ -355,27 +355,29 @@ def test_a_connection_that_fails_or_offers_no_starttls_or_tls_is_try_again(
         gone = closed.server_address[1]
     out = call(c, server, clock, port=gone)[1]
     assert out["status"] == "try-again" and out["every"] is True
-    assert out["why"].startswith("could not reach the SMTP server")
+    assert out["reason"] == "smtp-unreached" and out["why"] == texts.text(
+        "smtp-unreached", out["values"]
+    )
     out = call(c, server, clock, port=port, security="starttls")[1]
-    assert out["why"] == "the SMTP server does not offer STARTTLS: try TLS or None"
+    assert (out["reason"], out["values"]) == ("smtp-no-starttls", {})
     out = call(c, server, clock, port=port, security="tls")[1]
-    assert out["status"] == "try-again" and out["why"].startswith("TLS failed")
+    assert out["status"] == "try-again" and out["reason"] == "smtp-tls-failed"
     # A server that greets with a refusal, and one that does not answer the connection.
     smtp.replies["GREETING"] = "421 4.3.2 too busy"
     out = call(c, server, clock, port=port)[1]
     assert (out["status"], out["every"]) == ("try-again", True)
-    assert out["why"] == "the SMTP server answered 421 4.3.2 too busy"
+    assert (out["reason"], out["values"]) == ("smtp-answered", {"reply": "421 4.3.2 too busy"})
     del smtp.replies["GREETING"]
     with monkeypatch.context() as m:
         m.setattr(mail, "_connect", lambda guard, m: (_ for _ in ()).throw(TimeoutError()))
         out = call(c, server, clock, port=port)[1]
-    assert out["why"] == "the SMTP server did not answer" and out["every"] is True
+    assert out["reason"] == "smtp-silent" and out["every"] is True
     # A host the guard refuses is not reached.
     c.guard.check = lambda host, hosts, typed=frozenset(): (_ for _ in ()).throw(
-        egress.Refused(f"{host} resolves to a loopback address")
+        egress.Refused("host-refused", host=host, kind="loopback")
     )
     out = call(c, server, clock, port=port)[1]
-    assert out["why"].startswith("the SMTP host is not one Courier reaches")
+    assert (out["reason"], out["values"]) == ("host-refused", {"host": HOST, "kind": "loopback"})
 
 
 def test_past_200_in_a_rolling_day_it_answers_try_again_and_sends_nothing(mailer, clock, smtp):
@@ -471,8 +473,9 @@ def test_a_sign_in_gets_the_password_bound_to_that_host_over_starttls_only(
     out = call(c, server, clock, **signed)[1]
     assert out["code"] == "needs-credential"
     assert (out["bound"], out["host"]) == ("smtp.old.example", HOST)
-    assert out["message"] == (
-        f"The SMTP password is set for smtp.old.example, not {HOST}: enter it again."
+    assert (out["reason"], out["values"]) == (
+        "smtp-password-elsewhere",
+        {"host": HOST, "bound": "smtp.old.example"},
     )
     assert conn.steps == []
     clock.t += 1
@@ -524,7 +527,7 @@ def test_a_call_that_does_not_make_one_email_is_refused(mailer, clock, over, cod
         # Every other part of the call as it should be: refused for its message alone.
         body = {"id": "Email_x", "host": HOST, "port": 25, "security": "none", "most": 200}
         status, out, _ = server.call(c, "mail", body, t=clock.t)
-        assert out["message"] == "A mail call must carry its message."
+        assert out["reason"] == "mail-message-missing"
     else:
         status, out = call(c, server, clock, **over)
     assert (status, out["code"]) == (403, code)
@@ -544,7 +547,7 @@ def test_a_message_past_1_mb_as_sent_is_refused(monkeypatch):
     monkeypatch.setattr(mail, "MAX_MESSAGE", whole - 1)
     with pytest.raises(mail.Refused) as e:
         mail.read(body, ADDRESS)
-    assert (e.value.code, str(e.value)) == ("too-large", "Too large: the message is past 1 MB.")
+    assert (e.value.code, e.value.reason) == ("too-large", "mail-too-large")
     monkeypatch.setattr(mail, "MAX_MESSAGE", whole)
     assert mail.read(body, ADDRESS).to == "jane@doe.example", "at the limit, taken"
 

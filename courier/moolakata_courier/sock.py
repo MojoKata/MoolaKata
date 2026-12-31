@@ -8,6 +8,7 @@ import socket
 import threading
 from pathlib import Path
 
+from . import texts
 from .core import Courier
 
 
@@ -73,9 +74,7 @@ def ask(path: Path, request: dict) -> dict:
         try:
             c.connect(str(path))
         except OSError:
-            raise SystemExit(
-                f"Courier is not running (no socket at {path}): start it first"
-            ) from None
+            raise SystemExit(texts.text("not-running", {"path": str(path)})) from None
         c.sendall(json.dumps(request).encode() + b"\n")
         return json.loads(_recv(c))
 

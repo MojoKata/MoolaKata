@@ -50,8 +50,8 @@ def test_only_a_jobs_hosts_and_each_address_they_resolve_to_is_checked():
         ("169.254.10.1", "link-local"),
         ("169.254.169.254", "metadata"),
         ("100.100.100.200", "metadata"),
-        ("0.0.0.0", "not a host address"),  # noqa: S104 - an address refused
-        ("224.0.0.1", "not a host address"),
+        ("0.0.0.0", "not-host"),  # noqa: S104 - an address refused
+        ("224.0.0.1", "not-host"),
     ],
 )
 def test_addresses_no_job_reaches_even_typed(address, why):
@@ -59,8 +59,12 @@ def test_addresses_no_job_reaches_even_typed(address, why):
     it or not."""
     for answers in ([address], ["93.184.216.34", address], ["2606:4700::1111", address]):
         g = egress.Guard(resolver({"x.example": answers}), own=())
-        with pytest.raises(egress.Refused, match=why):
+        with pytest.raises(egress.Refused) as e:
             g.check("x.example", frozenset({"x.example"}), frozenset({"x.example"}))
+        assert (e.value.reason, e.value.values) == (
+            "host-refused",
+            {"host": "x.example", "kind": why},
+        )
 
 
 @pytest.mark.parametrize(
@@ -75,11 +79,11 @@ def test_a_host_with_no_ipv4_address_is_refused_as_is_an_ipv6_literal(answers):
     typed = frozenset({"x.example", "[2606:4700::1111]", "fe80::1%eth0"})
     with pytest.raises(egress.Refused) as e:
         g.check("x.example", typed, typed)
-    assert str(e.value) == "x.example has no IPv4 address: only IPv4 addresses are reached"
+    assert (e.value.reason, e.value.values) == ("host-no-ipv4", {"host": "x.example"})
     for literal in ("[2606:4700::1111]", "fe80::1%eth0"):
         with pytest.raises(egress.Refused) as e:
             g.check(literal, typed, typed)
-        assert str(e.value) == f"{literal} is an IPv6 address: only IPv4 addresses are reached"
+        assert (e.value.reason, e.value.values) == ("host-ipv6", {"host": literal})
     assert r.asked == ["x.example"]
 
 

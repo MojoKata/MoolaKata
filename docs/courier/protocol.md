@@ -255,8 +255,10 @@ anything (S19.7). To add one:
    explorer or node), which may be private addresses. `run(courier, body)` makes the call through
    `egress.Client(courier.guard, hosts, typed)` (with `plain=`, the typed hosts an admin chose
    plain HTTP for, the only ones reached without TLS), or `egress.connect` for a plain socket, and
-   answers a JSON object, or raises `Refused(code, message)` with the job's own code. A test
-   holds each job's module to the hosts it declares.
+   answers a JSON object, or raises `Refused(code, reason=…, **values)` with the job's own code
+   and, where that code names several problems, the code of the one it is: its words are made
+   from Courier's message table (section 7). A test holds each job's module to the hosts it
+   declares.
 2. This document: the job's call and answer in section 4.7, its codes in section 7.
 3. The server: the call made with `courier.client.call(srv, peer, name, body)`, its answer
    checked field by field; the setting whose credential it needs registered in
@@ -304,7 +306,7 @@ Prices are 4.7.1, bitcoin 4.7.2, mail 4.7.3 and a release's files 4.7.4.
    | `ok` | `prices`: each `price` exact decimal text, each `time` a close's market day (an ISO date) or, for a quote, the moment it traded (ISO, UTC), with the source's `delay` in minutes |
    | `not-listed` | the source does not list the symbol, or does not serve its class (S4.2.2) |
    | `no-close` | the source lists it and has no close of it in the days asked, or no quote now |
-   | `failed` | the source failed for it: `error`, worded for Settings (never a key) |
+   | `failed` | the source failed for it: `error`, worded for Settings (never a key), and `reason` and `values`, its words' code and values (section 7) |
    | `limited` | the source's limits held it back: `until`, the moment they allow more (ISO, UTC); every symbol after it is answered the same |
    | `unasked` | the job's time ran out before it: asked again in another call |
 
@@ -450,6 +452,8 @@ TLS against the system's roots, signs in only over STARTTLS or TLS with the pass
 | `{id, status: "try-again", why, every: true, capped: true, cap}` | the daily send cap is reached: `cap`, the lower of 200 and the call's `most`, messages in a rolling 24 hours, kept in the store; nothing is sent until the day's count allows |
 | `{id, status: "refused", reply, why}` | a refusal the SMTP server marks as lasting (a 5xx reply) |
 
+Each `why` comes with `reason` and `values`, its words' code and values (section 7).
+
 `why` says it in words an admin can act on (*the SMTP server did not answer*). Courier keeps the
 ids of the emails sent in the last day, and logs each one sent with its recipient, its
 `Message-ID` and its time, never its subject or body, in `mail-sent.log` beside the store, for
@@ -575,9 +579,15 @@ alone: `api.github.com`, `github.com`, and those GitHub sends a release's file o
 
 ## 7. Refusals
 
-A refusal is JSON `{code, message}` with HTTP 403 unless the table says otherwise, signed as
-section 3.3 says. The server tells admins of a refusal in its own words, by its code; Settings ›
-Courier's routes answer a refusal of Courier's own as `courier-refused`, with Courier's message.
+A refusal is JSON `{code, message, reason, values, parts}` with HTTP 403 unless the table says
+otherwise, signed as section 3.3 says. `code` is the table's below; `message` is its words, made
+from Courier's own message table (`moolakata_courier/messages.json`, agents' formatter copied at
+its pin, requirements S17.3.11) by `reason`, the code of the one problem it is (the code itself,
+unless the code names several, such as `call-invalid`), with `values`; `parts` are the words in
+pieces, each value its own. The server tells admins of a refusal in its own words, by its code;
+Settings › Courier's routes answer a refusal of Courier's own with Courier's code, words, values
+and pieces as they came, and one from a Courier that sends no `values` as `courier-refused`, with
+its message.
 
 | Code | When |
 |---|---|

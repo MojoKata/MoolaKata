@@ -342,9 +342,10 @@ def test_each_listed_place_still_makes_its_own_words():
 # ---------- both formatters alike ----------
 
 
-def _samples(code: str) -> list[dict]:
-    """Values for a code's template: one of each kind, then each plural category and each
-    select case in turn, so every branch is rendered."""
+def _samples(code: str, template: str | None = None) -> list[dict]:
+    """Values for a code's template (the server's table's, or the one given: another program's,
+    S17.3.11): one of each kind, then each plural category and each select case in turn, so
+    every branch is rendered."""
     base, turns = {}, []
 
     def walk(nodes):
@@ -373,7 +374,7 @@ def _samples(code: str) -> list[dict]:
                 for sub in n[2].values():
                     walk(sub)
 
-    walk(messages.parse(words.TABLE[code]))
+    walk(messages.parse(template if template is not None else words.TABLE[code]))
     return [base] + [{**base, k: v} for k, v in turns]
 
 

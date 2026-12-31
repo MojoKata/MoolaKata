@@ -97,16 +97,16 @@ def test_each_kind_is_its_own_reader_and_an_own_node_needs_its_host():
     stub = Source("stub", at=dt.datetime.now(dt.UTC))
     assert isinstance(bitcoin.reader(Stand, stub), bitcoin_stub.Stub)
     # Dev mode's stub reaches no host at all, and names itself so in a failure's words.
-    assert stub.hosts() == (frozenset(), frozenset()) and stub.name == "The stub source"
+    assert stub.hosts() == (frozenset(), frozenset()) and stub.said() == {
+        "kind": "stub",
+        "host": "",
+    }
     body = {"source": {"kind": "stub", "at": "2026-10-12T16:00:00+00:00"}}
     assert CALLS["bitcoin"].hosts(body) == CALLS["bitcoin"].typed(body) == set()
     for kind in ("electrum", "bitcoinNode"):
         with pytest.raises(Refused) as e:
             bitcoin.source({"source": {"kind": kind, "port": 1, "tls": True}})
-        assert (e.value.code, e.value.message) == (
-            "bitcoin-invalid",
-            "An own node must name its host.",
-        )
+        assert (e.value.code, e.value.reason) == ("bitcoin-invalid", "node-host-missing")
     # The server's side: no host, nothing to reach.
     assert server.Config(esploraUrl="/api").hosts() == ([], [])
     assert server.Config(kind="bitcoinNode").hosts() == ([], [])
@@ -145,10 +145,7 @@ def test_a_public_explorer_or_its_own_subdomain_is_no_host_an_admin_named(url, n
 def test_an_explorers_address_that_does_not_parse_is_refused(url):
     with pytest.raises(Refused) as e:
         bitcoin.source({"source": {"kind": "esplora", "url": url}})
-    assert (e.value.code, e.value.message) == (
-        "bitcoin-invalid",
-        "An Esplora source must name its address.",
-    )
+    assert (e.value.code, e.value.reason) == ("bitcoin-invalid", "esplora-address-missing")
 
 
 @pytest.mark.parametrize(
@@ -335,12 +332,15 @@ def test_an_address_with_more_pages_than_an_explorer_is_read_for_or_a_batch_too_
     monkeypatch.setattr(bitcoin, "PAGES", 2)
     with pytest.raises(Refused) as got:
         _run_with(_esplora(_full_pages), [FIRST])
-    assert got.value.message == "mempool.space has too many transactions for one address."
+    assert (got.value.reason, got.value.values) == (
+        "source-address-too-many",
+        {"kind": "esplora", "host": "mempool.space"},
+    )
     # The 31st transaction, on the second page, is one past the batch's.
     monkeypatch.setattr(bitcoin, "MAX_TRANSACTIONS", 30)
     with pytest.raises(Refused) as got:
         _run_with(_esplora(_full_pages), [FIRST])
-    assert got.value.message == "too many transactions for one batch"
+    assert (got.value.reason, got.value.values) == ("bitcoin-batch-too-many", {"most": 30})
 
 
 def test_a_coinbase_input_and_an_output_paying_no_address_are_read_as_no_address():
@@ -373,28 +373,37 @@ def test_a_coinbase_input_and_an_output_paying_no_address_are_read_as_no_address
 
 
 @pytest.mark.parametrize(
-    "answer, words",
+    "answer, reason, values",
     [
-        (httpx.ConnectTimeout(f"/address/{FIRST}"), " did not answer (ConnectTimeout)."),
-        (httpx.Response(429), " asked to slow down (429); it is tried again later."),
-        (httpx.Response(400), " answered 400."),
-        (httpx.Response(503), " answered 503."),
-        (httpx.Response(200, json=[{"status": {}}]), "'s answer could not be read (KeyError)."),
-        (httpx.Response(200, json={"txid": FIRST}), "'s answer could not be read (ValueError)."),
-        # The guard's refusal is passed on as it is, never read as the explorer's silence.
-        (
-            egress.Refused("mempool.space resolves to a private address"),
-            " is not reached: mempool.space resolves to a private address.",
-        ),
+        (httpx.ConnectTimeout(f"/address/{FIRST}"), "source-silent", {"error": "ConnectTimeout"}),
+        (httpx.Response(429), "source-slow-down", {}),
+        (httpx.Response(400), "source-status", {"status": 400}),
+        (httpx.Response(503), "source-status", {"status": 503}),
+        (httpx.Response(200, json=[{"status": {}}]), "bitcoin-unread", {"error": "KeyError"}),
+        (httpx.Response(200, json={"txid": FIRST}), "bitcoin-unread", {"error": "ValueError"}),
     ],
 )
-def test_an_explorers_failure_says_what_to_fix_without_naming_an_address(answer, words):
+def test_an_explorers_failure_says_what_to_fix_without_naming_an_address(answer, reason, values):
     e = _esplora(lambda url: httpx.Response(200, text="1") if url.endswith("height") else answer)
     with pytest.raises(Refused) as got:
         _run_with(e, [FIRST])
     assert got.value.code == "source-failed"
-    assert got.value.message == "mempool.space" + words
+    explorer = {"kind": "esplora", "host": "mempool.space"}
+    assert (got.value.reason, got.value.values) == (reason, {**values, **explorer})
     assert FIRST not in got.value.message
+
+
+def test_the_guards_refusal_is_passed_on_as_it_is():
+    """Never read as the explorer's silence: the guard's own words, by its code."""
+    refused = egress.Refused("host-refused", host="mempool.space", kind="private")
+    e = _esplora(lambda url: httpx.Response(200, text="1") if url.endswith("height") else refused)
+    with pytest.raises(Refused) as got:
+        _run_with(e, [FIRST])
+    assert (got.value.code, got.value.reason, got.value.values) == (
+        "source-failed",
+        "host-refused",
+        {"host": "mempool.space", "kind": "private"},
+    )
 
 
 def _run_with(reader, wanted):
@@ -581,17 +590,7 @@ def _over_tls(monkeypatch, **src):
 
 @pytest.mark.parametrize(
     "confirmed, words",
-    [
-        (
-            None,
-            "Not confirmed yet: confirm the Electrum server's certificate in Settings › Bitcoin.",
-        ),
-        (
-            "00" * 32,
-            "The Electrum server's certificate is not the one trusted: an admin confirms it in "
-            "Settings › Bitcoin.",
-        ),
-    ],
+    [(None, "certificate-unconfirmed"), ("00" * 32, "certificate-untrusted")],
     ids=["none confirmed", "another confirmed"],
 )
 def test_an_electrum_server_without_its_confirmed_certificate_is_never_read(
@@ -603,7 +602,7 @@ def test_an_electrum_server_without_its_confirmed_certificate_is_never_read(
     with pytest.raises(Refused) as refused:
         e.read([FIRST])
     assert refused.value.code == "certificate-changed"
-    assert (refused.value.message, refused.value.extra["certificate"]) == (words, CERT_SHA)
+    assert (refused.value.reason, refused.value.extra["certificate"]) == (words, CERT_SHA)
     assert wires[0].closed and wires[0].out == b""
 
 
@@ -628,8 +627,11 @@ def test_an_electrum_server_whose_tls_handshake_fails_says_so_and_is_let_go(monk
     monkeypatch.setattr(bitcoin.ssl, "create_default_context",
                         lambda: Context(ssl.PROTOCOL_TLS_CLIENT))  # fmt: skip
     e, wires = _connected(monkeypatch, tls=True, certificate=CERT_SHA)
-    with pytest.raises(Failed, match=r"^node\.lan:50001 did not answer: .*WRONG_VERSION_NUMBER"):
+    with pytest.raises(Failed) as got:
         e.read([FIRST])
+    said = got.value.values
+    assert got.value.reason == "node-silent" and (said["host"], said["port"]) == ("node.lan", 50001)
+    assert "WRONG_VERSION_NUMBER" in said["error"]  # TLS's own words: what to fix
     assert wires[0].closed and wires[0].out == b""
 
 
@@ -659,8 +661,9 @@ def test_an_electrum_answer_up_to_the_size_allowed_is_read_and_no_larger(monkeyp
     if size == 32:
         assert e._line() == b"x" * 31
     else:
-        with pytest.raises(Failed, match=r"^The Electrum server's answer is larger"):
+        with pytest.raises(Failed) as got:
             e._line()
+        assert got.value.reason == "electrum-too-large"
 
 
 def test_an_unconfirmed_or_coinbase_transaction_is_read_from_the_server(monkeypatch):
@@ -883,7 +886,7 @@ def test_an_electrum_answer_of_another_kind_than_asked_is_refused_naming_its_req
     e, _ = _connected(monkeypatch, lambda m, *p: wrong if m == method else answer(m, *p))
     with pytest.raises(Failed) as got:
         e.read([FIRST])
-    assert str(got.value) == f"The Electrum server's answer to {method} is not what was asked."
+    assert (got.value.reason, got.value.values) == ("electrum-not-asked", {"method": method})
 
 
 class Recorded(Wire):
@@ -927,20 +930,29 @@ def test_a_raw_transaction_is_asked_for_as_hex():
 
 
 @pytest.mark.parametrize(
-    "refused, words",
+    "refused, reason, values",
     [
-        (ConnectionRefusedError(111, "Connection refused"), "node.lan:50001 did not answer"),
-        (egress.Refused("node.lan is not a host"), "node.lan:50001 did not answer"),
+        (
+            ConnectionRefusedError(111, "Connection refused"),
+            "node-silent",
+            {"host": "node.lan", "port": 50001, "error": "ConnectionRefusedError"},
+        ),
+        (
+            egress.Refused("host-not-the-jobs", host="node.lan"),
+            "host-not-the-jobs",
+            {"host": "node.lan"},
+        ),
     ],
 )
-def test_an_electrum_server_that_cant_be_reached_says_so(monkeypatch, refused, words):
+def test_an_electrum_server_that_cant_be_reached_says_so(monkeypatch, refused, reason, values):
     def connect(*a, **kw):
         raise refused
 
     monkeypatch.setattr(egress, "connect", connect)
     e = bitcoin.Electrum(Source("electrum", host="node.lan", port=50001, tls=False), None)
-    with pytest.raises(Failed, match=words):
+    with pytest.raises(Failed) as got:
         e.read([FIRST])
+    assert (got.value.reason, got.value.values) == (reason, values)
 
 
 class Broken(Wire):
@@ -966,22 +978,23 @@ class Broken(Wire):
 
 
 @pytest.mark.parametrize(
-    "how, words",
+    "how, reason, values",
     [
-        ("send", "The Electrum server stopped answering (BrokenPipeError)."),
-        ("recv", "The Electrum server stopped answering (TimeoutError)."),
-        ("closed", "The Electrum server closed the connection."),
-        ("big", "The Electrum server's answer is larger than allowed."),
+        ("send", "electrum-stopped", {"error": "BrokenPipeError"}),
+        ("recv", "electrum-stopped", {"error": "TimeoutError"}),
+        ("closed", "electrum-closed", {}),
+        ("big", "electrum-too-large", {"most": 0}),
     ],
 )
-def test_an_electrum_connection_that_fails_mid_read_says_so(monkeypatch, how, words):
+def test_an_electrum_connection_that_fails_mid_read_says_so(monkeypatch, how, reason, values):
     if how == "big":
         monkeypatch.setattr(egress, "MAX_ANSWER", 32)
     wire = Broken(how)
     e = _electrum(wire)
     with pytest.raises(Failed) as got:
         e.read([FIRST])
-    assert str(got.value) == words and wire.closed and e.sock is None
+    assert (got.value.reason, got.value.values) == (reason, values)
+    assert wire.closed and e.sock is None
 
 
 def test_an_electrum_servers_refusal_names_what_it_refused():
@@ -990,41 +1003,55 @@ def test_an_electrum_servers_refusal_names_what_it_refused():
             return res
         return {"jsonrpc": "2.0", "id": req["id"], "error": {"code": 2, "message": "unknown"}}
 
-    with pytest.raises(Failed, match=r"refused blockchain\.transaction\.get"):
+    with pytest.raises(Failed) as got:
         _electrum(Wire(_answers()[0], reply=refuse)).read([FIRST])
+    assert (got.value.reason, got.value.values) == (
+        "electrum-refused",
+        {"method": "blockchain.transaction.get"},
+    )
 
 
 # ---------- A Bitcoin node
 
 
 @pytest.mark.parametrize(
-    "answer, words",
+    "answer, reason, values",
     [
-        (httpx.ConnectError("refused"), "The Bitcoin node did not answer (ConnectError)."),
-        (httpx.Response(401), "The Bitcoin node refused the RPC user or password."),
-        (httpx.Response(502, text="<html>Bad gateway</html>"), "The Bitcoin node answered 502."),
+        (httpx.ConnectError("refused"), "rpc-silent", {"error": "ConnectError"}),
+        (httpx.Response(401), "rpc-sign-in-refused", {}),
+        (httpx.Response(502, text="<html>Bad gateway</html>"), "rpc-status", {"status": 502}),
         (
             httpx.Response(500, json={"result": None, "error": {"message": "Method not found"}}),
-            "The Bitcoin node refused getblockchaininfo.",
+            "rpc-refused",
+            {"method": "getblockchaininfo"},
         ),
-        (httpx.Response(200, json=[1]), "The Bitcoin node's answer to getblockchaininfo could"),
-        (_rpc({"chain": "test", "blocks": 1}), "The Bitcoin node follows another chain"),
-        (_rpc(["main"]), "The Bitcoin node's answer could not be read (AttributeError)."),
-        (_rpc({"chain": "main"}), "The Bitcoin node's answer could not be read (KeyError)."),
+        (httpx.Response(200, json=[1]), "rpc-unread", {"method": "getblockchaininfo"}),
+        (_rpc({"chain": "test", "blocks": 1}), "rpc-not-mainnet", {}),
         (
-            egress.Refused("node.lan resolves to the server's own address"),
-            "The Bitcoin node is not reached: node.lan resolves to the server's own address.",
+            _rpc(["main"]),
+            "bitcoin-unread",
+            {"error": "AttributeError", "kind": "bitcoinNode", "host": ""},
+        ),
+        (
+            _rpc({"chain": "main"}),
+            "bitcoin-unread",
+            {"error": "KeyError", "kind": "bitcoinNode", "host": ""},
+        ),
+        (
+            egress.Refused("host-refused", host="node.lan", kind="own"),
+            "host-refused",
+            {"host": "node.lan", "kind": "own"},
         ),
     ],
 )
-def test_a_nodes_failure_says_what_to_fix(answer, words):
+def test_a_nodes_failure_says_what_to_fix(answer, reason, values):
     node = _node(lambda method, params: answer)
     with pytest.raises(Refused) as got:
         import unittest.mock
 
         with unittest.mock.patch.object(bitcoin, "reader", lambda c, s: node):
             bitcoin.run(None, {"source": _body(node.src), "test": True})
-    assert got.value.code == "source-failed" and got.value.message.startswith(words)
+    assert (got.value.code, got.value.reason, got.value.values) == ("source-failed", reason, values)
 
 
 def test_a_node_over_tls_is_asked_at_its_https_address():
@@ -1175,7 +1202,7 @@ def test_a_wallet_with_more_pages_than_a_node_is_read_for_fails_as_the_sources(m
     node = _node(answer)
     with pytest.raises(Refused) as got:
         _run_with(node, [FIRST])
-    assert got.value.message == "The Bitcoin node has too many transactions for one wallet."
+    assert got.value.reason == "rpc-wallet-too-many"
     assert [a[2][2] for a in node.client.asked if a[1] == "listtransactions"] == [0, 500]
 
 

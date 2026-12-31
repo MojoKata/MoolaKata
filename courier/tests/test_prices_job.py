@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 from calling import Server
-from moolakata_courier import egress, store
+from moolakata_courier import egress, store, texts
 from moolakata_courier.jobs import prices as job
 from moolakata_courier.providers import PROVIDERS
 from moolakata_courier.providers import canned as canned_feeds
@@ -109,10 +109,13 @@ def test_closes_are_answered_per_symbol_in_the_plain_shape_with_the_key_in_its_h
         "symbol": "GONE",
         "class": "equity",
         "outcome": "failed",
-        "error": "Tiingo answered HTTP 500",
+        "error": texts.text("source-answered", {"source": "Tiingo", "status": 500}),
+        "reason": "source-answered",
+        "values": {"source": "Tiingo", "status": 500},
     }
     # An answer its parser cannot read fails that symbol, never the call.
-    assert odd["outcome"] == "failed" and odd["error"] == "an answer it could not read"
+    assert odd["outcome"] == "failed"
+    assert (odd["reason"], odd["values"]) == ("source-unread", {"source": "Tiingo"})
     # A class the source does not serve is one it does not list, and nothing is asked.
     assert btc == {"symbol": "BTC", "class": "crypto", "outcome": "not-listed"}
     assert len(o.asked) == 4
@@ -183,12 +186,13 @@ def test_a_key_is_sent_only_to_the_host_it_is_bound_to(courier, ready, monkeypat
     }
     status, out, _ = ask(ready, courier, body)
     assert status == 403 and out["code"] == "needs-credential" and out["host"] == "api.tiingo.com"
-    assert out["message"] == "Tiingo has no API key set: set it in Settings › Prices."
+    assert (out["reason"], out["values"]) == ("price-key-unset", {"source": "Tiingo"})
     courier.store.file("priceKey:tiingo", "api.tiingo.example", "k", SEALED, None)
     status, out, _ = ask(ready, courier, body)
     assert status == 403 and out["code"] == "needs-credential"
-    assert out["message"] == (
-        "Tiingo's key is set for api.tiingo.example, not api.tiingo.com: enter it again."
+    assert (out["reason"], out["values"]) == (
+        "price-key-elsewhere",
+        {"source": "Tiingo", "bound": "api.tiingo.example", "host": "api.tiingo.com"},
     )
     assert out["bound"] == "api.tiingo.example" and o.asked == []
     assert courier.last["prices"]["outcome"] == "needs-credential"
@@ -343,7 +347,10 @@ def test_an_answer_too_large_or_from_elsewhere_fails_and_is_never_read(courier, 
         {"source": "coinbase", "want": "quote", "symbols": [{"symbol": "btc", "class": "crypto"}]},
     )
     assert out["answers"][0]["outcome"] == "failed"
-    assert out["answers"][0]["error"] == "Coinbase could not be reached (TooLarge)"
+    assert (out["answers"][0]["reason"], out["answers"][0]["values"]) == (
+        "source-unreached",
+        {"source": "Coinbase", "kind": "TooLarge"},
+    )
 
 
 def test_each_provider_reaches_its_own_hosts_alone(courier, ready, monkeypatch):
@@ -355,7 +362,10 @@ def test_each_provider_reaches_its_own_hosts_alone(courier, ready, monkeypatch):
         courier,
         {"source": "coinbase", "want": "quote", "symbols": [{"symbol": "btc", "class": "crypto"}]},
     )
-    assert out["answers"][0]["error"] == "Coinbase could not be reached (Refused)"
+    assert (out["answers"][0]["reason"], out["answers"][0]["values"]) == (
+        "source-unreached",
+        {"source": "Coinbase", "kind": "Refused"},
+    )
     assert job._hosts({"source": "coinbase"}) == {"api.exchange.coinbase.com"}
     assert job._hosts({"source": "nowhere"}) == frozenset()
     for name, p in PROVIDERS.items():

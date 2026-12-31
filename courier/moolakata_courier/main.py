@@ -12,7 +12,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import VERSION, sock, tlscert
+from . import VERSION, sock, texts, tlscert
 
 RENEW_SECONDS = 86400  # the certificate is looked at daily (S19.3.1)
 LOOK_SECONDS = 2  # the folder shared with the server is looked at this often (S19.5.2)
@@ -55,7 +55,8 @@ def cmd_serve(args) -> int:
     try:
         names = tlscert.names_from()
     except ValueError as e:
-        print(f"refusing to start: {e}", file=sys.stderr)
+        said = texts.text("start-refused-name", {"variable": tlscert.NAMES_ENV, "name": str(e)})
+        print(said, file=sys.stderr)
         return 78
     data = data_dir()
     data.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -96,7 +97,7 @@ def cmd_serve(args) -> int:
 
 def _say(answer: dict) -> int:
     if "error" in answer:
-        print(f"refused: {answer['error']}", file=sys.stderr)
+        print(texts.text("command-failed", {"why": answer["error"]}), file=sys.stderr)
         return 1
     return 0
 
@@ -105,15 +106,23 @@ def cmd_status(args) -> int:
     answer = sock.ask(socket_path(), {"command": "status"})
     if _say(answer):
         return 1
-    state = answer["state"]
-    lock = "locked" if answer["locked"] else "unlocked"
-    print(f"Courier {answer['version']} (protocol {answer['protocol']}): {state}, {lock}")
+    print(
+        texts.text(
+            "status-line",
+            {
+                "version": answer["version"],
+                "protocol": answer["protocol"],
+                "state": answer["state"],
+                "locked": "yes" if answer["locked"] else "no",
+            },
+        )
+    )
     if answer.get("fingerprint"):
         print(f"  fingerprint: {answer['fingerprint']}")
     if answer.get("server"):
         print(f"  server:      {answer['server']}")
     if answer.get("wrongKey"):
-        print("  the server's key opens no store here: unpair, and pair it again")
+        print("  " + texts.text("status-wrong-key"))
     for name, last in sorted(answer.get("jobs", {}).items()):
         print(f"  {name}: {last['outcome']} at {last['at']}")
     return 0
@@ -123,7 +132,7 @@ def cmd_lock(args) -> int:
     answer = sock.ask(socket_path(), {"command": "lock"})
     if _say(answer):
         return 1
-    print("Locked: the server unlocks it again at its next status call, within a minute.")
+    print(texts.text("command-locked"))
     return 0
 
 
@@ -131,21 +140,20 @@ def cmd_unpair(args) -> int:
     answer = sock.ask(socket_path(), {"command": "unpair"})
     if _say(answer):
         return 1
-    print("Unpaired: the store, its credentials, the keys and the pairing are deleted."
-          if answer["unpaired"] else "Courier was not paired.")  # fmt: skip
+    print(texts.text("command-unpaired" if answer["unpaired"] else "command-not-paired"))
     return 0
 
 
 def cmd_reset(args) -> int:
     """A Courier that does not start: its volume cleared as Unpair would, while it is stopped."""
     if sock.running(socket_path()):
-        print("refused: Courier is running: use `moolakata-courier unpair`", file=sys.stderr)
+        print(texts.text("reset-running"), file=sys.stderr)
         return 1
     data = data_dir()
     for name in ("store.db", "store.db-wal", "store.db-shm", "store.db-journal", "pairing.json"):
         (data / name).unlink(missing_ok=True)
     tlscert.forget(data / "tls")
-    print(f"Cleared {data}: start Courier, then in Settings › Courier unpair it and pair it again.")
+    print(texts.text("command-reset", {"data": str(data)}))
     return 0
 
 

@@ -192,17 +192,17 @@ def _hostile(answer):
 @pytest.mark.parametrize(
     "answer,why",
     [
-        (lambda r: httpx.Response(500), "the release: it answered 500"),
-        (lambda r: httpx.Response(200, content=b"not json"), "cannot be read"),
-        (lambda r: httpx.Response(200, json={"draft": False}), "not in the shape"),
-        (lambda r: httpx.Response(200, json=[1, 2]), "not in the shape"),
+        (lambda r: httpx.Response(500), "github-release-status"),
+        (lambda r: httpx.Response(200, content=b"not json"), "github-release-unread"),
+        (lambda r: httpx.Response(200, json={"draft": False}), "github-release-shape"),
+        (lambda r: httpx.Response(200, json=[1, 2]), "github-release-shape"),
         (
             lambda r: (
                 httpx.Response(302, headers={"location": "https://evil.example/x"})
                 if r.url.host == "github.com"
                 else None
             ),
-            "somewhere other than its own hosts",
+            "github-elsewhere",
         ),
         (
             lambda r: (
@@ -210,7 +210,7 @@ def _hostile(answer):
                 if r.url.host == "github.com"
                 else None
             ),
-            "too many times",
+            "github-redirects",
         ),
         (
             lambda r: (
@@ -218,11 +218,11 @@ def _hostile(answer):
                 if r.url.host == "github.com"
                 else None
             ),
-            "somewhere other than its own hosts",
+            "github-elsewhere",
         ),
         (
             lambda r: httpx.Response(503) if r.url.host.startswith("release-assets") else None,
-            "the download: it answered 503",
+            "github-download-status",
         ),
         (
             lambda r: (
@@ -230,11 +230,11 @@ def _hostile(answer):
                 if r.url.host.startswith("release-assets")
                 else None
             ),
-            "not the size its release lists",
+            "github-download-size",
         ),
         (
             lambda r: (_ for _ in ()).throw(httpx.ConnectTimeout("down")),
-            "GitHub could not be reached: ConnectTimeout.",
+            "github-unreached",
         ),
         # The attestation, sent without its length, ends before the length GitHub listed.
         (
@@ -243,7 +243,7 @@ def _hostile(answer):
                 if r.url.host.startswith("release-assets") and r.url.path.endswith(".json")
                 else None
             ),
-            "The attestation could not be downloaded: GitHub's download ended before its length",
+            "github-download-short",
         ),
     ],
 )
@@ -254,7 +254,7 @@ def test_a_hostile_or_failing_github_is_refused_before_anything_is_passed_on(
     _hostile(answer)
     status, _, out, *_ = ask(courier, server, {"version": VERSION, "arch": ARCH})
     assert (status, out["code"]) == (502, "github-failed")
-    assert why in out["message"]
+    assert out["reason"] == why
 
 
 def test_an_address_github_does_not_answer_from_is_never_reached(courier, github, monkeypatch):
@@ -262,7 +262,7 @@ def test_an_address_github_does_not_answer_from_is_never_reached(courier, github
     courier.guard = egress.Guard(lambda host: ["127.0.0.1"], own=())
     status, _, out, *_ = ask(courier, server, {"version": VERSION, "arch": ARCH})
     assert (status, out["code"]) == (502, "github-failed")
-    assert "loopback" in out["message"]
+    assert (out["reason"], out["values"]["kind"]) == ("host-refused", "loopback")
 
 
 @pytest.mark.parametrize("more", [b"x", b""])
@@ -278,7 +278,7 @@ def test_a_bundle_not_the_length_github_listed_cuts_the_answer_off(courier, gith
     _hostile(chunked)
     status, _, out, *_ = ask(courier, server, {"version": VERSION, "arch": ARCH})
     assert status == 200
-    with pytest.raises(ValueError, match=r"longer than|ended before"):
+    with pytest.raises(ValueError, match=r"^github-download-(size|short)$"):
         b"".join(out)
     assert courier.last["release"]["outcome"] == "failed"
 

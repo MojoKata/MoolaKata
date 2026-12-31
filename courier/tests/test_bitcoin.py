@@ -29,7 +29,7 @@ class Loopback(egress.Guard):
     def check(self, host, hosts, typed=frozenset()):
         host = host.lower().rstrip(".")
         if host not in hosts:
-            raise egress.Refused(f"{host} is not a host this job reaches")
+            raise egress.Refused("host-not-the-jobs", host=host)
         self.asked.append((host, host in typed))
         return ["127.0.0.1"]
 
@@ -297,7 +297,10 @@ def test_an_electrum_server_without_tls_and_one_that_answers_another_transaction
         c.raw[t["later"]] = c.raw[t["fund"]]
         status, out = read(server, courier, electrum(m, tls=False), [c.far])
         assert (status, out["code"]) == (403, "source-failed")
-        assert out["message"] == "The Electrum server's answer could not be read (ValueError)."
+        assert (out["reason"], out["values"]) == (
+            "bitcoin-unread",
+            {"error": "ValueError", "kind": "electrum", "host": ""},
+        )
     finally:
         m.stop()
 
@@ -348,8 +351,9 @@ def test_a_node_is_sent_its_password_only_at_the_host_it_is_bound_to(server, cou
     file_password(server, courier, "old.lan")
     status, out = read(server, courier, node(mocks), [c.first])
     assert (out["code"], out["bound"]) == ("needs-credential", "old.lan")
-    assert out["message"] == (
-        "The Bitcoin node's password is set for old.lan, not node.lan: enter it again."
+    assert (out["reason"], out["values"]) == (
+        "node-password-elsewhere",
+        {"host": "node.lan", "bound": "old.lan"},
     )
     assert courier.guard.asked == []  # nothing reached without it
 
@@ -796,7 +800,7 @@ def test_an_electrum_server_that_closes_or_floods_the_line_fails_the_read(monkey
     monkeypatch.setattr(egress, "MAX_ANSWER", 10)
     wire = Wire(_electrum_answers())
     wire.recv = lambda n: b"x" * 11
-    with pytest.raises(bitcoin.Failed, match="larger than allowed"):
+    with pytest.raises(bitcoin.Failed, match="must be at most"):
         _electrum(wire).read([ADDRESS])
     wire = Wire(_electrum_answers())
     wire.close()

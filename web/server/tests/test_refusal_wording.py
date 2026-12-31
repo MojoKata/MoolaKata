@@ -16,12 +16,13 @@ its object before any pronoun refers to it ("Cannot delete this category: it is 
 refuses it."""
 
 import ast
+import json
 import re
 from pathlib import Path
 
 import pytest
 
-from moolakata import errors, paths, words
+from moolakata import errors, messages, paths, words
 from moolakata.auth import passwords
 
 # The words that point at a problem, as whole words in any case. Each is here because good
@@ -378,21 +379,29 @@ FORM_EXCEPTIONS = {
 STATEMENTS = words.STATEMENTS
 
 
+def _opens_with_subject(table: tuple, code: str) -> bool:
+    """Whether another program's template opens with its subject's tag (words.has_subject)."""
+    nodes = messages.parse(table[1][code])
+    return bool(nodes) and isinstance(nodes[0], tuple) and nodes[0][:2] == ("tag", words.SUBJECT)
+
+
 def refusal_codes():
     """The table's codes that are refusals: all but its statements."""
     return [c for c in sorted(words.TABLE) if not c.startswith(STATEMENTS)]
 
 
-def form_fault(code: str, text: str, values: dict | None = None) -> str | None:
-    """Why a table message's words break its form, or None (agents' "Messages an app shows")."""
+def form_fault(code: str, text: str, values: dict | None = None, table=None) -> str | None:
+    """Why a table message's words break its form, or None (agents' "Messages an app shows"):
+    the server's table's, or another program's (`table`: its Messages and its templates)."""
     if " [" in text:
         return "a label as a suffix: away from its field, the label is the subject"
     if text.endswith("."):
         return "ends with a period: a message is one statement, with none"
     if TWO.search(text):
         return "two statements: a message is one"
-    if words.has_subject(code):
-        subject = words.joined(words.parts(code, values or {})[:1])
+    if words.has_subject(code) if table is None else _opens_with_subject(table, code):
+        pieces = (table[0].format_parts if table else words.parts)(code, values or {})
+        subject = words.joined(pieces[:1])
         after = text.removeprefix(subject).lstrip()
         if after.split(" ", 1)[0] not in FIELD_VERBS:
             return "a field's message: its subject, then must or is"
@@ -456,31 +465,57 @@ def test_every_server_refusal_names_the_problem(server_refusals):
     assert not wrong, "refusals to reword (R3.11):\n" + "\n".join(wrong)
 
 
-# ---------- Courier's ----------
+# ---------- Courier's and the connector's ----------
 
-# Courier's own words reach Settings › Courier (`courier-refused`, with Courier's message) and
-# its page (S19.5.6): held to the same rule (S19.9).
-COURIER = paths.ROOT / "courier" / "moolakata_courier"
-
-
-@pytest.fixture(scope="module")
-def courier_refusals():
-    return list(Source(COURIER).refusals())
-
-
-def test_couriers_refusals_are_gathered(courier_refusals):
-    got = {(str(f), w) for f, _, w in courier_refusals}
-    assert len(got) > 40
-    for f, w in [
-        ("signing.py", "A call to Courier must be signed."),  # at the call
-        ("core.py", "No pairing code waits here: give Courier a new one."),
-    ]:
-        assert (f, w) in got, (f, w)
+# Each program's own table (S17.3.11): Courier's words reach Settings › Courier, its page
+# (S19.5.6) and its commands; the connector's its page and Settings › Connector (S18). One
+# universe: each is held to the same forms as the server's, its statements (a status line, a
+# confirmation) to the rules every word is.
+PROGRAMS = {
+    "courier": paths.ROOT / "courier" / "moolakata_courier" / "messages.json",
+}
+PROGRAM_STATEMENTS = {
+    "courier": {
+        "page-open-for",
+        "status-line",
+        "command-reset",
+        "command-unpaired",
+        "command-locked",
+    },
+}
 
 
-def test_every_courier_refusal_names_the_problem(courier_refusals):
-    wrong = [f"{f}:{n} {w!r}: {why}" for f, n, w in courier_refusals if (why := fault(w))]
-    assert not wrong, "Courier's refusals to reword (R3.11):\n" + "\n".join(wrong)
+def program_words(program: str):
+    """(code, values, words) of each template of a program's table, rendered for every plural
+    category and select case."""
+    from test_messages import _samples
+
+    data = json.loads(PROGRAMS[program].read_text())
+    table = messages.Messages(data["messages"], tags=data.get("tags", ()))
+    for code, template in sorted(data["messages"].items()):
+        for values in _samples(code, template):
+            yield code, values, table.format(code, values), (table, data["messages"])
+
+
+@pytest.mark.parametrize("program", sorted(PROGRAMS))
+def test_every_template_of_each_program_keeps_its_form(program):
+    """A program's refusals in their forms, as the server's are (R3.11), and none names the
+    product (R3.15)."""
+    wrong = []
+    for code, values, said, table in program_words(program):
+        if PRODUCT in said:
+            wrong.append(f"{code} {said!r}: names the product")
+        if code in PROGRAM_STATEMENTS[program]:
+            continue
+        if why := form_fault(code, said, values, table) or fault(said):
+            wrong.append(f"{code} {said!r}: {why}")
+    assert not wrong, f"{program}'s messages to reword (R3.11):\n" + "\n".join(wrong)
+
+
+@pytest.mark.parametrize("program", sorted(PROGRAMS))
+def test_each_programs_statements_are_in_its_table(program):
+    table = json.loads(PROGRAMS[program].read_text())["messages"]
+    assert PROGRAM_STATEMENTS[program] <= set(table)
 
 
 def test_every_refusal_of_a_new_password_names_the_problem():
