@@ -16,7 +16,10 @@ ECHARTS = "**/vendor/echarts/**"
 
 
 def _card(page, heading: str):
-    return page.locator(".card", has=page.locator("h3", has_text=heading))
+    """The first chart of the card with this heading, its tools with it: a retirement's card
+    draws its fan, then its Balance by Bucket (S6.5.5)."""
+    card = page.locator(".card", has=page.locator("h3", has_text=heading))
+    return card.locator("div:has(> .chart-tools)").first
 
 
 def _shows_its_table(page, card, problems, heads: int) -> None:
