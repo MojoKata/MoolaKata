@@ -86,7 +86,15 @@ def test_a_plan_made_active_while_the_dialog_is_open_is_asked_about_anew(browser
         page.click('.toolbar button:has-text("Make Active")')
         wait(page, '.dialog:has-text("Race car is active on")', problems)
         # Meanwhile, elsewhere, the trip is made active in the car's place.
-        confirm = {"confirm": [{"code": "replaces-active", "id": car["id"]}]}
+        confirm = {
+            "confirmation": [
+                {
+                    "recordId": car["id"],
+                    "code": "question.active-replaced",
+                    "answer": "answer.replace-it",
+                }
+            ]
+        }
         made(h.c.post(f"/ui/api/projections/{trip['id']}/activate", json=confirm))
         page.click('.dialog footer button:has-text("Make Active")')
         wait(page, '.dialog:has-text("Another plan became active meanwhile")', problems)

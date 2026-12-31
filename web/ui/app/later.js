@@ -1,5 +1,5 @@
 // What the frame loads after its first paint (requirements S17.3.4): the kit's dialogs, menus,
-// pickers and question, and its fields, by import() at the first quiet moment once a screen has
+// pickers and questions, and its fields, by import() at the first quiet moment once a screen has
 // drawn, so they are usually there before their first use; a use that comes sooner loads them
 // at once and waits for them.
 import { useEffect, useState } from 'preact/hooks';
@@ -7,7 +7,8 @@ import { html } from './html.js';
 
 /**
  * @typedef {{ dialog: typeof import('../kit/dialog.js'), menu: typeof import('../kit/menu.js'),
- *   picker: typeof import('../kit/picker.js'), confirm: typeof import('../kit/confirm.js') }} Hosts
+ *   picker: typeof import('../kit/picker.js'), confirm: typeof import('../kit/confirm.js'),
+ *   questions: typeof import('../kit/questions.js') }} Hosts
  */
 
 /** @type {Promise<Hosts> | null} */
@@ -15,7 +16,7 @@ let loading = null;
 
 /**
  * The kit's overlays (a dialog, a menu, a picker's list, the question asked before a
- * destructive action), loaded once. Each module says its host as it loads (kit/setup.js's
+ * destructive action, a save's questions), loaded once. Each module says its host as it loads (kit/setup.js's
  * `hostsHere`), and the frame draws it from then on.
  */
 export function loadHosts() {
@@ -24,7 +25,14 @@ export function loadHosts() {
     import('../kit/menu.js'),
     import('../kit/picker.js'),
     import('../kit/confirm.js'),
-  ]).then(([dialog, menu, picker, confirm]) => ({ dialog, menu, picker, confirm }));
+    import('../kit/questions.js'),
+  ]).then(([dialog, menu, picker, confirm, questions]) => ({
+    dialog,
+    menu,
+    picker,
+    confirm,
+    questions,
+  }));
   return loading;
 }
 

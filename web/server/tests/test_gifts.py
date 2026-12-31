@@ -236,11 +236,9 @@ def test_a_giver_who_leaves_a_plan_loses_its_gifts_their_own_too_once_asked(doe)
     saved(change(doe.john, "Gift", book, planId=None))
     leave = {"givers": {"add": [], "remove": [doe.john_id]}}
     r = change(doe.john, "GfPln", read(doe.john, p["id"]), **leave)
-    assert asked(r) == ["leave-gifts"]
-    assert r.json()["asks"][0]["message"] == (
-        "This gift of yours stays with the plan, and you no longer see it: “Kite”. Take it "
-        "out of the plan first to keep it."
-    )
+    assert asked(r) == ["question.gifts-left"]
+    values = r.json()["confirm"][0]["values"]
+    assert values["n"] == 1 and [x["values"] for x in values["gifts"]] == [{"name": "Kite"}]
     assert (
         change(doe.john, "GfPln", read(doe.john, p["id"]), confirm=True, **leave).status_code == 200
     )

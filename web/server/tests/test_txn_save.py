@@ -26,7 +26,7 @@ def new(prefix: str) -> str:
 
 
 def save(c, ops, confirm=()):
-    return c.post("/ui/api/save", json={"ops": ops, "confirm": list(confirm)})
+    return c.post("/ui/api/save", json={"ops": ops, "confirmation": list(confirm)})
 
 
 def made(c, acct, cat, parts):
@@ -130,8 +130,8 @@ def test_deleting_a_transaction_in_a_reconciled_period_asks_first(server, frozen
     saved(change(c, "Recon", rec, finished=True))
     t = c.get(f"/ui/api/transactions/{txn}").json()
     r = remove(c, "Txn", t)
-    assert asked(r) == ["reconciled-period"]
-    assert "statement of Oct 31, 2026" in r.json()["asks"][0]["message"]
+    assert asked(r) == ["question.reconciled-changed"]
+    assert "statement of Oct 31, 2026" in r.json()["confirm"][0]["text"]
     assert remove(c, "Txn", t, confirm=True).status_code == 200
     assert c.get(f"/ui/api/transactions/{txn}").status_code == 404
 
@@ -271,8 +271,11 @@ def test_a_part_added_in_a_reconciled_period_asks_first_and_one_deleted_says_by_
     part = {"transactionId": txn, "amount": "-100.00", "categoryId": cat["Travel"]}
     ops = [{"op": "create", "entity": "Split", "id": new("Split"), "fields": part}]
     r = save(c, ops)
-    assert asked(r) == ["reconciled-period"]
-    asks = [{"code": x["code"], "id": x["id"]} for x in r.json()["asks"]]
+    assert asked(r) == ["question.reconciled-changed"]
+    asks = [
+        {"recordId": x["recordId"], "code": x["code"], "answer": x["answers"][0]["code"]}
+        for x in r.json()["confirm"]
+    ]
     assert save(c, ops, asks).status_code == 200
     # A part taken away is marked by who took it (schema.md §4.1).
     _, txn = made(c, acct, cat, [("-60.00", {}), ("-40.00", {})])
@@ -502,19 +505,19 @@ def test_a_transfer_paired_or_unpaired_in_a_reconciled_period_asks_first(server,
     sav = new_account(c, name="Savings", type="savings", mask="2222")
     half = add(c, sav["id"], "100.00", "2026-10-25", kind="deposit")
     assert _paired(c, txn) is None
-    assert asked(edit(c, "Txn", path, transferWithId=half["id"])) == ["reconciled-period"]
+    assert asked(edit(c, "Txn", path, transferWithId=half["id"])) == ["question.reconciled-changed"]
     assert _paired(c, txn) is None
     saved(edit(c, "Txn", path, confirm=True, transferWithId=half["id"]))
     assert _paired(c, txn) == half["id"]
-    assert asked(edit(c, "Txn", path, transferWithId=None)) == ["reconciled-period"]
+    assert asked(edit(c, "Txn", path, transferWithId=None)) == ["question.reconciled-changed"]
     saved(edit(c, "Txn", path, confirm=True, transferWithId=None))
     assert (_paired(c, txn), _paired(c, half["id"])) == (None, None)
     # From the other side: the half named is in the reconciled period, so pairing it asks.
     other = f"/ui/api/transactions/{half['id']}"
-    assert asked(edit(c, "Txn", other, transferWithId=txn)) == ["reconciled-period"]
+    assert asked(edit(c, "Txn", other, transferWithId=txn)) == ["question.reconciled-changed"]
     saved(edit(c, "Txn", other, confirm=True, transferWithId=txn))
     # And letting it go asks too: the half it was paired with is the reconciled one.
-    assert asked(edit(c, "Txn", other, transferWithId=None)) == ["reconciled-period"]
+    assert asked(edit(c, "Txn", other, transferWithId=None)) == ["question.reconciled-changed"]
 
 
 def test_tags_changed_on_a_transaction_are_the_savers_own_and_one_taken_off_says_by_whom(
@@ -633,7 +636,7 @@ def test_a_part_changed_in_a_reconciled_period_asks_first(server, frozen):
     saved(change(c, "Txn", c.get(path).json(), cleared=True))
     saved(change(c, "Recon", reconcile(c, acct["id"], "2026-10-31", "-100.00"), finished=True))
     part = c.get(path).json()["splits"][0]
-    assert asked(change(c, "Split", part, memo="breakfast")) == ["reconciled-period"]
+    assert asked(change(c, "Split", part, memo="breakfast")) == ["question.reconciled-changed"]
     saved(change(c, "Split", part, confirm=True, memo="breakfast"))
 
 
@@ -850,9 +853,12 @@ def test_a_part_taken_away_in_a_reconciled_period_asks_first(server, frozen):
            {"op": "update", "entity": "Split", "id": first["id"], "version": first["version"],
             "fields": {"amount": "-100.00"}}]  # fmt: skip
     r = save(c, ops)
-    assert asked(r) == ["reconciled-period", "reconciled-period"]
-    assert {x["id"] for x in r.json()["asks"]} == {first["id"], gone["id"]}
-    asks = [{"code": x["code"], "id": x["id"]} for x in r.json()["asks"]]
+    assert asked(r) == ["question.reconciled-changed", "question.reconciled-changed"]
+    assert {x["recordId"] for x in r.json()["confirm"]} == {first["id"], gone["id"]}
+    asks = [
+        {"recordId": x["recordId"], "code": x["code"], "answer": x["answers"][0]["code"]}
+        for x in r.json()["confirm"]
+    ]
     assert save(c, ops, asks).status_code == 200
     assert [p["amount"] for p in c.get(path).json()["splits"]] == ["-100.00"]
 
@@ -869,7 +875,10 @@ def test_a_save_that_asks_is_judged_whole_once_answered_never_on_what_is_left(se
                        "categoryId": cat["Travel"]}}]  # fmt: skip
     r = save(c, ops)
     assert r.status_code == 409, r.text
-    asks = [{"code": x["code"], "id": x["id"]} for x in r.json()["asks"]]
+    asks = [
+        {"recordId": x["recordId"], "code": x["code"], "answer": x["answers"][0]["code"]}
+        for x in r.json()["confirm"]
+    ]
     r = save(c, ops, asks)
     assert r.status_code == 200, r.text
     assert sorted(str(p["amount"]) for p in c.get(path).json()["splits"]) == ["-40.00", "-60.00"]
@@ -879,8 +888,11 @@ def test_a_save_that_asks_is_judged_whole_once_answered_never_on_what_is_left(se
     ops = [{"op": "update", "entity": "Split", "id": first["id"], "version": first["version"],
             "fields": {"amount": "-1.00"}}]  # fmt: skip
     r = save(c, ops)
-    assert asked(r) == ["reconciled-period"]
-    asks = [{"code": x["code"], "id": x["id"]} for x in r.json()["asks"]]
+    assert asked(r) == ["question.reconciled-changed"]
+    asks = [
+        {"recordId": x["recordId"], "code": x["code"], "answer": x["answers"][0]["code"]}
+        for x in r.json()["confirm"]
+    ]
     assert _errors(save(c, ops, asks))[0][1] == "splits-unbalanced"
 
 
@@ -1031,10 +1043,7 @@ def test_a_picked_lot_that_goes_or_holds_less_asks_and_its_picks_go(server, froz
                 picks=[{"lotId": lot, "quantity": "3"}])  # fmt: skip
     assert sale.status_code == 200, sale.text
     sale_path = f"/ui/api/transactions/{sale.json()['id']}"
-    told = (
-        "The sale of 3 KO on Mar 2, 2026 picks lots of this trade: its picks go, and it takes"
-        " its lots first in, first out."
-    )
+    told = {"quantity": "3", "symbol": "KO", "date": "2026-03-02", "method": "fifo"}
     # A basis fixed keeps the lot, and the pick with it.
     saved(edit(c, "Txn", path, transferLots=[typed[0], {**typed[1], "costBasis": "330"}]))
     assert [p["lotId"] for p in c.get(sale_path).json()["picks"]] == [lot]
@@ -1044,10 +1053,10 @@ def test_a_picked_lot_that_goes_or_holds_less_asks_and_its_picks_go(server, froz
                     {"transferLots": [{**typed[0], "quantity": "5"}]},
                     {"kind": "transfer-out", "costBasis": None, "transferLots": None}):  # fmt: skip
         r = edit(c, "Txn", path, **change_)
-        assert asked(r) == ["picks-dropped"], change_
-        assert r.json()["asks"][0]["message"] == told
+        assert asked(r) == ["question.picks-dropped"], change_
+        assert r.json()["confirm"][0]["values"] == told
     r = drop(c, "Txn", path)
-    assert asked(r) == ["picks-dropped"]
+    assert asked(r) == ["question.picks-dropped"]
     (pick,) = c.get(sale_path).json()["picks"]
     saved(edit(c, "Txn", path, confirm=True, transferLots=[{**typed[0], "quantity": "5"}]))
     assert c.get(sale_path).json()["picks"] == []

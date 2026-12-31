@@ -769,6 +769,11 @@ export class Draft {
   #tick = signal(0);
   /** The questions the last save asked (S12.15.4). @type {any[]} */
   asks = [];
+  /** The answers given to the questions asked so far, each `{recordId, code, answer}`,
+   * sent with every save until the draft changes (S13.8.11.5). @type {any[]} */
+  #answers = [];
+  /** What the draft held when they were given. */
+  #answeredAt = '';
   /** A refusal that belongs to no record. @type {import('../kit/amount.js').Words | null} */
   formError = null;
   /** Whether the last save was refused for want of the password again (S13.7.2). */
@@ -968,11 +973,29 @@ export class Draft {
   }
 
   /**
-   * Save the draft. `confirmAsks` confirms the questions the last save asked, by name.
-   * @param {{ confirmAsks?: boolean }} [o]
+   * Answers to the questions the last save asked, kept with the earlier ones while the draft
+   * holds what they were given for: a change drops them all, as a question answered was about
+   * the changes it was asked of (S12.15.4).
+   * @param {{ recordId: string, code: string, answer: string }[]} given
+   */
+  answer(given) {
+    if (this.#answeredAt !== this.fingerprint()) this.#answers = [];
+    const key = (/** @type {any} */ a) => `${a.recordId} ${a.code}`;
+    const now = new Set(given.map(key));
+    this.#answers = [...this.#answers.filter((a) => !now.has(key(a))), ...given];
+    this.#answeredAt = this.fingerprint();
+  }
+
+  /** The answers a save sends: none once the draft changed since they were given. */
+  answers() {
+    return this.#answeredAt === this.fingerprint() ? [...this.#answers] : [];
+  }
+
+  /**
+   * Save the draft, with the answers given to its questions so far (`answer`).
    * @returns {Promise<Outcome>}
    */
-  async save(o = {}) {
+  async save() {
     // Nothing is sent while a field holds text that doesn't read: its reason is at the field.
     if (this.records.some((r) => !r.removed && r.unread)) {
       for (const r of this.records) if (!r.removed && r.unread) r.refuseUnread();
@@ -983,8 +1006,10 @@ export class Draft {
     }
     const ops = this.ops();
     if (!ops.length) return { status: 'saved', saved: [] };
-    const confirm = o.confirmAsks ? this.asks.map((a) => ({ code: a.code, id: a.id })) : [];
-    const body = { ops, confirm };
+    const confirmation = this.answers();
+    // Sent for other changes than they answered, they are dropped: asked again, as new.
+    if (!confirmation.length) this.#answers = [];
+    const body = { ops, confirmation };
     // A retry of the same ops keeps its key, so a lost answer can't save twice (S13.8.8).
     const text = canonical(body);
     if (text !== this.#lastBody || !this.#key) {
@@ -996,12 +1021,14 @@ export class Draft {
     try {
       const answer = await this.post(body, this.#key);
       this.asks = [];
+      this.#answers = [];
       return { status: 'saved', saved: answer?.saved || [] };
     } catch (e) {
       const err = /** @type {any} */ (e);
       if (err?.status === 412) return { status: 'stale' };
-      if (err?.status === 409 && err.code === 'confirm-needed') {
-        this.asks = err.body?.asks || [];
+      if (err?.status === 409 && err.code === 'confirmation-needed') {
+        // Only what is not answered yet: each question asked once (S13.8.11.5).
+        this.asks = err.body?.confirm || [];
         this.#tick.value++;
         return { status: 'asks', asks: this.asks };
       }

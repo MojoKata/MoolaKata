@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import Field
 from sqlalchemy import false, select
 
-from .. import access, activity, clock, documents, gifts, people, webaddress
+from .. import access, activity, clock, documents, gifts, people, webaddress, words
 from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all
 from ..gifts import holidays
 from ..people import owners, tree
@@ -1091,13 +1091,10 @@ def _ask_leaving(ctx, gp: GiftPlan) -> None:
         )
     )
     if mine:
-        them = "them" if len(mine) > 1 else "it"
-        stay = "These gifts of yours stay" if len(mine) > 1 else "This gift of yours stays"
         ctx.ask(
-            "leave-gifts",
-            f"{stay} with the plan, and you no longer see {them}: "
-            f"{gifts._and([f'“{d}”' for d in mine])}. Take {them} out of the plan first to "
-            f"keep {them}.",
+            "question.gifts-left",
+            n=len(mine),
+            gifts=[words.entry("said-quoted", name=d) for d in mine],
         )
 
 
@@ -1134,12 +1131,7 @@ def _plan_delete(ctx, gp: GiftPlan) -> None:
         )
     )
     if inside:
-        n = len(inside)
-        ctx.ask(
-            "plan-gifts",
-            f"{n} gift{'s are' if n > 1 else ' is'} in this plan: "
-            f"{'they are' if n > 1 else 'it is'} deleted with it.",
-        )
+        ctx.ask("question.plan-gifts-deleted", n=len(inside))
     title = _title_of(s, gp.id)
     now = clock.now()
     for g in inside:

@@ -1738,11 +1738,15 @@ function MakeActive({ close, p }) {
   const asks = useList(`/projections/${p.id}/replaces`);
   const others = /** @type {any[] | null} */ (asks.data);
   const go = useSubmit(async () => {
-    const confirm = (others || []).map((o) => ({ code: 'replaces-active', id: o.id }));
+    const confirmation = (others || []).map((o) => ({
+      recordId: o.id,
+      code: 'question.active-replaced',
+      answer: 'answer.replace-it',
+    }));
     try {
-      await api.post(`/projections/${p.id}/activate`, { confirm });
+      await api.post(`/projections/${p.id}/activate`, { confirmation });
     } catch (e) {
-      if (/** @type {any} */ (e)?.code !== 'confirm-needed') throw e;
+      if (/** @type {any} */ (e)?.code !== 'confirmation-needed') throw e;
       asks.reload();
       throw new Error(
         msg.text('plan-active-meanwhile'),

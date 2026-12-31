@@ -12,7 +12,7 @@ from fastapi.responses import Response
 from pydantic import Field
 from sqlalchemy import false, select
 
-from .. import access, activity, clock, exactjson, gifts, ids, projections
+from .. import access, activity, clock, exactjson, ids, projections, questions, words
 from ..access import Perms
 from ..errors import (
     FieldError,
@@ -96,29 +96,23 @@ class Activated(Model):
 
 
 class Confirm(Model):
-    """The questions a step asks first, answered (S13.8.11.5): each `{code, id}`."""
+    """The questions a step asks first, answered (S13.8.11.5): each `{recordId, code, answer}`."""
 
-    confirm: list[save.Confirmed] = Field(default_factory=list)
-
-
-REPLACES = "replaces-active"
+    confirmation: list[save.Confirmation] = Field(default_factory=list)
 
 
-def _replacing(other: Projection, shared: list[str], goal: str) -> str:
+REPLACES = "question.active-replaced"
+
+
+def _replacing(other: Projection, shared: list[str], goal: str) -> dict:
     """What making another active asks about one it turns off (S6.7.1): the accounts a savings
     target shares with it, or that it is the plan for the same people or beneficiary."""
-    if shared:
-        # Listed as the dialog lists them (Intl.ListFormat's English): A, B, and C.
-        names = (
-            shared[0]
-            if len(shared) == 1
-            else " and ".join(shared)
-            if len(shared) == 2
-            else ", ".join(shared[:-1]) + ", and " + shared[-1]
-        )
-        return f"{other.name} is active on {names}."
-    who = "beneficiary" if goal == "education" else "people"
-    return f"{other.name} is the active plan for the same {who}."
+    return {
+        "name": other.name,
+        "shared": "yes" if shared else "no",
+        "accounts": [words.entry("said-name", name=x) for x in shared],
+        "goal": goal,
+    }
 
 
 class Replaced(Model):
@@ -839,17 +833,17 @@ def activate(
     """At most one active per subject (S6.7.1): those it replaces go back to being scenarios,
     each asked about first as a question (S13.8.11.5) and turned off only once confirmed. Its
     median path and 10th–90th band as of today become its baseline (S6.7.2)."""
-    confirmed = {(a.code, a.id) for a in (body.confirm if body else [])}
+    given = save.answered(body.confirmation if body else [])
     with server(request).db.tx(user=c.id) as s:
         p, _ = _get(s, c.id, projection_id, "configurable")
         others = projections.replaces(s, c.id, p)
         asks = [
-            {"code": REPLACES, "id": o.id, "message": _replacing(o, shared, p.goal)}
+            questions.asked(o.id, REPLACES, _replacing(o, shared, p.goal))
             for o, shared in others
-            if (REPLACES, o.id) not in confirmed
+            if questions.answer(given, o.id, REPLACES) is None
         ]
         if asks:
-            raise Problem(409, "confirm-needed", {"of": "projection"}, extra={"asks": asks})
+            raise Problem(409, "confirmation-needed", {"of": "projection"}, extra={"confirm": asks})
         replaced = []
         for other, _shared in others:
             other.active, other.baseline, other.baselineAt = False, None, None
@@ -1207,11 +1201,12 @@ def _assumptions_delete(ctx, row: AssumptionSet) -> None:
         if json.loads(p.inputs).get("assumptionSetId") == row.id
     ]
     if using:
-        names = gifts._and(sorted(p.name for p in using))
-        them = "they will" if len(using) > 1 else "it will"
-        default = assumptions.name_of(s, c.id)
-        ctx.ask("set-in-use", f"{names} {'use' if len(using) > 1 else 'uses'} it: "
-                f"{them} follow your default, {default}.")  # fmt: skip
+        ctx.ask(
+            "question.set-deleted",
+            n=len(using),
+            names=[words.entry("said-name", name=x) for x in sorted(p.name for p in using)],
+            default=assumptions.name_of(s, c.id),
+        )
         for p in using:
             inputs = json.loads(p.inputs)
             inputs.pop("assumptionSetId")

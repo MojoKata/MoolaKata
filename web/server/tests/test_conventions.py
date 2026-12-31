@@ -113,7 +113,12 @@ def test_the_document_lists_the_problems_and_their_codes():
 
     doc = contract.openapi_document()
     codes = doc["components"]["schemas"]["Problem"]["properties"]["code"]["enum"]
-    for code in ("closed-year", "version-required", "rule-sets-nothing", "uploads-in-flight"):
+    for code in (
+        "confirmation-needed",
+        "version-required",
+        "rule-sets-nothing",
+        "uploads-in-flight",
+    ):
         assert code in codes, code
     for path, ops in doc["paths"].items():
         for method, op in ops.items():

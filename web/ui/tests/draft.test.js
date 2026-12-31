@@ -201,22 +201,74 @@ Deno.test('a checkpoint puts back what a dialog opened from a dialog changed', (
   equal(d.records.length, 1);
 });
 
-Deno.test('questions are confirmed by name, and a retry keeps its key', async () => {
-  const asked = Object.assign(new Error('Cannot save this without your confirmation.'), {
+const TXN = 'Txn_01k8nfgq4g0000000000000000';
+/** A 409 asking the questions given, each by its record and code (S13.8.11.5). @param {string[]} codes */
+function asking(...codes) {
+  return Object.assign(new Error('Save not made: it needs your confirmation'), {
     status: 409,
-    code: 'confirm-needed',
-    body: { asks: [{ code: 'closed-year', id: 'Txn_01k8nfgq4g0000000000000000', message: '…' }] },
+    code: 'confirmation-needed',
+    body: {
+      confirm: codes.map((code) => ({
+        recordId: TXN,
+        code,
+        text: '…? …',
+        answers: [{ code: 'answer.change-it', text: 'Change It' }],
+      })),
+    },
     errors: [],
   });
-  const { d, sent } = draft(asked);
+}
+/** @param {string} code */
+const answered = (code) => ({ recordId: TXN, code, answer: 'answer.change-it' });
+
+Deno.test('questions are answered by record and code, and a retry keeps its key', async () => {
+  const { d, sent } = draft(asking('question.filed-gains-changed'));
   d.load(Txn, read()).set('payee', 'New');
-  equal((await d.save()).status, 'asks');
+  const o = await d.save();
+  equal(o.status, 'asks');
+  equal(o.status === 'asks' && o.asks.map((/** @type {any} */ a) => a.code), [
+    'question.filed-gains-changed',
+  ]);
   equal((await d.save()).status, 'asks');
   equal(sent[0].key, sent[1].key, 'the same ops keep their key');
+  equal(sent[0].body.confirmation, [], 'nothing answered yet');
+  d.answer([answered('question.filed-gains-changed')]);
   d.post = (body, key) => (sent.push({ body, key }), Promise.resolve({ saved: [{ id: 'x' }] }));
-  equal((await d.save({ confirmAsks: true })).status, 'saved');
-  equal(sent[2].body.confirm, [{ code: 'closed-year', id: 'Txn_01k8nfgq4g0000000000000000' }]);
+  equal((await d.save()).status, 'saved');
+  equal(sent[2].body.confirmation, [answered('question.filed-gains-changed')]);
   truthy(sent[2].key !== sent[1].key, 'other ops, another key');
+});
+
+Deno.test('a second round sends the first answers with its own', async () => {
+  const { d, sent } = draft(asking('question.reconciled-changed'));
+  d.load(Txn, read()).set('payee', 'New');
+  await d.save();
+  d.answer([answered('question.reconciled-changed')]);
+  d.post = (
+    body,
+    key,
+  ) => (sent.push({ body, key }), Promise.reject(asking('question.picks-dropped')));
+  const o = await d.save();
+  equal(o.status === 'asks' && o.asks.map((/** @type {any} */ a) => a.code), [
+    'question.picks-dropped',
+  ], 'only the new question');
+  d.answer([answered('question.picks-dropped')]);
+  equal(d.answers(), [answered('question.reconciled-changed'), answered('question.picks-dropped')]);
+});
+
+Deno.test('the answers are dropped when the draft changes', async () => {
+  const { d, sent } = draft(asking('question.reconciled-changed'));
+  const t = d.load(Txn, read());
+  t.set('payee', 'New');
+  await d.save();
+  d.answer([answered('question.reconciled-changed')]);
+  t.set('payee', 'Newer');
+  equal(d.answers(), [], 'asked of other changes');
+  await d.save();
+  equal(sent.at(-1)?.body.confirmation, []);
+  // Saved since with other changes, they are gone: set back, they are answered again.
+  t.set('payee', 'New');
+  equal(d.answers(), []);
 });
 
 Deno.test('a refusal lands on its record and field; a stale version saves nothing', async () => {

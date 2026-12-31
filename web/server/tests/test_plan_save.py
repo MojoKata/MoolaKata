@@ -31,7 +31,7 @@ def lines(c, b, m):
 
 
 def save(c, ops, confirm=()):
-    return c.post("/ui/api/save", json={"ops": ops, "confirm": list(confirm)})
+    return c.post("/ui/api/save", json={"ops": ops, "confirmation": list(confirm)})
 
 
 def update(line, **fields):
@@ -143,11 +143,12 @@ def test_a_reserve_that_stops_while_it_holds_money_is_asked_by_name(server, froz
     line = lines(c, b, "2026-12")[repair]
     ops = [update(line, target=None, fromMonth="2026-12-01")]
     r = save(c, ops)
-    assert r.status_code == 409 and r.json()["code"] == "confirm-needed"
-    (ask,) = r.json()["asks"]
-    assert ask["code"] == "balance-dropped" and ask["id"] == line["id"]
-    assert "200.00" in ask["message"]
-    r = save(c, ops, confirm=[{"code": "balance-dropped", "id": line["id"]}])
+    assert r.status_code == 409 and r.json()["code"] == "confirmation-needed"
+    (ask,) = r.json()["confirm"]
+    assert ask["code"] == "question.reserve-ended" and ask["recordId"] == line["id"]
+    assert ask["values"]["held"] == "200.00"
+    answer = {"recordId": line["id"], "code": ask["code"], "answer": "answer.change-it"}
+    r = save(c, ops, confirm=[answer])
     assert r.status_code == 200, r.text
     assert row(month(c, b, "2026-12"), "Transportation › Car maintenance")["target"] is None
 

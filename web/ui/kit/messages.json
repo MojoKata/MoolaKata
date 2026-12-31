@@ -67,6 +67,7 @@
     "plan-active-meanwhile": "Plan not made active: another plan became active meanwhile, and is named above now",
     "price-key-invalid": "<subject>Key</subject> must be the key as the source gives it: 8 to 200 characters, with no spaces",
     "price-key-required": "<subject>Key</subject> is required",
+    "questions-cancelled": "Save not made: a question was cancelled",
     "sats-unread": "<subject>Value</subject> must be whole sats, such as 12,345,678",
     "set-name-required": "<subject>Name</subject> is required",
     "tag-no-match": "<subject>Value</subject> must be one from the list",

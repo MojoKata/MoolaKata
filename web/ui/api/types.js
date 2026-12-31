@@ -837,17 +837,19 @@
  */
 
 /**
- * @typedef {Object} Confirmation
+ * A question answered (S13.8.11.5): its record, its code and the answer's code.
+ * @typedef {Object} Confirmation_Input
+ * @property {string} recordId
+ * @property {string} code
+ * @property {string} answer
+ */
+
+/**
+ * @typedef {Object} Confirmation_Output
  * @property {string} at
  * @property {string} fingerprint
  * @property {boolean} matched
  * @property {string} [how]
- */
-
-/**
- * @typedef {Object} Confirmed
- * @property {string} code
- * @property {string} id
  */
 
 /**
@@ -2311,7 +2313,7 @@
  * @property {boolean} reminderDue
  * @property {string} dataKeyCreated
  * @property {Array<PreviousKeyOut>} previous
- * @property {Array<Confirmation>} confirmations
+ * @property {Array<Confirmation_Output>} confirmations
  * @property {number} databaseBytes
  * @property {number} secrets
  * @property {number} documents
@@ -4209,14 +4211,13 @@
  *   | "clock-skew"
  *   | "closed-before-transaction"
  *   | "closed-in-future"
- *   | "closed-year"
  *   | "code-invalid"
  *   | "code-used"
  *   | "code-wrong"
  *   | "color-chosen"
  *   | "color-fixed"
  *   | "color-invalid"
- *   | "confirm-needed"
+ *   | "confirmation-needed"
  *   | "connection-label-invalid"
  *   | "connection-not-found"
  *   | "connection-not-own"
@@ -5299,14 +5300,13 @@
  *       | "clock-skew"
  *       | "closed-before-transaction"
  *       | "closed-in-future"
- *       | "closed-year"
  *       | "code-invalid"
  *       | "code-used"
  *       | "code-wrong"
  *       | "color-chosen"
  *       | "color-fixed"
  *       | "color-invalid"
- *       | "confirm-needed"
+ *       | "confirmation-needed"
  *       | "connection-label-invalid"
  *       | "connection-not-found"
  *       | "connection-not-own"
@@ -6850,7 +6850,7 @@
 /**
  * @typedef {Object} SaveIn
  * @property {Array<Op>} ops
- * @property {Array<Confirmed>} [confirm]
+ * @property {Array<Confirmation_Input>} [confirmation]
  */
 
 /**
@@ -8214,9 +8214,9 @@
  */
 
 /**
- * The questions a step asks first, answered (S13.8.11.5): each `{code, id}`.
+ * The questions a step asks first, answered (S13.8.11.5): each `{recordId, code, answer}`.
  * @typedef {Object} moolakata__ui__projections__Confirm
- * @property {Array<Confirmed>} [confirm]
+ * @property {Array<Confirmation_Input>} [confirmation]
  */
 
 /**

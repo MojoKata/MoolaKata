@@ -404,7 +404,7 @@
        but for a category's uses, counted and never named, so it can be cleared (S12.2.6).
    11. **The save** (`POST /ui/api/save`): a form's draft (S12.15) in one request,
        applied in one database transaction or not at all.
-       1. **The request** is `{ops, confirm}`. Each op is `{op, entity, id, version, fields}`:
+       1. **The request** is `{ops, confirmation}`. Each op is `{op, entity, id, version, fields}`:
           `op` is `create`, `update` or `delete`; `entity` the record's prefix (`schema.md`
           §3); `version` the one the record was read at, for an update or a delete (S13.8.6);
           `fields`, for a create, every field, and for an update only those changed, put onto
@@ -425,18 +425,46 @@
           rolls back, each error naming its record's `id` beside its `field`, `code` and
           `message` (S13.8.3). A stale version anywhere refuses the whole save with 412
           `stale-version`, listing each stale record as it stands.
-       5. **Questions.** A change that asks first (`reconciled-period`, `closed-year`,
-          `reserve-balance`, `plan-gifts`) is gathered with the others; the save rolls
-          back and answers 409 `confirm-needed`, listing each question's `code`, record `id`
-          and message. Sent
-          again with `confirm` (a list of `{code, id}`), it goes ahead only when every
-          question it raises is in that list. The checks that span records (a transaction's
-          parts adding up to it) and the `closed-year` question are judged once the save's
-          other questions are answered, on everything it does, never on what is left of it
-          while a question waits. A step of its own that asks first does so in the same shape:
-          `POST /ui/api/projections/{id}/activate` answers 409 `confirm-needed` with a
-          `replaces-active` question for each active projection it would turn off (S6.7.1),
-          and goes ahead when sent again with each of them in `confirm`.
+       5. **Questions.** A change that asks first is gathered with the others; the save rolls
+          back and answers 409 `confirmation-needed` with `confirm`, a list of
+          `{recordId, code, text, values, parts, answers}`: the record it is about, the
+          question's code, `question.<subject>-<change>`, its words and its values in pieces
+          (S12.15.4), and the answers it offers, each `{code, text}` of a small shared set
+          (`answer.change-it`). Sent again with `confirmation`, a list of
+          `{recordId, code, answer}`, it goes ahead when every question it raises is answered
+          there with an answer it offers; one not answered so is asked again. The server keeps
+          nothing between rounds: a question is matched by its record and code, asked once per
+          record and code in a save, and a round lists only the questions not yet answered.
+          Cancel is never an answer: it sends nothing. Every answer is one the server acts on:
+          1. `question.filed-gains-changed`, a write moving a filed year's realized gains
+             (S2.8.2): `answer.change-them` makes it and lists it on the tax book;
+             `answer.import-it`, offered in its place at a statement's review, imports it so.
+          2. `question.reconciled-changed`, a transaction of a reconciled period changed
+             (S1.11.6): `answer.change-it` changes it.
+          3. `question.reserve-ended`, a line that stops keeping a balance it holds (S7.10.3):
+             `answer.change-it` ends it, an envelope's money staying in the envelope.
+          4. `question.reserves-ended`, a budget's reserves turned off while some hold money
+             (S7.1.4): `answer.change-them` takes every target off.
+          5. `question.plan-gifts-deleted`, a gift plan with gifts deleted (S7.7.5):
+             `answer.delete-them` deletes them with it.
+          6. `question.gifts-left`, a giver leaving a plan with gifts of their own in it
+             (S7.7.5): `answer.leave-them` leaves them with the plan.
+          7. `question.picks-dropped`, a trade whose lots a later sale picks changed (S2.3):
+             `answer.change-it` drops the picks, the sale taking its lots by its method.
+          8. `question.set-deleted`, an assumption set projections name deleted (S6.3.2.3):
+             `answer.delete-it` deletes it, the projections following the default.
+          9. `question.active-replaced`, below: `answer.replace-it` turns the other off.
+
+          The checks that span records (a transaction's parts adding up to it) and
+          `question.filed-gains-changed` are judged once the save's other questions are
+          answered, on everything it does, never on what is left of it while a question waits;
+          the latter is asked of the save's first record. A route outside the save that moves a
+          filed year's gains answers 409 `confirmation-needed` with that question, and goes ahead
+          when sent again with its code in the `X-MoolaKata-Confirm` header. A step of its own
+          that asks first does so in the same shape: `POST /ui/api/projections/{id}/activate`
+          answers 409 `confirmation-needed` with a `question.active-replaced` question for each
+          active projection it would turn off (S6.7.1), and goes ahead when sent again with
+          each of them answered in `confirmation`.
        6. **After the commit**, the live stream's events (S12.6), alerts and the work that
           follows a change run once for the whole save, and Activity records each change.
        7. **The answer** is 200 with each record the save touched: its id, its new version

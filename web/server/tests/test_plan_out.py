@@ -64,8 +64,8 @@ def test_taking_out_a_line_that_holds_money_asks_and_names_it(server, frozen):
     fun = cat["Entertainment"]
     _ok(save_plan(c, b, "2026-08-01", [{"categoryId": fun, "amount": "100", "rollover": True}]))
     r = save_plan(c, b, "2026-10-01", [])
-    assert r.status_code == 409 and r.json()["asks"][0]["code"] == "balance-dropped"
-    assert "200.00" in r.json()["asks"][0]["message"]
+    assert r.status_code == 409 and r.json()["confirm"][0]["code"] == "question.reserve-ended"
+    assert r.json()["confirm"][0]["values"]["held"] == "200.00"
     _ok(save_plan(c, b, "2026-10-01", [], confirm=True))
     assert [x for x in month(c, b, "2026-10")["rows"] if x["label"] == "Entertainment"] == []
 

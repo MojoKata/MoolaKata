@@ -6,7 +6,7 @@ import { useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { said } from '../kit/amount.js';
 import { api } from '../api/client.js';
-import { andWords, date, today } from '../kit/format.js';
+import { date, today } from '../kit/format.js';
 import { useApi, useSubmit } from '../app/hooks.js';
 import { useTitle } from '../components/frame.js';
 import { Avatar, Failed, Loading } from '../kit/bits.js';
@@ -30,7 +30,7 @@ import { NOT_AN_IMAGE, squareAvatar } from '../components/avatar-pick.js';
 import { copied, num } from '../kit/dec.js';
 import { Draft, Record as Rec } from '../app/draft.js';
 import { Icon } from '../kit/icon.js';
-import { DraftForm, RecField, saveNow, useDraft } from '../components/draft-form.js';
+import { DraftForm, RecField, saveAsking, saveNow, useDraft } from '../components/draft-form.js';
 import { asFields, birthdayError, DAY } from './gift-parts.js';
 import { MODEL_NAMES } from '../app/models.js';
 import { FIELDS } from '../api/fields.js';
@@ -813,22 +813,13 @@ function Assumptions() {
       (e) => toast(e.message),
     );
   const remove = async () => {
+    // One the projections name is asked about by the save's own question, naming them
+    // (S6.3.2.3); any other asks before it is deleted (S12.16).
     const using = /** @type {string[]} */ (shown.usedBy || []);
-    const first = sets.find((x) => x.isDefault)?.name;
-    const sure = await confirmAction({
-      title: `Delete ${shown.name}?`,
-      detail: using.length
-        ? `${andWords(using)} ${
-          using.length > 1 ? 'use it: they will' : 'uses it: it will'
-        } follow your default, ${first}.`
-        : undefined,
-    });
-    if (!sure) return;
+    if (!using.length && !(await confirmAction({ title: `Delete ${shown.name}?` }))) return;
     const d = new Draft();
     d.remove(d.load(AsmRec, shown));
-    let o = await d.save();
-    // The question the server asks for projections that name it was the one just answered.
-    if (o.status === 'asks') o = await d.save({ confirmAsks: true });
+    const o = await saveAsking(d);
     if (o.status !== 'saved') return toast('Nothing was deleted.');
     toast(`${shown.name} deleted`);
     reread(FIRST);

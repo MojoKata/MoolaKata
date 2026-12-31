@@ -1729,8 +1729,8 @@ def test_one_active_education_plan_per_beneficiary(jane):
     # Making it active asks about the same one, for every goal (S6.7.1).
     r = jane.post(f"/ui/api/projections/{b['id']}/activate")
     assert r.status_code == 409
-    assert [x["message"] for x in r.json()["asks"]] == [
-        "College is the active plan for the same beneficiary."
+    assert [x["values"] for x in r.json()["confirm"]] == [
+        {"name": "College", "shared": "no", "accounts": [], "goal": "education"}
     ]
 
 
@@ -1742,12 +1742,9 @@ def test_a_savings_answer_gives_its_median_by_the_date(jane):
     assert r["answer"]["atTarget"] == r["percentiles"]["50"][-1] > 0
 
 
-@pytest.mark.parametrize(
-    ("names", "listed"), [(("A", "B"), "A and B"), (("A", "B", "C"), "A, B, and C")]
-)
-def test_a_savings_target_names_every_account_it_shares(jane, names, listed):
-    """S6.7.1: the question names each account the two share, as a list: two joined by "and",
-    more with commas and a last "and" (as the dialog's English list)."""
+@pytest.mark.parametrize("names", [("A", "B"), ("A", "B", "C")])
+def test_a_savings_target_names_every_account_it_shares(jane, names):
+    """S6.7.1: the question names each account the two share, as a list."""
     from test_accounts import add, new_account
 
     accts = [new_account(jane, name=n, type="savings") for n in names]
@@ -1757,7 +1754,9 @@ def test_a_savings_target_names_every_account_it_shares(jane, names, listed):
     first, second = _saving(jane, "First", on), _saving(jane, "Second", on)
     assert jane.post(f"/ui/api/projections/{first['id']}/activate").status_code == 200
     r = jane.post(f"/ui/api/projections/{second['id']}/activate")
-    assert r.json()["asks"][0]["message"] == f"First is active on {listed}."
+    values = r.json()["confirm"][0]["values"]
+    assert (values["name"], values["shared"]) == ("First", "yes")
+    assert [x["values"]["name"] for x in values["accounts"]] == list(names)
 
 
 def test_an_education_goal_is_for_a_person_never_a_user(server, jane):
@@ -2469,18 +2468,34 @@ def test_an_account_backs_at_most_one_active_savings_target(jane):
         {"id": car["id"], "name": "Car", "accounts": ["Joint Savings"]},
         {"id": trip["id"], "name": "Trip", "accounts": ["Brokerage"]},
     ]
+
     # Asked first, each by name with the accounts they share; a confirm for one of them is
     # not a confirm for both (S13.8.11.5).
-    asks = [
-        {"code": "replaces-active", "id": car["id"], "message": "Car is active on Joint Savings."},
-        {"code": "replaces-active", "id": trip["id"], "message": "Trip is active on Brokerage."},
-    ]
+    def asked(p, account):
+        return {"recordId": p["id"], "code": "question.active-replaced",
+                "answer": "answer.replace-it", "name": p["name"], "account": account}  # fmt: skip
+
+    asks = [asked(car, "Joint Savings"), asked(trip, "Brokerage")]
     for confirm in ([], asks[:1]):
-        body = {"confirm": [{"code": a["code"], "id": a["id"]} for a in confirm]}
+        body = {
+            "confirmation": [
+                {"recordId": a["recordId"], "code": a["code"], "answer": a["answer"]}
+                for a in confirm
+            ]
+        }
         r = jane.post(f"/ui/api/projections/{house['id']}/activate", json=body)
-        assert r.status_code == 409 and r.json()["asks"] == asks[len(confirm) :]
+        assert r.status_code == 409, r.text
+        got = [
+            (x["recordId"], x["values"]["name"], x["values"]["accounts"][0]["values"]["name"])
+            for x in r.json()["confirm"]
+        ]
+        assert got == [(a["recordId"], a["name"], a["account"]) for a in asks[len(confirm) :]]
         assert _active(jane) == {"Car", "Trip", "What if"}
-    both = {"confirm": [{"code": a["code"], "id": a["id"]} for a in asks]}
+    both = {
+        "confirmation": [
+            {"recordId": a["recordId"], "code": a["code"], "answer": a["answer"]} for a in asks
+        ]
+    }
     assert jane.post(f"/ui/api/projections/{house['id']}/activate", json=both).json() == {
         "replaced": ["Car", "Trip"]
     }

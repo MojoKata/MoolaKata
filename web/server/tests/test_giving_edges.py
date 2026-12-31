@@ -1169,11 +1169,13 @@ def test_shares_given_leave_as_shares_out_to_whom_they_were_given_by_the_method_
     }  # fmt: skip
     saved(edit(jane, "Acct", f"/ui/api/accounts/{brk['id']}", lotMethod="lifo"))
     r = edit(jane, "Txn", f"/ui/api/transactions/{buy['id']}", quantity="1", amount="-100.00")
-    assert asked(r) == ["picks-dropped"]
-    assert r.json()["asks"][0]["message"] == (
-        "The sale of 2 VTI on Oct 1, 2026 picks lots of this trade: its picks go, and it takes"
-        " its lots first in, first out."
-    )
+    assert asked(r) == ["question.picks-dropped"]
+    assert r.json()["confirm"][0]["values"] == {
+        "quantity": "2",
+        "symbol": "VTI",
+        "date": "2026-10-01",
+        "method": "specific",
+    }
 
 
 def _basis_missing(c) -> list[tuple]:

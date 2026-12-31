@@ -11,7 +11,6 @@ import datetime as dt
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from decimal import Decimal
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Request
@@ -21,7 +20,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .. import access, clock, exactjson, ids, words
+from .. import access, clock, exactjson, ids, questions
 from ..errors import FieldError, Problem, model_refusal, refuse, refuse_all
 from ..store import scoping
 from ..store.tables._base import AllOf, ByKind, Creates, Via, creates_of
@@ -36,32 +35,36 @@ CLOCK_SLACK = dt.timedelta(days=1)
 
 
 class Asked(Exception):
-    """A change that asks first (S13.8.11.5), raised by `Ctx.ask` when it isn't confirmed."""
+    """A change that asks first (S13.8.11.5), raised by `Ctx.ask` when it isn't answered."""
 
-    def __init__(self, code: str, record_id: str, message: str) -> None:
-        super().__init__(message)
-        self.code, self.record_id, self.message = code, record_id, message
+    def __init__(self, code: str, record_id: str, values: dict[str, Any]) -> None:
+        super().__init__(code)
+        self.code, self.record_id, self.values = code, record_id, values
 
 
 @dataclass
 class Ctx:
     """What a kind's functions are given: the open transaction, who saves, the questions
-    already confirmed, and what to run once the save has committed."""
+    already answered (each answer by its record and question), and what to run once the save
+    has committed."""
 
     s: Session
     caller: Caller
     request: Request
-    confirmed: frozenset[tuple[str, str]]
+    answered: dict[tuple[str, str], str]
     record_id: str = ""
     # What a kind's create learned for its read: a new tax book's dependents left out.
     notes: dict[str, Any] = field(default_factory=dict)
     _after: dict[str, Callable[[], None]] = field(default_factory=dict)
     _verify: dict[str, tuple[str, Callable[[], None]]] = field(default_factory=dict)
 
-    def ask(self, code: str, message: str) -> None:
-        """Go on only when the person confirmed this question about this record."""
-        if (code, self.record_id) not in self.confirmed:
-            raise Asked(code, self.record_id, message)
+    def ask(self, code: str, **values: Any) -> str:
+        """Go on only when the person answered this question about this record: the answer,
+        which the caller acts on (`questions.ANSWERS`)."""
+        a = questions.answer(self.answered, self.record_id, code)
+        if a is None:
+            raise Asked(code, self.record_id, values)
+        return a
 
     def verify(self, key: str, fn: Callable[[], None]) -> None:
         """Run `fn` once after every op, however many ops ask for the same `key`: a check that
@@ -121,14 +124,22 @@ class Op(Model):
     fields: dict[str, Any] = Field(default_factory=dict)
 
 
-class Confirmed(Model):
+class Confirmation(Model):
+    """A question answered (S13.8.11.5): its record, its code and the answer's code."""
+
+    recordId: str
     code: str
-    id: str
+    answer: str
 
 
 class SaveIn(Model):
     ops: list[Op]
-    confirm: list[Confirmed] = Field(default_factory=list)
+    confirmation: list[Confirmation] = Field(default_factory=list)
+
+
+def answered(given: list[Confirmation]) -> dict[tuple[str, str], str]:
+    """The answers a request gave, by record and question."""
+    return {(x.recordId, x.code): x.answer for x in given}
 
 
 class Saved(Model):
@@ -313,7 +324,7 @@ class _Outcome:
             point.commit()
         except Asked as a:
             point.rollback()
-            self.asks.append({"code": a.code, "id": a.record_id, "message": a.message})
+            self.ask(a.record_id, a.code, a.values)
         except Problem as p:
             point.rollback()
             if p.status == 412:
@@ -328,6 +339,11 @@ class _Outcome:
             else:
                 self.errors.append(FieldError(None, p.code, p.values, record_id, p.said))
 
+    def ask(self, record_id: str, code: str, values: dict[str, Any]) -> None:
+        """A question, asked once per record and code in a save."""
+        if not any(x["recordId"] == record_id and x["code"] == code for x in self.asks):
+            self.asks.append(questions.asked(record_id, code, values))
+
     def refuse(self, field_: str, code: str, record_id: str, **values) -> None:
         self.errors.append(FieldError(field_, code, values, record_id))
         self.statuses.add(422)
@@ -337,7 +353,7 @@ def apply(s: Session, c: Caller, request: Request, body: SaveIn) -> tuple[list[S
     """Apply the ops in `s`, raising one Problem for everything refused (S13.8.11.4, .5)."""
     if len(body.ops) > MAX_OPS:
         raise Problem(413, "too-many-ops", {"most": MAX_OPS})
-    ctx = Ctx(s, c, request, frozenset((x.code, x.id) for x in body.confirm))
+    ctx = Ctx(s, c, request, answered(body.confirmation))
     # Foreign keys are checked at the commit, so the order of the ops can't break a reference.
     s.execute(text("PRAGMA defer_foreign_keys = ON"))
     out = _Outcome()
@@ -366,24 +382,16 @@ def apply(s: Session, c: Caller, request: Request, body: SaveIn) -> tuple[list[S
     if not (out.stale or out.errors or out.asks) and body.ops:
         from ..taxes import closed
 
-        if any(code == closed.CODE for code, _ in ctx.confirmed):
+        # Asked of the save's first record, the one a dialog opened on.
+        first = body.ops[0].id
+        if questions.answer(ctx.answered, first, closed.CODE):
             closed.confirm(s)
         try:
             closed.check(s)
         except Problem as p:
-            if p.code != closed.CODE:
+            if p.code != "confirmation-needed":
                 raise
-            moves = {int(y): Decimal(v) for y, v in p.extra["moves"].items()}
-            ask = closed.question(moves, p.extra["accountDeleted"])
-            out.asks.append(
-                {
-                    "code": closed.CODE,
-                    "id": body.ops[0].id,
-                    "message": ask.text,
-                    "values": words.wire(ask.code, ask.values),
-                    "parts": words.wire_parts(ask.code, ask.values),
-                }
-            )
+            out.ask(first, closed.CODE, closed.values_of(p))
     errors, statuses, stale, asks = out.errors, out.statuses, out.stale, out.asks
     if stale:
         raise Problem(412, "stale-version", extra={"current": stale})
@@ -391,7 +399,7 @@ def apply(s: Session, c: Caller, request: Request, body: SaveIn) -> tuple[list[S
         status = statuses.pop() if len(statuses) == 1 else 422
         raise Problem(status, "save-refused", {}, errors)
     if asks:
-        raise Problem(409, "confirm-needed", {"of": "save"}, extra={"asks": asks})
+        raise Problem(409, "confirmation-needed", {"of": "save"}, extra={"confirm": asks})
     saved = []
     for op in body.ops:
         kind = KINDS[op.entity]

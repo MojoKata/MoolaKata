@@ -296,7 +296,7 @@
        1. **A call site names a code and its values**, never words: `refuse(field, code,
           **values)`, `FieldError(field, code, values)`, `Problem(status, code, values)` on the
           server, `text(code, values)` in the browser. A code names one problem, and one
-          template; a code an interface names (`confirm-needed`, `locked`, `filter-invalid`)
+          template; a code an interface names (`confirmation-needed`, `locked`, `filter-invalid`)
           keeps it, its cases a `select` over a value.
        2. **The words are made in one place on the server**: where a problem becomes its answer
           (`problem_body`). The answer carries the words (`detail`, each refusal's `message`)

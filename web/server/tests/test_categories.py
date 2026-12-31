@@ -1034,7 +1034,7 @@ def test_a_save_tells_the_savers_own_pages(people, server, monkeypatch):
     told.clear()
     assert jane.post("/ui/api/rules/apply", json={}).json() == {"changed": 0}
     assert told == []
-    r = jane.post("/ui/api/save", json={"ops": [], "confirm": []})
+    r = jane.post("/ui/api/save", json={"ops": [], "confirmation": []})
     assert r.status_code == 200 and told == []
 
 

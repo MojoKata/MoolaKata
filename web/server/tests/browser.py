@@ -343,7 +343,7 @@ def made(r: httpx.Response) -> dict:
 
 def save(c: httpx.Client, ops: list[dict], confirm: list | None = None) -> httpx.Response:
     """A draft's save (S13.8.11), as a dialog sends it."""
-    return c.post("/ui/api/save", json={"ops": ops, "confirm": confirm or []})
+    return c.post("/ui/api/save", json={"ops": ops, "confirmation": confirm or []})
 
 
 @dataclass

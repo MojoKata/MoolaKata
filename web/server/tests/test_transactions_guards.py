@@ -126,11 +126,10 @@ def test_a_sale_is_named_by_the_method_it_was_made_with(server, frozen):
             update(Transaction).where(Transaction.id == sale.json()["id"]).values(lotMethod=None)
         )
     r = edit(c, "Txn", path, transferLots=[{**typed[0], "quantity": "5"}])
-    assert asked(r) == ["picks-dropped"]
-    assert r.json()["asks"][0]["message"] == (
-        "The sale of 3 KO on Mar 2, 2026 picks lots of this trade: its picks go, and it takes"
-        " its lots first in, first out."
-    )
+    assert asked(r) == ["question.picks-dropped"]
+    values = r.json()["confirm"][0]["values"]
+    assert (values["quantity"], values["symbol"], values["date"]) == ("3", "KO", "2026-03-02")
+    assert values["method"] in (None, "fifo")
 
 
 def test_a_reinvestments_other_half_is_none_once_gone_and_none_for_any_other_kind(server):

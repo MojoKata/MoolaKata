@@ -270,7 +270,6 @@ export function TransactionDialog({ close, txn, start, accounts, accountId, from
         : 'Add Transaction'}
       done=${deleting ? 'Deleted' : editing ? 'Saved' : 'Added'}
       discard=${!own && !readOnly}
-      confirm=${deleting ? 'Delete it anyway' : 'Change it anyway'}
       saveWhy=${!own && readOnly && !draft?.changed ? READ_ONLY : null}
       disabled=${own && !draft?.changed}
       extra=${({ save }) =>

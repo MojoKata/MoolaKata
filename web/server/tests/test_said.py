@@ -44,8 +44,8 @@ def test_sent_as_text_when_a_route_made_them_else_as_code_values_and_pieces():
 def test_a_lists_entries_carry_their_own_pieces():
     moves = [words.entry("said-year-move", year=2024, move=D("5")),
              words.entry("said-year-move", year=2025, move=D("-7"))]  # fmt: skip
-    got = said_out(said("said-closed-question", moves=moves, n=2, deleted="no"))
-    assert got.text.startswith("It changes the realized gains of 2024 by +$5.00 and 2025 by −$7.00")
+    got = said_out(said("question.filed-gains-changed", moves=moves, n=2, deleted="no"))
+    assert got.text.startswith("Change the realized gains of 2024 by +$5.00 and 2025 by −$7.00")
     entries = got.values["moves"]
     assert [e["values"]["move"] for e in entries] == ["5.00", "-7.00"]
     assert entries[1]["parts"][-1] == {

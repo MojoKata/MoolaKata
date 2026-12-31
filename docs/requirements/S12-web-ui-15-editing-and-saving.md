@@ -45,9 +45,19 @@
        copies the text. It stays while fields are edited, until its ✕ or the next **Save**,
        which clears it or says what that save came to. A save that asks first (a transaction in
        a reconciled period, an edit to a year whose return is filed, a reserve that stops being
-       kept while it holds money) lists every question together, and the dialog's button that
-       goes ahead (**Save anyway**, **Change it anyway**) confirms exactly those; a question
-       that arises after them is asked again.
+       kept while it holds money, S13.8.11.5) asks its questions in a series of small boxes over
+       the form, one question each, in the words *<what will change>? <what it means>*
+       (*Change a transaction in a reconciled period of Checking (statement of Oct 31, 2026)?
+       The account may no longer match that statement*), its amounts drawn as amounts (S12.3).
+       A question that offers several answers lists them, one to be chosen; one with a single
+       answer is answered by going on. The first of several boxes has **Cancel** and **Next**
+       at its right; one between has **Back** at its left and **Cancel** and **Next** at its
+       right; the last has **Confirm** in place of **Next**, with **Back** at its left after an
+       earlier one; a single question has **Cancel** and **Confirm**. **Back** shows the box
+       before with its answer kept. **Confirm** saves again with every answer; **Cancel**, or
+       Escape, answers nothing, and the form stays as it was, unsaved. A save the answers bring
+       a new question to asks only that one, the earlier answers kept with it; a change to the
+       form drops every answer, so its next save asks again.
     5. **Changed meanwhile.** When a record changed since the form read it (S13.8.6), nothing
        is saved: the form says so in its info bar (S12.15.4), with **Reload**, which opens it
        again from the records as they stand and loses the changes made in it, and, in a

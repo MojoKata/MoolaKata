@@ -466,8 +466,8 @@ def test_an_edit_that_moves_a_filed_years_gains_asks_first(server, couple):
     )
     assert r.status_code == 200, r.text
     r = change(jane, "Txn", sale, amount="1600.00")
-    assert asked(r) == ["closed-year"]
-    assert "gains of 2025" in r.json()["asks"][0]["message"]
+    assert asked(r) == ["question.filed-gains-changed"]
+    assert "gains of 2025" in r.json()["confirm"][0]["text"]
     sale = saved(change(jane, "Txn", sale, confirm=True, amount="1600.00"))
     # A memo isn't a gain: no question asked.
     saved(change(jane, "Txn", sale, memo="sold to rebalance"))
@@ -534,7 +534,7 @@ def test_an_edit_made_anyway_stays_on_the_book_until_amended_or_waved(server, co
     # Filed: the year is closed again, and an edit made anyway is listed afresh.
     saved(change(jane, "Filng", amended, progress="filed", filedOn="2026-06-20"))
     r = edit("1690.00", confirm=False)
-    assert asked(r) == ["closed-year"]
+    assert asked(r) == ["question.filed-gains-changed"]
     assert edit("1690.00", confirm=True).status_code == 200
     assert issues() == [
         "Realized gains changed by −$10.00 after the federal return was filed: Brokerage, 1 edit"

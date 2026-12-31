@@ -4733,7 +4733,32 @@
         "title": "CompareView",
         "type": "object"
       },
-      "Confirmation": {
+      "Confirmation-Input": {
+        "additionalProperties": false,
+        "description": "A question answered (S13.8.11.5): its record, its code and the answer's code.",
+        "properties": {
+          "answer": {
+            "title": "Answer",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "recordId": {
+            "title": "Recordid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "recordId",
+          "code",
+          "answer"
+        ],
+        "title": "Confirmation",
+        "type": "object"
+      },
+      "Confirmation-Output": {
         "additionalProperties": false,
         "properties": {
           "at": {
@@ -4761,25 +4786,6 @@
           "matched"
         ],
         "title": "Confirmation",
-        "type": "object"
-      },
-      "Confirmed": {
-        "additionalProperties": false,
-        "properties": {
-          "code": {
-            "title": "Code",
-            "type": "string"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "id"
-        ],
-        "title": "Confirmed",
         "type": "object"
       },
       "ConnectionOut": {
@@ -13829,7 +13835,7 @@
           },
           "confirmations": {
             "items": {
-              "$ref": "#/components/schemas/Confirmation"
+              "$ref": "#/components/schemas/Confirmation-Output"
             },
             "title": "Confirmations",
             "type": "array"
@@ -23585,14 +23591,13 @@
               "clock-skew",
               "closed-before-transaction",
               "closed-in-future",
-              "closed-year",
               "code-invalid",
               "code-used",
               "code-wrong",
               "color-chosen",
               "color-fixed",
               "color-invalid",
-              "confirm-needed",
+              "confirmation-needed",
               "connection-label-invalid",
               "connection-not-found",
               "connection-not-own",
@@ -24713,14 +24718,13 @@
                   "clock-skew",
                   "closed-before-transaction",
                   "closed-in-future",
-                  "closed-year",
                   "code-invalid",
                   "code-used",
                   "code-wrong",
                   "color-chosen",
                   "color-fixed",
                   "color-invalid",
-                  "confirm-needed",
+                  "confirmation-needed",
                   "connection-label-invalid",
                   "connection-not-found",
                   "connection-not-own",
@@ -28773,11 +28777,11 @@
       "SaveIn": {
         "additionalProperties": false,
         "properties": {
-          "confirm": {
+          "confirmation": {
             "items": {
-              "$ref": "#/components/schemas/Confirmed"
+              "$ref": "#/components/schemas/Confirmation-Input"
             },
-            "title": "Confirm",
+            "title": "Confirmation",
             "type": "array"
           },
           "ops": {
@@ -36404,13 +36408,13 @@
       },
       "moolakata__ui__projections__Confirm": {
         "additionalProperties": false,
-        "description": "The questions a step asks first, answered (S13.8.11.5): each `{code, id}`.",
+        "description": "The questions a step asks first, answered (S13.8.11.5): each `{recordId, code, answer}`.",
         "properties": {
-          "confirm": {
+          "confirmation": {
             "items": {
-              "$ref": "#/components/schemas/Confirmed"
+              "$ref": "#/components/schemas/Confirmation-Input"
             },
-            "title": "Confirm",
+            "title": "Confirmation",
             "type": "array"
           }
         },

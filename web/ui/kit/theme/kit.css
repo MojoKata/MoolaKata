@@ -854,6 +854,15 @@
     gap: 8px;
     margin-top: 14px;
   }
+  /* A question after an earlier one: Back at the left, the rest at the right (S12.15.4). */
+  .dialog-ask-buttons .spacer {
+    flex: 1;
+  }
+  .dialog-ask-box.question .answers {
+    display: grid;
+    gap: 6px;
+    margin-top: 10px;
+  }
   /* One mask, the top one's: a dialog under another, and any dialog under the question, lets
      the mask above it do the darkening, so stacked masks never darken more. */
   .dialog-layer:has(~ .dialog-layer) .scrim,
