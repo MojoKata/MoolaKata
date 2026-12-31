@@ -15,7 +15,7 @@
    is built on by its name, shown off, and change the rest, and it stays built on
    them.
    1. **Built on** chosen accounts, one or several, a portfolio, or a typed amount for a
-      what-if. Built on accounts or a portfolio, it starts from their **current values** each
+      what-if (for a retirement, three: one per bucket, S6.5.1). Built on accounts or a portfolio, it starts from their **current values** each
       time it opens, with their *as of*, and from their allocation by asset class. Built on a
       portfolio its owner no longer reads (deleted, or no longer shared with them), it waits
       for them to choose again: it says *This field is required. [Built on]* in place of its
@@ -44,9 +44,12 @@
       with inflation; a fixed amount rising with inflation; or a percentage of each year's
       balance) set against **other income**: Social Security, a pension, each with its name,
       whose it is, the age it starts at, its amount a month, and whether it rises with
-      inflation, added and removed as rows. The answer: the **chance the money lasts** to the
-      horizon (the youngest's age, 95 by default, at the household's retirement or later),
-      and the balance by age.
+      inflation, added and removed as rows. A withdrawal is what the year needs after tax:
+      drawn from the taxable, tax-deferred and tax-free buckets in its **Draw From** order,
+      after the year's RMDs, and grossed up for the tax it pays (S6.5). The answer: the
+      **chance the money lasts** to the horizon (the youngest's age, 95 by default, at the
+      household's retirement or later), the balance by age, the **taxes over retirement**
+      (the median) and the year **RMDs** start, and whose (S6.5.5).
    2. **Education**, for one beneficiary, built on their 529 accounts (S1.8). The beneficiary's
       birth year and the age school starts give the first year of school, which starts on
       Sep 1; contributions go on until then. A birth year not set is refused at Save, by name,
@@ -66,11 +69,14 @@
 3. **Assumptions**, kept per user in **Profile › Assumptions** as named **sets** (S6.3.2).
    A set holds expected return and volatility for each asset class (US stocks, international
    stocks, bonds, cash, crypto, real estate, metals), general inflation (2.5% by default),
-   education inflation (5% by default) and its bitcoin model (S6.3.1). The shipped figures
+   education inflation (5% by default), the income and gains tax rates a retirement's
+   withdrawals pay (22% and 15% by default, 0% to 60%, S6.5.2) and its bitcoin model
+   (S6.3.1). The shipped figures
    stand until the user saves their own; a save holds every figure, each checked, and what is
    saved is read as saved, never filled in from the shipped ones (R3.11). Every projection
    uses its set, the user's default unless it names another, and overrides a figure where it
-   has its own (an asset class's return or volatility, or inflation; a blank one follows its
+   has its own (an asset class's return or volatility, inflation, or for a retirement a tax
+   rate; a blank one follows its
    set), so the user's projections and the payoff planner (S6.10) agree with each other.
    Fees per projection.
    1. **Bitcoin models.** For the bitcoin in what a projection is built on, the user can choose
@@ -141,13 +147,15 @@
       1. **Each year**, the balance grows by its mix of asset classes' returns, each drawn
          log-normal on its own (correlation between classes is not modeled), less fees;
          contributions are added, rising by their growth, until their end (S6.1.2): an age
-         ends them the year the person reaches it, a date part-way through its year; after
-         retirement the withdrawal is taken, less what other income covers. A couple's
+         ends them the year the person reaches it, a date part-way through its year; a
+         retirement's RMDs are taken from each person's required age; after retirement the
+         withdrawal, less what other income covers, is drawn from its buckets in their Draw
+         From order, grossed up for its tax (S6.5). A couple's
          household retires when the last of them does. A target date part-way
          through a year counts that part of it. A run's money **lasts** while it pays each
-         year's need in full (a withdrawal less other income, a year of school), to the cent,
-         whatever is left after: a plan with nothing to pay lasts in every run, and one ending
-         at exactly $0 has lasted.
+         year's need in full (a withdrawal less other income, after tax; a year of school),
+         to the cent, whatever is left after: a plan with nothing to pay lasts in every run,
+         and one ending at exactly $0 has lasted.
       2. **The mix** comes from the holdings of what it is built on: cash and money-market
          funds are cash, bonds and bond funds bonds, crypto crypto, metals metals (precious-
          metal items too, at spot); other funds and shares are US stocks unless their name, or
@@ -167,10 +175,46 @@
       the mix changing over a projection's run as the user describes it (the allocation at
       chosen dates or ages, or a shift from one mix to another over a span), with no
       schedule built in. A projection's mix is the same for its whole run.
-5. **Tax-aware buckets**, later ([F#672](https://github.com/MojoKata/MoolaKata/issues/672)):
-   taxable, tax-deferred and tax-free balances projected apart, with RMDs from the required
-   age by the shipped tax rules and the user's own tax rate on withdrawals. A projection's
-   balances and withdrawals are before tax.
+5. **Tax-aware buckets.** A retirement projection projects its money in three buckets, apart,
+   by how it is taxed, in the deterministic model and in each Monte Carlo run alike. An
+   education goal and a savings target project one balance: a 529 pays for school untaxed, and
+   a savings target draws nothing before its date.
+   1. **Which money is which**, by account type. **Tax-deferred**: a 401(k), a 403(b), a
+      457(b) and a traditional IRA. **Tax-free**: a Roth IRA, and an HSA, read as kept for
+      medical costs. **Taxable**: brokerage, cash, crypto, metals and every other account. A
+      401(k) holding Roth money has a **Roth part** in the projection, the percentage of it
+      that is tax-free, a blank meaning none. Tax-deferred money is its account owner's when
+      they are one of the projection's people, otherwise the first person's. Built on a typed
+      amount, it is typed as three amounts, one per bucket, a blank meaning none, its
+      tax-deferred money the first person's. Each bucket grows by the projection's mix
+      (S6.4.2.2); contributions are split among them as the money is today, all of them
+      taxable while there is none.
+   2. **How each is taxed**, at two rates of the user's own, kept in their assumption set
+      (S6.3) and never worked out from the tax tables: the **income tax rate** on what is
+      drawn from tax-deferred money and on each RMD, and the **gains tax rate** on the gain's
+      share of what is drawn from taxable money. That share starts from the unrealized gain of
+      the accounts' lots today (S3), cash, metals and a holding whose basis is not known yet
+      counting none, a typed amount none, and grows with the returns. What is drawn from
+      tax-free money is untaxed. Other income is set against the need as it is typed.
+   3. **RMDs** come first. From each person's required age, which their birth year sets (72
+      born by 1950, 73 born 1951 to 1959, 75 born 1960 or later), a year's RMD is their
+      tax-deferred money at the end of the year before over the Uniform Lifetime Table's
+      period for their age. The ages and the table are those of IRS Publication 590-B,
+      shipped with the app and updated with it, kept once rather than by tax year. A
+      401(k)'s Roth part, a Roth IRA and an HSA take none. An RMD, less its tax, pays the
+      year's need first; what is left of it after tax is reinvested in the taxable bucket,
+      before retirement too.
+   4. **Draw From**: the order the rest of each year's need is drawn from the buckets, in the
+      projection's inputs, filled in at first as taxable, then tax-deferred, then tax-free and
+      shown as such, since the order is the user's to choose (R1.16). Each withdrawal is
+      grossed up so the need is met after tax; a bucket with nothing left passes to the next.
+   5. **Shown**: the fan stays the total balance. Under it, **Balance by Bucket** shows the
+      median run's three balances (the run in the middle by its final balance) as stacked
+      areas over the same years, the first RMD year marked; as the mix is, it shows only to
+      one shared every account it is built on (S6.1). The answer adds *Taxes over retirement
+      (median): $…*, the median of the runs' taxes over the years, in nominal dollars, and
+      *RMDs from <year> (<person> at <age>)*, the first person to reach their required age
+      with tax-deferred money, when one does within the horizon.
 6. **Scenarios compare** side by side, for example retiring at 60 against 65, or contributing
    $500 more a month. Projections that are not active are the scenarios. **Compare** sets two or
    more projections of one goal type side by side, active or not: each one's answer in a row
