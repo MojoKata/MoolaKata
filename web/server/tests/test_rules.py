@@ -14,6 +14,7 @@ from sqlalchemy import text as sql
 from test_accounts import FIX, add, new_account, upload
 from test_documents import upload as upload_document
 
+from moolakata import words as table
 from moolakata.ids import SYSTEM
 from moolakata.ledger import rules as match
 
@@ -59,13 +60,13 @@ def test_patterns_that_cant_be_kept_are_refused(bad):
         match.compile_pattern(bad)
 
 
-NO_BACKTRACKING = "RE2 has no look-arounds or back-references."
-NO_ATOMIC = "RE2 has no atomic groups, possessive repeats or conditionals."
-FLAGS = "RE2's inline flags are i, m, s and U."
+NO_BACKTRACKING = "pattern-no-lookaround"
+NO_ATOMIC = "pattern-no-atomic"
+FLAGS = "pattern-flags"
 
 
 @pytest.mark.parametrize(
-    ("pattern", "said"),
+    ("pattern", "code"),
     [
         # Every form of Python's syntax that RE2 hasn't: look-arounds,
         (r"re:(?=AMZN)", NO_BACKTRACKING),
@@ -93,17 +94,17 @@ FLAGS = "RE2's inline flags are i, m, s and U."
         (r"re:(?-x)a", FLAGS),
     ],
 )
-def test_what_python_has_and_re2_hasnt_is_refused_in_plain_words(pattern, said):
-    """RE2's syntax (S2.7.1): what Python's has and RE2's hasn't is named, not RE2's text."""
+def test_what_python_has_and_re2_hasnt_is_refused_by_a_code_of_its_own(pattern, code):
+    """RE2's syntax (S2.7.1): what Python's has and RE2's hasn't is named by its code."""
     with pytest.raises(match.Invalid) as e:
         match.compile_pattern(pattern)
-    assert str(e.value) == said
+    assert (e.value.code, e.value.values) == (code, {})
 
 
 def test_any_other_refusal_gives_re2s_reason():
     with pytest.raises(match.Invalid) as e:
         match.compile_pattern("re:(")
-    assert str(e.value) == "Not a regular expression: missing ): (."
+    assert (e.value.code, e.value.values) == ("pattern-invalid", {"why": "missing ): ("})
 
 
 @pytest.mark.parametrize(
@@ -155,7 +156,7 @@ def test_rules_are_kept_in_order_and_first_match_wins(jane):
     c = cats(jane)
     r = make(jane, "Rule", payeeMatch="re:(?=a)", categoryId=c["Food › Groceries"])
     assert r.status_code == 422 and r.json()["errors"][0]["field"] == "payeeMatch"
-    assert r.json()["errors"][0]["message"] == "RE2 has no look-arounds or back-references."
+    assert r.json()["errors"][0]["message"] == table.text("pattern-no-lookaround")
     r = make(jane, "Rule", payeeMatch="kroger")
     assert r.json()["errors"][0]["code"] == "rule-sets-nothing"
     make(jane, "Rule", payeeMatch="kroger", categoryId=c["Food › Groceries"])
@@ -286,45 +287,46 @@ def test_user_text_reaches_a_regular_expression_only_through_a_rule():
 
 
 @pytest.mark.parametrize(
-    ("args", "said"),
+    ("args", "code", "values"),
     [
-        ((b"missing ): (",), "Not a regular expression: missing ): (."),
-        (("as text",), "Not a regular expression: as text."),
-        ((b"bad \xff byte",), "Not a regular expression: bad � byte."),
-        ((), "Not a regular expression: ."),
-        ((b"invalid perl operator: (?<=",), "RE2 has no look-arounds or back-references."),
-        ((b"invalid escape sequence: \\9",), "RE2 has no look-arounds or back-references."),
+        ((b"missing ): (",), "pattern-invalid", {"why": "missing ): ("}),
+        (("as text",), "pattern-invalid", {"why": "as text"}),
+        ((b"bad \xff byte",), "pattern-invalid", {"why": "bad � byte"}),
+        ((), "pattern-invalid", {"why": ""}),
+        ((b"invalid perl operator: (?<=",), "pattern-no-lookaround", {}),
+        ((b"invalid escape sequence: \\9",), "pattern-no-lookaround", {}),
     ],
 )
-def test_re2s_reason_is_read_whatever_form_it_comes_in(args, said):
+def test_re2s_reason_is_read_whatever_form_it_comes_in(args, code, values):
     """RE2 gives its reason as bytes; text, a byte that isn't UTF-8 and none at all read too."""
     import re2
 
-    assert match._refusal(re2.error(*args)) == said
+    got = match._refusal(re2.error(*args))
+    assert (got.code, got.values) == (code, values)
 
 
-AMOUNT = "Must be the amount without its sign: 0 or more."
+AMOUNT = table.text("amount-signed")
 
 
 @pytest.mark.parametrize(
     ("fields", "refused"),
     [
         ({"payeeMatch": "re:(?=a)"},
-         ("payeeMatch", "pattern-invalid", "RE2 has no look-arounds or back-references.")),
+         ("payeeMatch", "pattern-no-lookaround", table.text("pattern-no-lookaround"))),
         ({"direction": "sideways"},
-         ("direction", "direction-invalid", "Must be money in, out, or either.")),
+         ("direction", "direction-invalid", table.text("direction-invalid"))),
         ({"amountMin": "-0.01"}, ("amountMin", "amount-signed", AMOUNT)),
         ({"amountMax": "-0.01"}, ("amountMax", "amount-signed", AMOUNT)),
         ({"amountMin": "10", "amountMax": "9.99"},
-         ("amountMax", "range-invalid", "At least the amount it starts from.")),
+         ("amountMax", "range-invalid", table.text("range-invalid"))),
         ({"accountId": "theirs"},
-         ("accountId", "account-not-changeable", "Must be one of the accounts you can change.")),
-        ({"categoryId": "gone"}, ("categoryId", "category-unknown", ("Must be a category from "
-            "the list."))),
-        ({"payee": "x" * 201}, ("payee", "payee-too-long", "At most 200 characters.")),
-        ({"tags": 11}, ("tagIds", "tags-invalid", "At most 10 tags.")),
+         ("accountId", "account-not-changeable", table.text("account-not-changeable"))),
+        ({"categoryId": "gone"}, ("categoryId", "category-unknown",
+         table.text("category-unknown"))),
+        ({"payee": "x" * 201}, ("payee", "payee-too-long", table.text("payee-too-long"))),
+        ({"tags": 11}, ("tagIds", "tags-invalid", table.text("tags-invalid"))),
         ({"payee": "   ", "categoryId": None},
-         ("categoryId", "rule-sets-nothing", "Must set something: a category, a payee or a tag.")),
+         ("categoryId", "rule-sets-nothing", table.text("rule-sets-nothing"))),
         # Each bound's own side is kept, and an account of the caller's own.
         ({"direction": "in"}, None),
         ({"amountMin": "0", "amountMax": "0"}, None),
@@ -485,10 +487,13 @@ def test_a_rule_deleted_closes_the_list_up_and_its_tags_taken_off_say_by_whom(se
         assert link.deletedById == me
     r = change(jane, "Rule", rules[0], payee="x")
     assert (r.status_code, r.json()["errors"][0]["code"]) == (404, "rule-not-found"), r.text
-    assert r.json()["errors"][0]["message"] == "No such rule."
+    assert r.json()["errors"][0]["message"] == table.text("rule-not-found")
     make_user(server, "john")
     r = change(sign_in(server, "john"), "Rule", b, payee="x")
-    assert (r.status_code, r.json()["errors"][0]["message"]) == (404, "No such rule."), r.text
+    assert (r.status_code, r.json()["errors"][0]["message"]) == (
+        404,
+        table.text("rule-not-found"),
+    ), r.text
 
 
 def test_a_rule_names_an_account_of_the_callers_own_when_changed_too(server, jane):
@@ -513,7 +518,7 @@ def test_five_hundred_rules_and_no_more(server, jane):
     r = make(jane, "Rule", payeeMatch="over", payee="x")
     assert r.status_code == 422, r.text
     e = r.json()["errors"][0]
-    assert (e["code"], e["message"]) == ("too-many-rules", "At most 500 rules.")
+    assert (e["code"], e["message"]) == ("too-many-rules", table.text("too-many-rules"))
 
 
 def test_uncategorized_counts_what_a_rule_would_set_in_the_callers_accounts_alone(server, jane):
@@ -603,18 +608,18 @@ def test_a_rule_matches_by_direction_size_account_and_the_payees_first_500_chara
 
 
 @pytest.mark.parametrize(
-    ("pattern", "said"),
+    ("pattern", "code", "values"),
     [
-        ("", "This field is required."),
-        ("x" * 201, "At most 200 characters."),
-        ("re:", "A regular expression after re:, such as re:^AMZN."),
-        ("RE:  ", "A regular expression after re:, such as re:^AMZN."),
+        ("", "pattern-required", {}),
+        ("x" * 201, "pattern-too-long", {"most": 200}),
+        ("re:", "pattern-empty-re", {}),
+        ("RE:  ", "pattern-empty-re", {}),
     ],
 )
-def test_a_pattern_empty_or_too_long_is_refused_in_its_words(pattern, said):
+def test_a_pattern_empty_or_too_long_is_refused_by_its_code(pattern, code, values):
     with pytest.raises(match.Invalid) as e:
         match.compile_pattern(pattern)
-    assert str(e.value) == said
+    assert (e.value.code, e.value.values) == (code, values)
 
 
 def test_a_pattern_of_200_characters_is_kept():

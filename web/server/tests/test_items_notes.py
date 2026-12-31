@@ -8,8 +8,9 @@ from test_accounts import new_account
 from test_assets import item
 
 from moolakata import clock
+from moolakata import words as msg
 
-WORDS = "At most 20,000 characters."
+WORDS = msg.text("notes-too-long")
 
 
 @pytest.fixture

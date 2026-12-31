@@ -9,7 +9,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from moolakata import ids
+from moolakata import errors, ids
 from moolakata.importers.parsed import ParsedFile, Row, Security
 from moolakata.store.entities.accounts import Account, Instrument, Lot, Transaction
 from moolakata.store.repos import ledger
@@ -130,7 +130,9 @@ def test_an_options_end_the_account_doesnt_hold_is_named_as_people_read_its_cont
     got = _import(book, Row(DAY, "expire", D(0), fitId="E1", security=CALL, quantity=D(1)),
                   name="a.ofx")  # fmt: skip
     assert got.warnings == [
-        "AAPL 18 Dec 26 250 C expired on Oct 1, 2026 was not recorded: Not open in this account. "
+        "AAPL 18 Dec 26 250 C expired on Oct 1, 2026 was not recorded: "
+        + errors.away_from("instrumentId", "nothing-open")
+        + ". "
         "Settle it on Positions."
     ]
 

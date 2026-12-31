@@ -12,6 +12,7 @@ from test_accounts import new_account
 from test_positions import trade
 
 from moolakata import alerts, clock, people
+from moolakata import words as msg
 from moolakata.ids import SYSTEM
 from moolakata.people import tree
 from moolakata.store.entities.education import Person, Relationship
@@ -145,7 +146,7 @@ def test_only_the_person_their_creator_or_an_admin_changes_them(server, two):
     r = remove(jane, "Persn", jane.get(f"/ui/api/persons/{mine}").json())
     assert r.status_code == 422
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        (None, "person-is-user-delete", "Cannot delete a user's person: make the user inactive.")
+        (None, "person-is-user-delete", msg.text("person-is-user-delete"))
     ]
 
 
@@ -543,7 +544,7 @@ def test_a_person_who_is_a_user_is_never_made_private(server, two, admin_client)
             (
                 "private",
                 "person-is-user",
-                "Cannot make a user private: a user is seen by the whole household.",
+                msg.text("person-is-user"),
             )
         ]
     assert not jane.get(f"/ui/api/persons/{bob['id']}").json()["private"]

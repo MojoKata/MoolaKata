@@ -6,7 +6,9 @@ import pytest
 from test_accounts import new_account
 from test_options import _held, frozen, jane, opt  # noqa: F401 (fixtures)
 
-WORDS = ("contracts", "contracts-too-many", "At most 2 contracts.")
+from moolakata import words as msg
+
+WORDS = ("contracts", "contracts-too-many", msg.text("contracts-too-many", {"held": 2}))
 
 
 @pytest.mark.parametrize(

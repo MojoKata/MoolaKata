@@ -13,6 +13,7 @@ from edits import make
 from test_accounts import new_account
 
 from moolakata import clock, tags
+from moolakata import words as msg
 from moolakata.errors import Problem
 from moolakata.store.entities.accounts import TransactionTag
 
@@ -79,7 +80,7 @@ def test_a_private_tag_isnt_made_while_a_public_one_has_its_name_nor_twice(world
     tags.make(s, jane, "work")
     with pytest.raises(Problem) as e:
         tags.make(s, jane, " Work ")
-    assert (e.value.code, e.value.detail) == ("tag-taken", "Already taken: you have a tag work.")
+    assert (e.value.code, e.value.detail) == ("tag-taken", msg.text("tag-taken", {"name": "work"}))
     assert tags.make(s, john, "work").ownerId == john, "John's own private work"
 
 
@@ -119,10 +120,10 @@ def test_tags_named_are_taken_only_as_those_the_user_sees_and_refused_at_tag_ids
         assert (e.value.status, e.value.code, e.value.detail) == (
             422,
             "tag-unknown",
-            "Must be tags of yours or the household's.",
+            msg.text("tag-unknown"),
         )
         assert [(x.field, x.code, x.message) for x in e.value.errors] == [
-            ("tagIds", "tag-unknown", "Must be tags of yours or the household's.")
+            ("tagIds", "tag-unknown", msg.text("tag-unknown"))
         ]
 
 

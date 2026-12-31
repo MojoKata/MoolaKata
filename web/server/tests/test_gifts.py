@@ -4,6 +4,7 @@ what (never a receiver), a gift's purchase and documents, spending, the gift-tax
 deleting a person leaves (S7.8.6). The holidays' dates (S7.7.2)."""
 
 import datetime as dt
+from decimal import Decimal
 
 import pytest
 from conftest import make_user, sign_in
@@ -12,6 +13,8 @@ from test_accounts import add, new_account
 from test_gift_plan_save import T0, doe, frozen, gift, gifts_of, person, plan, plans, read, refused
 
 from moolakata import clock
+from moolakata import words as msg
+from moolakata import words as table
 from moolakata.gifts import holidays
 
 __all__ = ["doe", "frozen"]  # the fixtures, used by name
@@ -99,9 +102,9 @@ LONG = "https://shop.example.com/" + "a" * (2000 - 25)
         (" https://shop.example.com/item?id=1 ", "https://shop.example.com/item?id=1", None),
         ("http://shop.lan/x", "http://shop.lan/x", None),
         (LONG, LONG, None),
-        (LONG + "a", None, "At most 2,000 characters."),
-        ("shop.example.com/item", None, "Must be a web address starting with https:// or http://."),
-        ("javascript:alert(1)", None, "Must be a web address starting with https:// or http://."),
+        (LONG + "a", None, msg.text("link-too-long", {"most": 2000})),
+        ("shop.example.com/item", None, msg.text("link-invalid")),
+        ("javascript:alert(1)", None, msg.text("link-invalid")),
     ],
 )
 def test_a_gifts_link_is_a_web_address(doe, link, kept, error):
@@ -137,7 +140,9 @@ def test_a_gift_within_a_plan_is_for_its_receivers_alone_and_its_occasion_the_pl
     )
     r = make(doe.jane, "Gift", description="X", planId=p["id"], people=[doe.lisa, doe.bart])
     assert refused(r) == [("people", "receivers-not-of-plan")]
-    assert r.json()["errors"][0]["message"] == "Must be this plan's receivers: Bart Doe is not."
+    assert r.json()["errors"][0]["message"] == msg.text(
+        "receivers-not-of-plan", {"names": "Bart Doe", "n": 1}
+    )
     r = make(doe.jane, "Gift", description="X", planId=p["id"], people=[doe.lisa],
              occasion="birthday")  # fmt: skip
     assert refused(r) == [("occasion", "not-of-kind")]
@@ -189,9 +194,7 @@ def test_only_its_maker_takes_a_gift_out_of_its_plan(doe):
     for to in (None, other["id"]):
         r = change(doe.john, "Gift", seen, planId=to)
         assert refused(r) == [("planId", "maker-only")]
-        assert r.json()["errors"][0]["message"] == (
-            "Only Jane, who made it, takes it out of its plan."
-        )
+        assert r.json()["errors"][0]["message"] == msg.text("maker-only", {"name": "Jane"})
     # A giver who isn't its maker changes the rest.
     seen = saved(change(doe.john, "Gift", seen, description="Red kite"))
     g = saved(change(doe.jane, "Gift", seen, planId=other["id"]))
@@ -213,7 +216,7 @@ def test_a_gift_names_its_maker_gone_inactive_since(doe):
     r = change(doe.john, "Gift", seen, planId=None)
     assert (seen["madeByName"], r.json()["errors"][0]["message"]) == (
         "Jane",
-        "Only Jane, who made it, takes it out of its plan.",
+        msg.text("maker-only", {"name": "Jane"}),
     )
 
 
@@ -905,7 +908,6 @@ def test_an_occasion_early_next_year_is_upcoming_late_this_year(doe):
 
 def test_an_occasion_with_nothing_planned_has_planned_a_decimal_zero(doe):
     """What an occasion's gifts cost so far is money, a Decimal, even with none."""
-    from decimal import Decimal
 
     from moolakata import gifts
 
@@ -1230,12 +1232,12 @@ def test_a_linked_reader_is_refused_only_for_a_receiver_who_is_a_user_on_their_s
     ("occasion", "name", "error"),
     [
         ("custom", "x" * 60, None),
-        ("custom", "x" * 61, "At most 60 characters."),
-        ("custom", " ", "This field is required to name the occasion."),
+        ("custom", "x" * 61, msg.text("occasion-name-too-long")),
+        ("custom", " ", msg.text("occasion-name-required")),
         (
             "holiday:x:christmas",
             None,
-            "Must be a birthday, a wedding anniversary, a holiday, or one named.",
+            msg.text("occasion-invalid"),
         ),
         ("holiday:christmas", None, None),
     ],
@@ -1262,22 +1264,24 @@ def test_a_gift_refused_at_several_fields_says_why_at_each(doe):
     r = make(doe.jane, "Gift", description=" ", status="lost", people=[], cost="-1",
              link="nope", occasion="festivus")  # fmt: skip
     assert _said_at(r) == [
-        ("description", "description-missing", "This field is required."),
-        ("status", "status-invalid", "Must be idea, planned, bought, given or received."),
-        ("people", "people-missing", "This field is required."),
-        ("cost", "amount-invalid", "Must be zero or more."),
-        ("link", "link-invalid", "Must be a web address starting with https:// or http://."),
+        ("description", "description-missing", table.text("description-missing")),
+        ("status", "status-invalid", msg.text("status-invalid")),
+        ("people", "people-missing", table.text("people-missing")),
+        ("cost", "amount-invalid", msg.text("amount-invalid")),
+        ("link", "link-invalid", msg.text("link-invalid")),
         (
             "occasion",
             "occasion-invalid",
-            "Must be a birthday, a wedding anniversary, a holiday, or one named.",
+            msg.text("occasion-invalid"),
         ),
     ]
     r = make(doe.jane, "Gift", description="Kite", people=[doe.lisa], status="given")
-    assert _said_at(r) == [("occasionYear", "year-missing", "This field is required.")]
+    assert _said_at(r) == [("occasionYear", "year-missing", msg.text("year-missing"))]
     r = make(doe.jane, "Gift", description="Kite", people=[doe.lisa], status="given",
              occasionYear=1899)  # fmt: skip
-    assert _said_at(r) == [("occasionYear", "year-invalid", "Must be a year from 1900 to 2126.")]
+    assert _said_at(r) == [
+        ("occasionYear", "year-invalid", msg.text("year-invalid", {"last": 2126}))
+    ]
 
 
 def test_a_gift_within_a_plan_is_refused_at_each_field_another_kind_has(doe):
@@ -1290,14 +1294,14 @@ def test_a_gift_within_a_plan_is_refused_at_each_field_another_kind_has(doe):
              occasion="birthday", occasionName="Party", status="received",
              occasionYear=2025, receivers=[doe.jane_id])  # fmt: skip
     assert _said_at(r) == [
-        ("description", "description-missing", "This field is required."),
-        ("occasion", "not-of-kind", "Not a field of the kind chosen."),
-        ("occasionName", "not-of-kind", "Not a field of the kind chosen."),
-        ("status", "received-direct", "Must be a direct gift: a gift received is never in a plan."),
+        ("description", "description-missing", msg.text("description-missing")),
+        ("occasion", "not-of-kind", msg.text("not-of-kind")),
+        ("occasionName", "not-of-kind", msg.text("not-of-kind")),
+        ("status", "received-direct", msg.text("received-direct")),
         (
             "people",
             "receivers-not-of-plan",
-            "Must be this plan's receivers: Bart Doe and Kim Doe are not.",
+            msg.text("receivers-not-of-plan", {"names": "Bart Doe and Kim Doe", "n": 2}),
         ),
     ]
 
@@ -1334,7 +1338,7 @@ def test_a_gifts_purchase_needs_write_on_its_account_when_linked_and_not_after(d
              occasionYear=2026, transactionId=t["id"])  # fmt: skip
     assert r.status_code == 403, r.text
     assert [(e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("share-read-only", "You can read this account but not change it.")
+        ("share-read-only", msg.text("share-read-only", {"what": "account"}))
     ]
     p = plan(doe.jane, [doe.lisa], givers=[doe.jane_id, doe.john_id])
     g = gift(doe.jane, planId=p["id"], people=[doe.lisa], status="bought", occasionYear=2026,
@@ -1350,7 +1354,9 @@ def test_linking_a_purchase_that_isnt_there_says_so(doe):
 
     r = make(doe.jane, "Gift", description="X", people=[doe.lisa], status="bought",
              occasionYear=2026, transactionId=new_id("Txn"))  # fmt: skip
-    assert _said_at(r) == [("transactionId", "transaction-not-found", "No such transaction.")]
+    assert _said_at(r) == [
+        ("transactionId", "transaction-not-found", msg.text("transaction-not-found"))
+    ]
 
 
 def test_a_gift_keeps_a_store_trimmed_blanks_as_none_and_a_thank_you_only_once_received(doe):
@@ -1382,7 +1388,7 @@ def test_a_gift_in_a_plan_one_doesnt_give_in_is_no_such_plan(doe):
     r = make(doe.john, "Gift", description="X", planId=p["id"], people=[doe.lisa])
     assert (r.status_code, _said_at(r)) == (
         404,
-        [("planId", "gift-plan-not-found", "No such gift plan.")],
+        [("planId", "gift-plan-not-found", msg.text("gift-plan-not-found"))],
     )
 
 
@@ -1393,7 +1399,7 @@ def test_a_gift_one_neither_writes_nor_received_is_not_found_to_change(doe, serv
     r = change(dave, "Gift", g, description="Mine now")
     assert r.status_code == 404, r.text
     assert [(e["field"], e["code"], e["message"], e["id"]) for e in r.json()["errors"]] == [
-        (None, "not-found", "Not found", g["id"])
+        (None, "not-found", msg.text("not-found"), g["id"])
     ]
 
 
@@ -1408,14 +1414,12 @@ def test_a_received_gifts_receivers_are_its_recorder_and_active_local_users_with
     gran = person(doe.jane, "Candace Doe")
     base = {"description": "Scarf", "people": [gran], "status": "received", "occasionYear": 2025}
     r = make(doe.jane, "Gift", **base, receivers=[doe.john_id])
-    assert _said_at(r) == [
-        ("receivers", "recorder-receives", "Must include you: whoever records it is one of them.")
-    ]
+    assert _said_at(r) == [("receivers", "recorder-receives", msg.text("recorder-receives"))]
     r = make(doe.jane, "Gift", **base, receivers=[doe.jane_id, there["ann"]])
-    assert _said_at(r) == [("receivers", "receiver-invalid", "Must be a user of this household.")]
+    assert _said_at(r) == [("receivers", "receiver-invalid", msg.text("receiver-invalid"))]
     g = gift(doe.jane, **base, receivers=[doe.jane_id])
     r = change(doe.jane, "Gift", g, receivers={"add": [there["ann"]], "remove": []})
-    assert _said_at(r) == [("receivers", "receiver-invalid", "Must be a user of this household.")]
+    assert _said_at(r) == [("receivers", "receiver-invalid", msg.text("receiver-invalid"))]
     g = gift(doe.jane, **base, receivers=[doe.jane_id, doe.john_id])
     with doe.server.db.tx(unscoped="test: John leaves") as s:
         s.get(User, doe.john_id).active = False
@@ -1491,9 +1495,7 @@ def test_a_receiver_ticking_a_thank_you_is_kept_as_the_recorders_entry(doe):
          receivers=[doe.jane_id, doe.john_id])  # fmt: skip
     [his] = doe.john.get("/ui/api/gifts").json()["items"]
     r = change(doe.john, "Gift", his, notes="Lovely")
-    assert _said_at(r) == [
-        ("notes", "recorder-only", "Only whoever recorded it changes it; tick the thank-you.")
-    ]
+    assert _said_at(r) == [("notes", "recorder-only", msg.text("recorder-only"))]
     saved(change(doe.john, "Gift", his, thankYou=True))
     assert _entries(doe.server, "gift.changed") == [
         ("gift.changed", doe.john_id, None, None, doe.jane_id,

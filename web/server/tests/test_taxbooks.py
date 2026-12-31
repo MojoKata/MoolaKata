@@ -12,6 +12,8 @@ from test_accounts import add, new_account, upload
 from test_save import made_at
 
 from moolakata import clock
+from moolakata import words as msg
+from moolakata import words as table
 
 FIX = Path(__file__).parent / "fixtures"
 
@@ -705,7 +707,7 @@ def test_an_extension_filed_needs_its_new_due_date(couple):
     assert (err["field"], err["code"], err["message"]) == (
         "extendedDue",
         "extended-due-missing",
-        "This field is required.",
+        msg.text("extended-due-missing"),
     )
     d = jane.get(f"/ui/api/tax-books/{last['id']}").json()
     assert d["federalExtendedDue"] == "2026-10-15"
@@ -788,7 +790,7 @@ def test_an_amended_return_filed_before_its_original_is_refused_at_its_filing_da
     assert (e["field"], e["code"], e["message"]) == (
         "filedOn",
         "filed-before-original",
-        "Must be on or after the day the return it amends was filed.",
+        msg.text("filed-before-original"),
     )
     assert make(jane, "Filng", **amends, filedOn="2026-04-10").status_code == 200
     preparing = {**amends, "progress": "in progress", "form": "1040-X (2)"}
@@ -814,14 +816,14 @@ def test_an_original_returns_filing_day_moved_after_its_amendments_is_refused_na
     assert (e["field"], e["code"], e["message"]) == (
         "filedOn",
         "filed-after-amendment",
-        "Must be on or before the day its amended return was filed (Apr 15, 2026).",
+        msg.text("filed-after-amendment", {"amended_on": "2026-04-15"}),
     )
     original = saved(change(jane, "Filng", original, filedOn="2026-04-15"))
     first = next(f for f in r.parent()["filings"] if f["form"] == "1040-X")
     assert remove(jane, "Filng", first).status_code == 200
     bad = change(jane, "Filng", original, filedOn="2026-06-21")
     assert bad.json()["errors"][0]["message"] == (
-        "Must be on or before the day its amended return was filed (Jun 20, 2026)."
+        msg.text("filed-after-amendment", {"amended_on": "2026-06-20"})
     )
     assert later["filedOn"] == "2026-06-20"
     saved(change(jane, "Filng", original, filedOn="2026-06-20"))
@@ -840,20 +842,20 @@ def test_a_new_books_refusals_name_their_field_code_and_words(server, couple):
         e = r.json()["errors"][0]
         return e["field"], e["code"], e["message"]
 
-    recent = ("year", "tax-year-invalid", "Must be a recent tax year.")
+    recent = ("year", "tax-year-invalid", msg.text("tax-year-invalid"))
     assert refused(2015, [a_id]) == recent  # the clock reads 2026
     assert refused(2028, [a_id]) == recent
     assert [book(jane, y, [a_id])["year"] for y in (2016, 2027)] == [2016, 2027]
-    assert refused(2026, [b_id]) == ("filers", "filers-without-you", "Must include you as a filer.")
+    assert refused(2026, [b_id]) == ("filers", "filers-without-you", msg.text("filers-without-you"))
     assert refused(2026, [a_id, c_id]) == (
         "filers",
         "not-married",
-        "Two filers file together only if married on the last day of the year.",
+        msg.text("not-married"),
     )
     assert refused(2027, [a_id]) == (
         "filers",
         "filer-has-a-book",
-        "Already a filer: you are on 2027's tax book.",
+        msg.text("filer-has-a-book", {"year": 2027, "whose": ""}),
     )
 
 
@@ -977,7 +979,7 @@ def test_a_book_made_with_its_carryover_shares_keeps_them(couple):
         assert (e["field"], e["code"], e["message"]) == (
             field,
             "loss-carried-negative",
-            "Must be a loss carried over, as a positive amount.",
+            msg.text("loss-carried-negative"),
         )
     b = book(jane, 2026, [a_id], carryoverShareShort="40.00", carryoverShareLong="150.00")
     d = jane.get(f"/ui/api/tax-books/{b['id']}").json()
@@ -1000,7 +1002,7 @@ def test_a_filer_on_a_book_of_the_year_is_refused_naming_its_other_filer_by_firs
     assert (e["field"], e["code"], e["message"]) == (
         "filers",
         "filer-has-a-book",
-        "Already a filer: you are on 2026's tax book with John.",
+        msg.text("filer-has-a-book", {"year": 2026, "whose": " with John"}),
     )
 
 
@@ -1019,7 +1021,7 @@ def test_a_filers_one_book_a_year_leaves_aside_the_book_it_is_asked_for(server, 
         assert (no.value.errors[0].field, no.value.code, no.value.detail) == (
             "bookId",
             "filer-has-a-book",
-            "Already a filer: you are on 2026's tax book.",
+            msg.text("filer-has-a-book", {"year": 2026, "whose": ""}),
         )
 
 
@@ -1462,7 +1464,7 @@ def test_a_book_account_change_taken_off_or_never_made_is_not_found(couple):
         assert (e["field"], e["code"], e["message"], e["id"]) == (
             None,
             "not-found",
-            "Not found",
+            msg.text("not-found"),
             record["id"],
         )
 
@@ -1483,15 +1485,15 @@ def test_a_dependents_refusals_name_their_field_code_and_words(couple):
         assert r.status_code == 422, r.text
         return [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
 
-    claimed = ("claimedAs", "claimed-as-invalid", "Must be qualifying child or relative.")
-    months = ("months", "months-invalid", "Must be from 0 to 12.")
+    claimed = ("claimedAs", "claimed-as-invalid", msg.text("claimed-as-invalid"))
+    months = ("months", "months-invalid", msg.text("months-invalid"))
     assert refused(kid, claimedAs="dependent") == [claimed]
     assert refused(kid, months=-1) == [months]
     assert refused(kid, months=13) == [months]
     assert refused(kid, claimedAs="dependent", months=13) == [claimed, months]
-    assert refused(pa) == [("personId", "dependent-filer", "A filer is not their own dependent.")]
+    assert refused(pa) == [("personId", "dependent-filer", msg.text("dependent-filer"))]
     assert refused(kid, accountIds=[new_id("Acct")]) == [
-        ("accountIds", "account-not-counted", "Must be accounts this book counts.")
+        ("accountIds", "account-not-counted", msg.text("account-not-counted"))
     ]
 
     # On each bound, kept: a relative who never lived with them, a child all year.
@@ -1499,7 +1501,7 @@ def test_a_dependents_refusals_name_their_field_code_and_words(couple):
         r = dependent(jane, b["id"], who, claimedAs=claim, months=n)
         assert r.status_code == 200, r.text
         assert r.json()["months"] == n
-    assert refused(kid) == [("personId", "dependent-twice", "Already a dependent in this book.")]
+    assert refused(kid) == [("personId", "dependent-twice", msg.text("dependent-twice"))]
 
 
 def test_a_refused_dependents_problem_is_its_first_refusals_code_and_words():
@@ -1518,10 +1520,10 @@ def test_a_refused_dependents_problem_is_its_first_refusals_code_and_words():
     assert problem(claimedAs="dependent", months=13) == (
         422,
         "claimed-as-invalid",
-        "Must be qualifying child or relative.",
+        msg.text("claimed-as-invalid"),
         ["claimedAs", "months"],
     )
-    assert problem(months=13) == (422, "months-invalid", "Must be from 0 to 12.", ["months"])
+    assert problem(months=13) == (422, "months-invalid", msg.text("months-invalid"), ["months"])
 
 
 def test_a_dependent_taken_off_or_never_made_is_not_found_and_a_reader_never_changes_one(
@@ -1548,7 +1550,7 @@ def test_a_dependent_taken_off_or_never_made_is_not_found_and_a_reader_never_cha
     read_only = (
         None,
         "tax-book-read-only",
-        "Cannot change this tax book: it is shared with you to read only.",
+        msg.text("tax-book-read-only"),
         d["id"],
     )
     assert refusal(change(erin, "TxDep", d, **fields), 403) == read_only
@@ -1560,7 +1562,7 @@ def test_a_dependent_taken_off_or_never_made_is_not_found_and_a_reader_never_cha
     gone = {"id": g["id"], "version": g["version"] + 1}
     never = {"id": new_id("TxDep"), "version": 1}
     for record in (gone, never):
-        missing = (None, "not-found", "Not found", record["id"])
+        missing = (None, "not-found", msg.text("not-found"), record["id"])
         assert refusal(change(jane, "TxDep", record, bookId=b["id"], personId=gran), 404) == missing
         assert refusal(remove(jane, "TxDep", record), 404) == missing
 
@@ -1592,17 +1594,17 @@ def test_a_filings_refusals_name_their_field_code_and_words(couple):
         carried={"basis8606": {b_id: "10"}},
         **due,
     ) == [
-        ("place", "place-missing", "This field is required."),
-        ("form", "form-missing", "This field is required."),
-        ("progress", "progress-invalid", "Must say where it is."),
-        ("filingStatus", "filing-status-invalid", "Must be one of the filing statuses."),
-        ("sentBy", "sent-invalid", "Must be e-file or paper."),
-        ("resultKind", "result-invalid", "Must be a refund, an amount owed or nothing."),
-        ("carried.basis8606", "filer-unknown", "Must be one of the book's filers."),
+        ("place", "place-missing", table.text("place-missing")),
+        ("form", "form-missing", table.text("form-missing")),
+        ("progress", "progress-invalid", msg.text("progress-invalid")),
+        ("filingStatus", "filing-status-invalid", msg.text("filing-status-invalid")),
+        ("sentBy", "sent-invalid", msg.text("sent-invalid")),
+        ("resultKind", "result-invalid", msg.text("result-invalid")),
+        ("carried.basis8606", "filer-unknown", msg.text("filer-unknown")),
     ]
     for progress in ("filed", "accepted"):
         assert refused(progress=progress) == [
-            ("filedOn", "filed-on-missing", "This field is required.")
+            ("filedOn", "filed-on-missing", msg.text("filed-on-missing"))
         ]
 
     gone = make(jane, "Filng", bookId=b["id"]).json()
@@ -1610,14 +1612,14 @@ def test_a_filings_refusals_name_their_field_code_and_words(couple):
     elsewhere = make(jane, "Filng", bookId=other["id"]).json()
     for amends in (gone["id"], elsewhere["id"], new_id("Filng")):
         assert refused(form="1040-X", amendsId=amends) == [
-            ("amendsId", "filing-unknown", "Must be one of this book's filings.")
+            ("amendsId", "filing-unknown", msg.text("filing-unknown"))
         ]
 
     paid = add(jane, bank["id"], "1240.00", "2027-05-20", payee="IRS TREAS 310")
     assert remove(jane, "Txn", paid).status_code == 200
     for txn in (paid["id"], new_id("Txn")):
         assert refused(resultKind="refund", resultTransactionId=txn) == [
-            ("resultTransactionId", "transaction-not-found", "No such transaction.")
+            ("resultTransactionId", "transaction-not-found", msg.text("transaction-not-found"))
         ]
 
 
@@ -1754,7 +1756,7 @@ def test_a_filing_taken_off_or_never_made_is_not_found_and_a_reader_never_change
     read_only = (
         None,
         "tax-book-read-only",
-        "Cannot change this tax book: it is shared with you to read only.",
+        msg.text("tax-book-read-only"),
     )
     assert refusal(change(erin, "Filng", f, preparedBy="Erin"), 403) == read_only
     assert refusal(remove(erin, "Filng", f), 403) == read_only
@@ -1764,7 +1766,7 @@ def test_a_filing_taken_off_or_never_made_is_not_found_and_a_reader_never_change
     assert remove(jane, "Filng", g).status_code == 200
     gone = {"id": g["id"], "version": g["version"] + 1}
     never = {"id": new_id("Filng"), "version": 1}
-    missing = (None, "not-found", "Not found")
+    missing = (None, "not-found", msg.text("not-found"))
     for record in (gone, never):
         assert refusal(change(jane, "Filng", record, bookId=b["id"]), 404) == missing
         assert refusal(remove(jane, "Filng", record), 404) == missing
@@ -1789,11 +1791,11 @@ def test_a_documents_filing_and_file_are_checked_and_kept_as_given(server, coupl
         return [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
 
     assert refused(direction="filed", form="Form 8606") == [
-        ("filingId", "filing-missing", "This field is required.")
+        ("filingId", "filing-missing", msg.text("filing-missing"))
     ]
     for filing in (gone["id"], elsewhere["id"]):
         assert refused(direction="filed", form="Form 8606", filingId=filing) == [
-            ("filingId", "filing-unknown", "Must be one of this book's filings.")
+            ("filingId", "filing-unknown", msg.text("filing-unknown"))
         ]
 
     theirs = john.post(
@@ -1846,7 +1848,7 @@ def test_a_document_taken_off_or_never_made_is_not_found_and_a_reader_never_chan
     read_only = (
         None,
         "tax-book-read-only",
-        "Cannot change this tax book: it is shared with you to read only.",
+        msg.text("tax-book-read-only"),
         d["id"],
     )
     assert refusal(change(erin, "TxDoc", d, issuer="Erin"), 403) == read_only
@@ -1858,7 +1860,7 @@ def test_a_document_taken_off_or_never_made_is_not_found_and_a_reader_never_chan
     gone = {"id": g["id"], "version": g["version"] + 1}
     never = {"id": new_id("TxDoc"), "version": 1}
     for record in (gone, never):
-        missing = (None, "not-found", "Not found", record["id"])
+        missing = (None, "not-found", msg.text("not-found"), record["id"])
         assert refusal(change(jane, "TxDoc", record, bookId=b["id"], form="W-2"), 404) == missing
         assert refusal(remove(jane, "TxDoc", record), 404) == missing
 
@@ -1875,11 +1877,9 @@ def test_a_filing_stays_in_its_book_and_never_amends_itself(couple):
         assert r.status_code == 422, r.text
         return [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
 
-    assert refused(bookId=other["id"]) == [
-        ("bookId", "filing-fixed", "Cannot move a filing to another book.")
-    ]
+    assert refused(bookId=other["id"]) == [("bookId", "filing-fixed", msg.text("filing-fixed"))]
     assert refused(form="1040-X", amendsId=f["id"]) == [
-        ("amendsId", "amends-itself", "A filing cannot amend itself.")
+        ("amendsId", "amends-itself", msg.text("amends-itself"))
     ]
 
 
@@ -1995,8 +1995,8 @@ def test_an_estimated_payments_refusals_name_their_field_code_and_words(couple):
         assert r.status_code == 422, r.text
         return [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
 
-    quarter = ("quarter", "quarter-invalid", "Must be 1 to 4.")
-    amount = ("amount", "amount-invalid", "Must be zero or more.")
+    quarter = ("quarter", "quarter-invalid", msg.text("quarter-invalid"))
+    amount = ("amount", "amount-invalid", msg.text("amount-invalid"))
     assert refused(quarter=0, amount="-0.01") == [quarter, amount]
     assert refused(quarter=5) == [quarter]
     assert refused(amount="-100") == [amount]
@@ -2005,7 +2005,7 @@ def test_an_estimated_payments_refusals_name_their_field_code_and_words(couple):
     assert remove(jane, "Txn", gone).status_code == 200
     for txn in (gone["id"], new_id("Txn")):
         assert refused(transactionId=txn) == [
-            ("transactionId", "transaction-not-found", "No such transaction.")
+            ("transactionId", "transaction-not-found", msg.text("transaction-not-found"))
         ]
 
     paid = add(jane, bank["id"], "-1500.00", "2026-04-15", payee="IRS USATAXPYMT")
@@ -2047,7 +2047,7 @@ def test_an_estimated_payment_taken_off_or_never_made_is_not_found(couple):
     gone = {"id": p["id"], "version": p["version"] + 1}
     never = {"id": new_id("EstPy"), "version": 1}
     for record in (gone, never):
-        missing = (None, "not-found", "Not found", record["id"])
+        missing = (None, "not-found", msg.text("not-found"), record["id"])
         fields = {"filingId": f["id"], "quarter": 1, "amount": "200"}
         assert refusal(change(jane, "EstPy", record, **fields)) == missing
         assert refusal(remove(jane, "EstPy", record)) == missing
@@ -2060,7 +2060,7 @@ def test_a_book_keeps_its_year_filers_and_whether_it_copied_last_year(couple):
     jane, john, a_id, b_id = couple
     book(john, 2026, [b_id])
     b = book(jane, 2026, [a_id])
-    fixed = "Cannot change a book's year or filers."
+    fixed = msg.text("book-fixed")
     for k, v in (("year", 2025), ("filers", [a_id, b_id]), ("fromLastYear", False)):
         r = change(jane, "TaxBk", b, **{k: v})
         assert r.status_code == 422, r.text
@@ -2077,7 +2077,7 @@ def test_a_books_carryover_share_is_zero_or_more(couple):
     # below zero is refused at its field (R3.7).
     jane, _, a_id, _ = couple
     b = book(jane, 2026, [a_id])
-    words = "Must be a loss carried over, as a positive amount."
+    words = msg.text("loss-carried-negative")
     for share_ in ("carryoverShareShort", "carryoverShareLong"):
         r = change(jane, "TaxBk", b, **{share_: "-0.01"})
         assert r.status_code == 422, r.text
@@ -2107,7 +2107,7 @@ def test_a_book_shared_to_read_is_never_changed_nor_one_to_write_taken_off(serve
         (
             None,
             "tax-book-read-only",
-            "Cannot change this tax book: it is shared with you to read only.",
+            msg.text("tax-book-read-only"),
             b["id"],
         )
     ]
@@ -2115,7 +2115,7 @@ def test_a_book_shared_to_read_is_never_changed_nor_one_to_write_taken_off(serve
     r = remove(dave, "TaxBk", b)
     assert r.status_code == 403, r.text
     assert [(e["field"], e["code"], e["message"], e["id"]) for e in r.json()["errors"]] == [
-        (None, "filers-only", "Only its filers delete a tax book.", b["id"])
+        (None, "filers-only", msg.text("filers-only"), b["id"])
     ]
     assert jane.get(f"/ui/api/tax-books/{b['id']}").status_code == 200
     assert remove(jane, "TaxBk", b).status_code == 200

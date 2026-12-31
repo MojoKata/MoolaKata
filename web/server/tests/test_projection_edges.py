@@ -12,6 +12,8 @@ from edits import change, default_set, make, new_id, saved
 from test_projections import T0
 
 from moolakata import clock
+from moolakata import words as msg
+from moolakata import words as table
 from moolakata.ids import SYSTEM
 
 
@@ -21,6 +23,12 @@ def jane(server):
     make_user(server, "jane", born=1979)
     yield sign_in(server, "jane")
     clock.fix(None)
+
+
+def bare(unready: list[dict]) -> list[dict]:
+    """Why a projection is not worked out, without the words in pieces each carries (S17.3.11):
+    its field, code, values and words."""
+    return [{k: v for k, v in u.items() if k != "parts"} for u in unready]
 
 
 def refused(r, field, code="input-invalid"):
@@ -174,7 +182,7 @@ def test_a_person_without_a_birth_year_is_refused_by_name(jane):
                               {"personId": "@john", "retireAge": 62}])  # fmt: skip
     refused(r, "inputs.people.1.birthYear", "birth-year-unset")
     assert r.json()["errors"][0]["message"] == (
-        "John's birth year is not set: it is set on Gifts › People."
+        msg.text("birth-year-unset", {"name": "John", "where": "people"})
     )
 
 
@@ -190,10 +198,10 @@ def test_a_person_it_names_no_longer_is_said_in_place_of_its_figures(server, jan
         row.inputs = json.dumps({**json.loads(row.inputs), "people": [{"retireAge": 62}]})
     got = jane.get(f"/ui/api/projections/{p['id']}").json()
     said = [{"field": "inputs.people.0.personId", "code": "person-required", "values": {},
-             "message": "This field is required."}]  # fmt: skip
+             "message": msg.text("person-required")}]  # fmt: skip
     # Away from its field, the headline names it (S12.15.4).
-    headline = "This field is required. [Person]"
-    assert got["result"]["unready"] == said and got["headline"] == headline
+    headline = "Person is required"
+    assert bare(got["result"]["unready"]) == said and got["headline"] == headline
     row = next(x for x in jane.get("/ui/api/projections").json()["items"] if x["id"] == p["id"])
     assert row["headline"] == headline
     refused(change(jane, "Prjct", got, name="Retire again"), "inputs.people.0.personId",
@@ -236,10 +244,10 @@ def test_a_retirement_reads_its_peoples_birth_years_live(jane):
     assert now["result"]["answer"]["retireYear"] == 2045
     saved(change(jane, "Persn", jim, birthYear=None))
     now = jane.get(f"/ui/api/projections/{p['id']}").json()
-    words = "Jim's birth year is not set: it is set on Gifts › People."
+    words = msg.text("birth-year-unset", {"name": "Jim", "where": "people"})
     unset = {"field": "inputs.people.0.birthYear", "code": "birth-year-unset",
              "values": {"name": "Jim", "where": "people"}, "message": words}  # fmt: skip
-    assert now["result"]["unready"] == [unset]
+    assert bare(now["result"]["unready"]) == [unset]
     assert now["result"]["answer"] is None and now["headline"] == words
     r = jane.post(f"/ui/api/projections/{p['id']}/activate")
     refused(r, "inputs.people.0.birthYear", "birth-year-unset")
@@ -259,19 +267,19 @@ def test_a_couple_with_one_not_worked_out_is_unready_by_that_one(server, jane):
     assert remove(jane, "Persn", jim).status_code == 200
     got = jane.get(f"/ui/api/projections/{p['id']}").json()["result"]
     gone = {"field": "inputs.people.1.personId", "code": "person-required", "values": {},
-            "message": "This field is required."}  # fmt: skip
-    assert got["unready"] == [gone]
+            "message": msg.text("person-required")}  # fmt: skip
+    assert bare(got["unready"]) == [gone]
     assert got["answer"] is None
     with server.db.tx(unscoped="test: a retirement naming no one") as s:
         row = s.get(Projection, p["id"])
         row.inputs = json.dumps({**json.loads(row.inputs), "people": []})
     got = jane.get(f"/ui/api/projections/{p['id']}").json()["result"]
-    assert got["unready"] == [
+    assert bare(got["unready"]) == [
         {
             "field": "inputs.people",
             "code": "people-invalid",
             "values": {},
-            "message": "Must be one person, or a couple.",
+            "message": msg.text("people-invalid"),
         }
     ]
 
@@ -283,7 +291,7 @@ def test_a_users_birth_year_not_set_is_set_in_their_profile(server, jane):
     r = _retire(sign_in(server, "john"))
     refused(r, "inputs.people.0.birthYear", "birth-year-unset")
     assert r.json()["errors"][0]["message"] == (
-        "John's birth year is not set: it is set in their Profile."
+        msg.text("birth-year-unset", {"name": "John", "where": "profile"})
     )
 
 
@@ -291,19 +299,19 @@ def test_a_users_birth_year_not_set_is_set_in_their_profile(server, jane):
     ("goal", "inputs", "field", "code", "words"),
     [
         ("savings", {"until": {"age": 50}}, "inputs.until.personId", "person-required",
-         "This field is required."),
+         msg.text("person-required")),
         ("savings", {"until": {"age": 50, "person": 0}}, "inputs.until", "until-invalid",
-         "Must be an age or a date."),
+         msg.text("until-invalid")),
         ("savings", {"until": {"age": 50, "personId": "Prsn_none"}}, "inputs.until.personId",
-         "person-unknown", "Must be a person from the list."),
+         "person-unknown", msg.text("person-unknown")),
         ("savings", {"until": {"date": "2030-01-01"}}, "inputs.until.date", "until-past-target",
-         "Must be before the target date."),
+         msg.text("until-past-target")),
         ("education", {"until": {"age": 18}}, "inputs.until.age", "until-past-school",
-         "Must be before school starts."),
+         msg.text("until-past-school")),
         ("education", {"until": {"date": "2045-09-01"}}, "inputs.until.date", "until-past-school",
-         "Must be before school starts."),
+         msg.text("until-past-school")),
         ("education", {"until": {"age": 10, "person": 0}}, "inputs.until", "until-invalid",
-         "Must be an age or a date."),
+         msg.text("until-invalid")),
     ],
 )  # fmt: skip
 def test_saving_stops_before_its_goal_never_after(jane, goal, inputs, field, code, words):
@@ -342,7 +350,7 @@ def test_an_education_plans_saving_stops_before_its_own_school_start(jane, input
         made(r)
     else:
         refused(r, field, "until-past-school")
-        assert r.json()["errors"][0]["message"] == "Must be before school starts."
+        assert r.json()["errors"][0]["message"] == msg.text("until-past-school")
 
 
 def test_a_savings_target_saves_until_a_household_persons_age(jane):
@@ -360,13 +368,13 @@ def test_a_savings_target_saves_until_a_household_persons_age(jane):
 
     r = car({"age": 13, "personId": lisa})
     refused(r, "inputs.until.age", "until-past-target")
-    assert r.json()["errors"][0]["message"] == "Must be before the target date."
+    assert r.json()["errors"][0]["message"] == msg.text("until-past-target")
     # An age is placed by its year: one reached in the target date's own year is taken.
     made(car({"age": 12, "personId": lisa}))
     r = car({"age": 10, "personId": sam})
     refused(r, "inputs.until.personId", "birth-year-unset-or-date")
     assert r.json()["errors"][0]["message"] == (
-        "Sam Roe's birth year is not set: choose a date, or set it."
+        msg.text("birth-year-unset-or-date", {"name": "Sam Roe"})
     )
     full = _median(jane, "savings", target, cash)
     # Lisa is 10 in 2028: nothing goes in from then.
@@ -415,12 +423,12 @@ def test_saving_to_a_date_already_reached_saves_nothing_more():
 @pytest.mark.parametrize(
     ("date", "code", "words"),
     [
-        ("", "date-invalid", "Must be a date."),
-        (2030, "date-invalid", "Must be a date."),
-        ("someday", "date-invalid", "Must be a date."),
-        ("2026-10-13", "date-past", "Must be a date in the future."),
-        ("2127-01-01", "date-too-far", "Must be a date within 100 years."),
-        ("2200-01-01", "date-too-far", "Must be a date within 100 years."),
+        ("", "date-invalid", msg.text("date-invalid")),
+        (2030, "date-invalid", msg.text("date-invalid")),
+        ("someday", "date-invalid", msg.text("date-invalid")),
+        ("2026-10-13", "date-past", msg.text("date-past")),
+        ("2127-01-01", "date-too-far", msg.text("date-too-far")),
+        ("2200-01-01", "date-too-far", msg.text("date-too-far")),
     ],
 )  # fmt: skip
 def test_an_until_date_is_a_date_in_the_future(jane, date, code, words):
@@ -471,9 +479,9 @@ def test_an_input_no_goal_reads_is_refused_at_its_field(jane, goal, key):
     extra = [e for e in r.json()["errors"] if e["field"] == f"inputs.{key}"]
     unknown = key in ("targetDate", "nonsense")
     assert extra and (extra[0]["code"], extra[0]["message"]) == (
-        ("invalid-extra-forbidden", "Not a field of this record.")
+        ("invalid-extra-forbidden", msg.text("invalid-extra-forbidden"))
         if unknown
-        else ("not-of-kind", "Not a field of the kind chosen.")
+        else ("not-of-kind", msg.text("not-of-kind"))
     )
 
 
@@ -481,22 +489,22 @@ def test_a_retirement_age_is_whole_years(jane):
     """R3.11: a retirement age is a whole number of years, never one cut down to it."""
     r = _retire(jane, people=[{"personId": "@me", "retireAge": 62.5}])
     refused(r, "inputs.people.0.retireAge", "input-not-whole")
-    assert r.json()["errors"][0]["message"] == "Must be a whole number of years."
+    assert r.json()["errors"][0]["message"] == msg.text("input-not-whole")
 
 
 @pytest.mark.parametrize(
     ("inputs", "field", "code", "words"),
     [
-        ({"target": 1000}, "inputs.date", "date-required", "This field is required."),
-        ({"date": "2030-01-01"}, "inputs.target", "input-required", "This field is required."),
+        ({"target": 1000}, "inputs.date", "date-required", table.text("date-required")),
+        ({"date": "2030-01-01"}, "inputs.target", "input-required", table.text("input-required")),
         ({"target": 1000, "date": "someday", "until": {"date": "2029-01-01"}}, "inputs.date",
-         "date-invalid", "Must be a date."),
+         "date-invalid", msg.text("date-invalid")),
         ({"target": 1000, "date": "someday", "until": {"age": 50, "personId": "@jim"}},
-         "inputs.date", "date-invalid", "Must be a date."),
+         "inputs.date", "date-invalid", msg.text("date-invalid")),
         ({"target": 1000, "until": {"date": "2029-01-01"}}, "inputs.date", "date-required",
-         "This field is required."),
+         msg.text("date-required")),
         ({"target": 1000, "date": 20300101, "until": {"date": "2029-01-01"}}, "inputs.date",
-         "date-invalid", "Must be a date."),
+         "date-invalid", msg.text("date-invalid")),
     ],
 )  # fmt: skip
 def test_a_savings_target_is_an_amount_by_a_date_given(jane, inputs, field, code, words):
@@ -517,7 +525,9 @@ def test_an_education_goal_saving_to_an_age_needs_their_birth_year(jane):
              inputs={"beneficiary": {"kind": "person", "id": kid["id"]}, **SCHOOLING,
                      **SPENT, "firstYear": 2040, "until": {"age": 10}})  # fmt: skip
     refused(r, "inputs.until.age", "birth-year-unset-date")
-    assert r.json()["errors"][0]["message"] == "Kid Doe's birth year is not set: choose a date."
+    assert r.json()["errors"][0]["message"] == msg.text(
+        "birth-year-unset-date", {"name": "Kid Doe"}
+    )
 
 
 def test_an_education_goal_saves_until_a_date_before_school(jane):
@@ -620,22 +630,21 @@ SAVING = {"target": 1000, "date": "2028-01-01", **SPENT}
 @pytest.mark.parametrize(
     ("given", "field", "code", "words"),
     [
-        ({"name": ""}, "name", "name-required", "This field is required."),
-        ({"name": "x" * 81}, "name", "name-too-long", "At most 80 characters."),
-        ({"goal": "moon"}, "goal", "goal-invalid", ("Must be retirement, education or a "
-            "savings target.")),
+        ({"name": ""}, "name", "name-required", msg.text("name-required")),
+        ({"name": "x" * 81}, "name", "name-too-long", msg.text("name-too-long", {"most": 80})),
+        ({"goal": "moon"}, "goal", "goal-invalid", msg.text("goal-invalid")),
         ({"builtOn": {"kind": "loan"}}, "builtOn", "built-on-invalid",
-         "Must say what it is built on."),
+         msg.text("built-on-invalid")),
         ({"builtOn": {**TYPED, "amount": "lots"}}, "builtOn.amount", "amount-not-amount",
-         "Must be an amount."),
+         msg.text("amount-not-amount")),
         ({"builtOn": {**TYPED, "allocation": {}}}, "builtOn.allocation", "allocation-invalid",
-         "Must give each class's share from 0 to 100, with some of it held."),
+         msg.text("allocation-invalid")),
         ({"builtOn": {"kind": "portfolio", "id": 5}}, "builtOn", "portfolio-required",
-         "This field is required."),
+         msg.text("portfolio-required")),
         ({"builtOn": {"kind": "portfolio", "id": "Prtfl_none"}}, "builtOn",
-         "portfolio-required", "This field is required."),
+         "portfolio-required", msg.text("portfolio-required")),
         ({"builtOn": {"kind": "accounts", "ids": []}}, "builtOn", "accounts-unknown",
-         "Must be accounts from the list."),
+         msg.text("accounts-unknown")),
     ],
     ids=["blank-name", "long-name", "goal", "kind", "amount", "mix", "portfolio-id",
          "portfolio-unknown", "accounts"],
@@ -680,7 +689,7 @@ def test_a_person_its_owner_doesnt_see_is_refused_at_who_it_is(server, jane):
     make_user(server, "john")
     r = _retire(sign_in(server, "john"), people=[{"personId": lisa["id"], "retireAge": 62}])
     refused(r, "inputs.people.0.personId", "person-unknown")
-    assert r.json()["errors"][0]["message"] == "Must be a person from the list."
+    assert r.json()["errors"][0]["message"] == msg.text("person-unknown")
 
 
 def test_no_withdrawal_given_is_the_4_percent_rule_and_taken(jane):
@@ -710,8 +719,8 @@ def test_a_figures_path_reads_a_groups_key_and_a_lists_place_never_past_its_end(
     for path in ("a.1", "a.x"):
         _num({"a": [5]}, path, 0, 10, e, "Ten or less.", asked=True)
     assert [(x.field, x.code, x.message) for x in e] == [
-        ("inputs.a.1", "input-required", "This field is required."),
-        ("inputs.a.x", "input-required", "This field is required."),
+        ("inputs.a.1", "input-required", msg.text("input-required")),
+        ("inputs.a.x", "input-required", msg.text("input-required")),
     ]
 
 
@@ -1213,8 +1222,8 @@ def test_a_bad_due_date_is_refused_and_the_books_still_open(server, admin_client
     e = r.json()["errors"][0]
     assert (e["field"], e["code"], e["message"]) == (
         "federalDueDay",
-        "figures-clash",
-        "Federal return due, day: Must be a day its month has.",
+        "due-day-not-in-month",
+        msg.text("due-day-not-in-month", {"label": "Federal return due, day"}),
     )
     # Its month changed in the same save, the pair fits.
     month = {"year": 2026, "key": "federalDueMonth", "value": 5}
@@ -1758,7 +1767,7 @@ def test_an_education_goal_is_for_a_person_never_a_user(server, jane):
     listed = {"kind": "person", "id": [users["jane"].personId]}
     r = make(jane, "Prjct", **college, inputs={"beneficiary": listed, **SCHOOLING, **SPENT})
     refused(r, "inputs.beneficiary", "beneficiary-required")
-    assert r.json()["errors"][0]["message"] == "Must say who it is for."
+    assert r.json()["errors"][0]["message"] == msg.text("beneficiary-required")
     me = {"kind": "person", "id": users["jane"].personId}
     p = made(make(jane, "Prjct", **college, inputs={"beneficiary": me, **SCHOOLING, **SPENT}))
     assert p["result"]["answer"]["name"] == users["jane"].displayName
@@ -2021,7 +2030,7 @@ def test_a_writer_choosing_without_a_kind_is_refused_though_its_accounts_are_the
     theirs = johns.get(f"/ui/api/projections/{p['id']}").json()
     r = change(johns, "Prjct", theirs, builtOn={"ids": [joint]})
     refused(r, "builtOn", "built-on-invalid")
-    assert r.json()["errors"][0]["message"] == "Must say what it is built on."
+    assert r.json()["errors"][0]["message"] == msg.text("built-on-invalid")
 
 
 def test_only_accounts_it_was_built_on_stay_for_a_writer_who_moves_it_onto_accounts(server, jane):
@@ -2109,7 +2118,7 @@ def test_a_writer_never_deletes_a_projection(server, jane):
     r = remove(johns, "Prjct", johns.get(f"/ui/api/projections/{p['id']}").json())
     assert r.status_code == 403, r.text
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        (None, "projection-owner-only", "Only the projection's owner can do this.")
+        (None, "projection-owner-only", msg.text("projection-owner-only"))
     ]
     assert johns.get(f"/ui/api/projections/{p['id']}").status_code == 200
 
@@ -2175,7 +2184,7 @@ def test_a_projection_keeps_its_goal_refused_at_its_goal_saying_so(jane):
     p = made(_retire(jane))
     r = change(jane, "Prjct", p, goal="education", name="Schooling")
     assert r.status_code == 422, r.text
-    words = "Cannot change a projection's goal: make another."
+    words = msg.text("goal-fixed")
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
         ("goal", "goal-fixed", words)
     ]
@@ -2201,7 +2210,7 @@ def test_a_writer_chooses_only_among_the_accounts_shared_with_them(server, jane)
     theirs = johns.get(f"/ui/api/projections/{p['id']}").json()
     r = change(johns, "Prjct", theirs, builtOn={"kind": "accounts", "ids": [own]})
     refused(r, "builtOn", "accounts-unknown")
-    assert r.json()["errors"][0]["message"] == "Must be accounts from the list."
+    assert r.json()["errors"][0]["message"] == msg.text("accounts-unknown")
     assert _stored_built_on(server, p["id"]) == {"kind": "accounts", "ids": [joint, own]}
     saved(change(johns, "Prjct", theirs, builtOn={"kind": "accounts", "ids": [own, other["id"]]}))
     assert _stored_built_on(server, p["id"]) == {"kind": "accounts", "ids": [other["id"], own]}
@@ -2223,7 +2232,7 @@ def test_its_owner_sending_a_portfolio_without_its_id_is_refused(server, jane):
     p, port = _on_my_portfolio(jane)
     r = change(jane, "Prjct", p, builtOn={"kind": "portfolio"})
     refused(r, "builtOn", "portfolio-required")
-    assert r.json()["errors"][0]["message"] == "This field is required."
+    assert r.json()["errors"][0]["message"] == msg.text("portfolio-required")
     assert _stored_built_on(server, p["id"]) == {"kind": "portfolio", "id": port["id"]}
 
 
@@ -2237,7 +2246,7 @@ def test_one_built_on_a_portfolio_since_deleted_is_refused_till_another_is_chose
     assert remove(jane, "Portf", port).status_code == 200
     r = change(jane, "Prjct", p, name="House deposit")
     refused(r, "builtOn", "portfolio-required")
-    assert r.json()["errors"][0]["message"] == "This field is required."
+    assert r.json()["errors"][0]["message"] == msg.text("portfolio-required")
     assert _stored_built_on(server, p["id"]) == {"kind": "portfolio", "id": port["id"]}
     saved(change(jane, "Prjct", p, name="House deposit", builtOn=TYPED))
     assert _stored_built_on(server, p["id"]) == TYPED
@@ -2287,13 +2296,13 @@ def test_its_owner_reads_one_built_on_a_portfolio_they_no_longer_read(server, ja
     listed = owner.get("/ui/api/projections")
     assert listed.status_code == 200, listed.text
     (row,) = [x for x in listed.json()["items"] if x["id"] == p["id"]]
-    assert (row["builtOnLabel"], row["headline"]) == (label, "This field is required. [Built on]")
+    assert (row["builtOnLabel"], row["headline"]) == (label, "Built on is required")
     got = owner.get(f"/ui/api/projections/{p['id']}")
     assert got.status_code == 200, got.text
     assert got.json()["builtOnLabel"] == label
-    assert got.json()["result"]["unready"] == [
+    assert bare(got.json()["result"]["unready"]) == [
         {"field": "builtOn", "code": "portfolio-required", "values": {},
-         "message": "This field is required."}
+         "message": msg.text("portfolio-required")}
     ]  # fmt: skip
     assert got.json()["result"]["answer"] is None
 
@@ -2936,101 +2945,103 @@ SCHOOL = {"costBasis", "startAge", "schoolYears", "cost", "firstYear"}  # an edu
     ("inputs", "field", "code", "words"),
     [
         ({"overrides": {"classes": 5}}, "overrides.classes", "input-not-group",
-         "Must be a group of figures."),
-        ({"contribution": 3000}, "contribution", "input-not-group", "Must be a group of figures."),
-        ({"people": ["Jane"]}, "people.0", "input-not-group", "Must be a group of figures."),
+         msg.text("input-not-group")),
+        ({"contribution": 3000}, "contribution", "input-not-group", msg.text("input-not-group")),
+        ({"people": ["Jane"]}, "people.0", "input-not-group", msg.text("input-not-group")),
         ({"people": [{"personId": "Persn_gone", "retireAge": 62}]}, "people.0.personId",
          "person-required",
-         "This field is required."),
+         msg.text("person-required")),
         # Jane, born in 1979, retires at 62 in 2041: her saving stops before it.
         ({"until": {"age": 63, "person": 0}}, "until.age", "until-too-late",
-         "Must be before retirement."),
+         msg.text("until-too-late")),
         ({"until": {"date": "2041-01-01"}}, "until.date", "until-too-late",
-         "Must be before retirement."),
+         msg.text("until-too-late")),
         # Her horizon is an age at her retirement or later: 61 is 2040.
-        ({"horizonAge": 61}, "horizonAge", "input-invalid", "Must be at retirement or later."),
+        ({"horizonAge": 61}, "horizonAge", "input-invalid", msg.text("input-invalid")),
         # An end of saving that isn't a group is refused whole, though it names a key.
-        ({"until": ["age"]}, "until", "until-invalid", "Must be an age or a date."),
+        ({"until": ["age"]}, "until", "until-invalid", msg.text("until-invalid")),
         ({"until": {"age": -1, "person": 0}}, "until.age", "input-age-invalid",
-         "Must be between 0 and 120."),
+         msg.text("input-age-invalid")),
         ({"until": {"age": 121, "person": 0}}, "until.age", "input-age-invalid",
-         "Must be between 0 and 120."),
+         msg.text("input-age-invalid")),
         ({"until": {"age": 55, "person": 1}}, "until.person", "person-not-of-projection",
-         "Must be one of the people."),
+         msg.text("person-not-of-projection")),
         ({"costBasis": "free"}, "costBasis", "input-source-invalid",
-         "Must be public, private or typed."),
-        ({"income": "Pension"}, "income", "income-too-many", "At most 10 sources of income."),
-        ({"income": [PENSION] * 11}, "income", "income-too-many", "At most 10 sources of income."),
+         msg.text("input-source-invalid")),
+        ({"income": "Pension"}, "income", "income-too-many", msg.text("income-too-many")),
+        ({"income": [PENSION] * 11}, "income", "income-too-many", msg.text("income-too-many")),
         ({"withdrawal": {"method": "lump"}}, "withdrawal.method", "input-rule-invalid",
-         "Must be a rule from the list."),
+         msg.text("input-rule-invalid")),
         ({"people": [{"name": "A"}] * 3}, "people", "people-invalid",
-         "Must be one person, or a couple."),
-        ({"date": "2026-10-13"}, "date", "date-past", "Must be a date in the future."),
-        ({"date": "3000-01-01"}, "date", "date-too-far", "Must be a date within 100 years."),
+         msg.text("people-invalid")),
+        ({"date": "2026-10-13"}, "date", "date-past", msg.text("date-past")),
+        ({"date": "3000-01-01"}, "date", "date-too-far", msg.text("date-too-far")),
         # Each figure just past a bound of its own, low or high.
         ({"contribution": {"amount": 10_000_001, "growth": 3}}, "contribution.amount",
          "input-negative",
-         "Must be zero or more."),
+         msg.text("input-negative")),
         ({"contribution": {"amount": 30000, "growth": -21}}, "contribution.growth",
          "input-growth-invalid",
-         "Must be between −20% and 50%."),
+         msg.text("input-growth-invalid")),
         ({"contribution": {"amount": 30000, "growth": 51}}, "contribution.growth",
          "input-growth-invalid",
-         "Must be between −20% and 50%."),
-        ({"horizonAge": 121}, "horizonAge", "input-horizon-invalid", "Must be between 60 and 120."),
-        ({"fees": 6}, "fees", "input-fees-invalid", "Must be between 0% and 5%."),
-        ({"runs": 5001}, "runs", "input-runs-invalid", "Must be between 100 and 5,000."),
+         msg.text("input-growth-invalid")),
+        ({"horizonAge": 121}, "horizonAge", "input-horizon-invalid",
+         msg.text("input-horizon-invalid")),
+        ({"fees": 6}, "fees", "input-fees-invalid", msg.text("input-fees-invalid")),
+        ({"runs": 5001}, "runs", "input-runs-invalid", msg.text("input-runs-invalid")),
         ({"people": [{"personId": "@me", "retireAge": 91}]}, "people.0.retireAge",
          "input-retire-age-invalid",
-         "Must be between 30 and 90."),
+         msg.text("input-retire-age-invalid")),
         ({"people": [{"personId": "@me", "retireAge": 90.5}]}, "people.0.retireAge",
          "input-retire-age-invalid",
-         "Must be between 30 and 90."),
+         msg.text("input-retire-age-invalid")),
         ({"people": [{"personId": "@me", "retireAge": 30.5}]}, "people.0.retireAge",
          "input-not-whole",
-         "Must be a whole number of years."),
+         msg.text("input-not-whole")),
         # A couple's second retirement age is asked for as the first's is.
         ({"people": [{"personId": "@me", "retireAge": 62}, {"personId": "@jim"}]},
-         "people.1.retireAge", "input-required", "This field is required."),
+         "people.1.retireAge", "input-required", msg.text("input-required")),
         ({"people": [{"personId": "@me", "retireAge": 62, "birthYear": 1979}]}, "people.0",
          "input-retirement-invalid",
-         "Must have a person and their retirement age."),
+         msg.text("input-retirement-invalid")),
         ({"people": [{"personId": 5, "retireAge": 62}]}, "people.0.personId", "person-required",
-         "This field is required."),
+         msg.text("person-required")),
         ({"people": [{"personId": "@me", "retireAge": 62}] * 2}, "people.1.personId",
          "person-repeated",
-         "Must be someone else: a couple is two people."),
+         msg.text("person-repeated")),
         ({"income": [{**PENSION, "person": None}]}, "income.0.person", "input-required",
-         "This field is required."),
+         msg.text("input-required")),
         ({"income": [{**PENSION, "fromAge": 121}]}, "income.0.fromAge", "input-age-invalid",
-         "Must be between 0 and 120."),
+         msg.text("input-age-invalid")),
         ({"income": [{**PENSION, "monthly": 1_000_001}]}, "income.0.monthly", "input-negative",
-         "Must be zero or more."),
+         msg.text("input-negative")),
         ({"income": [{**PENSION, "inflates": "no"}]}, "income.0.inflates", "input-flag-invalid",
-         "Must be yes or no."),
+         msg.text("input-flag-invalid")),
         ({"income": [{**PENSION, "label": 5}]}, "income.0.label", "input-text-invalid",
-         "Must be text."),
+         msg.text("input-text-invalid")),
         ({"withdrawal": {"method": "fixed", "amount": None}}, "withdrawal.amount",
-         "input-required", "This field is required."),
+         "input-required", msg.text("input-required")),
         ({"withdrawal": {"method": "fixed", "amount": 10_000_001}}, "withdrawal.amount",
          "input-negative",
-         "Must be zero or more."),
+         msg.text("input-negative")),
         ({"withdrawal": {"method": "percent", "percent": 101}}, "withdrawal.percent",
          "input-percent-invalid",
-         "Must be between 0% and 100%."),
+         msg.text("input-percent-invalid")),
         ({"bitcoinModel": "moon"}, "bitcoinModel", "input-model-invalid",
-         "Must be a model from the list."),
-        ({"monthly": 1_000_001}, "monthly", "input-negative", "Must be zero or more."),
-        ({"date": "2127-01-01"}, "date", "date-too-far", "Must be a date within 100 years."),
-        ({"startAge": 41}, "startAge", "input-start-age-invalid", "Must be between 3 and 40."),
+         msg.text("input-model-invalid")),
+        ({"monthly": 1_000_001}, "monthly", "input-negative", msg.text("input-negative")),
+        ({"date": "2127-01-01"}, "date", "date-too-far", msg.text("date-too-far")),
+        ({"startAge": 41}, "startAge", "input-start-age-invalid",
+         msg.text("input-start-age-invalid")),
         ({"schoolYears": 13}, "schoolYears", "input-school-years-invalid",
-         "Must be between 1 and 12."),
+         msg.text("input-school-years-invalid")),
         ({"costBasis": "typed", "cost": 1_000_001}, "cost", "input-negative",
-         "Must be zero or more."),
+         msg.text("input-negative")),
         ({"firstYear": 2024}, "firstYear", "input-year-invalid",
-         "Must be a year within the next 100."),
+         msg.text("input-year-invalid")),
         ({"firstYear": 2127}, "firstYear", "input-year-invalid",
-         "Must be a year within the next 100."),
+         msg.text("input-year-invalid")),
     ],
 )  # fmt: skip
 def test_each_refusal_says_why_at_its_field(jane, inputs, field, code, words):
@@ -3067,13 +3078,14 @@ def test_each_override_past_its_bounds_is_refused_at_its_field_saying_its_bounds
     assert r.status_code == 422, r.text
     at = "inputs.overrides"
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        (f"{at}.inflation", "input-rate-invalid", "Must be between 0% and 20%."),
-        (f"{at}.taxes", "input-unknown", "Not a figure a projection overrides."),
-        (f"{at}.classes.gold", "class-unknown", "Must be an asset class's figures."),
-        (f"inputs.{US}.return", "input-return-invalid", "Must be between −50% and 100%."),
-        (f"inputs.{US}.volatility", "input-volatility-invalid", "Must be between 0% and 200%."),
-        (f"inputs.{US}.growth", "figure-unknown", "Not a figure."),
-        (f"{at}.classes.bonds.return", "input-return-invalid", "Must be between −50% and 100%."),
+        (f"{at}.inflation", "input-rate-invalid", msg.text("input-rate-invalid")),
+        (f"{at}.taxes", "input-unknown", msg.text("input-unknown")),
+        (f"{at}.classes.gold", "class-unknown", msg.text("class-unknown")),
+        (f"inputs.{US}.return", "input-return-invalid", msg.text("input-return-invalid")),
+        (f"inputs.{US}.volatility", "input-volatility-invalid",
+         msg.text("input-volatility-invalid")),
+        (f"inputs.{US}.growth", "figure-unknown", msg.text("figure-unknown")),
+        (f"{at}.classes.bonds.return", "input-return-invalid", msg.text("input-return-invalid")),
     ]  # fmt: skip
 
 
@@ -3122,7 +3134,7 @@ def test_people_that_arent_a_list_are_refused_at_people_never_a_server_error(jan
     r = _retire(jane, people="Jo")
     assert r.status_code == 422, r.text
     got = [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
-    assert ("inputs.people", "people-invalid", "Must be one person, or a couple.") in got
+    assert ("inputs.people", "people-invalid", msg.text("people-invalid")) in got
 
 
 @pytest.mark.parametrize("people", ["Jo", {"a": 1}], ids=["text", "group"])
@@ -3132,10 +3144,10 @@ def test_people_that_arent_a_list_are_refused_whole_at_people(jane, people):
     r = _retire(jane, people=people)
     assert r.status_code == 422, r.text
     got = [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
-    assert got == [("inputs.people", "people-invalid", "Must be one person, or a couple.")]
+    assert got == [("inputs.people", "people-invalid", msg.text("people-invalid"))]
 
 
-EXTRA = ("not-of-kind", "Not a field of the kind chosen.")
+EXTRA = ("not-of-kind", msg.text("not-of-kind"))
 
 
 @pytest.mark.parametrize(
@@ -3186,7 +3198,7 @@ def test_a_projection_not_there_is_not_found_and_only_its_owner_turns_it_off(ser
     owner's, and drops its baseline."""
     from edits import share
 
-    gone = (404, "not-found", "Not found")
+    gone = (404, "not-found", msg.text("not-found"))
     r = jane.get(f"/ui/api/projections/{new_id('Prjct')}")
     assert (r.status_code, r.json()["code"], r.json()["detail"]) == gone
     p = made(_retire(jane))
@@ -3198,7 +3210,7 @@ def test_a_projection_not_there_is_not_found_and_only_its_owner_turns_it_off(ser
     assert (r.status_code, r.json()["code"], r.json()["detail"]) == gone
     assert share(jane, "projection", p["id"], users={john.id: "write"}).status_code == 200
     r = johns.post(f"/ui/api/projections/{p['id']}/deactivate")
-    owner_only = "Only the projection's owner can do this."
+    owner_only = msg.text("projection-owner-only")
     assert (r.status_code, r.json()["code"], r.json()["detail"]) == (
         403,
         "projection-owner-only",
@@ -3220,7 +3232,11 @@ def test_a_projection_not_shared_is_not_found_whatever_the_session_shows(server,
     john = make_user(server, "john")
     with server.db.read(unscoped="test") as s, pytest.raises(Problem) as e:
         _get(s, john.id, p["id"])
-    assert (e.value.status, e.value.code, e.value.detail) == (404, "not-found", "Not found")
+    assert (e.value.status, e.value.code, e.value.detail) == (
+        404,
+        "not-found",
+        msg.text("not-found"),
+    )
 
 
 def test_a_projections_row_says_what_its_page_says_and_who_has_it(server, jane):
@@ -3681,7 +3697,7 @@ def test_a_beneficiary_with_no_birth_year_needs_a_first_year_of_school(jane):
     kid = made(make(jane, "Persn", name="Kid Doe", sex="female"))
     inputs = {"beneficiary": {"kind": "person", "id": kid["id"]}, **SCHOOLING, **SPENT}
     r = make(jane, "Prjct", name="College", goal="education", builtOn=TYPED, inputs=inputs)
-    words = "Kid Doe's birth year is not set: it is set on Gifts › People."
+    words = msg.text("birth-year-unset", {"name": "Kid Doe", "where": "people"})
     assert r.status_code == 422, r.text
     got = [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
     assert got == [("inputs.beneficiary", "birth-year-unset", words)]
@@ -3694,9 +3710,9 @@ def test_a_beneficiary_with_no_birth_year_needs_a_first_year_of_school(jane):
     got = jane.get(f"/ui/api/projections/{p['id']}").json()
     unset = {"field": "inputs.beneficiary", "code": "birth-year-unset",
              "values": {"name": "Kid Doe", "where": "people"}, "message": words}  # fmt: skip
-    assert got["result"]["unready"] == [unset]
-    # Away from its field, the headline names it (S12.15.4).
-    assert (got["result"]["answer"], got["headline"]) == (None, f"{words} [beneficiary]")
+    assert bare(got["result"]["unready"]) == [unset]
+    # Away from its field, the headline says it as it is: an action's words, of no subject.
+    assert (got["result"]["answer"], got["headline"]) == (None, words)
 
 
 def _college(c, cost: float, held: float = 1000, **inputs) -> dict:

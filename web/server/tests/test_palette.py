@@ -7,6 +7,7 @@ import re
 import pytest
 
 from moolakata import palette, paths
+from moolakata import words as msg
 from moolakata.errors import Problem
 
 TOKENS = paths.WEB / "ui" / "kit" / "theme" / "tokens.css"
@@ -110,7 +111,7 @@ def test_a_color_chosen_here_is_one_of_the_palettes_own_keys():
             422,
             "color",
             "color-invalid",
-            "Must be one of the palette's colors.",
+            msg.text("color-invalid"),
         )
 
 

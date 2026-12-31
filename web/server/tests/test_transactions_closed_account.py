@@ -18,6 +18,7 @@ from test_education import plan
 from test_positions import _option
 
 from moolakata import clock, ids, options
+from moolakata import words as msg
 from moolakata.ids import SYSTEM
 from moolakata.importers.parsed import ParsedFile, ReadError, Row
 from moolakata.store.entities.accounts import Account, Transaction
@@ -46,7 +47,7 @@ def test_a_transaction_dated_after_its_account_closed_is_refused_at_its_date(jan
     a = new_account(c, name="Checking")["id"]
     path = f"/ui/api/accounts/{a}"
     saved(edit(c, "Acct", path, closedOn="2026-10-15"))
-    words = "A closed account's transaction cannot be dated after it closed (Oct 15, 2026)."
+    words = msg.text("date-after-closing", {"closed": "2026-10-15"})
     late = make(c, "Txn", accountId=a, date="2026-10-16", amount="-1.00", payee="Late")
     assert _refused(late) == (("date", "date-after-closing", words),)
     t = add(c, a, "-1.00", "2026-10-15", payee="On the day")
@@ -67,7 +68,7 @@ def test_a_closing_day_before_its_latest_transaction_is_refused_naming_its_date(
     path = f"/ui/api/accounts/{a}"
     add(c, a, "-1.00", "2026-10-10", payee="Earlier")
     latest = add(c, a, "-1.00", "2026-10-12", payee="Latest")
-    words = "Must be on or after its latest transaction (Oct 12, 2026)."
+    words = msg.text("closed-before-transaction", {"latest": "2026-10-12"})
     r = edit(c, "Acct", path, closedOn="2026-10-11")
     assert _refused(r) == (("closedOn", "closed-before-transaction", words),)
     assert c.get(path).json()["closedOn"] is None
@@ -121,7 +122,7 @@ def test_a_files_new_line_dated_after_the_account_closed_refuses_the_import(clos
     assert _import(closed, late).matched == 1
 
 
-WORDS = "A closed account's transaction cannot be dated after it closed (Oct 15, 2026)."
+WORDS = msg.text("date-after-closing", {"closed": "2026-10-15"})
 
 
 def test_each_account_closed_in_one_save_is_checked_against_its_own_transactions(jane):
@@ -139,7 +140,7 @@ def test_each_account_closed_in_one_save_is_checked_against_its_own_transactions
 
     r = c.post("/ui/api/save", json={"ops": [closing(first, "2026-10-12"),
                                              closing(second, "2026-10-11")]})  # fmt: skip
-    words = "Must be on or after its latest transaction (Oct 12, 2026)."
+    words = msg.text("closed-before-transaction", {"latest": "2026-10-12"})
     assert _refused(r) == (("closedOn", "closed-before-transaction", words),)
     assert [e["id"] for e in r.json()["errors"]] == [second]
 
@@ -327,6 +328,6 @@ def test_each_transaction_of_one_save_is_held_to_its_account_closing(jane):
             "fields": {"accountId": a, "date": day, "amount": "-1.00", "payee": "Shop"}}
            for i, day in ((new_id("Txn"), "2026-10-14"), (later, "2026-10-16"))]  # fmt: skip
     r = c.post("/ui/api/save", json={"ops": ops})
-    words = "A closed account's transaction cannot be dated after it closed (Oct 15, 2026)."
+    words = msg.text("date-after-closing", {"closed": "2026-10-15"})
     assert _refused(r) == (("date", "date-after-closing", words),)
     assert [e["id"] for e in r.json()["errors"]] == [later]

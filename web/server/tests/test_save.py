@@ -15,6 +15,7 @@ import pytest
 from pydantic import Field, ValidationError, create_model
 
 from moolakata import clock, errors, ids, words
+from moolakata import words as table
 from moolakata.errors import Problem, refuse
 from moolakata.ids import SYSTEM
 from moolakata.store.entities.giving import Donation, Organization
@@ -307,21 +308,19 @@ def test_ids_made_in_the_browser_are_checked(admin_client):
     def code_of(r):
         return [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
 
-    invalid = [("id", "id-invalid", "Not an id of Orgzn.")]
+    invalid = [("id", "id-invalid", table.text("id-invalid", {"kind": "Orgzn"}))]
     r = post(admin_client, [create("Orgzn", new("Dnatn"), name="Wrong table")])
     assert code_of(r) == invalid
     r = post(admin_client, [create("Orgzn", "Orgzn_not-an-id", name="Bad form")])
     assert code_of(r) == invalid
     off = made_at("Orgzn", clock.now() - dt.timedelta(days=2))
     r = post(admin_client, [create("Orgzn", off, name="Old clock")])
-    assert code_of(r) == [
-        ("id", "id-clock", "Cannot save: this computer's clock is off by more than a day.")
-    ]
+    assert code_of(r) == [("id", "id-clock", table.text("id-clock"))]
     org = new("Orgzn")
     assert post(admin_client, [create("Orgzn", org, name="First")]).is_success
     r = post(admin_client, [create("Orgzn", org, name="Again")])
     assert r.status_code == 409
-    assert code_of(r) == [("id", "id-taken", "This id is already taken.")]
+    assert code_of(r) == [("id", "id-taken", table.text("id-taken"))]
 
 
 def _model_words(model, values) -> dict[str, str]:
@@ -448,7 +447,7 @@ def test_a_field_not_in_the_record_and_any_other_kind_of_refusal_say_their_words
     with pytest.raises(Problem) as e:
         save._fields(kind, "x", "Orgzn_rec")  # type: ignore[arg-type]
     assert [(x.field, x.code, x.message) for x in e.value.errors] == [
-        (None, "invalid-value", "Not accepted.")
+        (None, "invalid-value", table.text("invalid-value"))
     ]
 
 
@@ -532,12 +531,10 @@ def test_one_change_per_record_and_known_kinds_only(admin_client):
     org = new("Orgzn")
     r = post(admin_client, [create("Orgzn", org, name="A"), create("Orgzn", org, name="B")])
     assert r.status_code == 422, r.text
-    assert refusals(r) == [("id", "id-repeated", "At most one change per record.", org)]
+    assert refusals(r) == [("id", "id-repeated", table.text("id-repeated"), org)]
     r = post(admin_client, [create("Xyz", "Xyz_x", name="?")])
     assert r.status_code == 422, r.text
-    assert refusals(r) == [
-        ("entity", "entity-unknown", "Not a kind of record a dialog saves.", "Xyz_x")
-    ]
+    assert refusals(r) == [("entity", "entity-unknown", table.text("entity-unknown"), "Xyz_x")]
 
 
 def test_a_refusal_before_the_ops_checks_leaves_the_ops_after_it_checked(admin_client):
@@ -581,7 +578,7 @@ def test_a_record_only_the_server_makes_is_refused(admin_client, monkeypatch):
     r = post(admin_client, [create("Price", new("Price"), name="A close")])
     assert r.status_code == 403
     assert r.json()["errors"][0]["code"] == "server-only"
-    assert r.json()["errors"][0]["message"] == "Only the server itself makes records of this kind."
+    assert r.json()["errors"][0]["message"] == table.text("server-only")
 
 
 def test_a_record_only_admins_make_is_refused_to_anyone_else(admin_client, server, monkeypatch):
@@ -608,7 +605,7 @@ def test_a_record_only_admins_make_is_refused_to_anyone_else(admin_client, serve
     r = post(john, [create("TaxFg", rec, name="A figure")])
     assert r.status_code == 403, r.text
     got = [(e["field"], e["code"], e["message"], e["id"]) for e in r.json()["errors"]]
-    assert got == [(None, "admins-only", "Only admins can do this.", rec)]
+    assert got == [(None, "admins-only", table.text("admins-only"), rec)]
     r = post(admin_client, [create("TaxFg", new("TaxFg"), name="A figure")])
     assert r.status_code == 200, r.text
 
@@ -660,11 +657,16 @@ def test_a_change_names_its_record_by_its_id_and_version(admin_client):
     r = post(admin_client, [{**upd, "id": new("Dnatn"), "version": 1}])
     assert r.status_code == 422
     (e,) = r.json()["errors"]
-    assert (e["field"], e["code"], e["message"]) == ("id", "id-invalid", "Not an id of Orgzn.")
+    assert (e["field"], e["code"], e["message"]) == (
+        "id",
+        "id-invalid",
+        table.text("id-invalid", {"kind": "Orgzn"}),
+    )
     r = post(admin_client, [{**upd, "id": org}])
     assert r.status_code == 428
     got = [(e["field"], e["code"], e["message"], e["id"]) for e in r.json()["errors"]]
-    assert got == [(None, "version-required", "The record's version is required.", org)]
+    words = table.text("version-required", {"where": "save"})
+    assert got == [(None, "version-required", words, org)]
 
 
 def test_a_save_holds_at_most_a_thousand_changes(admin_client):
@@ -672,7 +674,7 @@ def test_a_save_holds_at_most_a_thousand_changes(admin_client):
     ops = [create("Orgzn", new("Orgzn"), name=f"O{i}") for i in range(save.MAX_OPS + 1)]
     r = post(admin_client, ops)
     assert r.status_code == 413 and r.json()["code"] == "too-many-ops"
-    assert r.json()["detail"] == "A save holds at most 1000 changes."
+    assert r.json()["detail"] == table.text("too-many-ops", {"most": 1000})
     # Exactly a thousand go in, each refused only for its own kind; changes of a kind no dialog
     # saves stop at their kind, so the thousand cost no records.
     ops = [

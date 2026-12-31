@@ -9,6 +9,7 @@ from edits import change, make, saved
 from test_accounts import add, new_account
 
 from moolakata import clock
+from moolakata import words as msg
 
 T0 = dt.datetime(2026, 10, 24, 15, 0, tzinfo=dt.UTC)
 
@@ -23,8 +24,8 @@ def ann(server):
 
 SAID = {
     # Not a contribution to a traditional IRA, it has no mark (S8.6, R3.11).
-    "not-of-kind": "Not a field of the kind chosen.",
-    "deductible-on-parts": "Not here: split, each part is marked instead.",
+    "not-of-kind": msg.text("not-of-kind"),
+    "deductible-on-parts": msg.text("deductible-on-parts"),
 }
 
 

@@ -13,6 +13,7 @@ from edits import change, remove, save_settings
 from PIL import Image
 from test_documents import png, upload
 
+from moolakata import words as msg
 from moolakata.dev.seed_documents import draw
 from moolakata.documents import ocr, parser
 from moolakata.documents.reading import Reader, Worker
@@ -946,7 +947,7 @@ def test_text_and_scan_disagreeing_flag_the_total_until_someone_confirms_it(serv
     rid = upload(c, text_pdf(lines), name="r.pdf").json()["id"]
     answer = ("ok", lines, "text", "pypdfium2 text layer", None)
     w = Worker()
-    once = ("totalChecked", "total-check-fixed", "Only a total waiting to be checked is confirmed.")
+    once = ("totalChecked", "total-check-fixed", msg.text("total-check-fixed"))
 
     def read_with(check):
         w.read = lambda data, media, *a, user, check=False: (*answer[:4], found if check else None)
@@ -994,7 +995,7 @@ def test_text_and_scan_disagreeing_flag_the_total_until_someone_confirms_it(serv
     blank = (
         "amount",
         "total-check-blank",
-        "This field is required to confirm the receipt's total.",
+        msg.text("total-check-blank"),
     )
     refused(change(c, "Docmt", got, amount=None, totalChecked=True), *blank)
     assert change(c, "Docmt", got, amount=None).status_code == 200
@@ -1028,7 +1029,7 @@ def test_a_document_whose_file_was_pruned_is_never_left_reading(server, admin_cl
         )
     r = c.post(f"/ui/api/documents/{rid}/read")
     assert (r.status_code, r.json()["code"]) == (409, "file-pruned")
-    assert r.json()["detail"] == "Cannot read this document: its file was pruned on Oct 1, 2026."
+    assert r.json()["detail"] == msg.text("file-pruned", {"filePrunedAt": "2026-10-01"})
     assert save_settings(admin_client, {"readReceipts": False}).status_code == 200
     assert c.post(f"/ui/api/documents/{rid}/read").json()["code"] == "file-pruned"
     assert save_settings(admin_client, {"readReceipts": True}).status_code == 200

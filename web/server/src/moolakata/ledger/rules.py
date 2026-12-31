@@ -41,6 +41,12 @@ class Invalid(ValueError):
     """A rule that cannot be kept: the code of its problem and its values, the words made from
     the message table where it becomes its answer (S13.8.3, S17.3.11)."""
 
+    # Every code it is made with, so the OpenAPI document lists them (S13.8.3).
+    CODES = (
+        "pattern-required", "pattern-too-long", "pattern-empty-re", "pattern-no-lookaround",
+        "pattern-no-atomic", "pattern-flags", "pattern-invalid",
+    )  # fmt: skip
+
     def __init__(self, code: str, **values: Any):
         super().__init__(code)
         self.code = code

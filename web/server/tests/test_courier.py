@@ -484,8 +484,7 @@ def test_confirm_takes_only_a_sealing_key_the_courier_key_signed_and_says_why_no
     # A refusal of Courier's own is said in its words; one the server makes, by its code.
     why = "The store does not open with this key: pair Courier again."
     status, got = confirm(courier_client.CourierError("wrong-key", why, 403))
-    assert (status, got["code"], got["detail"]) == (502, "courier-refused",
-                                                    f"Not taken by Courier: {why}")  # fmt: skip
+    assert (status, got["code"], got["values"]) == (502, "courier-refused", {"why": why})
     status, got = confirm(courier_client.CourierError("unreachable", "Courier cannot be reached."))
     assert (status, got["code"]) == (502, "unreachable")
     status, got = confirm(good)

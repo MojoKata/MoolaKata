@@ -81,11 +81,17 @@ class Problem(Exception):
 
     @property
     def detail(self) -> str:
-        """The problem's words, standing alone as its answer's `detail` does (S12.15.4)."""
+        """The words of the problem's code, as at its field."""
+        return _words(self.code, self.values, self.said)
+
+    @property
+    def away(self) -> str:
+        """The problem's words standing alone, as its answer's `detail` (S12.15.4): a refusal at
+        a field says the field's label as its subject."""
         e = self.errors[0] if self.errors else None
         if e is not None and e.field and e.code == self.code and self.said is None:
             return away_from(e.field, self.code, self.values)
-        return _words(self.code, self.values, self.said)
+        return self.detail
 
 
 def refuse(field_name: str | None, code: str, status: int = 422, /, **values: Any) -> Problem:

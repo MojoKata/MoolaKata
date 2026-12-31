@@ -14,6 +14,7 @@ from edits import save_settings
 from sqlalchemy import select
 
 from moolakata import alerts, clock, exactjson, ids, settings
+from moolakata import words as msg
 from moolakata.connector import PROTOCOL, manage
 from moolakata.ids import SYSTEM
 from moolakata.links import keys, signing
@@ -1233,7 +1234,7 @@ def test_a_posted_loan_file_leaves_out_and_keeps_rows_before_the_loan_starts(ser
         imp = s.query(Import).filter_by(accountId=aid).one()
         [kept] = s.query(ImportLeftOut).filter_by(importId=imp.id).all()
     assert (kept.date, kept.amount, kept.payee) == (dt.date(2025, 12, 15), 500, "SERVICER")
-    assert kept.reason == "A loan's payment cannot be dated before it starts (Jan 1, 2026)."
+    assert kept.reason == msg.text("date-before-loan", {"what": "payment", "start": "2026-01-01"})
     alerts.evaluate(server)
     c = sign_in(server, "jane")
     got = [a for a in c.get("/ui/api/alerts").json()["open"] if a["kind"] == "import-left-out"]
@@ -1850,7 +1851,7 @@ def test_confirm_and_accept_need_a_paired_connector_and_keep_the_first_confirmat
     for path in ("confirm", "accept-address"):
         r = admin.post(f"/ui/api/settings/connector/{path}")
         assert r.status_code == 404 and r.json()["code"] == "connector-not-paired", path
-        assert r.json()["detail"] == "No connector is paired."
+        assert r.json()["detail"] == msg.text("connector-not-paired")
     code = pair_code(admin)
     for path in ("confirm", "accept-address"):
         assert admin.post(f"/ui/api/settings/connector/{path}").status_code == 404, path

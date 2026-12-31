@@ -22,6 +22,7 @@ from sqlalchemy import select
 from test_accounts import add, new_account
 
 from moolakata import clock, ids
+from moolakata import words as msg
 from moolakata.budgets import (
     Members,
     OtherHalf,
@@ -356,7 +357,7 @@ def test_only_its_owner_deletes_a_budget_which_she_then_no_longer_follows_and_ac
     e = r.json()["errors"][0]
     assert (e["code"], e["message"]) == (
         "owner-only-record",
-        "Only the budget's owner can do this.",
+        msg.text("owner-only-record", {"what": "budget"}),
     )
     r = drop(c, "Bdgt", path)
     assert r.status_code == 200, r.text

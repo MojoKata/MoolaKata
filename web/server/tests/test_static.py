@@ -3,6 +3,7 @@ import re
 import pytest
 
 from moolakata import paths
+from moolakata import words as msg
 from moolakata.static import DEMO_CSP, YEAR, Static, page_csp
 
 
@@ -57,7 +58,7 @@ def test_a_file_of_another_version_is_not_found_and_says_to_reload(bare_client):
     assert (r.status_code, body["code"], body["detail"]) == (
         404,
         "old-version",
-        "This page is not from the app's current version: reload it.",
+        msg.text("old-version"),
     )
     # Cache directives compare without case (RFC 9111 §5.2).
     assert r.headers["cache-control"].lower() == "no-store"
@@ -172,7 +173,7 @@ def test_an_installation_without_the_demo_says_so(tmp_path):
     assert (e.value.status, e.value.code, e.value.detail, e.value.errors) == (
         404,
         "demo-not-installed",
-        "The demo is not part of this installation.",
+        msg.text("demo-not-installed"),
         [],
     )
 
@@ -235,7 +236,7 @@ def test_a_path_not_the_apps_one_address_of_a_served_file_is_the_one_not_found(t
         assert (e.value.status, e.value.code, e.value.detail, e.value.headers) == (
             404,
             "not-found",
-            "Not found",
+            msg.text("not-found"),
             {},
         ), rel
 

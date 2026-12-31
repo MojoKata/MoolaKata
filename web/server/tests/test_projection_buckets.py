@@ -8,6 +8,7 @@ from decimal import Decimal
 import numpy as np
 import pytest
 
+from moolakata import words as msg
 from moolakata.projections import buckets, engine, taxtables
 
 FIRST = 2026
@@ -331,7 +332,7 @@ def test_a_roth_part_is_only_a_401k_it_is_built_on():
     inputs = {"rothPart": {"Acct_a": 10, "Acct_x": 10}}
     got = buckets.roth_problems(inputs, {"Acct_a"})
     assert [(e.field, e.code, e.message) for e in got] == [
-        ("inputs.rothPart.Acct_x", "roth-part-unknown", "Must be a 401(k) it is built on.")
+        ("inputs.rothPart.Acct_x", "roth-part-unknown", msg.text("roth-part-unknown"))
     ]
     assert buckets.roth_problems({}, set()) == []
     # One it holds already stays: a 401(k) deleted since is read for no account.

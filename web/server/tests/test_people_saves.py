@@ -8,6 +8,7 @@ from edits import make
 from test_people import T0, add
 
 from moolakata import clock
+from moolakata import words as msg
 from moolakata.errors import Problem
 from moolakata.ui.gifts import refuse_clash
 
@@ -27,7 +28,7 @@ def test_a_name_already_here_is_refused_at_the_name_unless_birth_years_tell_them
     r = make(john, "Persn", name="ruth doe", sex="female")
     assert r.status_code == 409, r.text
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("name", "person-exists", "Ruth Doe is already here.")
+        ("name", "person-exists", msg.text("person-exists", {"name": "Ruth Doe"}))
     ]
     # The same birth year doesn't tell them apart; a different one does, unasked.
     assert make(john, "Persn", name="Ruth Doe", sex="female", birthYear=1950).status_code == 409
@@ -50,7 +51,7 @@ def test_the_clash_refusal_names_the_person_alone_whether_or_not_the_caller_sees
                 refuse_clash(s, name, None)
             found[name] = e.value
     for name, p in (("Sam Doe", found["sam doe"]), ("Ruth Doe", found["RUTH DOE"])):
-        words = f"{name} is already here."
+        words = msg.text("person-exists", {"name": name})
         assert (p.status, p.code, p.detail, p.extra) == (409, "person-exists", words, {})
         assert [(x.field, x.code, x.message) for x in p.errors] == [
             ("name", "person-exists", words)

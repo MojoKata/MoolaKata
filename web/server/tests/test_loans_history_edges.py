@@ -12,6 +12,7 @@ from test_loans_edges import _account, _category, _loan, _txn
 
 from moolakata import ids
 from moolakata import loans as L
+from moolakata import words as msg
 from moolakata.errors import Problem
 from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Anchor, Split
@@ -134,5 +135,5 @@ def test_a_loans_start_is_checked_against_its_earliest_payment_or_draw(unscoped)
             check()
     assert [(x.field, x.code, x.message) for x in e.value.errors] == [
         ("startDate", "start-after-payment",
-         "Must be on or before the first payment or draw (Jan 10, 2026)."),
+         msg.text("start-after-payment", {"first": "2026-01-10"})),
     ]  # fmt: skip

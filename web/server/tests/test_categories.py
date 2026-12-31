@@ -3,6 +3,7 @@ kind, tax tag and documents' keeping, who deletes one, what counts as in use, an
 every change leaves for every user (S7.2.3, S10.8)."""
 
 import json
+from decimal import Decimal
 
 import pytest
 from conftest import NUDGES, make_user, sign_in
@@ -11,6 +12,7 @@ from sqlalchemy import select, text
 from test_accounts import add, new_account
 
 from moolakata import ids
+from moolakata import words as msg
 from moolakata.categories import SERVER_KEYS
 from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Category
@@ -511,10 +513,10 @@ def answer(r) -> tuple:
     return r.status_code, e.get("field"), e["code"], e["message"]
 
 
-TOP_TAKEN = "There is a category with this name at the top level already."
-NAME_WORDS = "This field is required."
-TWO_LEVELS = "Must be a top-level category: categories have two levels."
-YEARS = "Must be a whole number of years, from 1."
+TOP_TAKEN = msg.text("category-name-taken", {"where": "at the top level"})
+NAME_WORDS = msg.text("name-required")
+TWO_LEVELS = msg.text("parent-not-top")
+YEARS = msg.text("years-invalid")
 
 
 def test_what_a_new_category_is_refused_says(people):
@@ -530,13 +532,13 @@ def test_what_a_new_category_is_refused_says(people):
         422,
         "name",
         "category-name-taken",
-        "There is a category with this name beside it already.",
+        msg.text("category-name-taken", {"where": "beside it"}),
     )
     assert made(jane, kind="spending") == (
         422,
         "kind",
         "kind-invalid",
-        "Must be expense, income, savings or transfer.",
+        msg.text("kind-invalid"),
     )
     assert made(jane, parentId=rows(jane)["Food › Groceries"]["id"]) == (
         422,
@@ -548,13 +550,13 @@ def test_what_a_new_category_is_refused_says(people):
         422,
         "taxTag",
         "tax-tag-invalid",
-        "Must be one of the tax tags, or none.",
+        msg.text("tax-tag-invalid"),
     )
     assert made(jane, keepDocumentsYears=5) == (
         403,
         "keepDocumentsYears",
         "admins-only",
-        "Only admins can do this.",
+        msg.text("admins-only"),
     )
     assert made(admin, keepDocumentsYears=0) == (422, "keepDocumentsYears", "years-invalid", YEARS)
     assert new(admin, "Kept five", keepDocumentsYears=5)["keepDocumentsYears"] == 5
@@ -592,7 +594,7 @@ def test_what_a_change_refused_says(people):
                 403,
                 "kind",
                 "admins-only-shipped",
-                "Only admins change a shipped category's parent, kind or tax tag.",
+                msg.text("admins-only-shipped"),
             ),
         ),
         (
@@ -603,7 +605,7 @@ def test_what_a_change_refused_says(people):
                 403,
                 "taxTag",
                 "admins-only-others",
-                "Only admins change another user's category's parent, kind or tax tag.",
+                msg.text("admins-only-others"),
             ),
         ),
         (
@@ -614,7 +616,7 @@ def test_what_a_change_refused_says(people):
                 403,
                 "parentId",
                 "admins-only-in-use",
-                "Only admins change a category's parent, kind or tax tag once it is in use.",
+                msg.text("admins-only-in-use"),
             ),
         ),
         (
@@ -625,8 +627,7 @@ def test_what_a_change_refused_says(people):
                 422,
                 "kind",
                 "category-kept",
-                "Cannot change this category's kind: a gift plan's spending is counted in it, "
-                "so its kind is kept.",
+                msg.text("category-kept", {"counted_in": "a gift plan's spending"}),
             ),
         ),
         (
@@ -637,15 +638,14 @@ def test_what_a_change_refused_says(people):
                 422,
                 "parentId",
                 "parent-has-children",
-                "Must stay at the top: it has categories of its own, and categories have two "
-                "levels.",
+                msg.text("parent-has-children"),
             ),
         ),
         (
             admin,
             have["Travel"],
             {"taxTag": "hobby"},
-            (422, "taxTag", "tax-tag-invalid", "Must be one of the tax tags, or none."),
+            (422, "taxTag", "tax-tag-invalid", msg.text("tax-tag-invalid")),
         ),
         (
             admin,
@@ -673,8 +673,7 @@ def test_what_a_delete_refused_says(people):
                 422,
                 None,
                 "category-kept-delete",
-                "Cannot delete this category: a gift plan's spending is counted in it, so it is "
-                "kept.",
+                msg.text("category-kept-delete", {"counted_in": "a gift plan's spending"}),
             ),
         ),
         (
@@ -684,21 +683,28 @@ def test_what_a_delete_refused_says(people):
                 422,
                 None,
                 "category-in-use",
-                (
-                    "Cannot delete this category: it is in use (1 use you cannot see). An "
-                    "admin can merge it into another category."
-                ),
+                msg.text("category-in-use", {"uses_words": "1 use you cannot see"}),
             ),
         ),
         (
             jane,
             have["Travel"],
-            (403, None, "admins-only-delete", "Only admins delete a shipped category."),
+            (
+                403,
+                None,
+                "admins-only-delete",
+                msg.text("admins-only-delete", {"why": "a shipped category"}),
+            ),
         ),
         (
             john,
             row(john, mine["id"]),
-            (403, None, "admins-only-delete", "Only admins delete another user's category."),
+            (
+                403,
+                None,
+                "admins-only-delete",
+                msg.text("admins-only-delete", {"why": "another user's category"}),
+            ),
         ),
     ]
     for c, cat, want in cases:
@@ -713,7 +719,7 @@ def test_a_deleted_category_is_not_found_and_its_name_is_free_again(people, serv
         got = s.get(Category, gone["id"])
         assert got.deleted and got.deletedById == got.createdById  # Jane, who deleted it
     for r in (change(jane, "Cat", gone, name="Back"), remove(jane, "Cat", gone)):
-        assert answer(r) == (404, None, "not-found", "Not found")
+        assert answer(r) == (404, None, "not-found", msg.text("not-found"))
     assert new(jane, "Gone soon")["id"] != gone["id"]
 
 
@@ -983,12 +989,13 @@ def test_a_refused_delete_counts_both(people):
     new(john, "Inside", parentId=pets["id"])
     r = remove(people["admin"], "Cat", row(people["admin"], pets["id"]))
     assert r.json()["errors"][0]["message"] == (
-        "Cannot delete this category: it is in use (1 use you can see, and 1 you cannot)."
-        " An admin can merge it into another category."
+        msg.text("category-in-use", {"uses_words": "1 use you can see, and 1 you cannot"})
     )
     r = remove(john, "Cat", row(john, pets["id"]))
-    assert r.json()["errors"][0]["message"].startswith(
-        "Cannot delete this category: it is in use (1 use you can see, and 1"
+    e = r.json()["errors"][0]
+    assert (e["code"], e["values"]) == (
+        "category-in-use",
+        {"uses_words": "1 use you can see, and 1 you cannot"},
     )
 
 
@@ -1225,7 +1232,6 @@ def test_what_a_deleted_account_or_budget_held_names_nothing(people):
 def test_only_a_transaction_of_no_transfer_or_trade_needs_a_category(unscoped):
     """S7.3.1: a transaction with no category still needs one, unless it is a matched
     transfer or an investment trade, which never do."""
-    from decimal import Decimal
 
     from test_budgets import _figures_world, _txn
 

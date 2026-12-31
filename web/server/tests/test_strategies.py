@@ -7,6 +7,7 @@ from types import SimpleNamespace as NS
 
 from edits import change, create, make, option_trade, remove, saved, split
 
+from moolakata import words as msg
 from moolakata.ids import SYSTEM
 from moolakata.options.strategies import Leg, capital_at_risk, figures, shape
 
@@ -1257,13 +1258,13 @@ def _refused(r):
 @pytest.mark.parametrize(
     ("legs", "more", "error"),
     [
-        ((), {}, ("legs", "legs-missing", "This field is required.")),
-        (("put", "put"), {}, ("legs", "legs-twice", "Must name each leg once.")),
-        (("put", "other"), {}, ("legs", "leg-not-held", "Must be legs held in this account.")),
-        (("put", "aapl"), {}, ("legs", "legs-differ", "Must be legs on one underlying.")),
-        (("shares",), {}, ("legs", "no-option", "At least one option leg.")),
+        ((), {}, ("legs", "legs-missing", msg.text("legs-missing"))),
+        (("put", "put"), {}, ("legs", "legs-twice", msg.text("legs-twice"))),
+        (("put", "other"), {}, ("legs", "leg-not-held", msg.text("leg-not-held"))),
+        (("put", "aapl"), {}, ("legs", "legs-differ", msg.text("legs-differ"))),
+        (("shares",), {}, ("legs", "no-option", msg.text("no-option"))),
         (("put",), {"marginRequirement": "-0.01"},
-         ("marginRequirement", "margin-invalid", "Must be an amount, or none.")),
+         ("marginRequirement", "margin-invalid", msg.text("margin-invalid"))),
     ],
 )  # fmt: skip
 def test_a_strategy_refused_names_its_field_and_says_why(jane, legs, more, error):
@@ -1278,7 +1279,7 @@ def test_an_option_leg_is_in_one_strategy_and_shares_in_any(server, jane):
     a, held = _book_of_legs(jane)
     saved(create(jane, "Strat", accountId=a, legs=_legs(held, "shares", "call")))
     r = create(jane, "Strat", accountId=a, legs=_legs(held, "put", "call"))
-    assert _refused(r) == [("legs", "leg-grouped", "A leg is already in a strategy.")]
+    assert _refused(r) == [("legs", "leg-grouped", msg.text("leg-grouped"))]
     st = saved(create(jane, "Strat", accountId=a, legs=_legs(held, "shares", "put")))
     assert [x["symbol"] for x in st["legs"]] == ["MSFT", "MSFT 20NOV26 480 P"]
     saved(create(jane, "Strat", accountId=a, legs=_legs(held, "put", "call"), dismissed=True))
@@ -1315,11 +1316,11 @@ def test_a_strategys_legs_account_and_turning_down_are_fixed(jane):
             (
                 field,
                 "strategy-fixed",
-                "Cannot regroup: its legs change by a roll. Undo it to regroup.",
+                msg.text("strategy-fixed"),
             )
         ]
     r = change(jane, "Strat", st, accountId=a, legs=same, marginRequirement="-1")
-    assert _refused(r) == [("marginRequirement", "margin-invalid", "Must be an amount, or none.")]
+    assert _refused(r) == [("marginRequirement", "margin-invalid", msg.text("margin-invalid"))]
     r = change(jane, "Strat", st, accountId=a, legs=same, name=f" {'N' * 81}",
                cashSecured=True, marginRequirement="0")  # fmt: skip
     v = saved(r)
@@ -1433,9 +1434,7 @@ def test_a_roll_takes_new_legs_on_its_underlying_and_turned_down_isnt_offered_ag
     held = {x["symbol"]: x["instrumentId"] for x in jane.get("/ui/api/positions").json()["open"]}
     url = f"/ui/api/strategies/{st['id']}/roll"
     r = jane.post(url, json={"roll": [{"instrumentId": held["AAPL 20NOV26 200 P"]}]})
-    assert _refused(r) == [
-        ("roll", "roll-underlying-differs", "Must stay on the same underlying: a roll does.")
-    ]
+    assert _refused(r) == [("roll", "roll-underlying-differs", msg.text("roll-underlying-differs"))]
     r = jane.post(url, json={"declineRoll": [held["MSFT 20NOV26 535 P"]]})
     assert r.status_code == 200, r.text
     assert len(r.json()["legs"]) == 2

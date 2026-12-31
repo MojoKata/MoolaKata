@@ -24,6 +24,16 @@ class Invalid(ValueError):
     """A value a check refuses: the code of its problem and its values, the words made from the
     message table where it becomes its answer (S13.8.3, S17.3.11)."""
 
+    # Every code it is made with, so the OpenAPI document lists them (S13.8.3).
+    CODES = (
+        "setting-avatar-image", "setting-avatar-kind", "setting-choice", "setting-color",
+        "setting-domain", "setting-domains", "setting-duration", "setting-email", "setting-host",
+        "setting-initials", "setting-link-url", "setting-no-ipv6", "setting-not-in-steps",
+        "setting-on-off", "setting-range", "setting-ranges", "setting-required", "setting-text",
+        "setting-time", "setting-time-zone", "setting-too-large", "setting-too-long",
+        "setting-too-small", "setting-url", "setting-whole",
+    )  # fmt: skip
+
     def __init__(self, code: str, **values: Any):
         super().__init__(code)
         self.code = code

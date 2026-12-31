@@ -10,6 +10,7 @@ from test_accounts import new_account
 from test_loans_routes import _mortgage_and_checking, _refused_at
 
 from moolakata import clock, ids
+from moolakata import words as msg
 from moolakata.store.entities.accounts import Loan
 
 T0 = dt.datetime(2026, 10, 13, 12, tzinfo=dt.UTC)
@@ -34,7 +35,10 @@ def test_a_symbol_is_kept_in_capitals_and_its_32_characters_counted_so(server):
                     symbol=symbol, quantity="1", price="10", fees="0")  # fmt: skip
 
     r = buy("ß" * 17)
-    assert _refused_at(r) == (422, [("symbol", "symbol-too-long", "At most 32 characters.")])
+    assert _refused_at(r) == (
+        422,
+        [("symbol", "symbol-too-long", msg.text("symbol-too-long", {"most": 32}))],
+    )
     r = buy("ß" * 16)
     assert r.status_code == 200, r.text
     assert r.json()["symbol"] == "SS" * 16
@@ -45,7 +49,7 @@ def test_a_loan_payment_under_a_dollar_before_the_start_is_refused_as_a_payment(
     starts is refused in a payment's words, not a draw's."""
     c, _, loan = _mortgage_and_checking(server)
     r = make(c, "Txn", accountId=loan["id"], date="2025-12-31", amount="0.50", payee="Extra")
-    words = "A loan's payment cannot be dated before it starts (Jan 1, 2026)."
+    words = msg.text("date-before-loan", {"what": "payment", "start": "2026-01-01"})
     assert _refused_at(r) == (422, [("date", "date-before-loan", words)])
 
 

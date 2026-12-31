@@ -1270,8 +1270,8 @@ def _figure_noted(ctx, row: TaxFigure) -> None:
     year = row.year
 
     def fit() -> None:
-        for key, why in taxtables.clashes(taxtables.figures(ctx.s, year)).items():
-            raise refuse(key, "figures-clash", label=taxtables.BY_KEY[key].label, why=why)
+        for key, code in taxtables.clashes(taxtables.figures(ctx.s, year)).items():
+            raise refuse(key, code, label=taxtables.BY_KEY[key].label)
 
     ctx.verify(f"tax-tables-{year}", fit)
 

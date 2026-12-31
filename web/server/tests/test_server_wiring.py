@@ -3,6 +3,7 @@ from Settings for the navigation, the uploads and the address ranges."""
 
 import datetime as dt
 
+from moolakata import words as msg
 from moolakata.app import Server
 from moolakata.ids import SYSTEM
 
@@ -167,7 +168,10 @@ def test_the_connectors_upload_is_held_to_the_import_limit_not_the_documents(ser
     headers = {"Content-Type": "multipart/form-data; boundary=x"}
     with new_client(server) as c:
         r = c.post("/connector/accounts/Acct_x/files", content=b"x" * (cap + 1), headers=headers)
-        assert (r.status_code, r.json()["detail"]) == (413, "The request is larger than 4 MB.")
+        assert (r.status_code, r.json()["detail"]) == (
+            413,
+            msg.text("too-large", {"what": "request", "megabytes": 4}),
+        )
         r = c.post("/connector/accounts/Acct_x/files", content=b"x" * cap, headers=headers)
         assert r.status_code != 413
 

@@ -1,6 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from moolakata import words as msg
 from moolakata.app import Server, create_app
 from moolakata.config import Config
 
@@ -28,7 +29,7 @@ def test_changes_need_the_apps_own_origin(bare_client):
         r = bare_client.post("/ui/api/anything", json={}, headers=headers)
         assert r.status_code == 403, headers
         assert r.json()["code"] == "page-origin-refused"
-        assert r.json()["detail"] == "This request did not come from this server's own page."
+        assert r.json()["detail"] == msg.text("page-origin-refused")
     r = bare_client.post("/ui/api/anything", json={}, headers={"Origin": "http://mk.test"})
     assert r.status_code == 404
 
@@ -482,30 +483,38 @@ def test_each_refusal_of_a_body_says_its_status_code_and_words(monkeypatch):
     status, code, detail, _ = _refusal(
         *_asgi(mw, headers=[("content-type", "application/json"), ("content-length", "1048577")])
     )
-    assert (status, code, detail) == (413, "too-large", "The request is larger than 1 MB.")
+    assert (status, code, detail) == (
+        413,
+        "too-large",
+        msg.text("too-large", {"what": "request", "megabytes": 1}),
+    )
     status, code, detail, _ = _refusal(
         *_asgi(mw, headers=[UPLOAD, signed_in, ("content-length", str(2 * 1024 * 1024 + 1))])
     )
-    assert (status, code, detail) == (413, "too-large", "The request is larger than 2 MB.")
+    assert (status, code, detail) == (
+        413,
+        "too-large",
+        msg.text("too-large", {"what": "request", "megabytes": 2}),
+    )
     status, code, detail, _ = _refusal(*_asgi(mw, headers=[UPLOAD, ("content-length", "10")]))
     assert (status, code, detail) == (
         401,
         "not-signed-in",
-        "You are not signed in: sign in to continue.",
+        msg.text("not-signed-in"),
     )
     mw.in_flight = {"user:u1": 2 * 1024 * 1024}
     status, code, detail, headers = _refusal(
         *_asgi(mw, headers=[UPLOAD, signed_in, ("content-length", str(1024 * 1024 + 1))])
     )
     assert (status, code) == (429, "uploads-in-flight")
-    assert detail == "More than 100 MB of uploads are arriving at once. Wait for them to finish."
+    assert detail == msg.text("uploads-in-flight")
     assert headers[b"retry-after"] == b"10"
     mw.in_flight = {"user:u2": 3 * 1024 * 1024}
     status, code, detail, headers = _refusal(
         *_asgi(mw, headers=[UPLOAD, signed_in, ("content-length", str(1024 * 1024 + 1))])
     )
     assert (status, code) == (503, "uploads-busy")
-    assert detail == "The server is taking in as many uploads as it can. Try again in a moment."
+    assert detail == msg.text("uploads-busy")
     assert headers[b"retry-after"] == b"30"
 
 
@@ -722,7 +731,7 @@ def test_an_address_that_isnt_one_is_outside_every_range():
 
     mw = AddressRanges(app, lambda: {"app": ["10.0.0.0/8"]})
     status, code, detail, _ = _refusal(*_asgi(mw, "/ui/api/x", client=("testclient", 1)))
-    assert (status, code, detail) == (404, "not-found", "Not found")
+    assert (status, code, detail) == (404, "not-found", msg.text("not-found"))
     starts, _ = _asgi(mw, "/healthz", client=("testclient", 1))
     assert starts[0]["status"] == 200
 
@@ -741,14 +750,14 @@ def test_a_connection_with_no_client_address_is_outside_every_range():
     starts, _ = _asgi(mw, "/healthz", client=None)
     assert starts[0]["status"] == 200
     status, code, detail, _ = _refusal(*_asgi(mw, "/ui/api/x", client=None))
-    assert (status, code, detail) == (404, "not-found", "Not found")
+    assert (status, code, detail) == (404, "not-found", msg.text("not-found"))
 
 
 @pytest.mark.parametrize(
     ("state", "detail", "retry"),
     [
-        ("locked", "This server is locked: an admin enters the recovery phrase to open it.", b"30"),
-        ("starting", "This server is starting: ask again in a moment.", b"5"),
+        ("locked", msg.text("locked", {"at": "gate"}), b"30"),
+        ("starting", msg.text("starting"), b"5"),
     ],
 )
 def test_a_locked_or_starting_server_answers_its_state_with_its_words(state, detail, retry):
@@ -1008,7 +1017,7 @@ def test_an_upload_past_its_users_share_as_it_arrives_is_told_to_wait():
     headers = [UPLOAD, ("cookie", "mk_session=s"), ("transfer-encoding", "chunked")]
     status, code, detail, sent = _refusal(*_asgi(mw, headers=headers, body=[b"x" * 501]))
     assert (status, code) == (429, "uploads-in-flight")
-    assert detail == "More than 100 MB of uploads are arriving at once. Wait for them to finish."
+    assert detail == msg.text("uploads-in-flight")
     assert {k.lower(): v for k, v in sent.items()}[b"retry-after"] == b"10"
     assert mw.in_flight == {"user:u1": middleware.IN_FLIGHT - 500}
 

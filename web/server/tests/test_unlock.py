@@ -8,6 +8,7 @@ import pytest
 from conftest import LOOPBACK, ORIGIN
 from fastapi.testclient import TestClient
 
+from moolakata import words as msg
 from moolakata.app import Server, create_app
 from moolakata.dev.waits import eventually
 from moolakata.keys import master, phrase
@@ -117,7 +118,7 @@ def test_the_phrase_unlocks_once_and_wrong_ones_are_counted(locked, master_key):
     other = " ".join(phrase.to_words(os.urandom(16)))
     r = c.post("/ui/api/unlock", json={"phrase": other}, headers=headers)
     assert r.status_code == 403 and r.json()["code"] == "phrase-words-wrong"
-    assert r.json()["detail"] == "Those words are not this server's key."
+    assert r.json()["detail"] == msg.text("phrase-words-wrong")
     assert srv.store is None and c.get("/healthz").status_code == 503
     # No Origin: refused before the phrase is even read (S13.7.4).
     assert c.post("/ui/api/unlock", json={"phrase": other}).status_code == 403
@@ -131,7 +132,7 @@ def test_the_phrase_unlocks_once_and_wrong_ones_are_counted(locked, master_key):
     assert c.get("/ui/api/session").status_code == 401  # open, and nobody signed in yet
     r = c.post("/ui/api/unlock", json={"phrase": words}, headers=headers)
     assert (r.status_code, r.json()["code"]) == (409, "unlocked-already")
-    assert r.json()["detail"] == "The server is already unlocked."
+    assert r.json()["detail"] == msg.text("unlocked-already")
     with srv.db.read(unscoped="test") as s:
         kinds = [a.kind for a in s.query(Activity)]
     assert "key.verified" in kinds
@@ -180,11 +181,11 @@ def test_a_phrase_that_isnt_one_counts_and_the_lockout_says_when_to_try_again(lo
         phrase.from_words("not a phrase")
     r = c.post("/ui/api/unlock", json={"phrase": "not a phrase"}, headers={"Origin": ORIGIN})
     assert (r.status_code, r.json()["code"]) == (422, "phrase-invalid")
-    assert r.json()["detail"] == f"Not a recovery phrase: {why.value}"
+    assert r.json()["values"] == {"why": str(why.value)}
     now[0] += 100.25  # the lock, from the tenth failure, has 799.75 seconds left
     r = c.post("/ui/api/unlock", json={"phrase": "not a phrase"}, headers={"Origin": ORIGIN})
     assert (r.status_code, r.json()["code"]) == (429, "locked-out")
-    assert r.json()["detail"] == "Too many wrong phrases: try again later."
+    assert r.json()["detail"] == msg.text("locked-out")
     assert r.headers["retry-after"] == "800" and srv.store is None
 
 
@@ -513,11 +514,7 @@ def test_a_phrase_while_a_reencryption_runs_is_asked_to_wait(locked, master_key)
     finally:
         srv.reencrypting = None
     assert r.status_code == 409 and r.json()["code"] == "re-encrypting"
-    assert (
-        r.json()["detail"]
-        == "Cannot unlock the server while it is re-encrypting: wait for it to finish."
-        and srv.store is None
-    )
+    assert r.json()["detail"] == msg.text("re-encrypting") and srv.store is None
 
 
 def test_a_phrase_beaten_by_another_unlock_is_told_it_is_unlocked(locked, master_key, monkeypatch):
@@ -532,7 +529,7 @@ def test_a_phrase_beaten_by_another_unlock_is_told_it_is_unlocked(locked, master
     monkeypatch.setattr(runtime, "unlock", opened_meanwhile)
     r = _unlock(c, master_key)
     assert r.status_code == 409 and r.json()["code"] == "unlocked-already"
-    assert r.json()["detail"] == "The server is already unlocked." and srv.store is None
+    assert r.json()["detail"] == msg.text("unlocked-already") and srv.store is None
 
 
 def test_a_rotation_pending_under_another_phrase_names_it(locked, master_key):
@@ -548,11 +545,8 @@ def test_a_rotation_pending_under_another_phrase_names_it(locked, master_key):
     reencrypt.schedule(srv.config, {}, None, "rotation", to=master.key_id(new))
     master.write_keyring(reencrypt.next_keyring(srv.config), later)
     r = _unlock(c, master_key)
-    assert r.status_code == 409 and r.json()["code"] == "reencrypt-pending"
-    assert r.json()["detail"] == (
-        f"A re-encryption is pending under {master.fingerprint(new)}: unlock with that phrase "
-        "so it can finish."
-    )
+    assert r.status_code == 409 and r.json()["code"] == "reencrypt-pending-under"
+    assert r.json()["values"] == {"fingerprint": master.fingerprint(new)}
 
 
 def test_a_database_that_wont_open_is_answered_without_its_reason(locked, master_key):
@@ -561,7 +555,7 @@ def test_a_database_that_wont_open_is_answered_without_its_reason(locked, master
     srv.config.db_path.write_bytes(b"not a database" * 100)
     r = _unlock(c, master_key)
     assert r.status_code == 503 and r.json()["code"] == "cannot-unlock"
-    assert r.json()["detail"] == "The server cannot open its data: see its log."
+    assert r.json()["detail"] == msg.text("cannot-unlock")
     assert srv.store is None
 
 

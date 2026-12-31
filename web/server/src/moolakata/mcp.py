@@ -353,7 +353,7 @@ def _call(srv, w: Who, params: dict) -> dict:
     try:
         out = t.run(srv, w, args)
     except Problem as e:
-        return _tool_error(e.detail)
+        return _tool_error(e.away)
     return {
         "content": [{"type": "text", "text": exactjson.dumps(out)}],
         "structuredContent": {"result": out},

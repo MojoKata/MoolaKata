@@ -3,6 +3,7 @@ with the document's links."""
 
 import datetime as dt
 import hashlib
+from decimal import Decimal
 
 import pytest
 from conftest import NUDGES, make_user, sign_in
@@ -10,6 +11,7 @@ from sqlalchemy import select
 from test_accounts import add, new_account
 
 from moolakata import access, ids
+from moolakata import words as msg
 from moolakata.ids import SYSTEM
 from moolakata.store.entities.documents import Document, DocumentLink
 from moolakata.store.entities.users import User
@@ -64,7 +66,6 @@ def test_a_document_names_each_thing_it_is_kept_with_in_full(server):
     date and amount where it has them, and what its reader may do with it: an expense with no
     description is an *Expense*, a transaction with no payee a *Transaction*, a tax document
     names its issuer, and its file's link is none of the reader's to change."""
-    from decimal import Decimal
 
     from test_assets import item
     from test_documents import png, upload
@@ -153,7 +154,6 @@ def test_a_link_to_a_deleted_record_or_one_in_a_deleted_account_is_left_out(serv
     an account deleted, nor a deleted account's statement. A user's session reads none of them
     (DocumentLinkAccess); the checks are a second guard, shown with the server's session, where
     every link is read."""
-    from decimal import Decimal
 
     from test_assets import item
     from test_documents import png, upload
@@ -380,7 +380,7 @@ def test_a_document_is_deleted_only_by_its_owner_who_is_named_in_activity(server
     assert (r.status_code, err["code"], err["message"]) == (
         403,
         "document-owner-only",
-        "Only the document's owner can do this.",
+        msg.text("document-owner-only"),
     )
     assert detach(c, rid, t["id"]).status_code == 200
     assert drop(c, "Docmt", f"/ui/api/documents/{rid}").status_code == 200
@@ -476,7 +476,7 @@ def test_a_link_to_an_id_of_another_kind_or_a_link_changed_is_refused_in_words(s
         422,
         "itemId",
         "id-invalid",
-        "Not an id of Item.",
+        msg.text("id-invalid", {"kind": "Item"}),
     )
     link = saved(attach(c, rid, t["id"]))
     r = change(c, "DcLnk", link, itemId=acct["id"])
@@ -485,7 +485,7 @@ def test_a_link_to_an_id_of_another_kind_or_a_link_changed_is_refused_in_words(s
         422,
         None,
         "link-unchanged",
-        "Cannot change a link: make one, or take it away.",
+        msg.text("link-unchanged"),
     )
 
 

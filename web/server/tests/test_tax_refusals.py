@@ -10,6 +10,7 @@ from conftest import make_user, sign_in
 from edits import change, make, new_id, remove, saved, share
 
 from moolakata import clock
+from moolakata import words as msg
 
 T0 = dt.datetime(2026, 3, 2, 15, 0, tzinfo=dt.UTC)
 UNKNOWN_TXN = "Txn_" + "0" * 26
@@ -148,7 +149,7 @@ def test_an_original_return_needs_its_due_date(jane, where):
     federal filing's field offers that date as its default."""
     b = _book(jane)
     body = {"bookId": b["id"], "form": "1040", "dueDate": None, **where}
-    _said(make(jane, "Filng", **body), "dueDate", "due-date-missing", "This field is required.")
+    _said(make(jane, "Filng", **body), "dueDate", "due-date-missing", msg.text("due-date-missing"))
     assert jane.get(f"/ui/api/tax-books/{b['id']}").json()["federalDue"] == "2026-04-15"
 
 
@@ -165,7 +166,7 @@ def test_an_amended_return_keeps_no_due_date(jane):
 def test_a_book_has_one_filer_or_two(jane):
     filers = [_me(jane), new_id("User"), new_id("User")]
     _said(make(jane, "TaxBk", year=2025, filers=filers), "filers", "filers-invalid",
-          "Must be one filer, or two who are married.")  # fmt: skip
+          msg.text("filers-invalid"))  # fmt: skip
 
 
 def test_only_a_named_filer_accepts_or_declines(server, jane):
@@ -193,22 +194,22 @@ def test_only_its_filers_add_an_account_and_each_once(server, jane):
     assert share(jane, "tax-book", b["id"], users={_me(dave): "write"}).status_code == 200
     share(jane, "account", acct["id"], users={_me(dave): "read"})
     _said(make(dave, "TxBkA", bookId=b["id"], accountId=acct["id"], counted=False), "bookId",
-          "filers-only-accounts", "Only its filers add or leave out accounts.", 403)  # fmt: skip
+          "filers-only-accounts", msg.text("filers-only-accounts"), 403)  # fmt: skip
     assert (
         make(jane, "TxBkA", bookId=b["id"], accountId=acct["id"], counted=False).status_code == 200
     )
     _said(make(jane, "TxBkA", bookId=b["id"], accountId=acct["id"], counted=True), "accountId",
-          "account-in-book", "Already in the book: change it.", 409)  # fmt: skip
+          "account-in-book", msg.text("account-in-book"), 409)  # fmt: skip
     d = jane.get(f"/ui/api/tax-books/{b['id']}").json()
     (left,) = d["leftOut"]
     record = {"id": left["rowId"], "version": left["rowVersion"]}
     other = make(jane, "Acct", name="Checking", type="checking").json()
     _said(change(jane, "TxBkA", record, accountId=other["id"]), "accountId",
           "tax-book-account-fixed",
-          "Cannot move this tax book's account to another book or account.")  # fmt: skip
+          msg.text("tax-book-account-fixed"))  # fmt: skip
     assert change(jane, "TxBkA", _unknown("TxBkA"), counted=True).status_code == 404
     _said(change(dave, "TxBkA", record, counted=True), None, "filers-only-accounts",
-          "Only its filers add or leave out accounts.", 403)  # fmt: skip
+          msg.text("filers-only-accounts"), 403)  # fmt: skip
     assert saved(change(jane, "TxBkA", record, counted=True))
     d = jane.get(f"/ui/api/tax-books/{b['id']}").json()
     assert d["leftOut"] == [] and "Brokerage" in [a["name"] for a in d["accounts"]]
@@ -218,7 +219,7 @@ def test_a_dependent_is_one_of_the_households_people_and_stays_in_its_book(jane)
     b = _book(jane)
     _said(make(jane, "TxDep", bookId=b["id"], personId=new_id("Persn"),
                claimedAs="qualifying child", months=12), "personId", "person-not-of-household",
-          "Must be one of the household's people.")  # fmt: skip
+          msg.text("person-not-of-household"))  # fmt: skip
     kid = make(jane, "Persn", name="Lisa", sex="female", birthYear=2015).json()["id"]
     r = make(jane, "TxDep", bookId=b["id"], personId=kid, claimedAs="qualifying child",
              months=12)  # fmt: skip
@@ -227,7 +228,7 @@ def test_a_dependent_is_one_of_the_households_people_and_stays_in_its_book(jane)
     record = {"id": dep["id"], "version": dep["version"]}
     other = make(jane, "TaxBk", year=2026, filers=[_me(jane)]).json()
     _said(change(jane, "TxDep", record, bookId=other["id"]), "bookId", "dependent-fixed",
-          "Cannot move a dependent to another book.")  # fmt: skip
+          msg.text("dependent-fixed"))  # fmt: skip
     assert change(jane, "TxDep", _unknown("TxDep"), months=6).status_code == 404
 
 
@@ -235,7 +236,7 @@ def test_a_filers_8606_basis_is_zero_or_more_and_an_unknown_filing_is_not_found(
     b = _book(jane)
     _said(make(jane, "Filng", bookId=b["id"], **FEDERAL,
                carried={"basis8606": {_me(jane): "-5"}}), "carried.basis8606",
-          "amount-invalid", "Must be zero or more.")  # fmt: skip
+          "amount-invalid", msg.text("amount-invalid"))  # fmt: skip
     assert change(jane, "Filng", _unknown("Filng"), form="1040").status_code == 404
 
 
@@ -266,7 +267,7 @@ def test_a_payment_stays_with_its_filing(jane):
     other = next(x for x in two.parent()["filings"] if x["id"] != f["id"])
     record = {"id": p["id"], "version": p["version"]}
     _said(change(jane, "EstPy", record, filingId=other["id"]), "filingId", "payment-fixed",
-          "Cannot move a payment to another filing.")  # fmt: skip
+          msg.text("payment-fixed"))  # fmt: skip
     assert change(jane, "EstPy", _unknown("EstPy"), amount="5").status_code == 404
     assert saved(change(jane, "EstPy", record, amount="250"))
     (f,) = [x for x in jane.get(f"/ui/api/tax-books/{b['id']}").json()["filings"]
@@ -278,10 +279,10 @@ def test_a_payment_stays_with_its_filing(jane):
     ("fields", "field", "code", "words"),
     [
         ({"direction": "sent"}, "direction", "form-direction-invalid",
-         "Must be received or filed."),
-        ({"form": " "}, "form", "form-missing", "This field is required."),
+         msg.text("form-direction-invalid")),
+        ({"form": " "}, "form", "form-missing", msg.text("form-missing")),
         ({"direction": "filed", "filingId": UNKNOWN_FILING}, "filingId", "filing-unknown",
-         "Must be one of this book's filings."),
+         msg.text("filing-unknown")),
     ],
     ids=["direction", "form", "filing"],
 )  # fmt: skip
@@ -299,5 +300,5 @@ def test_a_tax_document_stays_in_its_book(jane):
     record = {"id": doc["id"], "version": doc["version"]}
     other = make(jane, "TaxBk", year=2026, filers=[_me(jane)]).json()
     _said(change(jane, "TxDoc", record, bookId=other["id"]), "bookId", "document-fixed",
-          "Cannot move a document to another book.")  # fmt: skip
+          msg.text("document-fixed"))  # fmt: skip
     assert change(jane, "TxDoc", _unknown("TxDoc"), form="W-2").status_code == 404

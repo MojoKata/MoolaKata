@@ -13,6 +13,7 @@ from test_accounts import _reinvesting, add, new_account
 from test_budgets import setup_budget
 
 from moolakata import clock
+from moolakata import words as msg
 from moolakata.errors import Problem
 from moolakata.store.entities.accounts import Transaction
 from moolakata.store.entities.budgets import BudgetLeaveOut
@@ -189,7 +190,7 @@ def test_a_pick_of_a_lot_not_there_is_refused_at_the_lot(server):
         with pytest.raises(Problem) as e:
             T._pick_checked(ctx, body)
     assert [(x.field, x.code, x.message) for x in e.value.errors] == [
-        ("lotId", "lot-not-of-holding", "Must be a lot of this holding.")
+        ("lotId", "lot-not-of-holding", msg.text("lot-not-of-holding"))
     ]
 
 

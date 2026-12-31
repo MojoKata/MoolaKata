@@ -11,6 +11,7 @@ from edits import change, create, remove, saved
 from sqlalchemy import select
 
 from moolakata import clock, ids
+from moolakata import words as msg
 from moolakata.ids import SYSTEM
 from moolakata.store.entities.links import Link, LinkColor, LinkedItem
 
@@ -188,7 +189,7 @@ def test_a_households_copy_is_found_while_it_shares_with_you_and_is_active_or_pa
     gone = _link(server, [me], deletedAt=T0, deletedById=me)
 
     assert jane.get(f"/ui/api/linked/{paused}").json()["household"]["linkId"] == paused
-    words = "This household has not shared anything with you."
+    words = msg.text("nothing-shared")
     for link_id in (ids.new_id("Link"), ended, pending, not_me, gone):
         r = jane.get(f"/ui/api/linked/{link_id}")
         got = (r.status_code, r.json()["code"], r.json()["detail"])
@@ -227,11 +228,11 @@ def test_a_color_choice_not_there_or_taken_back_is_not_found(server, fixed):
 
     nothing = {"id": ids.new_id("LkCol"), "version": 1}
     r = change(jane, "LkCol", nothing, linkId=link_id, color="c12")
-    assert refusal(r) == (404, "not-found", "Not found")
+    assert refusal(r) == (404, "not-found", msg.text("not-found"))
     assert remove(jane, "LkCol", chose).status_code == 200
     r = change(jane, "LkCol", {**chose, "version": chose["version"] + 1}, linkId=link_id,
                color="c12")  # fmt: skip
-    assert refusal(r) == (404, "not-found", "Not found")
+    assert refusal(r) == (404, "not-found", msg.text("not-found"))
 
 
 def test_a_color_choice_is_changed_only_by_its_own_person_while_it_stands(server, fixed):
@@ -259,7 +260,11 @@ def test_a_color_choice_is_changed_only_by_its_own_person_while_it_stands(server
         for record in (his, taken_back):
             with pytest.raises(Problem) as e:
                 _color_editable(ctx, record["id"])
-            assert (e.value.status, e.value.code, e.value.detail) == (404, "not-found", "Not found")
+            assert (e.value.status, e.value.code, e.value.detail) == (
+                404,
+                "not-found",
+                msg.text("not-found"),
+            )
 
 
 def test_a_color_choice_is_made_changed_found_stale_and_taken_back_through_the_save(server, fixed):
@@ -309,7 +314,7 @@ def test_a_locked_copys_items_documents_and_files_are_refused_until_its_key_is_e
     make_user(server, "jane")
     jane = sign_in(server, "jane")
     link_id = _link(server, [_id_of(jane)])
-    words = "This household's copy is locked: enter its access key."
+    words = msg.text("copy-locked")
     for path in ("items", "doc?path=", "files"):
         r = jane.get(f"/ui/api/linked/{link_id}/{path}")
         assert (r.status_code, r.json()["code"], r.json()["detail"]) == (423, "copy-locked", words)

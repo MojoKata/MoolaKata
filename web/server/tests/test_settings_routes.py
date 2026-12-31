@@ -8,6 +8,7 @@ from conftest import make_user, sign_in
 from edits import remove, save_settings
 from test_save import create, new, post
 
+from moolakata import words as msg
 from moolakata.ids import SYSTEM
 from moolakata.keys import master
 
@@ -21,25 +22,29 @@ def test_only_an_admin_saves_a_setting(server, admin_client):
     make_user(server, "jane")
     jane = sign_in(server, "jane")
     e = _error(post(jane, [create("Setng", new("Setng"), key="serverName", value="x")]), 403)
-    assert (e["code"], e["message"]) == ("admins-only", "Only admins can do this.")
+    assert (e["code"], e["message"]) == ("admins-only", msg.text("admins-only"))
 
 
 def test_a_setting_is_saved_once_by_its_key_and_keeps_it(admin_client):
     """S16: a setting is one record per key, made once, then changed; its key never moves."""
     e = _error(post(admin_client, [create("Setng", new("Setng"), key="nope", value=1)]), 422)
-    assert (e["field"], e["code"], e["message"]) == ("key", "setting-unknown", "Not a setting.")
+    assert (e["field"], e["code"], e["message"]) == (
+        "key",
+        "setting-unknown",
+        msg.text("setting-unknown"),
+    )
     assert save_settings(admin_client, {"serverName": "doe-home"}).status_code == 200
     again = post(admin_client, [create("Setng", new("Setng"), key="serverName", value="x")])
     e = _error(again, 409)
     assert (e["field"], e["code"]) == ("key", "setting-saved")
-    assert e["message"] == "Already saved: change it."
+    assert e["message"] == msg.text("setting-saved")
     ref = admin_client.get("/ui/api/settings").json()["records"]["serverName"]
     op = {"op": "update", "entity": "Setng", "id": ref["id"], "version": ref["version"]}
     e = _error(post(admin_client, [{**op, "fields": {"key": "smtpHost"}}]), 422)
     assert (e["field"], e["code"], e["message"]) == ("key", "setting-fixed",
-                                                     "Cannot change a setting's key.")  # fmt: skip
+                                                     msg.text("setting-fixed"))  # fmt: skip
     e = _error(post(admin_client, [{**op, "id": new("Setng")}]), 404)
-    assert (e["code"], e["message"]) == ("not-found", "Not found")
+    assert (e["code"], e["message"]) == ("not-found", msg.text("not-found"))
 
 
 def test_a_setting_the_server_keeps_is_refused_at_its_key(admin_client):
@@ -47,8 +52,7 @@ def test_a_setting_the_server_keeps_is_refused_at_its_key(admin_client):
     r = post(admin_client, [create("Setng", new("Setng"), key="bitcoinNodeCert", value="ab")])
     e = _error(r, 422)
     assert (e["field"], e["code"], e["message"]) == ("key", "setting-internal",
-                                                     ("Cannot change this setting: the "
-                                                         "server keeps it itself."))  # fmt: skip
+                                                     msg.text("setting-internal"))  # fmt: skip
 
 
 def _answered(r) -> dict:
@@ -93,7 +97,7 @@ def test_a_password_setting_is_a_sealed_box_or_none(server, admin_client):
     for bad in ("", 7, "app password", {"box": "x"}, {**box, "sealedAt": "yesterday"},
                 {**box, "sealedAt": "2026-12-28T07:00:00"}):  # fmt: skip
         e = _error(save_settings(admin_client, {"smtpPassword": bad}), 422)
-        want = ("smtpPassword", "box-invalid", "Must be a credential sealed for Courier.")
+        want = ("smtpPassword", "box-invalid", msg.text("box-invalid"))
         assert (e["field"], e["code"], e["message"]) == want
     assert save_settings(admin_client, {"smtpPassword": None}).status_code == 200
 
@@ -147,7 +151,7 @@ def test_the_stub_bitcoin_source_is_only_for_dev_modes_stubs(server, admin_clien
     assert not server.config.stubs
     e = _error(save_settings(admin_client, {"bitcoinSource": "stub"}), 422)
     assert (e["field"], e["code"]) == ("bitcoinSource", "source-needs-stubs")
-    assert e["message"] == "Only with dev mode's stubs (--stubs)."
+    assert e["message"] == msg.text("source-needs-stubs")
 
 
 def test_a_network_setting_needs_the_password_again(server, admin_client):
@@ -158,7 +162,7 @@ def test_a_network_setting_needs_the_password_again(server, admin_client):
     stale(server)
     e = _error(save_settings(admin_client, {"networkLinkRanges": ["10.0.0.0/8"]}), 403)
     assert (e["code"], e["message"]) == ("reauth-required",
-                                         "Your password is required again to do this.")  # fmt: skip
+                                         msg.text("reauth-required"))  # fmt: skip
 
 
 def test_sign_up_without_email_is_refused_at_the_record_that_turned_it_on(admin_client):
@@ -170,9 +174,7 @@ def test_sign_up_without_email_is_refused_at_the_record_that_turned_it_on(admin_
            create("Setng", signup, key="signupEnabled", value=True)]  # fmt: skip
     e = _error(post(admin_client, ops), 422)
     assert (e["field"], e["code"], e["id"]) == ("signupEnabled", "signup-needs-email", signup)
-    assert e["message"] == (
-        "Cannot turn on sign-up yet: it sends links by email. Set up SMTP and the public URL first."
-    )
+    assert e["message"] == msg.text("signup-needs-email")
 
 
 def test_sign_in_over_none_is_refused_at_the_record_that_chose_none(admin_client):
@@ -185,7 +187,7 @@ def test_sign_in_over_none_is_refused_at_the_record_that_chose_none(admin_client
            create("Setng", security, key="smtpSecurity", value="none")]  # fmt: skip
     e = _error(post(admin_client, ops), 422)
     assert (e["field"], e["code"], e["id"]) == ("smtpSecurity", "sign-in-needs-tls", security)
-    assert e["message"] == "Must be STARTTLS or TLS to sign in."
+    assert e["message"] == msg.text("sign-in-needs-tls")
 
 
 def test_a_settings_change_is_recorded_for_admins_with_every_field_it_changed(server, admin_client):
@@ -265,12 +267,12 @@ def test_a_test_email_needs_an_address_to_send_to(server, admin_client):
     _no_email(server, "admin")
     r = admin_client.post("/ui/api/settings/email/test")
     assert r.status_code == 409 and r.json()["code"] == "no-email"
-    assert r.json()["detail"] == "Your profile has no email address to send to."
+    assert r.json()["detail"] == msg.text("no-email")
 
 
 def test_an_email_not_kept_isnt_found(admin_client):
     r = admin_client.get("/ui/api/settings/email/outbox/Email_00000000000000000000000000")
-    assert r.status_code == 404 and r.json()["detail"] == "No such email."
+    assert r.status_code == 404 and r.json()["detail"] == msg.text("email-not-found")
 
 
 def test_the_bitcoin_test_asks_courier_and_says_what_failed(
@@ -305,19 +307,19 @@ def test_key_storage_answers_what_isnt_there(server, admin_client, master_key, m
     body = {"token": "gone", "words": {"1": "abandon"}, "phrase": "x"}
     r = admin_client.post("/ui/api/settings/keys/rotate", json=body)
     assert r.status_code == 410 and r.json()["code"] == "phrase-gone"
-    assert r.json()["detail"] == "That phrase is not on offer now: show a new one."
+    assert r.json()["detail"] == msg.text("phrase-gone", {"what": "phrase"})
     path = "/ui/api/settings/keys/copies/moolakata-20260101-000000"
     r = admin_client.request("DELETE", path, json={"phrase": "not twelve words"})
     assert r.status_code == 403 and r.json()["errors"][0]["code"] == "phrase-wrong"
     words = " ".join(phrase.to_words(master_key))
     r = admin_client.request("DELETE", path, json={"phrase": words})
-    assert r.status_code == 404 and r.json()["detail"] == "No such copy."
+    assert r.status_code == 404 and r.json()["detail"] == msg.text("copy-not-found")
     r = admin_client.delete("/ui/api/settings/keys/previous/0000-0000")
-    assert r.status_code == 404 and r.json()["detail"] == "No such previous key."
+    assert r.status_code == 404 and r.json()["detail"] == msg.text("previous-key-not-found")
     monkeypatch.setattr(server.tasks, "run_now", lambda *a, **k: False)
     r = admin_client.post("/ui/api/settings/backups/run")
     assert r.status_code == 503 and r.json()["code"] == "backups-not-available"
-    assert r.json()["detail"] == "Backups cannot run right now."
+    assert r.json()["detail"] == msg.text("backups-not-available")
 
 
 def test_a_setting_changed_or_put_back_only_by_an_admin(server, admin_client):
@@ -342,7 +344,7 @@ def test_a_setting_changed_or_put_back_only_by_an_admin(server, admin_client):
     op = {"op": "update", "entity": "Setng", "id": ref["id"], "version": ref["version"],
           "fields": {"value": "mine"}}  # fmt: skip
     e = _error(post(jane, [op]), 403)
-    assert (e["code"], e["message"]) == ("admins-only", "Only admins can do this.")
+    assert (e["code"], e["message"]) == ("admins-only", msg.text("admins-only"))
     gone = {"op": "delete", "entity": "Setng", "id": ref["id"], "version": ref["version"]}
     assert post(admin_client, [gone]).status_code == 200
     assert admin_client.get("/ui/api/settings").json()["values"]["serverName"] != "doe-home"
@@ -525,7 +527,9 @@ def test_a_rotation_refused_by_its_phrase_or_a_pending_re_encryption(
     r = admin_client.post("/ui/api/settings/keys/rotate",
                           json={**_offer(admin_client), "phrase": words})  # fmt: skip
     assert r.status_code == 409 and r.json()["code"] == "reencrypt-pending"
-    assert r.json()["detail"] == "a re-encryption waits for the restart"
+    assert r.json()["detail"] == msg.text(
+        "reencrypt-pending", {"why": "a re-encryption waits for the restart"}
+    )
     kept = []
     monkeypatch.setattr(maintenance, "rotate_running", lambda cfg, store, *a: (store, {}))
     monkeypatch.setattr(runtime, "restart", lambda srv: None)
@@ -586,10 +590,7 @@ def test_re_read_all_needs_reading_on(admin_client):
     assert save_settings(admin_client, {"readReceipts": False}).status_code == 200
     r = admin_client.post("/ui/api/settings/documents/reread")
     assert r.status_code == 409 and r.json()["code"] == "reading-off-again"
-    assert (
-        r.json()["detail"]
-        == "Cannot read the receipts again while Read receipts is off: turn it on first."
-    )
+    assert r.json()["detail"] == msg.text("reading-off-again")
 
 
 def test_a_setting_put_back_to_its_default_records_who_did(server, admin_client):
@@ -774,7 +775,7 @@ def test_each_copy_is_re_encrypted_unless_chosen_otherwise_and_another_choice_is
     path = "/ui/api/settings/keys/reencrypt"
     e = _error(admin_client.post(path, json={"copies": {a.name: "keep"}}), 422)
     assert (e["field"], e["code"]) == ("copies", "copy-choice-invalid")
-    assert e["message"] == "Must be reencrypt, delete or leave for each copy."
+    assert e["message"] == msg.text("copy-choice-invalid")
     assert not server.restarting, "nothing scheduled"
     r = admin_client.post(path, json={"copies": {a.name: "leave"}})
     assert r.status_code == 200, r.text
@@ -849,7 +850,7 @@ def test_copies_kept_takes_the_phrase_only_below_both_the_days_kept_now_and_the_
     assert {k: e[k] for k in ("field", "code", "message", "id")} == {
         "field": "backupCopies",
         "code": "phrase-needed",
-        "message": "Must have the recovery phrase: fewer days than the backups kept deletes some.",
+        "message": msg.text("phrase-needed"),
         "id": copies()["id"],
     }
     assert admin_client.get("/ui/api/settings").json()["values"]["backupCopies"] == 4
@@ -922,7 +923,7 @@ def test_a_password_removed_with_its_username_kept_is_refused_at_the_password(ad
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"], e["message"], e["id"]) for e in r.json()["errors"]] == [
         ("smtpPassword", "password-needed",
-         "This field is required to sign in with the username.", password)
+         msg.text("password-needed"), password)
     ]  # fmt: skip
 
 

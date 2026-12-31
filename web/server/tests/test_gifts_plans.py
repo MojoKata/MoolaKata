@@ -14,6 +14,8 @@ from test_gift_plan_save import T0, doe, frozen, gift, person, plan, plans, read
 from test_gifts import _delete
 
 from moolakata import clock, gifts, words
+from moolakata import words as msg
+from moolakata import words as table
 from moolakata.errors import Problem
 
 __all__ = ["doe", "frozen"]  # the fixtures, used by name
@@ -59,7 +61,11 @@ def test_a_plan_is_found_by_its_readers_and_changed_only_by_its_givers(doe):
         for who, need in ((doe.john_id, "read"), (there["ann"], "write")):
             with pytest.raises(Problem) as e:
                 gifts.plan_by_id(s, who, p["id"], need)
-            assert (e.value.status, e.value.code, e.value.detail) == (404, "not-found", "Not found")
+            assert (e.value.status, e.value.code, e.value.detail) == (
+                404,
+                "not-found",
+                msg.text("not-found"),
+            )
 
 
 def test_a_giver_group_leaves_out_only_its_own_members_who_receive(doe, admin_client):
@@ -239,19 +245,19 @@ def _plan_refusals(**fields) -> list[tuple]:
     [
         (
             {"occasion": "holiday", "holiday": "lent", "name": None, "month": None, "day": None},
-            [("holiday", "holiday-invalid", "Must be one of the holidays.")],
+            [("holiday", "holiday-invalid", msg.text("holiday-invalid"))],
         ),
         (
             {"name": "x" * 61},
-            [("name", "name-too-long", "At most 60 characters.")],
+            [("name", "name-too-long", msg.text("name-too-long", {"most": 60}))],
         ),
         ({"name": "Two\nlines"}, [("name", "name-not-one-line", "ONE_LINE")]),
-        ({"month": 0}, [("month", "month-number-invalid", "Must be a month from 1 to 12.")]),
-        ({"month": None}, [("month", "month-required", "This field is required.")]),
-        ({"day": None}, [("day", "day-required", "This field is required.")]),
-        ({"month": 4, "day": 31}, [("day", "day-not-in-month", "Must be a day its month has.")]),
-        ({"year": 1899}, [("year", "year-invalid", "Must be a year from 1900 to 2126.")]),
-        ({"leadDays": 121}, [("leadDays", "lead-invalid", "Must be 0 to 120 days.")]),
+        ({"month": 0}, [("month", "month-number-invalid", msg.text("month-number-invalid"))]),
+        ({"month": None}, [("month", "month-required", table.text("month-required"))]),
+        ({"day": None}, [("day", "day-required", table.text("day-required"))]),
+        ({"month": 4, "day": 31}, [("day", "day-not-in-month", msg.text("day-not-in-month"))]),
+        ({"year": 1899}, [("year", "year-invalid", msg.text("year-invalid", {"last": 2126}))]),
+        ({"leadDays": 121}, [("leadDays", "lead-invalid", msg.text("lead-invalid"))]),
     ],
 )
 def test_a_plans_own_fields_are_refused_at_each_in_words(frozen, fields, errors):
@@ -314,12 +320,18 @@ def said(r) -> list[tuple[str, str, str]]:
 def test_a_plans_receivers_are_refused_in_words(doe):
     """S7.7.1: a birthday is one person's, a wedding anniversary a married couple's, any other
     plan one or more people up to 50; someone not here is refused."""
-    couple = "Must be the couple: two people married to each other."
+    couple = msg.text("wedding-couple")
     cases = [
         (
             "birthday",
             [],
-            [("receivers", "receivers-count", "Must be one person: whose birthday it is.")],
+            [
+                (
+                    "receivers",
+                    "receivers-count",
+                    msg.text("receivers-count", {"occasion": "birthday"}),
+                )
+            ],
         ),
         ("wedding", [doe.lisa], [("receivers", "receivers-count", couple)]),
         ("wedding", [doe.lisa, doe.bart, doe.john_p], [("receivers", "receivers-count", couple)]),
@@ -331,11 +343,15 @@ def test_a_plans_receivers_are_refused_in_words(doe):
                 (
                     "receivers",
                     "receivers-count",
-                    "Must be who it is for: one or more people, up to 50.",
+                    msg.text("receivers-count", {"occasion": "holiday"}),
                 )
             ],
         ),
-        ("birthday", [new_id("Persn")], [("receivers", "someone-not-here", "Someone not here.")]),
+        (
+            "birthday",
+            [new_id("Persn")],
+            [("receivers", "someone-not-here", msg.text("someone-not-here"))],
+        ),
     ]
     for occasion, receivers, errors in cases:
         extra = {"holiday": "christmas"} if occasion == "holiday" else {}
@@ -371,10 +387,7 @@ def test_receivers_with_gifts_here_are_named_and_only_this_plans_live_gifts_coun
         (
             "receivers",
             "receiver-has-gifts",
-            (
-                f"Cannot remove {names} from this plan's receivers: the plan has gifts for "
-                "them. Move those gifts to another receiver first."
-            ),
+            msg.text("receiver-has-gifts", {"names": names}),
         ),
     ]
     p = saved(change(doe.jane, "GfPln", xmas, receivers=[doe.lisa, doe.bart]))
@@ -390,15 +403,15 @@ def test_a_plans_givers_and_readers_are_refused_in_words(doe, admin_client):
     cases = [
         (
             {"givers": [doe.jane_id, new_id("User")]},
-            [("givers", "giver-invalid", "Must be a user of this household.")],
+            [("givers", "giver-invalid", msg.text("giver-invalid"))],
         ),
         (
             {"readers": [new_id("User")]},
-            [("readers", "reader-invalid", "Must be a user of a linked server.")],
+            [("readers", "reader-invalid", msg.text("reader-invalid"))],
         ),
         (
             {"readers": [doe.john_id]},
-            [("readers", "reader-invalid", "Must be a user of a linked server.")],
+            [("readers", "reader-invalid", msg.text("reader-invalid"))],
         ),
     ]
     for fields, errors in cases:
@@ -406,7 +419,7 @@ def test_a_plans_givers_and_readers_are_refused_in_words(doe, admin_client):
         assert said(r) == errors, fields
     # An admin reads the inactive groups too: still no giver group.
     r = make(admin_client, "GfPln", receivers=[doe.lisa], givers=[me], giverGroups=[off])
-    assert said(r) == [("giverGroups", "group-invalid", "Must be a group of this household.")]
+    assert said(r) == [("giverGroups", "group-invalid", msg.text("group-invalid"))]
 
 
 def test_a_plan_never_goes_to_a_server_one_of_its_receivers_is_a_user_of_in_words(doe):
@@ -421,8 +434,7 @@ def test_a_plan_never_goes_to_a_server_one_of_its_receivers_is_a_user_of_in_word
         (
             "readers",
             "reader-receives",
-            "Cannot include Ann: someone this plan is for is a user of their server, and a plan "
-            "never goes there.",
+            msg.text("reader-receives", {"displayName": "Ann"}),
         ),
     ]
 
@@ -430,7 +442,7 @@ def test_a_plan_never_goes_to_a_server_one_of_its_receivers_is_a_user_of_in_word
 def test_a_plan_with_no_giver_but_receivers_is_refused_in_words(doe, admin_client):
     solo = make(admin_client, "Group", name="Just John", memberIds=[doe.john_id]).json()["id"]
     r = make(doe.jane, "GfPln", receivers=[doe.john_p], givers=[], giverGroups=[solo])
-    assert said(r) == [("givers", "givers-missing", "At least one giver, who is not a receiver.")]
+    assert said(r) == [("givers", "givers-missing", msg.text("givers-missing"))]
 
 
 def test_givers_and_readers_gone_since_stay_and_those_after_them_are_still_checked(doe):
@@ -451,8 +463,8 @@ def test_givers_and_readers_gone_since_stay_and_those_after_them_are_still_check
         readers=[there["ann"], new_id("User")],
     )
     assert said(r) == [
-        ("givers", "giver-invalid", "Must be a user of this household."),
-        ("readers", "reader-invalid", "Must be a user of a linked server."),
+        ("givers", "giver-invalid", msg.text("giver-invalid")),
+        ("readers", "reader-invalid", msg.text("reader-invalid")),
     ]
 
 
@@ -486,9 +498,7 @@ def asks(r) -> list[tuple[str, str]]:
 
 def test_whoever_makes_a_plan_is_one_of_its_givers_in_words(doe):
     r = make(doe.jane, "GfPln", receivers=[doe.lisa], givers=[doe.john_id])
-    assert said(r) == [
-        ("givers", "giver-self", "Must include you: whoever makes a plan is one of its givers.")
-    ]
+    assert said(r) == [("givers", "giver-self", msg.text("giver-self"))]
 
 
 def test_a_former_member_of_a_giver_group_gives_no_more(doe, admin_client):
@@ -731,10 +741,10 @@ def test_a_budgets_fields_are_refused_in_words(doe, frozen):
     cases = [
         (
             {"personId": doe.bart},
-            [("personId", "not-a-receiver", "Must be one of the plan's receivers.")],
+            [("personId", "not-a-receiver", msg.text("not-a-receiver"))],
         ),
-        ({"year": 1899}, [("year", "year-invalid", "Must be a year from 1900 to 2126.")]),
-        ({"amount": "-1"}, [("amount", "amount-invalid", "Must be zero or more.")]),
+        ({"year": 1899}, [("year", "year-invalid", msg.text("year-invalid", {"last": 2126}))]),
+        ({"amount": "-1"}, [("amount", "amount-invalid", msg.text("amount-invalid"))]),
     ]
     for fields, errors in cases:
         r = make(doe.jane, "GfBdg", **{"planId": p["id"], "year": 2026, "amount": "10", **fields})
@@ -765,7 +775,7 @@ def test_a_years_budget_is_set_once_for_the_plan_and_once_for_each_receiver(doe)
         r = make(doe.jane, "GfBdg", planId=p["id"], year=2026, personId=who, amount="5")
         assert (r.status_code, said(r)) == (
             409,
-            [("year", "budget-twice", "That year's budget is set already.")],
+            [("year", "budget-twice", msg.text("budget-twice"))],
         )
 
 
@@ -805,7 +815,7 @@ def test_a_budget_stays_with_its_plan_in_words(doe):
     p = plan(doe.jane, [doe.lisa], budget="100")
     other = plan(doe.jane, [doe.bart])
     r = change(doe.jane, "GfBdg", p["budgets"][0], planId=other["id"])
-    assert said(r) == [("planId", "budget-fixed", "Cannot move a budget to another plan.")]
+    assert said(r) == [("planId", "budget-fixed", msg.text("budget-fixed"))]
 
 
 def test_a_budget_deleted_is_not_found(doe):
@@ -821,7 +831,11 @@ def test_a_budget_deleted_is_not_found(doe):
         ctx = SimpleNamespace(s=s, caller=SimpleNamespace(id=doe.jane_id))
         with pytest.raises(Problem) as e:
             ui._budget_editable(ctx, p["budgets"][0]["id"])
-    assert (e.value.status, e.value.code, e.value.detail) == (404, "not-found", "Not found")
+    assert (e.value.status, e.value.code, e.value.detail) == (
+        404,
+        "not-found",
+        msg.text("not-found"),
+    )
 
 
 def test_a_gifts_people_taken_off_and_put_on_carry_the_saves_one_moment(doe, monkeypatch):
