@@ -928,6 +928,21 @@ function Assumptions() {
             ) => setF({ ...f, educationInflation: Number(x) })} />
             </${Field}>
             </div>
+            <div class="row">
+              ${[
+                ['incomeTaxRate', 'Income tax rate (%)', 'income-tax-rate'],
+                ['gainsTaxRate', 'Gains tax rate (%)', 'gains-tax-rate'],
+              ].map(([k, label, id]) =>
+                // A retirement's withdrawals pay these (S6.5.2): the user's own, a blank refused.
+                html`
+                  <${Field} label=${label} id=${id} error=${err(k)}>
+                    <${TypedInput} kind="quantity" min=${0} atMost=${60} value=${f[k] ?? ''}
+                      onInput=${(/** @type {string} */ x) =>
+                        setF({ ...f, [k]: x === '' ? null : Number(x) })} />
+                    </${Field}>
+                `
+              )}
+            </div>
             <${Field} label="Bitcoin model" id="bitcoin-model">
               <${Select} value=${f.bitcoinModel} onChange=${(/** @type {string} */ x) =>
                 setF({ ...f, bitcoinModel: x })} options=${v.bitcoinModels} />

@@ -819,11 +819,11 @@ def test_a_screens_form_holding_changes_asks_before_moving_elsewhere(browser, ho
     page.click('a.tab:has-text("Settings")')
     path = at + "/settings"
     wait(page, "form.draft-form", problems)
-    page.fill("#f-name", "Rainy day")
+    page.fill("#f-name", "Storm fund")
     page.click('a.nav-item:has-text("Budgets")')
     wait(page, "text=Save your changes?", problems)
     page.click('button:has-text("Keep Editing")')
-    assert page.url.endswith(path) and page.input_value("#f-name") == "Rainy day"
+    assert page.url.endswith(path) and page.input_value("#f-name") == "Storm fund"
     page.go_back()
     wait(page, "text=Save your changes?", problems)
     page.get_by_role("button", name="Discard", exact=True).click()
@@ -972,13 +972,13 @@ def test_a_residence_periods_refusal_shows_on_its_line_on_the_general_tab(browse
     General tab, where it is, comes forward from whichever tab was open."""
     h = household
     homes = make(h.c, "Acct", name="Cabins", type="real-estate").json()
-    make(h.c, "Item", accountId=homes["id"], name="Lake cabin", acquiredOn="2020-06-01",
+    make(h.c, "Item", accountId=homes["id"], name="Lake cottage", acquiredOn="2020-06-01",
          costBasis="90000")  # fmt: skip
     path = f"/ui/accounts/{homes['id']}/items"
     page, problems = signed_in(
-        browser, h, path, ':is(tr, [role=row]):has-text("Lake cabin") .row-tool'
+        browser, h, path, ':is(tr, [role=row]):has-text("Lake cottage") .row-tool'
     )
-    page.click(':is(tr, [role=row]):has-text("Lake cabin") .row-tool')
+    page.click(':is(tr, [role=row]):has-text("Lake cottage") .row-tool')
     wait(page, ".dialog footer button.primary:enabled", problems)
     page.fill("#x-lived-from", "2019-01-01")
     page.click('.dialog button:has-text("Add Period")')
@@ -995,7 +995,7 @@ def test_a_residence_periods_refusal_shows_on_its_line_on_the_general_tab(browse
 def test_held_since_shows_for_a_gift_and_is_saved_with_it(browser, household):
     """S1.10.1: the giver's day is asked only for a gift; a gift's is saved with the item."""
     h = household
-    coll = make(h.c, "Acct", name="Pens", type="collectibles").json()
+    coll = make(h.c, "Acct", name="Fountain pens", type="collectibles").json()
     pen = make(h.c, "Item", accountId=coll["id"], name="Waterman", acquiredOn="2024-01-10",
                costBasis="300").json()  # fmt: skip
     path = f"/ui/accounts/{coll['id']}/items"
@@ -1292,7 +1292,7 @@ def test_an_actions_leg_shows_not_a_transfer_off_saying_why(browser, household):
     """S2.4.7, S12.19.1: a corporate action's two transactions are never let go of each other,
     so Unpair Transfer is shown off on its leg, its tooltip why its figures are kept."""
     h = household
-    acct = made(make(h.c, "Acct", name="Renamed", type="brokerage"))
+    acct = made(make(h.c, "Acct", name="Leg brokerage", type="brokerage"))
     buy = saved(create(h.c, "Txn", accountId=acct["id"], date=f"{months_back(2)}-03", kind="buy",
                        symbol="OLDCO", quantity="5", price="10", amount="-50.00"))  # fmt: skip
     saved(create(h.c, "CorpA", accountId=acct["id"], instrumentId=buy["instrumentId"],
@@ -1536,7 +1536,7 @@ def test_a_blank_contribution_growth_is_refused_and_min_or_default_fills_it_in(b
     growth; **min** under it fills in its least, −20%, and **default** its default, 0%."""
     h = household
     inputs = {**h.extra["retire"]["inputs"], "fees": 0.1}
-    typed = {"kind": "typed", "amount": 100000, "allocation": {"usStocks": 100}}
+    typed = {"kind": "typed", "taxable": 100000, "allocation": {"usStocks": 100}}
     p = made(make(h.c, "Prjct", name="Drafts growth", goal="retirement", builtOn=typed,
                   inputs=inputs))  # fmt: skip
     try:
@@ -1749,7 +1749,7 @@ def test_a_statement_ticked_off_and_reconciled_through_the_save(browser, househo
 
 def test_a_share_given_and_taken_away_saves_its_grants(browser, household):
     h = household
-    b = made(make(h.c, "Bdgt", name="Joint", accountIds=[]))
+    b = made(make(h.c, "Bdgt", name="Joint budget", accountIds=[]))
     page, problems = signed_in(
         browser, h, f"/ui/budgets/{b['id']}/month", 'button:has-text("Share")'
     )

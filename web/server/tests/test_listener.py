@@ -178,6 +178,129 @@ def test_hypercorns_own_errors_go_to_the_servers_log(config, caplog):
     assert "a connection broke mid-request" in caplog.text
 
 
+class _H2:
+    """One HTTP/2 connection to a `tls` server, as a browser holds it, read through h2."""
+
+    def __init__(self, sock, port: int):
+        import h2.config
+        import h2.connection
+
+        self.sock, self.port = sock, port
+        self.conn = h2.connection.H2Connection(h2.config.H2Configuration(client_side=True))
+        self.conn.initiate_connection()
+        # The connection's window a browser opens (Chromium's 15 MB), so the test's few hundred
+        # KB never call for a window update, which would have Hypercorn look at every stream.
+        self.conn.increment_flow_control_window(15 * 2**20)
+
+    def get(self, path: str, cookie: str = "") -> int:
+        """A GET sent on a stream of its own; its stream's id."""
+        stream = self.conn.get_next_available_stream_id()
+        headers = [(":method", "GET"), (":path", path), (":scheme", "https"),
+                   (":authority", f"127.0.0.1:{self.port}")]  # fmt: skip
+        self.conn.send_headers(
+            stream, headers + ([("cookie", cookie)] if cookie else []), end_stream=True
+        )
+        return stream
+
+    def read(self, kind, streams: list[int], what: str) -> dict[int, list]:
+        """What came until each of `streams` saw a `kind` event (a stream of 0: the connection),
+        by stream; fails naming `what` when the connection ends first, or after 30 s."""
+        import h2.events
+
+        self.sock.sendall(self.conn.data_to_send())
+        got: dict[int, list] = {}
+        while not all(any(isinstance(e, kind) for e in got.get(s, [])) for s in streams):
+            try:
+                data = self.sock.recv(65536)
+            except TimeoutError:
+                pytest.fail(f"no {what} within 30 s")
+            if not data:
+                pytest.fail(f"the connection closed before {what}")
+            for e in self.conn.receive_data(data):
+                if isinstance(e, h2.events.ConnectionTerminated):
+                    pytest.fail(f"the server ended the connection before {what}: {e}")
+                if isinstance(e, h2.events.DataReceived):
+                    # Taken, as a browser takes it, so the connection's window stays open.
+                    self.conn.acknowledge_received_data(e.flow_controlled_length, e.stream_id)
+                got.setdefault(getattr(e, "stream_id", 0), []).append(e)
+            self.sock.sendall(self.conn.data_to_send())
+        return got
+
+
+def _status(events: list) -> bytes:
+    import h2.events
+
+    (status,) = [dict(e.headers)[b":status"] for e in events
+                 if isinstance(e, h2.events.ResponseReceived)]  # fmt: skip
+    return status
+
+
+def test_a_connection_outlives_the_streams_a_browser_cancels_on_it(tmp_path):
+    """S13.3: in `tls` mode a browser sends everything over one HTTP/2 connection, and cancels
+    there what a page was still loading when the next one loads (S17.3.4), the page's live
+    stream (S12.6) among them. A stream cancelled before its answer ends is let go: past a
+    thousand of them on one connection, the next request is still answered (Hypercorn 0.18
+    kept each in its stream tree and refused the connection at the thousand and first). See
+    GH #1051."""
+    import socket
+    import ssl
+
+    import h2.errors
+    import h2.events
+    from browser import PASSWORD, client, stop, unlocked
+
+    cancelled = 1100  # past the 1000 streams Hypercorn's tree takes at once
+    batch = 50  # under the 100 streams a connection may have open at once
+    base, proc = unlocked(tmp_path, mode="tls")
+    try:
+        # Three sessions, so the live streams stay under each one's 600 requests a minute
+        # (S13.7.5).
+        cookies = []
+        for n in range(3):
+            with client(base) as c:
+                if n == 0:
+                    r = c.post(
+                        "/ui/api/welcome/admin",
+                        json={"password": PASSWORD, "email": "admin@home.lan",
+                              "displayName": "Admin", "sex": "female"},
+                    )  # fmt: skip
+                else:
+                    r = c.post("/ui/api/session", json={"login": "admin", "password": PASSWORD})
+                assert r.status_code == 200, r.text
+                cookies.append(c.headers["Cookie"])
+        port = int(base.rsplit(":", 1)[1])
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE  # the server's own certificate
+        ctx.set_alpn_protocols(["h2"])
+        with (
+            socket.create_connection(("127.0.0.1", port), timeout=30) as raw,
+            ctx.wrap_socket(raw, server_hostname="localhost") as sock,
+        ):
+            assert sock.selected_alpn_protocol() == "h2"
+            h = _H2(sock, port)
+            for n in range(0, cancelled, batch):
+                cookie = cookies[n // batch % len(cookies)]
+                streams = [h.get("/ui/api/events", cookie) for _ in range(batch)]
+                what = f"the headers of live streams {n + 1} to {n + batch}"
+                got = h.read(h2.events.ResponseReceived, streams, what)
+                assert {_status(got[s]) for s in streams} == {b"200"}
+                for s in streams:
+                    h.conn.reset_stream(s, error_code=h2.errors.ErrorCodes.CANCEL)
+                # The resets read alone, before the next requests come, as a page load's do.
+                h.conn.ping(n.to_bytes(8, "big"))
+                h.read(h2.events.PingAckReceived, [0], f"the ping's answer after {n + batch}")
+            last = h.get("/healthz")
+            got = h.read(h2.events.StreamEnded, [last], f"an answer after {cancelled} cancels")
+        assert _status(got[last]) == b"200"
+    finally:
+        stop(proc)
+    # The streams whose keepalive came while the test ran wrote to a client gone: quietly
+    # (S13.7.9), never as an error.
+    errors = [x for x in (tmp_path / "server.log").read_text().splitlines() if " ERROR " in x]
+    assert errors == []
+
+
 @pytest.mark.parametrize("host_app", [None, "host"])
 def test_each_server_is_given_its_app_its_own_config_and_its_stop(config, monkeypatch, host_app):
     """S13.6: the listener serves the app with its own config and stops it through the trigger

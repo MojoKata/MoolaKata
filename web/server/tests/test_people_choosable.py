@@ -16,6 +16,8 @@ from moolakata.store.entities.users import User
 
 T0 = dt.datetime(2026, 10, 13, 12, tzinfo=dt.UTC)
 TYPED = {"kind": "typed", "amount": 500000, "allocation": {"usStocks": 60, "bonds": 40}}
+# A retirement's typed amount is one per bucket (S6.5).
+TYPED_RET = {"kind": "typed", "taxable": 500000, "allocation": {"usStocks": 60, "bonds": 40}}
 SPENT = {"monthly": 0, "fees": 0.1}
 SCHOOLING = {"startAge": 18, "schoolYears": 4, "costBasis": "public"}
 
@@ -119,7 +121,7 @@ def _retire(c, *people):
         "horizonAge": 95,
         "fees": 0.1,
     }
-    return make(c, "Prjct", name="Retire", goal="retirement", builtOn=TYPED, inputs=inputs)
+    return make(c, "Prjct", name="Retire", goal="retirement", builtOn=TYPED_RET, inputs=inputs)
 
 
 def _college(c, who: str):

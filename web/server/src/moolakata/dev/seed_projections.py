@@ -19,6 +19,7 @@ def seed_projections(s, people: dict) -> None:
     base = {
         "contribution": {"amount": 30000, "growth": 3},
         "withdrawal": {"method": "fixed", "amount": 70000},
+        "drawFrom": ["taxable", "deferred", "free"],
         "income": [
             {
                 "label": "Jane's Social Security",
@@ -41,7 +42,7 @@ def seed_projections(s, people: dict) -> None:
     built = (
         {"kind": "portfolio", "id": retirement.id}
         if retirement
-        else {"kind": "typed", "amount": 480000}
+        else {"kind": "typed", "taxable": 480000}
     )
 
     def make(name, goal, inputs, on=built, active=False):

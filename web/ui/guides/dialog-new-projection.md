@@ -20,6 +20,20 @@ A portfolio, an account, or a typed amount for a what-if.
 
 The typed amount.
 
+## Taxable {#typed-taxable}
+
+A retirement's typed amount is three, one per bucket: this is the money in taxable accounts, such
+as a brokerage account or savings. Left blank, it is none.
+
+## Tax-deferred {#typed-deferred}
+
+The money in a 401(k), 403(b), 457(b) or traditional IRA, taxed at the income rate when drawn.
+Left blank, it is none.
+
+## Tax-free {#typed-free}
+
+The money in a Roth IRA, an HSA or a 401(k)'s Roth part, drawn untaxed. Left blank, it is none.
+
 ## For {#beneficiary}
 
 For an education goal: who it is for, from your list of people; add them in a 529's settings or on

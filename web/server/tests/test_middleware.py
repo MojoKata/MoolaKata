@@ -1372,3 +1372,89 @@ def test_a_first_upload_of_all_a_caller_may_have_in_flight_is_taken():
     )
     assert [m["status"] for m in starts] == [200]
     assert mw.in_flight == {}
+
+
+# A client that left before its answer was sent (S13.7.9): the listener says so only when the
+# answer is written, by the write raising.
+
+
+def _left_at(kind: str):
+    """A listener's send that raises, as Hypercorn's does to a client gone, at the first
+    message of `kind`; what it was sent before that."""
+    from hypercorn.utils import ClientDisconnectedError
+
+    sent: list[dict] = []
+
+    async def send(message):
+        if message["type"] == kind:
+            raise ClientDisconnectedError()
+        sent.append(message)
+
+    return send, sent
+
+
+async def _nothing():
+    return {"type": "http.request", "body": b"", "more_body": False}
+
+
+@pytest.mark.parametrize("kind", ["http.response.start", "http.response.body"])
+@pytest.mark.parametrize("raised", ["the write's own", "a stream's"])
+def test_a_request_whose_client_left_ends_quietly(kind, raised):
+    """Whether the app lets the write's error out or a stream turns it into Starlette's
+    ClientDisconnect, at the answer's start or in its body, the request just ends."""
+    import asyncio
+
+    from starlette.requests import ClientDisconnect
+
+    from moolakata import middleware
+
+    async def app(scope, receive, send):
+        try:
+            await send({"type": "http.response.start", "status": 200, "headers": []})
+            await send({"type": "http.response.body", "body": b"x", "more_body": False})
+        except OSError:
+            if raised == "a stream's":
+                raise ClientDisconnect() from None
+            raise
+
+    send, sent = _left_at(kind)
+    asyncio.run(middleware.ClientGone(app)({"type": "http"}, _nothing, send))
+    assert [m["type"] for m in sent] == (
+        [] if kind == "http.response.start" else [kind[:-4] + "start"]
+    )
+
+
+@pytest.mark.parametrize("error", [RuntimeError("a route's bug"), OSError("a disk's error")])
+def test_an_error_with_the_client_still_there_is_raised(error):
+    """Any error but one after a write to a client gone still reaches the error handler, an
+    OSError of the app's own among them."""
+    import asyncio
+
+    from moolakata import middleware
+
+    async def app(scope, receive, send):
+        raise error
+
+    send, _ = _left_at("never")
+    with pytest.raises(type(error)):
+        asyncio.run(middleware.ClientGone(app)({"type": "http"}, _nothing, send))
+
+
+def test_the_server_logs_no_error_for_a_client_that_left(config, caplog):
+    """The whole app, as the listener runs it: an answer whose client left is its access line
+    only, never an unhandled error (errors.on_error) or a refusal of 500."""
+    import asyncio
+
+    from moolakata.app import Server, create_app
+
+    app = create_app(Server(config=config, ready=True))
+    scope = {"type": "http", "asgi": {"version": "3.0", "spec_version": "2.5"},
+             "http_version": "2", "method": "GET", "scheme": "https", "path": "/healthz",
+             "raw_path": b"/healthz", "query_string": b"", "root_path": "",
+             "headers": [(b"host", b"mk.test")], "client": ("127.0.0.1", 1),
+             "server": ("127.0.0.1", 37373), "state": {}}  # fmt: skip
+    send, _ = _left_at("http.response.start")
+    with caplog.at_level("INFO"):
+        asyncio.run(app(scope, _nothing, send))
+    assert [r.getMessage() for r in caplog.records if r.levelname != "INFO"] == []
+    assert any(r.getMessage().startswith("GET /healthz 200") for r in caplog.records)

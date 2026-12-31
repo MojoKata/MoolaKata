@@ -424,9 +424,10 @@ def create_app(server: Server) -> FastAPI:
     # Last: its catch-alls answer for paths no route above has.
     app.include_router(static.router(static.Static(server.version, server.config.dev)))
 
-    # The last added runs first: the client's address, then the log, the headers, the address
-    # ranges (inside the log and the headers, so their 404 has both: S13.7.7, S13.7.9), the
-    # Origin check, the body limit, and last the gate that answers for a locked server.
+    # The last added runs first: the quiet end of a request whose client left (S13.7.9), the
+    # client's address, then the log, the headers, the address ranges (inside the log and the
+    # headers, so their 404 has both: S13.7.7, S13.7.9), the Origin check, the body limit, and
+    # last the gate that answers for a locked server.
     # Until it is ready the server is locked (no store) or starting (the store open, the rest of
     # the unlock still running, S13.6). A test's bare server (no store, ready) is open.
     app.add_middleware(middleware.Confirmations)
@@ -453,4 +454,5 @@ def create_app(server: Server) -> FastAPI:
     app.add_middleware(
         middleware.ClientAddress, mode=server.config.mode, trusted=server.config.trusted_proxies
     )
+    app.add_middleware(middleware.ClientGone)
     return app

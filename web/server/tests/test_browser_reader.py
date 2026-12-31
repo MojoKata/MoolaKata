@@ -366,16 +366,16 @@ def test_a_gift_plan_for_someone_she_cant_see_names_them_and_is_hers_to_change(
     """R3.14: the admin makes Ann, whom the reader's plan is for, private: the reader's plan
     stays on Plans with Ann's name, its dialog naming Ann, and its budget hers to change."""
     h = household
-    ann = made(make(h.c, "Persn", name="Ann Roe", sex="female", birthMonth=4, birthDay=2))
+    ann = made(make(h.c, "Persn", name="Bea Roe", sex="female", birthMonth=4, birthDay=2))
     with client(h.base) as rita:
         made(rita.post("/ui/api/session", json={"login": "rita", "password": READER_PW}))
         plan = made(make(rita, "GfPln", receivers=[ann["id"]], budget="40"))
         saved(change(h.c, "Persn", h.c.get(f"/ui/api/persons/{ann['id']}").json(), private=True))
-        page, problems = signed_in_as_reader(browser, h, "/ui/gifts/plans", "text=Ann Roe")
-        page.click('button[aria-label="Edit Ann Roe\'s birthday…"]')
+        page, problems = signed_in_as_reader(browser, h, "/ui/gifts/plans", "text=Bea Roe")
+        page.click('button[aria-label="Edit Bea Roe\'s birthday…"]')
         wait(page, ".dialog #f-budget", problems)
         dialog = page.locator(".dialog")
-        assert dialog.locator('.tag[aria-label="Ann Roe"]').count() == 1
+        assert dialog.locator('.tag[aria-label="Bea Roe"]').count() == 1
         page.fill("#f-budget", "75")
         page.click(".dialog footer button.primary")
         wait(page, ".dialog", problems, state="detached")
@@ -421,7 +421,7 @@ def test_her_529_names_its_beneficiary_she_cant_see(browser, household, reader):
     Overview and its Settings' Beneficiary name Max, and no more of him, and so does who his
     contribution was from; its plan is still hers to change."""
     h = household
-    max_ = made(make(h.c, "Persn", name="Max Smith", sex="male", birthYear=2015))
+    max_ = made(make(h.c, "Persn", name="Milo Smith", sex="male", birthYear=2015))
     with client(h.base) as rita:
         made(rita.post("/ui/api/session", json={"login": "rita", "password": READER_PW}))
         a = made(make(rita, "Acct", name="Max's 529", type="529", institution="my529"))
@@ -430,19 +430,19 @@ def test_her_529_names_its_beneficiary_she_cant_see(browser, household, reader):
                   contributor=f"person:{max_['id']}"))  # fmt: skip
         saved(change(h.c, "Persn", h.c.get(f"/ui/api/persons/{max_['id']}").json(), private=True))
         path = f"/ui/accounts/{a['id']}"
-        page, problems = signed_in_as_reader(browser, h, path, "text=Max Smith")
+        page, problems = signed_in_as_reader(browser, h, path, "text=Milo Smith")
         assert page.locator("text=born 2015").count() == 0
         page.goto(f"{h.base}{path}/contributions")
         # From shows its name at rest; changed in its cell, its picker still names him (R3.14).
         row = grid_rows(grid_named(page, "Contributions")).first
-        expect(grid_cell(row, 1)).to_contain_text("Max Smith")
+        expect(grid_cell(row, 1)).to_contain_text("Milo Smith")
         grid_cell(row, 1).dblclick()
         who = '[aria-label="Who the Jun 1, 2025 contribution was from"]'
-        expect_choice(page, who, "Max Smith")
-        assert shown(page, who) == "Max Smith"
+        expect_choice(page, who, "Milo Smith")
+        assert shown(page, who) == "Milo Smith"
         page.keyboard.press("Escape")
         page.goto(f"{h.base}{path}/settings")
-        expect_choice(page, "#f-beneficiary", "Max Smith")
+        expect_choice(page, "#f-beneficiary", "Milo Smith")
         assert picked(page, "#f-beneficiary") == max_["id"]
         # Her plan is hers to change, keeping Max (S1.8.1).
         page.fill("#f-plan-name", "my529 Plus")

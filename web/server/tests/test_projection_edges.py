@@ -57,6 +57,21 @@ RETIRE = {"people": [{"personId": "@me", "retireAge": 62}],
 PENSION = {"person": 0, "fromAge": 67, "monthly": 1, "inflates": True}
 US = "overrides.classes.usStocks"
 TYPED = {"kind": "typed", "amount": 500000, "allocation": {"usStocks": 60, "bonds": 40}}
+# A retirement's typed amount is one per bucket (S6.5).
+TYPED_RET = {"kind": "typed", "taxable": 500000, "allocation": {"usStocks": 60, "bonds": 40}}
+
+
+def _typed(goal: str) -> dict:
+    return TYPED_RET if goal == "retirement" else TYPED
+
+
+def _as_goal(goal: str, built: dict) -> dict:
+    """A typed amount as the goal types it: a retirement's all taxable (S6.5.1)."""
+    if goal != "retirement" or built.get("kind") != "typed" or "amount" not in built:
+        return built
+    return {**{k: v for k, v in built.items() if k != "amount"}, "taxable": built["amount"]}
+
+
 SPENT = {"monthly": 0, "fees": 0.1}  # a goal saving nothing more, at the usual fees
 # An education goal's school as the form sends it: from 18, four years, at the public average.
 SCHOOLING = {"startAge": 18, "schoolYears": 4, "costBasis": "public"}
@@ -75,7 +90,7 @@ def _named(c, inputs: dict) -> dict:
     return json.loads(text)
 
 
-def _retire(c, built=TYPED, **inputs):
+def _retire(c, built=TYPED_RET, **inputs):
     return make(c, "Prjct", name="Retire", goal="retirement", builtOn=built,
                 inputs=_named(c, {**RETIRE, **inputs}))  # fmt: skip
 
@@ -451,7 +466,7 @@ def test_an_input_no_goal_reads_is_refused_at_its_field(jane, goal, key):
     if goal == "education":
         inputs["beneficiary"] = {"kind": "person",
                                  "id": jane.get("/ui/api/profile").json()["personId"]}  # fmt: skip
-    r = make(jane, "Prjct", name="Extra", goal=goal, builtOn=TYPED, inputs=inputs)
+    r = make(jane, "Prjct", name="Extra", goal=goal, builtOn=_typed(goal), inputs=inputs)
     assert r.status_code == 422, r.text
     extra = [e for e in r.json()["errors"] if e["field"] == f"inputs.{key}"]
     unknown = key in ("targetDate", "nonsense")
@@ -521,6 +536,7 @@ STILL = {"overrides": {"classes": {"cash": {"volatility": 0}}}}
 
 
 def _median(c, goal, inputs, built=TYPED):
+    built = _as_goal(goal, built)
     r = made(
         make(
             c,
@@ -585,7 +601,7 @@ def test_a_target_date_that_isnt_text_is_refused(jane):
 def test_a_typed_mix_is_shares_of_the_classes_never_levered(jane, allocation):
     """S6.4.2.2: a typed amount gives its own mix, each class's share 0 to 100, some of it
     held: never a negative share that levers another."""
-    refused(_retire(jane, {**TYPED, "allocation": allocation}), "builtOn.allocation",
+    refused(_retire(jane, {**TYPED_RET, "allocation": allocation}), "builtOn.allocation",
             "allocation-invalid")  # fmt: skip
 
 
@@ -678,7 +694,7 @@ def test_no_withdrawal_given_is_the_4_percent_rule_and_taken(jane):
 def test_a_typed_mix_is_shares_of_the_whole_so_any_share_held_is_all_of_it(jane, share):
     """S6.4.2.2: a typed amount's mix adds up to more than nothing and is read as shares of
     its whole: one class held at any share is the whole of it."""
-    p = made(_retire(jane, {**TYPED, "allocation": {"cash": share}}))
+    p = made(_retire(jane, {**TYPED_RET, "allocation": {"cash": share}}))
     assert p["result"]["weights"] == {"cash": Decimal(1)}
 
 
@@ -720,7 +736,7 @@ def test_the_inputs_the_form_sends_are_taken(jane):
                 bitcoinModel="", contribution={"amount": 0, "growth": -20})  # fmt: skip
     assert r.status_code == 200, r.text
     assert r.json()["result"]["assumptions"]["inflation"] == 3
-    r = _retire(jane, {**TYPED, "allocation": {"usStocks": 100, "cash": 0}},
+    r = _retire(jane, {**TYPED_RET, "allocation": {"usStocks": 100, "cash": 0}},
                 withdrawal={"method": "percent", "percent": 4},
                 bitcoinModel="stockToFlow")  # fmt: skip
     assert r.status_code == 200, r.text
@@ -764,7 +780,7 @@ def test_its_figures_go_out_in_cents(server, jane, closes):
     """S6.9: the fan's percentiles, its path at expected returns, each scenario's path and
     every money answer are rounded to cents and sent as exact numbers; chances aren't money."""
     _bitcoin(server)
-    crypto = {**TYPED, "amount": 123456.78, "allocation": {"usStocks": 80, "crypto": 20}}
+    crypto = {**TYPED_RET, "taxable": 123456.78, "allocation": {"usStocks": 80, "crypto": 20}}
     res = made(_retire(jane, crypto, bitcoinModel="ark"))["result"]
     paths = [*res["percentiles"].values(), *res["real"].values(), res["expected"],
              *res["scenarios"].values()]  # fmt: skip
@@ -1283,7 +1299,7 @@ def _built_on_held(monkeypatch, held: dict, instruments: list):
 
     from moolakata import projections
 
-    accounts = [SimpleNamespace(id=aid, type="brokerage") for aid in held]
+    accounts = [SimpleNamespace(id=aid, type="brokerage", ownerId="Users_x") for aid in held]
     found = {i.id: i for i in instruments}
     monkeypatch.setattr(projections, "_accounts", lambda s, u, spec: (accounts, "Mine"))
     monkeypatch.setattr(projections, "repo", SimpleNamespace(load=lambda s, a: a))
@@ -2392,7 +2408,7 @@ def test_a_typed_mix_is_the_projections_own_and_shown_to_a_viewer(server, jane):
     assert share(jane, "projection", p["id"], users={john.id: "read"}).status_code == 200
     theirs = sign_in(server, "john").get(f"/ui/api/projections/{p['id']}").json()
     assert theirs["result"]["weights"] == {"usStocks": Decimal("0.6"), "bonds": Decimal("0.4")}
-    assert theirs["builtOn"] == TYPED
+    assert theirs["builtOn"] == TYPED_RET
 
 
 def _saving(c, name, built):
@@ -2519,7 +2535,7 @@ def test_a_blank_the_model_would_read_as_0_or_its_default_is_refused(jane, goal,
     if goal == "education":
         inputs["beneficiary"] = {"kind": "person",
                                  "id": jane.get("/ui/api/profile").json()["personId"]}  # fmt: skip
-    p = made(make(jane, "Prjct", name="Goal", goal=goal, builtOn=TYPED, inputs=inputs))
+    p = made(make(jane, "Prjct", name="Goal", goal=goal, builtOn=_typed(goal), inputs=inputs))
     *group, key = path.split(".")
     at = inputs
     for part in group:
@@ -2528,7 +2544,7 @@ def test_a_blank_the_model_would_read_as_0_or_its_default_is_refused(jane, goal,
         del at[key]
     else:
         at[key] = blank
-    refused(make(jane, "Prjct", name="Goal", goal=goal, builtOn=TYPED, inputs=inputs),
+    refused(make(jane, "Prjct", name="Goal", goal=goal, builtOn=_typed(goal), inputs=inputs),
             f"inputs.{path}", "input-required")  # fmt: skip
     refused(change(jane, "Prjct", p, inputs=inputs), f"inputs.{path}", "input-required")
 
@@ -3096,7 +3112,7 @@ def test_each_figure_on_its_bounds_is_taken(jane, goal, inputs):
         if goal == "education":
             me = jane.get("/ui/api/profile").json()["personId"]
             inputs = {"beneficiary": {"kind": "person", "id": me}, **SCHOOLING, **inputs}
-        r = make(jane, "Prjct", name="Goal", goal=goal, builtOn=TYPED, inputs=inputs)
+        r = make(jane, "Prjct", name="Goal", goal=goal, builtOn=_typed(goal), inputs=inputs)
     made(r)
 
 
@@ -3127,15 +3143,15 @@ EXTRA = ("not-of-kind", "Not a field of the kind chosen.")
     [
         ("savings", {**TYPED, "ids": ["Acct_x"]}, {}, "builtOn.ids"),
         ("savings", {**TYPED, "id": "Portf_x"}, {}, "builtOn.id"),
-        ("retirement", TYPED, {"until": {"date": "2030-01-01", "person": 0}},
+        ("retirement", TYPED_RET, {"until": {"date": "2030-01-01", "person": 0}},
          "inputs.until.person"),
         ("savings", TYPED, {"until": {"date": "2027-01-01", "personId": "@me"}},
          "inputs.until.personId"),
-        ("retirement", TYPED, {"withdrawal": {"method": "fourPercent", "amount": 1}},
+        ("retirement", TYPED_RET, {"withdrawal": {"method": "fourPercent", "amount": 1}},
          "inputs.withdrawal.amount"),
-        ("retirement", TYPED, {"withdrawal": {"method": "fixed", "amount": 1, "percent": 4}},
+        ("retirement", TYPED_RET, {"withdrawal": {"method": "fixed", "amount": 1, "percent": 4}},
          "inputs.withdrawal.percent"),
-        ("retirement", TYPED, {"withdrawal": {"method": "percent", "percent": 4, "amount": 1}},
+        ("retirement", TYPED_RET, {"withdrawal": {"method": "percent", "percent": 4, "amount": 1}},
          "inputs.withdrawal.amount"),
         ("education", TYPED, {"costBasis": "public", "cost": 100}, "inputs.cost"),
         ("education", TYPED, {"costBasis": "private", "cost": 100}, "inputs.cost"),
@@ -3344,7 +3360,15 @@ def test_a_couples_retirement_plan_is_read_from_its_people_and_inputs(server, ja
                               "inflates": True}],
                      runs=200))  # fmt: skip
     prep, inputs = _prepared(server, p)
-    assert prep.plan.__dict__ == {
+    plan = dict(prep.plan.__dict__)
+    held = plan.pop("buckets")
+    # Typed all taxable, with no gain yet; Jane and Jim reach their RMD age (75) in 2054 and
+    # 2055 (S6.5.3), the tax rates the shipped ones (S6.5.2).
+    assert (held.taxable, held.basis, held.deferred, held.free) == (500000.0, 500000.0,
+                                                                  [0.0, 0.0], 0.0)  # fmt: skip
+    assert (held.order, held.income_rate, held.gains_rate) == (engine.BUCKETS, 0.22, 0.15)
+    assert [p.index(next(x for x in p if x)) for p in held.periods] == [2054 - 2026, 2055 - 2026]
+    assert plan == {
         "start": 500000.0,
         "weights": {"usStocks": 0.6, "bonds": 0.4},
         "returns": {"usStocks": 0.075, "intlStocks": 0.065, "bonds": 0.04, "cash": 0.03,

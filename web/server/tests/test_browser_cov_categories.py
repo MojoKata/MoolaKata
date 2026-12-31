@@ -88,7 +88,7 @@ def test_a_category_locked_for_the_reader_says_why(browser, household, shape, wh
 
 def test_a_delete_is_asked_kept_on_no_and_kept_when_it_fails(browser, household):
     h = household
-    doomed = new(h, "Cov doomed")
+    doomed = new(h, "Cov doomed category")
     page, problems = signed_in(browser, h, TAB, TREE)
     press(page, "Edit", doomed)
     wait(page, ".dialog footer .btn.danger", problems)
@@ -106,7 +106,9 @@ def test_a_delete_is_asked_kept_on_no_and_kept_when_it_fails(browser, household)
     page.unroute("**/ui/api/save")
     page.keyboard.press("Escape")
     wait(page, ".dialog", problems, state="detached")
-    assert any(c["name"] == "Cov doomed" for c in h.c.get("/ui/api/categories").json()["items"])
+    assert any(
+        c["name"] == "Cov doomed category" for c in h.c.get("/ui/api/categories").json()["items"]
+    )
     assert [p for p in problems if "500 for" not in p] == []
     page.close()
 
@@ -142,7 +144,7 @@ def test_a_merge_maps_names_the_budgets_is_asked_and_says_why_it_was_refused(bro
     preview that fails says why, and Merge waits."""
     h = household
     pet = new(h, "Cov pet")
-    dog = new(h, "Dog", parentId=pet["id"])
+    dog = new(h, "Cov dog", parentId=pet["id"])
     pets = new(h, "Cov pets two")
     hound = new(h, "Hound", parentId=pets["id"])
     b = made(make(h.c, "Bdgt", name="Cov pet budget", accountIds=[h.checking["id"]]))

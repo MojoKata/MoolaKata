@@ -162,7 +162,7 @@ def test_a_withdrawal_rule_chosen_keeps_only_its_own_figure(browser, household):
     h = household
     inputs = {**projection(h, h.extra["retire"]["id"])["inputs"]}
     plan = made(make(h.c, "Prjct", name="Cov withdrawal", goal="retirement",
-                     builtOn={"kind": "typed", "amount": 5000}, inputs=inputs))  # fmt: skip
+                     builtOn={"kind": "typed", "taxable": 5000}, inputs=inputs))  # fmt: skip
     try:
         page, problems = signed_in(browser, h, f"/ui/projections/{plan['id']}", "#f-withdrawal")
         choose(page.locator("#f-withdrawal"), None, "percent")
@@ -286,7 +286,7 @@ def test_a_mix_and_its_returns_list_the_classes_in_their_stated_order(browser, h
         "horizonAge": 95,
         "fees": 0.1,
     }
-    on = {"kind": "typed", "amount": 400000, "allocation": {"bonds": 40, "usStocks": 60}}
+    on = {"kind": "typed", "taxable": 400000, "allocation": {"bonds": 40, "usStocks": 60}}
     p = made(make(h.c, "Prjct", name="Mixed order", goal="retirement", builtOn=on,
                   inputs=inputs))  # fmt: skip
     try:

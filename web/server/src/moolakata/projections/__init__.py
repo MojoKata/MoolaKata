@@ -23,7 +23,7 @@ from ..store.entities.accounts import Account, Instrument
 from ..store.entities.projections import Projection
 from ..store.entities.sharing import Portfolio
 from ..store.repos import ledger as repo
-from . import assumptions, bitcoin, engine, modelfigures, taxtables
+from . import assumptions, bitcoin, buckets, engine, modelfigures, taxtables
 
 INTL = re.compile(
     r"\b(international|intl|ex-?us|emerging|developed|world ex|foreign|global ex)\b|"
@@ -80,6 +80,10 @@ class BuiltOn:
     # Built on a portfolio its owner no longer reads (deleted, or no longer shared with them):
     # it waits for them to choose again, never worked out on what is left (docs/schema.md).
     unchosen: bool = False
+    # For a retirement's buckets (S6.5): each account's id, type, owner, the value grown and
+    # that value's cost basis; or a typed amount's three amounts.
+    held: list[tuple[str, str, str, Decimal, Decimal]] = field(default_factory=list)
+    typed: dict[str, Decimal] | None = None
 
     @property
     def bitcoin_share(self) -> float:
@@ -144,12 +148,23 @@ def _accounts(s: Session, user_id: str, spec: dict) -> tuple[list[Account], str 
     return accounts, label
 
 
+# The accounts a projection is built on, as `user_id` reads them, for the checks of its save.
+accounts_of = _accounts
+
+
 def built_on(s: Session, user_id: str, spec: dict) -> BuiltOn:
     """Its accounts' current values and their mix by asset class; or a typed amount with the
     mix the projection gives it. Saved with its kind and a typed amount with its amount, a mix
     of more than nothing (ui/projections `_check`)."""
     if spec["kind"] == "typed":
-        amount = Decimal(str(spec["amount"]))
+        # A retirement's is typed as three amounts, one per bucket, a blank none (S6.5);
+        # any other goal's as one.
+        typed = None
+        if "amount" in spec:
+            amount = Decimal(str(spec["amount"]))
+        else:
+            typed = {k: Decimal(str(spec.get(k) or 0)) for k in buckets.TYPED}
+            amount = sum(typed.values(), Decimal(0))
         mix = spec.get("allocation") or {"usStocks": 60, "bonds": 40}
         total = sum(mix.values())
         # A what-if names no coins: its crypto is taken as bitcoin, for a bitcoin model.
@@ -160,6 +175,7 @@ def built_on(s: Session, user_id: str, spec: dict) -> BuiltOn:
             [],
             "an amount typed",
             (amount * crypto).quantize(Decimal("0.01")),
+            typed=typed,
         )
     accounts, label = _accounts(s, user_id, spec)
     if label is None:
@@ -170,8 +186,10 @@ def built_on(s: Session, user_id: str, spec: dict) -> BuiltOn:
     btc = Decimal(0)
     left: dict[tuple[str, str], Decimal] = {}
     options: dict[str, int] = {}
+    held = []
     for a in accounts:
         ledger = repo.load(s, a)
+        grown = cost = Decimal(0)
         for part in valuation.parts(s, ledger, atypes.investing(a.type)):
             cls = grows_as(s, part)
             if cls is None:
@@ -184,10 +202,13 @@ def built_on(s: Session, user_id: str, spec: dict) -> BuiltOn:
             if part.value is None:
                 continue
             by_class[cls] = by_class.get(cls, Decimal(0)) + part.value
+            grown += part.value
+            cost += _basis(part)
             if cls == "crypto" and part.position is not None:
                 inst = s.get(Instrument, part.position.instrumentId)
                 if inst and BTC.match(inst.symbol or ""):
                     btc += part.value
+        held.append((a.id, a.type, a.ownerId, grown, cost))
     value = sum(by_class.values(), Decimal(0))
     positive = {k: v for k, v in by_class.items() if v > 0}
     total = sum(positive.values(), Decimal(0))
@@ -198,7 +219,17 @@ def built_on(s: Session, user_id: str, spec: dict) -> BuiltOn:
             n = options[aid]
             name = f"{n} option position{'s' if n != 1 else ''}"
         left_out.append((aid, name, v))
-    return BuiltOn(value, weights, accounts, label, btc, left_out)
+    return BuiltOn(value, weights, accounts, label, btc, left_out, held=held)
+
+
+def _basis(part) -> Decimal:
+    """The cost basis of a part a projection grows, for a taxable bucket's gain (S6.5): a
+    holding's lots' basis (S3); cash, a metal, or a holding whose basis is not known yet,
+    its value, so no gain is counted that its lots do not show, as the Positions screen leaves
+    such a holding out of the unrealized gain (S3.9)."""
+    if part.kind == "security" and part.position.costBasis is not None:
+        return part.position.costBasis
+    return part.value
 
 
 def _seen(s: Session, viewer: str) -> set[str]:
@@ -396,6 +427,8 @@ class Prepared:
     start_part: float = 1.0
     # Today's bitcoin price a model starts from: none on the server, no model (S6.3.1.5).
     btc_now: float | None = None
+    # A retirement's first RMD: its year, whose and at what age (S6.5); None when none is.
+    rmd: dict | None = None
 
     @property
     def follows_model(self) -> bool:
@@ -454,7 +487,7 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
     # Only the classes the assumptions hold: a save refuses any other (S6.3).
     for k, v in (inputs.get("overrides") or {}).get("classes", {}).items():
         figures["classes"][k].update(v)
-    for k in ("inflation",):
+    for k in ("inflation", *assumptions.RATES):
         if (inputs.get("overrides") or {}).get(k) is not None:
             figures[k] = inputs["overrides"][k]
     model = inputs.get("bitcoinModel") or figures["bitcoinModel"]
@@ -569,9 +602,40 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
         runs=int(inputs.get("runs", engine.RUNS)),
         seed=engine.seed_of(p.id, inputs, str(base.value)),
     )
+    rmd = None
+    if p.goal == "retirement":
+        plan.buckets, rmd = _buckets(s, base, people, inputs, figures, year, years)
     return Prepared(
-        plan, base, figures, retire_index, target_index, people, model, start_part, btc_now
+        plan, base, figures, retire_index, target_index, people, model, start_part, btc_now, rmd
     )
+
+
+def _buckets(s: Session, base: BuiltOn, people: list[dict], inputs: dict, figures: dict,
+             year: int, years: int) -> tuple[engine.Buckets, dict | None]:  # fmt: skip
+    """A retirement's money in its three buckets today (S6.5), and its first RMD: a typed
+    amount's three amounts, its tax-deferred money the first person's; or what its accounts
+    hold, by type, a 401(k)'s Roth part tax-free, each tax-deferred account its owner's."""
+    from ..store.entities.users import User
+
+    ids = [x["personId"] for x in people]
+    if base.typed is not None:
+        t = base.typed
+        taxable, basis, free = t["taxable"], t["taxable"], t["free"]
+        deferred = [t["deferred"] if i == 0 else Decimal(0) for i in range(len(ids))]
+    else:
+        owners = {h[2] for h in base.held}
+        q = select(User.id, User.personId).where(User.id.in_(owners))
+        person = dict(s.execute(scoping.unscoped(q, "the owners of a projection's accounts")).all())
+        held = [(i, kind, person.get(o), v, c) for i, kind, o, v, c in base.held]
+        taxable, basis, deferred, free = buckets.split(held, ids, inputs.get("rothPart") or {})
+    # What is owed in a bucket (a margin balance) leaves nothing to draw on there.
+    money = [max(float(x), 0.0) for x in (taxable, basis, *deferred, free)]
+    births = [x["birthYear"] for x in people]
+    plan = buckets.plan_buckets(
+        money[0], money[1], money[2:-1], money[-1], births, inputs, figures, year, years
+    )
+    names = [x["name"] for x in people]
+    return plan, buckets.first_rmd(names, births, plan.deferred, year, years)
 
 
 def compute(s: Session, p: Projection, viewer: str) -> dict:
@@ -628,7 +692,23 @@ def compute(s: Session, p: Projection, viewer: str) -> dict:
             "atRetirement": _cents(result.percentiles[50][min(prep.retire_index, plan.years - 1)]),
             "retireYear": plan.first_year + prep.retire_index,
             "people": prep.people,
+            # The taxes its runs pay over the years, the median of them, and its first RMD
+            # (S6.5).
+            "taxes": _cents(result.median_taxes),
+            "rmd": prep.rmd,
         }
+        # The median run's three buckets are what its accounts hold by type: shown, as its
+        # mix is, only to one shared every account it is built on (S6.1).
+        if prep.base.whole:
+            out["buckets"] = {k: _cents(v) for k, v in result.by_bucket.items()}
+        # The 401(k)s it is built on, each with its Roth part typed in its inputs (S6.5): those
+        # the reader sees.
+        seen = None if viewer == p.ownerId else _seen(s, viewer)
+        out["rothAccounts"] = [
+            {"id": a.id, "name": a.name}
+            for a in prep.base.accounts
+            if a.type == buckets.ROTH_PART and (seen is None or a.id in seen)
+        ]
     elif p.goal == "education":
         out["answer"] = _education_answer(s, prep, result, inputs)
     else:

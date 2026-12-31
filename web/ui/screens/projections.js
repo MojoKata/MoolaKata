@@ -29,7 +29,7 @@ import {
   useReading,
 } from '../kit/fields.js';
 import { toast } from '../kit/toast.js';
-import { FanChart, PathsChart, TimeChart } from '../charts/chart.js';
+import { BucketsChart, FanChart, PathsChart, TimeChart } from '../charts/chart.js';
 import { copied, num } from '../kit/dec.js';
 import { Record as Rec, whyNot } from '../app/draft.js';
 import { DraftForm, saveNow, saveOne, useDraft } from '../components/draft-form.js';
@@ -57,6 +57,26 @@ export const COST_BASIS = /** @type {[string, string][]} */ ([
   ['private', 'Private nonprofit four-year (shipped average)'],
   ['typed', 'Typed'],
 ]);
+// A retirement's buckets as the screen names them, and the order its needs are drawn from,
+// the one it starts with first (S6.5.4).
+const BUCKET_NAMES = /** @type {Record<string, string>} */ ({
+  taxable: 'taxable',
+  deferred: 'tax-deferred',
+  free: 'tax-free',
+});
+export const DRAW_FROM = ['taxable', 'deferred', 'free'];
+const DRAW_ORDERS = [
+  DRAW_FROM,
+  ['taxable', 'free', 'deferred'],
+  ['deferred', 'taxable', 'free'],
+  ['deferred', 'free', 'taxable'],
+  ['free', 'taxable', 'deferred'],
+  ['free', 'deferred', 'taxable'],
+];
+/** An order in words: *taxable, then tax-deferred, then tax-free*. @param {string[]} [o] */
+const drawOrder = (o) => (o || DRAW_FROM).map((k) => BUCKET_NAMES[k]).join(', then ');
+/** @param {string} s */
+const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const TONE = /** @type {Record<string, string>} */ ({
   'on track': 'ok',
   ahead: 'ok',
@@ -392,6 +412,17 @@ export function Projected({ x }) {
         options=${[['nominal', 'Nominal'], ['real', "Today's dollars"]]} /></h3>
       <${FanChart} label=${`${x.name}: projected value by year`} years=${r.years} p=${p}
         paths=${real === 'nominal' ? cases : null} marks=${marks} />
+      ${r.buckets
+        ? html`
+          <div data-help="balance-by-bucket">
+            <h4 class="mt">Balance by Bucket</h4>
+            <${BucketsChart} label=${`${x.name}: the median run's balance by bucket and year`}
+              years=${r.years} buckets=${r.buckets} marks=${a.rmd
+                ? [[a.rmd.year, 'RMDs start']]
+                : []} />
+          </div>
+        `
+        : null}
       <div class="small dim" data-help="projected-value">
         <div>Starts from: ${shown(r.start)} (${classes})</div>
         <div>Returns (${x.access?.mine ? 'your' : `${x.ownerName}'s`} assumptions): ${inOrder(
@@ -402,6 +433,11 @@ export function Projected({ x }) {
           }%`
         ).join(', ')}</div>
         <div>Inflation: ${r.assumptions.inflation}% · Fees: ${x.inputs.fees}% a year</div>
+        ${a.kind === 'retirement' && r.assumptions.incomeTaxRate != null
+          ? html`<div>Taxes: income ${r.assumptions.incomeTaxRate}%, gains ${r.assumptions.gainsTaxRate}% · Drawn from ${
+            drawOrder(x.inputs.drawFrom)
+          }</div>`
+          : null}
         ${r.weights &&
             (r.noBitcoinPrice ||
               (r.bitcoinModel !== 'assumption' && num(r.bitcoinShare ?? 0) > 0))
@@ -457,6 +493,21 @@ export function Answer({ a }) {
         <div class="delta dim">median at retirement (${a.retireYear}) ${shown(
           a.atRetirement,
         )}</div>
+        ${a.taxes != null
+          ? html`
+            <div class="delta dim"
+              data-help="taxes-over-retirement">Taxes over retirement (median): ${shown(
+                a.taxes,
+              )}</div>
+          `
+          : null}
+        ${a.rmd
+          ? html`
+            <div class="delta dim"
+              data-help="rmds-from">RMDs from ${a.rmd.year} (${a.rmd
+                .name} at ${a.rmd.age})</div>
+          `
+          : null}
       </div>
     `;
   }
@@ -676,7 +727,20 @@ function Inputs({ x, reload }) {
   const f = rec?.get('inputs') || {};
   const built = rec?.get('builtOn') || { kind: 'typed', amount: 100000 };
   const setF = (/** @type {any} */ v) => rec?.set('inputs', v);
-  const setBuilt = (/** @type {any} */ v) => rec?.set('builtOn', v);
+  const setBuilt = (/** @type {any} */ v) => {
+    rec?.set('builtOn', v);
+    // A Roth part is of a 401(k) it is built on (S6.5.1): one no longer ticked, or on another
+    // base, keeps none.
+    if (f.rothPart) {
+      const keep = v.kind === 'accounts'
+        ? Object.fromEntries(Object.entries(f.rothPart).filter(([k]) => v.ids?.includes(k)))
+        : v.kind === 'portfolio' && v.id === built.id
+        ? f.rothPart
+        : {};
+      const { rothPart: _, ...rest } = f;
+      setF(Object.keys(keep).length ? { ...f, rothPart: keep } : rest);
+    }
+  };
   // The refusals at their inputs, as errAt reads them.
   const e = { errors: rec?.errors || [] };
   // An active projection asks first whether its baseline moves to the new inputs (S6.7.4).
@@ -722,9 +786,14 @@ function Inputs({ x, reload }) {
         return null;
       }}><h3>Inputs</h3>
       <${BuiltOn} value=${built} onChange=${setBuilt} error=${errAt(e, 'builtOn')}
-        label=${x.builtOnLabel} />
+        label=${x.builtOnLabel} goal=${x.goal} e=${e} />
       ${x.goal === 'retirement'
         ? html`
+          <${RothParts} f=${f} setF=${setF} e=${e} accounts=${(x.result.rothAccounts || []).filter((
+            /** @type {any} */ a,
+          ) =>
+            built.kind === 'accounts' ? built.ids?.includes(a.id) : built.kind === 'portfolio'
+          )} />
           ${people.map((/** @type {any} */ p, /** @type {number} */ i) =>
             html`
               <div class="row">
@@ -808,6 +877,11 @@ function Inputs({ x, reload }) {
                 </${Field}>
             `
             : null}
+          <${Field} label="Draw from" id="draw-from" error=${errAt(e, 'inputs.drawFrom')}>
+            <${Select} value=${(f.drawFrom || DRAW_FROM).join(',')}
+              onChange=${(/** @type {string} */ v) => setF({ ...f, drawFrom: v.split(',') })}
+              options=${DRAW_ORDERS.map((o) => [o.join(','), capital(drawOrder(o))])} />
+          </${Field}>
           <${OtherIncome} f=${f} setF=${setF} e=${e} people=${named} />
         `
         : x.goal === 'education'
@@ -1086,6 +1160,30 @@ function OtherIncome({ f, setF, e, people }) {
   `;
 }
 
+/**
+ * The Roth part of each 401(k) a retirement is built on (S6.5.1): the percentage of it that
+ * is tax-free, a blank none. One it is no longer built on keeps none.
+ * @param {{ f: any, setF: (f: any) => void, e: any, accounts: { id: string, name: string }[] }} p
+ */
+function RothParts({ f, setF, e, accounts }) {
+  const put = (/** @type {string} */ id, /** @type {string} */ v) => {
+    const next = { ...(f.rothPart || {}) };
+    if (v === '') delete next[id];
+    else next[id] = Number(v);
+    const { rothPart: _, ...rest } = f;
+    setF(Object.keys(next).length ? { ...f, rothPart: next } : rest);
+  };
+  return accounts.map((a) =>
+    html`
+      <${Field} label=${`${a.name}: Roth part (%)`} id=${`roth-part-${a.id}`} help="roth-part"
+        error=${errAt(e, `inputs.rothPart.${a.id}`)}>
+        <${TypedInput} kind="quantity" min=${0} atMost=${100} placeholder="None"
+          value=${f.rothPart?.[a.id] ?? ''} onInput=${(/** @type {string} */ v) => put(a.id, v)} />
+        </${Field}>
+    `
+  );
+}
+
 // The asset classes in their stated order, as Profile › Assumptions lists them (S6.3): a list
 // of them follows it, never the order a result's keys arrive in.
 const CLASSES = /** @type {[string, string][]} */ ([
@@ -1098,9 +1196,16 @@ const CLASSES = /** @type {[string, string][]} */ ([
   ['metals', 'Metals'],
 ]);
 
+// A retirement's two tax rates (S6.5.2), as its own figures and Profile › Assumptions name them.
+const RATES = /** @type {[string, string, string][]} */ ([
+  ['incomeTaxRate', 'Income tax rate (%)', 'income-tax-rate'],
+  ['gainsTaxRate', 'Gains tax rate (%)', 'gains-tax-rate'],
+]);
+
 /**
  * Its own figures in place of its owner's assumptions (S6.3): an asset class's return or
- * volatility, or inflation. A blank one follows the assumptions, whose figure it shows.
+ * volatility, inflation, or a retirement's tax rate. A blank one follows the assumptions,
+ * whose figure it shows.
  * @param {{ f: any, setF: (f: any) => void, e: any, x: any }} p
  */
 function Overrides({ f, setF, e, x }) {
@@ -1163,6 +1268,19 @@ function Overrides({ f, setF, e, x }) {
           ? String(given.inflation)
           : ''} onInput=${(/** @type {string} */ v) => put(['inflation'], v)} />
         </${Field}>
+        ${x.goal === 'retirement'
+          ? html`
+            <div class="row">${RATES.map(([k, label, id]) =>
+              html`
+                <${Field} label=${label} id=${id} error=${errAt(e, `inputs.overrides.${k}`)}>
+                  <${TypedInput} kind="quantity" min=${0} atMost=${60} value=${o[k] ?? ''}
+                    placeholder=${own[k] === undefined ? String(given[k] ?? '') : ''}
+                    onInput=${(/** @type {string} */ v) => put([k], v)} />
+                  </${Field}>
+              `
+            )}</div>
+          `
+          : null}
         </details>
   `;
 }
@@ -1170,9 +1288,10 @@ function Overrides({ f, setF, e, x }) {
 /**
  * What a projection is built on: a portfolio, chosen accounts, or a typed amount; `label`, how
  * it reads as saved.
- * @param {{ value: any, onChange: (v: any) => void, error?: string | null, label?: string }} p
+ * @param {{ value: any, onChange: (v: any) => void, error?: string | null, label?: string,
+ *   goal?: string, e?: any }} p
  */
-function BuiltOn({ value, onChange: given, error, label }) {
+function BuiltOn({ value, onChange: given, error, label, goal, e }) {
   // Chosen here, no accounts ticked is the chooser's own blank, refused at Save; only as it
   // came from the server does it mean none of them is shared with them.
   const [picked, setPicked] = useState(false);
@@ -1214,7 +1333,7 @@ function BuiltOn({ value, onChange: given, error, label }) {
   return html`
     <${Field} label="Built on" id="built-on" error=${value.kind === 'accounts' ? null : error}>
       <${Select} value=${current} options=${options} onChange=${(/** @type {string} */ v) => {
-        if (v === 'typed') onChange({ kind: 'typed', amount: 100000 });
+        if (v === 'typed') onChange(typedFor(goal || '', { kind: 'typed', amount: 100000 }));
         else if (v === 'accounts') onChange({ kind: 'accounts', ids: [] });
         else onChange({ kind: 'portfolio', id: v.split(':')[1] });
       }} />
@@ -1241,7 +1360,22 @@ function BuiltOn({ value, onChange: given, error, label }) {
         </fieldset>
       `
       : null}
-    ${value.kind === 'typed'
+    ${value.kind === 'typed' && goal === 'retirement'
+      ? html`
+        <div class="row">${TYPED_BUCKETS.map(([k, name]) =>
+          html`
+            <${Field} label=${name} id=${`typed-${k}`} error=${errAt(e, `builtOn.${k}`)}>
+              <${TypedInput} kind="money" min=${0} placeholder="None" value=${value[k] ?? ''}
+                onInput=${(/** @type {string} */ v) => {
+                  // A blank is none (S6.5.1), and left out.
+                  const { [k]: _, ...rest } = value;
+                  onChange(v === '' ? rest : { ...value, [k]: Number(v) });
+                }} />
+              </${Field}>
+          `
+        )}</div>
+      `
+      : value.kind === 'typed'
       ? html`
         <${Field} label="Amount" id="typed-amount">
           <${TypedInput} kind="money" value=${value.amount} onInput=${(/** @type {string} */ v) =>
@@ -1250,6 +1384,25 @@ function BuiltOn({ value, onChange: given, error, label }) {
       `
       : null}
   `;
+}
+
+// A retirement's typed amount is three, one per bucket (S6.5.1).
+const TYPED_BUCKETS = [['taxable', 'Taxable'], ['deferred', 'Tax-deferred'], ['free', 'Tax-free']];
+
+/**
+ * A typed amount as a goal types it (S6.5.1): a retirement's one per bucket, any other goal's
+ * one; moved between them, the whole stays, taxable.
+ * @param {string} goal @param {any} v
+ */
+function typedFor(goal, v) {
+  if (v.kind !== 'typed') return v;
+  const { amount, taxable, deferred, free, ...rest } = v;
+  if (goal === 'retirement') {
+    return amount === undefined ? v : { ...rest, taxable: amount };
+  }
+  return amount !== undefined
+    ? v
+    : { ...rest, amount: num(taxable ?? 0) + num(deferred ?? 0) + num(free ?? 0) };
 }
 
 /** @param {{ close: (v?: any) => void, name: string }} p */
@@ -1330,7 +1483,12 @@ function NewProjection({ close }) {
   const me = useApi('/profile');
   const [goal, setGoal] = useState('retirement');
   const [name, setName] = useState('');
-  const [built, setBuilt] = useState(/** @type {any} */ ({ kind: 'typed', amount: 100000 }));
+  const [built, setBuilt] = useState(/** @type {any} */ ({ kind: 'typed', taxable: 100000 }));
+  // A typed amount as the goal chosen types it (S6.5.1).
+  const choose = (/** @type {string} */ g) => {
+    setGoal(g);
+    setBuilt(typedFor(g, built));
+  };
   const [who, setWho] = useState('me');
   const people = useList('/persons');
   const [child, setChild] = useState('');
@@ -1348,6 +1506,8 @@ function NewProjection({ close }) {
         people,
         contribution: { amount: 20000, growth: 3 },
         withdrawal: { method: 'fourPercent' },
+        // Shown as it starts, and the user's to change (S6.5.4).
+        drawFrom: DRAW_FROM,
         // Its benefits rise with the cost of living, said so: a save refuses an income that
         // doesn't say (S6.2.1, R3.11).
         income: [{
@@ -1383,7 +1543,7 @@ function NewProjection({ close }) {
           disabled=${save.busy}>Save</button>
       `}>
       <div class="field" data-help="goal" id="x-goal"><label>Goal type</label>
-        <${Seg} label="Goal type" value=${goal} onChange=${setGoal}
+        <${Seg} label="Goal type" value=${goal} onChange=${choose}
           options=${[['retirement', 'Retirement'], ['savings', 'Savings target'], [
             'education',
             'Education',
@@ -1391,7 +1551,8 @@ function NewProjection({ close }) {
       <${Field} label="Name" error=${errAt(save.error, 'name')}>
         <${Input} value=${name} onInput=${setName} required />
       </${Field}>
-      <${BuiltOn} value=${built} onChange=${setBuilt} error=${errAt(save.error, 'builtOn')} />
+      <${BuiltOn} value=${built} onChange=${setBuilt} error=${errAt(save.error, 'builtOn')}
+        goal=${goal} e=${save.error} />
       ${goal === 'education'
         ? html`
           <${Field} label="For" id="beneficiary" error=${errAt(
@@ -1422,6 +1583,9 @@ function NewProjection({ close }) {
       <${FormError} error=${save.error} shown=${[
         'name',
         'builtOn',
+        'builtOn.taxable',
+        'builtOn.deferred',
+        'builtOn.free',
         'inputs.beneficiary',
         'inputs.people.0.birthYear',
         'inputs.people.1.birthYear',
