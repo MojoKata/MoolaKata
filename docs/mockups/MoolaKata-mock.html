@@ -610,6 +610,19 @@ code.key { font-family: var(--mono); font-size: 13px; letter-spacing: .04em; use
 /* A save's questions, one box each (S12.15.4): Back at the left after an earlier one. */
 .dialog.prompt.question footer .spacer { flex: 1; }
 .dialog.prompt.question .step { margin: 0 0 4px; }
+/* The loading skeleton (S17.3.4): at its part's size at once, transparent, faded in after
+   300 ms by the animation; its bars shimmer, and under reduced motion it only fades in. */
+.skeleton-part { opacity: 0; animation: skeleton-in .2s ease-out .3s forwards; }
+@keyframes skeleton-in { to { opacity: 1; } }
+.skeleton-bars { display: grid; gap: 10px; }
+.skeleton-bars .bar { background: linear-gradient(90deg, var(--bg-3), var(--bg-4), var(--bg-3)); background-size: 200% 100%; animation: shimmer 1.2s infinite; border-radius: 8px; min-height: 18px; }
+.skeleton-bars .bar.title { width: 40%; min-height: 22px; }
+.skeleton-bars .bar.head { min-height: 32px; }
+.skeleton-bars .bar.row { min-height: 28px; }
+.skeleton-bars.grid { min-height: 220px; }
+.skeleton-bars.card { min-height: 120px; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .skeleton-bars .bar { animation: none; } }
 .ask-inline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ask-inline .in { flex: 1; min-width: 160px; }
 .asks { margin: 6px 0 0; padding-left: 20px; }
@@ -5232,6 +5245,13 @@ function askConfirm(v, data = {}) {
   p.addEventListener('mousedown', (e) => { if (e.target === p) p.remove(); });
   p.querySelector('[data-act=confirmno]').focus();
 }
+// A screen still loading (S17.3.4): each part its kind's skeleton, the busy marker, a row of
+// cards and a grid, faded in after 300 ms.
+const skeleton = (kind, bars) => `<div class="skeleton-part" aria-busy="true" aria-label="Loading"><div class="skeleton-bars ${kind}">${bars.map((b) => `<div class="bar ${b}"></div>`).join('')}</div></div>`;
+function skeletonScreen() {
+  const card = `<div class="card">${skeleton('card', ['title', 'line', 'line', 'line'])}</div>`;
+  return `<div class="grid g3">${card}${card}${card}</div><div class="card mt">${skeleton('grid', ['head', 'row', 'row', 'row', 'row', 'row'])}</div>`;
+}
 // A save's questions (S12.15.4, S13.8.11.5): a series of boxes over the dialog, one question
 // each, *<what will change>? <what it means>*; Back, Cancel, Next, and Confirm on the last.
 // Confirm saves; Cancel answers nothing and the dialog stays.
@@ -6469,7 +6489,7 @@ function render() {
       <div class="topbar"><h1>${title}</h1>
         ${screen === 'profile' ? '<button class="btn" data-go="signin">Sign Out</button>' : `<span class="price-status" title="${state.noSource ? 'An admin adds one in Settings › Prices' : 'Prices are delayed; Settings › Prices lists the sources'}">${state.noSource ? '<span class="dot stale"></span><a class="txt" href="#/settings/prices">No price source</a>' : state.stale ? '<span class="dot stale"></span><span class="txt">Prices stale · last 2 days ago</span>' : '<span class="dot"></span><span class="txt">Prices · Oct 11 close</span>'}</span>`}
         <button class="icon-btn" data-act="privacy" title="${state.privacy ? 'Show amounts' : 'Hide amounts (privacy mode)'}">${icon(state.privacy ? 'eye-off' : 'eye')}</button></div>
-      <div class="content">${(SCREENS[screen] || (() => '<div class="empty">Nothing here.</div>'))(param)}</div>
+      <div class="content">${state.loading ? skeletonScreen() : (SCREENS[screen] || (() => '<div class="empty">Nothing here.</div>'))(param)}</div>
     </main>${state.tour ? tourPane() : ''}
     <aside class="help" aria-label="Help"><button class="icon-btn help-close" data-act="help" title="Hide help (F1)">${icon('x')}</button><div id="help-body"></div></aside>
   </div>`;
@@ -7135,6 +7155,7 @@ const MOCK_STATES = [
   ['watch-empty', 'Nothing on the Watchlist yet', 'Watchlist', () => !!state.watchEmpty, (v) => { state.watchEmpty = v; }],
   ['watch-stale', 'A Watchlist quote gone stale', 'Watchlist', () => !!state.watchStale, (v) => { state.watchStale = v; }],
   ['watch-closes', 'No source that quotes: last closes only', 'Watchlist', () => !!state.watchCloses, (v) => { state.watchCloses = v; }],
+  ['loading', 'A screen still loading: its cards and grid as skeletons', 'States', () => !!state.loading, (v) => { state.loading = v; }],
   ['grid-failed', 'A list’s rows did not load: Try Again (Transactions, Activity, Positions…)', 'States', () => !!state.gridFailed, (v) => { state.gridFailed = v; }],
   ['grid-empty', 'An empty list, its header kept (Transactions, Activity, Positions…)', 'States', () => !!state.gridEmpty, (v) => { state.gridEmpty = v; }],
   ['long-list', 'A long list: 100 rows (Transactions, Activity, Positions, Holdings)', 'States', () => !!state.longList, (v) => { state.longList = v; longLists(v); }],

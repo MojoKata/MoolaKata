@@ -36,7 +36,8 @@
       own static import graph. Everything else is loaded by a native `import()` after the
       screen renders, at the first quiet moment, so it is usually there before its first use;
       a use that comes sooner loads it at once and waits for it: the kit's fields, dialogs,
-      menus and pickers, the question asked before a destructive action, the help pane's
+      menus and pickers, the question asked before a destructive action and a save's
+      questions, the help pane's
       Markdown, sign-in once signed in, and a screen's dialogs, forms and other tabs' bodies.
       A part drawn at first paint is static, with every card it draws, so none pops in after
       it; one not drawn until it is chosen (a dialog, a tab other than the first) loads on its
@@ -44,6 +45,12 @@
       page's static graph (with them its Items tab, whose module draws an Overview card), and
       its Payoff, Positions, Goal and Settings tabs load when opened, the Settings tab with its
       sync card and a 529's Goal tab with its education projection's cards.
+      While a part waits for its module, or for what it reads, it draws its **loading
+      skeleton** (`kit/skeleton.js`), which is its busy marker: drawn at once at the part's
+      size, transparent and `aria-busy="true"`, so a page waiting to settle waits for it; it
+      fades in by a CSS animation delayed 300 ms, never a script's timer, so a part that
+      comes sooner is never seen to load. Its shape is its kind's: a grid's header and rows, a
+      card's title and lines, a dialog's title and fields in a dialog's frame.
       The entry point imports none of the kit's fields, dialogs, menus or pickers; the frame's
       own menu loads the kit's at its first open; a screen that draws a form at once imports
       its fields. Every screen is a module of its own, loaded by `import()` on its first visit,

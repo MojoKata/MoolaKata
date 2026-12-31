@@ -85,6 +85,13 @@ export default function StatePage() {
       </${Demo}>
       <${Demo} id="loading" title="Loading, and failed">
         <${Loading} lines=${2} />
+        <div class="kit-row">${['grid', 'card', 'lines'].map((k) =>
+          html`
+            <div class="grow" data-kind=${k}>
+              <${Loading} kind=${k} />
+            </div>
+          `
+        )}</div>
         <${Failed} error=${{ message: 'The prices could not be loaded.', errorId: 'Err_01k' }} />
       </${Demo}>
     </${Page}>

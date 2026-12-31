@@ -4,6 +4,7 @@
 // at once and waits for them.
 import { useEffect, useState } from 'preact/hooks';
 import { html } from './html.js';
+import { Skeleton } from '../kit/skeleton.js';
 
 /**
  * @typedef {{ dialog: typeof import('../kit/dialog.js'), menu: typeof import('../kit/menu.js'),
@@ -90,12 +91,15 @@ let preloading = 0;
  * that names it has loaded, and at once if it is drawn sooner, drawing nothing until it is here
  * (S17.3.4). `openDialog(X, …)` and `<${X} … />` take it as they take the component itself.
  * One loaded ahead loads nothing ahead in turn: what it names (a dialog's own dialogs) is a use
- * further off, loaded at its use, so a screen's quiet moment never loads the whole app.
+ * further off, loaded at its use, so a screen's quiet moment never loads the whole app. While
+ * its module loads it draws its kind's skeleton (`kind`: a grid, a card, a dialog's body, or
+ * none for a part with no size of its own).
  * @param {() => Promise<any>} load the module, by import()
  * @param {string} name the component's export
+ * @param {{ kind?: 'grid' | 'card' | 'dialog' | 'lines' | null }} [o]
  * @returns {any}
  */
-export function later(load, name) {
+export function later(load, name, o = {}) {
   /** @type {any} */
   let got = null;
   /** @type {Promise<any> | null} */
@@ -114,10 +118,14 @@ export function later(load, name) {
       if (!drawn) get().then(() => ready(false), () => ready(true));
     }, []);
     if (got) return html`<${got} ...${props} />`;
-    // Busy while its module loads, so a page waiting to settle (moolakata.dev.settled: the
-    // browser tests, S17.5.8, and the generated mockup's crawl, S12.9) waits for what the
-    // module asks for once it is here; an import() is no fetch it counts.
-    return failed ? null : html`<span hidden aria-busy="true"></span>`;
+    // Its skeleton is the busy marker while its module loads (S17.3.4), so a page waiting to
+    // settle (moolakata.dev.settled: the browser tests, S17.5.8, and the generated mockup's
+    // crawl, S12.9) waits for what the module asks for once it is here; an import() is no fetch
+    // it counts. A dialog's is in a dialog's frame; a part with no size of its own is marked
+    // busy, drawing nothing.
+    if (failed) return null;
+    const kind = o.kind === undefined ? (/Dialog$/.test(name) ? 'dialog' : 'card') : o.kind;
+    return kind ? html`<${Skeleton} kind=${kind} />` : html`<span hidden aria-busy="true"></span>`;
   }
   Later.load = get;
   if (!preloading) {

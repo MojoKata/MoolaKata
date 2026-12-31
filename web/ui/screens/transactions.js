@@ -19,8 +19,8 @@ import { later } from '../app/later.js';
 
 // Drawn or opened only after the first paint: loaded by import() (S17.3.4).
 const ImportDialog = later(() => import('./import.js'), 'ImportDialog');
-const RulesTab = later(() => import('../components/rules.js'), 'RulesTab');
-const TagsTab = later(() => import('../components/tags-tab.js'), 'TagsTab');
+const RulesTab = later(() => import('../components/rules.js'), 'RulesTab', { kind: 'grid' });
+const TagsTab = later(() => import('../components/tags-tab.js'), 'TagsTab', { kind: 'grid' });
 const TransactionDialog = later(() => import('./transaction-dialog.js'), 'TransactionDialog');
 
 /** The Category column filtered to no value: the transactions still needing one (S7.3.1). */
