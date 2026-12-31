@@ -371,7 +371,7 @@ def test_a_read_receipt_offers_a_new_items_cost_and_date_only_while_they_are_bla
     day.get_by_role("button", name="Use the receipt's date").click()
     assert page.locator("#f-acquired-on").input_value() != ""
     expect(day).to_have_count(0)
-    page.fill("#f-name", "Speedmaster")
+    page.fill("#f-name", "Submariner")
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
     [row] = h.c.get(f"/ui/api/accounts/{a['id']}/items").json()["items"]

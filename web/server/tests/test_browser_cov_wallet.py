@@ -137,7 +137,7 @@ def test_check_now_says_what_it_recorded(browser, household):
     """S1.6.4: one transaction, several, or nothing new, each in its own words; a closed
     wallet's check says how many it left out as dated after it closed (S1.2)."""
     h = household
-    w = a_wallet(h, "Cov checked", ZPUB)
+    w = a_wallet(h, "Cov checked wallet", ZPUB)
     page, problems = signed_in(browser, h, "/ui/", "main")
 
     def read_through_courier(route):

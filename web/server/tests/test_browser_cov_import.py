@@ -94,7 +94,7 @@ def test_a_csvs_columns_are_asked_for_and_the_import_counted(browser, household)
     which column is which; the file's own trailer is named; a date format the rows don't read
     in is refused in the import's words; then the import counts what it added."""
     h = household
-    card = account(h, "Cov card", "credit-card", institution="Cov Card Co")
+    card = account(h, "Cov import card", "credit-card", institution="Cov Card Co")
     page, problems = opened(browser, h, card)
     data = entry("chase-card.csv").data() + b'\r\n"Downloaded 10/01/2026"\r\n'
     upload(page, "card.csv", data, "text/csv")

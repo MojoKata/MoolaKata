@@ -112,8 +112,8 @@ def test_the_bar_stays_while_fields_change_and_goes_with_its_x_or_the_next_save(
 
 
 def test_a_refusal_at_a_field_the_dialog_does_not_draw_is_in_the_bar(browser, household):
-    page, problems, it = item_dialog(browser, household, "Bar watches", "Speedmaster")
-    page.fill("#f-name", "Speedmaster 1969")
+    page, problems, it = item_dialog(browser, household, "Bar watches", "Daytona")
+    page.fill("#f-name", "Daytona 1969")
     refusing(page, lambda ops: [{"field": "description", "code": "too-long",
                                  "message": "At most 2,000 characters.",
                                  "id": it["id"]}], status=422, code="invalid")  # fmt: skip
@@ -159,9 +159,9 @@ def test_a_record_changed_meanwhile_is_said_in_the_bar_and_reload_clears_it(brow
 
 
 def test_copy_shows_from_two_lines_and_past_three_the_text_scrolls(browser, household):
-    page, problems, _ = item_dialog(browser, household, "Bar cards", "Rookie card")
+    page, problems, _ = item_dialog(browser, household, "Bar cards", "Topps card")
     page.context.grant_permissions(["clipboard-read", "clipboard-write"], origin=household.base)
-    page.fill("#f-name", "Rookie card PSA 9")
+    page.fill("#f-name", "Topps card PSA 9")
     refusing(page, whole(READ_ONLY))
     save(page)
     wait(page, BAR, problems)
