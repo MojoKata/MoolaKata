@@ -109,6 +109,12 @@ function drawn(pieces, values) {
   });
 }
 
+/** Whether a piece of the words is an amount. @param {import('./words.js').Piece[]} pieces @returns {boolean} */
+const hasMoney = (pieces) =>
+  pieces.some((p) =>
+    typeof p !== 'string' && ('tag' in p ? hasMoney(p.parts) : p.type === 'money')
+  );
+
 /** The pieces' words as one text. @param {import('./words.js').Piece[]} pieces @returns {string} */
 const joined = (pieces) =>
   pieces.map((p) => (typeof p === 'string' ? p : 'tag' in p ? joined(p.parts) : p.text)).join('');
@@ -135,14 +141,16 @@ export function plainSaid(s) {
 
 /**
  * A refusal's words as the server sent them: in the pieces it made them in from the message
- * table, each amount drawn as one (S17.3.11, S12.3), when it sent them with its values; else
- * its text as it came (words another program made), or a closed year's text with its amounts.
+ * table when one is an amount, each amount drawn as one (S17.3.11, S12.3); else its text, as
+ * words with no amount are, or a closed year's text with its amounts.
  * @param {{ message: string, values?: { [name: string]: any },
  *   parts?: import('./words.js').Piece[], amounts?: (string | number)[] }} e
  * @returns {Words}
  */
 export function refusal(e) {
-  if (e.parts && e.values) return { text: e.message, parts: e.parts, values: e.values };
+  if (e.parts && e.values && hasMoney(e.parts)) {
+    return { text: e.message, parts: e.parts, values: e.values };
+  }
   return e.amounts?.length ? { text: e.message, amounts: e.amounts } : e.message;
 }
 
