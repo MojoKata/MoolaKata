@@ -286,15 +286,52 @@ def test_a_holding_whose_basis_is_not_known_is_all_gain_and_named(server, jane):
     add(jane, ira["id"], "0.00", "2026-01-12", kind="transfer-in", symbol="VTSAX",
         quantity="1", transferLots=[{"acquiredOn": "2020-01-02", "quantity": "1"}])  # fmt: skip
     _closed(server, brk["id"], {"VTSAX": "100"})
+    _instrument_named(server, "VTSAX", "Vanguard Total Stock Market")
     p = made(_retire(jane, {"kind": "accounts", "ids": [brk["id"], ira["id"]]}))
     prep, _ = _prepared(server, p)
     assert (prep.plan.buckets.taxable, prep.plan.buckets.basis) == (1000.0, 0.0)
-    assert p["result"]["basisUnknown"] == [{"holding": "VTSAX", "account": "Schwab"}]
+    assert p["result"]["basisUnknown"] == [
+        {"holding": "Vanguard Total Stock Market", "ticker": "VTSAX", "account": "Schwab"}
+    ]
+    # Named as the app names a holding: its name, its ticker after it (S6.5.2).
+    assert p["basisNote"]["text"] == (
+        "Basis not known: Vanguard Total Stock Market (VTSAX) in Schwab counted as all gain"
+    )
+    _instrument_named(server, "VTSAX", None)
+    again = jane.get(f"/ui/api/projections/{p['id']}").json()
+    assert again["basisNote"]["text"] == "Basis not known: VTSAX in Schwab counted as all gain"
+
+
+def _instrument_named(server, symbol: str, name: str | None) -> None:
+    from sqlalchemy import select
+
+    from moolakata.store.entities.accounts import Instrument
+
+    with server.db.tx(unscoped="test: an instrument's name") as s:
+        for i in s.scalars(select(Instrument).where(Instrument.symbol == symbol)):
+            i.name = name
+
+
+def test_the_basis_note_names_each_holding_and_none_when_there_is_none():
+    """S6.5.2: each holding by its name and ticker, or its name alone, joined as words."""
+    from moolakata import projections
+
+    assert projections.basis_note({"basisUnknown": []}) is None
+    assert projections.basis_note({}) is None
+    two = [
+        {"holding": "Vanguard Total Stock Market", "ticker": "VTSAX", "account": "Schwab"},
+        {"holding": "Gold coin", "ticker": None, "account": "Safe"},
+    ]
+    assert projections.basis_note({"basisUnknown": two}).plain() == (
+        "Basis not known: Vanguard Total Stock Market (VTSAX) in Schwab and Gold coin in Safe"
+        " counted as all gain"
+    )
 
 
 def test_a_typed_amount_names_no_account(jane):
-    res = made(_retire(jane))["result"]
-    assert (res["rmdElsewhere"], res["basisUnknown"]) == ([], [])
+    p = made(_retire(jane))
+    res = p["result"]
+    assert (res["rmdElsewhere"], res["basisUnknown"], p["basisNote"]) == ([], [], None)
 
 
 def test_a_corrected_rmd_figure_moves_a_projections_rmds(server, jane, admin_client):

@@ -480,13 +480,8 @@ export function Projected({ x }) {
           )
         }</p>`
         : null}
-      ${r.basisUnknown?.length
-        ? html`
-          <p class="small dim"
-            data-help="basis-not-known">Basis not known: ${r.basisUnknown.map((
-              /** @type {any} */ o,
-            ) => `${o.holding} in ${o.account}`).join(', ')} counted as all gain</p>
-        `
+      ${x.basisNote
+        ? html`<p class="small dim" data-help="basis-not-known">${said(x.basisNote)}</p>`
         : null}
       ${r.leftOut?.length
         ? html`<p class="small dim" data-help="left-out">Left out: ${

@@ -6111,6 +6111,7 @@
  * @property {Object<string, unknown>} inputs
  * @property {string} assumptionSet
  * @property {Object<string, unknown>} result
+ * @property {(string | SaidOut | null)} basisNote
  * @property {(Object<string, unknown> | null)} tracking
  * @property {(string | null)} baselineAt
  */

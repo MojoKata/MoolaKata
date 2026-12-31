@@ -25713,6 +25713,20 @@
             ],
             "title": "Baselineat"
           },
+          "basisNote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/SaidOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Basisnote"
+          },
           "builtOn": {
             "additionalProperties": true,
             "title": "Builton",
@@ -25812,6 +25826,7 @@
           "inputs",
           "assumptionSet",
           "result",
+          "basisNote",
           "tracking",
           "baselineAt"
         ],

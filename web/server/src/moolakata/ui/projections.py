@@ -78,6 +78,8 @@ class ProjectionDetail(ProjectionRow):
     inputs: dict
     assumptionSet: str  # the name of the set it runs on (S6.3.2.3)
     result: dict
+    # The note under a retirement's chart naming the holdings counted as all gain (S6.5.2).
+    basisNote: SaidText | None
     tracking: dict | None
     baselineAt: dt.datetime | None
 
@@ -166,6 +168,7 @@ def detail(s, c_id: str, p: Projection, held: Perms) -> ProjectionDetail:
         inputs=inputs,
         assumptionSet=named,
         result=exactjson.marked(result),
+        basisNote=projections.basis_note(result),
         tracking=exactjson.marked(projections.tracking(s, p, c_id)),
         baselineAt=p.baselineAt,
     )

@@ -425,4 +425,4 @@ def test_a_parts_basis_is_its_lots_its_items_or_its_cash_and_none_when_not_known
     cash = Part("cash", "Schwab", D(250))
     got = [projections._basis(p) for p in (lots, unknown, coins, cash)]
     assert got == [D(1000), None, D(3200), D(250)]
-    assert projections.holding_name(None, coins) == "Eagles"
+    assert projections.holding_named(None, coins) == ("Eagles", None)
