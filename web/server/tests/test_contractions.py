@@ -50,6 +50,9 @@ BROWSER = "web/ui/"
 # Not the browser's words: its vendored libraries, the API's types generated from the routes, and
 # its tests.
 BROWSER_SKIP = ("web/ui/vendor/", "web/ui/api/types.js", "web/ui/api/fields.js")
+# Copied byte for byte from agents/ at its pin, its own words kept (S17.3.11): the message
+# formatters, which test_messages holds to the pin.
+COPIED = ("web/server/src/moolakata/messages.py", "web/ui/kit/messages.js")
 WHOLE = ("web/ui/guides/", "docs/mockups/MoolaKata-mock.html", "web/ui/index.html")
 QUOTED = ("docs/requirements/", "docs/link-protocol.md")
 
@@ -294,6 +297,8 @@ def quoted_spans(text: str) -> list[tuple[int, str]]:
 
 def reader(name: str):
     """How a file's words for a person are found, or None for a file that holds none."""
+    if name in COPIED:
+        return None
     if name.startswith(PYTHON) and name.endswith(".py"):
         return python_spans
     if (
