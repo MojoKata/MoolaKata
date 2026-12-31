@@ -209,7 +209,9 @@ def test_a_set_draws_from_past_years_and_a_projection_names_them(browser, househ
     page.locator("#f-span-from").fill("1950")
     page.locator("#f-span-to").fill("1940")
     page.click(f"{FORM} button.primary")
-    expect(page.locator("#f-span-to-err")).to_have_text("To must be no earlier than From, 1950.")
+    expect(page.locator("#f-span-to-err")).to_have_text(
+        msg.text("span-to-before-from", {"from": 1950})
+    )
     page.locator("#f-span-to").fill("2000")
     page.click(f"{FORM} button.primary")
     wait(page, '.toast:has-text("Saved")', problems)

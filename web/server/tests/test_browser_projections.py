@@ -397,7 +397,7 @@ def test_other_income_is_rows_added_by_kind_and_removed(browser, household):
         _run(page, problems, refused=" is required")
         page.fill("#x-income-monthly-0", "1850")
         page.fill("#x-income-taxed-0", "")
-        _run(page, problems, refused="This field is required.")
+        _run(page, problems, refused=msg.text("input-required"))
         page.fill("#x-income-taxed-0", "90")
         page.click('[data-help="income-inflates"]')
         _run(page, problems)
@@ -766,7 +766,7 @@ def test_a_mix_over_time_is_added_refused_by_row_charted_and_removed(browser, ho
         expect(page.locator("#x-mix-bonds-0")).to_have_value("40")
         page.fill("#x-mix-date-0", "2040-01-01")
         page.fill("#x-mix-usStocks-0", "50")
-        _run(page, problems, refused="Mix must add up to 100%.")
+        _run(page, problems, refused=msg.text("mix-total-invalid"))
         page.fill("#x-mix-bonds-0", "50")
         _run(page, problems)
         assert _inputs(h, p)["mixOverTime"] == [

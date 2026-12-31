@@ -22,6 +22,7 @@ from test_projection_edges import (
 from test_projections import T0
 
 from moolakata import clock
+from moolakata import words as msg
 from moolakata.projections import assumptions, engine, pastreturns
 
 STOCKS_BONDS = {"usStocks": 0.5, "bonds": 0.5}
@@ -307,7 +308,8 @@ def test_a_sets_draw_and_span_are_refused_at_save(jane, figures, field, code):
 def test_a_refusal_says_its_words_in_the_field_form(jane):
     r = _save_set(jane, span={"from": 2000, "to": 1990})
     [e] = r.json()["errors"]
-    assert e["message"] == "To must be no earlier than From, 2000."
+    assert (e["code"], e["values"]) == ("span-to-before-from", {"from": 2000})
+    assert e["message"] == msg.text("span-to-before-from", {"from": 2000})
 
 
 def test_a_projections_own_draw_and_span_override_its_sets(server, jane):

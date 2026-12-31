@@ -366,7 +366,10 @@ def test_a_mix_over_time_is_refused_at_save_by_row(jane):
     refused(_retire(jane, mixOverTime=[{**GLIDE[1], "age": 40}]),
             "inputs.mixOverTime.0.age", "mix-age-reached")  # fmt: skip
     r = _retire(jane, mixOverTime=[{**GLIDE[1], "age": 40}])
-    assert r.json()["errors"][0]["message"] == "Age must be 47 or more."
+    assert {k: r.json()["errors"][0][k] for k in ("code", "values")} == {
+        "code": "mix-age-reached",
+        "values": {"least": 47},
+    }
 
 
 def test_a_savings_targets_points_are_dates(jane):
