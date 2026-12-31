@@ -1172,7 +1172,7 @@ def test_a_change_the_peer_sent_that_fails_here_shows_the_link_refusing_it(serve
     peer.answer = _exchanges(_answer(change={"upTo": 1, "signature": "AAAA"}))
     with pytest.raises(client.LinkError) as e:
         manage.exchange(server, link_id)
-    said = "Change 1 is not signed by the linked server's key."
+    said = words.text("change-unsigned", {"seq": "1"})
     assert (e.value.code, e.value.message) == ("change-failed", said)
     row = _row(server, link_id)
     assert (row.refusal, row.lastError, row.failingSince) == (said, None, None)
