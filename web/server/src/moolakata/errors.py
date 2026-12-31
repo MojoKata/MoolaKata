@@ -204,14 +204,6 @@ def text_problems(
     return e
 
 
-# Short words that name no field, left out when a refusal's words are matched to its field's:
-# "Must be on or after the start." names no field "builtOn", though both have "on" (S12.15.4).
-# The browser's `awayFrom` (kit/amount.js) leaves out the same.
-FUNCTION_WORDS = frozenset(
-    ("on", "to", "at", "of", "in", "by", "for", "from", "the", "a", "an", "is", "and", "or")
-)
-
-
 def field_words(name: str) -> list[str]:
     """A field name's words, lowercase: split at a capital, a hyphen, an underscore, a dot and
     the digits, an id's "id" or "ids" left out ("inputs.people.0.personId" is inputs, people,
@@ -222,26 +214,28 @@ def field_words(name: str) -> list[str]:
     ]
 
 
-def _stem(w: str) -> str:
-    """A word without its plural ending, so "categories" matches "category"."""
-    w = re.sub(r"ies$", "y", w.lower())
-    return re.sub(r"s$", "", re.sub(r"(s|x|z|ch|sh)es$", r"\1", w))
-
-
-def away_from(field_name: str | None, message: str, labels: dict[str, str] | None = None) -> str:
-    """A refusal said away from its field (a projection's headline): its words, then the
-    field's label in brackets when none of the field's own words are in them, as the browser
-    says it (S12.15.4). `labels` are the screen's own names, by field or its last part."""
-    if field_name is None:
-        return message
-    said = {_stem(w) for w in re.findall(r"[A-Za-z]+", message)}
-    named = [w for w in field_words(field_name) if w not in FUNCTION_WORDS]
-    if any(_stem(w) in said for w in named):
-        return message
-    last = [p for p in field_name.split(".") if not p.isdigit()][-1]
+def label_of(field_name: str, labels: dict[str, str] | None = None) -> str:
+    """A field's label as a message away from it says it: the screen's own name, by field or
+    its last part, else the last part's words ("toDate" is "To date"), as the browser's."""
+    parts = [p for p in field_name.split(".") if not p.isdigit()] or [field_name]
+    last = parts[-1]
     labels = labels or {}
-    label = labels.get(field_name) or labels.get(last) or " ".join(field_words(last))
-    return f"{message} [{label}]"
+    named = labels.get(field_name) or labels.get(last) or " ".join(field_words(last))
+    return words.sentence(named or last)
+
+
+def away_from(
+    field_name: str | None,
+    code: str,
+    values: dict[str, Any] | None = None,
+    labels: dict[str, str] | None = None,
+) -> str:
+    """A refusal said away from its field (a projection's headline, a problem's detail): a
+    field's message with the field's label as its subject, as the browser says it (S12.15.4);
+    any other as it is."""
+    if field_name is None or not words.known(code):
+        return _words(code, values or {}, None)
+    return words.detached(code, values, label_of(field_name, labels))
 
 
 def refuse_all(errors: list[FieldError]) -> None:
@@ -285,11 +279,18 @@ def problem_body(
         status,
         code,
     )
+    # The problem's words stand alone, away from any field: a refusal at one says its field's
+    # label as its subject (S12.15.4).
+    errors = list(errors)
+    at = errors[0].field if errors and errors[0].code == code and said is None else None
+    label = label_of(at) if at else None
     body = {
         "type": f"https://moolakata.invalid/problems/{code}",
         "title": TITLES.get(status, "Error"),
         "status": status,
-        "detail": _words(code, values or {}, said),
+        "detail": away_from(at, code, values)
+        if at and words.known(code)
+        else _words(code, values or {}, said),
         "code": code,
         "errorId": error_id,
         "errors": [_field_error(e) for e in errors],
@@ -298,7 +299,9 @@ def problem_body(
     # its own way (S12.3); none when the words came from elsewhere, said as they came.
     if said is None and words.known(code):
         body["values"] = words.wire(code, values)
-        body["parts"] = words.wire_parts(code, values)
+        body["parts"] = (
+            words.detached_parts(code, values, label) if label else words.wire_parts(code, values)
+        )
     if extra:
         body.update(extra)
     return body

@@ -41,17 +41,15 @@ Deno.test('words with no amounts are shown as they are, braces and all', () => {
   equal(plainSaid(undefined), '');
 });
 
-Deno.test('several problems are a bullet list, one an item, then what follows it', () => {
+Deno.test('several problems are a bullet list, one an item, read one after the other', () => {
   const two = /** @type {any} */ (
-    problems(['At most 80 characters.', { text: 'At least {0}.', amounts: ['5'] }])
+    problems(['At most 80 characters', { text: 'At least {0}', amounts: ['5'] }])
   );
-  equal(plainSaid(two), 'At most 80 characters. At least $5.00.');
+  equal(plainSaid(two), 'At most 80 characters; At least $5.00', 'a semicolon between them');
   const [list] = said(two);
   equal(list.props.className ?? list.type, 'ul');
   equal(said(two).length, 1, 'nothing after it');
-  equal(said({ ...two, after: '[name]' })[1], '[name]', 'a label after the list');
-  equal(plainSaid({ ...two, after: '[name]' }), 'At most 80 characters. At least $5.00. [name]');
-  equal(problems(['One.']), 'One.', 'one alone as it is');
+  equal(problems(['One']), 'One', 'one alone as it is');
 });
 
 Deno.test('a refusal keeps its amounts with its words, or is its words alone', () => {

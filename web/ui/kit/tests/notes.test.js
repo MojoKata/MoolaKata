@@ -5,6 +5,7 @@
 import { isHref, isPage, readHref, trailingAddress } from '../note-links.js';
 import { checkNote, follows, isEmpty, plainText, SPEC, terms } from '../note-check.js';
 import { equal } from './assert.js';
+import * as msg from '../words.js';
 
 const OWN = [{ origin: 'https://moolakata.loco', base: '/ui/' }];
 
@@ -44,17 +45,17 @@ Deno.test('what is refused: other schemes, a password in it, half an address, to
       why('https://' + 'a'.repeat(2000) + '.com'),
     ],
     [
-      'This field is required.',
-      'Only http and https addresses.',
-      'Only http and https addresses.',
-      'Only http and https addresses.',
-      'Only http and https addresses.',
-      'Cannot have a password in the address.',
-      'Must be a whole address, starting https://.',
-      'Must be a whole address, starting https://.',
-      'Must be a whole address, starting https://.', // no host: the URL doesn't parse
-      'Must be a whole address, starting https://.',
-      'At most 2,000 characters.',
+      msg.text('note-link-required'),
+      msg.text('note-link-scheme'),
+      msg.text('note-link-scheme'),
+      msg.text('note-link-scheme'),
+      msg.text('note-link-scheme'),
+      msg.text('note-link-password'),
+      msg.text('note-link-not-whole'),
+      msg.text('note-link-not-whole'),
+      msg.text('note-link-not-whole'), // no host: the URL doesn't parse
+      msg.text('note-link-not-whole'),
+      msg.text('link-too-long', { most: 2000 }),
     ],
   );
 });
@@ -78,9 +79,9 @@ Deno.test("this server's address is kept as the page alone; its files and API ar
       { page: 'budgets/Bud_3K9?month=2026-10#cash' },
       { page: 'settings' },
       { href: 'https://moolakata.loco/ui/linked/Lnk_1/accounts/Acct_7Q2' },
-      { error: 'Not a page of this server.' },
-      { error: 'Not a page of this server.' },
-      { error: 'Not a page of this server.' },
+      { error: msg.text('note-link-not-ours') },
+      { error: msg.text('note-link-not-ours') },
+      { error: msg.text('note-link-not-ours') },
       { href: 'https://other.loco/ui/accounts/Acct_7Q2' },
       // Another origin (http, not https): an address like any other.
       { href: 'http://moolakata.loco/ui/accounts' },

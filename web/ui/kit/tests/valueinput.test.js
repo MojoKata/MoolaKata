@@ -2,6 +2,7 @@
 // ValueInput (R3.11): the controls it makes for a field's special values, as elements. No DOM:
 // the modules that read the page at load see an empty one.
 import { equal } from './assert.js';
+import * as msg from '../words.js';
 
 const g = /** @type {any} */ (globalThis);
 g.document = { querySelector: () => null, getElementById: () => null };
@@ -142,8 +143,8 @@ Deno.test('a key outside the kind is refused and marked with what it takes', () 
   t.h.onBeforeInput(t.ev({ inputType: 'insertText', data: 'x' }));
   equal([t.stopped(), t.did.marks, t.el.attrs['data-tip']], [
     true,
-    ['Invalid characters (allowed: digits and .).'],
-    'Invalid characters (allowed: digits and .).',
+    [msg.text('chars-allowed', { allowed: 'digits and .' })],
+    msg.text('chars-allowed', { allowed: 'digits and .' }),
   ]);
   const u = typed({});
   u.h.onBeforeInput(u.ev({ inputType: 'insertText', data: '5' }));
@@ -172,7 +173,7 @@ Deno.test('text put in whole is cleaned as a paste is, or refused whole', () => 
   const u = typed({});
   u.h.onBeforeInput(u.ev({ inputType: 'insertText', data: 'twelve' }));
   equal([u.stopped(), u.el.value, u.did.marks], [true, '12', [
-    'Invalid characters (allowed: digits and .).',
+    msg.text('chars-allowed', { allowed: 'digits and .' }),
   ]]);
   const v = typed({});
   v.h.onBeforeInput(v.ev({ inputType: 'insertText', data: '1.5' }));
@@ -186,7 +187,7 @@ Deno.test('a paste is cleaned into the field, or refused whole', () => {
   const u = typed({});
   u.h.onPaste(u.ev({ clipboardData: { getData: () => '12 USD' } }));
   equal([u.el.value, u.did.got, u.did.marks], ['12', [], [
-    'Invalid characters (allowed: digits and .).',
+    msg.text('chars-allowed', { allowed: 'digits and .' }),
   ]]);
   const v = typed({ kind: 'text' });
   v.h.onPaste(v.ev({ clipboardData: { getData: () => 'x' } }));
@@ -199,7 +200,7 @@ Deno.test('checked when left, at Enter and at Save; any change clears the mark',
   equal(t.did.marks, [null], 'not checked while typed');
   t.el.value = '1.2.3';
   t.h.onBlur(t.ev({}));
-  equal(t.did.marks.at(-1), 'Must be an amount, such as 1234.50.');
+  equal(t.did.marks.at(-1), msg.text('amount-unread'));
   equal(t.did.commits, [['1.2.3', false]]);
   t.h.onInput('1.2');
   equal(t.did.marks.at(-1), null);
@@ -211,7 +212,7 @@ Deno.test('checked when left, at Enter and at Save; any change clears the mark',
   t.el.value = '-1';
   const save = { detail: { marked: false } };
   t.h['onmk-check'](t.ev(save));
-  equal([save.detail.marked, t.did.marks.at(-1)], [true, 'At least 0.']);
+  equal([save.detail.marked, t.did.marks.at(-1)], [true, msg.text('below-min', { min: 0 })]);
   t.el.value = '';
   const blank = { detail: { marked: false } };
   t.h['onmk-check'](t.ev(blank));

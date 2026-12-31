@@ -421,7 +421,7 @@ def test_both_formatters_render_the_whole_table_alike(tmp_path: Path):
         "import { formatter } from './kit/words.js';"
         "const read = (f) => JSON.parse(Deno.readTextFileSync(f)).messages;"
         f"const files = {json.dumps([str(t) for t in words.TABLE_FILES])};"
-        "const f = formatter(Object.assign({}, ...files.map(read)));"
+        "const f = formatter(Object.assign({}, ...files.map(read)), ['subject']);"
         f"const asked = JSON.parse(Deno.readTextFileSync({json.dumps(str(given))}));"
         "console.log(JSON.stringify(asked.map((a) => "
         "({ text: f.text(a.code, a.values), parts: f.parts(a.code, a.values) }))));"
@@ -449,19 +449,23 @@ def test_both_formatters_render_the_whole_table_alike(tmp_path: Path):
 
 def test_an_answer_carries_the_words_beside_the_code_and_its_values():
     """The one place a problem's words are made (S17.3.11): its answer, for a reader of the
-    API or MCP, holds the sentence; the browser makes the same from the code and values."""
+    API or MCP, holds the sentence; the browser makes the same from the code and values. At
+    its field a refusal opens with its subject; the problem's own words stand away from it, the
+    field's label in the subject's place (S12.15.4)."""
     body = errors.problem_body(
         422, "amount-mismatch", {"amount": Decimal("1234.5")},
-        [errors.FieldError("amount", "amount-mismatch", {"amount": Decimal("1234.5")})],
+        [errors.FieldError("tradeAmount", "amount-mismatch", {"amount": Decimal("1234.5")})],
     )  # fmt: skip
-    assert body["detail"] == "Does not match: the trade comes to $1,234.50."
+    assert body["detail"] == "Trade amount must match the trade, which comes to $1,234.50"
     assert body["values"] == {"amount": Decimal("1234.50")}
     amount = {"value": "amount", "text": "$1,234.50", "type": "money", "style": None}
-    pieces = ["Does not match: the trade comes to ", amount, "."]
-    assert body["parts"] == pieces
+    rest = [" must match the trade, which comes to ", amount]
+    assert body["parts"] == [{"tag": "subject", "parts": ["Trade amount"]}, *rest]
     assert body["errors"] == [
-        {"field": "amount", "code": "amount-mismatch", "message": body["detail"],
-         "values": {"amount": Decimal("1234.50")}, "parts": pieces}
+        {"field": "tradeAmount", "code": "amount-mismatch",
+         "message": "Amount must match the trade, which comes to $1,234.50",
+         "values": {"amount": Decimal("1234.50")},
+         "parts": [{"tag": "subject", "parts": ["Amount"]}, *rest]}
     ]  # fmt: skip
     said = errors.problem_body(502, "unreachable", said="The server did not answer.")
     assert said["detail"] == "The server did not answer." and "values" not in said

@@ -132,6 +132,46 @@ def wire_parts(code: str, values: dict[str, Any] | None) -> list:
     return styled(parts(code, values))
 
 
+# A field's message opens with its subject, the words that name the value ("Value must be less
+# than 10", "Address must start with https://"), marked by this tag; away from its field (a
+# toast, an info bar, a row's problem) the field's label is said in their place ("Trust address
+# must start with https://"), so the label is never a suffix (S12.15.4).
+SUBJECT = "subject"
+
+
+def has_subject(code: str) -> bool:
+    """Whether a code's template is a field's message, opening with its subject."""
+    nodes = parse(TABLE[code]) if code in TABLE else []
+    return bool(nodes) and isinstance(nodes[0], tuple) and nodes[0][:2] == ("tag", SUBJECT)
+
+
+def sentence(label: str) -> str:
+    """A label as a message's first words: its first letter a capital, the rest as written."""
+    return label[:1].upper() + label[1:]
+
+
+def detached_parts(code: str, values: dict[str, Any] | None, label: str) -> list:
+    """A field's message in pieces as said away from its field: the label in place of its
+    subject; any other message as it is."""
+    pieces = wire_parts(code, values)
+    if not has_subject(code):
+        return pieces
+    return [{"tag": SUBJECT, "parts": [sentence(label)]}, *pieces[1:]]
+
+
+def joined(pieces: list) -> str:
+    """Pieces as one text: a tag's words kept."""
+    return "".join(
+        p if isinstance(p, str) else p["text"] if "text" in p else joined(p["parts"])
+        for p in pieces
+    )
+
+
+def detached(code: str, values: dict[str, Any] | None, label: str) -> str:
+    """A field's message as one text away from its field (`detached_parts`)."""
+    return joined(detached_parts(code, values, label))
+
+
 def wire(code: str, values: dict[str, Any] | None) -> dict[str, Any]:
     """The values as an answer carries them beside the words: an amount rounded to the cent, a
     number as a number, a date as its ISO text, anything else as its text."""

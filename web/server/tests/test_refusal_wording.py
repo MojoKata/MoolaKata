@@ -45,6 +45,9 @@ PROBLEM_WORDS = (
     "disabled",  # "This account is disabled: ask an admin to enable it."
     "expired",  # "That upload has expired: choose the file again."
     "changed",  # a stale copy: "This tag changed since you read it: reload it and try again."
+    "refused",  # an action refused: "Save refused: …", "Request refused: …"
+    "failed",  # an action that failed: "Request failed: the server met an error"
+    "never",  # what is never so: "Lot is never picked: this was sold at average cost"
 )
 PROBLEM = re.compile(r"(?i)\b(?:" + "|".join(re.escape(w) for w in PROBLEM_WORDS) + r")\b")
 PRODUCT = "MoolaKata"
@@ -327,32 +330,116 @@ def test_the_server_refusals_still_in_the_source_are_gathered(server_refusals):
 def table_refusals():
     """(code, words) of each template in the message table, rendered for every plural category
     and select case, its plain values `…` (S17.3.11)."""
+    for code, values in _table_values():
+        yield code, words.text(code, values)
+
+
+def _table_values():
+    """(code, values) of each template's samples: every plural category and select case."""
     from test_messages import _samples
 
     for code in sorted(words.TABLE):
         for values in _samples(code):
-            yield code, words.text(code, values)
+            yield code, values
 
 
 def test_the_table_is_read():
     got = dict(table_refusals())
-    assert got["not-an-option"] == "That is not an option."
-    assert got["amount-mismatch"].startswith("Does not match: the trade comes to ")
+    assert got["not-an-option"] == "Value must be one of the options"
+    assert got["amount-mismatch"].startswith("Amount must match the trade, which comes to ")
 
 
-# Words that came into the table from places this rule did not read before (the gate's answers
-# and an HTTP error's, S17.3.11), each to be reworded by the message sweep's next step.
-REWORD = {
-    "http-error", "too-large", "server-error", "starting", "uploads-busy",
-    "uploads-in-flight",
-}  # fmt: skip
+# ---------- the table's forms (agents' "Messages an app shows", R3.11) ----------
+
+# A field's message: its subject, then what a correct value is ("Value must be less than 10").
+FIELD_VERBS = ("must", "is", "are", "has", "have", "cannot", "needs")
+# A missing value, that item's only problem, and the condition that needs it when one does
+# ("Reason is required to explain a balance adjustment").
+REQUIRED = re.compile(r"^.+? (?:is|are) required(?:(?: to| for| when| by|:|,| or) .+)?$")
+# The action form: "<thing> <state>: <cause> (<remedy>)", the head a thing and its state.
+HEAD = re.compile(
+    r"^[A-Z…][^:()]* (?:not(?: \w+){1,2}|\w+ed|failed|refused|found|sent|made|taken|shown|read"
+    r"|kept|done|run|set|open|current)$"
+)
+# Remedies that are no remedy: the reader can do nothing with them (agents' rule).
+FILLERS = re.compile(r"(?i)\((?:try again later|contact (?:an|your) admin(?:istrator)?)\)$")
+# "What works, not what does not": a limit names the limit, never what the value is over.
+OVER = re.compile(r"(?i)\btoo (?:long|large|big|many|much|short|small|few)\b|\bexceed")
+# Two statements in one message: a message is one.
+TWO = re.compile(r"[a-z0-9)”]\. [A-Z]")
+# Where a form truly cannot hold, with why.
+FORM_EXCEPTIONS = {
+    "not-found": "an HTTP 404's own words, for a route and for a record not seen alike "
+    "(S13.8.3): there is no thing to name",
+}
+
+
+def form_fault(code: str, text: str, values: dict | None = None) -> str | None:
+    """Why a table message's words break its form, or None (agents' "Messages an app shows")."""
+    if " [" in text:
+        return "a label as a suffix: away from its field, the label is the subject"
+    if text.endswith("."):
+        return "ends with a period: a message is one statement, with none"
+    if TWO.search(text):
+        return "two statements: a message is one"
+    if words.has_subject(code):
+        subject = words.joined(words.parts(code, values or {})[:1])
+        after = text.removeprefix(subject).lstrip()
+        if after.split(" ", 1)[0] not in FIELD_VERBS:
+            return "a field's message: its subject, then must or is"
+        if re.search(r"\brequired\b", text) and (" must " in text or not REQUIRED.match(text)):
+            return "a missing value is its one problem: <subject> is required (to …)"
+        if OVER.search(text):
+            return "names what the value is over, not the limit"
+        return None
+    if code in FORM_EXCEPTIONS:
+        return None
+    head = re.sub(r" \([^()]*\)$", "", text).split(": ", 1)[0]
+    if not HEAD.match(head):
+        return "the action form: <thing> <state>: <cause> (<remedy>)"
+    if FILLERS.search(text):
+        return "a filler remedy"
+    return None
+
+
+@pytest.mark.parametrize(
+    ("code", "text", "want"),
+    [
+        ("whole-unread", "Value must be a whole number", None),
+        ("whole-unread", "Must be a whole number.", "ends with a period"),
+        ("whole-unread", "Value must be a whole number [amount]", "a label as a suffix"),
+        ("draft-required", "Value is required", None),
+        ("draft-required", "Value is required and must be a number", "its one problem"),
+        ("save-refused", "Save not made: some changes are not accepted", None),
+        ("save-refused", "Update not installed: downloaded setup missing (update again)", None),
+        ("save-refused", "Cannot save this: some changes are refused", "the action form"),
+        ("save-refused", "Save not made: the server is busy (try again later)", "a filler"),
+        ("save-refused", "Save not made. Reload it", "two statements"),
+    ],
+)
+def test_form_fault(code, text, want):
+    got = form_fault(code, text)
+    assert (got is None) if want is None else (got is not None and want in got), got
+
+
+def test_every_template_keeps_its_form():
+    """Every message in the table has its form: a field's, its subject first; any other, the
+    action form; one statement, no period, no label as a suffix, no filler remedy (R3.11)."""
+    wrong = [
+        f"{c} {w!r}: {why}"
+        for c, values in _table_values()
+        if (why := form_fault(c, w := words.text(c, values), values))
+    ]
+    assert not wrong, "messages to reword (R3.11):\n" + "\n".join(wrong)
 
 
 def test_every_template_names_the_problem():
-    wrong = [
-        f"{c} {w!r}: {why}" for c, w in table_refusals() if c not in REWORD and (why := fault(w))
-    ]
+    wrong = [f"{c} {w!r}: {why}" for c, w in table_refusals() if (why := fault(w))]
     assert not wrong, "refusals to reword (R3.11):\n" + "\n".join(wrong)
+
+
+def test_each_form_exception_is_in_the_table():
+    assert set(FORM_EXCEPTIONS) <= set(words.TABLE)
 
 
 def test_every_server_refusal_names_the_problem(server_refusals):

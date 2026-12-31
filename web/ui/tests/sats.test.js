@@ -5,6 +5,7 @@ import { countedIds, Draft, Record } from '../app/draft.js';
 import { inputSats } from '../app/sats.js';
 import { Dec } from '../kit/dec.js';
 import { equal } from '../kit/tests/assert.js';
+import * as msg from '../kit/words.js';
 
 class Lot extends Record {
   /** @override */
@@ -45,6 +46,6 @@ Deno.test('a blank is no quantity', () => {
 Deno.test('a fraction of a sat or a letter is refused, never read as BTC', () => {
   for (const text of ['1.5', '0.1', '12a', '-', 'abc']) {
     const t = typed(text);
-    equal([t.held, t.shown, t.why], [null, text, 'Must be whole sats, such as 12,345,678.'], text);
+    equal([t.held, t.shown, t.why], [null, text, msg.text('sats-unread')], text);
   }
 });
