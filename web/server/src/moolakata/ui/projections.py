@@ -1341,7 +1341,7 @@ def _figure_check(body: FigureRecord):
     try:
         value = taxtables.check(body.key, body.value)
     except taxtables.Invalid as e:
-        raise refuse(body.key, "figure-invalid", why=e) from None
+        raise refuse(body.key, e.code) from None
     if value == taxtables.SHIPPED[body.year].get(body.key):
         raise refuse(body.key, "figure-shipped")
     return value
@@ -1562,7 +1562,7 @@ def _model_figure_check(body: ModelFigureRecord) -> float:
     try:
         value = modelfigures.check(body.key, body.value)
     except modelfigures.Invalid as e:
-        raise refuse(body.key, "figure-invalid", why=e) from None
+        raise refuse(body.key, e.code) from None
     if value == modelfigures.SHIPPED[body.key]:
         raise refuse(body.key, "figure-shipped")
     return value

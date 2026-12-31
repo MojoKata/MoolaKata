@@ -24,16 +24,11 @@ export function Amt({ v, signed = false, cents = true, cls = '', title }) {
   }</span>`;
 }
 
-// A place in words that name amounts: `{0}`, `{1:+}` signed, `{2:0}` whole dollars; a brace of
-// the words' own is doubled.
-const PLACE = /\{\{|\}\}|\{(\d+)(?::([+0]+))?\}/g;
-
 /**
- * Words as the server sends them: text; words made from the message table in pieces (`parts`,
- * S17.3.11), each amount its own; or a closed year's text that names amounts with the amounts
- * beside it. Several problems at one place are a `list` of them, drawn one an item
- * (`problems`).
- * @typedef {string | { text: string, amounts?: (string | number)[], list?: Words[],
+ * Words as the server sends them: text, or words made from the message table in pieces
+ * (`parts`, S17.3.11), each amount its own. Several problems at one place are a `list` of them,
+ * drawn one an item (`problems`).
+ * @typedef {string | { text: string, list?: Words[],
  *   parts?: import('./words.js').Piece[], values?: { [name: string]: any } }} Words
  */
 
@@ -50,9 +45,9 @@ export function problems(list) {
 }
 
 /**
- * Words that name amounts, as the server sends them (S12.3): the text with a place for each
- * amount, the amounts beside it as data. Each is drawn as an Amt, blurred in privacy mode;
- * words with no amounts are shown as they are. Nothing here is read as markup.
+ * Words that name amounts, as the server sends them (S12.3): in the table's pieces, each amount
+ * drawn as an Amt, blurred in privacy mode; text is shown as it is. Nothing here is read as
+ * markup.
  * @param {Words | null | undefined} s
  * @returns {any[]}
  */
@@ -63,27 +58,7 @@ export function said(s) {
     return [html`<ul class="problems">${s.list.map((w) => html`<li>${said(w)}</li>`)}</ul>`];
   }
   if (s.parts) return drawn(s.parts, s.values || {});
-  const amounts = s.amounts || [];
-  if (!amounts.length) return [s.text];
-  /** @type {any[]} */
-  const out = [];
-  let at = 0;
-  for (const m of s.text.matchAll(PLACE)) {
-    const i = /** @type {number} */ (m.index);
-    if (i > at) out.push(s.text.slice(at, i));
-    if (m[1] === undefined) {
-      out.push(m[0][0]);
-    } else {
-      const how = m[2] || '';
-      out.push(html`
-        <${Amt} v=${String(amounts[Number(m[1])])} signed=${how.includes('+')}
-          cents=${!how.includes('0')} />
-      `);
-    }
-    at = i + m[0].length;
-  }
-  if (at < s.text.length) out.push(s.text.slice(at));
-  return out;
+  return [s.text];
 }
 
 /**
@@ -147,15 +122,7 @@ export function plainSaid(s) {
   if (s == null || typeof s === 'string') return s ?? '';
   if (s.list) return s.list.map(plainSaid).join('; ');
   if (s.parts) return joined(s.parts);
-  const amounts = s.amounts || [];
-  if (!amounts.length) return s.text;
-  return s.text.replace(
-    PLACE,
-    (m, n, how = '') =>
-      n === undefined
-        ? m[0]
-        : money(String(amounts[Number(n)]), { sign: how.includes('+'), cents: !how.includes('0') }),
-  );
+  return s.text;
 }
 
 /** The tag a field's message opens with: the words naming its value (S17.3.11). */
@@ -170,16 +137,16 @@ const subjectFirst = (pieces) =>
  * A refusal's words as the server sent them: in the pieces it made them in from the message
  * table when one is an amount, each amount drawn as one (S17.3.11, S12.3), or when they open
  * with their subject, which a field's label takes the place of away from it (`awayFrom`); else
- * its text, or a closed year's text with its amounts.
+ * its text.
  * @param {{ message: string, values?: { [name: string]: any },
- *   parts?: import('./words.js').Piece[], amounts?: (string | number)[] }} e
+ *   parts?: import('./words.js').Piece[] }} e
  * @returns {Words}
  */
 export function refusal(e) {
   if (e.parts && e.values && (hasMoney(e.parts) || subjectFirst(e.parts))) {
     return { text: e.message, parts: e.parts, values: e.values };
   }
-  return e.amounts?.length ? { text: e.message, amounts: e.amounts } : e.message;
+  return e.message;
 }
 
 /**

@@ -998,9 +998,7 @@ def test_the_bitcoin_models_figures_are_kept_once_and_corrected_by_an_admin(admi
     )
     fig["value"] = 0
     r = admin_client.post("/ui/api/save", json={"ops": [op]})
-    assert r.json()["errors"][0]["message"] == msg.text(
-        "figure-invalid", {"why": "an amount above zero"}
-    )
+    assert r.json()["errors"][0]["code"] == "target-invalid"
     fig["value"] = 1_500_000
     t = saved(admin_client.post("/ui/api/save", json={"ops": [op]}))
     ark = next(x for x in t["rows"] if x["key"] == "arkBase")

@@ -310,7 +310,7 @@ def test_a_corrected_rmd_figure_moves_a_projections_rmds(server, jane, admin_cli
     r = save("rmdPeriod80", 0)
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [
-        ("rmdPeriod80", "figure-invalid")
+        ("rmdPeriod80", "rmd-divisor-invalid")
     ]
     assert save("rmdAgeFrom1960", 73).status_code == 200
     again = jane.get(f"/ui/api/projections/{p['id']}").json()["result"]["answer"]["rmd"]

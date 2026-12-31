@@ -982,22 +982,22 @@ def test_a_cases_path_grows_from_its_first_year():
 
 
 @pytest.mark.parametrize(
-    ("key", "value", "words"),
+    ("key", "value", "code"),
     [
-        ("federalDueMonth", 0, "a month"),
-        ("federalDueMonth", 13, "a month"),
-        ("federalDueMonth", 4.5, "a month"),
-        ("federalDueDay", 0, "a day of the month, 1 to 31"),
-        ("federalDueDay", 32, "a day of the month, 1 to 31"),
-        ("federalDueDay", 15.5, "a day of the month, 1 to 31"),
-        ("federalDueDay", True, "a number, zero or more"),
-        ("federalDueDay", float("nan"), "a number, zero or more"),
-        ("federalDueDay", [4, 15], "a number, zero or more"),
-        ("rothPhaseOutSingleStart", -1, "a number, zero or more"),
-        ("rothPhaseOutJointEnd", float("inf"), "a number, zero or more"),
+        ("federalDueMonth", 0, "due-month-invalid"),
+        ("federalDueMonth", 13, "due-month-invalid"),
+        ("federalDueMonth", 4.5, "due-month-invalid"),
+        ("federalDueDay", 0, "due-day-invalid"),
+        ("federalDueDay", 32, "due-day-invalid"),
+        ("federalDueDay", 15.5, "due-day-invalid"),
+        ("federalDueDay", True, "due-day-invalid"),
+        ("federalDueDay", float("nan"), "due-day-invalid"),
+        ("federalDueDay", [4, 15], "due-day-invalid"),
+        ("rothPhaseOutSingleStart", -1, "figure-number-invalid"),
+        ("rothPhaseOutJointEnd", float("inf"), "figure-number-invalid"),
     ],
 )
-def test_a_due_dates_month_and_day_and_a_phase_outs_ends_are_each_one_value(key, value, words):
+def test_a_due_dates_month_and_day_and_a_phase_outs_ends_are_each_one_value(key, value, code):
     """S16.11, S8.15.3, R3.11: each field holds one value: the due date's month is one of
     twelve and its day 1 to 31, each whole; a phase-out's start and end are each an amount of
     zero or more; never a yes or no, a list, NaN or an infinity."""
@@ -1005,7 +1005,7 @@ def test_a_due_dates_month_and_day_and_a_phase_outs_ends_are_each_one_value(key,
 
     with pytest.raises(taxtables.Invalid) as e:
         taxtables.check(key, value)
-    assert str(e.value) == words
+    assert e.value.code == code
     assert taxtables.check("federalDueMonth", 12.0) == 12
     assert taxtables.check("federalDueDay", 31) == 31
     assert taxtables.check("rothPhaseOutSeparateStart", 0) == 0
@@ -1098,27 +1098,30 @@ def test_no_figure_is_nan_or_infinite(key):
 
 
 @pytest.mark.parametrize(
-    ("key", "value", "words"),
+    ("key", "value", "code"),
     [
-        ("collectiblesRate", 101, "a percentage up to 100"),
-        ("iraLimit", -1, "a number, zero or more"),
-        ("iraLimit", True, "a number, zero or more"),
-        ("noSuchFigure", 1, "there is no such figure"),
-        ("rmdAge", 73, "there is no such figure"),  # the age is by year of birth (S6.5.3)
-        ("rmdAgeFrom1960", 74.5, "a whole age, 1 to 120"),
-        ("rmdAgeBy1950", 0, "a whole age, 1 to 120"),
-        ("rmdAgeBy1950", 121, "a whole age, 1 to 120"),
-        ("rmdPeriod90", 0, "a number above zero"),
+        ("collectiblesRate", 101, "figure-percent-invalid"),
+        ("collectiblesRate", -1, "figure-percent-invalid"),
+        ("iraLimit", -1, "figure-number-invalid"),
+        ("iraLimit", True, "figure-number-invalid"),
+        ("noSuchFigure", 1, "figure-unknown"),
+        ("rmdAge", 73, "figure-unknown"),  # the age is by year of birth (S6.5.3)
+        ("rmdAgeFrom1960", 74.5, "rmd-age-invalid"),
+        ("rmdAgeBy1950", 0, "rmd-age-invalid"),
+        ("rmdAgeBy1950", 121, "rmd-age-invalid"),
+        ("rmdPeriod90", 0, "rmd-divisor-invalid"),
+        ("rmdPeriod90", True, "rmd-divisor-invalid"),
+        ("rmdAgeBy1950", -1, "rmd-age-invalid"),
     ],
 )
-def test_a_correction_is_of_its_figures_kind(key, value, words):
+def test_a_correction_is_of_its_figures_kind(key, value, code):
     """S16.11, R3.11: a correction is a figure's kind: a percentage up to 100, an amount of
     zero or more; and only of a figure MoolaKata ships."""
     from moolakata.projections import taxtables
 
     with pytest.raises(taxtables.Invalid) as e:
         taxtables.check(key, value)
-    assert str(e.value) == words
+    assert e.value.code == code
     assert taxtables.check("iraLimit", 0) == 0  # zero, on the bound, is an amount
     assert taxtables.check("collectiblesRate", 100) == 100
     assert taxtables.check("rmdAgeFrom1960", 76.0) == 76 and taxtables.check("rmdAgeBy1950", 120)
@@ -1126,23 +1129,23 @@ def test_a_correction_is_of_its_figures_kind(key, value, words):
 
 
 @pytest.mark.parametrize(
-    ("key", "value", "words"),
+    ("key", "value", "code"),
     [
-        ("powerLawA", "1e-17", "a number"),
-        ("powerLawN", True, "a number"),
-        ("saylorBear", 0, "an amount above zero"),
-        ("arkBull", -5, "an amount above zero"),
-        ("btcArk2030", 1, "there is no such figure"),
+        ("powerLawA", "1e-17", "figure-not-number"),
+        ("powerLawN", True, "figure-not-number"),
+        ("saylorBear", 0, "target-invalid"),
+        ("arkBull", -5, "target-invalid"),
+        ("btcArk2030", 1, "figure-unknown"),
     ],
 )
-def test_a_models_figure_is_a_number_and_a_target_above_zero(key, value, words):
+def test_a_models_figure_is_a_number_and_a_target_above_zero(key, value, code):
     """S16.19, R3.11: a model's coefficient is any number, negative too; a target an amount
     above zero; and only a figure MoolaKata ships."""
     from moolakata.projections import modelfigures
 
     with pytest.raises(modelfigures.Invalid) as e:
         modelfigures.check(key, value)
-    assert str(e.value) == words
+    assert e.value.code == code
     assert modelfigures.check("logRegressionB", -17.9) == -17.9
     assert modelfigures.check("arkBear", 0.01) == 0.01
 

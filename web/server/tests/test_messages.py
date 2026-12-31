@@ -488,6 +488,44 @@ def test_the_projects_types_write_each_style_and_refuse_any_other():
         words._date("2026-10-14", "long")
 
 
+def _styles_by_name(template: str) -> dict[str, set[tuple[str, str | None]]]:
+    """Each typed value's types and styles, every branch of the template's included."""
+    out: dict[str, set[tuple[str, str | None]]] = {}
+
+    def walk(nodes):
+        for n in nodes:
+            if not isinstance(n, tuple):
+                continue
+            if n[0] == "typed":
+                out.setdefault(n[1], set()).add((n[2], n[3]))
+            elif n[0] == "tag":
+                walk(n[2])
+            elif n[0] in ("plural", "select"):
+                for sub in n[2].values():
+                    walk(sub)
+
+    walk(messages.parse(template))
+    return out
+
+
+def _two_styles(table: dict[str, str]) -> list[str]:
+    return [
+        f"{code}: {name} as {sorted(map(str, forms))}"
+        for code, template in sorted(table.items())
+        for name, forms in _styles_by_name(template).items()
+        if len(forms) > 1
+    ]
+
+
+def test_a_template_names_each_value_in_one_style():
+    """Both formatters key a code's money style by its value's name (`words._typed`, the
+    browser's pieces), so `{a, money}` in one branch and `{a, money, signed}` in another would
+    draw one of them in the other's style: a template names each value in one type and style."""
+    assert not _two_styles(words.TABLE), _two_styles(words.TABLE)
+    sample = {"zz-two": "{n, plural, one {{a, money}} other {{a, money, signed}}}"}
+    assert [w.split(" as ")[0] for w in _two_styles(sample)] == ["zz-two: a"]
+
+
 def test_a_code_in_both_of_the_tables_files_is_refused(tmp_path, monkeypatch):
     for name in ("a.json", "b.json"):
         (tmp_path / name).write_text(json.dumps({"messages": {"same": "Same."}}))
