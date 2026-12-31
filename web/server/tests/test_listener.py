@@ -237,37 +237,37 @@ def _status(events: list) -> bytes:
 
 def test_a_connection_outlives_the_streams_a_browser_cancels_on_it(tmp_path):
     """S13.3: in `tls` mode a browser sends everything over one HTTP/2 connection, and cancels
-    there what a page was still loading when the next one loads (S17.3.4), the page's live
-    stream (S12.6) among them. A stream cancelled before its answer ends is let go: past a
-    thousand of them on one connection, the next request is still answered (Hypercorn 0.18
-    kept each in its stream tree and refused the connection at the thousand and first). See
-    GH #1051."""
+    there what a page was still loading when the next one loads (S17.3.4), its live stream
+    (S12.6) among them. A stream cancelled once its answer has begun and before it ends is let
+    go: past a thousand of them on one connection, the next request is still answered
+    (Hypercorn 0.18 kept each in its stream tree and refused the connection at the thousand and
+    first). See GH #1051.
+
+    The streams are of a request with little behind it, each answer held begun by a window of
+    nothing for its body (as a browser's that has not read it yet), so the server's side of
+    1100 of them takes a moment, where a live stream's counts its badges first: the stream
+    tree is the connection's, whatever was asked. Hypercorn 0.18.0 fails it (run with
+    `web/dev.sh uv run --with hypercorn==0.18.0 pytest`); the cancels are read alone, as a page
+    load's are, since 0.18 let go of those that came in one write with the next requests."""
     import socket
     import ssl
 
     import h2.errors
     import h2.events
+    import h2.settings
     from browser import PASSWORD, client, stop, unlocked
 
     cancelled = 1100  # past the 1000 streams Hypercorn's tree takes at once
-    batch = 50  # under the 100 streams a connection may have open at once
+    batch = 99  # under the 100 streams a connection may have open at once
     base, proc = unlocked(tmp_path, mode="tls")
     try:
-        # Three sessions, so the live streams stay under each one's 600 requests a minute
-        # (S13.7.5).
-        cookies = []
-        for n in range(3):
-            with client(base) as c:
-                if n == 0:
-                    r = c.post(
-                        "/ui/api/welcome/admin",
-                        json={"password": PASSWORD, "email": "admin@home.lan",
-                              "displayName": "Admin", "sex": "female"},
-                    )  # fmt: skip
-                else:
-                    r = c.post("/ui/api/session", json={"login": "admin", "password": PASSWORD})
-                assert r.status_code == 200, r.text
-                cookies.append(c.headers["Cookie"])
+        with client(base) as c:
+            r = c.post(
+                "/ui/api/welcome/admin",
+                json={"password": PASSWORD, "email": "admin@home.lan",
+                      "displayName": "Admin", "sex": "female"},
+            )  # fmt: skip
+            assert r.status_code == 200, r.text
         port = int(base.rsplit(":", 1)[1])
         ctx = ssl.create_default_context()
         ctx.check_hostname = False
@@ -279,10 +279,11 @@ def test_a_connection_outlives_the_streams_a_browser_cancels_on_it(tmp_path):
         ):
             assert sock.selected_alpn_protocol() == "h2"
             h = _H2(sock, port)
+            # A stream's answer sends its headers and waits for a window to send its body in.
+            h.conn.update_settings({h2.settings.SettingCodes.INITIAL_WINDOW_SIZE: 0})
             for n in range(0, cancelled, batch):
-                cookie = cookies[n // batch % len(cookies)]
-                streams = [h.get("/ui/api/events", cookie) for _ in range(batch)]
-                what = f"the headers of live streams {n + 1} to {n + batch}"
+                streams = [h.get("/healthz") for _ in range(min(batch, cancelled - n))]
+                what = f"the headers of streams {n + 1} to {n + len(streams)}"
                 got = h.read(h2.events.ResponseReceived, streams, what)
                 assert {_status(got[s]) for s in streams} == {b"200"}
                 for s in streams:
@@ -291,12 +292,12 @@ def test_a_connection_outlives_the_streams_a_browser_cancels_on_it(tmp_path):
                 h.conn.ping(n.to_bytes(8, "big"))
                 h.read(h2.events.PingAckReceived, [0], f"the ping's answer after {n + batch}")
             last = h.get("/healthz")
+            h.conn.increment_flow_control_window(2**16, stream_id=last)
             got = h.read(h2.events.StreamEnded, [last], f"an answer after {cancelled} cancels")
         assert _status(got[last]) == b"200"
     finally:
         stop(proc)
-    # The streams whose keepalive came while the test ran wrote to a client gone: quietly
-    # (S13.7.9), never as an error.
+    # The answers cancelled went to a client gone: quietly (S13.7.9), never as an error.
     errors = [x for x in (tmp_path / "server.log").read_text().splitlines() if " ERROR " in x]
     assert errors == []
 

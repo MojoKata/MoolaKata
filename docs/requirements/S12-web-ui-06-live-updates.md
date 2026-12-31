@@ -15,5 +15,6 @@
    out-of-date check when one of these says its data changed (S12.20.1.1); a document the
    stream says was deleted goes from a documents list at once, in either view, before its card
    asks for anything of it. A screen whose data changed reloads it through its usual routes. The stream never
-   extends the session, ends after a few minutes (the browser reconnects), and takes the page
+   extends the session, ends after a few minutes (the browser reconnects) and at once when the
+   browser closes it, and takes the page
    to sign-in or *account is disabled* when the session ends.
