@@ -244,10 +244,9 @@ def estimate(
         spent_in = sum(1 for x in seen if x)
         if spent_in * 2 > months:
             amount, cadence = (total / months), "month"
-            detail = f"spent in {spent_in} of {months} months"
         else:
             amount, cadence = (total * 12 / months), "year"
-            detail = f"spent in {spent_in} of {months} months"
+        detail = said("said-spent-in", n=spent_in, months=months)
         out[cid] = Proposal(cid, _round(amount), cadence, "history", detail)
     # One line per category (S7.1.2): its yearly and quarterly bills summed, plus the average of
     # the rest of its spending, monthly bills included, each bill named (S7.1.5).

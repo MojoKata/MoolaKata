@@ -552,9 +552,9 @@ def fetch_soon(srv, version: str, done=None, build: str | None = None) -> bool:
             state.failed[version] = e.entry
         except Refused as e:
             state.failed[version] = words.entry(e.code, **e.values)
-        except Exception as e:  # the network, the disk: said by kind, logged here
-            log.warning("fetching release %s failed: %s", version, e)
-            state.failed[version] = words.entry("said-fetch-download-failed", kind=type(e).__name__)
+        except Exception as e:  # the network, the disk: its kind and words to the log alone
+            log.warning("fetching release %s failed: %s: %s", version, type(e).__name__, e)
+            state.failed[version] = words.entry("said-fetch-download-failed")
         finally:
             with state.lock:
                 state.running.discard(version)

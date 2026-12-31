@@ -304,6 +304,9 @@ def render(a: Activity, names: dict[tuple[str, str], str]) -> str:
         "fingerprint": lambda: detail["fingerprint"],
         "from": lambda: detail["from"],
         "to": lambda: detail["to"],
+        # How long a category keeps its documents, entries of the table's (S17.3.11).
+        "keptFrom": lambda: detail["keptFrom"],
+        "keptTo": lambda: detail["keptTo"],
         "email_kind": lambda: detail["emailKind"],
         "name": lambda: detail["name"],
         "tool": lambda: detail["tool"].replace("_", " "),
