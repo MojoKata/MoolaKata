@@ -748,3 +748,45 @@ def test_a_new_projections_typed_amount_follows_the_goal_chosen(browser, househo
     expect(dialog.locator("legend", has_text="Accounts")).to_have_count(1)
     assert problems == []
     page.close()
+
+
+def test_a_mix_over_time_is_added_refused_by_row_charted_and_removed(browser, household):
+    """S6.4.3: Add Point starts from the mix today (the typed amount's 60/40); a row's shares
+    not adding up to 100% are refused under them at Run; saved, Mix by Year shows each class by
+    year under the fan; a point at the person's age saves whose it is; removed, it goes, and
+    so does the chart."""
+    h = household
+    p = _retire(h, "Mix over time", 62)
+    try:
+        page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#f-fees")
+        page.click('button:has-text("Add Point")')
+        expect(page.locator("#x-mix-usStocks-0")).to_have_value("60")
+        expect(page.locator("#x-mix-bonds-0")).to_have_value("40")
+        page.fill("#x-mix-date-0", "2040-01-01")
+        page.fill("#x-mix-usStocks-0", "50")
+        _run(page, problems, refused="Mix must add up to 100%.")
+        page.fill("#x-mix-bonds-0", "50")
+        _run(page, problems)
+        assert _inputs(h, p)["mixOverTime"] == [
+            {"date": "2040-01-01", "mix": {"usStocks": 50, "bonds": 50}}
+        ]
+        card = page.locator('[data-help="mix-by-year"]')
+        _show_table(page, card, problems)
+        assert card.locator(".chart-table thead th").all_inner_texts() == [
+            "Year", "US stocks", "Bonds"]  # fmt: skip
+        assert card.locator(".chart-table tbody tr").first.inner_text().split("\t")[1:] == [
+            "60%", "40%"]  # fmt: skip
+        choose(page, "#x-mix-when-0", "age:0")
+        page.fill("#x-mix-age-0", "70")
+        _run(page, problems)
+        assert _inputs(h, p)["mixOverTime"] == [
+            {"age": 70, "person": 0, "mix": {"usStocks": 50, "bonds": 50}}
+        ]
+        page.click('button[aria-label="Remove this point"]')
+        _run(page, problems)
+        assert _inputs(h, p)["mixOverTime"] == []
+        expect(page.locator('[data-help="mix-by-year"]')).to_have_count(0)
+        assert [x for x in problems if "422" not in x] == []
+        page.close()
+    finally:
+        _drop(h, p)

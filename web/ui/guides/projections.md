@@ -57,6 +57,13 @@ run's: the one in the middle by its final balance, stacked year by year under th
 their total. The dashed line marks the first year an RMD is taken. Shown only when every account
 it is built on is shared with you, as its mix is.
 
+## Mix by Year {#mix-by-year}
+
+The mix of asset classes each year as its Mix over Time moves it: each class's share of the
+whole, stacked, its first year the mix it starts from. Each point is marked by its date or age
+(*Jane at 65*), here and on the fan. Shown for a projection with points, and only when every
+account it is built on is shared with you, as its mix is.
+
 ## Projected Value {#projected-value}
 
 A model, not a forecast. Under the chart, what it is worked out from: the value it starts from and
@@ -305,6 +312,38 @@ The day the saving stops; part of its year counts. Left blank, it is refused.
 
 The age it stops at, the beneficiary's or the person's chosen, the year they reach it. Left
 blank, it is refused.
+
+## Mix over Time {#mix-over-time}
+
+How the mix changes over the run, as you plan it: a point each, with the mix you mean to hold
+then. From the mix it starts from (what it is built on holds today, or a typed amount's own),
+it moves evenly to the first point by its time, then from point to point; after the last, the
+last holds. Each year grows by the mix it starts with, a retirement's three buckets alike. A
+shift from one mix to another over a span is two points. **Add Point** adds one, starting from
+the one before it, or from the mix today; the × at its end removes it. At most 10. With none,
+the mix it starts from holds for the whole run. A point that has passed is left behind.
+
+## When {#mix-when}
+
+On a date, or at an age of one of the people in it, the year they reach it (*Jane at 65*): a
+retirement's people, or an education goal's beneficiary, whose birth year it needs. A savings
+target's points are dates. Each point comes after the one before it.
+
+## Date {#mix-date}
+
+The day the mix is reached: in the future, within 100 years, and after the point before it.
+Left blank, it is refused.
+
+## Age {#mix-age}
+
+The age the mix is reached at, the year the person reaches it: their age this year or more, and
+after the point before it. At their age this year, it is the mix from today. Left blank, it is
+refused.
+
+## Shares (%) {#mix-share}
+
+Each asset class's share of the whole at that point, from 0% to 100%; left blank, it is none.
+A point's shares add up to 100%.
 
 ## Fees a year (%) {#fees}
 

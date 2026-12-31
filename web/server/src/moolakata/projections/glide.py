@@ -1,4 +1,4 @@
-"""A projection's Mix Over Time (requirements S6.4.3): its points, each a date or an age of one
+"""A projection's Mix over Time (requirements S6.4.3): its points, each a date or an age of one
 of its people and the mix then, as the model reads them (`points`) and the chart marks them
 (`marks`); and the inputs' own refusals, by row (R3.11): their shape (`problems`), then, once
 the people's birth years are read, where each falls and their order (`order_problems`). Pure
@@ -12,7 +12,7 @@ from decimal import Decimal
 from ..errors import FieldError, not_of_kind
 from . import assumptions
 
-MOST = 10  # points a projection's Mix Over Time holds at most
+MOST = 10  # points a projection's Mix over Time holds at most
 FIELD = "inputs.mixOverTime"
 # What a point reads beside its mix, by goal: a retirement's age is one of its people's (by
 # their place), an education goal's its beneficiary's; a savings target has no people, so its

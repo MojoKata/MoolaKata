@@ -1,5 +1,5 @@
 """Dev mode's projections (requirements S17.7): Jane and John's retirement, active on their
-Retirement portfolio, two scenarios beside it (one with a Mix Over Time), and a savings target
+Retirement portfolio, two scenarios beside it (one with a Mix over Time), and a savings target
 over the emergency fund."""
 
 import json

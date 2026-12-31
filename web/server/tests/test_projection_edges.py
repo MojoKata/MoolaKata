@@ -3432,7 +3432,7 @@ def test_a_couples_retirement_plan_is_read_from_its_people_and_inputs(server, ja
         "bitcoin_share": 0.0,  # no crypto: nothing for a model to drive
         "runs": 200,
         "seed": engine.seed_of(p["id"], inputs, str(prep.base.value)),
-        "glide": [],  # no Mix Over Time: its mix holds for the whole run (S6.4.3)
+        "glide": [],  # no Mix over Time: its mix holds for the whole run (S6.4.3)
     }  # fmt: skip
     assert [x["birthYear"] for x in prep.people] == [1979, 1980]
     assert (prep.retire_index, prep.target_index, prep.model) == (15, None, "assumption")

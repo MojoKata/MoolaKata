@@ -1,4 +1,4 @@
-"""A projection's Mix Over Time (requirements S6.4.3): the path from the mix it starts from
+"""A projection's Mix over Time (requirements S6.4.3): the path from the mix it starts from
 through its points, each year grown by the mix it starts with in the deterministic model and
 every Monte Carlo run, its buckets and a bitcoin model alike; the points as the model reads and
 the charts mark them; and the inputs' refusals by row, over plain data; then through the API,

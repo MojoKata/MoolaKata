@@ -322,7 +322,7 @@ def _check(
 
 
 def _check_mix(s, inputs: dict, goal) -> list[FieldError]:
-    """Where its Mix Over Time's points fall, once the rest is accepted (S6.4.3.3): an age is
+    """Where its Mix over Time's points fall, once the rest is accepted (S6.4.3.3): an age is
     of one of its people, a retirement's people or an education goal's beneficiary, read live
     with their birth years, as the model reads them; a savings target's points are dates."""
     rows = glide.rows_of(inputs)

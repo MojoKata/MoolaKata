@@ -568,6 +568,66 @@ export function BucketsChart({ label, years, buckets: given, marks = [] }) {
 }
 
 /**
+ * A projection's mix by year (S6.4.3.4): each asset class's share of the whole stacked by year,
+ * as its Mix over Time moves it, under its fan, with each point marked by its date or age.
+ * The shares come as fractions, drawn as percentages; a class held in no year is not sent.
+ * @param {{ label: string, years: number[], mix: Record<string, (number | string)[]>,
+ *   marks?: [number, string][] }} p
+ */
+export function MixChart({ label, years, mix: given, marks = [] }) {
+  const m = floats(given);
+  const classes = ASSET_CLASSES.filter(([k]) => k in m);
+  const pct = (/** @type {number} */ v) => `${Math.round(v * 100)}%`;
+  return html`
+    <${Chart} label=${label} legend=${classes.map(([, name, color]) => [name, color])}
+      head=${['Year', ...classes.map(([, name]) => name)]}
+      rows=${years.map((y, i) => [String(y), ...classes.map(([k]) => pct(m[k][i]))])}
+      deps=${[JSON.stringify([years, m, marks])]}
+      option=${(/** @type {(n: string) => string} */ t) => ({
+        grid: { left: 48, right: 16, top: 16, bottom: 28 },
+        tooltip: {
+          trigger: 'axis',
+          backgroundColor: t('--bg-4'),
+          borderColor: t('--border-strong'),
+          textStyle: { color: t('--fg') },
+          valueFormatter: (/** @type {number} */ v) => pct(v),
+        },
+        xAxis: {
+          type: 'category',
+          data: years.map(String),
+          axisLine: { lineStyle: { color: t('--border') } },
+          axisLabel: { color: t('--fg-muted') },
+        },
+        yAxis: {
+          type: 'value',
+          min: 0,
+          max: 1,
+          splitLine: { lineStyle: { color: t('--border') } },
+          axisLabel: { color: t('--fg-muted'), formatter: (/** @type {number} */ v) => pct(v) },
+        },
+        series: classes.map(([k, name, color], i) => ({
+          name,
+          type: 'line',
+          stack: 'mix',
+          data: m[k],
+          symbol: 'none',
+          lineStyle: { color: t(color), width: 1 },
+          itemStyle: { color: t(color) },
+          areaStyle: { color: t(color), opacity: 0.55 },
+          markLine: i === 0 && marks.length
+            ? {
+              symbol: 'none',
+              label: { color: t('--fg-muted'), formatter: '{b}' },
+              lineStyle: { color: t('--border-strong'), type: 'dashed' },
+              data: marks.map(([year, mark]) => ({ xAxis: String(year), name: mark })),
+            }
+            : undefined,
+        })),
+      })} />
+  `;
+}
+
+/**
  * Several paths by year on one chart, each its own color: projections' median paths side by
  * side (S6.6). A year a path has no figure for (it runs shorter) is left blank.
  * @param {{ label: string, years: number[],

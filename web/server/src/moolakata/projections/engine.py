@@ -3,7 +3,7 @@ server with NumPy, seeded so the same inputs give the same figures, returning pe
 year and the goal's answer. A model, not a forecast.
 
 Each year: the balance grows by that year's mix of its asset classes' returns (the mix it
-starts from, moving along its Mix Over Time's points, S6.4.3), less fees; before
+starts from, moving along its Mix over Time's points, S6.4.3), less fees; before
 retirement (or until the target date) contributions are added, rising each year by their
 growth; after retirement the withdrawal is taken, less what other income (Social Security, a
 pension) covers. A class's yearly return is drawn log-normal from its expected return and
@@ -95,7 +95,7 @@ class Plan:
     seed: int = 0
     # A retirement's money in its three buckets (S6.5); None projects one balance, before tax.
     buckets: Buckets | None = None
-    # Its Mix Over Time (S6.4.3): each point's time in years from today and its mix, as
+    # Its Mix over Time (S6.4.3): each point's time in years from today and its mix, as
     # `weights` is; none keeps `weights` for the whole run.
     glide: list[tuple[float, dict[str, float]]] = field(default_factory=list)
 

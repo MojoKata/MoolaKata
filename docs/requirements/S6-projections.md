@@ -152,7 +152,7 @@
       table of yearly returns per asset class over a span of years the user chooses, comes
       later ([F#673](https://github.com/MojoKata/MoolaKata/issues/673)).
       1. **Each year**, the balance grows by that year's mix of asset classes' returns (the
-         mix it starts from, or the one its Mix Over Time gives the year, S6.4.3), each drawn
+         mix it starts from, or the one its Mix over Time gives the year, S6.4.3), each drawn
          log-normal on its own (correlation between classes is not modeled), less fees;
          contributions are added, rising by their growth, until their end (S6.1.2): an age
          ends them the year the person reaches it, a date part-way through its year; a
@@ -165,7 +165,7 @@
          to the cent, whatever is left after: a plan with nothing to pay lasts in every run,
          and one ending at exactly $0 has lasted.
       2. **The mix it starts from** comes from the holdings of what it is built on, and holds
-         for the whole run unless its Mix Over Time changes it (S6.4.3): cash and money-market
+         for the whole run unless its Mix over Time changes it (S6.4.3): cash and money-market
          funds are cash, bonds and bond funds bonds, crypto crypto, metals metals (precious-
          metal items too, at spot); other funds and shares are US stocks unless their name, or
          their symbol, each read on its own, says international, emerging or real estate. An
@@ -181,7 +181,7 @@
          chance, to the dollar a year, a date part-way through a year counting only that
          part of a year's saving.
    3. **Glide path**: the mix changes over a projection's run as the user describes it in its
-      **Mix Over Time**, with no schedule built in, as the plan is the user's (R1.16). It is a
+      **Mix over Time**, with no schedule built in, as the plan is the user's (R1.16). It is a
       list of points, added and removed as Other Income's rows are (S6.2.1), each a time and
       the mix then: a percentage per asset class, a blank none, the row adding up to 100%. A
       time is a date, or an age of one of the projection's people (a retirement's people, an

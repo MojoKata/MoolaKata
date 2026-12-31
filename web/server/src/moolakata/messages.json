@@ -404,7 +404,7 @@
     "mix-age-reached": "Age must be {least} or more.",
     "mix-point-order": "{at, select, age {Age} other {Date}} must come after the point before it.",
     "mix-point-when": "Point must be at a date or at an age, one of the two.",
-    "mix-points-invalid": "Mix Over Time must be a list of at most {most} points.",
+    "mix-points-invalid": "Mix over Time must be a list of at most {most} points.",
     "mix-total-invalid": "Mix must add up to 100%.",
     "month-earlier": "Must hold from its own month on.",
     "month-invalid": "Must be a month such as 2026-10.",

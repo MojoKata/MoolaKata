@@ -462,9 +462,9 @@ class Prepared:
     rmd: dict | None = None
     # The accounts whose tax-deferred money counts with the first person's RMDs (S6.5.1).
     elsewhere: list[str] = field(default_factory=list)
-    # A typed amount holding no crypto today that a point of its Mix Over Time brings (S6.4.3).
+    # A typed amount holding no crypto today that a point of its Mix over Time brings (S6.4.3).
     crypto_later: bool = False
-    # Its Mix Over Time's points as the charts mark them (S6.4.3.4).
+    # Its Mix over Time's points as the charts mark them (S6.4.3.4).
     marks: list[dict] = field(default_factory=list)
 
     @property
@@ -669,7 +669,7 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
 
 def _glide(s: Session, goal: str, inputs: dict, people: list[dict], today: dt.date, year: int,
            years: int) -> tuple[list[tuple[float, dict[str, float]]], list[dict]]:  # fmt: skip
-    """Its Mix Over Time's points as the model reads them, and as the charts mark them
+    """Its Mix over Time's points as the model reads them, and as the charts mark them
     (S6.4.3): an age is one of a retirement's people's, read now, or an education goal's
     beneficiary's, whose birth year it needs, never stood in for (R3.11)."""
     rows = glide.rows_of(inputs)
@@ -748,7 +748,7 @@ def compute(s: Session, p: Projection, viewer: str) -> dict:
         "bitcoinModel": prep.model,
         # Bitcoin's part of the crypto is of their mix too: sent only with it (S6.1).
         "bitcoinShare": plan.bitcoin_share if prep.base.whole else None,
-        # Its Mix Over Time's points, marked on the charts (S6.4.3.4): of its inputs, which
+        # Its Mix over Time's points, marked on the charts (S6.4.3.4): of its inputs, which
         # every reader sees.
         "mixPoints": prep.marks,
         # That a model would follow its bitcoin is of their mix too (S6.3.1.5).
@@ -857,7 +857,7 @@ def _cents(x):
 def beneficiary(s: Session, inputs: dict) -> Any:
     """The person an education goal is for, a save checked, seen by the reader or not: their
     name shown, their birth year used for when school starts and for an age of theirs in its
-    Mix Over Time (R3.14, S6.4.3), and whether they are a user here. A person is only ever
+    Mix over Time (R3.14, S6.4.3), and whether they are a user here. A person is only ever
     soft-deleted."""
     from ..store.entities.education import Person
     from ..store.entities.users import User

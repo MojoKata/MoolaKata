@@ -13,6 +13,13 @@ draws it was uploaded by an admin here with no attestation, so nothing has check
 tooltip says whether it is a dev build or a build of a published version, and who uploaded it
 and when.
 
+## Mix by Year {#mix-by-year}
+
+For a projection whose mix changes over its run as its owner plans it: each asset class's share
+of the whole by year, stacked, its first year the mix it starts from, each of its points marked
+by its date or age, here and on the fan. Shown only when every account it is built on is shared
+with you, as its mix is.
+
 ## Projected Value {#projected-value}
 
 A model, not a forecast. Under the chart, what it is worked out from: the value it starts from and
