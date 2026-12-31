@@ -313,15 +313,18 @@ def test_each_call_site_gives_the_values_its_template_names():
 UI_PLACES = re.compile(
     r"\b(?:error|refused)\s*:\s*['\"`][A-Z]|\.refuse\(\s*[^,()]+,\s*['\"`][A-Z]"
     r"|\b(?:setMark|problems\.push)\(\s*['\"`][A-Z]|\bformError\s*=\s*['\"`][A-Z]"
-    r"|\bnew Error\(\s*['\"`][A-Z]"
+    r"|\bnew Error\(\s*['\"`][A-Z]|\bmessage\s*:\s*['\"`][A-Z]"
+    # A check that returns its refusal's words: "Must be …", "This field is required."
+    r"|\breturn\s+['\"`](?:Must|This field|At most|At least|Cannot|Not a |No such|Too )"
 )
 
 
 def test_no_browser_call_site_passes_words():
+    """The app's code, not the kit's pages, which show its components with words of their own."""
     wrong = [
         f"{rel}:{src.count(chr(10), 0, m.start()) + 1}"
         for rel, src in _ui_sources()
-        if rel not in UI_WORDS
+        if rel not in UI_WORDS and not rel.startswith("kit/pages/")
         for m in UI_PLACES.finditer(src)
     ]
     assert not wrong, "the browser's words come from text(code, values) (S17.3.11):\n" + "\n".join(

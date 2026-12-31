@@ -48,6 +48,7 @@ PROBLEM_WORDS = (
     "refused",  # an action refused: "Save refused: …", "Request refused: …"
     "failed",  # an action that failed: "Request failed: the server met an error"
     "never",  # what is never so: "Lot is never picked: this was sold at average cost"
+    "needs",  # what a value needs first: "Enabled needs Tiingo's key set first"
 )
 PROBLEM = re.compile(r"(?i)\b(?:" + "|".join(re.escape(w) for w in PROBLEM_WORDS) + r")\b")
 PRODUCT = "MoolaKata"
