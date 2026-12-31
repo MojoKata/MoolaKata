@@ -9,6 +9,10 @@ pension) covers. A class's yearly return is drawn log-normal from its expected r
 volatility, independently of the others. The bitcoin in a projection can follow a published
 model instead: the model sets its median growth year by year and the crypto volatility spreads
 it; a model with bear, base and bull cases gives those three paths in place of a fan.
+
+A retirement's money is projected in three buckets by how it is taxed (S6.5): taxable,
+tax-deferred and tax-free, with RMDs taken first and each year's need grossed up so it is met
+after tax (`Buckets`).
 """
 
 import hashlib
@@ -22,6 +26,39 @@ from . import bitcoin
 
 PERCENTILES = (10, 25, 50, 75, 90)
 RUNS = 1000
+# The three buckets a retirement's money is projected in, by how it is taxed (S6.5), and the
+# Draw From order a projection starts with.
+BUCKETS = ("taxable", "deferred", "free")
+CENT = 0.005  # half a cent: a need short by less is paid in full (S6.4.2.1)
+
+
+@dataclass
+class Buckets:
+    """A retirement's money by how it is taxed (S6.5), in today's dollars: the taxable money
+    and its cost basis, each person's tax-deferred money (whose age sets its RMDs), and the
+    tax-free money; the order needs are drawn from; the user's two rates, as fractions; and
+    each person's RMD distribution period for each year, 0 in a year they take none."""
+
+    taxable: float
+    basis: float
+    deferred: list[float]
+    free: float
+    order: tuple[str, ...] = BUCKETS
+    income_rate: float = 0.0
+    gains_rate: float = 0.0
+    periods: list[list[float]] = field(default_factory=list)
+
+    @property
+    def total(self) -> float:
+        return self.taxable + sum(self.deferred) + self.free
+
+    def shares(self) -> tuple[float, list[float], float]:
+        """How a contribution is split: as the money is today, all of it taxable when there
+        is none yet."""
+        total = self.total
+        if total <= 0:
+            return 1.0, [0.0 for _ in self.deferred], 0.0
+        return self.taxable / total, [d / total for d in self.deferred], self.free / total
 
 
 @dataclass
@@ -54,6 +91,8 @@ class Plan:
     bitcoin_share: float = 1.0  # of the crypto, the part the model drives
     runs: int = RUNS
     seed: int = 0
+    # A retirement's money in its three buckets (S6.5); None projects one balance, before tax.
+    buckets: Buckets | None = None
 
 
 @dataclass
@@ -65,6 +104,26 @@ class Result:
     final: np.ndarray  # each run's final balance (nominal)
     at: np.ndarray  # runs × years balances (nominal)
     expected: list[float]  # the deterministic path at expected returns
+    # With buckets (S6.5): each run's taxes over the years (nominal), and the median run's
+    # balance in each bucket by year.
+    taxes: np.ndarray | None = None
+    by_bucket: dict[str, list[float]] | None = None
+
+    @property
+    def median_taxes(self) -> float | None:
+        """The taxes over retirement the answer names: the median of its runs' (S6.5)."""
+        return None if self.taxes is None else float(np.median(self.taxes))
+
+
+@dataclass
+class Sim:
+    """What a simulation gives: the total balance by run and year, whether each run lasted,
+    and with buckets each run's taxes and its balance in each bucket by year."""
+
+    path: np.ndarray
+    alive: np.ndarray
+    taxes: np.ndarray | None = None
+    by_bucket: dict[str, np.ndarray] | None = None
 
 
 def seed_of(*parts) -> int:
@@ -137,9 +196,62 @@ def _expected_return(plan: Plan) -> np.ndarray:
     return out
 
 
+def _growth(plan: Plan, rets: np.ndarray, t: int) -> np.ndarray:
+    """Year t's growth of each run's balance: its return less fees, the last year counting its
+    part. The returns are drawn by year (`_returns`), so a mix that changes by year changes
+    only them."""
+    part = plan.last_part if t == plan.years - 1 else 1.0
+    return (1 + rets[:, t] * part) * (1 - plan.fees * part)
+
+
+def _contribution(plan: Plan, t: int) -> float:
+    """Year t's contribution: rising by its growth, the last year of saving counting its share
+    of the year, and a date mid-year its part (S6.1.2, S6.4.2.1)."""
+    if t > plan.contribute_years:
+        return 0.0
+    part = plan.last_part if t == plan.years - 1 else 1.0
+    share = part * (plan.contribute_part if t == plan.contribute_years else 1.0)
+    return plan.contribution * (1 + plan.contribution_growth) ** (t - 1) * share
+
+
+def _need(plan: Plan, t: int, bal: np.ndarray, kept: dict) -> np.ndarray:
+    """A retirement's need in year t (S6.2.1), less what other income covers: the 4% rule's
+    4% of the balance at retirement, then rising with prices; a fixed amount rising with them;
+    or a percentage of the year's balance. `kept` holds the first year's amount."""
+    prices = (1 + plan.inflation) ** t
+    method = plan.withdrawal["method"]
+    if method == "percent":
+        need = bal * plan.withdrawal["percent"] / 100
+    else:
+        if "first" not in kept:
+            kept["first"] = (
+                bal * 0.04 / prices
+                if method == "fourPercent"
+                else np.full(bal.shape, float(plan.withdrawal["amount"]))
+            )
+        need = kept["first"] * prices
+    income = sum(
+        (amt * (prices if inflates else 1) for start, amt, inflates in plan.income if t >= start),
+        0.0,
+    )
+    return np.maximum(0, need - income)
+
+
+def _withdrawing(plan: Plan, t: int) -> bool:
+    return plan.withdraw_from is not None and t >= plan.withdraw_from
+
+
 def _simulate(plan: Plan, rets: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Index 0 is today's balance; index t the balance t years on, after that year's growth,
     fees, contribution and withdrawal."""
+    sim = simulate(plan, rets)
+    return sim.path, sim.alive
+
+
+def simulate(plan: Plan, rets: np.ndarray) -> Sim:
+    """The runs, year by year: one balance, or a retirement's three buckets (S6.5)."""
+    if plan.buckets is not None:
+        return _simulate_buckets(plan, plan.buckets, rets)
     runs = rets.shape[0]
     bal = np.full(runs, plan.start, dtype=float)
     path = np.zeros((runs, plan.years))
@@ -147,61 +259,127 @@ def _simulate(plan: Plan, rets: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     # A run lasts while it pays each year's need in full, to the cent, whatever is left after:
     # one with nothing to pay lasts, whatever it holds (S6.4.2.1).
     alive = np.ones(runs, dtype=bool)
-    first_withdrawal = None
+    kept: dict = {}
     for t in range(1, plan.years):
-        prices = (1 + plan.inflation) ** t
-        part = plan.last_part if t == plan.years - 1 else 1.0
-        bal = bal * (1 + rets[:, t] * part) * (1 - plan.fees * part)
-        if t <= plan.contribute_years:
-            share = part * (plan.contribute_part if t == plan.contribute_years else 1.0)
-            bal = bal + plan.contribution * (1 + plan.contribution_growth) ** (t - 1) * share
-        if plan.withdraw_from is not None and t >= plan.withdraw_from:
-            method = plan.withdrawal["method"]
-            if method == "costs":
+        bal = bal * _growth(plan, rets, t) + _contribution(plan, t)
+        if _withdrawing(plan, t):
+            if plan.withdrawal["method"] == "costs":
                 # An education goal: each year of school's cost, rising with its own
                 # inflation, until school ends; whatever is left over stays.
                 if t < plan.withdraw_from + plan.withdrawal["years"]:
                     cost = plan.withdrawal["amount"] * (1 + plan.withdrawal["growth"]) ** t
                     bal = bal - cost
-                    alive &= bal >= -0.005
-                bal = np.maximum(bal, 0.0)
-                path[:, t] = bal
-                continue
-            if method == "percent":
-                need = bal * plan.withdrawal["percent"] / 100
+                    alive &= bal >= -CENT
             else:
-                if first_withdrawal is None:
-                    # The 4% rule: 4% of the balance at retirement, then rising with prices.
-                    first_withdrawal = (
-                        bal * 0.04 / prices
-                        if method == "fourPercent"
-                        else np.full(runs, float(plan.withdrawal["amount"]))
-                    )
-                need = first_withdrawal * prices
-            income = sum(
-                (
-                    amt * (prices if inflates else 1)
-                    for start, amt, inflates in plan.income
-                    if t >= start
-                ),
-                0.0,
-            )
-            bal = bal - np.maximum(0, need - income)
-            alive &= bal >= -0.005
+                bal = bal - _need(plan, t, bal, kept)
+                alive &= bal >= -CENT
         bal = np.maximum(bal, 0.0)
         path[:, t] = bal
-    return path, alive
+    return Sim(path, alive)
+
+
+def _ratio(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """a over b, run by run, 0 where b holds nothing."""
+    return np.divide(a, b, out=np.zeros_like(a), where=b > 0)
+
+
+def _simulate_buckets(plan: Plan, b: Buckets, rets: np.ndarray) -> Sim:
+    """A retirement's three buckets, apart (S6.5). Each grows by the year's return less fees;
+    a contribution is split as the money is today. From a person's RMD age, their RMD comes
+    out of their tax-deferred money first, its tax at the income rate, what is left paying the
+    year's need, and any more reinvested in the taxable bucket. The rest of the need is drawn
+    from the buckets in the Draw From order, each grossed up so the need is met after tax:
+    tax-deferred money at the income rate; taxable money at the gains rate on its gain's
+    share, which starts from today's unrealized gain and grows with the returns; tax-free
+    money untaxed. A bucket with nothing left passes to the next."""
+    runs = rets.shape[0]
+    people = len(b.deferred)
+    taxable = np.full(runs, b.taxable, dtype=float)
+    basis = np.full(runs, b.basis, dtype=float)
+    deferred = np.array([np.full(runs, d, dtype=float) for d in b.deferred]).reshape(people, runs)
+    free = np.full(runs, b.free, dtype=float)
+    share_t, share_d, share_f = b.shares()
+    paths = {k: np.zeros((runs, plan.years)) for k in BUCKETS}
+    taxes = np.zeros(runs)
+    alive = np.ones(runs, dtype=bool)
+    kept: dict = {}
+
+    def record(t: int) -> None:
+        paths["taxable"][:, t] = taxable
+        paths["deferred"][:, t] = deferred.sum(axis=0)
+        paths["free"][:, t] = free
+
+    record(0)
+    for t in range(1, plan.years):
+        # An RMD is of the balance at the end of the year before (S6.5).
+        prior = deferred.copy()
+        g = _growth(plan, rets, t)
+        taxable, deferred, free = taxable * g, deferred * g, free * g
+        c = _contribution(plan, t)
+        taxable, basis, free = taxable + c * share_t, basis + c * share_t, free + c * share_f
+        for k in range(people):
+            deferred[k] += c * share_d[k]
+        need = (
+            _need(plan, t, taxable + deferred.sum(axis=0) + free, kept)
+            if _withdrawing(plan, t)
+            else np.zeros(runs)
+        )
+        rmd = np.zeros(runs)
+        for k in range(people):
+            period = b.periods[k][t] if k < len(b.periods) and t < len(b.periods[k]) else 0.0
+            if period > 0:
+                taken = np.minimum(prior[k] / period, deferred[k])
+                deferred[k] -= taken
+                rmd += taken
+        tax = rmd * b.income_rate
+        cash = rmd - tax
+        paid = np.minimum(cash, need)
+        left = need - paid
+        # An RMD beyond the year's need, after its tax, is reinvested in taxable money.
+        taxable, basis = taxable + cash - paid, basis + cash - paid
+        for bucket in b.order:
+            if bucket == "taxable":
+                # Its gain's share: none at a loss, or with nothing held.
+                held_basis = _ratio(basis, taxable)
+                gain = np.where(taxable > 0, np.clip(1 - held_basis, 0, 1), 0)
+                rate = b.gains_rate * gain
+                take = np.minimum(left / (1 - rate), taxable)
+                basis = basis - take * held_basis
+                taxable = taxable - take
+                tax, left = tax + take * rate, left - take * (1 - rate)
+            elif bucket == "deferred":
+                held = deferred.sum(axis=0)
+                take = np.minimum(left / (1 - b.income_rate), held)
+                # Each person's tax-deferred money gives its share of what is taken.
+                for k in range(people):
+                    deferred[k] -= take * _ratio(deferred[k], held)
+                tax, left = tax + take * b.income_rate, left - take * (1 - b.income_rate)
+            else:
+                take = np.minimum(left, free)
+                free, left = free - take, left - take
+        alive &= left <= CENT
+        taxes += tax
+        taxable, basis = np.maximum(taxable, 0.0), np.maximum(basis, 0.0)
+        deferred, free = np.maximum(deferred, 0.0), np.maximum(free, 0.0)
+        record(t)
+    path = paths["taxable"] + paths["deferred"] + paths["free"]
+    return Sim(path, alive, taxes, paths)
 
 
 def run(plan: Plan) -> Result:
     rng = np.random.default_rng(plan.seed)
     rets = _returns(plan, rng, plan.runs)
-    path, alive = _simulate(plan, rets)
+    sim = simulate(plan, rets)
+    path, alive = sim.path, sim.alive
     exp_path, _ = _simulate(plan, _expected_return(plan)[None, :].repeat(1, axis=0))
     years = [plan.first_year + t for t in range(plan.years)]
     deflate = np.array([(1 + plan.inflation) ** t for t in range(plan.years)])
     pct = {p: np.percentile(path, p, axis=0).tolist() for p in PERCENTILES}
     real = {p: (np.array(v) / deflate).tolist() for p, v in pct.items()}
+    by_bucket = None
+    if sim.by_bucket is not None:
+        median = median_run(path)
+        by_bucket = {k: v[median].tolist() for k, v in sim.by_bucket.items()}
     return Result(
         years=years,
         percentiles=pct,
@@ -210,7 +388,16 @@ def run(plan: Plan) -> Result:
         final=path[:, -1],
         at=path,
         expected=exp_path[0].tolist(),
+        taxes=sim.taxes,
+        by_bucket=by_bucket,
     )
+
+
+def median_run(path: np.ndarray) -> int:
+    """The median run (S6.5): the middle one by its final balance, runs that end alike (at $0)
+    ranked by how much they held over the years, so one that lasted longer ranks higher."""
+    order = np.lexsort((path.sum(axis=1), path[:, -1]))
+    return int(order[len(order) // 2])
 
 
 def scenario_paths(plan: Plan, model: str, figures: dict, btc_now: float) -> dict[str, list]:

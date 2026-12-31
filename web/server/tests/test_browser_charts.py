@@ -43,7 +43,7 @@ def test_a_charts_table_stays_once_the_chart_is_drawn(browser, household, where)
     """The chart drawn first, then its table shown: the table stays."""
     h = household
     other = made(make(h.c, "Prjct", name="Chart table other", goal="retirement",
-                      builtOn={"kind": "typed", "amount": 1000},
+                      builtOn={"kind": "typed", "taxable": 1000},
                       inputs={**h.c.get(f"/ui/api/projections/{h.extra['retire']['id']}")
                               .json()["inputs"]}))  # fmt: skip
     path, heading, heads = _pages(h)[where]
@@ -68,7 +68,7 @@ def test_a_charts_table_stays_when_the_chart_library_arrives_after_the_click(
     draws nothing into the table's place, and the table stays."""
     h = household
     other = made(make(h.c, "Prjct", name="Chart table late", goal="retirement",
-                      builtOn={"kind": "typed", "amount": 1000},
+                      builtOn={"kind": "typed", "taxable": 1000},
                       inputs={**h.c.get(f"/ui/api/projections/{h.extra['retire']['id']}")
                               .json()["inputs"]}))  # fmt: skip
     path, heading, heads = _pages(h)[where]
@@ -108,7 +108,7 @@ def test_a_charts_table_marks_what_a_series_has_no_figure_for(browser, household
     h = household
     retire = h.c.get(f"/ui/api/projections/{h.extra['retire']['id']}").json()["inputs"]
     longer = made(make(h.c, "Prjct", name="Chart table longer", goal="retirement",
-                       builtOn={"kind": "typed", "amount": 1000},
+                       builtOn={"kind": "typed", "taxable": 1000},
                        inputs={**retire, "horizonAge": 105}))  # fmt: skip
     try:
         for path, heading in (

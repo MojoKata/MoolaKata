@@ -42,8 +42,18 @@ def defaults() -> dict:
         "classes": {k: {"return": r, "volatility": v} for k, _, r, v in CLASSES},
         "inflation": 2.5,
         "educationInflation": 5.0,
+        # The two tax rates a retirement's withdrawals pay (S6.5): the user's own figures,
+        # never worked out from the tax tables; these stand until they save their own.
+        "incomeTaxRate": 22.0,
+        "gainsTaxRate": 15.0,
         "bitcoinModel": "assumption",
     }
+
+
+# The tax rates' bounds, in percent (S6.5): a rate of 100% would leave nothing to spend.
+RATES = ("incomeTaxRate", "gainsTaxRate")
+RATE_MOST = 60
+RATE_WORDS = "Must be between 0% and 60%."
 
 
 # The set a user starts with, the shipped figures, before they save one (S6.3.2).
@@ -115,6 +125,9 @@ def check(figures: dict) -> list[tuple[str, str]]:
         v = figures.get(k)
         if not _figure(v, 0, 20):
             problems.append((k, "Must be between 0% and 20%."))
+    for k in RATES:
+        if not _figure(figures.get(k), 0, RATE_MOST):
+            problems.append((k, RATE_WORDS))
     if figures.get("bitcoinModel") not in [m for m, _ in BITCOIN_MODELS]:
         problems.append(("bitcoinModel", "Must be a model from the list."))
     return problems

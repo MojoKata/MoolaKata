@@ -39,7 +39,11 @@ def retirement(c, **inputs):
     body = {
         "name": "Retire at 62",
         "goal": "retirement",
-        "builtOn": {"kind": "typed", "amount": 500000, "allocation": {"usStocks": 60, "bonds": 40}},
+        "builtOn": {
+            "kind": "typed",
+            "taxable": 500000,
+            "allocation": {"usStocks": 60, "bonds": 40},
+        },
         "inputs": {
             "people": [me(c)],
             "contribution": {"amount": 30000, "growth": 3},
@@ -547,16 +551,16 @@ def _figure_paths(figures: dict) -> list[tuple[str, ...]]:
 
 
 def test_a_save_writes_every_class_and_every_figure(server, jane):
-    """S6.3, R3.11: the save stores every class's return and volatility, both inflations and
-    the bitcoin model, read back as stored; one left out is refused at its field, so no row
-    holds the figures in part."""
+    """S6.3, R3.11: the save stores every class's return and volatility, both inflations, the
+    two tax rates (S6.5.2) and the bitcoin model, read back as stored; one left out is refused
+    at its field, so no row holds the figures in part."""
     import copy
     import json
 
     uid = jane.get("/ui/api/session").json()["user"]["id"]
     shipped = assumptions.defaults()
     paths = _figure_paths(shipped)
-    assert len(paths) == 2 * len(assumptions.CLASS_KEYS) + 3
+    assert len(paths) == 2 * len(assumptions.CLASS_KEYS) + 5
     for path in paths:
         figures = copy.deepcopy(shipped)
         at = figures
@@ -592,21 +596,24 @@ def _my_assumptions(c, **figures) -> dict:
 
 
 def test_each_assumption_on_its_bounds_is_taken_and_read_back_as_saved(jane):
-    """S6.3: returns from −50% to 100%, volatility from 0% to 200% and inflation from 0% to
-    20%, each bound itself taken; and every figure saved is the one read back, education
-    inflation and the bitcoin model among them."""
+    """S6.3: returns from −50% to 100%, volatility from 0% to 200%, inflation from 0% to 20%
+    and the tax rates from 0% to 60% (S6.5.2), each bound itself taken; and every figure saved
+    is the one read back, education inflation and the bitcoin model among them."""
     classes = default_set(jane)["figures"]["classes"]
     classes["usStocks"] = {"return": -50, "volatility": 0}
     classes["intlStocks"] = {"return": 100, "volatility": 200}
     figures = {"classes": classes, "inflation": 0, "educationInflation": 20,
-               "bitcoinModel": "powerLaw"}  # fmt: skip
+               "incomeTaxRate": 0, "gainsTaxRate": 60, "bitcoinModel": "powerLaw"}  # fmt: skip
     _my_assumptions(jane, **figures)
     assert default_set(jane)["figures"] == figures
     # The other bound of each inflation, changed in place.
     mine = default_set(jane)
     got = saved(change(jane, "Asmpt", mine, figures={**figures, "inflation": 20,
-                                                      "educationInflation": 0}))  # fmt: skip
+                                                      "educationInflation": 0,
+                                                      "incomeTaxRate": 60,
+                                                      "gainsTaxRate": 0}))  # fmt: skip
     assert (got["figures"]["inflation"], got["figures"]["educationInflation"]) == (20, 0)
+    assert (got["figures"]["incomeTaxRate"], got["figures"]["gainsTaxRate"]) == (60, 0)
 
 
 @pytest.mark.parametrize(
@@ -912,7 +919,7 @@ def test_a_bitcoin_model_with_cases_gives_three_paths(server, jane):
     _bitcoin(server)
     p = retirement(jane, bitcoinModel="ark")
     # A typed amount with some crypto in it.
-    typed = {"kind": "typed", "amount": 100000, "allocation": {"usStocks": 80, "crypto": 20}}
+    typed = {"kind": "typed", "taxable": 100000, "allocation": {"usStocks": 80, "crypto": 20}}
     with _closes_installed():
         sc = saved(change(jane, "Prjct", p, builtOn=typed))["result"]["scenarios"]
     assert set(sc) == {"bear", "base", "bull"}

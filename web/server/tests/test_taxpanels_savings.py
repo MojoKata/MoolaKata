@@ -510,8 +510,8 @@ def test_a_transfer_both_halves_of_which_are_counted_is_one_movement_listed_by_d
 
 def test_an_rmd_is_due_from_73_on_last_years_closing_value_holdings_and_all(db):
     """From the RMD age (73), each traditional IRA and plan account owes its value at the end
-    of last year over the Uniform Lifetime Table's period for the owner's age; a Roth IRA and
-    an HSA owe none, nor an age past the table."""
+    of last year over the Uniform Lifetime Table's period for the owner's age, the table's
+    whole run (an owner of 101 at 6.0, S6.5.3); a Roth IRA and an HSA owe none."""
     with db.tx(unscoped="test") as s:
         old, young, oldest = (
             _user(s, "Old", YEAR - 73),
@@ -535,11 +535,12 @@ def test_an_rmd_is_due_from_73_on_last_years_closing_value_holdings_and_all(db):
             _txn(s, _acct(s, owner, name, type_), d(2025, 1, 1), "deposit", "2650")
         b = _book(s, old, young, oldest)
     rmds = {r.account: r for r in _retirement(db, b).rmds}
-    assert set(rmds) == {"IRA", "401k", "403b", "457b"}
+    assert set(rmds) == {"IRA", "401k", "403b", "457b", "Oldest IRA"}
     r = rmds["IRA"]
     assert (r.owner, r.age, r.balance, r.factor) == ("Old", 73, D("51200"), 26.5)
     assert r.due == D("1932.08"), "51,200 / 26.5"
     assert rmds["401k"].due == D("100.00")
+    assert (rmds["Oldest IRA"].age, rmds["Oldest IRA"].due) == (101, D("441.67")), "2,650 / 6.0"
 
 
 # ---------- retirement: the 8606 basis and the pro rata rule (S8.6) ----------
