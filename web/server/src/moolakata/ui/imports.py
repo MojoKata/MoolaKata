@@ -28,7 +28,6 @@ from ..importers.parsed import ParsedFile, ReadError, Row, Security
 from ..jobs import Job
 from ..ledger import holdingcheck, lots
 from ..ledger import types as atypes
-from ..money import grouped
 from ..store import scoping
 from ..store.entities.accounts import (
     Account,
@@ -332,7 +331,8 @@ def apply_mapping(upload_id: str, body: MappingIn, request: Request, c: Caller =
     held = _held_for(upload_id, c)
     problems = csvfile.check_mapping(body.mapping)
     if problems:
-        refuse_all([FieldError(f"mapping.{field}", code) for field, code in problems[:1]])
+        # Every problem found is said, each at its field (R3.11).
+        refuse_all([FieldError(f"mapping.{field}", code) for field, code in problems])
     try:
         parsing.read_csv(held.data, body.mapping, user=c.id)
     except ReadError as e:
@@ -1005,9 +1005,7 @@ def _checked(body: StatementIn, present: list[bool]) -> list[StatementRowIn]:
     kept = [r for r, here in zip(body.rows, present, strict=True) if r.include and not here]
     difference = body.closing - body.opening - sum((r.amount for r in counted), Decimal(0))
     if difference != 0 and not body.acceptDifference:
-        raise refuse(
-            "acceptDifference", "statement-does-not-add-up", grouped=grouped(abs(difference))
-        )
+        raise refuse("acceptDifference", "statement-does-not-add-up", difference=abs(difference))
     if body.periodEnd < body.periodStart:
         raise refuse("periodEnd", "period-backwards")
     return kept

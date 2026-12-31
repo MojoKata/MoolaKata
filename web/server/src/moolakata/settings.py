@@ -21,30 +21,27 @@ from .store.sortings import ordered
 
 
 class Invalid(ValueError):
-    """A value a check refuses: what it must be (the problem's detail), the words at its
-    field, `Must be …` unless they are given, and the code of its problem (S13.8.3)."""
+    """A value a check refuses: the code of its problem and its values, the words made from the
+    message table where it becomes its answer (S13.8.3, S17.3.11)."""
 
-    CODES = ("invalid-setting", "setting-required", "setting-too-small", "setting-too-large",
-             "setting-too-long", "setting-not-in-steps")  # fmt: skip
-
-    def __init__(self, must: str, words: str | None = None, code: str = "invalid-setting"):
-        super().__init__(must)
-        self.words = words or f"Must be {must}."
+    def __init__(self, code: str, **values: Any):
+        super().__init__(code)
         self.code = code
+        self.values = values
 
 
 def _int(lo: int, hi: int) -> Callable[[Any], int]:
     def check(v: Any) -> int:
         # A blank is refused, never read as the default (R3.11).
         if v is None or (isinstance(v, str) and not v.strip()):
-            raise Invalid("cannot be empty", "This field is required.", "setting-required")
+            raise Invalid("setting-required")
         if isinstance(v, bool) or not isinstance(v, int):
-            raise Invalid("a whole number")
+            raise Invalid("setting-whole")
         # Out of range is worded as the field marks it while typed (*At least 3.*).
         if v < lo:
-            raise Invalid(f"between {lo} and {hi}", f"At least {lo}.", "setting-too-small")
+            raise Invalid("setting-too-small", least=lo)
         if v > hi:
-            raise Invalid(f"between {lo} and {hi}", f"At most {hi}.", "setting-too-large")
+            raise Invalid("setting-too-large", most=hi)
         return v
 
     return check
@@ -56,17 +53,16 @@ def _minutes(lo: int, hi: int, step: int = 1) -> Callable[[Any], int]:
 
     def check(v: Any) -> int:
         if isinstance(v, bool) or not isinstance(v, int):
-            raise Invalid("a duration in whole minutes")
+            raise Invalid("setting-duration")
         if v < lo:
             least = duration.format(dt.timedelta(minutes=lo))
-            raise Invalid(f"at least {least}", f"At least {least}.", "setting-too-small")
+            raise Invalid("setting-too-small", least=least)
         if v > hi:
             most = duration.format(dt.timedelta(minutes=hi))
-            raise Invalid(f"at most {most}", f"At most {most}.", "setting-too-large")
+            raise Invalid("setting-too-large", most=most)
         if v % step:
             each = duration.format(dt.timedelta(minutes=step))
-            each_words = f"Must be in steps of {each}."
-            raise Invalid(f"in steps of {each}", each_words, "setting-not-in-steps")
+            raise Invalid("setting-not-in-steps", each=each)
         return v
 
     return check
@@ -74,19 +70,19 @@ def _minutes(lo: int, hi: int, step: int = 1) -> Callable[[Any], int]:
 
 def _bool(v: Any) -> bool:
     if not isinstance(v, bool):
-        raise Invalid("on or off")
+        raise Invalid("setting-on-off")
     return v
 
 
 def _text(max_len: int, allow_empty: bool = False) -> Callable[[Any], str]:
     def check(v: Any) -> str:
         if not isinstance(v, str):
-            raise Invalid("text")
+            raise Invalid("setting-text")
         v = v.strip()
         if not v and not allow_empty:
-            raise Invalid("cannot be empty", "This field is required.", "setting-required")
+            raise Invalid("setting-required")
         if len(v) > max_len:
-            raise Invalid(f"at most {max_len} characters", code="setting-too-long")
+            raise Invalid("setting-too-long", most=max_len)
         return v
 
     return check
@@ -94,7 +90,7 @@ def _text(max_len: int, allow_empty: bool = False) -> Callable[[Any], str]:
 
 def _time(v: Any) -> str:
     if not isinstance(v, str) or not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", v):
-        raise Invalid("a time of day as HH:MM")
+        raise Invalid("setting-time")
     return v
 
 
@@ -102,22 +98,21 @@ def _zone(v: Any) -> str:
     try:
         ZoneInfo(v)
     except ZoneInfoNotFoundError, ValueError, TypeError:
-        raise Invalid("a time zone name, such as America/New_York") from None
+        raise Invalid("setting-time-zone") from None
     return v
 
 
-# Only IPv4 is reached (S13.5): a host typed as an IPv6 address is refused at Save, never left
-# to fail at its first call.
-NO_IPV6 = "Must be a host name or an IPv4 address: IPv6 is not supported."
+# Only IPv4 is reached (S13.5): a host typed as an IPv6 address is refused at Save
+# (`setting-no-ipv6`), never left to fail at its first call.
 
 
 def _url(v: Any) -> str | None:
     if v in (None, ""):
         return None
     if not isinstance(v, str) or not re.fullmatch(r"https?://[^\s/]+(/[^\s]*)?", v):
-        raise Invalid("an address such as https://money.example.lan")
+        raise Invalid("setting-url")
     if re.match(r"https?://(?:[^/@]*@)?\[", v):
-        raise Invalid("an address with a host name or an IPv4 address", NO_IPV6)
+        raise Invalid("setting-no-ipv6")
     return v.rstrip("/")
 
 
@@ -125,20 +120,18 @@ def _link_url(v: Any) -> str | None:
     """A link address (S11.2): https, a host, no query or fragment."""
     out = _url(v)
     if out is not None and (not out.startswith("https://") or "?" in out or "#" in out):
-        raise Invalid("an https address with no query, such as https://money.example.lan")
+        raise Invalid("setting-link-url")
     return out
 
 
 def _domains(v: Any) -> list[str]:
     if not isinstance(v, list) or not all(isinstance(d, str) for d in v):
-        raise Invalid("a list of email domains")
+        raise Invalid("setting-domains")
     out = []
     for d in v:
         d = d.strip().lower().lstrip("@")
         if not re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,}", d):
-            raise Invalid(
-                f"{d!r} is not an email domain", f"Must be email domains: {d!r} is not one."
-            )
+            raise Invalid("setting-domain", domain=d)
         out.append(d)
     return out
 
@@ -148,7 +141,7 @@ def _ranges(v: Any) -> list[str]:
     import ipaddress
 
     if not isinstance(v, list) or not all(isinstance(r, str) for r in v):
-        raise Invalid("a list of address ranges")
+        raise Invalid("setting-ranges")
     out = []
     for r in v:
         r = r.strip()
@@ -157,10 +150,7 @@ def _ranges(v: Any) -> list[str]:
         try:
             out.append(str(ipaddress.ip_network(r, strict=False)))
         except ValueError:
-            raise Invalid(
-                f"{r!r} is not an address or a range such as 192.168.1.0/24",
-                f"Must be addresses or ranges such as 192.168.1.0/24: {r!r} is not one.",
-            ) from None
+            raise Invalid("setting-range", range=r) from None
     return out
 
 
@@ -168,16 +158,16 @@ def _host(v: Any) -> str | None:
     if v in (None, ""):
         return None
     if not isinstance(v, str) or not re.fullmatch(r"[A-Za-z0-9.:\[\]-]{1,253}", v.strip()):
-        raise Invalid("a host name or address, such as smtp.example.com")
+        raise Invalid("setting-host")
     if ":" in v or "[" in v or "]" in v:
-        raise Invalid("a host name or an IPv4 address", NO_IPV6)
+        raise Invalid("setting-no-ipv6")
     return v.strip().lower()
 
 
 def _choice(*options: str) -> Callable[[Any], str]:
     def check(v: Any) -> str:
         if v not in options:
-            raise Invalid("one of " + ", ".join(options))
+            raise Invalid("setting-choice", options=", ".join(options))
         return v
 
     return check
@@ -186,7 +176,7 @@ def _choice(*options: str) -> Callable[[Any], str]:
 def _optional_int(lo: int, hi: int) -> Callable[[Any], int | None]:
     def check(v: Any) -> int | None:
         if isinstance(v, str):  # none is null here, never text
-            raise Invalid("a whole number")
+            raise Invalid("setting-whole")
         return None if v is None else _int(lo, hi)(v)
 
     return check
@@ -208,7 +198,7 @@ def _address(v: Any) -> str | None:
     if not isinstance(v, str) or not re.fullmatch(
         r"([^<>@\n]+<[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+>|[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+)", v.strip()
     ):
-        raise Invalid("an email address, such as Doe Household <money@example.com>")
+        raise Invalid("setting-email")
     return v.strip()
 
 
@@ -218,8 +208,6 @@ def _address(v: Any) -> str | None:
 # the same words, naming the size of image a person picks.
 AVATAR_IMAGE = re.compile(r"data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+")
 AVATAR_MAX = 256 * 1024
-AVATAR_MUST = "a PNG, JPEG or WebP image of up to 192 KB"
-AVATAR_REFUSED = f"Must be {AVATAR_MUST}."
 
 
 # The household's avatar is on a color of the palette, kept as its key (S12.8.1, S16.1.1); a
@@ -233,18 +221,18 @@ def avatar(v: Any) -> dict:
     the source sets it (S12.10.3.1). Its color never stops a link (S12.8.1.4): any key the
     source set is folded onto this server's palette, and anything else is green."""
     if not isinstance(v, dict) or v.get("kind") not in ("initials", "image"):
-        raise Invalid("initials or an image")
+        raise Invalid("setting-avatar-kind")
     if v["kind"] == "initials":
         initials = v.get("initials", "")
         initials = initials.strip() if isinstance(initials, str) else ""
         if not 1 <= len(initials) <= 3:
-            raise Invalid("one to three letters")
+            raise Invalid("setting-initials")
         sent = v.get("color", AVATAR_COLOR)
         color = palette.folded(sent) or AVATAR_COLOR
         return {"kind": "initials", "initials": initials, "color": color}
     image = v.get("image")
     if not isinstance(image, str) or not AVATAR_IMAGE.fullmatch(image) or len(image) > AVATAR_MAX:
-        raise Invalid(AVATAR_MUST, AVATAR_REFUSED)
+        raise Invalid("setting-avatar-image")
     return {"kind": "image", "image": image}
 
 
@@ -257,7 +245,7 @@ def household_avatar(v: Any) -> dict:
         and v.get("kind") == "initials"
         and v.get("color", AVATAR_COLOR) not in palette.KEYS
     ):
-        raise Invalid("one of the palette's colors")
+        raise Invalid("setting-color")
     return avatar(v)
 
 
@@ -396,9 +384,7 @@ def coerce(key: str, value: Any) -> Any:
     try:
         return d.check(value)
     except Invalid as e:
-        raise Problem(
-            422, e.code, errors=[FieldError(key, e.code, said=e.words)], said=f"{key}: {e}"
-        ) from None
+        raise Problem(422, e.code, e.values, [FieldError(key, e.code, e.values)]) from None
 
 
 def row_of(s: Session, key: str) -> Setting | None:

@@ -157,7 +157,7 @@ def checked(text: str, gap_limit: int) -> list:
     try:
         entries = bk.parse(text)
     except bk.Refused as e:
-        raise relay("walletKeys", e.code, e.message) from None
+        raise refuse("walletKeys", e.code, 422, **e.values) from None
     if len(entries) > MAX_ENTRIES:
         raise refuse("walletKeys", "wallet-entries-too-many", most=MAX_ENTRIES)
     if not 1 <= gap_limit <= 200:

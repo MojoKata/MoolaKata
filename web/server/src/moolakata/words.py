@@ -132,6 +132,10 @@ def wire_parts(code: str, values: dict[str, Any] | None) -> list:
     return styled(parts(code, values))
 
 
+# The table's statements, not refusals: Activity's sentences (S10.8) and alerts' titles and
+# abouts (S12.11), by their codes' first words.
+STATEMENTS = ("activity-", "alert-")
+
 # A field's message opens with its subject, the words that name the value ("Value must be less
 # than 10", "Address must start with https://"), marked by this tag; away from its field (a
 # toast, an info bar, a row's problem) the field's label is said in their place ("Trust address

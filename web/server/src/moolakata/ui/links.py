@@ -464,7 +464,7 @@ def pause(link_id: str, request: Request, body: PauseIn | None = None, c: Caller
     try:
         span = duration.parse(text)
     except duration.DurationError as e:
-        raise relay("for", "duration-invalid", str(e)) from None
+        raise refuse("for", e.code, 422, **e.values) from None
     until = clock.now() + span
     return _act(
         request, c, link_id, lambda srv: manage.set_state(srv, link_id, c.id, "paused", until)

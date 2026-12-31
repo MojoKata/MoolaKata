@@ -21,6 +21,7 @@ import {
 import { DateInput, TimeInput } from './date-input.js';
 import { useFormats } from './formats.js';
 import { IdPrefix, told } from './setup.js';
+import * as msg from './words.js';
 
 // The page of the record an id names, or null: a list of references reads as a link to the
 // chosen record's page (S12.18.6.2). The app says how, once, with `linkRecords`, kept in
@@ -604,8 +605,8 @@ export function NumberInput(
     if (t !== text) setText(t);
   }
   const why = valueType === 'number'
-    ? 'At most 15 digits.'
-    : `At most ${(held.minorDigits ?? 0) - (held.show ?? 0)} places.`;
+    ? msg.text('digits-too-many', { n: 15 })
+    : msg.text('places-too-many', { n: (held.minorDigits ?? 0) - (held.show ?? 0) });
   return html`
     <${TypedInput} kind=${kind} value=${text} mark=${mark || rest.mark} onInput=${(
       /** @type {string} */ t,

@@ -13,6 +13,7 @@ from ..config import RefuseStart
 from ..errors import Problem
 from ..keys import cli as keys_cli
 from ..keys import master, phrase
+from ..store import reencrypt
 from .conventions import ExactRoute, Model
 from .deps import server
 
@@ -115,10 +116,10 @@ async def try_unlock(srv, words: str, address: str) -> LockState:
             raise Problem(409, "unlocked-already") from None
         except RefuseStart as e:
             log.error("refusing to unlock: %s", e)
-            if "pending under" in str(e):  # names the phrase that finishes it (S15.7.2)
-                why = str(e)
+            # One pending under another key names the phrase that finishes it (S15.7.2).
+            if isinstance(e, reencrypt.PendingUnder):
                 raise Problem(
-                    409, "reencrypt-pending", said=why[:1].upper() + why[1:] + "."
+                    409, "reencrypt-pending-under", {"fingerprint": e.fingerprint}
                 ) from None
             raise Problem(503, "cannot-unlock") from None
     log.info("unlocked from %s", address)

@@ -81,6 +81,10 @@ class Problem(Exception):
 
     @property
     def detail(self) -> str:
+        """The problem's words, standing alone as its answer's `detail` does (S12.15.4)."""
+        e = self.errors[0] if self.errors else None
+        if e is not None and e.field and e.code == self.code and self.said is None:
+            return away_from(e.field, self.code, self.values)
         return _words(self.code, self.values, self.said)
 
 

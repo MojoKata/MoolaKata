@@ -1027,7 +1027,7 @@ def _figures_check(figures: dict) -> None:
     """Every figure of a set, checked together, refused at the first (S6.3, R3.11)."""
     problems = assumptions.check(figures)
     if problems:
-        refuse_all([FieldError(f"figures.{f}", "assumption-invalid", said=m) for f, m in problems])
+        refuse_all([FieldError(f"figures.{f}", code) for f, code in problems])
 
 
 def _assumptions_check(s, user_id: str, body: AssumptionsRecord, record_id: str) -> None:

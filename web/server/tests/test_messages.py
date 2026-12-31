@@ -24,6 +24,7 @@ from pathlib import Path
 import pytest
 
 from moolakata import contract, errors, messages, paths, words
+from moolakata.ui import activity
 
 AGENTS = paths.ROOT / "agents" / "messages"
 SERVER = paths.PACKAGE
@@ -89,8 +90,8 @@ def test_the_python_formatter_makes_each_of_agents_cases(case):
 # ---------- the table ----------
 
 # Codes whose words come from elsewhere, said as they came (`relay`, `said=`), by why; none is
-# in the table. Each is a refusal another program made or an internal check's own words, which
-# the message sweep's next step moves into the table.
+# in the table. Each is words another program made (a linked server of another release, Courier
+# or the connector answering with words of their own), or a file's reader's.
 SAID = {
     "another program's: a linked server's, Courier's, the connector's, a release catalog's": {
         "already-linked",
@@ -144,27 +145,8 @@ SAID = {
         "source-failed",
         "courier-not-paired",
     },
-    "an internal check's own words: a setting's, a duration's, a file's reading, a payee "
-    "pattern's, a wallet key's, a set's figures, a re-encryption's start": {
-        "invalid-setting",
-        "setting-not-in-steps",
-        "setting-required",
-        "setting-too-large",
-        "setting-too-long",
-        "setting-too-small",
-        "duration-invalid",
+    "a file that cannot be read, its reader's own words (the importers' ReadError)": {
         "mapping-does-not-read",
-        "pattern-invalid",
-        "pattern-required",
-        "pattern-too-long",
-        "descriptor-checksum",
-        "descriptor-ending",
-        "descriptor-invalid",
-        "descriptor-unsupported",
-        "private-key",
-        "testnet",
-        "assumption-invalid",
-        "reencrypt-pending",
     },
     "a closed year's question, its amounts a list (S2.8.2)": {"closed-year"},
 }
@@ -172,11 +154,8 @@ SAID_CODES = set().union(*SAID.values())
 
 # A call of the browser's formatter: text('code', …) or msg.text('code', …).
 UI_CALL = re.compile(r"\btext\(\s*'([a-z0-9-]+)'")
-# Each browser module that makes its words itself still, with why (the sweep's next step).
-UI_WORDS = {
-    "kit/note-check.js": "a note's structure checked against note-spec.json, as the server "
-    "checks it: its own words for a malformed note",
-}
+# Each browser module that makes its words itself, with why: none does (S17.3.11).
+UI_WORDS: dict[str, str] = {}
 
 
 def _ui_sources():
@@ -216,6 +195,8 @@ def test_every_code_in_the_table_is_used():
     used = _server_literals() | {c for _, src in _ui_sources() for c in UI_CALL.findall(src)}
     used |= {errors.refused_code(k) for k in errors.REFUSED} | {"invalid-value", "http-error"}
     used |= set(contract.problem_codes())
+    # Activity's sentences, each its kind's code (S10.8).
+    used |= {activity.code_of(k) for k in activity.KINDS}
     assert not set(words.TABLE) - used, sorted(set(words.TABLE) - used)
 
 

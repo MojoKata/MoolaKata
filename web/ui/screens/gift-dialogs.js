@@ -1099,8 +1099,8 @@ function CostFromLinesDialog({ close, draft, gift, receipt, saved }) {
     if (q == null) return null;
     // A blank is missing, its one problem; a value given is checked (R3.11).
     if (q === '') return msg.text('gift-name-required');
-    if (!Dec.of(q).gt(ZERO)) return 'Must be more than none.';
-    return Dec.of(q).gt(left(l)) ? `At most ${left(l)}: the rest is another gift's.` : null;
+    if (!Dec.of(q).gt(ZERO)) return msg.text('gift-quantity-not-positive');
+    return Dec.of(q).gt(left(l)) ? msg.text('gift-quantity-over', { most: String(left(l)) }) : null;
   };
   const cost = giftCost(lines, new Map([...picked].map(([k, v]) => [k, v || '0'])), receipt.tax);
   const changed = () =>

@@ -320,7 +320,6 @@ def test_the_server_refusals_still_in_the_source_are_gathered(server_refusals):
     got = {(str(f), w) for f, _, w in server_refusals}
     assert len(got) > 100
     for f, w in [
-        ("settings.py", "At least …."),  # a setting's words
         ("importers/ofx.py", "The file holds no statement."),  # a file that cannot be read
         ("documents/ocr.py", "the image is too large (over 40 million pixels)"),
     ]:
@@ -338,7 +337,7 @@ def _table_values():
     """(code, values) of each template's samples: every plural category and select case."""
     from test_messages import _samples
 
-    for code in sorted(words.TABLE):
+    for code in refusal_codes():
         for values in _samples(code):
             yield code, values
 
@@ -372,6 +371,15 @@ FORM_EXCEPTIONS = {
     "not-found": "an HTTP 404's own words, for a route and for a record not seen alike "
     "(S13.8.3): there is no thing to name",
 }
+# Statements, not refusals (words.STATEMENTS): Activity's sentences and alerts' titles and
+# abouts, held to the rules every word is (the product never the speaker, no contractions),
+# never to a refusal's forms.
+STATEMENTS = words.STATEMENTS
+
+
+def refusal_codes():
+    """The table's codes that are refusals: all but its statements."""
+    return [c for c in sorted(words.TABLE) if not c.startswith(STATEMENTS)]
 
 
 def form_fault(code: str, text: str, values: dict | None = None) -> str | None:
@@ -566,13 +574,26 @@ def browser_refusals():
 
 
 def test_the_browser_refusals_are_gathered():
-    """The browser's words are the table's (S17.3.11), but for a note's structure, whose
-    checks still say their own: each place they are written is read."""
-    got = {(f, w) for f, _, w in browser_refusals()}
-    assert ("kit/note-check.js", "Not a note.") in got
-    assert {f for f, _ in got} == {"kit/note-check.js"}
+    """The browser's words are all the table's (S17.3.11): no place a refusal is written holds
+    words of its own, a note's checks among them."""
+    assert list(browser_refusals()) == []
 
 
 def test_every_browser_refusal_names_the_problem():
     wrong = [f"{f}:{n} {w!r}: {why}" for f, n, w in browser_refusals() if (why := fault(w))]
     assert not wrong, "refusals to reword (R3.11):\n" + "\n".join(wrong)
+
+
+def test_every_statement_names_no_product():
+    """Activity's sentences and alerts' words, the statements of the table, never name the
+    product as their speaker (R3.15)."""
+    from test_messages import _samples
+
+    said = [
+        (c, words.text(c, v))
+        for c in sorted(words.TABLE)
+        if c.startswith(STATEMENTS)
+        for v in _samples(c)
+    ]
+    assert said, "the table holds its statements"
+    assert not [f"{c} {w!r}" for c, w in said if PRODUCT in w]
