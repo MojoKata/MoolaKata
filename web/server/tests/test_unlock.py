@@ -117,8 +117,9 @@ def test_the_phrase_unlocks_once_and_wrong_ones_are_counted(locked, master_key):
     assert r.status_code == 422 and r.json()["code"] == "phrase-invalid"
     other = " ".join(phrase.to_words(os.urandom(16)))
     r = c.post("/ui/api/unlock", json={"phrase": other}, headers=headers)
-    assert r.status_code == 403 and r.json()["code"] == "phrase-words-wrong"
-    assert r.json()["detail"] == msg.text("phrase-words-wrong")
+    assert r.status_code == 403 and r.json()["code"] == "phrase-wrong"
+    assert r.json()["errors"][0]["message"] == msg.text("phrase-wrong")
+    assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [("phrase", "phrase-wrong")]
     assert srv.store is None and c.get("/healthz").status_code == 503
     # No Origin: refused before the phrase is even read (S13.7.4).
     assert c.post("/ui/api/unlock", json={"phrase": other}).status_code == 403
@@ -159,7 +160,7 @@ def test_ten_wrong_phrases_lock_the_unlock_out(locked, monkeypatch):
     other = " ".join(phrase.to_words(os.urandom(16)))
     for _ in range(10):
         r = c.post("/ui/api/unlock", json={"phrase": other}, headers={"Origin": ORIGIN})
-        assert r.status_code == 403 and r.json()["code"] == "phrase-words-wrong"
+        assert r.status_code == 403 and r.json()["code"] == "phrase-wrong"
     r = c.post("/ui/api/unlock", json={"phrase": other}, headers={"Origin": ORIGIN})
     assert r.status_code == 429 and 14 * 60 < int(r.headers["retry-after"]) <= 15 * 60 + 1
 

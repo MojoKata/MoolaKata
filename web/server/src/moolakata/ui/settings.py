@@ -1035,7 +1035,7 @@ async def verify_key(body: PhraseIn, request: Request, c: Caller = Depends(admin
                     for_admins=True,
                     detail={"fingerprint": master.fingerprint(key)},
                 )
-            raise Problem(403, "phrase-words-wrong") from None
+            raise refuse("phrase", "phrase-wrong", 403) from None
     fingerprint = master.fingerprint(key)
     with srv.db.tx(user=c.id) as s:
         entry = activity.record(

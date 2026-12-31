@@ -218,7 +218,7 @@ def test_verify_key_checks_a_copy_of_the_phrase_and_changes_nothing(
     assert r.status_code == 422 and r.json()["code"] == "phrase-invalid"
     other = " ".join(phrase.to_words(os.urandom(16)))
     r = admin_client.post("/ui/api/settings/keys/verify", json={"phrase": other})
-    assert r.status_code == 403 and r.json()["code"] == "phrase-words-wrong"
+    assert r.status_code == 403 and r.json()["code"] == "phrase-wrong"
     words = " ".join(w[:4] for w in phrase.to_words(master_key))
     r = admin_client.post("/ui/api/settings/keys/verify", json={"phrase": words})
     assert r.status_code == 200, r.text
@@ -249,7 +249,7 @@ def test_verify_key_counts_wrong_phrases_by_settings_lockout(admin_client, serve
         admin_client.post("/ui/api/settings/keys/verify", json={"phrase": other}).json()["code"]
         for _ in range(4)
     ]
-    assert codes == ["phrase-words-wrong", "phrase-words-wrong", "phrase-words-wrong", "locked-out"]
+    assert codes == ["phrase-wrong", "phrase-wrong", "phrase-wrong", "locked-out"]
     r = admin_client.post("/ui/api/settings/keys/verify", json={"phrase": "not a phrase"})
     assert r.status_code == 429 and int(r.headers["Retry-After"]) > 23 * 3600, "a day's lock"
 

@@ -4050,8 +4050,9 @@ SCREENS['courier-page-paired'] = () => courCard('Courier', '',
 SCREENS['courier-page-closed'] = () => courCard('Courier', '',
   `${courStatus(true)}<div class="mt" data-help="closed">${attention('Closed: restart Courier on its host to pair or unpair it here', '', 'info', 'lock')}</div>`);
 const AUTH_SCREENS = ['courier-page', 'courier-page-taken', 'courier-page-paired', 'courier-page-closed', 'connector-welcome', 'connector-words', 'connector-check', 'connector-locked', 'connector-status', 'connector-pair', 'connector-paired', 'connector-unpair', 'connector-lock', 'connector-reset', 'new-server', 'new-server-phrase', 'new-server-check', 'setup-prices', 'locked', 'restarting', 'locked-reencrypting', 'signin', 'two-step', 'signup', 'signup-confirm', 'signup-taken', 'setup', 'welcome', 'forgot', 'reset', 'confirm-email', 'disabled'];
+// A wrong phrase is refused at its field, outlined (S15.4, R3.11).
 SCREENS.locked = () => authCard('The Server Is Locked', '',
-  `${field('Recovery phrase', `<span class="pw"><input class="in veiled" type="text" data-secret data-1p-ignore="true" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"><button type="button" class="icon-btn" aria-label="Show the phrase" aria-pressed="false" data-act="reveal">${icon('eye')}</button></span>`)}<button class="btn primary" style="width:100%;justify-content:center" data-go="signin">Unlock</button>`);
+  `${field('Recovery phrase', `<span class="pw"><input class="in veiled${state.phraseWrong ? ' bad" aria-invalid="true' : ''}" type="text" data-secret data-1p-ignore="true" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"><button type="button" class="icon-btn" aria-label="Show the phrase" aria-pressed="false" data-act="reveal">${icon('eye')}</button></span>${state.phraseWrong ? '<div class="err" role="alert">Recovery phrase must be this server’s key</div>' : ''}`)}<button class="btn primary" style="width:100%;justify-content:center" data-go="signin">Unlock</button>`);
 SCREENS.restarting = () => authCard('The Server Is Restarting', '',
   `<button class="btn" data-go="locked">The Server Answered</button><div class="mt">${attention('It has not come back', '', 'bad', 'alert')}</div>`);
 SCREENS['locked-reencrypting'] = () => authCard('The Server Is Re-encrypting', '',
@@ -7155,6 +7156,7 @@ const MOCK_STATES = [
   ['watch-empty', 'Nothing on the Watchlist yet', 'Watchlist', () => !!state.watchEmpty, (v) => { state.watchEmpty = v; }],
   ['watch-stale', 'A Watchlist quote gone stale', 'Watchlist', () => !!state.watchStale, (v) => { state.watchStale = v; }],
   ['watch-closes', 'No source that quotes: last closes only', 'Watchlist', () => !!state.watchCloses, (v) => { state.watchCloses = v; }],
+  ['phrase-wrong', 'The unlock page: a wrong recovery phrase refused at its field', 'States', () => !!state.phraseWrong, (v) => { state.phraseWrong = v; }],
   ['loading', 'A screen still loading: its cards and grid as skeletons', 'States', () => !!state.loading, (v) => { state.loading = v; }],
   ['grid-failed', 'A list’s rows did not load: Try Again (Transactions, Activity, Positions…)', 'States', () => !!state.gridFailed, (v) => { state.gridFailed = v; }],
   ['grid-empty', 'An empty list, its header kept (Transactions, Activity, Positions…)', 'States', () => !!state.gridEmpty, (v) => { state.gridEmpty = v; }],

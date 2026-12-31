@@ -10,7 +10,7 @@ import logging
 from fastapi import APIRouter, Request
 
 from ..config import RefuseStart
-from ..errors import Problem
+from ..errors import Problem, refuse
 from ..keys import cli as keys_cli
 from ..keys import master, phrase
 from ..store import reencrypt
@@ -111,7 +111,7 @@ async def try_unlock(srv, words: str, address: str) -> LockState:
             log.warning(
                 "unlock refused from %s: wrong phrase (%s)", address, master.fingerprint(key)
             )
-            raise Problem(403, "phrase-words-wrong") from None
+            raise refuse("phrase", "phrase-wrong", 403) from None
         except runtime.AlreadyUnlocked:
             raise Problem(409, "unlocked-already") from None
         except RefuseStart as e:
