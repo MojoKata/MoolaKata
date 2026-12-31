@@ -26,6 +26,23 @@ def test_a_break_glass_code_is_taken_with_or_without_its_bg_in_front():
     assert bg.use(code[3:].replace("-", ""))
 
 
+def test_a_break_glass_code_whose_body_starts_with_bg_is_taken_every_way(monkeypatch):
+    """A body may itself start with BG (`BG-BGNQ-T9PH`): typed whole, without its own `BG`, or
+    without its dashes too, it is still the code."""
+    letters = iter("BGNQT9PH" * 4)
+    monkeypatch.setattr(breakglass.secrets, "choice", lambda _alphabet: next(letters))
+    bg = breakglass.BreakGlass()
+    for typed in (
+        lambda c: c,
+        lambda c: c[3:],
+        lambda c: c[3:].replace("-", ""),
+        lambda c: c.replace("-", "").lower(),
+    ):
+        code, _ = bg.issue()
+        assert code == "BG-BGNQ-T9PH"
+        assert bg.use(typed(code)), typed(code)
+
+
 def test_a_break_glass_code_is_told_to_expire_15_minutes_after_it_is_issued(monkeypatch):
     at = dt.datetime(2026, 12, 3, 14, 0, tzinfo=dt.UTC)
     monkeypatch.setattr(clock, "_fixed", at)
