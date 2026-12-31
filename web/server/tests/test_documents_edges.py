@@ -482,7 +482,7 @@ def test_the_routes_refuse_at_their_field_or_status(server, jane, admin_client):
     got = jane.get(f"/ui/api/documents/{rid}").json()
     refused(change(jane, "Docmt", got, payee="p" * 201), "payee", "payee-too-long",
             "At most 200 characters.", 422)  # fmt: skip
-    refused(change(jane, "Docmt", got, notes="n" * 2001), "notes", "notes-too-long",
+    refused(change(jane, "Docmt", got, notes="n" * 2001), "notes", "document-notes-too-long",
             "At most 2,000 characters.", 422)  # fmt: skip
     assert change(jane, "Docmt", got, payee="p" * 200, notes="n" * 2000).status_code == 200
     assert save_settings(admin_client, {"readReceipts": False}).status_code == 200

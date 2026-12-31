@@ -519,7 +519,7 @@ def test_what_a_new_category_is_refused_says(people):
     assert made(jane, name="groceries", parentId=food) == (
         422,
         "name",
-        "name-taken",
+        "category-name-taken",
         "There is a category with this name beside it already.",
     )
     assert made(jane, kind="spending") == (
@@ -662,7 +662,7 @@ def test_what_a_delete_refused_says(people):
             (
                 422,
                 None,
-                "category-kept",
+                "category-kept-delete",
                 "Cannot delete this category: a gift plan's spending is counted in it, so it is "
                 "kept.",
             ),
@@ -683,12 +683,12 @@ def test_what_a_delete_refused_says(people):
         (
             jane,
             have["Travel"],
-            (403, None, "admins-only", "Only admins delete a shipped category."),
+            (403, None, "admins-only-delete", "Only admins delete a shipped category."),
         ),
         (
             john,
             row(john, mine["id"]),
-            (403, None, "admins-only", "Only admins delete another user's category."),
+            (403, None, "admins-only-delete", "Only admins delete another user's category."),
         ),
     ]
     for c, cat, want in cases:

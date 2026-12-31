@@ -124,7 +124,7 @@ def _many_addresses(n: int) -> str:
             lambda: _many_addresses(1001),
             20,
             "walletKeys",
-            "too-many",
+            "wallet-entries-too-many",
             "At most 1,000 keys and addresses a wallet.",
         ),
         (

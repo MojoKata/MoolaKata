@@ -318,7 +318,7 @@ AMOUNT = "Must be the amount without its sign: 0 or more."
         ({"amountMin": "10", "amountMax": "9.99"},
          ("amountMax", "range-invalid", "At least the amount it starts from.")),
         ({"accountId": "theirs"},
-         ("accountId", "account-unknown", "Must be one of the accounts you can change.")),
+         ("accountId", "account-not-changeable", "Must be one of the accounts you can change.")),
         ({"categoryId": "gone"}, ("categoryId", "category-unknown", ("Must be a category from "
             "the list."))),
         ({"payee": "x" * 201}, ("payee", "payee-too-long", "At most 200 characters.")),

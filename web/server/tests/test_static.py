@@ -171,7 +171,7 @@ def test_an_installation_without_the_demo_says_so(tmp_path):
         static.demo_page()
     assert (e.value.status, e.value.code, e.value.detail, e.value.errors) == (
         404,
-        "not-found",
+        "demo-not-installed",
         "The demo is not part of this installation.",
         [],
     )

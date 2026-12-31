@@ -121,7 +121,7 @@ def test_system_is_never_renamed_made_inactive_or_changed(server, admin_client, 
 def test_system_is_never_chosen_for_a_group_or_a_share(server, admin_client):
     """S10.1.10: System is no one to add to a group or to share with."""
     r = make(admin_client, "Group", name="Robots", memberIds=[SYSTEM])
-    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "user-unknown", r.text
+    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "user-not-listed", r.text
     make_user(server, "jane")
     jane = sign_in(server, "jane")
     acct = make(jane, "Acct", name="Checking", type="checking").json()["id"]

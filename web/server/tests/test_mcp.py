@@ -329,7 +329,7 @@ def test_a_date_not_of_its_form_is_refused_where_a_tool_reads_it():
         mcp._date("14/10/2026")
     assert (e.value.status, e.value.code, e.value.detail) == (
         422,
-        "date-invalid",
+        "date-unreadable",
         "'14/10/2026' is not a date such as 2026-10-14.",
     )
 
@@ -473,8 +473,8 @@ def test_an_item_outside_a_chosen_items_token_is_not_found_as_the_screens_answer
     with pytest.raises(Problem) as portfolio:
         mcp._portfolio_ok(w, "Portf_b")
     assert [(e.value.status, e.value.code, e.value.detail) for e in (account, portfolio)] == [
-        (404, "not-found", "This token does not read that account."),
-        (404, "not-found", "This token does not read that portfolio."),
+        (404, "token-account-unread", "This token does not read that account."),
+        (404, "token-portfolio-unread", "This token does not read that portfolio."),
     ]
     mcp._account_ok(w, "Acct_a")
     mcp._portfolio_ok(w, "Portf_a")

@@ -504,7 +504,7 @@ def test_a_period_runs_from_a_day_not_ahead_to_one_not_before_it_nor_ahead(book)
     later = today + dt.timedelta(days=1)
     assert _checked(s, uid, home, ann, today, today) is home
     ahead = ("fromDate", "date-ahead", "Not after today.")
-    before = ("toDate", "dates-invalid", "Must be on or after the day it began.")
+    before = ("toDate", "end-before-start", "Must be on or after the day it began.")
     ends_ahead = ("toDate", "date-ahead", "Not after today.")
     assert _raised(lambda: _checked(s, uid, home, ann, later)) == (422, *ahead[1:], [ahead])
     assert _raised(lambda: _checked(s, uid, home, ann, today, today - dt.timedelta(days=1))) == (

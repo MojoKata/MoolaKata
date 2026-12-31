@@ -167,7 +167,7 @@ def test_five_wrong_codes_end_the_sign_in_and_ten_lock_the_address(server, froze
             b.post(two_step, json={"token": first, "code": "000000"}).json()["code"]
             for _ in range(5)
         ]
-        assert codes == ["code-wrong"] * 4 + ["two-step-expired"]
+        assert codes == ["sign-in-code-wrong"] * 4 + ["two-step-expired"]
         r = b.post(two_step, json={"token": first, "code": code(seed)})
         assert r.status_code == 401 and r.json()["code"] == "two-step-expired"
         second = started()
@@ -244,7 +244,7 @@ def test_an_admins_reset_needs_the_password_again(server, admin_client):
     assert r.status_code == 204
     # Past the password, the reset is judged: Jane's two-step was never on.
     r = admin_client.post(f"/ui/api/users/{jane.id}/two-step/reset")
-    assert r.status_code == 409 and r.json()["errors"][0]["code"] == "two-step-off"
+    assert r.status_code == 409 and r.json()["errors"][0]["code"] == "two-step-already-off"
 
 
 def test_a_two_step_sign_in_from_a_new_address_is_emailed(server, frozen):
@@ -423,7 +423,11 @@ def test_turning_it_off_while_it_is_off_is_refused_with_the_words_shown(server):
     make_user(server, "jane")
     r = sign_in(server, "jane").post("/ui/api/profile/two-step/off")
     words = "Cannot turn off two-step sign-in: it is already off."
-    assert (r.status_code, r.json()["code"], r.json()["detail"]) == (409, "two-step-off", words)
+    assert (r.status_code, r.json()["code"], r.json()["detail"]) == (
+        409,
+        "two-step-already-off",
+        words,
+    )
     [error] = r.json()["errors"]
     assert (error["field"], error["code"], error["message"]) == (None, "two-step-off", words)
 

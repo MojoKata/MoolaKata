@@ -1347,7 +1347,7 @@ def test_linking_a_purchase_that_isnt_there_says_so(doe):
 
     r = make(doe.jane, "Gift", description="X", people=[doe.lisa], status="bought",
              occasionYear=2026, transactionId=new_id("Txn"))  # fmt: skip
-    assert _said_at(r) == [("transactionId", "not-found", "No such transaction.")]
+    assert _said_at(r) == [("transactionId", "transaction-not-found", "No such transaction.")]
 
 
 def test_a_gift_keeps_a_store_trimmed_blanks_as_none_and_a_thank_you_only_once_received(doe):
@@ -1379,7 +1379,7 @@ def test_a_gift_in_a_plan_one_doesnt_give_in_is_no_such_plan(doe):
     r = make(doe.john, "Gift", description="X", planId=p["id"], people=[doe.lisa])
     assert (r.status_code, _said_at(r)) == (
         404,
-        [("planId", "not-found", "No such gift plan.")],
+        [("planId", "gift-plan-not-found", "No such gift plan.")],
     )
 
 

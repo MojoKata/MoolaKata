@@ -248,7 +248,7 @@ def test_a_portfolios_name_benchmark_and_accounts_are_checked_saying_why(server)
     assert errors(r) == [
         ("name", "name-too-long", "At most 80 characters."),
         ("benchmark", "benchmark-invalid", "Must be a benchmark such as VT, SPY or a 60/40 mix."),
-        ("accountIds", "account-unknown", "Must be accounts you own or that are shared with you."),
+        ("accountIds", "account-unshared", "Must be accounts you own or that are shared with you."),
     ]
 
 
@@ -392,7 +392,7 @@ def test_a_portfolio_is_deleted_by_its_owner_alone_and_recorded_as_theirs(server
     r = remove(johns, "Portf", johns.get(f"/ui/api/portfolios/{p['id']}").json())
     assert r.status_code == 403, r.text
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        (None, "owner-only", "Only the portfolio's owner can do this.")
+        (None, "owner-only-record", "Only the portfolio's owner can do this.")
     ]
     assert (
         remove(janes, "Portf", janes.get(f"/ui/api/portfolios/{p['id']}").json()).status_code == 200

@@ -1016,7 +1016,7 @@ def test_an_item_its_valuations_and_improvements_not_there_or_deleted_are_not_fo
     assert drop(jane, "Item", path).status_code == 200
     for got in (jane.get(path), jane.get(f"/ui/api/items/{new_id('Item')}")):
         assert (got.status_code, got.json()["code"], got.json()["detail"]) == (
-            404, "not-found", "No such item."
+            404, "item-not-found", "No such item."
         )  # fmt: skip
 
 
@@ -1157,7 +1157,7 @@ def test_an_improvement_says_what_was_done_for_more_than_nothing_on_a_day_not_ah
         return make(jane, "Imprv", **{**body, **kw})
 
     missing = [("description", "description-missing", "This field is required.")]
-    nothing = [("amount", "amount-invalid", "Must be more than zero.")]
+    nothing = [("amount", "amount-not-positive", "Must be more than zero.")]
     assert refused(improvement(description="  ")) == missing
     assert refused(improvement(amount="0")) == nothing
     ahead = [("date", "date-ahead", "Not after today.")]

@@ -495,7 +495,7 @@ def test_only_an_admin_merges_and_a_stale_one_is_refused(people):
     assert answer(merge(jane, source, pets["id"])) == (
         403,
         None,
-        "admins-only",
+        "admins-only-merge",
         "Only admins merge categories.",
     )
     assert next(x for x in admin.get("/ui/api/categories").json()["items"] if x["id"] == pet["id"])[

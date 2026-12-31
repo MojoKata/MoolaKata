@@ -289,7 +289,7 @@ def test_any_other_problem_sending_refuses_the_correction_whole(admin_client, se
     eve, old = _invite_eve(admin_client, server)
 
     def broken(*a, **k):
-        raise Problem(503, "mail-down", "The mail relay is down.")
+        raise Problem(503, "mail-down", {}, said="The mail relay is down.")
 
     monkeypatch.setattr(accounts, "_send_invitation", broken)
     r = change(admin_client, "User", eve, email="eve@home.lan")
@@ -938,9 +938,7 @@ def test_a_deleted_or_linked_user_signs_in_by_no_login_and_holds_no_username_or_
     them nor holds them. A live local user's are theirs, and their email address another's is
     refused in the words shown. Read unscoped, where no access view leaves a deleted user out."""
     w = _admins_world(server)
-    taken = [
-        FieldError("email", "email-taken", "Already taken: another user has this email address.")
-    ]
+    taken = [FieldError("email", "email-taken-user")]
     with server.db.read(unscoped="test") as s:
         logins = ("eve", "fay", "eve@home.lan", "fay@home.lan")
         assert [accounts.by_login(s, x) for x in logins] == [None] * 4
@@ -957,7 +955,7 @@ def test_an_email_address_is_up_to_254_characters(server):
     with server.db.read(unscoped="test") as s:
         assert accounts._email_problems(s, "a" * 245 + "@home.lan", None) == []
         assert accounts._email_problems(s, "a" * 246 + "@home.lan", None) == [
-            FieldError("email", "email-invalid", "Must be an email address.")
+            FieldError("email", "email-invalid")
         ]
 
 
@@ -1088,9 +1086,7 @@ def test_a_name_is_one_line_of_at_most_80_characters_refused_at_its_field(name, 
 def test_a_username_a_user_holds_is_taken_at_its_field_with_the_words_shown(server):
     make_user(server, "ann")
     with server.db.read(unscoped="test") as s:
-        assert accounts._username_problems(s, "ann") == [
-            FieldError("username", "username-taken", "Already taken: choose another username.")
-        ]
+        assert accounts._username_problems(s, "ann") == [FieldError("username", "username-taken")]
         assert accounts._username_problems(s, "bob") == []
 
 
@@ -1704,7 +1700,7 @@ def test_a_rename_to_someone_here_is_refused_with_their_name_unless_birth_years_
         409,
         "person-exists",
         "Max Ray is already here.",
-        [FieldError("displayName", "person-exists", "Max Ray is already here.")],
+        [FieldError("displayName", "person-exists", {"name": "Max Ray"})],
     )
     with server.db.tx(unscoped="test") as s:
         accounts.rename(s, s.get(User, eve.id), "Zoe Park")
@@ -1796,7 +1792,7 @@ def test_a_group_named_blank_is_refused_at_its_name_and_made_nowhere(server):
         accounts.create_group(
             s, accounts.by_login(s, "admin"), "", [], group_id=ids.new_id("Group")
         )
-    assert e.value.errors == [FieldError("name", "name-required", "This field is required.")]
+    assert e.value.errors == [FieldError("name", "name-required")]
     assert _new_activity(server, before) == []
 
 
@@ -1813,9 +1809,9 @@ def test_a_group_name_another_group_holds_in_any_case_is_refused_at_its_name_say
         )
     assert (e.value.status, e.value.code, e.value.detail, e.value.errors) == (
         422,
-        "name-taken",
+        "group-name-taken",
         "Already taken: another group has this name.",
-        [FieldError("name", "name-taken", "Already taken: another group has this name.")],
+        [FieldError("name", "group-name-taken")],
     )
 
 
@@ -1974,7 +1970,7 @@ def test_a_group_member_is_a_live_local_user_or_refused_at_its_field(server, who
     assert (e.value.status, e.value.code, e.value.errors) == (
         422,
         "user-unknown",
-        [FieldError("memberIds", "user-unknown", "Must be existing users.")],
+        [FieldError("memberIds", "user-unknown")],
     )
     assert _members(server, group_id) == [amy.id]
     assert _new_activity(server, ids_before) == []

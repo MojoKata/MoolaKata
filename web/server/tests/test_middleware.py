@@ -27,7 +27,7 @@ def test_changes_need_the_apps_own_origin(bare_client):
     for headers in ({}, {"Origin": "https://evil.example"}, {"Origin": "http://mk.test.evil"}):
         r = bare_client.post("/ui/api/anything", json={}, headers=headers)
         assert r.status_code == 403, headers
-        assert r.json()["code"] == "origin-refused"
+        assert r.json()["code"] == "page-origin-refused"
         assert r.json()["detail"] == "This request did not come from this server's own page."
     r = bare_client.post("/ui/api/anything", json={}, headers={"Origin": "http://mk.test"})
     assert r.status_code == 404
@@ -722,7 +722,7 @@ def test_an_address_that_isnt_one_is_outside_every_range():
 
     mw = AddressRanges(app, lambda: {"app": ["10.0.0.0/8"]})
     status, code, detail, _ = _refusal(*_asgi(mw, "/ui/api/x", client=("testclient", 1)))
-    assert (status, code, detail) == (404, "not-found", "Not found.")
+    assert (status, code, detail) == (404, "not-found", "Not found")
     starts, _ = _asgi(mw, "/healthz", client=("testclient", 1))
     assert starts[0]["status"] == 200
 
@@ -741,7 +741,7 @@ def test_a_connection_with_no_client_address_is_outside_every_range():
     starts, _ = _asgi(mw, "/healthz", client=None)
     assert starts[0]["status"] == 200
     status, code, detail, _ = _refusal(*_asgi(mw, "/ui/api/x", client=None))
-    assert (status, code, detail) == (404, "not-found", "Not found.")
+    assert (status, code, detail) == (404, "not-found", "Not found")
 
 
 @pytest.mark.parametrize(

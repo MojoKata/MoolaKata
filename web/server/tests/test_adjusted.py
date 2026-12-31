@@ -571,9 +571,7 @@ def test_a_deliverables_refusal_names_its_contract_and_its_part(jane):
 def test_a_deliverable_part_needs_a_symbol_and_shares_above_zero(server, part):
     with server.db.tx(unscoped="test") as s, pytest.raises(Problem) as e:
         adjust.check_deliverable(s, [{"symbol": "MSFT", "shares": "100"}, part], "c.0.deliverable")
-    assert e.value.errors == [
-        FieldError("c.0.deliverable.1", "deliverable-invalid", "Must be a symbol and its shares.")
-    ]
+    assert e.value.errors == [FieldError("c.0.deliverable.1", "deliverable-invalid")]
 
 
 def test_a_deliverable_part_of_any_shares_above_zero_is_kept_under_its_symbol(server):

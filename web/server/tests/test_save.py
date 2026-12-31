@@ -14,8 +14,8 @@ from typing import Annotated, Literal
 import pytest
 from pydantic import Field, ValidationError, create_model
 
-from moolakata import clock, ids
-from moolakata.errors import REFUSED, Problem, refuse
+from moolakata import clock, errors, ids, words
+from moolakata.errors import Problem, refuse
 from moolakata.ids import SYSTEM
 from moolakata.store.entities.giving import Donation, Organization
 from moolakata.ui import save
@@ -40,7 +40,7 @@ class DonIn(Model):
 def _mine(ctx, entity, record_id):
     r = ctx.s.get(entity, record_id)
     if r is None or r.deleted or r.ownerId != ctx.caller.id:
-        raise Problem(404, "not-found", "Not found.")
+        raise Problem(404, "not-found", {}, said="Not found.")
     return r
 
 
@@ -394,32 +394,32 @@ KINDS_REFUSED = [
 ]
 
 
-# The words of a kind that names its bound, the model's own (R3.11): an int grouped, a decimal
-# and a float without trailing zeros.
+# The bound a kind names, the model's own (R3.11), as a value: an int, a decimal and a float
+# without trailing zeros.
 BOUND_NAMED = {
-    "string_too_short": "At least 2 characters.",
-    "string_too_long": "At most 2 characters.",
-    "greater_than": "Must be more than 1,000.",
-    "greater_than_equal": "At least 1.",
-    "less_than": "Must be less than 2.5.",
-    "less_than_equal": "At most 0.5.",
-    "too_short": "At least 1.",
-    "too_long": "At most 1.",
+    "string_too_short": {"min_length": 2},
+    "string_too_long": {"max_length": 2},
+    "greater_than": {"gt": 1000},
+    "greater_than_equal": {"ge": 1},
+    "less_than": {"lt": Decimal("2.5")},
+    "less_than_equal": {"le": 0.5},
+    "too_short": {"min_length": 1},
+    "too_long": {"max_length": 1},
 }
 
 
 @pytest.mark.parametrize(("kind", "value", "refusal"), KINDS_REFUSED)
 def test_each_kind_of_refusal_has_its_own_words_at_its_field(kind, value, refusal):
-    """R3.7 (GH #840 item 2): each kind of refusal is coded by its kind and says the words the
-    save keeps for it, at the field, named by its record; a bound, named (R3.11)."""
+    """R3.7 (GH #840 item 2): each kind of refusal is coded by its kind, at the field, named by
+    its record; a bound, named as a value (R3.11)."""
     model = create_model("Field", __base__=Model, value=(kind, ...))
     values = {} if value is ... else {"value": value}
     with pytest.raises(Problem) as e:
         save._fields(dataclasses.replace(ORG, fields=model), values, "Orgzn_rec")
     code = "invalid-" + refusal.replace("_", "-")
     assert (e.value.status, e.value.code) == (422, code)
-    assert [(x.field, x.code, x.message, x.id) for x in e.value.errors] == [
-        ("value", code, BOUND_NAMED.get(refusal, REFUSED[refusal]), "Orgzn_rec")
+    assert [(x.field, x.code, x.values, x.id) for x in e.value.errors] == [
+        ("value", code, BOUND_NAMED.get(refusal, {}), "Orgzn_rec")
     ]
 
 
@@ -427,9 +427,10 @@ def test_every_kind_of_refusal_with_words_is_tried():
     """Each kind the save words is one a test here tries (a field not in the record, below),
     so none goes unchecked."""
     tried = [k for _, _, k in KINDS_REFUSED] + ["extra_forbidden"]
-    assert {k for k, w in REFUSED.items() if "{" in w} == set(BOUND_NAMED)
-    # A field not of its record's kind is the kinds' own checks' to refuse (test_not_of_kind).
-    assert sorted(set(REFUSED) - {"not-of-kind"}) == sorted(tried)
+    named = {k for k in errors.REFUSED if words.MESSAGES.names(errors.refused_code(k))}
+    assert named == set(BOUND_NAMED)
+    # JSON that does not parse is refused before any field is read (test_errors_problem_document).
+    assert sorted(set(errors.REFUSED) - {"json_invalid"}) == sorted(tried)
 
 
 def test_a_field_not_in_the_record_and_any_other_kind_of_refusal_say_their_words():
@@ -440,9 +441,9 @@ def test_a_field_not_in_the_record_and_any_other_kind_of_refusal_say_their_words
     kind = dataclasses.replace(ORG, fields=model)
     with pytest.raises(Problem) as e:
         save._fields(kind, {"value": "x", "other": 1}, "Orgzn_rec")
-    assert [(x.field, x.code, x.message) for x in e.value.errors] == [
-        ("value", "invalid-dict-type", "Not accepted."),
-        ("other", "invalid-extra-forbidden", "Not a field of this record."),
+    assert [(x.field, x.code, x.values) for x in e.value.errors] == [
+        ("value", "invalid-value", {}),
+        ("other", "invalid-extra-forbidden", {}),
     ]
     with pytest.raises(Problem) as e:
         save._fields(kind, "x", "Orgzn_rec")  # type: ignore[arg-type]
@@ -689,7 +690,7 @@ def test_a_filed_years_check_that_fails_otherwise_fails_the_save(admin_client, m
     from moolakata.taxes import closed
 
     def broken(s):
-        raise Problem(409, "something-else", "Not a filed year's question.")
+        raise Problem(409, "something-else", {}, said="Not a filed year's question.")
 
     monkeypatch.setattr(closed, "check", broken)
     r = post(admin_client, [create("Orgzn", new("Orgzn"), name="Mine")])

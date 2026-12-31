@@ -343,7 +343,7 @@ def test_the_table_is_read():
 # Words that came into the table from places this rule did not read before (the gate's answers
 # and an HTTP error's, S17.3.11), each to be reworded by the message sweep's next step.
 REWORD = {
-    "http-error", "request-too-large", "server-error", "starting", "uploads-busy",
+    "http-error", "too-large", "server-error", "starting", "uploads-busy",
     "uploads-in-flight",
 }  # fmt: skip
 

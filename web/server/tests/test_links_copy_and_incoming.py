@@ -503,7 +503,7 @@ def test_a_link_gone_by_the_time_a_change_answers_is_not_found(server, fixed):
             links._act(request, caller, link_id, lambda srv: None)
         assert (e.value.status, e.value.code, e.value.detail) == (
             404,
-            "not-found",
+            "link-not-found",
             "No such link.",
         ), link_id
 
@@ -521,7 +521,7 @@ def test_an_access_key_is_refused_for_a_link_not_there_with_one_or_not_active(
         r = admin_client.post(f"/ui/api/settings/links/{link_id}/copy-key")
         return r.status_code, r.json()["code"], r.json()["detail"]
 
-    assert refused(ids.new_id("Link")) == (404, "not-found", "No such link.")
+    assert refused(ids.new_id("Link")) == (404, "link-not-found", "No such link.")
     assert refused(keyed) == (
         409,
         "key-exists",

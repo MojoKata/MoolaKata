@@ -246,7 +246,7 @@ def _plan_refusals(**fields) -> list[tuple]:
             [("name", "name-too-long", "At most 60 characters.")],
         ),
         ({"name": "Two\nlines"}, [("name", "name-not-one-line", "ONE_LINE")]),
-        ({"month": 0}, [("month", "month-invalid", "Must be a month from 1 to 12.")]),
+        ({"month": 0}, [("month", "month-number-invalid", "Must be a month from 1 to 12.")]),
         ({"month": None}, [("month", "month-required", "This field is required.")]),
         ({"day": None}, [("day", "day-required", "This field is required.")]),
         ({"month": 4, "day": 31}, [("day", "day-not-in-month", "Must be a day its month has.")]),
@@ -333,7 +333,7 @@ def test_a_plans_receivers_are_refused_in_words(doe):
                 )
             ],
         ),
-        ("birthday", [new_id("Persn")], [("receivers", "not-found", "Someone not here.")]),
+        ("birthday", [new_id("Persn")], [("receivers", "someone-not-here", "Someone not here.")]),
     ]
     for occasion, receivers, errors in cases:
         extra = {"holiday": "christmas"} if occasion == "holiday" else {}

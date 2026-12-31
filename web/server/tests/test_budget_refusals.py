@@ -116,7 +116,7 @@ def test_a_budget_is_made_only_as_tracking_or_envelope():
         _make_budget(None, None, SimpleNamespace(method="zero", name="Try"), "Bdgt-try")
     p = refusal.value
     assert (p.status, p.code, p.detail) == (422, "method-invalid", "Must be tracking or envelope.")
-    assert p.errors == [FieldError("method", "method-invalid", "Must be tracking or envelope.")]
+    assert p.errors == [FieldError("method", "method-invalid")]
 
 
 @pytest.mark.parametrize(
@@ -248,12 +248,8 @@ def test_a_lines_cadence_is_monthly_or_yearly_and_overspending_carried_or_next()
                          fromMonth=dt.date(2026, 10, 1))  # fmt: skip
     cats = {"Cat_food": SimpleNamespace(kind="expense")}
     assert _line_errors(None, SimpleNamespace(reserves=False), ln, cats, set()) == [
-        FieldError("cadence", "cadence-invalid", "Must be monthly or yearly."),
-        FieldError(
-            "overspend",
-            "overspend-invalid",
-            "Must be carried negative, or from next month's To Budget.",
-        ),
+        FieldError("cadence", "cadence-invalid"),
+        FieldError("overspend", "overspend-invalid"),
     ]
 
 
@@ -377,7 +373,7 @@ def test_a_move_is_of_more_than_nothing_between_categories_with_a_short_note(ser
         refused(
             move(c, b, **base, amount=nothing),
             "amount",
-            "amount-invalid",
+            "amount-nothing",
             "Must be more than nothing.",
         )
     refused(
@@ -397,7 +393,7 @@ def test_a_move_is_of_more_than_nothing_between_categories_with_a_short_note(ser
         "A move is not changed: delete it, and move again.",
     )
     saved(remove(c, "BdgMv", made))
-    refused(remove(c, "BdgMv", made), None, "not-found", "No such move.", 404)
+    refused(remove(c, "BdgMv", made), None, "move-not-found", "No such move.", 404)
 
 
 def test_a_reader_of_a_budget_is_refused_deleting_its_move(server, frozen):
@@ -491,11 +487,17 @@ def test_landed_money_is_given_only_from_where_it_landed_to_a_reserve_held_there
     interest = add(c, savings["id"], "4.00", "2026-10-02", payee="Interest", kind="interest")
     fee = add(c, savings["id"], "-2.00", "2026-10-03", payee="Fee")
     refused(
-        landed(c, b, fee, {roof: "2.00"}), "transactionId", "not-found", "No such money landed."
+        landed(c, b, fee, {roof: "2.00"}),
+        "transactionId",
+        "landing-not-found",
+        "No such money landed.",
     )
     gone = {**interest, "id": new_id("Txn")}
     refused(
-        landed(c, b, gone, {roof: "1.00"}), "transactionId", "not-found", "No such money landed."
+        landed(c, b, gone, {roof: "1.00"}),
+        "transactionId",
+        "landing-not-found",
+        "No such money landed.",
     )
     refused(
         landed(c, b, interest, {cat["Food"]: "4.00"}),
@@ -506,25 +508,30 @@ def test_landed_money_is_given_only_from_where_it_landed_to_a_reserve_held_there
     refused(
         landed(c, b, interest, {roof: "4.00"}, month_="2026-09-01"),
         "month",
-        "month-invalid",
+        "move-month-invalid",
         "Must be the month it landed, or one after.",
     )
     for amount in ("0", "4.01"):
         refused(
             landed(c, b, interest, {roof: amount}),
             "amount",
-            "amount-invalid",
+            "amount-over-unassigned",
             "No more than is unassigned of it.",
         )
     fields = {"budgetId": b["id"], "month": "2026-10-01", "fromCategoryId": cat["Food"],
               "toCategoryId": roof, "amount": "1.00", "transactionId": interest["id"]}  # fmt: skip
     op = {"op": "create", "entity": "BdgMv", "id": new_id("BdgMv"), "fields": fields}
-    refused(save(c, op), "fromCategoryId", "move-invalid", "Must come from where the money landed.")
+    refused(
+        save(c, op),
+        "fromCategoryId",
+        "move-source-invalid",
+        "Must come from where the money landed.",
+    )
     assert landed(c, b, interest, {roof: "4.00"}).status_code == 200
 
 
-NO_MONEY_LANDED = ("transactionId", "not-found", "No such money landed.")
-NOT_UNASSIGNED = ("amount", "amount-invalid", "No more than is unassigned of it.")
+NO_MONEY_LANDED = ("transactionId", "landing-not-found", "No such money landed.")
+NOT_UNASSIGNED = ("amount", "amount-over-unassigned", "No more than is unassigned of it.")
 NO_RESERVE_HELD = ("transactionId", "no-reserve-held", "No reserve is held where it landed.")
 
 
@@ -607,7 +614,7 @@ def test_landed_money_is_what_the_giver_counts_as_landed(server, frozen):
 def test_the_budgets_of_a_transaction_not_there_are_not_found(server, frozen):
     c, *_ = setup_budget(server)
     r = c.get(f"/ui/api/transactions/{new_id('Txn')}/budgets")
-    problem(r, 404, "not-found", "No such transaction.")
+    problem(r, 404, "transaction-not-found", "No such transaction.")
 
 
 # ---------- a budget's accounts over months (S7.1.7) ----------
@@ -628,19 +635,19 @@ def test_a_budgets_accounts_are_the_owners_to_choose_in_whole_months(server, fro
     refused(
         save(c, _ba(b, theirs["id"])),
         "accountId",
-        "account-unknown",
+        "account-unshared",
         "Must be accounts you own or that are shared with you.",
     )
     refused(
         save(c, _ba(b, savings["id"], fromMonth="2026-10-15")),
         "fromMonth",
-        "month-invalid",
+        "month-not-first-day",
         "Must be a month: its first day.",
     )
     refused(
         save(c, _ba(b, savings["id"], untilMonth="2026-10-02")),
         "untilMonth",
-        "month-invalid",
+        "month-not-first-day",
         "Must be a month: its first day.",
     )
     refused(
@@ -673,7 +680,7 @@ def test_a_budgets_accounts_are_the_owners_to_choose_in_whole_months(server, fro
     refused(
         save(bob, _ba(b, theirs["id"])),
         "budgetId",
-        "owner-only",
+        "owner-only-record",
         "Only the budget's owner can do this.",
         403,
     )

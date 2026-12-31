@@ -280,7 +280,7 @@ def test_an_accounts_institution_account_changes_alone_and_a_removed_connection_
     assert admin.post("/ui/api/settings/connector/unpair").status_code == 200
     r = edit(c, "Acct", path, connectionId=cid, syncAccount="Checking ••4417")
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("connectionId", "not-found", "Must be one of your own connections.")
+        ("connectionId", "connection-not-own", "Must be one of your own connections.")
     ]
 
 
@@ -444,7 +444,7 @@ def test_a_connections_name_and_settings_are_refused_at_their_field(server, pair
         return next(x for x in mine if x["id"] == cid)
 
     r = change(c, "Conn", made, label=" ")
-    refused(r, "label", "label-invalid", "Must be a name of up to 60 letters.")
+    refused(r, "label", "connection-label-invalid", "Must be a name of up to 60 letters.")
     # Saved as it was: nothing changes and nothing is recorded; the name alone changes alone.
     assert change(c, "Conn", now(), label="Credit union", settings=base).status_code == 200
     assert updates() == 0
@@ -567,7 +567,11 @@ def test_a_connection_is_its_callers_own_only_while_it_is_live(server, paired):
             try:
                 return _mine(s, Caller(s.get(User, who), None, False), cid).id == cid
             except Problem as e:
-                assert (e.status, e.code, e.detail) == (404, "not-found", "No such connection.")
+                assert (e.status, e.code, e.detail) == (
+                    404,
+                    "connection-not-found",
+                    "No such connection.",
+                )
                 return False
 
     def setting(state: str, deleted: bool = False) -> None:
@@ -658,7 +662,7 @@ def test_a_removed_connection_is_named_by_no_account(server, paired):
     aid = account(server, jane)
     r = edit(c, "Acct", f"/ui/api/accounts/{aid}", connectionId=gone, syncAccount="Checking")
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("connectionId", "not-found", "Must be one of your own connections.")
+        ("connectionId", "connection-not-own", "Must be one of your own connections.")
     ]
 
 
@@ -706,7 +710,7 @@ def test_a_connections_change_keeps_its_driver_and_settings_and_records_the_fiel
     r = change(c, "Conn", made, driver="ofx-direct", settings=ofx)
     refused(r, "driver", "driver-fixed", "Cannot change a connection's driver: make another.")
     r = change(c, "Conn", made, label="x" * 61)
-    refused(r, "label", "label-invalid", "Must be a name of up to 60 letters.")
+    refused(r, "label", "connection-label-invalid", "Must be a name of up to 60 letters.")
     # The name alone, its settings left out: they stay as they were.
     made = saved(change(c, "Conn", made, label=" J "))
     assert (made["label"], made["settings"]) == ("J", schwab)

@@ -1157,7 +1157,7 @@ def test_a_shared_projection_shows_on_a_dashboard_when_its_receiver_asks(server,
     (e,) = r.json()["errors"]
     assert (e["field"], e["code"], e["message"]) == (
         "shownProjectionIds",
-        "projection-unknown",
+        "projection-unshared",
         "Must be a projection shared with you.",
     )
 

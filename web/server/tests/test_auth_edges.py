@@ -14,6 +14,7 @@ from sqlalchemy import select
 from told import kinds, mails
 
 from moolakata import clock, ids, settings, timezones
+from moolakata import words as table
 from moolakata.auth import passwords, sessions, signup
 from moolakata.auth import users as accounts
 from moolakata.auth.tokens import digest, new_token
@@ -148,14 +149,13 @@ def test_a_new_password_past_1024_characters_is_refused(server):
 
 
 def test_the_first_admins_name_is_one_line(store, keyed_config):
-    from moolakata import people
     from moolakata.app import Server
 
     srv = Server(config=keyed_config, store=store, ready=True)
     first = {"sex": "female", "email": "pat@home.lan", "password": NEW_PW}
     with new_client(srv) as c:
         r = c.post("/ui/api/welcome/admin", json={**first, "displayName": "Pat\nTester"})
-    refused(r, 422, "displayName", "name-not-one-line", people.ONE_LINE)
+    refused(r, 422, "displayName", "name-not-one-line", table.text("name-not-one-line"))
 
 
 # ---------- signing in (S10.1, S13.7.5) ----------
@@ -687,7 +687,7 @@ def test_a_tokens_scope_is_one_of_two_and_a_token_is_never_changed(server):
          "Must be a day that month has."),
         ({"alertEmails": "hourly"}, "alertEmails", "choice-invalid",
          "Must be each alert, a daily summary or none."),
-        ({"bitcoinUnit": "mbtc"}, "bitcoinUnit", "choice-invalid", "Must be BTC or sats."),
+        ({"bitcoinUnit": "mbtc"}, "bitcoinUnit", "sats-choice-invalid", "Must be BTC or sats."),
         ({"avatar": "data:image/png;base64," + "A" * 300_000}, "avatar", "avatar-invalid",
          "Must be a PNG, JPEG or WebP image of up to 192 KB."),
     ],
@@ -752,7 +752,7 @@ def test_a_common_password_is_refused_in_any_case(password):
     "SunfloweR" nor "SUNFLOWER"."""
     assert passwords.problem(password, 1) == (
         "password-too-common",
-        "Too common: this password is on the list of the most common ones. Choose another.",
+        {},
     )
 
 
@@ -1125,7 +1125,7 @@ def test_a_request_not_waiting_for_a_decision_is_not_found_with_the_words_shown(
             signup._waiting_request(s, rid)
         assert (missing.value.status, missing.value.code, missing.value.detail) == (
             404,
-            "not-found",
+            "request-not-waiting",
             "That request is not waiting for a decision.",
         )
 
@@ -1398,8 +1398,8 @@ def test_a_profile_takes_each_value_on_its_bounds(server, values):
          "Must be a name on one line, without tabs or control characters."),
         ({"birthMonth": 1, "birthDay": 32}, "birthDay", "birthday-not-in-month",
          "Must be a day that month has."),
-        ({"birthYear": 1899}, "birthYear", "year-invalid", "Must be a year, such as 1979."),
-        ({"birthYear": 2101}, "birthYear", "year-invalid", "Must be a year, such as 1979."),
+        ({"birthYear": 1899}, "birthYear", "profile-year-invalid", "Must be a year, such as 1979."),
+        ({"birthYear": 2101}, "birthYear", "profile-year-invalid", "Must be a year, such as 1979."),
         ({"activeBudgetId": None}, "activeBudgetId", "budget-required",
          "This field is required."),
     ],

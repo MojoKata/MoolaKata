@@ -8,7 +8,7 @@ from conftest import make_user, sign_in
 from edits import create, saved
 from test_accounts import add, new_account
 
-from moolakata import clock, corporate
+from moolakata import clock, corporate, words
 
 T0 = dt.datetime(2026, 10, 13, 12, tzinfo=dt.UTC)
 
@@ -53,7 +53,6 @@ def test_a_refused_action_is_its_first_refusals_code_and_words(server, jane):
     """A refusal of several fields answers, as a whole, with the first one's code and words,
     each at its field beside it (R3.7), as every refusal does; the save wraps it in its own,
     so the action's checks are asked directly."""
-    from moolakata import corporate
     from moolakata.errors import Problem
     from moolakata.store.entities.accounts import Account, Instrument
 
@@ -85,7 +84,7 @@ def test_a_spin_off_or_a_merger_into_shares_is_refused_without_its_ratio(jane, k
     paid in shares, never read as one for one."""
     a, fb = _holding(jane)
     assert _refused(_action(jane, a, fb, kind, **fields)) == [
-        ("ratio", "ratio-required", corporate.RATIO_REQUIRED[kind])
+        ("ratio", "ratio-required", words.text("ratio-required", {"kind": kind}))
     ]
 
 
@@ -250,7 +249,7 @@ def test_undoing_an_action_deletes_its_live_leg_and_no_other_row_pointing_at_it(
     """S2.4: deleting either leg of an action deletes the other, by who deleted it. A row of
     another kind pointing at the leg, or a leg deleted already (by someone else, earlier), is
     left as it is: no save makes either, so both are made by hand."""
-    from moolakata import corporate, ids
+    from moolakata import ids
     from moolakata.store.entities.accounts import Transaction
 
     bob = make_user(server, "bob").id

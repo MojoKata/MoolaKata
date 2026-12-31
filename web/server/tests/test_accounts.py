@@ -6,9 +6,12 @@ import pytest
 from conftest import make_user, sign_in
 from edits import asked, change, create, edit, make, new_id, reconcile, remove, saved
 
+from moolakata import words as table
 from moolakata.dev.waits import eventually
-from moolakata.errors import REQUIRED
 from moolakata.ids import SYSTEM
+
+# A missing value's words, the message table's (S17.3.11).
+REQUIRED = table.text("name-required")
 
 FIX = Path(__file__).parent / "fixtures"
 
@@ -971,7 +974,7 @@ def test_a_write_share_changes_an_accounts_notes_and_none_of_its_settings(server
         r = edit(j, "Acct", accounts[kind], **sent)
         assert r.status_code == 403, (sent, r.text)
         assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-            (None, "owner-only", "Only the account's owner changes its settings.")
+            (None, "account-owner-only", "Only the account's owner changes its settings.")
         ], sent
     assert edit(c, "Acct", accounts["savings"], **opening).status_code == 200
     for f, v in (("openingBalance", "300.00"), ("openingDate", "2026-01-05")):

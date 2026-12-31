@@ -77,8 +77,8 @@ def problem(r, status, code, words):
          "Must be a day that month has."),
         ({"birthMonth": 5}, "birthDay", "birthday-no-day", "Must have a day."),
         ({"birthDay": 5}, "birthMonth", "birthday-no-month", "Must have a month."),
-        ({"birthYear": 1905}, "birthYear", "year-invalid", "Must be a year of birth."),
-        ({"birthYear": 2027}, "birthYear", "year-invalid", "Must be a year of birth."),
+        ({"birthYear": 1905}, "birthYear", "birth-year-invalid", "Must be a year of birth."),
+        ({"birthYear": 2027}, "birthYear", "birth-year-invalid", "Must be a year of birth."),
         ({"diedOn": "2026-10-14"}, "diedOn", "died-on-invalid",
          "Must be a day since their birth, not ahead."),
         ({"birthYear": 1950, "diedOn": "1949-12-31"}, "diedOn", "died-on-invalid",
@@ -557,7 +557,7 @@ def test_a_relationship_is_changed_by_those_in_it_and_once_gone_is_not_found(two
     lisa, bart = add(jane, "Lisa Doe"), add(jane, "Bart Doe", "male")
     r = relate(jane, me(jane), lisa["id"], "child")
     theirs = relate(admin_client, lisa["id"], bart["id"], "family", label="Cousins")
-    refused(change(john, "Rltn", theirs, label="Pals"), None, "not-in-it",
+    refused(change(john, "Rltn", theirs, label="Pals"), None, "not-in-it-change",
             "Only an admin can change a relationship you are not in.", 403)  # fmt: skip
     assert remove(jane, "Rltn", r).status_code == 200
     refused(change(jane, "Rltn", r, fromDate="2018-01-01"), None, "not-found", "Not found", 404)
@@ -860,8 +860,8 @@ def test_a_relationships_refusals_are_all_given_the_first_its_problems_own(db):
     assert (e.value.status, e.value.code, e.value.detail) == (
         422, "relation-invalid", "Must be one of the relations.")  # fmt: skip
     assert e.value.errors == [
-        FieldError("relation", "relation-invalid", "Must be one of the relations."),
-        FieldError("person2Id", "same-person", "Must be two different people."),
+        FieldError("relation", "relation-invalid"),
+        FieldError("person2Id", "same-person"),
     ]
 
 
@@ -876,7 +876,7 @@ def test_a_relationship_ends_after_the_day_it_begins(db):
                             relation="friend", fromDate=day, toDate=day)  # fmt: skip
         with pytest.raises(Problem) as e:
             people.check(s, same)
-    assert e.value.errors == [FieldError("toDate", "dates-invalid", "Must end after it begins.")]
+    assert e.value.errors == [FieldError("toDate", "dates-invalid")]
 
 
 def test_at_most_one_spouse_at_a_time_a_marriage_ending_the_day_the_other_begins(db):
@@ -1428,7 +1428,7 @@ def test_a_person_of_neither_sex_is_refused_at_sex_in_its_words(db):
         422,
         "sex-invalid",
         "Must be female or male.",
-        [FieldError("sex", "sex-invalid", "Must be female or male.")],
+        [FieldError("sex", "sex-invalid")],
     )
 
 

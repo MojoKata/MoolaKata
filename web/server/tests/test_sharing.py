@@ -280,7 +280,7 @@ def test_a_grant_names_one_active_user_or_group_once(server, admin_client):
     _refused(create(c["jane"], "AcShr", **grant), 422, "userId", "grantee-missing",
              "Must be a user or a group.")  # fmt: skip
     for who in (u["jane"].id, ids_new("User")):  # oneself, or no one
-        _refused(create(c["jane"], "AcShr", **grant, userId=who), 422, "userId", "user-unknown",
+        _refused(create(c["jane"], "AcShr", **grant, userId=who), 422, "userId", "user-not-listed",
                  "Must be a user from the list.")  # fmt: skip
     g = make(admin_client, "Group", name="Household", memberIds=[u["john"].id]).json()
     both = {**grant, "userId": u["john"].id, "groupId": g["id"]}
@@ -288,7 +288,7 @@ def test_a_grant_names_one_active_user_or_group_once(server, admin_client):
     from moolakata import ids
 
     _refused(create(c["jane"], "AcShr", **grant, groupId=ids.new_id("Group")), 422, "groupId",
-             "group-unknown", "Must be a group from the list.")  # fmt: skip
+             "group-not-listed", "Must be a group from the list.")  # fmt: skip
     idle = make(admin_client, "Group", name="Idle", memberIds=[u["bart"].id]).json()
     saved(change(admin_client, "Group", idle, active=False))
     _refused(create(c["jane"], "AcShr", **grant, groupId=idle["id"]), 422, "groupId",
@@ -326,7 +326,8 @@ def test_a_grant_to_a_linked_server_is_read_only_and_needs_its_link_live(server)
         s.get(User, gone).active = False
     grant = {"targetId": a["id"]}
     _refused(create(c["jane"], "AcShr", **grant, userId=ann, allow="write"), 422, "allow",
-             "read-only", "Ann is on a linked server: shares there are read only.")  # fmt: skip
+             "linked-user-read-only",
+             "Ann is on a linked server: shares there are read only.")  # fmt: skip
     _refused(create(c["jane"], "AcShr", **grant, userId=ended, allow="read"), 422, "userId",
              "link-not-active", "That server's link is not active.")  # fmt: skip
     v = c["jane"].get(f"/ui/api/shares/account/{a['id']}").json()

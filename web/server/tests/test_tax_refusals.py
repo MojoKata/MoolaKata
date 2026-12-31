@@ -193,7 +193,7 @@ def test_only_its_filers_add_an_account_and_each_once(server, jane):
     assert share(jane, "tax-book", b["id"], users={_me(dave): "write"}).status_code == 200
     share(jane, "account", acct["id"], users={_me(dave): "read"})
     _said(make(dave, "TxBkA", bookId=b["id"], accountId=acct["id"], counted=False), "bookId",
-          "filers-only", "Only its filers add or leave out accounts.", 403)  # fmt: skip
+          "filers-only-accounts", "Only its filers add or leave out accounts.", 403)  # fmt: skip
     assert (
         make(jane, "TxBkA", bookId=b["id"], accountId=acct["id"], counted=False).status_code == 200
     )
@@ -203,10 +203,11 @@ def test_only_its_filers_add_an_account_and_each_once(server, jane):
     (left,) = d["leftOut"]
     record = {"id": left["rowId"], "version": left["rowVersion"]}
     other = make(jane, "Acct", name="Checking", type="checking").json()
-    _said(change(jane, "TxBkA", record, accountId=other["id"]), "accountId", "account-fixed",
+    _said(change(jane, "TxBkA", record, accountId=other["id"]), "accountId",
+          "tax-book-account-fixed",
           "Cannot move this tax book's account to another book or account.")  # fmt: skip
     assert change(jane, "TxBkA", _unknown("TxBkA"), counted=True).status_code == 404
-    _said(change(dave, "TxBkA", record, counted=True), None, "filers-only",
+    _said(change(dave, "TxBkA", record, counted=True), None, "filers-only-accounts",
           "Only its filers add or leave out accounts.", 403)  # fmt: skip
     assert saved(change(jane, "TxBkA", record, counted=True))
     d = jane.get(f"/ui/api/tax-books/{b['id']}").json()
@@ -216,7 +217,7 @@ def test_only_its_filers_add_an_account_and_each_once(server, jane):
 def test_a_dependent_is_one_of_the_households_people_and_stays_in_its_book(jane):
     b = _book(jane)
     _said(make(jane, "TxDep", bookId=b["id"], personId=new_id("Persn"),
-               claimedAs="qualifying child", months=12), "personId", "person-unknown",
+               claimedAs="qualifying child", months=12), "personId", "person-not-of-household",
           "Must be one of the household's people.")  # fmt: skip
     kid = make(jane, "Persn", name="Lisa", sex="female", birthYear=2015).json()["id"]
     r = make(jane, "TxDep", bookId=b["id"], personId=kid, claimedAs="qualifying child",
@@ -276,7 +277,8 @@ def test_a_payment_stays_with_its_filing(jane):
 @pytest.mark.parametrize(
     ("fields", "field", "code", "words"),
     [
-        ({"direction": "sent"}, "direction", "direction-invalid", "Must be received or filed."),
+        ({"direction": "sent"}, "direction", "form-direction-invalid",
+         "Must be received or filed."),
         ({"form": " "}, "form", "form-missing", "This field is required."),
         ({"direction": "filed", "filingId": UNKNOWN_FILING}, "filingId", "filing-unknown",
          "Must be one of this book's filings."),

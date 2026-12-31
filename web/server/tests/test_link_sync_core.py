@@ -387,7 +387,7 @@ def test_a_document_its_person_cant_read_isnt_sent_and_one_sent_is_taken_back(
     listed = serve._rows
 
     def unreadable(srv, kind, c):
-        raise Problem(403, "forbidden", "Not this person's to read.")
+        raise Problem(403, "forbidden", {}, said="Not this person's to read.")
 
     def docs(opened):
         return {(d["itemId"], d["path"]) for p in opened for d in p["docs"]}

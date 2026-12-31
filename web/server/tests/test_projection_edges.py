@@ -279,11 +279,11 @@ def test_a_users_birth_year_not_set_is_set_in_their_profile(server, jane):
          "Must be an age or a date."),
         ("savings", {"until": {"age": 50, "personId": "Prsn_none"}}, "inputs.until.personId",
          "person-unknown", "Must be a person from the list."),
-        ("savings", {"until": {"date": "2030-01-01"}}, "inputs.until.date", "until-too-late",
+        ("savings", {"until": {"date": "2030-01-01"}}, "inputs.until.date", "until-past-target",
          "Must be before the target date."),
-        ("education", {"until": {"age": 18}}, "inputs.until.age", "until-too-late",
+        ("education", {"until": {"age": 18}}, "inputs.until.age", "until-past-school",
          "Must be before school starts."),
-        ("education", {"until": {"date": "2045-09-01"}}, "inputs.until.date", "until-too-late",
+        ("education", {"until": {"date": "2045-09-01"}}, "inputs.until.date", "until-past-school",
          "Must be before school starts."),
         ("education", {"until": {"age": 10, "person": 0}}, "inputs.until", "until-invalid",
          "Must be an age or a date."),
@@ -608,7 +608,7 @@ SAVING = {"target": 1000, "date": "2028-01-01", **SPENT}
             "savings target.")),
         ({"builtOn": {"kind": "loan"}}, "builtOn", "built-on-invalid",
          "Must say what it is built on."),
-        ({"builtOn": {**TYPED, "amount": "lots"}}, "builtOn.amount", "amount-invalid",
+        ({"builtOn": {**TYPED, "amount": "lots"}}, "builtOn.amount", "amount-not-amount",
          "Must be an amount."),
         ({"builtOn": {**TYPED, "allocation": {}}}, "builtOn.allocation", "allocation-invalid",
          "Must give each class's share from 0 to 100, with some of it held."),
@@ -2091,7 +2091,7 @@ def test_a_writer_never_deletes_a_projection(server, jane):
     r = remove(johns, "Prjct", johns.get(f"/ui/api/projections/{p['id']}").json())
     assert r.status_code == 403, r.text
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        (None, "owner-only", "Only the projection's owner can do this.")
+        (None, "projection-owner-only", "Only the projection's owner can do this.")
     ]
     assert johns.get(f"/ui/api/projections/{p['id']}").status_code == 200
 
@@ -2935,7 +2935,7 @@ SCHOOL = {"costBasis", "startAge", "schoolYears", "cost", "firstYear"}  # an edu
         ({"until": ["age"]}, "until", "until-invalid", "Must be an age or a date."),
         ({"until": {"age": -1, "person": 0}}, "until.age", BAD, "Must be between 0 and 120."),
         ({"until": {"age": 121, "person": 0}}, "until.age", BAD, "Must be between 0 and 120."),
-        ({"until": {"age": 55, "person": 1}}, "until.person", "person-unknown",
+        ({"until": {"age": 55, "person": 1}}, "until.person", "person-not-of-projection",
          "Must be one of the people."),
         ({"costBasis": "free"}, "costBasis", BAD, "Must be public, private or typed."),
         ({"income": "Pension"}, "income", "income-too-many", "At most 10 sources of income."),
@@ -3037,7 +3037,7 @@ def test_each_override_past_its_bounds_is_refused_at_its_field_saying_its_bounds
         (f"{at}.classes.gold", "class-unknown", "Must be an asset class's figures."),
         (f"inputs.{US}.return", BAD, "Must be between −50% and 100%."),
         (f"inputs.{US}.volatility", BAD, "Must be between 0% and 200%."),
-        (f"inputs.{US}.growth", "input-unknown", "Not a figure."),
+        (f"inputs.{US}.growth", "figure-unknown", "Not a figure."),
         (f"{at}.classes.bonds.return", BAD, "Must be between −50% and 100%."),
     ]  # fmt: skip
 

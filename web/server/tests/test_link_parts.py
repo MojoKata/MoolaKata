@@ -381,7 +381,7 @@ def test_an_answer_failing_on_a_link_error_of_its_own_is_a_server_error(link_sid
     from moolakata.links import client, manage
 
     def gone(srv, link, body, version):
-        raise client.LinkError("not-found", "No such link.")
+        raise client.LinkError("link-not-found", "No such link.")
 
     monkeypatch.setattr(manage, "answer_exchange", gone)
     assert _post(link_side, "/link/v1/exchange", {}) == (
@@ -663,7 +663,7 @@ def _refused(r) -> tuple[int, str, str]:
 
 
 def test_an_admins_action_on_no_such_link_is_not_found(admin_client):
-    no_such = (404, "not-found", "No such link.")
+    no_such = (404, "link-not-found", "No such link.")
     for what in ("approve", "resume", "end", "pull", "lock", "accept-certificate"):
         r = admin_client.post(f"/ui/api/settings/links/Link_none/{what}")
         assert _refused(r) == no_such, what

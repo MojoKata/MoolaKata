@@ -167,7 +167,7 @@ def test_a_contribution_is_a_deposit_in_its_529_tagged_once(jane):
     elsewhere = add(jane, bank["id"], "50.00", "2026-03-01")
     for t in (out, elsewhere):
         refused(make(jane, "Cntrb", accountId=acct["id"], transactionId=t["id"]),
-                "transactionId", "not-found", "No such contribution.")  # fmt: skip
+                "transactionId", "contribution-not-found", "No such contribution.")  # fmt: skip
     gone = add(jane, acct["id"], "70.00", "2026-03-01")
     assert remove(jane, "Txn", gone).status_code == 200
     for missing in (gone["id"], new_id("Txn")):
@@ -236,13 +236,18 @@ def test_a_qualified_expense_is_changed_and_stays_with_its_529(jane):
     other = new_account(jane, name="Max's 529", type="529", institution="my529")
     refused(change(jane, "QExpn", e, accountId=other["id"]), "accountId", "expense-fixed",
             "Cannot move an expense to another 529.")  # fmt: skip
-    refused(change(jane, "QExpn", e, kind="car"), "kind", "kind-invalid",
+    refused(change(jane, "QExpn", e, kind="car"), "kind", "expense-kind-invalid",
             "Must be one of the qualified expenses.")  # fmt: skip
     refused(
-        change(jane, "QExpn", e, amount="0"), "amount", "amount-invalid", "Must be more than zero."
+        change(jane, "QExpn", e, amount="0"),
+        "amount",
+        "amount-not-positive",
+        "Must be more than zero.",
     )
     assert remove(jane, "QExpn", e).status_code == 200
-    refused(change(jane, "QExpn", e, amount="1"), None, "not-found", "No such expense.", 404)
+    refused(
+        change(jane, "QExpn", e, amount="1"), None, "expense-not-found", "No such expense.", 404
+    )
 
 
 def test_a_529_opened_on_29_february_rolls_over_fifteen_years_on_28_february(jane):
@@ -314,11 +319,11 @@ def test_a_writer_who_cant_see_the_beneficiary_starts_their_projection_from_the_
     )
     zoe = {"kind": "person", "id": _private_person(john, "Zoe Smith")["id"]}
     refused(change(jane, "Prjct", more, inputs={**more["inputs"], "beneficiary": zoe}),
-            "inputs.beneficiary", "beneficiary-invalid", "Must say who it is for.")  # fmt: skip
+            "inputs.beneficiary", "beneficiary-required", "Must say who it is for.")  # fmt: skip
     typed = {"kind": "typed", "amount": 1000}
     refused(make(jane, "Prjct", name="Zoe's", goal="education", builtOn=typed,
                  inputs={"beneficiary": zoe, **SCHOOLING, "monthly": 0, "fees": 0.1}),
-            "inputs.beneficiary", "beneficiary-invalid", "Must say who it is for.")  # fmt: skip
+            "inputs.beneficiary", "beneficiary-required", "Must say who it is for.")  # fmt: skip
 
 
 def test_a_writer_changes_a_529_keeping_whom_it_names_though_they_cant_see_them(server, jane):
@@ -381,7 +386,7 @@ def test_a_plan_or_contribution_no_longer_there_is_not_found(jane):
     acct, _, p = plan(jane)
     c = made(make(jane, "Cntrb", accountId=acct["id"], date="2026-02-01", amount="100"))
     assert remove(jane, "Cntrb", c).status_code == 200
-    refused(change(jane, "Cntrb", c, fiveYear=True), None, "not-found",
+    refused(change(jane, "Cntrb", c, fiveYear=True), None, "contribution-not-found",
             "No such contribution.", 404)  # fmt: skip
     ghost = {**p, "id": new_id("EdPln")}
     refused(change(jane, "EdPln", ghost, planName="x"), None, "not-found", "Not found", 404)
@@ -856,7 +861,7 @@ def test_a_deposit_of_a_dollar_is_tagged_and_one_of_nothing_is_not(jane):
     assert made(make(jane, "Cntrb", accountId=acct["id"], transactionId=dollar["id"]))["id"]
     nothing = add(jane, acct["id"], "0.00", "2026-03-02")
     refused(make(jane, "Cntrb", accountId=acct["id"], transactionId=nothing["id"]),
-            "transactionId", "not-found", "No such contribution.")  # fmt: skip
+            "transactionId", "contribution-not-found", "No such contribution.")  # fmt: skip
 
 
 def test_an_owners_tag_changed_to_no_one_is_refused(jane):
@@ -890,7 +895,7 @@ def test_a_deleted_or_missing_deposit_is_no_contribution_read_as_the_server(serv
         (err,) = e.value.errors
         assert (err.field, err.code, err.message) == (
             "transactionId",
-            "not-found",
+            "contribution-not-found",
             "No such contribution.",
         )
 

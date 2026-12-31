@@ -116,7 +116,7 @@ def test_the_phrase_unlocks_once_and_wrong_ones_are_counted(locked, master_key):
     assert r.status_code == 422 and r.json()["code"] == "phrase-invalid"
     other = " ".join(phrase.to_words(os.urandom(16)))
     r = c.post("/ui/api/unlock", json={"phrase": other}, headers=headers)
-    assert r.status_code == 403 and r.json()["code"] == "phrase-wrong"
+    assert r.status_code == 403 and r.json()["code"] == "phrase-words-wrong"
     assert r.json()["detail"] == "Those words are not this server's key."
     assert srv.store is None and c.get("/healthz").status_code == 503
     # No Origin: refused before the phrase is even read (S13.7.4).
@@ -158,7 +158,7 @@ def test_ten_wrong_phrases_lock_the_unlock_out(locked, monkeypatch):
     other = " ".join(phrase.to_words(os.urandom(16)))
     for _ in range(10):
         r = c.post("/ui/api/unlock", json={"phrase": other}, headers={"Origin": ORIGIN})
-        assert r.status_code == 403 and r.json()["code"] == "phrase-wrong"
+        assert r.status_code == 403 and r.json()["code"] == "phrase-words-wrong"
     r = c.post("/ui/api/unlock", json={"phrase": other}, headers={"Origin": ORIGIN})
     assert r.status_code == 429 and 14 * 60 < int(r.headers["retry-after"]) <= 15 * 60 + 1
 
@@ -408,7 +408,7 @@ def test_rotate_in_settings_with_the_phrase_or_a_break_glass_code(server, admin_
     r = admin_client.post(
         "/ui/api/settings/keys/rotate", json={**body, "phrase": None, "code": "BG-AAAA-AAAA"}
     )
-    assert r.status_code == 403 and r.json()["code"] == "code-wrong"
+    assert r.status_code == 403 and r.json()["code"] == "email-code-wrong"
     r = admin_client.post(
         "/ui/api/settings/keys/rotate", json={**body, "words": {"1": "zzzz"}, "phrase": wrong}
     )

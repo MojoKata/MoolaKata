@@ -622,7 +622,7 @@ def test_a_pick_is_of_a_live_lot_of_the_sales_holding_and_more_than_none(jane):
     ):
         assert refusals(save_picks(jane, (sale, lot, "1"))[0]) == (
             422,
-            [("lotId", "lot-unknown", "Must be a lot of this holding.")],
+            [("lotId", "lot-not-of-holding", "Must be a lot of this holding.")],
         ), lot
     ibm = held[("IBM", "2025-01-06")]["lotId"]
     for none in ("0", "-1"):

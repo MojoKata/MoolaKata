@@ -69,7 +69,7 @@ def test_an_upload_too_large_empty_or_not_a_statement_is_refused(server, jane):
     assert _refused(r) == (
         415,
         None,
-        "unsupported-type",
+        "statement-type-unsupported",
         "Must be a statement: a PDF or a photo of one.",
     )
 

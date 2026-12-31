@@ -202,7 +202,7 @@ def test_a_trade_recorded_late_that_leaves_a_later_open_against_it_is_refused(ja
     _option(jane, brk, "sell-to-close", "2026-09-06", "2.00")
     r = option_trade(jane, brk, "2026-09-01", "sell-to-open", "msft", "put", "480",
                      "2026-11-20", "2", "3.00", "0")  # fmt: skip
-    assert _refused(r) == [("kind", "held-other-way",
+    assert _refused(r) == [("kind", "held-not-enough",
                             "Not enough held: this would leave the account short when it buys "
                             "these to open on "
                             "Sep 5, 2026.")]  # fmt: skip
@@ -221,7 +221,7 @@ def test_a_move_in_that_leaves_a_later_open_against_it_is_refused(jane):
     put = _held(jane)["MSFT 20NOV26 480 P"]
     r = make(jane, "Txn", accountId=brk, date="2026-09-02", amount="0.00", kind="transfer-in",
              instrumentId=put, quantity="1", fees="0")  # fmt: skip
-    assert _refused(r) == [("quantity", "held-other-way",
+    assert _refused(r) == [("quantity", "held-not-enough",
                             "Not enough held: this would leave the account long when it sells "
                             "these to open on "
                             "Sep 5, 2026.")]  # fmt: skip
@@ -238,7 +238,7 @@ def test_a_delete_that_leaves_a_later_open_against_the_contract_is_refused(jane)
     later = saved(option_trade(jane, brk, "2026-09-03", "sell-to-open", "msft", "put", "480",
                                "2026-11-20", "1", "3.00", "0"))  # fmt: skip
     r = remove(jane, "Txn", close)
-    assert _refused(r) == [(None, "held-other-way",
+    assert _refused(r) == [(None, "held-not-enough",
                             "Not enough held: this would leave the account long when it sells "
                             "these to open on "
                             "Sep 3, 2026.")]  # fmt: skip
@@ -523,7 +523,7 @@ def test_deletes_in_two_accounts_are_each_kept_one_way(jane):
     ops = [{"op": "delete", "entity": "Txn", "id": x["id"], "version": x["version"]}
            for x in (harmless, close)]  # fmt: skip
     r = _save(jane, *ops)
-    assert _refused(r) == [(None, "held-other-way",
+    assert _refused(r) == [(None, "held-not-enough",
                             "Not enough held: this would leave the account long when it sells "
                             "these to open on "
                             "Sep 3, 2026.")]  # fmt: skip

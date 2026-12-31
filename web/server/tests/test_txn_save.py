@@ -319,7 +319,7 @@ def test_a_transfer_matched_by_hand_names_a_live_half_of_another_account_moving_
         (bought["id"], apart),  # a holding's
         (
             short["id"],
-            ("amount", "amount-mismatch", "Must have amounts that match: the two halves differ."),
+            ("amount", "halves-differ", "Must have amounts that match: the two halves differ."),
         ),
     ):
         path = f"/ui/api/transactions/{into['id']}"

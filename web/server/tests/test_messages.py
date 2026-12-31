@@ -4,7 +4,7 @@ the browser's are made from it alike, and a call site names a code and its value
 
 The rules held here:
 - each formatter matches its file at the agents/ pin, and the Python copy makes every case of
-  agents/messages/cases.json (the JavaScript copy's run is kit/tests/messages.test.js);
+  agents/messages/cases.json (the JavaScript copy's run is web/ui/tests/messages.test.js);
 - every code the server or the browser answers or refuses with is in the table, unless its
   words come from elsewhere (SAID), and every code in the table is used;
 - no refusal call site passes words: the server's give a code and values, the browser's make
