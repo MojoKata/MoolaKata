@@ -48,6 +48,15 @@ default.
 
 **Nominal** dollars as they will be; **today's dollars** take inflation out.
 
+## Balance by Bucket {#balance-by-bucket}
+
+A retirement's money in its three buckets, by how it is taxed: **taxable** (brokerage, cash,
+crypto, metals and the rest), **tax-deferred** (a 401(k), 403(b), 457(b) or traditional IRA) and
+**tax-free** (a Roth IRA, an HSA kept for medical costs, a 401(k)'s Roth part). It is the median
+run's: the one in the middle by its final balance, stacked year by year under the fan, which is
+their total. The dashed line marks the first year an RMD is taken. Shown only when every account
+it is built on is shared with you, as its mix is.
+
 ## Projected Value {#projected-value}
 
 A model, not a forecast. Under the chart, what it is worked out from: the value it starts from and
@@ -60,14 +69,11 @@ nothing to pay, in every run. Shared a projection but not every account it is bu
 the value it starts from, but not their mix: *its mix: not shared with you*. For retirement, it
 also names the two tax rates and the order its needs are drawn in.
 
-## Balance by Bucket {#balance-by-bucket}
+## Left Out {#left-out}
 
-A retirement's money in its three buckets, by how it is taxed: **taxable** (brokerage, cash,
-crypto, metals and the rest), **tax-deferred** (a 401(k), 403(b), 457(b) or traditional IRA) and
-**tax-free** (a Roth IRA, an HSA kept for medical costs, a 401(k)'s Roth part). It is the median
-run's: the one in the middle by its final balance, stacked year by year under the fan, which is
-their total. The dashed line marks the first year an RMD is taken. Shown only when every account
-it is built on is shared with you, as its mix is.
+What a projection does not grow, named under its chart with its value today: a loan, a home, a
+car or another item, and options. A projection grows cash, securities and precious metals, the
+money that can be drawn on; a home is not sold to pay for retirement, and a car loses value.
 
 ## Taxes over retirement (median) {#taxes-over-retirement}
 
@@ -81,12 +87,6 @@ age a birth year sets: 72 born by 1950, 73 born 1951 to 1959, 75 born 1960 or la
 the tax-deferred money at the end of the year before over the Uniform Lifetime Table's period for
 that age, from IRS Publication 590-B. It is taken first, taxed at the income rate, and pays the
 year's need; what is left after tax goes into the taxable money, before retirement too.
-
-## Left Out {#left-out}
-
-What a projection does not grow, named under its chart with its value today: a loan, a home, a
-car or another item, and options. A projection grows cash, securities and precious metals, the
-money that can be drawn on; a home is not sold to pay for retirement, and a car loses value.
 
 ## Built on
 
@@ -179,14 +179,6 @@ How much is taken each year in retirement: the **4% rule** (4% of the balance at
 rising with inflation), a **fixed amount** rising with inflation, or a **percentage** of each year's
 balance. It is what the year needs to spend, after tax: more is drawn to pay the tax on it.
 
-## Draw from
-
-The order a year's need is drawn from the three buckets, after its RMDs: taxable, then
-tax-deferred, then tax-free to start with, or any other order. When one bucket runs out, the next
-pays. Each withdrawal is grossed up for its tax: tax-deferred money at the income rate, taxable
-money at the gains rate on its gain's share, which grows with the returns, and tax-free money
-untaxed.
-
 ## Withdrawal a year, in today's dollars {#withdrawal-amount}
 
 The fixed amount, before inflation.
@@ -194,6 +186,14 @@ The fixed amount, before inflation.
 ## Percentage of the balance {#withdrawal-percent}
 
 Taken from each year's balance.
+
+## Draw from
+
+The order a year's need is drawn from the three buckets, after its RMDs: taxable, then
+tax-deferred, then tax-free to start with, or any other order. When one bucket runs out, the next
+pays. Each withdrawal is grossed up for its tax: tax-deferred money at the income rate, taxable
+money at the gains rate on its gain's share, which grows with the returns, and tax-free money
+untaxed.
 
 ## Other Income {#other-income}
 
