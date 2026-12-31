@@ -321,7 +321,7 @@
     "beneficiary-invalid": "<subject>Beneficiary</subject> must be one of the household's people",
     "beneficiary-required": "<subject>Beneficiary</subject> is required",
     "birth-year-invalid": "<subject>Birth year</subject> must be a year of birth",
-    "birth-year-unset": "Birth year not set: {name}'s is needed ({where, select, profile {set it in their Profile} other {set it on Gifts › People}})",
+    "birth-year-unset": "Projection not run: {name}'s birth year not set ({where, select, profile {set it in {name}'s Profile} other {set it on {name}'s page}})",
     "birth-year-unset-date": "<subject>Date</subject> is required: {name}'s birth year is not set",
     "birth-year-unset-or-date": "<subject>Date</subject> is required, or {name}'s birth year set",
     "birthday-month-invalid": "<subject>Month</subject> must be from 1 to 12",

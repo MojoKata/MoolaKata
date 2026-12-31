@@ -3143,7 +3143,7 @@ SCREENS.projections = (id) => {
         ${act('Run', 'Shared with you to read', 'btn primary')}</div></div></div>` : `<div class="card" data-form><h3>Inputs</h3>
         ${field('Built on', sel(['Portfolio: Retirement ($478,741)', 'Portfolio: All my accounts', 'Chosen accounts', 'A typed amount (what if)'], 'Portfolio: Retirement ($478,741)'))}
         <div class="row"><div class="field"><label for="f-roth-part">Jane’s 401(k): Roth part (%)</label>${inp('', 'None', 'quantity').replace('<input', '<input id="f-roth-part"')}</div><div class="field"><label for="x-roth-part-403b">John’s 403(b): Roth part (%)</label>${inp('20', 'None', 'quantity').replace('<input', '<input id="x-roth-part-403b" data-help="roth-part"')}</div></div>
-        ${field('Who', sel(['John & Jane (couple)', 'Jane Doe', 'John Doe'], 'John & Jane (couple)'))}
+        ${state.birthUnset ? field('Who', sel(['John & Jane (couple)', 'Jane Doe', 'John Doe'], 'John & Jane (couple)').replace('class="in"', 'class="in bad" aria-invalid="true"') + '<div class="err" role="alert">Projection not run: John’s birth year not set (set it in John’s Profile)</div>') : field('Who', sel(['John & Jane (couple)', 'Jane Doe', 'John Doe'], 'John & Jane (couple)'))}
         <div class="row">${field('Retirement age', withReset(inp(String(x.age), '', 'count'), '65', '65'), 'Jane, born 1979 · <a data-go="profile">Profile</a>')}${field('Partner retirement age', withReset(inp(String(x.age), '', 'count'), '65', '65'), 'John, born 1977 · in his Profile')}</div>
         ${field('Runs to age', withReset(inp('95', '', 'count'), '95', '95'))}
         <h4 style="margin:8px 0" data-help="contributions-per-year">Contributions per Year</h4><div class="row">${field('Taxable', inp(grouped(contrib * 0.3), 'None', 'money'))}${field('Tax-deferred', inp(grouped(contrib * 0.6), 'None', 'money'))}${field('Tax-free', inp(grouped(contrib * 0.1), 'None', 'money'))}</div><div class="row">${field('Whose', sel(['Jane', 'John'], 'Jane'))}</div><div class="row">${field('Grows yearly by (%)', withWords(inp('3', '', 'quantity'), [['min', '-20', 'Min: −20%'], ['default', '0', 'Use the default: 0%']]))}</div>
@@ -7156,6 +7156,7 @@ const MOCK_STATES = [
   ['watch-empty', 'Nothing on the Watchlist yet', 'Watchlist', () => !!state.watchEmpty, (v) => { state.watchEmpty = v; }],
   ['watch-stale', 'A Watchlist quote gone stale', 'Watchlist', () => !!state.watchStale, (v) => { state.watchStale = v; }],
   ['watch-closes', 'No source that quotes: last closes only', 'Watchlist', () => !!state.watchCloses, (v) => { state.watchCloses = v; }],
+  ['birth-unset', 'Projections: a person in it without a birth year, refused at Who', 'Projections', () => !!state.birthUnset, (v) => { state.birthUnset = v; }],
   ['phrase-wrong', 'The unlock page: a wrong recovery phrase refused at its field', 'States', () => !!state.phraseWrong, (v) => { state.phraseWrong = v; }],
   ['loading', 'A screen still loading: its cards and grid as skeletons', 'States', () => !!state.loading, (v) => { state.loading = v; }],
   ['grid-failed', 'A list’s rows did not load: Try Again (Transactions, Activity, Positions…)', 'States', () => !!state.gridFailed, (v) => { state.gridFailed = v; }],
