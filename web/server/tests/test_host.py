@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from moolakata import host
+from moolakata import words as msg
 from moolakata.app import Server
 from moolakata.config import RefuseStart
 
@@ -23,10 +24,8 @@ def test_a_locked_server_says_so_and_makes_no_backup(keyed_config):
     assert state["locked"] is True
     r = c.post("/host/backup")
     assert r.status_code == 503
-    assert (r.json()["code"], r.json()["detail"]) == (
-        "locked",
-        "The server is locked: unlock it first.",
-    )
+    assert (r.json()["code"], r.json()["values"]) == ("locked", {"at": "host"})
+    assert r.json()["detail"] == msg.text("locked", {"at": "host"})
 
 
 def test_the_sockets_folder_is_made_the_servers_own(config):

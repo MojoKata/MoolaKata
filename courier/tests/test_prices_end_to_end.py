@@ -15,6 +15,7 @@ from sqlalchemy import select
 from test_end_to_end import at
 
 from moolakata import ids
+from moolakata import words as msg
 from moolakata.courier import manage
 from moolakata.ids import SYSTEM
 from moolakata.prices import quotes
@@ -158,11 +159,8 @@ def test_a_key_courier_finds_not_in_a_keys_shape_is_refused_at_the_dialogs_field
     r = _set_key(server, admin_client, confirmed_pairing, value)
     assert r.status_code == 422, r.text
     [error] = r.json()["errors"]
-    assert (error["field"], error["code"], error["message"]) == (
-        "apiKey",
-        "key-invalid",
-        "Must be the key as the source gives it: 8 to 200 characters, with no spaces.",
-    )
+    assert (error["field"], error["code"]) == ("apiKey", "key-invalid")
+    assert error["message"] == msg.text("key-invalid")
     assert courier.store.credential("priceKey:tiingo") is None
     key = _key_row(admin_client, tiingo)
     assert (key["waiting"], key["problem"], key["setAt"]) == (False, "key-invalid", None)

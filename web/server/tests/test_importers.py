@@ -1,9 +1,11 @@
 import datetime as dt
+import re
 from decimal import Decimal as D
 from pathlib import Path
 
 import pytest
 
+from moolakata import words as msg
 from moolakata.importers import csvfile, ofx
 from moolakata.importers.parsed import Position, ReadError, Row, Security
 
@@ -381,7 +383,7 @@ def test_a_csv_that_cant_be_read_says_why():
         csvfile.read(b"Date,Description,Total\n2026-09-02,Coffee,4.50\n", m)
     with pytest.raises(ReadError, match=r"Row 2: 'four fifty' is not an amount"):
         csvfile.read(b"Date,Description,Amount\n2026-09-02,Coffee,four fifty\n", m)
-    with pytest.raises(ReadError, match="Must choose the date column"):
+    with pytest.raises(ReadError, match=f"^{re.escape(msg.text('mapping-no-date'))}$"):
         csvfile.read(data, {**m, "date": None})
 
 

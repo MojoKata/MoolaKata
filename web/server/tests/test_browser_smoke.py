@@ -4,6 +4,7 @@ import httpx
 import pytest
 from browser import RESET_RETRIES, choose, open_page, start, stop, unlocked
 
+from moolakata import words as msg
 from moolakata.dev.waits import until
 from moolakata.keys import phrase
 
@@ -152,7 +153,7 @@ def test_rotate_restarts_the_server_and_it_opens_with_the_new_phrase(tmp_path, b
         assert proc.poll() is None, "the same process, started again"
         page.locator("#f-recovery-phrase").fill(old)
         page.get_by_role("button", name="Unlock").click()
-        page.get_by_text("Those words").or_(page.get_by_text("not this server")).first.wait_for()
+        page.get_by_text(msg.text("phrase-words-wrong")).wait_for()
         page.locator("#f-recovery-phrase").fill(" ".join(words))
         page.get_by_role("button", name="Unlock").click()
         page.get_by_role("heading", name="Key Storage", exact=True).wait_for(timeout=60000)

@@ -98,14 +98,18 @@ export function later(load, name) {
   }));
   /** @param {any} props */
   function Later(props) {
-    const [, ready] = useState(false);
+    const [failed, ready] = useState(/** @type {boolean | null} */ (null));
     // Drawn empty, it draws again once the module is here, even when a load ahead of its use
     // brings it between this draw and the effect.
     const drawn = !!got;
     useEffect(() => {
-      if (!drawn) get().then(() => ready(true));
+      if (!drawn) get().then(() => ready(false), () => ready(true));
     }, []);
-    return got ? html`<${got} ...${props} />` : null;
+    if (got) return html`<${got} ...${props} />`;
+    // Busy while its module loads, so a page waiting to settle (moolakata.dev.settled: the
+    // browser tests, S17.5.8, and the generated mockup's crawl, S12.9) waits for what the
+    // module asks for once it is here; an import() is no fetch it counts.
+    return failed ? null : html`<span hidden aria-busy="true"></span>`;
   }
   Later.load = get;
   if (!preloading) {
