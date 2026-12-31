@@ -13,7 +13,7 @@ from test_gift_edges import _linked
 from test_gift_plan_save import T0, doe, frozen, gift, person, plan, plans, read, uid
 from test_gifts import _delete
 
-from moolakata import clock, gifts
+from moolakata import clock, gifts, words
 from moolakata.errors import Problem
 
 __all__ = ["doe", "frozen"]  # the fixtures, used by name
@@ -256,9 +256,11 @@ def _plan_refusals(**fields) -> list[tuple]:
 )
 def test_a_plans_own_fields_are_refused_at_each_in_words(frozen, fields, errors):
     """R3.7, R3.11, S7.7.1: each refusal at its field, with the words the field shows."""
-    from moolakata import people
 
-    want = [(f, code, people.ONE_LINE if m == "ONE_LINE" else m) for f, code, m in errors]
+    want = [
+        (f, code, words.text("name-not-one-line") if m == "ONE_LINE" else m)
+        for f, code, m in errors
+    ]
     assert _plan_refusals(**fields) == want
 
 
@@ -347,7 +349,7 @@ def test_a_plan_is_for_up_to_50_people(doe, count, refused_count):
     receivers = [new_id("Persn") for _ in range(count)]
     r = make(doe.jane, "GfPln", occasion="holiday", holiday="christmas", receivers=receivers)
     codes = [code for _, code, _ in said(r)]
-    assert (codes.count("not-found"), "receivers-count" in codes) == (count, refused_count)
+    assert (codes.count("someone-not-here"), "receivers-count" in codes) == (count, refused_count)
 
 
 def test_receivers_with_gifts_here_are_named_and_only_this_plans_live_gifts_count(doe):
@@ -470,7 +472,7 @@ def test_receivers_are_people_the_caller_sees_or_the_plan_names_already(doe, ser
         ctx = SimpleNamespace(s=s, caller=SimpleNamespace(id=doe.jane_id))
         with pytest.raises(Problem) as e:
             ui._plan_sets(ctx, body, {}, None)
-        assert [(x.field, x.code) for x in e.value.errors] == [("receivers", "not-found")]
+        assert [(x.field, x.code) for x in e.value.errors] == [("receivers", "someone-not-here")]
         assert ui._plan_sets(ctx, body, {"receivers": [pat]}, None) is None
 
 

@@ -192,7 +192,7 @@ def test_a_households_copy_is_found_while_it_shares_with_you_and_is_active_or_pa
     for link_id in (ids.new_id("Link"), ended, pending, not_me, gone):
         r = jane.get(f"/ui/api/linked/{link_id}")
         got = (r.status_code, r.json()["code"], r.json()["detail"])
-        assert got == (404, "not-found", words), link_id
+        assert got == (404, "nothing-shared", words), link_id
 
 
 def test_you_choose_a_color_for_each_household_apart_from_another_persons(server, fixed):

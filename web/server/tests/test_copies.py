@@ -219,7 +219,7 @@ def test_a_copys_key_lock_and_unlock_are_refused_for_a_link_or_person_it_isnt_fo
             fn(server, *args)
         return e.value.code, e.value.message
 
-    assert refused(copies.make_key, "Link_none", jane_id) == ("link-not-found", "No such link.")
+    assert refused(copies.make_key, "Link_none", jane_id) == ("not-found", "No such link.")
     assert refused(copies.unlock, link_id, jane_id, "words") == (
         "no-key",
         "An admin has not created this copy's access key yet.",

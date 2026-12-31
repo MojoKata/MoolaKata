@@ -543,7 +543,7 @@ def test_an_item_is_shared_read_only_with_a_linked_servers_people(admins):
     bart = next(u for u in peers[0]["users"] if u["displayName"] != "Admin B")
     assert all(u["id"] != bart["id"] for u in v["users"]), "remote people only under their server"
     r = share(jane, "account", acct["id"], users={bart["id"]: "write"})
-    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "read-only"
+    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "linked-user-read-only"
     r = share(jane, "account", acct["id"], users={bart["id"]: "read"}, receipts={a_id: True})
     assert r.status_code == 200, r.text
     after = jane.get(f"/ui/api/shares/account/{acct['id']}").json()["links"][0]

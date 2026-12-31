@@ -324,7 +324,7 @@ def test_an_education_plans_saving_stops_before_its_own_school_start(jane, input
     if field is None:
         made(r)
     else:
-        refused(r, field, "until-too-late")
+        refused(r, field, "until-past-school")
         assert r.json()["errors"][0]["message"] == "Must be before school starts."
 
 
@@ -342,12 +342,12 @@ def test_a_savings_target_saves_until_a_household_persons_age(jane):
                     inputs={**target, "until": until})  # fmt: skip
 
     r = car({"age": 13, "personId": lisa})
-    refused(r, "inputs.until.age", "until-too-late")
+    refused(r, "inputs.until.age", "until-past-target")
     assert r.json()["errors"][0]["message"] == "Must be before the target date."
     # An age is placed by its year: one reached in the target date's own year is taken.
     made(car({"age": 12, "personId": lisa}))
     r = car({"age": 10, "personId": sam})
-    refused(r, "inputs.until.personId", "birth-year-unset")
+    refused(r, "inputs.until.personId", "birth-year-unset-or-date")
     assert r.json()["errors"][0]["message"] == (
         "Sam Roe's birth year is not set: choose a date, or set it."
     )
@@ -499,7 +499,7 @@ def test_an_education_goal_saving_to_an_age_needs_their_birth_year(jane):
     r = make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
              inputs={"beneficiary": {"kind": "person", "id": kid["id"]}, **SCHOOLING,
                      **SPENT, "firstYear": 2040, "until": {"age": 10}})  # fmt: skip
-    refused(r, "inputs.until.age", "birth-year-unset")
+    refused(r, "inputs.until.age", "birth-year-unset-date")
     assert r.json()["errors"][0]["message"] == "Kid Doe's birth year is not set: choose a date."
 
 
@@ -1735,11 +1735,11 @@ def test_an_education_goal_is_for_a_person_never_a_user(server, jane):
     for user in ("jane", "john"):
         who = {"kind": "user", "id": users[user].id}
         r = make(jane, "Prjct", **college, inputs={"beneficiary": who, **SCHOOLING, **SPENT})
-        refused(r, "inputs.beneficiary", "beneficiary-invalid")
+        refused(r, "inputs.beneficiary", "beneficiary-required")
     # A person's id is text: one given in a list, though naming her, is refused too.
     listed = {"kind": "person", "id": [users["jane"].personId]}
     r = make(jane, "Prjct", **college, inputs={"beneficiary": listed, **SCHOOLING, **SPENT})
-    refused(r, "inputs.beneficiary", "beneficiary-invalid")
+    refused(r, "inputs.beneficiary", "beneficiary-required")
     assert r.json()["errors"][0]["message"] == "Must say who it is for."
     me = {"kind": "person", "id": users["jane"].personId}
     p = made(make(jane, "Prjct", **college, inputs={"beneficiary": me, **SCHOOLING, **SPENT}))
@@ -1750,7 +1750,7 @@ def test_an_education_goal_is_for_a_person_never_a_user(server, jane):
         p,
         inputs={"beneficiary": {"kind": "user", "id": users["jane"].id}, **SCHOOLING, **SPENT},
     )
-    refused(r, "inputs.beneficiary", "beneficiary-invalid")
+    refused(r, "inputs.beneficiary", "beneficiary-required")
 
 
 def test_a_viewer_not_shared_its_accounts_sees_its_start_but_not_their_mix(server, jane):
@@ -2274,8 +2274,9 @@ def test_its_owner_reads_one_built_on_a_portfolio_they_no_longer_read(server, ja
     assert got.status_code == 200, got.text
     assert got.json()["builtOnLabel"] == label
     assert got.json()["result"]["unready"] == [
-        {"field": "builtOn", "code": "portfolio-required", "message": "This field is required."}
-    ]
+        {"field": "builtOn", "code": "portfolio-required", "values": {},
+         "message": "This field is required."}
+    ]  # fmt: skip
     assert got.json()["result"]["answer"] is None
 
 

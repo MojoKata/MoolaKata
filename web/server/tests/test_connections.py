@@ -237,7 +237,7 @@ def test_only_the_owner_turns_an_accounts_sync_on_naming_their_own_connection(se
     shown = john.get(f"/ui/api/accounts/{aid}").json()
     assert shown["connectionId"] is None and shown["syncAccount"] is None
     r = change(john, "Acct", shown, connectionId=None, syncAccount="y")
-    assert r.status_code == 403 and r.json()["errors"][0]["code"] == "owner-only"
+    assert r.status_code == 403 and r.json()["errors"][0]["code"] == "account-owner-only"
     # Remove turns the sync off and the connector is told.
     r = remove(jane, "Conn", jane.get("/ui/api/profile/connections").json()["items"][0])
     assert r.status_code == 200, r.text
@@ -377,7 +377,7 @@ def test_an_ofx_connection_may_name_how_many_days_back_each_run_asks_for(server,
         e = r.json()["errors"][0]
         assert (e["field"], e["code"], e["message"]) == (
             "settings.url",
-            "settings-address-invalid",
+            "settings-address-signed",
             words,
         )
     made = make(c, "Conn", driver="ofx-direct", label="CU 3", settings=base).json()
@@ -467,7 +467,7 @@ def test_a_connections_name_and_settings_are_refused_at_their_field(server, pair
     other = sign_in(server, "john")
     for who, where in ((other, cid), (c, "Conn_nothere")):
         r = who.post(f"/ui/api/profile/connections/{where}/credential", json={"sealed": box})
-        assert r.status_code == 404 and r.json()["code"] == "not-found", where
+        assert r.status_code == 404 and r.json()["code"] == "connection-not-found", where
         assert r.json()["detail"] == "No such connection."
     assert remove(c, "Conn", now()).status_code == 200
     r = c.post(f"/ui/api/profile/connections/{cid}/credential", json={"sealed": box})

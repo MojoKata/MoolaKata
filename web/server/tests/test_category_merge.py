@@ -412,7 +412,7 @@ REFUSALS = [
         "pet",
         "pets",
         {"dog": "groceries", "toy": "self"},
-        (422, "children.dog", "merge-children", "Must be one of Pets's categories."),
+        (422, "children.dog", "merge-child-unknown", "Must be one of Pets's categories."),
     ),
     (
         "a child into another kind",
@@ -426,7 +426,7 @@ REFUSALS = [
         "pet",
         "pets",
         {"dog": "self", "toy": "self"},
-        (422, "children.dog", "name-taken", "Pets has a Dog already: merge Dog into it."),
+        (422, "children.dog", "merge-name-taken", "Pets has a Dog already: merge Dog into it."),
     ),
     (
         "a category the server counts in",
@@ -436,7 +436,7 @@ REFUSALS = [
         (
             422,
             None,
-            "category-kept",
+            "category-kept-merge",
             "Cannot merge this category: a gift plan's spending is counted in it, so it is kept.",
         ),
     ),
@@ -478,7 +478,7 @@ def test_a_child_the_server_counts_in_moves_but_is_never_merged_away(people):
     assert answer(merge(admin, housing, other["id"], {**kids, tax: homes["id"]})) == (
         422,
         f"children.{tax}",
-        "category-kept",
+        "category-kept-merge-moves",
         "Cannot merge Property tax into another category: a loan payment's escrow for property "
         "tax is counted in it, so it moves across as it is.",
     )
@@ -841,7 +841,7 @@ def test_a_refusal_at_a_child_names_the_first_one_made(people):
     want = (
         422,
         f"children.{oat['id']}",
-        "name-taken",
+        "merge-name-taken",
         "Barn has a Oat already: merge Oat into it.",
     )
     assert answer(merge(admin, source, barn["id"], children)) == want
@@ -873,13 +873,9 @@ def test_the_preview_leaves_out_deleted_budgets_and_sorts_by_name(people):
 def test_a_refused_merge_reads_as_its_parts():
     from moolakata.categories import Refused
 
-    e = Refused("into", "merge-kind", "Must be another expense category.")
-    assert (e.field, e.code, e.message) == (
-        "into",
-        "merge-kind",
-        "Must be another expense category.",
-    )
-    assert e.args == ("into", "merge-kind", "Must be another expense category.")
+    e = Refused("into", "merge-kind", {"kind": "expense"})
+    assert (e.field, e.code, e.values) == ("into", "merge-kind", {"kind": "expense"})
+    assert e.args == ("into", "merge-kind", {"kind": "expense"})
 
 
 def test_a_second_merge_reads_only_the_live_lines(people, server):

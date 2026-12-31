@@ -147,7 +147,7 @@ def test_a_refusal_before_the_app_is_logged_by_its_id_and_titled_as_a_routes(bar
     with caplog.at_level("INFO", logger="moolakata.errors"):
         r = bare_client.post("/ui/api/x", json={}, headers={"Origin": "https://evil.example"})
     assert r.status_code == 403 and r.json()["title"] == errors.TITLES[403]
-    line = f"problem {r.json()['errorId']} 403 origin-refused"
+    line = f"problem {r.json()['errorId']} 403 page-origin-refused"
     assert any(rec.getMessage() == line for rec in caplog.records), caplog.text
     for status in (401, 404, 413, 429, 503):
         sent = []

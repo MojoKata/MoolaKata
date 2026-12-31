@@ -311,7 +311,7 @@ def test_transfers_are_matched_and_can_be_undone(server):
     # Matched by hand: the same amount the other way, in another account.
     other = add(c, checking["id"], "-499.00", "2026-09-15", payee="Not it")
     r = edit(c, "Txn", path, transferWithId=other["id"])
-    assert r.json()["errors"][0]["code"] == "amount-mismatch"
+    assert r.json()["errors"][0]["code"] == "halves-differ"
     assert saved(edit(c, "Txn", path, transferWithId=out["id"]))["transferId"] == out["id"]
     assert c.get(f"/ui/api/transactions/{out['id']}").json()["transferId"] == paid["id"]
 
@@ -367,7 +367,7 @@ def test_trades_make_lots_holdings_and_gains(server):
     add(c, a["id"], "-1000.00", "2025-01-05", kind="buy", symbol="VTI", quantity="10", price="100")
     add(c, a["id"], "-3000.00", "2025-03-05", kind="buy", symbol="VTI", quantity="10", price="300")
     r = make(c, "Txn", accountId=a["id"], date="2025-04-01", amount="-1.00", kind="buy")
-    assert r.json()["errors"][0]["code"] == "symbol-required"
+    assert r.json()["errors"][0]["code"] == "trade-symbol-required"
     add(c, a["id"], "2500.00", "2026-02-01", kind="sell", symbol="VTI", quantity="10", price="250")
     h = c.get(f"/ui/api/accounts/{a['id']}/holdings").json()
     vti = h["holdings"][0]
@@ -385,7 +385,7 @@ def test_trades_make_lots_holdings_and_gains(server):
         symbol="VTI",
         quantity="1",
     )
-    assert r.json()["errors"][0]["code"] == "kind-needs-investing"
+    assert r.json()["errors"][0]["code"] == "kind-needs-investing-trades"
 
 
 def test_reconciled_periods_ask_before_an_edit(server):
@@ -855,7 +855,7 @@ REFUSED_WORDS = {
             "checking",
             {"statementIntervalDismissed": "weekly"},
             "statementIntervalDismissed",
-            INTERVAL,
+            "interval-invalid",
         ),
         ("checking", {"withdrawalsAMonth": 6}, "withdrawalsAMonth", "not-of-kind"),
         ("savings", {"withdrawalsAMonth": 0}, "withdrawalsAMonth", "limit-invalid"),
@@ -979,7 +979,7 @@ def test_a_write_share_changes_an_accounts_notes_and_none_of_its_settings(server
     assert edit(c, "Acct", accounts["savings"], **opening).status_code == 200
     for f, v in (("openingBalance", "300.00"), ("openingDate", "2026-01-05")):
         r = edit(j, "Acct", accounts["savings"], **{f: v})
-        assert r.status_code == 403 and r.json()["errors"][0]["code"] == "owner-only", f
+        assert r.status_code == 403 and r.json()["errors"][0]["code"] == "account-owner-only", f
     out = saved(edit(j, "Acct", accounts["checking"], notes="John's too."))
     assert out["notes"] == "John's too."
     assert logged(server, out["id"]) == [
@@ -1102,22 +1102,22 @@ W = "Not a field of the kind chosen."
 
 TXN_REFUSED_WORDS = {
     "not-of-kind": W,
-    "kind-invalid": "Must be a kind of transaction.",
+    "transaction-kind-invalid": "Must be a kind of transaction.",
     "note-required": "This field is required to explain a balance adjustment.",
     "corporate-kind": "Not here: record it as a corporate action on Positions.",
     "option-kind": (
         "Not here: add the trade from the account's Holdings or Positions, with Add Trade."
     ),
-    "kind-needs-investing": "Must be an investing account: trades belong in one.",
+    "kind-needs-investing-trades": "Must be an investing account: trades belong in one.",
     "amount-sign": "Must be negative: foreign tax paid is money out.",
     "category-unknown": "Must be a category from the list.",
-    "instrument-unknown": "Must be an instrument from the list.",
+    "instrument-not-listed": "Must be an instrument from the list.",
     "fees-negative": "Must be zero or more.",
     "reimbursable-invalid": "Spending only, and no more than was spent.",
     "owed-by-too-long": "At most 80 characters.",
     "payee-too-long": "At most 200 characters.",
-    "choice-invalid": "Must be employee, employer, rollover or conversion.",
-    "year-invalid": "Must be a year.",
+    "contribution-source-invalid": "Must be employee, employer, rollover or conversion.",
+    "year-not-year": "Must be a year.",
 }
 TRADE = {"kind": "buy", "quantity": "1", "price": "10", "fees": "0"}
 
@@ -1125,10 +1125,10 @@ TRADE = {"kind": "buy", "quantity": "1", "price": "10", "fees": "0"}
 @pytest.mark.parametrize(
     ("acct", "fields", "field", "code"),
     [
-        ("checking", {"kind": "gift"}, "kind", "kind-invalid"),
+        ("checking", {"kind": "gift"}, "kind", "transaction-kind-invalid"),
         ("checking", {"kind": "adjustment"}, "memo", "note-required"),
         ("checking", {"kind": "adjustment", "memo": "  "}, "memo", "note-required"),
-        ("checking", {"kind": "foreign-tax"}, "kind", "kind-needs-investing"),
+        ("checking", {"kind": "foreign-tax"}, "kind", "kind-needs-investing-trades"),
         ("brokerage", {"kind": "merger"}, "kind", "corporate-kind"),
         ("checking", {"kind": "option-adjust"}, "kind", "corporate-kind"),
         ("brokerage", {"kind": "expire"}, "kind", "option-kind"),
@@ -1140,7 +1140,7 @@ TRADE = {"kind": "buy", "quantity": "1", "price": "10", "fees": "0"}
             "brokerage",
             {"kind": "buy", "instrumentId": "gone", "quantity": "1", "price": "10", "fees": "0"},
             "instrumentId",
-            "instrument-unknown",
+            "instrument-not-listed",
         ),
         ("brokerage", {**TRADE, "symbol": "   "}, "symbol", ("symbol-required", REQUIRED)),
         (
@@ -1177,19 +1177,19 @@ TRADE = {"kind": "buy", "quantity": "1", "price": "10", "fees": "0"}
             "ira",
             {"kind": "deposit", "amount": "10.00", "contributionSource": "boss"},
             "contributionSource",
-            "choice-invalid",
+            "contribution-source-invalid",
         ),
         (
             "ira",
             {"kind": "deposit", "amount": "10.00", "contributionYear": 1969},
             "contributionYear",
-            "year-invalid",
+            "year-not-year",
         ),
         (
             "ira",
             {"kind": "deposit", "amount": "10.00", "contributionYear": 2101},
             "contributionYear",
-            "year-invalid",
+            "year-not-year",
         ),
         ("ira", {"kind": "deposit", "amount": "10.00", "contributionYear": 2100}, None, None),
         ("ira", {"kind": "deposit", "amount": "10.00", "contributionYear": 1970}, None, None),
@@ -1305,7 +1305,7 @@ def test_a_kind_changed_to_blank_is_refused_on_its_field(server):
     assert r.status_code == 422, r.text
     assert (r.json()["errors"][0]["field"], r.json()["errors"][0]["code"]) == (
         "kind",
-        "kind-invalid",
+        "transaction-kind-invalid",
     )
 
 
@@ -1588,7 +1588,7 @@ def test_every_kind_in_an_account_of_every_group_is_taken_or_refused_by_its_rule
             elif kind in tx.OPTION_KINDS:
                 want = "option-kind"
             elif kind in HOLDING_KINDS and not atypes.investing(type_):
-                want = "kind-needs-investing"
+                want = "kind-needs-investing-trades"
             elif kind == "capital-gain" and not atypes.investing(type_):
                 want = "capital-gain-needs-investing"
             elif kind != "transfer" and atypes.GROUPS[type_] == "physical-assets":
@@ -1598,7 +1598,11 @@ def test_every_kind_in_an_account_of_every_group_is_taken_or_refused_by_its_rule
             r = make(c, "Txn", **f)
             e = None if r.status_code == 200 else r.json()["errors"][0]
             assert (e and e["code"]) == want, (kind, type_, r.text)
-            if want in ("kind-needs-investing", "capital-gain-needs-investing", "kind-on-item"):
+            if want in (
+                "kind-needs-investing-trades",
+                "capital-gain-needs-investing",
+                "kind-on-item",
+            ):
                 # In the words of the rule that refused it, at the kind.
                 if not atypes.investing(type_) and kind in HOLDING_KINDS:
                     words = "Must be an investing account: trades belong in one."
@@ -1667,7 +1671,9 @@ def test_a_trade_names_its_holding_and_shares_each_missing_refused_on_its_own_fi
         for sent, fields in (({"quantity": "1"}, ["symbol"]), ({"symbol": "VTI"}, ["quantity"]),
                              ({}, ["symbol", "quantity"])):  # fmt: skip
             r = make(c, "Txn", **trade, **sent)
-            want = [(f, f"{f}-required", words) for f in fields]
+            # A trade's symbol says it is a trade's (S2.2), apart from a symbol typed blank.
+            code = {"symbol": "trade-symbol-required"}
+            want = [(f, code.get(f, f"{f}-required"), words) for f in fields]
             assert (r.status_code, refusals(r)) == (422, want), (kind, sent)
 
 
@@ -1816,7 +1822,9 @@ def test_a_reinvestment_typed_as_money_in_is_refused(server):
     r = make(c, "Txn", accountId=a, date="2026-09-04", amount="50.00", kind="reinvest",
              symbol="VXUS", quantity="1", price="50", fees="0")  # fmt: skip
     assert r.status_code == 422, r.text
-    assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [("amount", "amount-sign")]
+    assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [
+        ("amount", "reinvestment-sign")
+    ]
     assert [x[1] for x in _rows(c, a)] == ["deposit"]
 
 
@@ -1834,7 +1842,7 @@ def test_a_reinvestments_income_is_never_paired_as_a_transfer(server):
     r = change(c, "Txn", income, transferWithId=cash["id"])
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("transferWithId", "made-by-an-action",
+        ("transferWithId", "made-by-reinvestment",
          "Cannot change this dividend's pairing: it came with the reinvestment of VXUS on "
          "Sep 4, 2026. Change the reinvestment, and this dividend changes with it.")
     ]  # fmt: skip
@@ -1861,7 +1869,7 @@ def test_a_typed_reinvestment_changed_changes_its_dividend_which_keeps_its_figur
     )
     r = change(c, "Txn", income, amount="70.00")
     assert r.status_code == 422, r.text
-    assert [e["code"] for e in r.json()["errors"]] == ["made-by-an-action"]
+    assert [e["code"] for e in r.json()["errors"]] == ["made-by-reinvestment"]
     assert saved(change(c, "Txn", income, memo="SEP"))["memo"] == "SEP"
     # A buy has no dividend type: switched, the change clears it, as the dialog does (R3.11).
     r = change(c, "Txn", t, kind="buy")
@@ -2345,7 +2353,9 @@ def test_a_sync_names_only_the_owners_own_live_connection_whatever_session_reads
             sent = {"connectionId", "syncAccount"}
             with pytest.raises(Problem) as e:
                 accounts._change(s, Caller(s.get(User, jane), s, False), acct, OWNER, body, sent)
-            assert [(x.field, x.code) for x in e.value.errors] == [("connectionId", "not-found")]
+            assert [(x.field, x.code) for x in e.value.errors] == [
+                ("connectionId", "connection-not-own")
+            ]
             assert (acct.connectionId, acct.syncAccount) == (None, None)
 
 

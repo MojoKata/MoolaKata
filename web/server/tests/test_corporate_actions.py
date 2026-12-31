@@ -68,7 +68,7 @@ def test_a_refused_action_is_its_first_refusals_code_and_words(server, jane):
         "Not held: nothing of it is held here.",
     )
     assert [e.code for e in p.errors] == [
-        "nothing-held", "ratio-required", "symbol-required", "share-required"
+        "nothing-held", "ratio-required", "new-symbol-required", "share-required"
     ]  # fmt: skip
 
 

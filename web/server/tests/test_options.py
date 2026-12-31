@@ -259,7 +259,7 @@ def test_a_stock_trade_from_an_assignment_or_exercise_goes_only_with_it(
     )
     for field, value in (("quantity", "50"), ("amount", "-1.00"), ("date", "2026-11-21")):
         r = change(jane, "Txn", stock, **{field: value})
-        assert _refused(r) == [(None, "made-by-an-action", refused)], field
+        assert _refused(r) == [(None, "made-by-an-ending", refused)], field
     stock = saved(change(jane, "Txn", stock, memo="assigned early", cleared=True))
     assert (stock["memo"], stock["cleared"]) == ("assigned early", True)
     assert stock["figuresFixed"] == fixed, "the dialog shows why its figures are fixed"
@@ -286,7 +286,7 @@ def test_a_stock_trade_from_an_assignment_is_never_paired_as_a_transfer(server, 
         "on Nov 20, 2026. Change that instead."
     )
     r = change(jane, "Txn", stock, transferWithId=cash["id"])
-    assert _refused(r) == [("transferWithId", "made-by-an-action", fixed)]
+    assert _refused(r) == [("transferWithId", "made-by-an-ending", fixed)]
 
 
 def test_out_of_the_money_expires_the_day_after(server, jane):

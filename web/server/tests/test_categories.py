@@ -76,8 +76,8 @@ NAMES = [
     ("   ", "name-required"),
     ("x" * 61, "name-too-long"),
     ("Pets › Vet", "name-has-chevron"),
-    ("food", "name-taken"),  # a top-level Food ships; names match in any case
-    ("  Food  ", "name-taken"),  # trimmed first
+    ("food", "category-name-taken"),  # a top-level Food ships; names match in any case
+    ("  Food  ", "category-name-taken"),  # trimmed first
 ]
 
 
@@ -95,7 +95,7 @@ def test_a_name_is_trimmed_and_may_repeat_under_another_parent(people):
     health = rows(jane)["Health"]["id"]
     assert new(jane, "Insurance ", parentId=health)["path"] == "Health › Insurance"
     r = make(jane, "Cat", name="INSURANCE", kind="expense", parentId=health)
-    assert error(r) == (422, "name", "name-taken")
+    assert error(r) == (422, "name", "category-name-taken")
 
 
 def test_a_kind_parent_and_tax_tag_are_checked(people, server):
@@ -161,6 +161,16 @@ def _allowed(caller: str, origin: str, used: bool, field: str) -> bool:
     return caller == "admin" or (caller == "jane" and origin == "jane's" and not used)
 
 
+def _admins_only(caller: str, origin: str, field: str) -> str:
+    """Why only admins change it, by its code (S7.2.3): a shipped category, another user's, or
+    one in use; documents' keeping is an admin's whatever the category."""
+    if field == "keepDocumentsYears":
+        return "admins-only"
+    if origin == "shipped":
+        return "admins-only-shipped"
+    return "admins-only-others" if caller != "jane" else "admins-only-in-use"
+
+
 @pytest.mark.parametrize("field", FIELDS)
 @pytest.mark.parametrize("used", [False, True], ids=["unused", "in use"])
 @pytest.mark.parametrize("origin", ["shipped", "jane's"])
@@ -177,7 +187,7 @@ def test_who_changes_what(people, caller, origin, used, field):
         assert r.status_code == 200, r.text
         assert saved(r)[field] == _value(people, field, cat)
     else:
-        assert error(r) == (403, field, "admins-only")
+        assert error(r) == (403, field, _admins_only(caller, origin, field))
     if field in ("parentId", "kind", "taxTag"):
         assert before["allowed"]["change"] is _allowed(caller, origin, used, field)
 
@@ -263,7 +273,7 @@ def test_each_use_makes_a_category_in_use(people, how):
     assert now["inUse"] and not now["allowed"]["change"] and not now["allowed"]["delete"]
     # A use the maker can't see counts too: the admin's view says the same.
     assert row(people["john"], mine["id"])["inUse"]
-    assert error(change(jane, "Cat", now, kind="income")) == (403, "kind", "admins-only")
+    assert error(change(jane, "Cat", now, kind="income")) == (403, "kind", "admins-only-in-use")
     assert error(remove(jane, "Cat", now))[2] == "category-in-use"
     assert error(remove(people["admin"], "Cat", now))[2] == "category-in-use"
 
@@ -283,7 +293,7 @@ def test_a_parent_is_checked_when_it_changes(people):
     # Moving under a parent with a child of the same name is refused at the name.
     dining = new(admin, "Dining out")
     r = change(admin, "Cat", dining, parentId=food["id"])
-    assert error(r) == (422, "name", "name-taken")
+    assert error(r) == (422, "name", "category-name-taken")
     vet = saved(change(admin, "Cat", new(admin, "Vet"), parentId=pets["id"]))
     assert vet["path"] == "Pets › Vet"
     top = saved(change(admin, "Cat", vet, parentId=None))
@@ -305,7 +315,7 @@ def test_what_the_server_counts_in_keeps_its_kind_and_stays(people):
             )[2]
             == "category-kept"
         )
-        assert error(remove(admin, "Cat", x))[2] == "category-kept"
+        assert error(remove(admin, "Cat", x))[2] == "category-kept-delete"
         assert not x["allowed"]["delete"] and not x["allowed"]["merge"]
     gifts = next(x for x in named if x["path"] == "Gifts")
     renamed = saved(change(admin, "Cat", gifts, name="Presents", taxTag="business"))
@@ -352,7 +362,7 @@ def test_who_deletes_a_category_nothing_uses(people, caller, origin, allowed):
         assert r.status_code == 200, r.text
         assert cat["id"] not in {x["id"] for x in c.get("/ui/api/categories").json()["items"]}
     else:
-        assert error(r) == (403, None, "admins-only")
+        assert error(r) == (403, None, "admins-only-delete")
 
 
 def _texts(c) -> list[str]:
@@ -515,7 +525,7 @@ def test_what_a_new_category_is_refused_says(people):
         return answer(make(c, "Cat", **{"name": "Odd", "kind": "expense", **fields}))
 
     assert made(jane, name=" ") == (422, "name", "name-required", NAME_WORDS)
-    assert made(jane, name="FOOD") == (422, "name", "name-taken", TOP_TAKEN)
+    assert made(jane, name="FOOD") == (422, "name", "category-name-taken", TOP_TAKEN)
     assert made(jane, name="groceries", parentId=food) == (
         422,
         "name",
@@ -581,7 +591,7 @@ def test_what_a_change_refused_says(people):
             (
                 403,
                 "kind",
-                "admins-only",
+                "admins-only-shipped",
                 "Only admins change a shipped category's parent, kind or tax tag.",
             ),
         ),
@@ -592,7 +602,7 @@ def test_what_a_change_refused_says(people):
             (
                 403,
                 "taxTag",
-                "admins-only",
+                "admins-only-others",
                 "Only admins change another user's category's parent, kind or tax tag.",
             ),
         ),
@@ -603,7 +613,7 @@ def test_what_a_change_refused_says(people):
             (
                 403,
                 "parentId",
-                "admins-only",
+                "admins-only-in-use",
                 "Only admins change a category's parent, kind or tax tag once it is in use.",
             ),
         ),
@@ -643,7 +653,7 @@ def test_what_a_change_refused_says(people):
             {"keepDocumentsYears": 0},
             (422, "keepDocumentsYears", "years-invalid", YEARS),
         ),
-        (admin, have["Travel"], {"name": "food"}, (422, "name", "name-taken", TOP_TAKEN)),
+        (admin, have["Travel"], {"name": "food"}, (422, "name", "category-name-taken", TOP_TAKEN)),
     ]
     for c, cat, fields, want in cases:
         assert answer(change(c, "Cat", cat, **fields)) == want, fields

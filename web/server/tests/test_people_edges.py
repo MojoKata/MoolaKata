@@ -10,7 +10,7 @@ from edits import change, make, new_id, remove, saved
 from sqlalchemy import select, text
 from test_people import T0, add, me, relate
 
-from moolakata import clock, people, settings
+from moolakata import clock, people, settings, words
 from moolakata.errors import FieldError, Problem
 from moolakata.ids import SYSTEM
 from moolakata.people import tree
@@ -64,7 +64,7 @@ def problem(r, status, code, words):
     [
         ({"name": ""}, "name", "name-required", "This field is required."),
         ({"name": " "}, "name", "name-required", "This field is required."),
-        ({"name": "Ruth\tDoe"}, "name", "name-not-one-line", people.ONE_LINE),
+        ({"name": "Ruth\tDoe"}, "name", "name-not-one-line", words.text("name-not-one-line")),
         ({"name": "A" * 81}, "name", "name-too-long", "At most 80 characters."),
         ({"sex": "other"}, "sex", "sex-invalid", "Must be female or male."),
         ({"birthMonth": 13, "birthDay": 1}, "birthMonth", "birthday-month-invalid",

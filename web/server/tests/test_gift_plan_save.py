@@ -168,7 +168,7 @@ def test_a_custom_plan_has_its_own_date_from_the_year_it_began(doe):
         ({"name": "x" * 61}, [("name", "name-too-long")]),
         ({"name": "Two\nlines"}, [("name", "name-not-one-line")]),
         ({"month": None}, [("month", "month-required")]),
-        ({"month": 13}, [("month", "month-invalid")]),
+        ({"month": 13}, [("month", "month-number-invalid")]),
         ({"month": 4, "day": 31}, [("day", "day-not-in-month")]),
         ({"month": 2, "day": 30}, [("day", "day-not-in-month")]),
         ({"year": 1899}, [("year", "year-invalid")]),
@@ -242,7 +242,7 @@ def test_a_receiver_is_someone_the_maker_sees(doe, server):
     dave = sign_in(server, "dave")
     hidden = person(dave, "Pat Roe", private=True)
     r = make(doe.jane, "GfPln", receivers=[hidden])
-    assert refused(r) == [("receivers", "not-found")]
+    assert refused(r) == [("receivers", "someone-not-here")]
 
 
 # ---- Givers, never receivers (S7.7.5, S7.8.5) ----

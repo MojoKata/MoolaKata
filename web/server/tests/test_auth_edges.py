@@ -1176,11 +1176,11 @@ def test_a_username_taken_since_the_request_is_refused_with_the_words_shown(serv
         )
         assert (taken.value.status, taken.value.code, taken.value.detail) == (
             409,
-            "username-taken",
+            "username-taken-since",
             words,
         )
         assert [(e.field, e.code, e.message) for e in taken.value.errors] == [
-            (None, "username-taken", words)
+            (None, "username-taken-since", words)
         ]
         assert req.status == "waiting"
     assert mails(server) == []
@@ -1414,7 +1414,8 @@ def test_a_profile_refuses_a_value_past_its_bounds_at_its_field_with_the_words_s
     vic = make_user(server, "vic")
     with pytest.raises(Problem) as e:
         _profile_change(server, vic.id, values, **values)
-    assert e.value.errors == [FieldError(field, code, message)]
+    assert e.value.errors == [FieldError(field, code)]
+    assert e.value.errors[0].message == message
 
 
 def test_a_budget_followed_is_logged_as_the_users_doing_about_that_budget(server):

@@ -868,7 +868,7 @@ def test_a_refused_plan_or_organization_is_its_first_refusals_code_and_words():
         "amount-not-positive",
         "Must be more than zero.",
     )
-    assert [x.code for x in e.value.errors] == ["amount-invalid", "income-missing"]
+    assert [x.code for x in e.value.errors] == ["amount-not-positive", "income-missing"]
     with pytest.raises(Problem) as e:
         giving_ui._org_values(giving_ui.OrganizationIn(name=" ", ein="1"))
     assert (e.value.status, e.value.code, e.value.detail) == (
@@ -1242,9 +1242,9 @@ def test_a_refused_donation_is_its_first_refusals_code_and_words():
         "Must be one of the kinds of donation.",
     )
     assert [x.code for x in e.value.errors] == [
-        "kind-invalid",
+        "donation-kind-invalid",
         "organization-missing",
-        "amount-invalid",
+        "amount-not-positive",
     ]
 
 
@@ -1261,10 +1261,10 @@ def test_a_donation_into_anothers_plan_names_only_the_owners_fund_and_transactio
     t = add(john, his_bank["id"], "-30.00", "2026-04-01")
     gift = {"planId": hers["id"], "date": "2026-04-01", "organizationId": food["id"]}
     refused(make(john, "Dnatn", **gift, kind="daf-grant", dafAccountId=his_fund["id"],
-                 amount="30"), "dafAccountId", "account-not-plans",
+                 amount="30"), "dafAccountId", "fund-not-plans",
             "Must be one of the plan owner's donor-advised funds you can change.")  # fmt: skip
     refused(make(john, "Dnatn", **gift, kind="cash", transactionId=t["id"]), "transactionId",
-            "account-not-plans",
+            "transaction-not-plans",
             "Must be a transaction in one of the plan owner's accounts you can "
             "change.")  # fmt: skip
 

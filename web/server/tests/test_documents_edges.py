@@ -580,7 +580,9 @@ def test_only_a_documents_owner_deletes_it_not_who_changes_it_through_what_its_k
         assert john.get(f"/ui/api/documents/{rid}").json()["access"]["writable"] == (
             level == "write"
         )
-        refused(drop(john, "Docmt", f"/ui/api/documents/{rid}"), None, "owner-only", words, 403)
+        refused(
+            drop(john, "Docmt", f"/ui/api/documents/{rid}"), None, "document-owner-only", words, 403
+        )
 
 
 def test_a_document_shared_to_read_is_attached_to_nothing_refused_where_its_named(server, jane):
@@ -659,7 +661,7 @@ def test_a_link_is_made_once_by_who_attaches_it_and_taken_away_by_who_changes_it
     refused(attach(jane, rid, t["id"]), "itemId", "already-attached", words, 409)
     john = john_reads(server, jane, acct["id"])
     words = "Only who can change it can take its document away."
-    refused(remove(john, "DcLnk", link), None, "read-only", words, 403)
+    refused(remove(john, "DcLnk", link), None, "detach-read-only", words, 403)
     assert detach(jane, rid, t["id"]).status_code == 200
     me = user_id(server, "jane")
     with server.db.read(unscoped="test") as s:

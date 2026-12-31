@@ -533,12 +533,8 @@ def test_a_statement_teaches_each_kept_lines_section_as_it_was_read_by_its_line_
         rows[5]["line"] = wrong
         r = jane.post(url, json=body)
         assert r.status_code == 422, r.text
-        assert r.json()["errors"] == [
-            {
-                "field": "rows.5.line",
-                "code": "line-unknown",
-                "message": f"Must be one of the {read} lines the statement was read as.",
-            }
+        assert [(e["field"], e["code"], e["values"]) for e in r.json()["errors"]] == [
+            ("rows.5.line", "line-unknown", {"rows_count": read})
         ]
     # The first payroll's words changed, only its line finds it: the second, left out, is the
     # deposits' only other line.
@@ -668,7 +664,8 @@ def test_a_brokerage_position_saved_without_its_name_is_refused_naming_it(server
             if named
             else "A name is required for each position."
         )
-        assert _refused(r) == (422, "positions", "position-unnamed", message)
+        code = "position-unnamed-at" if named else "position-unnamed"
+        assert _refused(r) == (422, "positions", code, message)
     r = jane.post(url, json={**body, "positions": sent})
     assert r.status_code == 200, r.text
 
@@ -744,8 +741,8 @@ def test_an_import_or_a_row_left_out_that_isnt_there_is_not_found(server):
     assert _leave_out(c, [payment]).status_code == 200
     r = _leave_out(c, [payment])
     assert r.status_code == 404
-    assert r.json()["errors"] == [
-        {"field": None, "code": "not-found", "message": "Not found", "id": payment["id"]}
+    assert [{k: e[k] for k in ("field", "code", "values", "id")} for e in r.json()["errors"]] == [
+        {"field": None, "code": "not-found", "values": {}, "id": payment["id"]}
     ]
 
 

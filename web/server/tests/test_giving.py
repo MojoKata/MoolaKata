@@ -522,7 +522,8 @@ def test_a_writer_records_the_owners_transactions_and_funds_only(server, jane):
         r = make(john, "Dnatn", planId=hers["id"], **refused)
         assert r.status_code == 422, r.text
         (e,) = r.json()["errors"]
-        assert (e["field"], e["code"]) == (field, "account-not-plans"), e
+        code = "transaction-not-plans" if field == "transactionId" else "fund-not-plans"
+        assert (e["field"], e["code"]) == (field, code), e
         assert "plan owner's" in e["message"] and "Jane" not in e["message"]
     paid = donate(john, planId=hers["id"], transactionId=hers_paid["id"], **cash)
     assert paid["transactionId"] == hers_paid["id"] and paid["amount"] == "40.00"

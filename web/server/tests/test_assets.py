@@ -322,7 +322,7 @@ def test_a_homes_residence_periods_are_kept_with_it_and_refused_outside_its_days
     days = {"fromDate": "2020-01-09", "toDate": "2020-01-20"}  # before Elm St's first: no overlap
     assert refusal(**days) == [("fromDate", "before-acquired")]
     assert refusal(fromDate=TOMORROW) == [("fromDate", "date-ahead")]
-    assert refusal(toDate="2022-12-31") == [("toDate", "dates-invalid")]
+    assert refusal(toDate="2022-12-31") == [("toDate", "end-before-start")]
     assert refusal(toDate=TOMORROW) == [("toDate", "date-ahead")]
     # Between the two it fits; a change is checked against the others, never itself.
     between = _period(jane, rental["id"], me, fromDate="2023-01-01", toDate="2024-02-29")
@@ -1008,7 +1008,7 @@ def test_an_item_its_valuations_and_improvements_not_there_or_deleted_are_not_fo
     m = make(jane, "Imprv", itemId=coin["id"], date=TODAY, description="Case", amount="5").json()
     for kind, what, x in (("Valtn", "valuation", v), ("Imprv", "improvement", m)):
         missing = {"id": new_id(kind), "version": 1}
-        not_found = [(None, "not-found", f"No such {what}.")]
+        not_found = [(None, "record-not-found", f"No such {what}.")]
         assert refused(change(jane, kind, missing), 404) == not_found
         assert remove(jane, kind, x).status_code == 200
         assert refused(change(jane, kind, x), 404) == not_found

@@ -360,7 +360,9 @@ def _out(s, link: Link, srv) -> LinkOut:
 
 
 def _problem(e: LinkError) -> Problem:
-    status = 404 if e.code == "not-found" else 502 if e.code == "unreachable" else 422
+    if e.code == "not-found":  # this server's own link, not there: its own refusal
+        return refuse(None, "link-not-found", 404)
+    status = 502 if e.code == "unreachable" else 422
     return relay("code" if e.code.startswith("code") else None, e.code, e.message, status)
 
 
@@ -501,8 +503,9 @@ class Words(Model):
 
 
 def _copy_problem(e) -> Problem:
-    status = 404 if e.code == "not-found" else 409 if e.code == "key-exists" else 422
-    return Problem(status, e.code, said=e.message)
+    if e.code == "not-found":  # the link, not there: this server's own refusal
+        return refuse(None, "link-not-found", 404)
+    return Problem(409 if e.code == "key-exists" else 422, e.code, said=e.message)
 
 
 class ReleasePickIn(Model):

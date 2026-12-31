@@ -381,7 +381,7 @@ def test_an_answer_failing_on_a_link_error_of_its_own_is_a_server_error(link_sid
     from moolakata.links import client, manage
 
     def gone(srv, link, body, version):
-        raise client.LinkError("link-not-found", "No such link.")
+        raise client.LinkError("not-found", "No such link.")
 
     monkeypatch.setattr(manage, "answer_exchange", gone)
     assert _post(link_side, "/link/v1/exchange", {}) == (
