@@ -22,18 +22,18 @@ FILINGS = [
     ({"jurisdiction": "state", "place": ""}, "place-missing"),
     ({"form": " "}, "form-missing"),
     ({"progress": "done"}, "progress-invalid"),
-    ({"filingStatus": "Happily"}, "status-invalid"),
+    ({"filingStatus": "Happily"}, "filing-status-invalid"),
     ({"sentBy": "fax"}, "sent-invalid"),
     ({"resultKind": "windfall"}, "result-invalid"),
     ({"progress": "filed"}, "filed-on-missing"),
     ({"payments": [{"quarter": 5, "amount": "100"}]}, "quarter-invalid"),
     ({"payments": [{"quarter": 1, "amount": "-1"}]}, "amount-invalid"),
     ({"amendsId": UNKNOWN_FILING}, "filing-unknown"),
-    ({"resultKind": "refund", "resultTransactionId": UNKNOWN_TXN}, "not-found"),
+    ({"resultKind": "refund", "resultTransactionId": UNKNOWN_TXN}, "transaction-not-found"),
     ({"resultTransactionId": UNKNOWN_TXN}, "not-of-kind"),  # no refund or amount owed: none
 ]
 BOOKS = [
-    ({"year": 1990}, "year-invalid"),
+    ({"year": 1990}, "tax-year-invalid"),
     ({"filers": "nobody"}, "filers-without-you"),
 ]
 
@@ -85,7 +85,7 @@ def test_a_book_keeps_its_year_and_a_carryover_share_is_never_negative(jane):
     got = jane.get(f"/ui/api/tax-books/{b['id']}").json()
     record = {"id": b["id"], "version": got["version"]}
     _refused(change(jane, "TaxBk", record, year=2024), "book-fixed")
-    _refused(change(jane, "TaxBk", record, carryoverShareShort="-5.00"), "amount-invalid")
+    _refused(change(jane, "TaxBk", record, carryoverShareShort="-5.00"), "loss-carried-negative")
 
 
 def test_a_filing_stays_in_its_book_and_never_amends_itself(jane):
@@ -103,7 +103,7 @@ def test_a_filing_stays_in_its_book_and_never_amends_itself(jane):
     [
         ({"quarter": 0}, "quarter-invalid"),
         ({"amount": "-1"}, "amount-invalid"),
-        ({"transactionId": UNKNOWN_TXN}, "not-found"),
+        ({"transactionId": UNKNOWN_TXN}, "transaction-not-found"),
     ],
     ids=["quarter", "amount", "transaction"],
 )

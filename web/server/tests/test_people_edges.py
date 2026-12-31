@@ -10,7 +10,8 @@ from edits import change, make, new_id, remove, saved
 from sqlalchemy import select, text
 from test_people import T0, add, me, relate
 
-from moolakata import clock, people, settings, words
+from moolakata import clock, people, settings
+from moolakata import words as table
 from moolakata.errors import FieldError, Problem
 from moolakata.ids import SYSTEM
 from moolakata.people import tree
@@ -64,7 +65,7 @@ def problem(r, status, code, words):
     [
         ({"name": ""}, "name", "name-required", "This field is required."),
         ({"name": " "}, "name", "name-required", "This field is required."),
-        ({"name": "Ruth\tDoe"}, "name", "name-not-one-line", words.text("name-not-one-line")),
+        ({"name": "Ruth\tDoe"}, "name", "name-not-one-line", table.text("name-not-one-line")),
         ({"name": "A" * 81}, "name", "name-too-long", "At most 80 characters."),
         ({"sex": "other"}, "sex", "sex-invalid", "Must be female or male."),
         ({"birthMonth": 13, "birthDay": 1}, "birthMonth", "birthday-month-invalid",
@@ -105,7 +106,7 @@ def test_a_name_holding_a_unicode_line_break_or_c1_control_is_not_one_line(two, 
     a space for it. A no-break space, just past the C1 controls, is no line break."""
     jane, _ = two
     refused(make(jane, "Persn", name=f"Ruth{ch}Doe", sex="female"), "name", "name-not-one-line",
-            people.ONE_LINE)  # fmt: skip
+            table.text("name-not-one-line"))  # fmt: skip
     assert people.one_line(f"Ruth{ch}{ch}Doe") == "Ruth Doe"
     assert people.CONTROL.search("Ruth\xa0Doe") is None
 
@@ -121,9 +122,13 @@ def test_a_persons_fields_refused_together_lead_with_the_first():
     finally:
         clock.fix(None)
     p = e.value
-    assert (p.status, p.code, p.detail) == (422, "name-not-one-line", people.ONE_LINE)
+    assert (p.status, p.code, p.detail) == (
+        422,
+        "name-not-one-line",
+        table.text("name-not-one-line"),
+    )
     assert [(x.field, x.code, x.message) for x in p.errors] == [
-        ("name", "name-not-one-line", people.ONE_LINE),
+        ("name", "name-not-one-line", table.text("name-not-one-line")),
         ("sex", "sex-invalid", "Must be female or male."),
     ]
 
@@ -842,7 +847,7 @@ def test_no_one_is_their_own_ancestor_however_many_generations_back(db):
             people.check(s, loop)
         words = "No one is their own ancestor."
         assert (e.value.status, e.value.code, e.value.detail) == (422, "ancestor-loop", words)
-        assert e.value.errors == [FieldError("person2Id", "ancestor-loop", words)]
+        assert e.value.errors == [FieldError("person2Id", "ancestor-loop")]
         fine = Relationship(id=new_id("Rltn"), person1Id=ids["Kid"], person2Id=ids["New"],
                             relation="child")  # fmt: skip
         people.check(s, fine)
@@ -900,7 +905,7 @@ def test_at_most_one_spouse_at_a_time_a_marriage_ending_the_day_the_other_begins
         with pytest.raises(Problem) as e:
             to_cy(fromDate=dt.date(1990, 1, 1), toDate=dt.date(2000, 1, 2))
     assert (e.value.status, e.value.code, e.value.detail) == (422, "one-spouse", words)
-    assert e.value.errors == [FieldError("fromDate", "one-spouse", words)]
+    assert e.value.errors == [FieldError("fromDate", "one-spouse")]
 
 
 def test_a_marriage_or_couple_a_death_ends_holds_through_that_day(db):

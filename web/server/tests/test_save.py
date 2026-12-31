@@ -46,7 +46,7 @@ def _mine(ctx, entity, record_id):
 
 def _org_values(ctx, body: OrgIn) -> dict:
     if not body.name.strip():
-        raise refuse("name", "name-required", "Give it a name.")
+        raise refuse("name", "name-required")
     if body.name == "Ask":
         ctx.ask("test-ask", "Name it Ask?")
     if body.name == "Verify":
@@ -448,7 +448,7 @@ def test_a_field_not_in_the_record_and_any_other_kind_of_refusal_say_their_words
     with pytest.raises(Problem) as e:
         save._fields(kind, "x", "Orgzn_rec")  # type: ignore[arg-type]
     assert [(x.field, x.code, x.message) for x in e.value.errors] == [
-        (None, "invalid-model-type", "Not accepted.")
+        (None, "invalid-value", "Not accepted.")
     ]
 
 

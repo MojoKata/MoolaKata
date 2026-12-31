@@ -45,7 +45,7 @@ def test_read_and_write_shares(server):
     r = change(c["john"], "Acct", acct, lotMethod="lifo")
     assert r.status_code == 403  # a write share doesn't change the account's settings
     r = remove(c["john"], "Acct", acct)
-    assert r.status_code == 403 and r.json()["errors"][0]["code"] == "owner-only"
+    assert r.status_code == 403 and r.json()["errors"][0]["code"] == "owner-only-record"
 
 
 def test_groups_via_and_the_higher_level(server, admin_client):

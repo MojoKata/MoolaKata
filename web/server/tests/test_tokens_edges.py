@@ -132,7 +132,7 @@ def test_only_its_makers_live_token_is_theirs_to_revoke(server, jane):
         for other in (johns["id"], revoked["id"]):
             with pytest.raises(Problem) as refused:
                 ui_tokens._token_editable(ctx, other)
-            assert refused.value.code == "not-found", other
+            assert refused.value.code == "token-not-found", other
 
 
 def test_a_token_revoked_is_its_makers_own_doing_named_as_kept(server, jane):

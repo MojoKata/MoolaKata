@@ -195,18 +195,18 @@ def test_a_pairing_names_live_spending_its_own_part_and_a_live_deposit(server, f
     assert remove(c, "Txn", gone).status_code == 200
     r = make(c, "Rmbrs", spendingId=gone["id"], paybackId=deposit["id"], amount="1.00")
     e = r.json()["errors"][0]
-    assert (r.status_code, e["field"], e["code"]) == (404, "spendingId", "not-found")
+    assert (r.status_code, e["field"], e["code"]) == (404, "spendingId", "transaction-not-found")
     assert e["message"] == "No such transaction."
     r = make(c, "Rmbrs", spendingId=lunch["id"], splitId=bill["splits"][0]["id"],
              paybackId=deposit["id"], amount="1.00")  # fmt: skip
     e = r.json()["errors"][0]
-    assert (r.status_code, e["field"], e["code"]) == (422, "splitId", "not-found")
+    assert (r.status_code, e["field"], e["code"]) == (422, "splitId", "transaction-part-not-found")
     assert e["message"] == "No such part of the transaction."
     spent = add(c, acct["id"], "8.00", "2026-10-06")
     assert remove(c, "Txn", spent).status_code == 200
     r = make(c, "Rmbrs", spendingId=lunch["id"], paybackId=spent["id"], amount="1.00")
     e = r.json()["errors"][0]
-    assert (r.status_code, e["field"], e["code"]) == (404, "paybackId", "not-found")
+    assert (r.status_code, e["field"], e["code"]) == (404, "paybackId", "deposit-not-found")
     assert e["message"] == "No such deposit."
     # Another's, which the caller can't read, is answered as one gone, never said to exist.
     make_user(server, "john")

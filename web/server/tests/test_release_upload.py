@@ -577,13 +577,13 @@ def test_an_upload_is_its_admins_own_for_an_hour_and_one_at_a_time(
     assert _start(jane, unattested=True).status_code == 403, "an admin's"
     up = _start(admin, unattested=True).json()["id"]
     r = _send(admin, "nope", b"x")
-    assert (r.status_code, r.json()["code"]) == (404, "upload-gone")
+    assert (r.status_code, r.json()["code"]) == (404, "release-upload-gone")
     r = _send(admin, "../x", b"x")
     assert r.status_code == 404
     # An id no upload is given (not of a token's letters): refused before any folder is read.
     for bad in ("x.y", f"{up}..", "a~b"):
         r = _send(admin, bad, b"x")
-        assert (r.status_code, r.json()["code"]) == (404, "upload-gone"), bad
+        assert (r.status_code, r.json()["code"]) == (404, "release-upload-gone"), bad
     monkeypatch.setattr(catalog, "MAX_BUNDLE", 10)
     r = _send(admin, up, b"x" * 11)
     assert (r.status_code, _errors(r)) == (413, [("bundle", "bundle-too-large")])
@@ -592,7 +592,7 @@ def test_an_upload_is_its_admins_own_for_an_hour_and_one_at_a_time(
     clock.fix(clock.now() + dt.timedelta(hours=2))
     try:
         r = _send(admin, up, b"x")
-        assert (r.status_code, r.json()["code"]) == (404, "upload-gone")
+        assert (r.status_code, r.json()["code"]) == (404, "release-upload-gone")
         # An attested one asks no password again, which two hours on would be asked.
         _start(admin, attestation=json.dumps({"mediaType": "application/vnd.dev.sigstore.bundle"}))
     finally:
@@ -618,7 +618,7 @@ def test_an_upload_whose_record_is_gone_or_damaged_has_expired(server, setup):  
         else:
             record.write_text(damage)
         r = _send(admin, up, b"x")
-        assert (r.status_code, r.json()["code"]) == (404, "upload-gone"), damage
+        assert (r.status_code, r.json()["code"]) == (404, "release-upload-gone"), damage
 
 
 def test_a_bundle_this_server_cannot_install_is_refused_at_the_bundle(

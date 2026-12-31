@@ -404,7 +404,7 @@ def test_a_helper_edits_but_never_changes_what_the_book_counts(server, couple):
     r = share(john, "tax-book", b["id"], users={g_id: "write"})
     assert r.status_code == 200, r.text
     r = create(gail, "TxBkA", bookId=b["id"], accountId=acct["id"], counted=True)
-    assert r.status_code == 403 and r.json()["errors"][0]["code"] == "filers-only"
+    assert r.status_code == 403 and r.json()["errors"][0]["code"] == "filers-only-accounts"
     r = make(gail, "Filng", bookId=b["id"], form="Form 1040")
     assert r.status_code == 200, r.text
 
@@ -1947,7 +1947,7 @@ def test_a_filings_change_asks_for_write_access_itself(server, couple):
         body = taxes.FilingRecord(**{**taxes._filing_current(ctx, row), "preparedBy": "Erin"})
         with pytest.raises(Problem) as e:
             taxes._filing_update(ctx, row, body)
-        assert (e.value.status, e.value.code) == (403, "read-only")
+        assert (e.value.status, e.value.code) == (403, "tax-book-read-only")
     assert jane.get(f"/ui/api/tax-books/{b['id']}").json()["filings"][0]["preparedBy"] is None
 
 
@@ -2082,7 +2082,7 @@ def test_a_books_carryover_share_is_zero_or_more(couple):
         r = change(jane, "TaxBk", b, **{share_: "-0.01"})
         assert r.status_code == 422, r.text
         assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-            (share_, "amount-invalid", words)
+            (share_, "loss-carried-negative", words)
         ]
     saved(change(jane, "TaxBk", b, carryoverShareShort="0", carryoverShareLong="0.50"))
     d = jane.get(f"/ui/api/tax-books/{b['id']}").json()

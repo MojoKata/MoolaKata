@@ -180,4 +180,4 @@ def test_the_admins_keep_their_name_and_stay_active_whatever_the_password(server
     for fields, at in (({"name": "Bosses"}, "name"), ({"active": False}, "active")):
         r = change(admin_client, "Group", admins, **fields)
         assert r.status_code == 422, r.text
-        assert _errors(r) == [(at, "group-built-in", words)], fields
+        assert _errors(r) == [(at, "admins-group-built-in", words)], fields

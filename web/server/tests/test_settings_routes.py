@@ -773,7 +773,7 @@ def test_each_copy_is_re_encrypted_unless_chosen_otherwise_and_another_choice_is
     b = maintenance.backup(server.config, server.store, dt.datetime(2026, 10, 2, tzinfo=dt.UTC))
     path = "/ui/api/settings/keys/reencrypt"
     e = _error(admin_client.post(path, json={"copies": {a.name: "keep"}}), 422)
-    assert (e["field"], e["code"]) == ("copies", "choice-invalid")
+    assert (e["field"], e["code"]) == ("copies", "copy-choice-invalid")
     assert e["message"] == "Must be reencrypt, delete or leave for each copy."
     assert not server.restarting, "nothing scheduled"
     r = admin_client.post(path, json={"copies": {a.name: "leave"}})

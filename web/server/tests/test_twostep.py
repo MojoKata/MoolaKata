@@ -429,7 +429,11 @@ def test_turning_it_off_while_it_is_off_is_refused_with_the_words_shown(server):
         words,
     )
     [error] = r.json()["errors"]
-    assert (error["field"], error["code"], error["message"]) == (None, "two-step-off", words)
+    assert (error["field"], error["code"], error["message"]) == (
+        None,
+        "two-step-already-off",
+        words,
+    )
 
 
 def test_turning_it_off_keeps_nothing_of_it_and_tells_the_admins_and_the_user(server, frozen):

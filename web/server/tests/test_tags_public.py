@@ -201,7 +201,7 @@ def test_a_private_tag_made_public_is_the_households_with_its_color(hh):
     # Made public only by Make Public, never by a save of it.
     r = change(c["jane"], "Tag", work, public=True)
     assert [(e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("tag-kind-fixed", "Cannot make this tag public by saving it: use Make Public.")
+        ("tag-private-fixed", "Cannot make this tag public by saving it: use Make Public.")
     ]
     r = make_public(c["jane"], work)
     assert r.status_code == 200, r.text
@@ -212,7 +212,7 @@ def test_a_private_tag_made_public_is_the_households_with_its_color(hh):
     again = make_public(c["jane"], out)
     assert again.status_code == 409 and again.json()["errors"][0]["code"] == "tag-public-already"
     back = change(c["jane"], "Tag", out, public=False)
-    assert [e["code"] for e in back.json()["errors"]] == ["tag-kind-fixed"]
+    assert [e["code"] for e in back.json()["errors"]] == ["tag-public-fixed"]
     activity = [x["kind"] for x in c["jane"].get("/ui/api/activity").json()["items"]]
     assert "tag.made-public" in activity
 

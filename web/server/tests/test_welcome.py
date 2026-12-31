@@ -126,6 +126,8 @@ def test_words_not_the_ones_shown_are_refused_each_under_its_own_field(new_serve
             "field": f"word{n}",
             "code": "word-wrong",
             "message": "Not the word shown: check your sheet.",
+            "values": {},
+            "parts": ["Not the word shown: check your sheet."],
         }
         for n in (second, third)
     ]
@@ -246,7 +248,7 @@ def test_verify_key_counts_wrong_phrases_by_settings_lockout(admin_client, serve
         admin_client.post("/ui/api/settings/keys/verify", json={"phrase": other}).json()["code"]
         for _ in range(4)
     ]
-    assert codes == ["phrase-words-wrong", "phrase-wrong", "phrase-wrong", "locked-out"]
+    assert codes == ["phrase-words-wrong", "phrase-words-wrong", "phrase-words-wrong", "locked-out"]
     r = admin_client.post("/ui/api/settings/keys/verify", json={"phrase": "not a phrase"})
     assert r.status_code == 429 and int(r.headers["Retry-After"]) > 23 * 3600, "a day's lock"
 

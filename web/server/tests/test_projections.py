@@ -279,7 +279,7 @@ def test_assumptions_are_each_users_and_checked(jane):
     assert r.status_code == 422 and r.json()["errors"][0]["field"] == "figures.inflation"
     # The default is never deleted (S6.3.2.2).
     r = remove(jane, "Asmpt", mine)
-    assert r.status_code == 409 and r.json()["errors"][0]["code"] == "default-kept", r.text
+    assert r.status_code == 409 and r.json()["errors"][0]["code"] == "default-kept-delete", r.text
 
 
 def test_a_new_set_made_first_keeps_the_one_started_with_as_the_default(jane):
@@ -992,7 +992,7 @@ def test_the_bitcoin_models_figures_are_kept_once_and_corrected_by_an_admin(admi
     r = change(admin_client, "MdlFg", correction, value=1_200_000)
     assert r.json()["errors"][0]["code"] == "figure-shipped"
     r = change(admin_client, "MdlFg", correction, key="arkBear", value=1)
-    assert r.json()["errors"][0]["code"] == "figure-fixed"
+    assert r.json()["errors"][0]["code"] == "correction-figure-fixed"
     assert remove(admin_client, "MdlFg", correction).status_code == 200
     # One gone is no correction to change.
     gone = {**correction, "version": correction["version"] + 1}

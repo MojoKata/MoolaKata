@@ -37,7 +37,7 @@ def test_a_typed_amount_is_a_finite_number_in_range(jane, amount):
     r = make(jane, "Prjct", name="What if", goal="savings", builtOn=built,
              inputs={"target": 1000, "date": "2028-01-01", "monthly": 0,
                      "fees": 0.1})  # fmt: skip
-    refused(r, "builtOn.amount", "amount-invalid")
+    refused(r, "builtOn.amount", "amount-not-amount")
 
 
 def test_a_typed_amount_of_nothing_its_most_or_a_decimal_is_taken(jane):
@@ -84,39 +84,39 @@ def _retire(c, built=TYPED, **inputs):
     ("inputs", "field", "code"),
     [
         ({"withdrawal": {"method": "fixed", "amount": "lots"}}, "withdrawal.amount",
-         "input-invalid"),
+         "input-negative"),
         ({"withdrawal": {"method": "fixed", "amount": None}}, "withdrawal.amount",
          "input-required"),
         ({"withdrawal": {"method": "fixed"}}, "withdrawal.amount", "input-required"),
-        ({"withdrawal": {"method": "fixed", "amount": -1}}, "withdrawal.amount", "input-invalid"),
+        ({"withdrawal": {"method": "fixed", "amount": -1}}, "withdrawal.amount", "input-negative"),
         ({"withdrawal": {"method": "percent", "percent": None}}, "withdrawal.percent",
          "input-required"),
         ({"withdrawal": {"method": "percent", "percent": 101}}, "withdrawal.percent",
-         "input-invalid"),
+         "input-percent-invalid"),
         ({"withdrawal": "fourPercent"}, "withdrawal", "input-not-group"),
-        ({"overrides": {"inflation": "x"}}, "overrides.inflation", "input-invalid"),
-        ({"overrides": {"inflation": 21}}, "overrides.inflation", "input-invalid"),
+        ({"overrides": {"inflation": "x"}}, "overrides.inflation", "input-rate-invalid"),
+        ({"overrides": {"inflation": 21}}, "overrides.inflation", "input-rate-invalid"),
         ({"overrides": {"classes": {"usStocks": {"return": None}}}}, f"{US}.return",
-         "input-invalid"),
+         "input-return-invalid"),
         ({"overrides": {"classes": {"usStocks": {"volatility": -1}}}}, f"{US}.volatility",
-         "input-invalid"),
-        ({"overrides": {"classes": {"usStocks": {"growth": 1}}}}, f"{US}.growth", "input-unknown"),
+         "input-volatility-invalid"),
+        ({"overrides": {"classes": {"usStocks": {"growth": 1}}}}, f"{US}.growth", "figure-unknown"),
         ({"overrides": {"classes": {"usStocks": 7}}}, US, "class-unknown"),
         ({"overrides": {"classes": {"gold": {"return": 5}}}}, "overrides.classes.gold",
          "class-unknown"),
         ({"overrides": {"taxes": 5}}, "overrides.taxes", "input-unknown"),
         ({"overrides": []}, "overrides", "input-not-group"),
-        ({"income": [{**PENSION, "person": "x"}]}, "income.0.person", "input-invalid"),
-        ({"income": [{**PENSION, "person": 1}]}, "income.0.person", "input-invalid"),
+        ({"income": [{**PENSION, "person": "x"}]}, "income.0.person", "input-person-invalid"),
+        ({"income": [{**PENSION, "person": 1}]}, "income.0.person", "input-person-invalid"),
         ({"income": [{**PENSION, "fromAge": None}]}, "income.0.fromAge", "input-required"),
         ({"income": [{**PENSION, "monthly": None}]}, "income.0.monthly", "input-required"),
         ({"income": [{**PENSION, "inflates": None}]}, "income.0.inflates", "input-required"),
-        ({"income": [{**PENSION, "inflates": "no"}]}, "income.0.inflates", "input-invalid"),
-        ({"income": [{**PENSION, "label": 5}]}, "income.0.label", "input-invalid"),
+        ({"income": [{**PENSION, "inflates": "no"}]}, "income.0.inflates", "input-flag-invalid"),
+        ({"income": [{**PENSION, "label": 5}]}, "income.0.label", "input-text-invalid"),
         ({"income": ["pension"]}, "income.0", "input-not-group"),
         ({"people": ["Jane"]}, "people.0", "input-not-group"),
         ({"people": [{"personId": "@me", "retireAge": 62, "birthYear": 1979}]}, "people.0",
-         "input-invalid"),
+         "input-retirement-invalid"),
         ({"people": [{"retireAge": 62}]}, "people.0.personId", "person-required"),
         ({"people": [{"personId": 5, "retireAge": 62}]}, "people.0.personId", "person-required"),
         ({"people": [{"personId": "Persn_gone", "retireAge": 62}]}, "people.0.personId",
@@ -133,17 +133,17 @@ def _retire(c, built=TYPED, **inputs):
         ({"until": "soon"}, "until", "until-invalid"),
         ({"until": {}}, "until", "until-invalid"),
         ({"until": {"age": 55, "date": "2030-01-01"}}, "until", "until-invalid"),
-        ({"until": {"age": 55}}, "until.person", "person-unknown"),
-        ({"until": {"age": 55, "person": 1}}, "until.person", "person-unknown"),
-        ({"until": {"age": 55, "person": True}}, "until.person", "person-unknown"),
-        ({"until": {"age": None, "person": 0}}, "until.age", "input-invalid"),
-        ({"until": {"age": 55.5, "person": 0}}, "until.age", "input-invalid"),
+        ({"until": {"age": 55}}, "until.person", "person-not-of-projection"),
+        ({"until": {"age": 55, "person": 1}}, "until.person", "person-not-of-projection"),
+        ({"until": {"age": 55, "person": True}}, "until.person", "person-not-of-projection"),
+        ({"until": {"age": None, "person": 0}}, "until.age", "input-age-invalid"),
+        ({"until": {"age": 55.5, "person": 0}}, "until.age", "input-age-invalid"),
         ({"until": {"age": 63, "person": 0}}, "until.age", "until-too-late"),
         ({"until": {"date": "2041-01-01"}}, "until.date", "until-too-late"),
         ({"contribution": None}, "contribution", "input-not-group"),
         ({"contribution": 3000}, "contribution", "input-not-group"),
         ({"runs": None}, "runs", "input-required"),
-        ({"bitcoinModel": "moon"}, "bitcoinModel", "input-invalid"),
+        ({"bitcoinModel": "moon"}, "bitcoinModel", "input-model-invalid"),
     ],
 )  # fmt: skip
 def test_every_input_the_model_reads_is_checked_at_its_field(jane, inputs, field, code):
@@ -174,7 +174,7 @@ def test_a_person_it_names_no_longer_is_said_in_place_of_its_figures(server, jan
         row = s.get(Projection, p["id"])
         row.inputs = json.dumps({**json.loads(row.inputs), "people": [{"retireAge": 62}]})
     got = jane.get(f"/ui/api/projections/{p['id']}").json()
-    said = [{"field": "inputs.people.0.personId", "code": "person-required",
+    said = [{"field": "inputs.people.0.personId", "code": "person-required", "values": {},
              "message": "This field is required."}]  # fmt: skip
     # Away from its field, the headline names it (S12.15.4).
     headline = "This field is required. [Person]"
@@ -222,7 +222,8 @@ def test_a_retirement_reads_its_peoples_birth_years_live(jane):
     saved(change(jane, "Persn", jim, birthYear=None))
     now = jane.get(f"/ui/api/projections/{p['id']}").json()
     words = "Jim's birth year is not set: it is set on Gifts › People."
-    unset = {"field": "inputs.people.0.birthYear", "code": "birth-year-unset", "message": words}
+    unset = {"field": "inputs.people.0.birthYear", "code": "birth-year-unset",
+             "values": {"name": "Jim", "where": "people"}, "message": words}  # fmt: skip
     assert now["result"]["unready"] == [unset]
     assert now["result"]["answer"] is None and now["headline"] == words
     r = jane.post(f"/ui/api/projections/{p['id']}/activate")
@@ -242,7 +243,7 @@ def test_a_couple_with_one_not_worked_out_is_unready_by_that_one(server, jane):
     jim = jane.get(f"/ui/api/persons/{p['inputs']['people'][1]['personId']}").json()
     assert remove(jane, "Persn", jim).status_code == 200
     got = jane.get(f"/ui/api/projections/{p['id']}").json()["result"]
-    gone = {"field": "inputs.people.1.personId", "code": "person-required",
+    gone = {"field": "inputs.people.1.personId", "code": "person-required", "values": {},
             "message": "This field is required."}  # fmt: skip
     assert got["unready"] == [gone]
     assert got["answer"] is None
@@ -254,6 +255,7 @@ def test_a_couple_with_one_not_worked_out_is_unready_by_that_one(server, jane):
         {
             "field": "inputs.people",
             "code": "people-invalid",
+            "values": {},
             "message": "Must be one person, or a couple.",
         }
     ]
@@ -2911,7 +2913,6 @@ def test_only_the_figures_its_goal_reads_are_asked_for(jane):
     made(make(jane, "Prjct", name="Car", goal="savings", builtOn=TYPED, inputs=GIVEN["savings"]))
 
 
-BAD = "input-invalid"
 SCHOOL = {"costBasis", "startAge", "schoolYears", "cost", "firstYear"}  # an education goal's own
 
 
@@ -2931,35 +2932,43 @@ SCHOOL = {"costBasis", "startAge", "schoolYears", "cost", "firstYear"}  # an edu
         ({"until": {"date": "2041-01-01"}}, "until.date", "until-too-late",
          "Must be before retirement."),
         # Her horizon is an age at her retirement or later: 61 is 2040.
-        ({"horizonAge": 61}, "horizonAge", BAD, "Must be at retirement or later."),
+        ({"horizonAge": 61}, "horizonAge", "input-invalid", "Must be at retirement or later."),
         # An end of saving that isn't a group is refused whole, though it names a key.
         ({"until": ["age"]}, "until", "until-invalid", "Must be an age or a date."),
-        ({"until": {"age": -1, "person": 0}}, "until.age", BAD, "Must be between 0 and 120."),
-        ({"until": {"age": 121, "person": 0}}, "until.age", BAD, "Must be between 0 and 120."),
+        ({"until": {"age": -1, "person": 0}}, "until.age", "input-age-invalid",
+         "Must be between 0 and 120."),
+        ({"until": {"age": 121, "person": 0}}, "until.age", "input-age-invalid",
+         "Must be between 0 and 120."),
         ({"until": {"age": 55, "person": 1}}, "until.person", "person-not-of-projection",
          "Must be one of the people."),
-        ({"costBasis": "free"}, "costBasis", BAD, "Must be public, private or typed."),
+        ({"costBasis": "free"}, "costBasis", "input-source-invalid",
+         "Must be public, private or typed."),
         ({"income": "Pension"}, "income", "income-too-many", "At most 10 sources of income."),
         ({"income": [PENSION] * 11}, "income", "income-too-many", "At most 10 sources of income."),
-        ({"withdrawal": {"method": "lump"}}, "withdrawal.method", BAD,
+        ({"withdrawal": {"method": "lump"}}, "withdrawal.method", "input-rule-invalid",
          "Must be a rule from the list."),
         ({"people": [{"name": "A"}] * 3}, "people", "people-invalid",
          "Must be one person, or a couple."),
         ({"date": "2026-10-13"}, "date", "date-past", "Must be a date in the future."),
         ({"date": "3000-01-01"}, "date", "date-too-far", "Must be a date within 100 years."),
         # Each figure just past a bound of its own, low or high.
-        ({"contribution": {"amount": 10_000_001, "growth": 3}}, "contribution.amount", BAD,
+        ({"contribution": {"amount": 10_000_001, "growth": 3}}, "contribution.amount",
+         "input-negative",
          "Must be zero or more."),
-        ({"contribution": {"amount": 30000, "growth": -21}}, "contribution.growth", BAD,
+        ({"contribution": {"amount": 30000, "growth": -21}}, "contribution.growth",
+         "input-growth-invalid",
          "Must be between −20% and 50%."),
-        ({"contribution": {"amount": 30000, "growth": 51}}, "contribution.growth", BAD,
+        ({"contribution": {"amount": 30000, "growth": 51}}, "contribution.growth",
+         "input-growth-invalid",
          "Must be between −20% and 50%."),
-        ({"horizonAge": 121}, "horizonAge", BAD, "Must be between 60 and 120."),
-        ({"fees": 6}, "fees", BAD, "Must be between 0% and 5%."),
-        ({"runs": 5001}, "runs", BAD, "Must be between 100 and 5,000."),
-        ({"people": [{"personId": "@me", "retireAge": 91}]}, "people.0.retireAge", BAD,
+        ({"horizonAge": 121}, "horizonAge", "input-horizon-invalid", "Must be between 60 and 120."),
+        ({"fees": 6}, "fees", "input-fees-invalid", "Must be between 0% and 5%."),
+        ({"runs": 5001}, "runs", "input-runs-invalid", "Must be between 100 and 5,000."),
+        ({"people": [{"personId": "@me", "retireAge": 91}]}, "people.0.retireAge",
+         "input-retire-age-invalid",
          "Must be between 30 and 90."),
-        ({"people": [{"personId": "@me", "retireAge": 90.5}]}, "people.0.retireAge", BAD,
+        ({"people": [{"personId": "@me", "retireAge": 90.5}]}, "people.0.retireAge",
+         "input-retire-age-invalid",
          "Must be between 30 and 90."),
         ({"people": [{"personId": "@me", "retireAge": 30.5}]}, "people.0.retireAge",
          "input-not-whole",
@@ -2967,7 +2976,8 @@ SCHOOL = {"costBasis", "startAge", "schoolYears", "cost", "firstYear"}  # an edu
         # A couple's second retirement age is asked for as the first's is.
         ({"people": [{"personId": "@me", "retireAge": 62}, {"personId": "@jim"}]},
          "people.1.retireAge", "input-required", "This field is required."),
-        ({"people": [{"personId": "@me", "retireAge": 62, "birthYear": 1979}]}, "people.0", BAD,
+        ({"people": [{"personId": "@me", "retireAge": 62, "birthYear": 1979}]}, "people.0",
+         "input-retirement-invalid",
          "Must have a person and their retirement age."),
         ({"people": [{"personId": 5, "retireAge": 62}]}, "people.0.personId", "person-required",
          "This field is required."),
@@ -2976,27 +2986,35 @@ SCHOOL = {"costBasis", "startAge", "schoolYears", "cost", "firstYear"}  # an edu
          "Must be someone else: a couple is two people."),
         ({"income": [{**PENSION, "person": None}]}, "income.0.person", "input-required",
          "This field is required."),
-        ({"income": [{**PENSION, "fromAge": 121}]}, "income.0.fromAge", BAD,
+        ({"income": [{**PENSION, "fromAge": 121}]}, "income.0.fromAge", "input-age-invalid",
          "Must be between 0 and 120."),
-        ({"income": [{**PENSION, "monthly": 1_000_001}]}, "income.0.monthly", BAD,
+        ({"income": [{**PENSION, "monthly": 1_000_001}]}, "income.0.monthly", "input-negative",
          "Must be zero or more."),
-        ({"income": [{**PENSION, "inflates": "no"}]}, "income.0.inflates", BAD,
+        ({"income": [{**PENSION, "inflates": "no"}]}, "income.0.inflates", "input-flag-invalid",
          "Must be yes or no."),
-        ({"income": [{**PENSION, "label": 5}]}, "income.0.label", BAD, "Must be text."),
+        ({"income": [{**PENSION, "label": 5}]}, "income.0.label", "input-text-invalid",
+         "Must be text."),
         ({"withdrawal": {"method": "fixed", "amount": None}}, "withdrawal.amount",
          "input-required", "This field is required."),
-        ({"withdrawal": {"method": "fixed", "amount": 10_000_001}}, "withdrawal.amount", BAD,
+        ({"withdrawal": {"method": "fixed", "amount": 10_000_001}}, "withdrawal.amount",
+         "input-negative",
          "Must be zero or more."),
-        ({"withdrawal": {"method": "percent", "percent": 101}}, "withdrawal.percent", BAD,
+        ({"withdrawal": {"method": "percent", "percent": 101}}, "withdrawal.percent",
+         "input-percent-invalid",
          "Must be between 0% and 100%."),
-        ({"bitcoinModel": "moon"}, "bitcoinModel", BAD, "Must be a model from the list."),
-        ({"monthly": 1_000_001}, "monthly", BAD, "Must be zero or more."),
+        ({"bitcoinModel": "moon"}, "bitcoinModel", "input-model-invalid",
+         "Must be a model from the list."),
+        ({"monthly": 1_000_001}, "monthly", "input-negative", "Must be zero or more."),
         ({"date": "2127-01-01"}, "date", "date-too-far", "Must be a date within 100 years."),
-        ({"startAge": 41}, "startAge", BAD, "Must be between 3 and 40."),
-        ({"schoolYears": 13}, "schoolYears", BAD, "Must be between 1 and 12."),
-        ({"costBasis": "typed", "cost": 1_000_001}, "cost", BAD, "Must be zero or more."),
-        ({"firstYear": 2024}, "firstYear", BAD, "Must be a year within the next 100."),
-        ({"firstYear": 2127}, "firstYear", BAD, "Must be a year within the next 100."),
+        ({"startAge": 41}, "startAge", "input-start-age-invalid", "Must be between 3 and 40."),
+        ({"schoolYears": 13}, "schoolYears", "input-school-years-invalid",
+         "Must be between 1 and 12."),
+        ({"costBasis": "typed", "cost": 1_000_001}, "cost", "input-negative",
+         "Must be zero or more."),
+        ({"firstYear": 2024}, "firstYear", "input-year-invalid",
+         "Must be a year within the next 100."),
+        ({"firstYear": 2127}, "firstYear", "input-year-invalid",
+         "Must be a year within the next 100."),
     ],
 )  # fmt: skip
 def test_each_refusal_says_why_at_its_field(jane, inputs, field, code, words):
@@ -3033,13 +3051,13 @@ def test_each_override_past_its_bounds_is_refused_at_its_field_saying_its_bounds
     assert r.status_code == 422, r.text
     at = "inputs.overrides"
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        (f"{at}.inflation", BAD, "Must be between 0% and 20%."),
+        (f"{at}.inflation", "input-rate-invalid", "Must be between 0% and 20%."),
         (f"{at}.taxes", "input-unknown", "Not a figure a projection overrides."),
         (f"{at}.classes.gold", "class-unknown", "Must be an asset class's figures."),
-        (f"inputs.{US}.return", BAD, "Must be between −50% and 100%."),
-        (f"inputs.{US}.volatility", BAD, "Must be between 0% and 200%."),
+        (f"inputs.{US}.return", "input-return-invalid", "Must be between −50% and 100%."),
+        (f"inputs.{US}.volatility", "input-volatility-invalid", "Must be between 0% and 200%."),
         (f"inputs.{US}.growth", "figure-unknown", "Not a figure."),
-        (f"{at}.classes.bonds.return", BAD, "Must be between −50% and 100%."),
+        (f"{at}.classes.bonds.return", "input-return-invalid", "Must be between −50% and 100%."),
     ]  # fmt: skip
 
 
@@ -3165,7 +3183,11 @@ def test_a_projection_not_there_is_not_found_and_only_its_owner_turns_it_off(ser
     assert share(jane, "projection", p["id"], users={john.id: "write"}).status_code == 200
     r = johns.post(f"/ui/api/projections/{p['id']}/deactivate")
     owner_only = "Only the projection's owner can do this."
-    assert (r.status_code, r.json()["code"], r.json()["detail"]) == (403, "owner-only", owner_only)
+    assert (r.status_code, r.json()["code"], r.json()["detail"]) == (
+        403,
+        "projection-owner-only",
+        owner_only,
+    )
     assert jane.post(f"/ui/api/projections/{p['id']}/deactivate").status_code == 204
     got = jane.get(f"/ui/api/projections/{p['id']}").json()
     assert (got["active"], got["baselineAt"], got["tracking"]) == (False, None, None)
@@ -3646,7 +3668,8 @@ def test_a_beneficiary_with_no_birth_year_needs_a_first_year_of_school(jane):
     assert p["result"]["answer"]["firstYear"] == 2038
     saved(change(jane, "Persn", kid, birthYear=None))
     got = jane.get(f"/ui/api/projections/{p['id']}").json()
-    unset = {"field": "inputs.beneficiary", "code": "birth-year-unset", "message": words}
+    unset = {"field": "inputs.beneficiary", "code": "birth-year-unset",
+             "values": {"name": "Kid Doe", "where": "people"}, "message": words}  # fmt: skip
     assert got["result"]["unready"] == [unset]
     # Away from its field, the headline names it (S12.15.4).
     assert (got["result"]["answer"], got["headline"]) == (None, f"{words} [beneficiary]")

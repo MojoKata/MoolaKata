@@ -906,7 +906,9 @@ def test_a_wallets_keys_are_bounded(jane):
     assert len(set(many)) == len(many) and all(keys.address_script(a) for a in many)
     lines = "\n".join(many)
     r = wallet(jane, w["id"], lines)
-    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "too-many", r.text
+    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "wallet-entries-too-many", (
+        r.text
+    )
 
 
 # ---------- a key taken out (S1.6.1.3)
@@ -1302,7 +1304,15 @@ def test_only_a_wallet_is_read_or_synced_and_the_refusal_says_so(server, jane):
         assert r.status_code == 422
         assert (r.json()["code"], r.json()["errors"]) == (
             "not-a-wallet",
-            [{"field": None, "code": "not-a-wallet", "message": words}],
+            [
+                {
+                    "field": None,
+                    "code": "not-a-wallet",
+                    "message": words,
+                    "values": {},
+                    "parts": [words],
+                }
+            ],
         ), r.text
 
 
