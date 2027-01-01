@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from .. import clock, ids, options, valuation, words
 from ..projections import taxtables
-from ..said import Said, kept, stored
+from ..said import Said, keep, read_text
 from ..store.entities.accounts import Account, Holding, Instrument, OptionContract, Transaction
 from ..store.entities.assets import Item
 from ..store.entities.prices import Price, PriceSource, WatchedInstrument
@@ -539,15 +539,13 @@ def refresh(server, ctx: TaskContext | None = None) -> dict:
 def keep_error(src: PriceSource, error: dict | None) -> None:
     """A source's last failure kept as a stored message: its code, its values and the words
     made now (S17.3.11); none once it answers."""
-    said = Said(error["code"], error["values"]) if error else None
-    src.lastErrorCode, src.lastErrorValues, src.lastErrorText = kept(said)
+    keep(src, "lastError", Said(error["code"], error["values"]) if error else None)
 
 
 def last_error(src: PriceSource) -> str | None:
     """A source's last failure in words: made again from its code while the table makes
     them, else the words kept with it (S17.3.11)."""
-    x = stored(src.lastErrorCode, src.lastErrorValues, src.lastErrorText)
-    return x.plain() if isinstance(x, Said) else x
+    return read_text(src, "lastError")
 
 
 def status(s: Session, dev: bool, viewer: str) -> dict:

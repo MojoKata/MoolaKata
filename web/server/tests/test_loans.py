@@ -6,6 +6,7 @@ from decimal import Decimal as D
 import pytest
 from conftest import make_user, sign_in
 from edits import change, create, loan_payment, make, plain, remove, saved, terms
+from kept_words import shown
 from test_accounts import add, new_account
 
 from moolakata import clock
@@ -205,7 +206,7 @@ def test_a_servicers_balance_left_off_for_a_week_alerts_and_leads_to_the_overvie
     def opened(c):
         alerts.evaluate(server)
         rows = c.get("/ui/api/alerts").json()["open"]
-        return [(x["title"], x["about"], x["link"], x["fix"]) for x in rows]
+        return [(shown(x["title"]), shown(x["about"]), x["link"], x["fix"]) for x in rows]
 
     assert saved(create(c, "Anchr", accountId=loan["id"], date="2026-10-10", balance="-20000.00"))
     assert marks(c) == (False, []) and opened(c) == []

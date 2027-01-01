@@ -34,7 +34,14 @@ def record(
         ownerId=owner,
         forAdmins=for_admins,
         detail=json.dumps(detail or {}, sort_keys=True),
+        text="",
     )
+    # Its words made now, read once the table no longer makes them (S17.3.11); made before
+    # the entry joins the session, so that naming what it names never flushes it half made.
+    # Imported here: the words are the Activity screen's, whose module imports the writers.
+    from .ui.activity import recorded
+
+    entry.text = recorded(s, entry)
     s.add(entry)
     return entry
 

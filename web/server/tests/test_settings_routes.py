@@ -657,7 +657,7 @@ def test_email_shows_the_password_courier_holds_and_one_the_server_set_by_system
 
     v = admin_client.get("/ui/api/settings/email").json()
     assert (v["password"], v["sealable"], v["outbox"]) == (None, False, [])
-    assert v["courier"] == "Courier is not paired"
+    assert (v["courier"]["code"], v["courier"]["values"]) == ("said-courier-unpaired", {})
     cid = paired_courier(server)
     at = dt.datetime(2026, 10, 13, 12, 0, tzinfo=dt.UTC)
     with server.db.tx(unscoped="test") as s:

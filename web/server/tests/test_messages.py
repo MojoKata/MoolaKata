@@ -170,7 +170,9 @@ def test_every_code_answered_or_refused_with_is_in_the_table():
 
 def test_every_code_in_the_table_is_used():
     """A code is used where the server names it (a call, a helper that returns it, a rule) or
-    the browser formats it, or as the request model's or a typed text's code."""
+    the browser formats it, or as the request model's or a typed text's code. Only those: a
+    code the code no longer raises leaves the table, as a row that stored it reads the words
+    it kept (S17.3.11, schema.md §11), so none stays for the rows' sake."""
     used = _server_literals() | {c for _, src in _ui_sources() for c in UI_CALL.findall(src)}
     used |= {errors.refused_code(k) for k in errors.REFUSED} | {"invalid-value", "http-error"}
     used |= set(contract.problem_codes())
@@ -594,3 +596,52 @@ def test_a_stored_message_is_made_again_while_it_fits_else_read_by_its_stored_wo
     assert said.stored("zz-retired", values, text) == text, "a code the table no longer has"
     assert said.stored(code, "{}", text) == text, "values that no longer fit its template"
     assert said.stored(None, "{}", None) is None
+
+
+@pytest.mark.parametrize(
+    ("entity", "name"),
+    [("Alert", "title"), ("Alert", "about"), ("Alert", "resolution"), ("Link", "lastError"),
+     ("Link", "refusal"), ("LinkFile", "error"),
+     ("QueuedEmail", "error"), ("Connection", "message"), ("Courier", "lastError"),
+     ("ImportLeftOut", "reason"), ("Document", "readError")],
+)  # fmt: skip
+def test_a_rows_message_retired_or_no_longer_fitting_reads_by_its_stored_words(
+    entity, name, monkeypatch
+):
+    """S17.3.11, schema.md §11: each stored message keeps its three columns; read by the table
+    while it makes them, by the words stored once its code leaves the table or its template
+    takes a value the row lacks, and none once cleared."""
+    from types import SimpleNamespace
+
+    from moolakata import said
+    from moolakata.store.tables import metadata
+
+    assert {f"{name}Code", f"{name}Values", f"{name}Text"} <= set(metadata.tables[entity].c.keys())
+    row = SimpleNamespace()
+    said.keep(row, name, said.Said("file-column-missing", {"column": "Date"}))
+    assert said.read(row, name) == said.Said("file-column-missing", {"column": "Date"})
+    stored = getattr(row, f"{name}Text")
+    assert stored == words.text("file-column-missing", {"column": "Date"})
+    monkeypatch.setattr(words.MESSAGES, "names", lambda code: {"column", "more"})
+    assert said.read(row, name) == stored, "its template now takes a value the row lacks"
+    monkeypatch.undo()
+    monkeypatch.delitem(words.TABLE, "file-column-missing")
+    assert said.read(row, name) == stored, "its code retired from the table"
+    assert said.read_text(row, name) == stored
+    said.keep(row, name, None)
+    assert said.read(row, name) is None and getattr(row, f"{name}Values") == "{}"
+
+
+def test_words_from_outside_the_table_are_kept_as_they_came():
+    """S17.3.11: a linked server's, Courier's or a library's words are one value, verbatim; an
+    error is kept by its own code and values, or by the words it came with."""
+    from moolakata import said
+    from moolakata.links.changes import ChangeError
+
+    assert said.given("it said so").plain() == "it said so"
+    assert said.of(ChangeError("change-worker-stopped", deaths=3)) == said.Said(
+        "change-worker-stopped", {"deaths": 3}
+    )
+    assert said.of(ChangeError("change-worker-refused", said="its own")) == said.given("its own")
+    assert said.of(ValueError("a library's words")) == said.given("a library's words")
+    assert said.written(None) is None and said.written("kept") == "kept"

@@ -8,6 +8,7 @@ Courier's table holds its own words only; the server's are the server's. A code 
 mail value's refusal, which the server checks first, S19.7.3.4) has the same words in both, a
 test holding them alike."""
 
+import datetime as dt
 import json
 from decimal import Decimal
 from pathlib import Path
@@ -18,8 +19,20 @@ from .messages import Messages
 TABLE_FILE = Path(__file__).with_name("messages.json")
 _DATA = json.loads(TABLE_FILE.read_text())
 TABLE: dict[str, str] = _DATA["messages"]
-# The one tag, as the server's: a field's message opens with its subject (S17.3.11).
-MESSAGES = Messages(TABLE, tags=_DATA["tags"])
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def _date(value: Any, style: str | None) -> str:
+    """{d, date}: a day in ISO form written out, as the server writes one: Dec 28, 2026."""
+    if style is not None:
+        raise ValueError(f"no date style {style!r}")
+    d = dt.date.fromisoformat(str(value))
+    return f"{MONTHS[d.month - 1]} {d.day}, {d.year}"
+
+
+# The one tag, as the server's: a field's message opens with its subject (S17.3.11); and the one
+# type, an email's day (`mail_templates`).
+MESSAGES = Messages(TABLE, types={"date": _date}, tags=_DATA["tags"])
 
 
 def _given(values: dict[str, Any] | None) -> dict[str, Any]:

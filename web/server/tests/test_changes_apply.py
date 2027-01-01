@@ -5,6 +5,7 @@ aside with those after it, and recorded on the link."""
 
 import datetime as dt
 
+import kept_words as kept
 import pytest
 from copyview import copy_engine
 from sqlalchemy import create_engine, select
@@ -72,7 +73,7 @@ def _refused(server, link_id) -> str:
     with pytest.raises(changes.ChangeError) as e:
         changes.apply(server, link_id)
     link = _link(server, link_id)
-    assert link.refusal == str(e.value) and link.needsFull
+    assert kept.text_of(link, "refusal") == str(e.value) and link.needsFull
     assert changes.waiting(server.config.data_dir, link_id) == [], "the inbox is set aside"
     return str(e.value)
 
@@ -276,7 +277,7 @@ def test_the_sequence_recorded_is_the_sources(server, locked):
     # Refused as it arrives at the unlocked copy, recorded on the link, never raised into the
     # exchange that brought it.
     changes.enqueue(server, link_id, signed_change(peer, 6, server, link_id, items=[ITEM]))
-    assert _link(server, link_id).refusal == msg.text(
+    assert kept.text_of(_link(server, link_id), "refusal") == msg.text(
         "change-order-invalid", {"seq": "6", "done": "7"}
     )
 
@@ -298,7 +299,7 @@ def test_a_change_staged_again_after_it_was_applied_is_taken_as_applied(server, 
             "items": [1]
         }
     assert [seq for seq, _ in _applied(server, link_id)] == [1]
-    assert _link(server, link_id).refusal is None
+    assert _link(server, link_id).refusalCode is None
 
 
 def test_each_change_applied_records_the_revision_it_was_read_at(server, locked):
@@ -357,7 +358,7 @@ def test_two_applies_started_together_apply_each_change_once(server, locked, mon
         body = conn.execute(select(copydb.Doc.c.body)).scalar_one()
     assert exactjson.loads(body)["items"] == ["b", "a"]
     assert changes.waiting(server.config.data_dir, link_id) == []
-    assert _link(server, link_id).refusal is None
+    assert _link(server, link_id).refusalCode is None
 
 
 def test_a_locked_copy_applies_nothing_and_its_inbox_waits(server, locked):
@@ -395,7 +396,7 @@ def test_an_inbox_file_already_gone_when_the_apply_ends_is_no_fault(server, lock
     assert changes.apply(server, link_id) == 1
     assert _items(server, link_id) == ["Acct_1"]
     assert [seq for seq, _ in _applied(server, link_id)] == [1]
-    assert _link(server, link_id).refusal is None
+    assert _link(server, link_id).refusalCode is None
 
 
 # Every part a change can carry, each in its shape: what `shape` lets through.

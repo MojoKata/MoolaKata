@@ -9,6 +9,7 @@ from sqlalchemy import select
 from test_gift_plan_save import doe, frozen, gift, person, plan, read, refused
 
 from moolakata import alerts, ids
+from moolakata import said as kept
 from moolakata.ids import SYSTEM
 from moolakata.store.entities.users import User
 
@@ -27,7 +28,9 @@ def occasions(server) -> dict[str, list[str]]:
     with server.db.read(unscoped="test: the alerts") as s:
         for a in s.scalars(select(Alert).where(Alert.kind == "occasion")):
             if a.resolvedAt is None:
-                out.setdefault(a.userId, []).append(f"{alerts.title_of(a)}: {alerts.about_of(a)}")
+                out.setdefault(a.userId, []).append(
+                    f"{kept.written(alerts.title_of(a))}: {kept.written(alerts.about_of(a))}"
+                )
     return out
 
 

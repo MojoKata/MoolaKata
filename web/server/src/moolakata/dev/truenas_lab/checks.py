@@ -314,7 +314,7 @@ class Run:
         self.sh(f"docker stop -t 10 {c}")
         server.pair()
         took, v = server.wait_courier(
-            lambda v: v.get("lastError") == "unreachable",
+            lambda v: v.get("lastFailure") == "unreachable",
             90,
             "Settings › Courier saying unreachable",
         )

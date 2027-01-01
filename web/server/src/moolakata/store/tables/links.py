@@ -15,7 +15,7 @@ from sqlalchemy import (
 from ... import palette
 from ..sortings import folded
 from ..types import Day, UtcTimestamp
-from ._base import Seen, done_by, exception, record, unique_live
+from ._base import Seen, done_by, exception, record, said, unique_live
 
 # A link with another server (S11.1). On the inviting side it starts as an invitation (its
 # code kept as a hash), becomes a request when the other side answers, and is active once an
@@ -37,7 +37,7 @@ Link = record(
     Column("approvedById", Text, ForeignKey("User.id")),
     Column("approvedAt", UtcTimestamp),
     Column("lastOkAt", UtcTimestamp),  # the last exchange that worked, either way
-    Column("lastError", Text),
+    *said("lastError"),  # why the last exchange failed (S17.3.11)
     Column("failingSince", UtcTimestamp),
     Column("peerVersion", Text),
     # The build the peer runs, beside its version: its bundle's manifest digest, none for a
@@ -93,7 +93,7 @@ Link = record(
     Column("brokenAt", UtcTimestamp),
     # What the peer sent that was refused here, and why (S11.7): it answered, so the link shows
     # refusing, not unreachable, until an exchange takes all it sends.
-    Column("refusal", Text),
+    *said("refusal"),
     # The other way round: the peer refused what this server sent, with its reason (S11.7),
     # so the link shows refused by it until the peer takes a change this server sends.
     Column("peerRefusal", Text),
@@ -209,7 +209,7 @@ LinkFile = exception(
     Column("listedUpTo", Integer),  # the `upTo` of the change that last named it
     Column("tries", Integer, nullable=False, server_default=text("0")),
     Column("missedAt", UtcTimestamp),  # when it was first found not arrived
-    Column("error", Text),  # why the last try failed, in this server's words
+    *said("error"),  # why the last try failed (S17.3.11)
     UniqueConstraint("linkId", "fileId"),
     prefix="LkFil",
     seen=Seen.admin(),

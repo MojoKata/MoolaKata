@@ -6,6 +6,7 @@ import logging
 import pytest
 from conftest import make_user, sign_in
 from edits import edit, save_settings, saved, wallet
+from kept_words import told
 from test_accounts import new_account
 
 from moolakata import words as msg
@@ -743,8 +744,8 @@ def test_a_transaction_that_leaves_the_chain_is_marked_and_kept_or_deleted(
     from moolakata import alerts
 
     alerts.evaluate(server)
-    titles = [a["title"] for a in jane.get("/ui/api/alerts").json()["open"]]
-    assert "Cold storage: a bitcoin transaction is no longer on the chain" in titles
+    titles = [told(a["title"]) for a in jane.get("/ui/api/alerts").json()["open"]]
+    assert ("alert-off-chain-title", {"name": "Cold storage"}) in titles
     t = jane.get("/ui/api/transactions", params={"account": w["id"]}).json()["items"]
     t = next(x for x in t if x["offChainAt"])
     r = jane.post(f"/ui/api/transactions/{t['id']}/keep", headers={"If-Match": f'"{t["version"]}"'})
@@ -826,15 +827,15 @@ def test_a_node_certificate_is_trusted_once_confirmed(server, admin_client):
     with server.db.tx(unscoped="test") as s:
         settings.put(s, "bitcoinNodeCertOffered", "ab" * 32, SYSTEM)
     alerts.evaluate(server)
-    titles = [a["title"] for a in admin_client.get("/ui/api/alerts").json()["open"]]
-    assert "The bitcoin node's certificate changed" in titles
+    titles = [told(a["title"]) for a in admin_client.get("/ui/api/alerts").json()["open"]]
+    assert ("alert-bitcoin-certificate-title", {}) in titles
     r = admin_client.post("/ui/api/settings/bitcoin/certificate", json={"sha256": "nope"})
     assert r.json()["code"] == "fingerprint-invalid"
     v = admin_client.post("/ui/api/settings/bitcoin/certificate", json={"sha256": "AB" * 32}).json()
     assert (v["certificate"], v["certificateOffered"]) == ("ab" * 32, None)
     alerts.evaluate(server)
-    titles = [a["title"] for a in admin_client.get("/ui/api/alerts").json()["open"]]
-    assert "The bitcoin node's certificate changed" not in titles
+    titles = [told(a["title"]) for a in admin_client.get("/ui/api/alerts").json()["open"]]
+    assert ("alert-bitcoin-certificate-title", {}) not in titles
 
 
 @pytest.mark.parametrize("key", ["bitcoinNodeCert", "bitcoinNodeCertOffered"])

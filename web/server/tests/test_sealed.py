@@ -9,6 +9,7 @@ import os
 import re
 import struct
 
+import kept_words as kept
 import pytest
 from copyview import copy_engine
 from cryptography.hazmat.primitives import hashes
@@ -249,7 +250,8 @@ def test_a_change_sealed_to_another_copy_is_set_aside_by_its_worker(server, setu
     assert len(list(aside.glob("*.mkc"))) == 2
     with server.db.read(unscoped="test") as s:
         link = s.get(Link, link_id)
-        assert link.refusal == msg.text("change-key-other", {"seq": "1"})
+        # The worker's own words, from its release, as they came (S11.9.5.3).
+        assert kept.text_of(link, "refusal") == msg.text("change-key-other", {"seq": "1"})
         assert link.needsFull and link.refusedRelease is not None and not link.refusedStuck
     with copy_engine(server, link_id).connect() as conn:
         assert conn.execute(select(copydb.Item.c.id)).all() == []

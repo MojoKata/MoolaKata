@@ -6,7 +6,7 @@ from sqlalchemy import Boolean, CheckConstraint, Column, ForeignKey, Integer, Te
 
 from ..sortings import folded
 from ..types import UtcTimestamp
-from ._base import Seen, done_by, record, unique_live
+from ._base import Seen, done_by, record, said, unique_live
 
 # The paired connector (S18.4). One is paired at a time: pairing another replaces it, as
 # Unpair does, and the replaced one ends (endedAt). While a pairing code is out, the row holds
@@ -70,7 +70,7 @@ Connection = record(
     Column("driver", Text, nullable=False),  # folder, ofx-direct, schwab
     Column("label", Text, nullable=False),  # "Jane's Schwab login"
     Column("state", Text, nullable=False),  # new, ok, needs-sign-in, failing, removed
-    Column("message", Text),  # the connector's words for the state
+    *said("message"),  # what the state means: the connector's words, or the server's
     Column("lastRunAt", UtcTimestamp),
     Column("lastRunAdded", Integer),  # what the last run posted, as the connector counts it
     Column("institutionAccounts", Text, nullable=False, server_default=text("'[]'")),

@@ -106,8 +106,10 @@ class ImportLeftOut(Record):
     date: dt.date
     kind: str
     amount: Decimal
-    reason: str
+    reasonCode: str
+    reasonText: str
     payee: str | None = None
+    reasonValues: str = "{}"
     memo: str | None = None
     fitId: str | None = None
 
