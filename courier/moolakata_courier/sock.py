@@ -81,7 +81,7 @@ def ask(path: Path, request: dict) -> dict:
         try:
             c.sendall(json.dumps(request).encode() + b"\n")
             answer = json.loads(_recv(c))
-        except (OSError, ValueError):
+        except OSError, ValueError:
             raise SystemExit(texts.text("courier-answer-missing")) from None
         return answer
 

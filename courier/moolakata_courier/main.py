@@ -109,33 +109,31 @@ def cmd_status(args) -> int:
     answer = sock.ask(socket_path(), {"command": "status"})
     if _say(answer):
         return 1
+    # One write, its line breaks in it (print writes its end apart, and unbuffered that is a
+    # write of its own): a reader that stops at the line it wants never breaks the pipe.
     if args.json:
         # Its fields as the socket answers them, for a script to read (the release's smoke run):
         # the words below are the table's and change with it (S17.3.11).
-        print(json.dumps(answer, sort_keys=True))
+        sys.stdout.write(json.dumps(answer, sort_keys=True) + "\n")
         return 0
-    print(
-        texts.text(
-            "command.status-line",
-            {
-                "version": answer["version"],
-                "protocol": answer["protocol"],
-                "state": answer["state"],
-                "locked": "yes" if answer["locked"] else "no",
-            },
-        )
-    )
+    head = {
+        "version": answer["version"],
+        "protocol": answer["protocol"],
+        "state": answer["state"],
+        "locked": "yes" if answer["locked"] else "no",
+    }
+    lines = [texts.text("command.status-line", head)]
     if answer.get("fingerprint"):
-        print(
-            "  " + texts.text("command.status-fingerprint", {"fingerprint": answer["fingerprint"]})
-        )
+        fingerprint = {"fingerprint": answer["fingerprint"]}
+        lines.append("  " + texts.text("command.status-fingerprint", fingerprint))
     if answer.get("server"):
-        print("  " + texts.text("command.status-server", {"server": answer["server"]}))
+        lines.append("  " + texts.text("command.status-server", {"server": answer["server"]}))
     if answer.get("wrongKey"):
-        print("  " + texts.text("status-key-wrong"))
+        lines.append("  " + texts.text("status-key-wrong"))
     for name, last in sorted(answer.get("jobs", {}).items()):
         said = {"job": name, "outcome": last["outcome"], "at": last["at"]}
-        print("  " + texts.text("command.status-job", said))
+        lines.append("  " + texts.text("command.status-job", said))
+    sys.stdout.write("\n".join(lines) + "\n")
     return 0
 
 

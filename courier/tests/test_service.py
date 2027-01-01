@@ -144,6 +144,25 @@ def running(courier, tmp_path, monkeypatch):
     s.close()
 
 
+@pytest.mark.parametrize("args", [["status"], ["status", "--json"]])
+def test_status_read_by_a_reader_that_stops_early_breaks_no_pipe(running, args):
+    """The release's smoke run reads status under pipefail, in an image that writes unbuffered:
+    a reader that stops at the first line it wants must not fail the command, so status is one
+    write, its line breaks in it, plain and JSON alike."""
+    import subprocess
+    import sys
+
+    env = {**os.environ, "PYTHONUNBUFFERED": "1",
+           "PYTHONPATH": str(Path(main.__file__).parents[1])}  # fmt: skip
+    command = [sys.executable, "-m", "moolakata_courier.main", *args]
+    for _ in range(20):
+        # This interpreter, on the test's own code.
+        p = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)  # noqa: S603
+        assert p.stdout.read(1)  # the first byte, then the reader is gone
+        p.stdout.close()
+        assert p.wait(timeout=60) == 0, p.stderr.read().decode()
+
+
 def test_the_commands_reach_the_running_courier(running, capsys):
     server = Server()
     assert main.main(["status"]) == 0
