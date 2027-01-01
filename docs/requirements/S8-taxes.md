@@ -52,7 +52,10 @@ produces worksheets and exports. It never files, and says so (R1.16).
    contribution, conversion, Form 8606 figures), distributions, and RMDs due, by the rules
    the law had in the book's own year, from its tax tables (S16.11): from the year the owner
    reaches the age their birth date sets (70½ through 2019; from 2020, 72 for those born
-   July 1, 1949 or later; from 2023, 73 born 1951 to 1959 and 75 born 1960 or later), at the
+   July 1, 1949 or later; from 2023, 73 born 1951 to 1959 and 75 born 1960 or later, the
+   SECURE 2.0 Act §107's two ages for 1959 settled as 73 by the IRS's 2024 regulations:
+   Treas. Reg. §1.401(a)(9)-2(b)(2)(iv) and (vi) of T.D. 10001, 89 FR 58886, and its
+   reserved (v), which REG-103529-23, 89 FR 58644, proposes as 73), at the
    Uniform Lifetime Table's period for their age that year (the 2002 table through 2021, the
    2022 one from then on). A half-year age is reached six months after that birthday, so one
    born July to December reaches 70½ the year after turning 70; a birth month not recorded
