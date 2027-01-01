@@ -99,7 +99,7 @@ def test_the_markets_points_are_the_close_before_then_the_stored_history(monkeyp
     [
         ("1M", d(2026, 9, 12), 1),  # 31 days back
         ("3M", d(2026, 7, 13), 1),
-        ("YTD", d(2026, 1, 1), 1),
+        ("YTD", d(2025, 12, 31), 1),  # the value the year began with
         ("1Y", d(2025, 10, 12), 1),
         ("5Y", d(2021, 10, 12), 5),  # past 400 days, a point every year's worth / 365
         ("All", d(2026, 3, 2), 1),  # the account's first transaction

@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import Field
 from sqlalchemy import false, func, select
 
-from .. import access, activity, clock, exactjson, valuation
+from .. import access, activity, clock, exactjson, figures, valuation
 from ..access import Perms
 from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all, text_problems
 from ..ledger import expected, holdingcheck, reconcile
@@ -683,7 +683,7 @@ def account_series(
         a, _ = access.account(s, c.id, account_id)
         ledger = repo.load(s, a)
         if range == "YTD":
-            first = dt.date(today.year, 1, 1)
+            first = figures.year_start(today)
         elif range == "All":
             first = min([t.date for t in ledger.transactions], default=today)
         else:
