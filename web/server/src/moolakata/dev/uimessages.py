@@ -42,18 +42,22 @@ def sources(ui: Path = UI):
         yield rel, f.read_text()
 
 
-def _callers(src: str) -> re.Pattern | None:
-    """The calls of the words module's code-taking functions in one module's text."""
-    names = []
+# Any call, by its name or a namespace's member: which are the words module's is told by the
+# names the module imports (`_callers`), never a pattern built from its text.
+_CALL = re.compile(r"(?<![\w$.])([\w$]+)(?:\.([\w$]+))?\(")
+
+
+def _callers(src: str) -> tuple[set[str], set[str]]:
+    """The names one module calls the words module's code-taking functions by: those it
+    imports by name, and the namespaces it imports the module as."""
+    names = set()
     for m in _IMPORT_NAMED.finditer(src):
         for one in m.group(1).split(","):
             theirs, _, ours = one.strip().partition(" as ")
             if theirs.strip() in TAKES_CODE:
-                names.append(re.escape((ours or theirs).strip()))
-    spaces = [m.group(1) for m in (*_IMPORT_ALL.finditer(src), *_IMPORT_LATER.finditer(src))]
-    forms = [rf"(?<![\w$.]){n}" for n in names]
-    forms += [rf"(?<![\w$.]){re.escape(s)}\.(?:{'|'.join(TAKES_CODE)})" for s in spaces]
-    return re.compile(rf"(?:{'|'.join(forms)})\(") if forms else None
+                names.add((ours or theirs).strip())
+    spaces = {m.group(1) for m in (*_IMPORT_ALL.finditer(src), *_IMPORT_LATER.finditer(src))}
+    return names, spaces
 
 
 def scan(ui: Path = UI) -> tuple[dict[str, list[str]], list[str]]:
@@ -63,10 +67,15 @@ def scan(ui: Path = UI) -> tuple[dict[str, list[str]], list[str]]:
     for rel, src in sources(ui):
         for m in _DATA_CODE.finditer(src):
             named.setdefault(m.group(1), []).append(_where(rel, src, m.start()))
-        calls = _callers(src)
-        if calls is None:
+        names, spaces = _callers(src)
+        if not names and not spaces:
             continue
-        for m in calls.finditer(src):
+        for m in _CALL.finditer(src):
+            first, member = m.groups()
+            if not (
+                (member is None and first in names) or (member in TAKES_CODE and first in spaces)
+            ):
+                continue
             lit = _LITERAL.match(src, m.end())
             if lit is None:
                 call = src[m.start() : m.end() + 40].split("\n")[0]
