@@ -23,6 +23,10 @@ def test_durations_read_as_typed(text, want):
     assert duration.parse(text) == want
 
 
+# The longest a duration is (S12.13), in seconds, as a refusal names it.
+MOST = {"most": 52 * 7 * 86400}
+
+
 @pytest.mark.parametrize(
     "text, code, values",
     [
@@ -31,15 +35,15 @@ def test_durations_read_as_typed(text, want):
         ("2x", "duration-unit-unknown", {"unit": "x"}),
         ("1d 2d", "duration-unit-twice", {"unit": "d"}),
         ("4h 2d", "duration-order", {}),
-        ("0d", "duration-too-short", {}),
-        ("0d 0m", "duration-too-short", {}),
+        ("0d", "duration-too-short", {"least": 60}),
+        ("0d 0m", "duration-too-short", {"least": 60}),
         ("1 day", "duration-unit-unknown", {"unit": "day"}),
         # At most 52 weeks (S12.13), however far past: never an overflow.
-        ("52w 1m", "duration-too-long", {}),
-        ("1000000w", "duration-too-long", {}),
-        ("999999999w", "duration-too-long", {}),
-        ("99999999999999999999m", "duration-too-long", {}),
-        pytest.param("9" * 5000 + "m", "duration-too-long", {}, id="5000 digits"),
+        ("52w 1m", "duration-too-long", MOST),
+        ("1000000w", "duration-too-long", MOST),
+        ("999999999w", "duration-too-long", MOST),
+        ("99999999999999999999m", "duration-too-long", MOST),
+        pytest.param("9" * 5000 + "m", "duration-too-long", MOST, id="5000 digits"),
     ],
 )
 def test_other_text_is_refused_with_why(text, code, values):
@@ -48,6 +52,12 @@ def test_other_text_is_refused_with_why(text, code, values):
         duration.parse(text)
     assert (refused.value.code, refused.value.values) == (code, values)
     assert words.known(code) and words.MESSAGES.names(code) == set(values)
+
+
+def test_a_bound_is_said_as_it_is_typed():
+    """The words are the point here: the bounds S12.13 sets, in the units a duration is typed in."""
+    assert words.text("duration-too-short", {"least": 60}) == "Duration must be at least 1m"
+    assert words.text("duration-too-long", MOST) == "Duration must be at most 52w"
 
 
 def test_a_duration_shows_as_it_would_be_typed():

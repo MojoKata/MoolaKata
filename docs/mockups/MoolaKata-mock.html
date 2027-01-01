@@ -607,6 +607,22 @@ code.key { font-family: var(--mono); font-size: 13px; letter-spacing: .04em; use
 .scrim.prompt { position: absolute; z-index: 60; }
 .dialog.prompt { width: 400px; }
 .scrim.confirm { z-index: 70; }
+/* A save's questions, one box each (S12.15.4): Back at the left after an earlier one. */
+.dialog.prompt.question footer .spacer { flex: 1; }
+.dialog.prompt.question .step { margin: 0 0 4px; }
+/* The loading skeleton (S17.3.4): at its part's size at once, transparent, faded in after
+   300 ms by the animation; its bars shimmer, and under reduced motion it only fades in. */
+.skeleton-part { opacity: 0; animation: skeleton-in .2s ease-out .3s forwards; }
+@keyframes skeleton-in { to { opacity: 1; } }
+.skeleton-bars { display: grid; gap: 10px; }
+.skeleton-bars .bar { background: linear-gradient(90deg, var(--bg-3), var(--bg-4), var(--bg-3)); background-size: 200% 100%; animation: shimmer 1.2s infinite; border-radius: 8px; min-height: 18px; }
+.skeleton-bars .bar.title { width: 40%; min-height: 22px; }
+.skeleton-bars .bar.head { min-height: 32px; }
+.skeleton-bars .bar.row { min-height: 28px; }
+.skeleton-bars.grid { min-height: 220px; }
+.skeleton-bars.card { min-height: 120px; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .skeleton-bars .bar { animation: none; } }
 .ask-inline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ask-inline .in { flex: 1; min-width: 160px; }
 .asks { margin: 6px 0 0; padding-left: 20px; }
@@ -1633,12 +1649,12 @@ const toolCell = (name, attrs, read = false, label = '') => `<td class="tool">${
 const rowAct = (name, ic, attrs = '', why = '', tone = '') => `<button type="button" class="icon-btn row-tool${tone ? ` ${tone}` : ''}" ${why ? `aria-disabled="true" title="${esc(why)}"` : `${attrs} title="${esc(name)}"`} aria-label="${esc(name)}">${icon(ic)}</button>`;
 const rowGap = '<span class="icon-btn row-tool row-gap" aria-hidden="true"></span>';
 // A value read (S12.18.6): the control's box, unframed; a link where it leads somewhere.
-const readVal = (text, o = {}) => `<span class="in read${o.select ? ' select' : ''}${o.rows ? ' multi' : ''}${!text ? ' blank' : ''}" ${o.href ? '' : 'role="textbox" aria-readonly="true" tabindex="0"'}${o.tip ? ` data-tip="${esc(o.tip)}"` : ''}>${o.href && text ? `<a href="${o.href}">${esc(text)}</a>` : esc(text || '—')}</span>`;
+const readVal = (text, o = {}) => `<span class="in read${o.select ? ' select' : ''}${o.rows ? ' multi' : ''}${!text ? ' blank' : ''}" ${o.href ? '' : 'role="textbox" aria-readonly="true" tabindex="0"'}${o.tip ? ` data-tip="${esc(o.tip)}"` : ''}>${o.href && text ? `<a href="${o.href}">${esc(text)}</a>` : esc(text || (o.none ? 'None' : '—'))}</span>`;
 const readSw = (on) => `<span class="switch read${on ? ' on' : ''}" role="switch" aria-readonly="true" aria-checked="${on}" tabindex="0">${icon(on ? 'check' : 'minus')}</span>`;
 // Something needing attention (S12.19.4): one line, its actions after it.
 // A dialog's buttons (S12.15.8): Discard beside Save (and beside Done, saving into another
 // dialog's form), Cancel beside an action, Close for one that only shows; cancel '' draws none.
-const SAVES = new Set(['Save', 'Save Anyway', 'Change It Anyway', 'Reload', 'Send Invitation', 'Seal and Send']);
+const SAVES = new Set(['Save', 'Reload', 'Send Invitation', 'Seal and Send']);
 const cancelOf = (d) => d.cancel ?? (SAVES.has(d.ok) ? 'Discard' : d.ok ? 'Cancel' : 'Close');
 // A secret shown once, kept (S12.15.8.4): the promise ticked, and Done off until it is.
 const KEPT_FIRST = 'Tick the box once they are kept';
@@ -3119,7 +3135,7 @@ SCREENS.projections = (id) => {
         ${field('Built on', readVal(state.sharedWritePortfolio ? 'Portfolio: John’s nest egg' : x.on, { select: true }))}
         ${field('Retirement age', readVal(String(x.age)), 'John, born 1977')}
         ${field('Runs to age', readVal('95'))}
-        <h4 style="margin:8px 0" data-help="contributions-per-year">Contributions per Year</h4><div class="row">${field('Taxable', readVal('$' + grouped(contrib * 0.3)))}${field('Tax-deferred', readVal('$' + grouped(contrib * 0.6)))}${field('Tax-free', readVal('$' + grouped(contrib * 0.1)))}</div><div class="row">${field('Grows yearly by (%)', readVal('3'))}</div>
+        <h4 style="margin:8px 0" data-help="contributions-per-year">Contributions per Year</h4><div class="row">${field('Taxable', readVal('$' + grouped(contrib * 0.3)))}${field('Tax-deferred', readVal('$' + grouped(contrib * 0.6)))}${field('Tax-free', readVal('', { none: true }))}</div><div class="row">${field('Grows yearly by (%)', readVal('3'))}</div>
         ${field('Withdrawal', readVal('The 4% rule', { select: true }))}
         ${field('Draw from', readVal(DRAW_ORDERS[0], { select: true }))}
         ${field('Social Security a month', readVal('$2,400.00'), 'From age 67 · 85% taxed')}
@@ -3127,7 +3143,7 @@ SCREENS.projections = (id) => {
         ${act('Run', 'Shared with you to read', 'btn primary')}</div></div></div>` : `<div class="card" data-form><h3>Inputs</h3>
         ${field('Built on', sel(['Portfolio: Retirement ($478,741)', 'Portfolio: All my accounts', 'Chosen accounts', 'A typed amount (what if)'], 'Portfolio: Retirement ($478,741)'))}
         <div class="row"><div class="field"><label for="f-roth-part">Jane’s 401(k): Roth part (%)</label>${inp('', 'None', 'quantity').replace('<input', '<input id="f-roth-part"')}</div><div class="field"><label for="x-roth-part-403b">John’s 403(b): Roth part (%)</label>${inp('20', 'None', 'quantity').replace('<input', '<input id="x-roth-part-403b" data-help="roth-part"')}</div></div>
-        ${field('Who', sel(['John & Jane (couple)', 'Jane Doe', 'John Doe'], 'John & Jane (couple)'))}
+        ${state.birthUnset ? field('Who', sel(['John & Jane (couple)', 'Jane Doe', 'John Doe'], 'John & Jane (couple)').replace('class="in"', 'class="in bad" aria-invalid="true"') + '<div class="err" role="alert">Projection not run: John’s birth year not set (set it in John’s Profile)</div>') : field('Who', sel(['John & Jane (couple)', 'Jane Doe', 'John Doe'], 'John & Jane (couple)'))}
         <div class="row">${field('Retirement age', withReset(inp(String(x.age), '', 'count'), '65', '65'), 'Jane, born 1979 · <a data-go="profile">Profile</a>')}${field('Partner retirement age', withReset(inp(String(x.age), '', 'count'), '65', '65'), 'John, born 1977 · in his Profile')}</div>
         ${field('Runs to age', withReset(inp('95', '', 'count'), '95', '95'))}
         <h4 style="margin:8px 0" data-help="contributions-per-year">Contributions per Year</h4><div class="row">${field('Taxable', inp(grouped(contrib * 0.3), 'None', 'money'))}${field('Tax-deferred', inp(grouped(contrib * 0.6), 'None', 'money'))}${field('Tax-free', inp(grouped(contrib * 0.1), 'None', 'money'))}</div><div class="row">${field('Whose', sel(['Jane', 'John'], 'Jane'))}</div><div class="row">${field('Grows yearly by (%)', withWords(inp('3', '', 'quantity'), [['min', '-20', 'Min: −20%'], ['default', '0', 'Use the default: 0%']]))}</div>
@@ -4034,8 +4050,9 @@ SCREENS['courier-page-paired'] = () => courCard('Courier', '',
 SCREENS['courier-page-closed'] = () => courCard('Courier', '',
   `${courStatus(true)}<div class="mt" data-help="closed">${attention('Closed: restart Courier on its host to pair or unpair it here', '', 'info', 'lock')}</div>`);
 const AUTH_SCREENS = ['courier-page', 'courier-page-taken', 'courier-page-paired', 'courier-page-closed', 'connector-welcome', 'connector-words', 'connector-check', 'connector-locked', 'connector-status', 'connector-pair', 'connector-paired', 'connector-unpair', 'connector-lock', 'connector-reset', 'new-server', 'new-server-phrase', 'new-server-check', 'setup-prices', 'locked', 'restarting', 'locked-reencrypting', 'signin', 'two-step', 'signup', 'signup-confirm', 'signup-taken', 'setup', 'welcome', 'forgot', 'reset', 'confirm-email', 'disabled'];
+// A wrong phrase is refused at its field, outlined (S15.4, R3.11).
 SCREENS.locked = () => authCard('The Server Is Locked', '',
-  `${field('Recovery phrase', `<span class="pw"><input class="in veiled" type="text" data-secret data-1p-ignore="true" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"><button type="button" class="icon-btn" aria-label="Show the phrase" aria-pressed="false" data-act="reveal">${icon('eye')}</button></span>`)}<button class="btn primary" style="width:100%;justify-content:center" data-go="signin">Unlock</button>`);
+  `${field('Recovery phrase', `<span class="pw"><input class="in veiled${state.phraseWrong ? ' bad" aria-invalid="true' : ''}" type="text" data-secret data-1p-ignore="true" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"><button type="button" class="icon-btn" aria-label="Show the phrase" aria-pressed="false" data-act="reveal">${icon('eye')}</button></span>${state.phraseWrong ? '<div class="err" role="alert">Recovery phrase must be this server’s key</div>' : ''}`)}<button class="btn primary" style="width:100%;justify-content:center" data-go="signin">Unlock</button>`);
 SCREENS.restarting = () => authCard('The Server Is Restarting', '',
   `<button class="btn" data-go="locked">The Server Answered</button><div class="mt">${attention('It has not come back', '', 'bad', 'alert')}</div>`);
 SCREENS['locked-reencrypting'] = () => authCard('The Server Is Re-encrypting', '',
@@ -4608,7 +4625,8 @@ DIALOGS.newCategory = () => ({ title: 'New Category', body: catBody({}), ok: 'Sa
 // An assumption set (S6.3.2): a new one starts as a copy of the set shown; a name is the user's own.
 DIALOGS.newSet = () => ({ title: 'New Set', body: `${field('Name', inp('', 'ex: Conservative'))}<p class="small dim" style="margin:0">A copy of My assumptions.</p>`, ok: 'Save' });
 DIALOGS.renameSet = () => ({ title: 'Rename My assumptions', body: field('Name', inp('My assumptions')), ok: 'Done', cancel: 'Discard' });
-DIALOGS.deleteSet = () => ({ title: 'Delete Conservative?', body: `<p style="margin-top:0">Retire at 62 and Retire at 65 use it: they will follow your default, My assumptions.</p>`, ok: 'Delete', danger: true });
+// In the words of the server's question.set-deleted (S6.3.2.3), as its box asks it.
+DIALOGS.deleteSet = () => ({ title: 'Delete Conservative?', body: `<p style="margin-top:0">Retire at 62 and Retire at 65 use it, and follow your default, My assumptions</p>`, ok: 'Confirm', danger: true });
 DIALOGS.editCategory = () => ({ title: 'Edit Pets › Vet', body: catBody({ name: 'Vet', under: 'Pets', tag: 'Medical and dental' }), ok: 'Save', note: '<button class="btn danger" data-act="confirm" data-v="Delete Pets › Vet?||Category deleted (mock)">Delete</button>' });
 DIALOGS.editCategoryKept = () => ({ title: 'Edit Gifts', body: catBody({ name: 'Gifts', kindLock: true }), ok: 'Save' });
 // R3.11, S12.15.4: a value given is checked for every problem it has, and each is said; several at
@@ -4636,7 +4654,7 @@ DIALOGS.budgetSettings = () => ({ title: 'Household: Settings', wide: true, note
   ${field('The change counts from', sel(['October 2026 (this month)', 'September 2026', 'August 2026', 'Since the budget began'], 'October 2026 (this month)'))}
   <div class="field"><label>Where money comes from</label><div class="list-item"><span class="grow">Blue Cash Preferred<div class="small dim">paid from</div></span>${sel(['As its history says: Everyday Checking', 'Joint Household', 'Everyday Checking', 'High-Yield Savings'], 'As its history says: Everyday Checking').replace('class="in"', 'class="in" style="max-width:300px"')}</div><div class="list-item"><span class="grow">Freedom Unlimited<div class="small dim">paid from</div></span>${sel(['As its history says: Joint Household', 'Joint Household', 'Everyday Checking'], 'As its history says: Joint Household').replace('class="in"', 'class="in" style="max-width:300px"')}</div><div class="list-item"><span class="grow">High-Yield Savings<div class="small dim">money for its reserves moves from</div></span>${sel(['As its history says: Joint Household', 'Joint Household', 'Everyday Checking'], 'As its history says: Joint Household').replace('class="in"', 'class="in" style="max-width:300px"')}</div></div>`, ok: 'Save' });
 // S7.1.4, S7.10.3: reserves turned off take every target off from this month, after asking.
-DIALOGS.budgetSettingsReservesOff = () => { const d = DIALOGS.budgetSettings(); return { ...d, body: `<div class="notice" style="margin-bottom:12px">${icon('alert')}<div>Saving this asks one thing first:<ol class="asks"><li>Every target comes off from October 2026: ${[...RESERVES].sort((a, b) => a.cat.localeCompare(b.cat)).map((x) => `${x.cat} holds ${x.bal.toLocaleString('en-US', { minimumFractionDigits: 2 })}`).join(', ')}; the balances stop being kept.</li></ol></div></div>${d.body.replace(`<span class="grow">Reserves</span>${sw(true)}`, `<span class="grow">Reserves</span>${sw(false)}`)}`, ok: 'Save Anyway' }; };
+DIALOGS.budgetSettingsReservesOff = () => { const d = DIALOGS.budgetSettings(); return { ...d, after: () => askQuestions([{ code: 'question.reserves-ended', change: 'Take every target off from October 2026?', means: `The balances stop being kept: ${[...RESERVES].sort((a, b) => a.cat.localeCompare(b.cat)).map((x) => `${x.cat} holds ${money(x.bal)}`).join(' and ')}` }]), body: `${d.body.replace(`<span class="grow">Reserves</span>${sw(true)}`, `<span class="grow">Reserves</span>${sw(false)}`)}`, ok: 'Save' }; };
 // A plan from history (S7.3), on the grid (S12.20): a proposal kept is ticked, the grid's own
 // tick box; its amount is changed in its cell, its field drawn only then (S12.20.13).
 DIALOGS.estimatePlan = () => ({ title: 'Plan from History: The Last 6 Months', wide: true, body: dgrid({ key: 'budget-estimate', auto: true, rows: [['Housing', 3194, 'Month', 'spent every month'], ['Food', 1088, 'Month', 'spent every month'], ['Health', 286, 'Month', 'spent 5 of 6 months'], ['Insurance', 595, 'Month', 'recurring: Allstate $2,400 a year, Geico $1,140 a year, and $300 a month besides · a reserve toward $3,540'], ['Streaming', 27, 'Month', 'spent every month'], ['Travel', 2350, 'Year', 'spent 2 of 6 months']], id: (r) => r[0], name: (r) => r[0], cols: [
@@ -5052,8 +5070,8 @@ DIALOGS.corporateAction = () => ({ title: 'Add Corporate Action', body: `${field
 DIALOGS.corporateActionMerger = () => ({ title: 'Add Corporate Action', body: `${field('Holding', sel(['ATVI in Individual Brokerage', 'AAPL in Individual Brokerage'], 'ATVI in Individual Brokerage'))}<div class="row">${field('Action', sel(['Split or reverse split', 'Symbol change', 'Spin-off', 'Merger'], 'Merger'))}${field('Date', inp('2026-10-13', '', 'date'))}</div>${field('New symbol', inp('MSFT', 'none: paid all in cash'))}${field('New shares for each held', inp('0.2', '', 'quantity'))}${field('Cash for each share held', withMin(inp('', '', 'money'), '0.00', '$0.00'))}`, ok: 'Save' });
 // A route outside a dialog's save (a statement's review, Both real, accepting a book) that would
 // move a filed year: asked by the same question (S2.8.2), sent again once confirmed.
-DIALOGS.statementClosed = () => ({ title: 'Change a Filed Year?', body: `<p style="margin-top:0">This changes the realized gains of 2025, a year whose return is filed. Change it anyway? The return may need amending, and the tax book will list the change.</p><p class="small dim">Importing the December statement of Schwab · Individual adds a sale of 12 AAPL on Dec 12, 2025.</p>`, ok: 'Import Anyway' });
-DIALOGS.editTxClosed = () => ({ ...DIALOGS.editTx(), body: `<div class="notice" style="margin-bottom:12px">${icon('alert')}<div>This changes the realized gains of 2025, a year whose return is filed. Change it anyway? The return may need amending, and the tax book will list the change.</div></div>${DIALOGS.editTx().body}`, ok: 'Change It Anyway' });
+DIALOGS.statementClosed = () => ({ ...DIALOGS.statementImport(), after: () => askQuestions([Q_FILED(`+${money(1420)}`)], 0, 'Imported') });
+DIALOGS.editTxClosed = () => ({ ...DIALOGS.editTx(), after: () => askQuestions([Q_FILED(`+${money(212.5)}`)]) });
 // A transaction on an account shared to read, counted in a budget of the reader's own
 // (S12.19.5): the pencil opens what is theirs, its leave-outs, under one line of what it holds
 // beyond its row.
@@ -5101,9 +5119,9 @@ DIALOGS.editTx = () => ({ title: 'Edit Transaction', body: `<div class="row">${f
 DIALOGS.iraTx = () => ({ title: 'Edit Transaction', body: `<div class="row">${field('Date', inp('2026-01-12', '', 'date'))}${field('Kind', sel(['Cash in', 'Cash out', 'Transfer'], 'Cash in'))}</div>${field('Amount', inp('7000.00'))}${field('Payee', inp('Contribution'))}<div class="row">${field('Contribution year', inp('2026'))}${field('Contributed by', sel(['—', 'Me', 'My employer', 'A rollover', 'A Roth conversion'], 'Me'))}</div>${field('Deductible', `<div class="seg" role="radiogroup" aria-label="Deductible">${['Not decided', 'Deductible', 'Not deductible'].map((l) => `<button class="${l === 'Not deductible' ? 'on' : ''}" data-act="seg">${l}</button>`).join('')}</div>`)}${field('Memo', inp(''))}`, ok: 'Save' });
 // S12.15.6: the transaction edited, then Cancel.
 DIALOGS.editTxDiscard = () => ({ ...DIALOGS.editTx(), body: DIALOGS.editTx().body.replace('value="-86.40"', 'value="-68.40"'), after: (s) => { s.dataset.changed = '1'; askDiscard(); } });
-// S12.15.4: one save, every question it raises listed together.
-DIALOGS.editTxAsks = () => ({ ...DIALOGS.editTx(), body: `<div class="notice" style="margin-bottom:12px">${icon('alert')}<div>Saving this asks two things first:<ol class="asks"><li>It is in a reconciled period of Individual Brokerage (statement of Dec 31, 2025).</li><li>It changes the realized gains of 2025, a year whose return is filed. The return may need amending, and the tax book will list the change.</li></ol></div></div>
-  <div class="row">${field('Date', inp('2025-12-15', '', 'date'))}${field('Amount', inp('4,212.50'))}</div>${field('Payee', inp('Sold 30 VTI'))}${field('Category', sel(['Investments › Sales', 'Food › Groceries'], 'Investments › Sales'))}${field('Memo', inp('price corrected from the trade confirmation'))}`, ok: 'Change It Anyway' });
+// S12.15.4: one save that asks two things, asked one box at a time over the dialog.
+DIALOGS.editTxAsks = () => ({ ...DIALOGS.editTx(), after: () => askQuestions([Q_RECONCILED, Q_FILED(`+${money(212.5)}`)]), body: `
+  <div class="row">${field('Date', inp('2025-12-15', '', 'date'))}${field('Amount', inp('4,212.50'))}</div>${field('Payee', inp('Sold 30 VTI'))}${field('Category', sel(['Investments › Sales', 'Food › Groceries'], 'Investments › Sales'))}${field('Memo', inp('price corrected from the trade confirmation'))}`, ok: 'Save' });
 // S3.4, S2.4.7: what an assignment or a corporate action made keeps its figures; its notes change.
 DIALOGS.editTxMade = () => {
   const why = 'This trade came with the assignment of MSFT 20 Nov 26 480 P on Nov 20, 2026: change that.';
@@ -5127,7 +5145,7 @@ DIALOGS.editTxGiven = () => ({ title: 'Edit Transaction', body: `<div class="row
   ${saleLots('gift-lots', [['2021-03-15', 40, 7684.0, 'long', '25']], 'Given')}</fieldset>
   <div class="row">${field('Amount', inp('0.00', '', 'money'))}${field('Fees', inp('0.00'))}</div>${field('Memo', inp(''))}${field('Tags', tagsBox([]))}`, ok: 'Save' });
 // S2.3: a change that drops a sale's pick asks first.
-DIALOGS.editTxPicks = () => ({ ...DIALOGS.transferIn(), title: 'Edit Transaction', body: `<div class="notice" style="margin-bottom:12px">${icon('alert')}<div>Saving this asks first:<ol class="asks"><li>The sale of 10 VTI on Mar 2, 2026 picks lots of this trade: its picks go, and it takes its lots first in, first out.</li></ol></div></div>${DIALOGS.transferIn().body}`, ok: 'Save Anyway' });
+DIALOGS.editTxPicks = () => ({ ...DIALOGS.transferIn(), title: 'Edit Transaction', ok: 'Save', after: () => askQuestions([{ code: 'question.picks-dropped', change: 'Change a trade whose lots the sale of 10 VTI on Mar 2, 2026 picks?', means: 'Its picks go, and the sale takes its lots first in, first out' }]) });
 // S12.15.5: a record changed since the dialog read it: nothing saved.
 DIALOGS.editTxStale = () => ({ ...DIALOGS.editTx(), bar: 'This transaction changed since you opened this, so nothing was saved. <b>Reload</b> shows the latest; what you changed here is lost.', body: DIALOGS.editTx().body.replace('value="-86.40"', 'value="-68.40"'), ok: 'Reload' });
 // A save refused for reasons no field of the dialog shows (S12.15.4), long enough to scroll past
@@ -5229,8 +5247,44 @@ function askConfirm(v, data = {}) {
   p.addEventListener('mousedown', (e) => { if (e.target === p) p.remove(); });
   p.querySelector('[data-act=confirmno]').focus();
 }
+// A screen still loading (S17.3.4): each part its kind's skeleton, the busy marker, a row of
+// cards and a grid, faded in after 300 ms.
+const skeleton = (kind, bars) => `<div class="skeleton-part" aria-busy="true" aria-label="Loading"><div class="skeleton-bars ${kind}">${bars.map((b) => `<div class="bar ${b}"></div>`).join('')}</div></div>`;
+function skeletonScreen() {
+  const card = `<div class="card">${skeleton('card', ['title', 'line', 'line', 'line'])}</div>`;
+  return `<div class="grid g3">${card}${card}${card}</div><div class="card mt">${skeleton('grid', ['head', 'row', 'row', 'row', 'row', 'row'])}</div>`;
+}
+// A save's questions (S12.15.4, S13.8.11.5): a series of boxes over the dialog, one question
+// each, *<what will change>? <what it means>*; Back, Cancel, Next, and Confirm on the last.
+// Confirm saves; Cancel answers nothing and the dialog stays.
+let questionsAsked = null;
+function askQuestions(qs, at = 0, then = 'Saved') {
+  document.querySelector('.scrim.confirm.questions')?.remove();
+  questionsAsked = { qs, at, then };
+  const q = qs[at], n = qs.length, last = at === n - 1;
+  const p = document.createElement('div');
+  p.className = 'scrim confirm questions';
+  p.innerHTML = `<div class="dialog prompt question" role="alertdialog" aria-labelledby="question-title" aria-describedby="question-detail" data-code="${q.code}"><header><div class="grow">${n > 1 ? `<p class="small dim step">${at + 1} of ${n}</p>` : ''}<h2 id="question-title">${q.change}</h2></div></header><div class="body"><p class="small dim" id="question-detail">${q.means}</p></div><footer>${at ? '<button class="btn" data-act="qback">Back</button><span class="spacer"></span>' : ''}<button class="btn" data-act="qcancel">Cancel</button><button class="btn primary" data-act="qnext">${last ? 'Confirm' : 'Next'}</button></footer></div>`;
+  document.body.append(p);
+  p.querySelector('[data-act=qcancel]').focus();
+}
+function answerQuestion(act) {
+  const q = questionsAsked;
+  document.querySelector('.scrim.confirm.questions')?.remove();
+  if (!q || act === 'qcancel') { questionsAsked = null; return; }
+  if (act === 'qback') return askQuestions(q.qs, q.at - 1, q.then);
+  if (q.at < q.qs.length - 1) return askQuestions(q.qs, q.at + 1, q.then);
+  questionsAsked = null;
+  closeDialog();
+  toast(q.then);
+}
+// The questions the mock's saves ask, in the server's words (S13.8.11.5).
+const Q_RECONCILED = { code: 'question.reconciled-changed', change: 'Change a transaction in a reconciled period of Individual Brokerage (statement of Dec 31, 2025)?', means: 'The account may no longer match that statement' };
+const Q_FILED = (by) => ({ code: 'question.filed-gains-changed', change: `Change the realized gains of 2025 by ${by}, a year whose return is filed?`, means: 'The return may need amending, and the tax book lists the change' });
 function closeDialog() {
   if (!openDialog) return;
+  // Its questions go with it (S12.15.4).
+  document.querySelector('.scrim.confirm.questions')?.remove(); questionsAsked = null;
   openDialog.remove();
   openDialog = dialogStack.pop() || null;
   if (openDialog) park(openDialog, false);
@@ -5590,7 +5644,7 @@ const GUIDES = {
     <h2 ${hid('Reimbursable amount')}>Reimbursable amount</h2><p>All of it unless you say less. Lower it to what was paid back, or turn the mark off, and the rest counts as spending again, in the month it was spent.</p>
     <h2 ${hid('Owed by')}>Owed by</h2><p>Who pays it back, as you want to see it: <i>Acme Corp</i>, <i>Sam</i>.</p>
     <h2 id="h-in-budgets">In budgets</h2><p>Each budget that counts this transaction and what it counts as there. The category is the transaction’s: changing it changes every budget that counts it. <b>Leave out</b> is that budget’s own, for a one-off such as a car bought outright: it counts nowhere in that budget, and Activity records it.</p>
-    <h2 id="h-saving">Saving</h2><p>Nothing is saved until <b>Save</b>, and then all of it or none. If the save needs to ask something first, every question is listed together, and going ahead confirms just those. If the transaction changed since you opened it, nothing is saved: the bar under the title says so, and <b>Reload</b> shows the latest. A refusal that no field shows is said in that bar too. Closing the dialog with changes asks before discarding them.</p>
+    <h2 id="h-saving">Saving</h2><p>Nothing is saved until <b>Save</b>, and then all of it or none. If the save needs to ask something first, each question is asked in a box of its own, one after another: <b>Next</b> goes on, <b>Back</b> goes back, and <b>Confirm</b> on the last saves with every answer; <b>Cancel</b> saves nothing and leaves the dialog as it was. A change made after answering drops the answers, so the next save asks again. If the transaction changed since you opened it, nothing is saved: the bar under the title says so, and <b>Reload</b> shows the latest. A refusal that no field shows is said in that bar too. Closing the dialog with changes asks before discarding them.</p>
     <h2 id="h-kind">Kind</h2><p>What it is: money in or out, a transfer, interest, a fee; or for an investing account a buy, a sale, a dividend, shares moved in or out, coins received as income, or foreign tax a fund paid.</p><p>A <b>Reinvested dividend</b> is the dividend and the shares it bought, typed once: it records both, the dividend coming in and the buy going out, so do not type the dividend separately. A sweep’s is recorded as interest; a money market fund’s is a dividend, as any fund’s is. Its amount is what it bought, money out. Changing it changes its dividend, and deleting either deletes both.</p><p>Each kind has its own fields: a trade its quantity, price and fees; shares moved in their lots and basis; money in its contribution year and source. Switching the kind clears what the new one does not have.</p>
     <h2 id="h-symbol">Symbol</h2><p>The share, fund or coin, as its ticker.</p>
     <h2 id="h-quantity">Quantity</h2><p>How many shares or coins.</p>
@@ -5799,7 +5853,7 @@ const GUIDES = {
     <h2 ${hid('Jurisdiction')}>Jurisdiction</h2><p>Federal, a state, or a locality such as a city.</p>
     <h2 ${hid('Form')}>Form</h2><p>The return’s form: Form 1040, Form 1040-X, a state’s form such as TC-40.</p>
     <h2 ${hid('Amends')}>Amends</h2><p>For an amended return, the filing it corrects. An amended federal return settles the edits made since the return was filed, and opens the year for edits until it is filed itself.</p>
-    <h2 id="h-changed-after-filing">Changed after filing</h2><p>Once the federal return is filed, anything that would move that year’s realized gains asks first, wherever it comes from: an edit, a trade in another account or a spouse’s that makes a wash sale, an account deleted or left out, a statement imported (<b>Import Anyway</b>). A file read in the background, or a Connection’s, cannot ask: it is kept and listed. The Issues list each change until an amended return or <b>No Amendment Needed</b> settles it. The gains are also kept as they were when the return was filed, so a difference no change made here explains (a rule corrected since, a backup restored) is listed too.</p>
+    <h2 id="h-changed-after-filing">Changed after filing</h2><p>Once the federal return is filed, anything that would move that year’s realized gains asks first, wherever it comes from: an edit, a trade in another account or a spouse’s that makes a wash sale, an account deleted or left out, a statement imported (<b>Import It</b>). A file read in the background, or a Connection’s, cannot ask: it is kept and listed. The Issues list each change until an amended return or <b>No Amendment Needed</b> settles it. The gains are also kept as they were when the return was filed, so a difference no change made here explains (a rule corrected since, a backup restored) is listed too.</p>
     <h2 ${hid('Filing status')}>Filing status</h2><p>As filed. This server records it and never chooses it.</p>
     <h2 ${hid('Prepared by')}>Prepared by</h2><p>Yourself and the software you used, or your preparer.</p>
     <h2 ${hid('Sent by')}>Sent by</h2><p>E-file or paper.</p>
@@ -6197,7 +6251,7 @@ const HELP_ALIAS = {
   tradeSellSats: 'positions',
   tradeSellAveraged: 'positions',
   tradeClose: 'positions',
-  statementClosed: 'taxes',
+  statementClosed: 'account',
   optionSettle: 'positions',
   optionMark: 'positions',
   acctForm: 'account',
@@ -6437,7 +6491,7 @@ function render() {
       <div class="topbar"><h1>${title}</h1>
         ${screen === 'profile' ? '<button class="btn" data-go="signin">Sign Out</button>' : `<span class="price-status" title="${state.noSource ? 'An admin adds one in Settings › Prices' : 'Prices are delayed; Settings › Prices lists the sources'}">${state.noSource ? '<span class="dot stale"></span><a class="txt" href="#/settings/prices">No price source</a>' : state.stale ? '<span class="dot stale"></span><span class="txt">Prices stale · last 2 days ago</span>' : '<span class="dot"></span><span class="txt">Prices · Oct 11 close</span>'}</span>`}
         <button class="icon-btn" data-act="privacy" title="${state.privacy ? 'Show amounts' : 'Hide amounts (privacy mode)'}">${icon(state.privacy ? 'eye-off' : 'eye')}</button></div>
-      <div class="content">${(SCREENS[screen] || (() => '<div class="empty">Nothing here.</div>'))(param)}</div>
+      <div class="content">${state.loading ? skeletonScreen() : (SCREENS[screen] || (() => '<div class="empty">Nothing here.</div>'))(param)}</div>
     </main>${state.tour ? tourPane() : ''}
     <aside class="help" aria-label="Help"><button class="icon-btn help-close" data-act="help" title="Hide help (F1)">${icon('x')}</button><div id="help-body"></div></aside>
   </div>`;
@@ -7103,6 +7157,9 @@ const MOCK_STATES = [
   ['watch-empty', 'Nothing on the Watchlist yet', 'Watchlist', () => !!state.watchEmpty, (v) => { state.watchEmpty = v; }],
   ['watch-stale', 'A Watchlist quote gone stale', 'Watchlist', () => !!state.watchStale, (v) => { state.watchStale = v; }],
   ['watch-closes', 'No source that quotes: last closes only', 'Watchlist', () => !!state.watchCloses, (v) => { state.watchCloses = v; }],
+  ['birth-unset', 'Projections: a person in it without a birth year, refused at Who', 'Projections', () => !!state.birthUnset, (v) => { state.birthUnset = v; }],
+  ['phrase-wrong', 'The unlock page: a wrong recovery phrase refused at its field', 'States', () => !!state.phraseWrong, (v) => { state.phraseWrong = v; }],
+  ['loading', 'A screen still loading: its cards and grid as skeletons', 'States', () => !!state.loading, (v) => { state.loading = v; }],
   ['grid-failed', 'A list’s rows did not load: Try Again (Transactions, Activity, Positions…)', 'States', () => !!state.gridFailed, (v) => { state.gridFailed = v; }],
   ['grid-empty', 'An empty list, its header kept (Transactions, Activity, Positions…)', 'States', () => !!state.gridEmpty, (v) => { state.gridEmpty = v; }],
   ['long-list', 'A long list: 100 rows (Transactions, Activity, Positions, Holdings)', 'States', () => !!state.longList, (v) => { state.longList = v; longLists(v); }],
@@ -7381,6 +7438,7 @@ document.addEventListener('click', (e) => {
     case 'confirm': askConfirm(v, { ...t.dataset }); break;
     case 'confirmyes': t.closest('.scrim.confirm').remove(); if (v) toast(v); if (confirmThen) showDialog(confirmThen.name, confirmThen.data); confirmThen = null; break;
     case 'confirmno': t.closest('.scrim.confirm').remove(); break;
+    case 'qback': case 'qnext': case 'qcancel': answerQuestion(a); break;
     case 'signin': state.signedOut = false; go('dashboard'); render(); break;
   }
   if (inMenu && !['mock'].includes(a)) closeMenu();

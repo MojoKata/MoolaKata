@@ -1,13 +1,15 @@
 // What the frame loads after its first paint (requirements S17.3.4): the kit's dialogs, menus,
-// pickers and question, and its fields, by import() at the first quiet moment once a screen has
+// pickers and questions, and its fields, by import() at the first quiet moment once a screen has
 // drawn, so they are usually there before their first use; a use that comes sooner loads them
 // at once and waits for them.
 import { useEffect, useState } from 'preact/hooks';
 import { html } from './html.js';
+import { Skeleton } from '../kit/skeleton.js';
 
 /**
  * @typedef {{ dialog: typeof import('../kit/dialog.js'), menu: typeof import('../kit/menu.js'),
- *   picker: typeof import('../kit/picker.js'), confirm: typeof import('../kit/confirm.js') }} Hosts
+ *   picker: typeof import('../kit/picker.js'), confirm: typeof import('../kit/confirm.js'),
+ *   questions: typeof import('../kit/questions.js') }} Hosts
  */
 
 /** @type {Promise<Hosts> | null} */
@@ -15,7 +17,7 @@ let loading = null;
 
 /**
  * The kit's overlays (a dialog, a menu, a picker's list, the question asked before a
- * destructive action), loaded once. Each module says its host as it loads (kit/setup.js's
+ * destructive action, a save's questions), loaded once. Each module says its host as it loads (kit/setup.js's
  * `hostsHere`), and the frame draws it from then on.
  */
 export function loadHosts() {
@@ -24,7 +26,14 @@ export function loadHosts() {
     import('../kit/menu.js'),
     import('../kit/picker.js'),
     import('../kit/confirm.js'),
-  ]).then(([dialog, menu, picker, confirm]) => ({ dialog, menu, picker, confirm }));
+    import('../kit/questions.js'),
+  ]).then(([dialog, menu, picker, confirm, questions]) => ({
+    dialog,
+    menu,
+    picker,
+    confirm,
+    questions,
+  }));
   return loading;
 }
 
@@ -82,12 +91,15 @@ let preloading = 0;
  * that names it has loaded, and at once if it is drawn sooner, drawing nothing until it is here
  * (S17.3.4). `openDialog(X, …)` and `<${X} … />` take it as they take the component itself.
  * One loaded ahead loads nothing ahead in turn: what it names (a dialog's own dialogs) is a use
- * further off, loaded at its use, so a screen's quiet moment never loads the whole app.
+ * further off, loaded at its use, so a screen's quiet moment never loads the whole app. While
+ * its module loads it draws its kind's skeleton (`kind`: a grid, a card, a dialog's body, or
+ * none for a part with no size of its own).
  * @param {() => Promise<any>} load the module, by import()
  * @param {string} name the component's export
+ * @param {{ kind?: 'grid' | 'card' | 'dialog' | 'lines' | null }} [o]
  * @returns {any}
  */
-export function later(load, name) {
+export function later(load, name, o = {}) {
   /** @type {any} */
   let got = null;
   /** @type {Promise<any> | null} */
@@ -106,10 +118,14 @@ export function later(load, name) {
       if (!drawn) get().then(() => ready(false), () => ready(true));
     }, []);
     if (got) return html`<${got} ...${props} />`;
-    // Busy while its module loads, so a page waiting to settle (moolakata.dev.settled: the
-    // browser tests, S17.5.8, and the generated mockup's crawl, S12.9) waits for what the
-    // module asks for once it is here; an import() is no fetch it counts.
-    return failed ? null : html`<span hidden aria-busy="true"></span>`;
+    // Its skeleton is the busy marker while its module loads (S17.3.4), so a page waiting to
+    // settle (moolakata.dev.settled: the browser tests, S17.5.8, and the generated mockup's
+    // crawl, S12.9) waits for what the module asks for once it is here; an import() is no fetch
+    // it counts. A dialog's is in a dialog's frame; a part with no size of its own is marked
+    // busy, drawing nothing.
+    if (failed) return null;
+    const kind = o.kind === undefined ? (/Dialog$/.test(name) ? 'dialog' : 'card') : o.kind;
+    return kind ? html`<${Skeleton} kind=${kind} />` : html`<span hidden aria-busy="true"></span>`;
   }
   Later.load = get;
   if (!preloading) {

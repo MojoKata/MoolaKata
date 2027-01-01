@@ -195,8 +195,10 @@ def test_a_reserves_envelope_keeps_its_money_when_the_target_comes_off(server, f
     plain = {"categoryId": repair, "amount": "100"}
     r = put_plan(c, b, "2026-11-01", [plain])
     assert r.status_code == 409
-    assert r.json()["asks"][0]["message"] == (
-        "Transportation › Car maintenance holds 100.00: it stays in the envelope."
+    (ask,) = r.json()["confirm"]
+    assert (ask["code"], ask["values"]) == (
+        "question.reserve-ended",
+        {"label": "Transportation › Car maintenance", "held": "100.00", "kept": "yes"},
     )
     assert put_plan(c, b, "2026-11-01", [plain], confirm=True).status_code == 200
     r = row(month(c, b, "2026-11"), "Transportation › Car maintenance")
@@ -222,10 +224,13 @@ def test_turning_reserves_off_leaves_the_money_in_the_envelopes(server, frozen):
     c = sign_in(server, "jane")
     path = f"/ui/api/budgets/{b['id']}"
     r = edit(c, "Bdgt", path, reserves=False)
-    assert r.status_code == 409 and r.json()["asks"][0]["message"] == (
-        "Every target comes off from November 2026: Transportation › Car maintenance holds 100.00;"
-        " the balances stay in their envelopes."
-    )
+    assert r.status_code == 409, r.text
+    (ask,) = r.json()["confirm"]
+    assert ask["code"] == "question.reserves-ended"
+    assert (ask["values"]["month"], ask["values"]["envelope"]) == ("2026-11-01", "yes")
+    assert [x["values"] for x in ask["values"]["balances"]] == [
+        {"label": "Transportation › Car maintenance", "held": "100.00"}
+    ]
     assert edit(c, "Bdgt", path, True, reserves=False).status_code == 200
     r = row(month(c, b, "2026-11"), "Transportation › Car maintenance")
     assert (r["carried"], r["target"]) == ("100.00", None)

@@ -23,6 +23,9 @@ from moolakata.ui import save
 from moolakata.ui.conventions import IdOf, Model, Money
 
 AFTER: list[str] = []
+# Real questions the test kinds ask (S13.8.11.5).
+ASK = "question.plan-gifts-deleted"
+MORE = "question.reconciled-changed"
 
 
 class OrgIn(Model):
@@ -49,11 +52,18 @@ def _org_values(ctx, body: OrgIn) -> dict:
     if not body.name.strip():
         raise refuse("name", "name-required")
     if body.name == "Ask":
-        ctx.ask("test-ask", "Name it Ask?")
+        ctx.ask(ASK, n=1)
+    if body.name == "Ask twice":
+        ctx.verify("test-ask-twice", lambda: ctx.ask(ASK, n=2))
+        ctx.ask(ASK, n=1)
+    if body.name == "Ask then more":
+        # A question its first answer brings: a second round asks only this one.
+        ctx.ask(ASK, n=1)
+        ctx.ask(MORE, account="Checking", statement=dt.date(2026, 10, 31))
     if body.name == "Verify":
         ctx.verify("test-verify", lambda: AFTER.append("verify"))
     if body.name == "Verify and ask":
-        ctx.verify("test-verify-ask", lambda: ctx.ask("test-ask", "Asked across records?"))
+        ctx.verify("test-verify-ask", lambda: ctx.ask(ASK, n=1))
     return {"name": body.name, "notes": body.notes, "causes": json.dumps(body.causes)}
 
 
@@ -161,7 +171,7 @@ def create(entity, record_id, **fields):
 
 
 def post(c, ops, confirm=(), **kw):
-    return c.post("/ui/api/save", json={"ops": ops, "confirm": list(confirm)}, **kw)
+    return c.post("/ui/api/save", json={"ops": ops, "confirmation": list(confirm)}, **kw)
 
 
 def count(server, entity) -> int:
@@ -256,7 +266,7 @@ def test_a_stale_version_refuses_the_whole_save(admin_client, server):
 
 
 def test_after_a_stale_or_refused_op_nothing_is_checked_across_records(admin_client, monkeypatch):
-    """The checks that span records and the closed-year question run once every op has gone
+    """The checks that span records and the filed year's question run once every op has gone
     in cleanly; after a stale version or a refusal they would only add noise (S13.8.11.5)."""
     from moolakata.taxes import closed
 
@@ -275,18 +285,69 @@ def test_after_a_stale_or_refused_op_nothing_is_checked_across_records(admin_cli
     assert [x for x in AFTER if x != "orgs"] == ["verify", "closed"]
 
 
+def _answer(record_id: str, code: str = "", answer: str = "answer.delete-them") -> dict:
+    return {"recordId": record_id, "code": code or ASK, "answer": answer}
+
+
 def test_questions_are_asked_together_and_confirmed_by_name(admin_client):
+    """S13.8.11.5: each question by its record and code, its values and words in pieces, and
+    the answers it offers by code; the server keeps nothing between rounds."""
     a, b = new("Orgzn"), new("Orgzn")
     ops = [create("Orgzn", a, name="Ask"), create("Orgzn", b, name="Ask")]
     r = post(admin_client, ops)
     assert r.status_code == 409, r.text
-    assert r.json()["code"] == "confirm-needed"
-    assert {(x["code"], x["id"]) for x in r.json()["asks"]} == {("test-ask", a), ("test-ask", b)}
+    assert r.json()["code"] == "confirmation-needed"
+    assert {(x["code"], x["recordId"]) for x in r.json()["confirm"]} == {(ASK, a), (ASK, b)}
+    first = r.json()["confirm"][0]
+    assert first["values"] == {"n": 1}
+    assert first["answers"] == [{"code": "answer.delete-them", "text": "Delete Them"}]
+    assert (
+        first["text"]
+        == words.text(ASK, {"n": 1})
+        == "".join(x if isinstance(x, str) else x["text"] for x in first["parts"])
+    )
     # Confirming one leaves the other asked again.
-    r = post(admin_client, ops, confirm=[{"code": "test-ask", "id": a}])
+    r = post(admin_client, ops, confirm=[_answer(a)])
     assert r.status_code == 409
-    assert [x["id"] for x in r.json()["asks"]] == [b]
-    r = post(admin_client, ops, confirm=[{"code": "test-ask", "id": x} for x in (a, b)])
+    assert [x["recordId"] for x in r.json()["confirm"]] == [b]
+    r = post(admin_client, ops, confirm=[_answer(x) for x in (a, b)])
+    assert r.status_code == 200, r.text
+
+
+def test_an_answer_the_question_does_not_offer_leaves_it_asked(admin_client):
+    a = new("Orgzn")
+    ops = [create("Orgzn", a, name="Ask")]
+    for wrong in (
+        _answer(a, answer="answer.change-it"),
+        _answer(a, code=MORE),
+        _answer(new("Orgzn")),
+    ):
+        r = post(admin_client, ops, confirm=[wrong])
+        assert r.status_code == 409, r.text
+        assert [(x["recordId"], x["code"]) for x in r.json()["confirm"]] == [(a, ASK)]
+
+
+def test_a_record_is_asked_each_question_once_in_a_save(admin_client):
+    """One question per code per record per save, however many times its ops raise it."""
+    a = new("Orgzn")
+    r = post(admin_client, [create("Orgzn", a, name="Ask twice")])
+    assert r.status_code == 409, r.text
+    assert [(x["recordId"], x["code"]) for x in r.json()["confirm"]] == [(a, ASK)]
+
+
+def test_a_second_round_asks_only_the_question_the_first_answer_brought(admin_client):
+    a = new("Orgzn")
+    ops = [create("Orgzn", a, name="Ask then more")]
+    r = post(admin_client, ops)
+    assert [x["code"] for x in r.json()["confirm"]] == [ASK]
+    r = post(admin_client, ops, confirm=[_answer(a)])
+    assert r.status_code == 409, r.text
+    (more,) = r.json()["confirm"]
+    assert (more["code"], more["values"]) == (
+        MORE,
+        {"account": "Checking", "statement": "2026-10-31"},
+    )
+    r = post(admin_client, ops, confirm=[_answer(a), _answer(a, MORE, "answer.change-it")])
     assert r.status_code == 200, r.text
 
 
@@ -297,8 +358,8 @@ def test_a_check_across_records_asks_for_the_record_that_asked_for_it(admin_clie
     ops = [create("Orgzn", asker, name="Verify and ask"), create("Orgzn", last, name="Plain")]
     r = post(admin_client, ops)
     assert r.status_code == 409, r.text
-    assert [(x["code"], x["id"]) for x in r.json()["asks"]] == [("test-ask", asker)]
-    r = post(admin_client, ops, confirm=[{"code": "test-ask", "id": asker}])
+    assert [(x["code"], x["recordId"]) for x in r.json()["confirm"]] == [(ASK, asker)]
+    r = post(admin_client, ops, confirm=[_answer(asker)])
     assert r.status_code == 200, r.text
 
 

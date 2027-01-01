@@ -237,8 +237,10 @@ def test_a_correction_dates_again_and_asks_first_at_a_filed_year(server, jane):
     assert (rows["sell"].price, rows["sell"].amount) == (D("60000"), D("7.20"))
     book = _close_2026(jane)
     r = _since(jane, "America/New_York", "2026-12-01")
-    assert r.status_code == 409 and [a["code"] for a in r.json()["asks"]] == ["closed-year"]
-    assert "2026" in r.json()["asks"][0]["message"]
+    assert r.status_code == 409 and [a["code"] for a in r.json()["confirm"]] == [
+        "question.filed-gains-changed"
+    ]
+    assert "2026" in r.json()["confirm"][0]["text"]
     assert _dates(server, w)["transfer-out"] == DEC31, "nothing changed until confirmed"
     with server.db.read(unscoped="test") as s:
         assert s.get(User, _me(jane)).timeZone == "America/Los_Angeles"

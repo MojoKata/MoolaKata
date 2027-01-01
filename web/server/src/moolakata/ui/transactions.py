@@ -713,13 +713,6 @@ def _write_lots(ctx, t: Transaction, rows: list[LotRow]) -> None:
         lot.mark_deleted(ctx.caller.id)
 
 
-# A sale's method as its question says it (S2.3); specific identification with nothing picked
-# goes first in.
-METHOD_WORDS = {"fifo": "first in, first out", "lifo": "last in, first out",
-                "hifo": "highest cost first", "average": "at their average cost",
-                "specific": "first in, first out"}  # fmt: skip
-
-
 def _picks_dropped(ctx, held: dict[str, Decimal], gone: set[str], t: Transaction) -> None:
     """Sales' picks of the trade's lots that a change can't keep, a lot `gone` or holding
     less than was picked (`held`, its shares to come): asked first, naming the sale and what
@@ -738,13 +731,12 @@ def _picks_dropped(ctx, held: dict[str, Decimal], gone: set[str], t: Transaction
         return
     sale = ctx.s.get(Transaction, dropped[0].saleId)
     inst = ctx.s.get(Instrument, sale.instrumentId)
-    when = f"{sale.date:%b} {sale.date.day}, {sale.date.year}"
-    method = METHOD_WORDS[sale.lotMethod]  # a sale carries its method (the table's check)
     ctx.ask(
-        "picks-dropped",
-        f"The sale of {abs(sale.quantity).normalize():f} {options.shown(inst.symbol)} on {when} "
-        "picks lots of"
-        f" this trade: its picks go, and it takes its lots {method}.",
+        "question.picks-dropped",
+        quantity=f"{abs(sale.quantity).normalize():f}",
+        symbol=options.shown(inst.symbol),
+        date=sale.date,
+        method=sale.lotMethod,
     )
     for p in dropped:
         p.mark_deleted(ctx.caller.id)
@@ -1381,11 +1373,7 @@ def _reconciled(ctx, t: Transaction) -> None:
     r = ctx.s.get(Reconciliation, t.reconciliationId) if t.reconciliationId else None
     if r is not None and r.finishedAt is not None:
         a = ctx.s.get(Account, t.accountId)
-        when = f"{r.statementDate:%b} {r.statementDate.day}, {r.statementDate.year}"
-        ctx.ask(
-            "reconciled-period",
-            f"It is in a reconciled period of {a.name} (statement of {when}).",
-        )
+        ctx.ask("question.reconciled-changed", account=a.name, statement=r.statementDate)
 
 
 def _parts_add_up(ctx, t: Transaction) -> None:

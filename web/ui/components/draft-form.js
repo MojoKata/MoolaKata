@@ -1,13 +1,15 @@
 // The shared form pieces (requirements S12.15, S17.3.9.6): a form is its fields and nothing
 // more. useDraft reads a form's records into a draft, and reads them again after a 412;
-// DraftDialog and DraftForm ask before discarding changes, save, then save anyway or reload,
-// and show what a save came to: the refusals no field shows in an info bar, under a dialog's
-// title or a form's heading, its questions above the buttons; RecField draws one field of a
-// record by its type.
+// DraftDialog and DraftForm ask before discarding changes, save, ask a save's questions as a
+// series of boxes, or reload, and show what a save came to: the refusals no field shows in an
+// info bar, under a dialog's title or a form's heading; RecField draws one field of a record by
+// its type.
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { html } from '../app/html.js';
-import { awayFrom, plainSaid, refusal, said } from '../kit/amount.js';
+import { loadHosts } from '../app/later.js';
+import * as msg from '../kit/words.js';
+import { awayFrom, plainSaid, said } from '../kit/amount.js';
 import { useSubmit } from '../app/hooks.js';
 import { api } from '../api/client.js';
 import { Draft, READ_ONLY } from '../app/draft.js';
@@ -74,8 +76,25 @@ export function useDraft(load, deps = [], o = {}) {
 }
 
 /**
- * Saving a draft: what the last save came to, kept with the changes it was for, so a question
- * is confirmed only for the changes it was asked about (S12.15.4).
+ * Save a draft, asking the questions it asks first as a series of boxes, one each (S12.15.4),
+ * and saving again with their answers, until it is saved, refused, or a question is cancelled:
+ * a second round asks only what the first answers brought, the draft keeping those.
+ * @param {Draft} draft @returns {Promise<import('../app/draft.js').Outcome>}
+ */
+export async function saveAsking(draft) {
+  let r = await draft.save();
+  while (r.status === 'asks') {
+    const { questions } = await loadHosts();
+    const given = await questions.askQuestions(r.asks);
+    if (!given) return r;
+    draft.answer(given);
+    r = await draft.save();
+  }
+  return r;
+}
+
+/**
+ * Saving a draft: what the last save came to, kept with the changes it was for (S12.15.4).
  * @param {Draft | null} draft
  * @param {{ before?: () => boolean | void | Promise<boolean | void>, saved: (o: any) => void }} o
  */
@@ -97,8 +116,7 @@ function useSave(draft, o) {
     // A step just before the save may wait: a credential sealed for Courier (S19.6.2).
     if ((await latest.current.before?.()) === false) return;
     setRuns((n) => n + 1);
-    const confirmAsks = last?.outcome.status === 'asks' && last.at === at();
-    const r = await draft.save({ confirmAsks });
+    const r = await saveAsking(draft);
     setLast({ outcome: r, at: at() });
     if (r.status === 'saved') latest.current.saved(r);
     return r;
@@ -122,24 +140,13 @@ function unshownOf(draft) {
 }
 
 /**
- * What a save came to that it asks of the person, above the buttons: its questions, listed
- * together (S12.15.4), or the password again (S13.7.2), given which `again` saves again.
+ * What a save came to that it asks of the person, above the buttons: the password again
+ * (S13.7.2), given which `again` saves again.
  * @param {{ outcome: any, draft: Draft | null, again: () => void }} p
  */
 function SaveOutcome({ outcome, draft, again }) {
   if (outcome?.status === 'refused' && draft?.reauth && again) {
     return html`<${Reauth} again=${again} />`;
-  }
-  if (outcome?.status === 'asks') {
-    return html`
-      <div class="notice warn" role="alert">
-        <${Icon} name="alert" />
-        <div>Saving this asks ${outcome.asks.length === 1 ? 'one thing' : 'these'} first:<ol
-            class="asks">${outcome.asks.map((/** @type {any} */ a) =>
-              html`<li>${said(refusal(a))}</li>`
-            )}</ol></div>
-      </div>
-    `;
   }
   return null;
 }
@@ -218,11 +225,11 @@ function Reauth({ again }) {
 }
 
 /**
- * The button that saves, saves anyway once asked, or reloads once stale.
- * @param {{ outcome: any, busy: boolean, ready: boolean, label: string, confirm: string,
+ * The button that saves, or reloads once stale.
+ * @param {{ outcome: any, busy: boolean, ready: boolean, label: string,
  *   reload: () => void, disabled?: boolean }} p
  */
-function SaveButton({ outcome, busy, ready, label, confirm, reload, disabled }) {
+function SaveButton({ outcome, busy, ready, label, reload, disabled }) {
   if (outcome?.status === 'stale') {
     // The draw after the click makes this button Save before the click is done with it: its
     // default is kept from submitting the form, which would send the changes Reload drops
@@ -232,15 +239,13 @@ function SaveButton({ outcome, busy, ready, label, confirm, reload, disabled }) 
       reload();
     }}>Reload</button>`;
   }
-  return html`<button class="btn primary" disabled=${busy || !ready || disabled}>${
-    outcome?.status === 'asks' ? confirm : label
-  }</button>`;
+  return html`<button class="btn primary" disabled=${busy || !ready || disabled}>${label}</button>`;
 }
 
 /**
  * A dialog that edits a draft (S12.15): Escape, ✕, Discard or Back ask before discarding its
  * changes (S12.15.8.1: Discard beside Save, unless `discard` is false for a dialog whose
- * `extra` closes it another way); Save sends them, Save anyway confirms the questions asked, Reload reads the records
+ * `extra` closes it another way); Save sends them, asking its questions first (S12.15.4), Reload reads the records
  * again after a 412. `f` is what `useDraft` gave. `before` runs ahead of a save (false stops
  * it); `changed` replaces the draft's own answer for a dialog that puts its choices into the
  * draft only when it saves. `extra` draws the footer's other buttons, given the save (a
@@ -249,7 +254,7 @@ function SaveButton({ outcome, busy, ready, label, confirm, reload, disabled }) 
  * for that reason (*Shared with you to read*, or the words it is), leaving out a field with
  * nothing in it and those its row shows (`row`, opened from one).
  * @param {{ f: ReturnType<typeof useDraft>, title: string, close: (v?: any) => void,
- *   what: string, done?: Done, label?: string, confirm?: string, wide?: boolean, note?: any,
+ *   what: string, done?: Done, label?: string, wide?: boolean, note?: any,
  *   before?: () => boolean | void | Promise<boolean | void>, changed?: () => boolean, disabled?: boolean,
  *   saved?: (o: any) => void, saveWhy?: string | null, read?: boolean | string,
  *   row?: string[], discard?: boolean,
@@ -324,8 +329,7 @@ export function DraftDialog(p) {
           ? html`<${Action} class="btn primary" why=${saveWhy}>${p.label || 'Save'}</${Action}>`
           : html`
             <${SaveButton} outcome=${outcome} busy=${save.busy} ready=${!!draft}
-              disabled=${p.disabled} label=${p.label || 'Save'}
-              confirm=${p.confirm || 'Save anyway'} reload=${() => {
+              disabled=${p.disabled} label=${p.label || 'Save'} reload=${() => {
                 clear();
                 f.reload();
               }} />
@@ -446,7 +450,7 @@ function useStuck(edge) {
  * of its own, a projection's Run; S12.15.9).
  * @param {{ f: ReturnType<typeof useDraft>, where: string, what: string,
  *   read?: boolean | string, hold?: boolean,
- *   label?: string, confirm?: string, before?: () => boolean | void | Promise<boolean | void>,
+ *   label?: string, before?: () => boolean | void | Promise<boolean | void>,
  *   saved: (o: any) => void, extra?: (s: { save: any, outcome: any }) => any,
  *   changed?: () => boolean, discard?: () => void, class?: string, children: any }} p
  */
@@ -523,7 +527,7 @@ export function DraftForm(p) {
               }}>Discard</button>`
               : null}
             <${SaveButton} outcome=${outcome} busy=${save.busy} ready=${!!draft}
-              label=${p.label || 'Save'} confirm=${p.confirm || 'Save anyway'} reload=${() => {
+              label=${p.label || 'Save'} reload=${() => {
                 clear();
                 f.reload();
               }} />
@@ -702,10 +706,10 @@ export function saveOne(Cls, existing, values) {
 export async function saveNow(fill) {
   const draft = new Draft();
   fill(draft);
-  const o = await draft.save();
+  const o = await saveAsking(draft);
   if (o.status === 'saved') return o.saved;
   const reasons = o.status === 'asks'
-    ? o.asks.map((/** @type {any} */ a) => plainSaid(refusal(a)))
+    ? [msg.text('questions-cancelled')]
     : o.status === 'stale'
     ? ['This record changed since this page read it: reload it and try again.']
     : draft.records.flatMap((r) => r.errors.map((e) => plainSaid(e.message))).concat(

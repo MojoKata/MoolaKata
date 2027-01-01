@@ -215,12 +215,17 @@ def test_one_active_plan_per_subject_and_its_baseline(jane):
     assert jane.post(f"/ui/api/projections/{a['id']}/activate").json() == {"replaced": []}
     # It asks first, naming the plan it turns off (S6.7.1, S13.8.11.5), and changes nothing.
     r = jane.post(f"/ui/api/projections/{b['id']}/activate")
-    assert r.status_code == 409 and r.json()["code"] == "confirm-needed"
-    ask = {"code": "replaces-active", "id": a["id"],
-           "message": "Retire at 62 is the active plan for the same people."}  # fmt: skip
-    assert r.json()["asks"] == [ask]
+    assert r.status_code == 409 and r.json()["code"] == "confirmation-needed"
+    (ask,) = r.json()["confirm"]
+    assert (ask["recordId"], ask["code"]) == (a["id"], "question.active-replaced")
+    assert ask["values"] == {"name": "Retire at 62", "shared": "no", "accounts": [],
+                             "goal": "retirement"}  # fmt: skip
     assert jane.get(f"/ui/api/projections/{a['id']}").json()["active"]
-    confirm = {"confirm": [{"code": ask["code"], "id": ask["id"]}]}
+    confirm = {
+        "confirmation": [
+            {"recordId": ask["recordId"], "code": ask["code"], "answer": ask["answers"][0]["code"]}
+        ]
+    }
     assert jane.post(f"/ui/api/projections/{b['id']}/activate", json=confirm).json() == {
         "replaced": ["Retire at 62"]
     }
@@ -341,8 +346,14 @@ def test_a_projection_runs_on_its_set_and_one_deleted_asks_then_follows_the_defa
     named = next(x for x in jane.get("/ui/api/assumptions").json()["sets"] if x["id"] == high["id"])
     assert named["usedBy"] == ["On high"]
     r = remove(jane, "Asmpt", high)
-    assert asked(r) == ["set-in-use"]
-    assert "On high uses it: it will follow your default, My assumptions." in r.text
+    assert asked(r) == ["question.set-deleted"]
+    values = r.json()["confirm"][0]["values"]
+    assert (values["set"], values["n"], values["default"]) == (
+        "High inflation",
+        1,
+        "My assumptions",
+    )
+    assert [x["values"] for x in values["names"]] == [{"name": "On high"}]
     assert remove(jane, "Asmpt", high, confirm=True).status_code == 200
     got = jane.get(f"/ui/api/projections/{p['id']}").json()
     assert "assumptionSetId" not in got["inputs"] and got["assumptionSet"] == "My assumptions"

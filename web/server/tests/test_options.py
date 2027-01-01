@@ -149,7 +149,7 @@ def test_a_short_put_assigned_folds_the_credit_into_the_stock_basis(jane):
 
 def test_an_option_settled_in_a_filed_year_is_asked_first_and_kept_once_confirmed(jane):
     """S2.8.2: an expiry recorded in 2025, a year whose return is filed, moves its gains: it is
-    refused with the closed-year question until the request confirms it."""
+    refused with the filed year's question until the request confirms it."""
     brk = new_account(jane, name="Brokerage", type="brokerage")
     opt(jane, brk["id"], "sell-to-open", "2025-09-02", "6.40", expiry="2025-11-21", fees="0")
     put = _held(jane, brk["id"], "MSFT 21NOV25 480 P")
@@ -161,7 +161,7 @@ def test_an_option_settled_in_a_filed_year_is_asked_first_and_kept_once_confirme
     url = f"/ui/api/accounts/{brk['id']}/options/{put['instrumentId']}/settle"
     body = {"how": "expired", "date": "2025-11-21", "contracts": "1"}
     r = jane.post(url, json=body)
-    assert r.status_code == 409 and r.json()["code"] == "closed-year", r.text
+    assert r.status_code == 409 and r.json()["code"] == "confirmation-needed", r.text
     assert _held(jane, brk["id"], "MSFT 21NOV25 480 P") is not None, "refused: as it was"
     r = jane.post(url, json=body, params={"confirm": "true"})
     assert r.status_code == 201, r.text

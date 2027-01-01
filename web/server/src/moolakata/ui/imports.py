@@ -826,7 +826,7 @@ def save_brokerage(
     owners = _owners(srv, c, [held.accountId])
     with _prepared(srv, held, owners) as ready, srv.db.tx(user=c.id) as s:
         # Reviewed here: a filed year moved is asked, its button Import anyway (S2.8).
-        closed.label(s, "Import anyway")
+        closed.label(s, "answer.import-it")
         account, _ = access.account(s, c.id, held.accountId, "write")
         # A line already in the account (its file brought it) is matched, never added again.
         present = _marked(body.rows, _present(s, account.id))
@@ -1108,7 +1108,7 @@ def save_statement(
     owners = _owners(srv, c, [held.accountId])
     with _prepared(srv, held, owners) as ready, srv.db.tx(user=c.id) as s:
         # Reviewed here: a filed year moved is asked, its button Import anyway (S2.8).
-        closed.label(s, "Import anyway")
+        closed.label(s, "answer.import-it")
         account, _ = access.account(s, c.id, held.accountId, "write")
         applied = _apply(s, c, held, account, st, body, kept)
         r = _keep_file(
@@ -1157,7 +1157,7 @@ def _save_part(srv, c: Caller, upload_id: str, held: Held, body: StatementIn) ->
     owners = _owners(srv, c, [d.accountId for _, d in saved])
     with _prepared(srv, held, owners) as ready, srv.db.tx(user=c.id) as s:
         # Reviewed here: a filed year moved is asked, its button Import anyway (S2.8).
-        closed.label(s, "Import anyway")
+        closed.label(s, "answer.import-it")
         for i, d in saved:
             account, _ = access.account(s, c.id, d.accountId, "write")
             kept = _checked(d, _marked(d.rows, _present(s, account.id)))

@@ -39,8 +39,8 @@ The browser app's API. It changes with the app and carries no version of its own
   `delete`), and applies them all in one transaction or none (S13.8.11). A create names its id,
   made by the caller (`schema.md` §2). A refusal lists every error with the record's `id` and
   `field`; a stale version answers 412 for the whole save; a save that asks first answers 409
-  `confirm-needed` with the questions, and goes ahead when sent again with each `{code, id}` in
-  `confirm`.
+  `confirmation-needed` with its questions in `confirm`, and goes ahead when sent again with
+  each answered, `{recordId, code, answer}`, in `confirmation` (S13.8.11.5).
 - **The rest of the conventions** (resources, errors as `application/problem+json`, status
   codes, jobs for long work, `Idempotency-Key`, visibility) are in S13.8.
 

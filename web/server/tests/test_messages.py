@@ -132,7 +132,7 @@ SAID = {
 SAID_CODES = set().union(*SAID.values())
 
 # A call of the browser's formatter: text('code', …) or msg.text('code', …).
-UI_CALL = re.compile(r"\btext\(\s*'([a-z0-9-]+)'")
+UI_CALL = re.compile(r"(?:\btext|\bmsg\.said)\(\s*'([a-z0-9.-]+)'")
 # Each browser module that makes its words itself, with why: none does (S17.3.11).
 UI_WORDS: dict[str, str] = {}
 
@@ -596,6 +596,44 @@ def test_a_stored_message_is_made_again_while_it_fits_else_read_by_its_stored_wo
     assert said.stored("zz-retired", values, text) == text, "a code the table no longer has"
     assert said.stored(code, "{}", text) == text, "values that no longer fit its template"
     assert said.stored(None, "{}", None) is None
+
+
+# ---------- the questions a change asks ----------
+
+# A value a question names that is an amount or a date is typed, so the screen draws it as one
+# (S12.3): by the names those values take.
+TYPED_NAMES = {"held": "money", "statement": "date", "date": "date", "month": "date"}
+
+
+def test_every_question_is_in_the_table_with_answers_it_offers_and_each_answer_is_used():
+    from moolakata import questions
+
+    asked = {c for c in words.TABLE if c.startswith("question.")}
+    assert asked == set(questions.ANSWERS), sorted(asked ^ set(questions.ANSWERS))
+    offered = {a for answers in questions.ANSWERS.values() for a in answers}
+    shared = {c for c in words.TABLE if c.startswith("answer.")}
+    assert offered == shared, sorted(offered ^ shared)
+    for code, answers in questions.ANSWERS.items():
+        assert answers and len(set(answers)) == len(answers), code
+        assert re.fullmatch(r"question\.[a-z]+(-[a-z]+)+", code), code
+    for a in shared:
+        # An answer reads as its button: a command in Title Case (R3.13).
+        assert re.fullmatch(r"([A-Z][a-z]+)( [A-Z][a-z]+)*", words.text(a)), a
+
+
+def test_a_question_says_what_will_change_then_what_it_means_its_values_as_parts():
+    """*<what will change>? <what it means>* (S12.15.4): one question mark, ending the first part,
+    words after it, no final period; an amount or a date a value of its type."""
+    for code in sorted(c for c in words.TABLE if c.startswith("question.")):
+        for v in _samples(code):
+            said = words.text(code, v)
+            change, _, means = said.partition("? ")
+            assert change and means and "?" not in means, (code, said)
+            assert not said.endswith("."), (code, said)
+        typed = words._typed(code)
+        for name, kind in TYPED_NAMES.items():
+            if name in words.MESSAGES.names(code):
+                assert typed.get(name, ("",))[0] == kind, (code, name)
 
 
 @pytest.mark.parametrize(

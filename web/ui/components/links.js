@@ -11,6 +11,7 @@ import { plainSaid, said } from '../kit/amount.js';
 import { ago } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
 import { formatDuration, parseDuration } from '../kit/duration.js';
+import * as msg from '../kit/words.js';
 import { withReauth } from './reauth.js';
 import { confirmAction } from '../kit/confirm.js';
 import { Dialog, openDialog } from '../kit/dialog.js';
@@ -22,6 +23,7 @@ import {
   FormError,
   Input,
   KEPT_FIRST,
+  Refusal,
   SwitchRow,
   TypedInput,
 } from '../kit/fields.js';
@@ -475,10 +477,10 @@ const copyColumns = (fmt, act, reload, pick) => [
       return html`<div class="small">${
         c.unlocked
           ? html`
-            <span class="pill info">unlocked</span><div
-              class="dim">by ${c.unlockedBy} · locks in ${Math.ceil(
-                (c.locksInSeconds || 0) / 60,
-              )} min unused</div>
+            <span class="pill info">unlocked</span><div class="dim">${msg.text(
+              'said-link-locks-in',
+              { by: c.unlockedBy, locks: c.locksInSeconds || 0 },
+            )}</div>
           `
           : html`<span class="pill"><${Icon} name="lock" /> locked</span>`
       }</div>`;
@@ -1195,7 +1197,7 @@ function UploadRelease({ close }) {
         `}
         <${Acknowledge} label="Without attestation" id="dev-build" on=${dev}
           onChange=${setDev} />
-        ${devError ? html`<div class="err" role="alert">${said(devError)}</div>` : null}
+        ${devError ? html`<${Refusal} error=${devError} />` : null}
         <${FormError} error=${go.error} shown=${['bundle', 'attestation', 'unattested']} />
         </${Dialog}>
   `;

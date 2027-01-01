@@ -36,8 +36,9 @@ export function parseDuration(text) {
     total += Number(m[1]) * MINUTES[unit];
     pos = part.lastIndex;
   }
-  if (total <= 0) return { error: msg.text('duration-too-short') };
-  if (!(total <= LONGEST)) return { error: msg.text('duration-too-long') };
+  if (total <= 0) return { error: msg.text('duration-too-short', { least: 60 }) };
+  const most = LONGEST * 60;
+  if (!(total <= LONGEST)) return { error: msg.text('duration-too-long', { most }) };
   return { minutes: total };
 }
 

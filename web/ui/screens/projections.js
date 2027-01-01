@@ -21,6 +21,7 @@ import {
   FormError,
   Input,
   ReadValue,
+  Refusal,
   Seg,
   Select,
   SpinInput,
@@ -463,22 +464,11 @@ export function Projected({ x }) {
           : null}
         <div>Seed: ${r.seed}</div>
       </div>
-      ${r.rmdElsewhere?.length
-        ? html`<p class="small dim" data-help="counted-with-rmds">${
-          r.rmdElsewhere.map((
-            /** @type {any} */ o,
-            /** @type {number} */ i,
-          ) => `${i ? '; ' : ''}${o.account}: counted with ${o.person}'s RMDs`)
-        }</p>`
+      ${x.rmdNote
+        ? html`<p class="small dim" data-help="counted-with-rmds">${said(x.rmdNote)}</p>`
         : null}
-      ${r.drawnOtherwise?.length
-        ? html`<p class="small dim" data-help="drawn-otherwise">${
-          r.drawnOtherwise.map((/** @type {any} */ o, /** @type {number} */ i) =>
-            `${i ? '; ' : ''}${CLASS_NAMES[o.assetClass]}: drawn from ${
-              drawnFrom(o, x.access?.mine ? 'your' : `${x.ownerName}'s`)
-            }`
-          )
-        }</p>`
+      ${x.drawnNote
+        ? html`<p class="small dim" data-help="drawn-otherwise">${said(x.drawnNote)}</p>`
         : null}
       ${x.basisNote
         ? html`<p class="small dim" data-help="basis-not-known">${said(x.basisNote)}</p>`
@@ -492,20 +482,6 @@ export function Projected({ x }) {
         : null}
     </div>
   `;
-}
-
-/**
- * How a class it holds is drawn in a run of whole past years, where not from them (S6.4.2.5.1,
- * S6.4.2.5.2): by its bitcoin model, or from the assumptions in every year of the span, or
- * before its first year shipped and after its last.
- * @param {{ by: string, before: number | null, after: number | null }} o
- * @param {string} whose
- */
-function drawnFrom(o, whose) {
-  if (o.by === 'model') return 'its bitcoin model';
-  const when = [o.before ? `before ${o.before}` : '', o.after ? `after ${o.after}` : '']
-    .filter(Boolean).join(' and ');
-  return `${whose} assumptions${when ? ` ${when}` : ''}`;
 }
 
 /**
@@ -1338,7 +1314,7 @@ function MixOverTime({ f, setF, e, ages, start }) {
   return html`
     <h4 style=${{ margin: '8px 0' }} data-help="mix-over-time">Mix over Time</h4>
     ${errAt(e, 'inputs.mixOverTime')
-      ? html`<div class="err" role="alert">${said(errAt(e, 'inputs.mixOverTime'))}</div>`
+      ? html`<${Refusal} error=${errAt(e, 'inputs.mixOverTime')} />`
       : null}
     ${rows.map((r, i) => {
       const at = `inputs.mixOverTime.${i}`;
@@ -1389,9 +1365,7 @@ function MixOverTime({ f, setF, e, ages, start }) {
             )}
           </div>
           <div class="row" style=${{ alignItems: 'center', marginBottom: '8px' }}>
-            ${total
-              ? html`<div class="err" role="alert">${said(total)}</div>`
-              : null}<span class="spacer"></span>
+            ${total ? html`<${Refusal} error=${total} />` : null}<span class="spacer"></span>
             ${reading ? null : html`
               <button type="button" class="icon-btn" title="Remove this point"
                 aria-label="Remove this point"
@@ -1446,9 +1420,6 @@ const CLASSES = /** @type {[string, string][]} */ ([
   ['realEstate', 'Real estate'],
   ['metals', 'Metals'],
 ]);
-
-// Each class by its name, as a note under the chart begins with it (S6.4.2.5.1).
-const CLASS_NAMES = Object.fromEntries(CLASSES);
 
 // A retirement's two tax rates (S6.5.2), as its own figures and Profile › Assumptions name them.
 const RATES = /** @type {[string, string, string][]} */ ([
@@ -1506,7 +1477,7 @@ function Overrides({ f, setF, e, x }) {
       aria-label=${`${name}: ${fig} (%)`} data-help=${`override-${fig}`}
       aria-invalid=${err ? 'true' : undefined}
       onInput=${(/** @type {string} */ v) => put(['classes', k, fig], v)} />${
-      err ? html`<div class="err" role="alert">${said(err)}</div>` : null
+      err ? html`<${Refusal} error=${err} />` : null
     }</td>`;
   };
   return html`
@@ -1648,7 +1619,7 @@ function BuiltOn({ value, onChange: given, error, label, goal, e, people = [] })
                 ids: ids.includes(a.id) ? ids.filter((i) => i !== a.id) : [...ids, a.id],
               })} /><span class="grow">${a.name}</span></label>`
           )}
-          ${error ? html`<div class="err" role="alert">${said(error)}</div>` : null}
+          ${error ? html`<${Refusal} error=${error} />` : null}
         </fieldset>
       `
       : null}
@@ -1738,11 +1709,15 @@ function MakeActive({ close, p }) {
   const asks = useList(`/projections/${p.id}/replaces`);
   const others = /** @type {any[] | null} */ (asks.data);
   const go = useSubmit(async () => {
-    const confirm = (others || []).map((o) => ({ code: 'replaces-active', id: o.id }));
+    const confirmation = (others || []).map((o) => ({
+      recordId: o.id,
+      code: 'question.active-replaced',
+      answer: 'answer.replace-it',
+    }));
     try {
-      await api.post(`/projections/${p.id}/activate`, { confirm });
+      await api.post(`/projections/${p.id}/activate`, { confirmation });
     } catch (e) {
-      if (/** @type {any} */ (e)?.code !== 'confirm-needed') throw e;
+      if (/** @type {any} */ (e)?.code !== 'confirmation-needed') throw e;
       asks.reload();
       throw new Error(
         msg.text('plan-active-meanwhile'),

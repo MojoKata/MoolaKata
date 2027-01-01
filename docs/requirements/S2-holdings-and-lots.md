@@ -177,10 +177,11 @@
       or a spouse's that makes or ends a wash sale (S3.8), an account deleted, an account added
       to or left out of the tax book, a marriage recorded, a statement or a file imported. Once
       its changes are in, the closed books of the households it touched are worked out as they
-      were and as they would be. When it moves a closed year's realized gains, it is refused
-      with the years named (*This changes the realized gains of 2025, a year whose return is
-      filed*), and the dialog offers to make it anyway, saying the return may need amending (a
-      statement's review: **Import anyway**). A change that moves no closed year's gains (a
+      were and as they would be. When it moves a closed year's realized gains, it asks first,
+      naming each year's move (*Change the realized gains of 2025 by +$60.00, a year whose
+      return is filed? The return may need amending, and the tax book lists the change*), as
+      a save's question (S12.15.4, S13.8.11.5), whose answer makes it (a statement's review:
+      **Import It**). A change that moves no closed year's gains (a
       memo, a category) asks nothing. A write no one is there to answer (a file read in the
       background, a Connection's file, an option expiring on its own) is kept, and recorded as
       below.

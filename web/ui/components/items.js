@@ -13,7 +13,7 @@ import { Empty, Failed, Loading, Tabs } from '../kit/bits.js';
 import { TimeChart } from '../charts/chart.js';
 import { openDialog } from '../kit/dialog.js';
 import { useDialogGuide } from './help.js';
-import { Field, Input, Select, TypedInput } from '../kit/fields.js';
+import { Field, Input, Refusal, Select, TypedInput } from '../kit/fields.js';
 import { Reads } from './reads.js';
 import { Icon } from '../kit/icon.js';
 import { toast } from '../kit/toast.js';
@@ -1021,9 +1021,7 @@ function Documents({ rec, docs, why, uploaded }) {
         `
       )
       : html`<${Empty}>No documents yet</${Empty}>`}
-    ${rec.error('documentIds')
-      ? html`<div class="err">${said(rec.error('documentIds'))}</div>`
-      : null}
+    ${rec.error('documentIds') ? html`<${Refusal} error=${rec.error('documentIds')} />` : null}
     ${why
       ? html`<${Action} class="btn sm" why=${why}><${Icon} name="upload" /> Add</${Action}>`
       : html`

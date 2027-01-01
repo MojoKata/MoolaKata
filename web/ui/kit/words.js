@@ -220,3 +220,6 @@ export const names = own.names;
 
 /** The words in pieces, each value its own, so a screen draws an amount as one (S12.3). */
 export const parts = own.parts;
+
+/** A refusal's words with its code, which its element carries (S17.3.11). @param {string} code */
+export const said = (code) => ({ text: own.text(code), code });

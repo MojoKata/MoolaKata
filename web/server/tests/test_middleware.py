@@ -714,9 +714,9 @@ def test_a_requests_confirmations_are_the_codes_its_header_lists():
         asyncio.run(Confirmations(app)(scope, None, None))
         return seen[-1]
 
-    listed = (commit_checks.HEADER, "closed-year, other-check,, ")
-    assert confirmed(listed) == frozenset({"closed-year", "other-check"})
-    assert confirmed(("x-other", "closed-year")) == frozenset()
+    listed = (commit_checks.HEADER, "question.filed-gains-changed, other-check,, ")
+    assert confirmed(listed) == frozenset({"question.filed-gains-changed", "other-check"})
+    assert confirmed(("x-other", "question.filed-gains-changed")) == frozenset()
     assert confirmed() == frozenset()
 
 

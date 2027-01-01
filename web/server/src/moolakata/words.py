@@ -225,9 +225,10 @@ def wire_parts(code: str, values: dict[str, Any] | None) -> list:
 
 
 # The table's statements, not refusals: Activity's sentences (S10.8), alerts' titles and
-# abouts (S12.11) and a screen's own words that name amounts (`said-`, S12.3), by their codes'
+# abouts (S12.11), a screen's own words that name amounts (`said-`, S12.3), and the questions a
+# change asks with their answers (`question.`, `answer.`, S13.8.11.5), by their codes'
 # first words.
-STATEMENTS = ("activity-", "alert-", "said-")
+STATEMENTS = ("activity-", "alert-", "said-", "question.", "answer.")
 
 # A field's message opens with its subject, the words that name the value ("Value must be less
 # than 10", "Address must start with https://"), marked by this tag; away from its field (a

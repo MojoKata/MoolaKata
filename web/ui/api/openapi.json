@@ -4753,7 +4753,32 @@
         "title": "CompareView",
         "type": "object"
       },
-      "Confirmation": {
+      "Confirmation-Input": {
+        "additionalProperties": false,
+        "description": "A question answered (S13.8.11.5): its record, its code and the answer's code.",
+        "properties": {
+          "answer": {
+            "title": "Answer",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "recordId": {
+            "title": "Recordid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "recordId",
+          "code",
+          "answer"
+        ],
+        "title": "Confirmation",
+        "type": "object"
+      },
+      "Confirmation-Output": {
         "additionalProperties": false,
         "properties": {
           "at": {
@@ -4781,25 +4806,6 @@
           "matched"
         ],
         "title": "Confirmation",
-        "type": "object"
-      },
-      "Confirmed": {
-        "additionalProperties": false,
-        "properties": {
-          "code": {
-            "title": "Code",
-            "type": "string"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "id"
-        ],
-        "title": "Confirmed",
         "type": "object"
       },
       "ConnectionOut": {
@@ -13858,7 +13864,7 @@
           },
           "confirmations": {
             "items": {
-              "$ref": "#/components/schemas/Confirmation"
+              "$ref": "#/components/schemas/Confirmation-Output"
             },
             "title": "Confirmations",
             "type": "array"
@@ -23632,14 +23638,13 @@
               "clock-skew",
               "closed-before-transaction",
               "closed-in-future",
-              "closed-year",
               "code-invalid",
               "code-used",
               "code-wrong",
               "color-chosen",
               "color-fixed",
               "color-invalid",
-              "confirm-needed",
+              "confirmation-needed",
               "connection-label-invalid",
               "connection-not-found",
               "connection-not-own",
@@ -24227,7 +24232,6 @@
               "phrase-gone",
               "phrase-invalid",
               "phrase-needed",
-              "phrase-words-wrong",
               "phrase-wrong",
               "pick-fixed",
               "pick-not-a-sale",
@@ -24772,14 +24776,13 @@
                   "clock-skew",
                   "closed-before-transaction",
                   "closed-in-future",
-                  "closed-year",
                   "code-invalid",
                   "code-used",
                   "code-wrong",
                   "color-chosen",
                   "color-fixed",
                   "color-invalid",
-                  "confirm-needed",
+                  "confirmation-needed",
                   "connection-label-invalid",
                   "connection-not-found",
                   "connection-not-own",
@@ -25367,7 +25370,6 @@
                   "phrase-gone",
                   "phrase-invalid",
                   "phrase-needed",
-                  "phrase-words-wrong",
                   "phrase-wrong",
                   "pick-fixed",
                   "pick-not-a-sale",
@@ -25980,6 +25982,20 @@
             "title": "Builtonlabel",
             "type": "string"
           },
+          "drawnNote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/SaidOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drawnnote"
+          },
           "goal": {
             "title": "Goal",
             "type": "string"
@@ -26016,6 +26032,20 @@
             "additionalProperties": true,
             "title": "Result",
             "type": "object"
+          },
+          "rmdNote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/SaidOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rmdnote"
           },
           "sharedWith": {
             "title": "Sharedwith",
@@ -26071,6 +26101,8 @@
           "assumptionSet",
           "result",
           "basisNote",
+          "rmdNote",
+          "drawnNote",
           "tracking",
           "baselineAt"
         ],
@@ -28843,11 +28875,11 @@
       "SaveIn": {
         "additionalProperties": false,
         "properties": {
-          "confirm": {
+          "confirmation": {
             "items": {
-              "$ref": "#/components/schemas/Confirmed"
+              "$ref": "#/components/schemas/Confirmation-Input"
             },
-            "title": "Confirm",
+            "title": "Confirmation",
             "type": "array"
           },
           "ops": {
@@ -36480,13 +36512,13 @@
       },
       "moolakata__ui__projections__Confirm": {
         "additionalProperties": false,
-        "description": "The questions a step asks first, answered (S13.8.11.5): each `{code, id}`.",
+        "description": "The questions a step asks first, answered (S13.8.11.5): each `{recordId, code, answer}`.",
         "properties": {
-          "confirm": {
+          "confirmation": {
             "items": {
-              "$ref": "#/components/schemas/Confirmed"
+              "$ref": "#/components/schemas/Confirmation-Input"
             },
-            "title": "Confirm",
+            "title": "Confirmation",
             "type": "array"
           }
         },

@@ -7,7 +7,7 @@ import { DocumentLinkRec, linesIn, loadLines } from '../components/document.js';
 import { followed, splitParts } from '../components/document-lines.js';
 import { DocumentPicker } from '../components/document-picker.js';
 import { html } from '../app/html.js';
-import { Amt, said } from '../kit/amount.js';
+import { Amt } from '../kit/amount.js';
 import { api } from '../api/client.js';
 import { FIELDS } from '../api/fields.js';
 import { canAdd, Draft, READ_ONLY, Record, whyRead } from '../app/draft.js';
@@ -18,7 +18,7 @@ import { transferLotsLine } from '../app/warnings.js';
 import { Dec } from '../kit/dec.js';
 import { DraftDialog, RecField, useDraft } from '../components/draft-form.js';
 import { useDialogGuide } from '../components/help.js';
-import { Field, NumberInput, Seg, Switch, SwitchRow, TypedInput } from '../kit/fields.js';
+import { Field, NumberInput, Refusal, Seg, Switch, SwitchRow, TypedInput } from '../kit/fields.js';
 import { Reads, useReadWhy } from '../components/reads.js';
 import { Icon } from '../kit/icon.js';
 import { date as fmtDate, money, symbol } from '../kit/format.js';
@@ -270,7 +270,6 @@ export function TransactionDialog({ close, txn, start, accounts, accountId, from
         : 'Add Transaction'}
       done=${deleting ? 'Deleted' : editing ? 'Saved' : 'Added'}
       discard=${!own && !readOnly}
-      confirm=${deleting ? 'Delete it anyway' : 'Change it anyway'}
       saveWhy=${!own && readOnly && !draft?.changed ? READ_ONLY : null}
       disabled=${own && !draft?.changed}
       extra=${({ save }) =>
@@ -441,9 +440,7 @@ export function TransactionDialog({ close, txn, start, accounts, accountId, from
                         : html`<${Amt} v=${String(left)} /> still to place`
                     }</div>`
                     : null}
-                  ${t.error('splits')
-                    ? html`<div class="err">${said(t.error('splits'))}</div>`
-                    : null}
+                  ${t.error('splits') ? html`<${Refusal} error=${t.error('splits')} />` : null}
                 </div>
               `
               : null}

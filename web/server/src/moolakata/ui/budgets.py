@@ -13,12 +13,12 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import false, select
 from sqlalchemy.orm import Session
 
-from .. import access, activity, budgets, clock, ids
+from .. import access, activity, budgets, clock, ids, words
 from ..access import Perms
 from ..budgets import plan, recurring
 from ..budgets.totals import Source
 from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all, text_problems
-from ..money import grouped, to_cent
+from ..money import to_cent
 from ..store import scoping
 from ..store.entities.accounts import Account, Category, Transaction
 from ..store.entities.budgets import Budget, BudgetAccount, BudgetLine, BudgetMove
@@ -999,8 +999,7 @@ def _line_update(ctx, ln: BudgetLine, body: LineIn) -> None:
             # An envelope's balance is money set aside: with only its target off, it stays in
             # the envelope, now an ordinary line (S7.10.3, S7.13.3).
             kept = b.method == "envelope" and not values["out"]
-            then = "it stays in the envelope" if kept else "it stops being kept"
-            ctx.ask("balance-dropped", f"{label} holds {grouped(held)}: {then}.")
+            ctx.ask("question.reserve-ended", label=label, held=held, kept="yes" if kept else "no")
     if month == ln.fromMonth:
         for f, v in values.items():
             setattr(ln, f, v)
@@ -1996,14 +1995,12 @@ def _targets_off(ctx, b: Budget) -> None:
             for ln in reserves]  # fmt: skip
     held = sorted((label, amount) for label, amount in held if amount)
     if held:
-        names = ", ".join(f"{label} holds {grouped(amount)}" for label, amount in held)
-        then = (
-            "the balances stay in their envelopes"
-            if b.method == "envelope"
-            else "the balances stop being kept"
+        ctx.ask(
+            "question.reserves-ended",
+            month=month,
+            envelope="yes" if b.method == "envelope" else "no",
+            balances=[words.entry("said-reserve-holds", label=x, held=v) for x, v in held],
         )
-        when = f"{month:%B %Y}"
-        ctx.ask("balance-dropped", f"Every target comes off from {when}: {names}; {then}.")
     for ln in [*reserves, *later]:
         if ln.fromMonth >= month:
             ln.target, ln.heldInId = None, None

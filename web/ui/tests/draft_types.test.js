@@ -27,22 +27,22 @@ Deno.test('a yes or no reads true or false, and nothing else', () => {
   const spec = { type: 'bool' };
   equal(t.parse('true', spec), { value: true });
   equal(t.parse('false', spec), { value: false });
-  equal(t.parse('maybe', spec), { error: msg.text('draft-bool-unread') });
+  equal(t.parse('maybe', spec), { error: msg.said('draft-bool-unread') });
   equal([t.format(true, spec), t.format(false, spec)], ['true', 'false']);
 });
 
 Deno.test('a choice is one of its list; a reference an id of its kind', () => {
   const choice = { type: 'choice', choices: ['a', 'b'] };
   equal(typeOf(choice).parse('b', choice), { value: 'b' });
-  equal(typeOf(choice).parse('c', choice), { error: msg.text('draft-not-listed') });
+  equal(typeOf(choice).parse('c', choice), { error: msg.said('draft-not-listed') });
   const open = { type: 'choice' };
-  equal(typeOf(open).parse('a', open), { error: msg.text('draft-not-listed') });
+  equal(typeOf(open).parse('a', open), { error: msg.said('draft-not-listed') });
   const ref = { type: 'ref', prefix: 'Acct' };
   equal(typeOf(ref).parse('Bdgt_01m8ma166yeaaaaaaaaaaaaaaa', ref), {
-    error: msg.text('draft-not-an-id'),
+    error: msg.said('draft-not-an-id'),
   });
   const any = { type: 'ref' };
-  equal(typeOf(any).parse('nonsense', any), { error: msg.text('draft-not-an-id') });
+  equal(typeOf(any).parse('nonsense', any), { error: msg.said('draft-not-an-id') });
 });
 
 Deno.test('a whole number is digits only', () => {
@@ -55,7 +55,7 @@ Deno.test('a list of words is typed with commas; any other list is chosen', () =
   const words = { type: 'list', items: { type: 'text' } };
   equal(typeOf(words).parse(' a, b ,, c', words), { value: ['a', 'b', 'c'] });
   const ids = { type: 'list', items: { type: 'ref' } };
-  equal(typeOf(ids).parse('x', ids), { error: msg.text('draft-not-typed') });
+  equal(typeOf(ids).parse('x', ids), { error: msg.said('draft-not-typed') });
   // A list whose items aren't declared compares and sends them as JSON.
   const bare = { type: 'list' };
   truthy(typeOf(bare).equal([{ a: 1 }], [{ a: 1 }], bare));
@@ -67,7 +67,7 @@ Deno.test('a list of words is typed with commas; any other list is chosen', () =
 Deno.test('JSON reads as JSON, and anything else is refused', () => {
   const json = { type: 'json' };
   equal(typeOf(json).parse('{"a": [1]}', json), { value: { a: [1] } });
-  equal(typeOf(json).parse('{a', json), { error: msg.text('draft-invalid') });
+  equal(typeOf(json).parse('{a', json), { error: msg.said('draft-invalid') });
 });
 
 Deno.test('a record taken away twice is taken away once, its own with it', () => {

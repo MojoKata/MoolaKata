@@ -748,7 +748,7 @@ def test_key_storage_is_tested_and_wrong_phrases_are_refused(browser, household)
     assert page.url.endswith("/ui/settings/keys")
     page.fill(f"{DIALOG} #f-recovery-phrase", WRONG)
     page.locator(DIALOG).get_by_role("button", name="Verify", exact=True).click()
-    wait(page, f'{DIALOG}:has-text("{msg.text("phrase-words-wrong")}")', problems)
+    wait(page, f'{DIALOG} .field:has(#f-recovery-phrase) .err[data-code="phrase-wrong"]', problems)
     page.click(".dialog-x")
     wait(page, DIALOG, problems, state="detached")
     page.get_by_role("button", name="Test", exact=True).click()
@@ -781,7 +781,7 @@ def test_key_storage_is_tested_and_wrong_phrases_are_refused(browser, household)
     page.locator(DIALOG).get_by_role("button", name="Continue", exact=True).click()
     page.fill(f"#f-rotate-word-{numbers[0]}", words[numbers[0] - 1])
     page.get_by_role("button", name="Rotate and Restart").click()
-    wait(page, f'{DIALOG} .notice.bad:has-text("{msg.text("phrase-wrong")}")',
+    wait(page, f'{DIALOG} .notice.bad[data-code~="phrase-wrong"]',
          problems)  # fmt: skip
     # Back goes to the phrase, refused at its field.
     page.get_by_role("button", name="Back").click()

@@ -7,10 +7,10 @@ or No amendment needed, settles it (S8.15).
 One check, run by every write before it commits (`check`, registered with `store.commit_checks`,
 S2.8.2): every write notes the households it touches (`_track`); for each closed book of theirs, the
 book's gains by account as committed and as written are compared. A move is asked of the person who
-wrote it: the save's question, or a route's 409 `closed-year`, confirmed by the request's header
-(`commit_checks.HEADER`). Work no one is there to answer (the server's own, or a file read in the
-background, `unasked`) keeps the write and records it. No route makes a guard of its own, so a new
-way of writing is checked as it is."""
+wrote it: the save's question, or a route's 409 `confirmation-needed` with the same question,
+answered by the request's header (`commit_checks.HEADER`). Work no one is there to answer (the
+server's own, or a file read in the background, `unasked`) keeps the write and records it. No
+route makes a guard of its own, so a new way of writing is checked as it is."""
 
 import json
 from decimal import Decimal
@@ -18,9 +18,8 @@ from decimal import Decimal
 from sqlalchemy import event, false, inspect, select, update
 from sqlalchemy.orm import Session
 
-from .. import clock, ids, words
+from .. import clock, ids, questions, words
 from ..errors import Problem
-from ..said import Said, said
 from ..store import commit_checks, scoping
 from ..store.entities.accounts import Account
 from ..store.entities.taxes import Filing, TaxBook, TaxBookChange
@@ -34,7 +33,7 @@ ZERO = Decimal(0)
 TRACK = "closed-years: touched"  # noted on the write's connection: what it touched
 DELETED = "closed-years: an account deleted"  # noted too: the question says to close instead
 MODE = "closed-years: mode"  # session info: "confirmed", or "record" for work no one answers
-CODE = "closed-year"
+CODE = "question.filed-gains-changed"
 
 
 def closing_books(s: Session) -> list[TaxBook]:
@@ -69,21 +68,6 @@ def book_gains(s: Session, book: TaxBook) -> dict[str, Decimal]:
     return out
 
 
-def _named(moves: dict[int, Decimal]) -> tuple[str, list[Decimal]]:
-    years = sorted(moves.items())
-    return " and ".join(f"{y} by {{{i}:+}}" for i, (y, _) in enumerate(years)), [
-        v for _, v in years
-    ]
-
-
-def _keep_them(account_deleted: bool) -> str:
-    return (
-        " To keep them, close the account instead: a closed account keeps its history."
-        if account_deleted
-        else ""
-    )
-
-
 def _moved(moves: dict[int, Decimal], account_deleted: bool) -> dict:
     """The question's values (S2.8.2): each year's move an entry of a list, the screen drawing
     each amount as one (S12.3)."""
@@ -95,14 +79,10 @@ def _moved(moves: dict[int, Decimal], account_deleted: bool) -> dict:
     }
 
 
-def question(moves: dict[int, Decimal], account_deleted: bool) -> Said:
-    """The save's question (S2.8.2), naming each year's move."""
-    return said("said-closed-question", **_moved(moves, account_deleted))
-
-
-def refusal(moves: dict[int, Decimal], account_deleted: bool) -> dict:
-    """A route's refusal's values, until the request says it is confirmed (S2.8.2)."""
-    return _moved(moves, account_deleted)
+def values_of(p: Problem) -> dict:
+    """The question's values, from the 409 `check` raised."""
+    moves = {int(y): Decimal(v) for y, v in p.extra["moves"].items()}
+    return _moved(moves, p.extra["accountDeleted"])
 
 
 def closing_filing(s: Session, book: TaxBook) -> Filing | None:
@@ -190,13 +170,13 @@ def _keep_as_filed(s: Session, book: TaxBook, gains: dict[str, Decimal]) -> None
     )
 
 
-LABEL = "closed-years: label"  # session info: the refusal's button, for the browser
+LABEL = "closed-years: answer"  # session info: the answer the question offers
 
 
-def label(s: Session, text: str) -> None:
-    """What the browser's question offers to do anyway (*Import anyway* at a statement's
-    review); *Change it anyway* else."""
-    s.info[LABEL] = text
+def label(s: Session, answer: str) -> None:
+    """The answer the question offers (`answer.import-it` at a statement's review);
+    `answer.change-them` else."""
+    s.info[LABEL] = answer
 
 
 def unasked(s: Session) -> None:
@@ -339,8 +319,9 @@ def _affected(s: Session, household: set[str], book_ids: set[str]) -> list[TaxBo
 
 def check(s: Session) -> None:
     """Before a write commits: the closed books of the households it touched, their gains as
-    committed and as written. A move is asked (`Problem` 409 `closed-year`, which the save turns
-    into its question), or, confirmed or unasked, recorded on each book it moved."""
+    committed and as written. A move is asked (`Problem` 409 `confirmation-needed`, which the
+    save turns into its own question), or, answered or unasked, recorded on each book it
+    moved."""
     notes = commit_checks.notes(s)
     touched = notes.pop(TRACK, None)
     if not touched:
@@ -383,13 +364,14 @@ def check(s: Session) -> None:
         for (b, _), v in moved.items():
             by_year[b.year] = by_year.get(b.year, ZERO) + v
         gone = bool(notes.get(DELETED))
+        offered = (s.info.get(LABEL, "answer.change-them"),)
         extra = {
             "years": years,
             "moves": {str(y): str(v) for y, v in by_year.items()},
             "accountDeleted": gone,
-            "confirm": s.info.get(LABEL, "Change it anyway"),
+            "confirm": [questions.asked("", CODE, _moved(by_year, gone), offered)],
         }
-        raise Problem(409, "closed-year", refusal(by_year, gone), extra=extra)
+        raise Problem(409, "confirmation-needed", {"of": "change"}, extra=extra)
     by = scoping.actor_of(s)
     # The book's own record of it, whoever wrote: the server's work, not the writer's own row.
     with scoping.as_server(s, "closed years: a move recorded on its book", expire=False) as srv:

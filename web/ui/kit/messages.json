@@ -1,5 +1,5 @@
 {
-  "about": "The message table's codes the browser refuses with itself (requirements S17.3.11), each a template in agents' subset of ICU MessageFormat, made into words only by kit/messages.js (kit/words.js) and, on the server, moolakata/messages.py (words.py), which reads this file with moolakata/messages.json, the rest of the table. A call site names a code and its values, never words. The project's own types: {a, money} (styles whole, signed, signed-whole) and {d, date}.",
+  "about": "The browser's own codes (requirements S17.3.11), its refusals and a screen's words, made into words by kit/words.js and, on the server, words.py, with moolakata/messages.json, the rest of the table. A call site names a code and its values, never words.",
   "tags": [
     "subject"
   ],
@@ -35,8 +35,8 @@
     "draft-required": "<subject>Value</subject> is required",
     "duration-order": "<subject>Duration</subject> must give its units largest first: w, then d, then h, then m",
     "duration-required": "<subject>Duration</subject> is required",
-    "duration-too-long": "<subject>Duration</subject> must be at most 52w",
-    "duration-too-short": "<subject>Duration</subject> must be at least a minute",
+    "duration-too-long": "<subject>Duration</subject> must be at most {most, duration, typed}",
+    "duration-too-short": "<subject>Duration</subject> must be at least {least, duration, typed}",
     "duration-unit-twice": "<subject>Duration</subject> must give “{unit}” once",
     "duration-unit-unknown": "<subject>Duration</subject> must use the units w, d, h and m: “{unit}” is not one",
     "duration-unread": "<subject>Duration</subject> must be numbers and units (w, d, h or m): “{part}” is not",
@@ -67,6 +67,11 @@
     "plan-active-meanwhile": "Plan not made active: another plan became active meanwhile, and is named above now",
     "price-key-invalid": "<subject>Key</subject> must be the key as the source gives it: 8 to 200 characters, with no spaces",
     "price-key-required": "<subject>Key</subject> is required",
+    "questions-cancelled": "Save not made: a question was cancelled",
+    "said-link-locks-in": "by {by} · locks in {locks, duration} unused",
+    "said-linked-unlocked": "unlocked by {by} · locks after {locks, duration} unused",
+    "said-recurring-changed-by": "{by, percent} {way, select, higher {higher} other {lower}}",
+    "said-watch-quotes-every": "Quotes every {every, duration, typed}",
     "sats-unread": "<subject>Value</subject> must be whole sats, such as 12,345,678",
     "set-name-required": "<subject>Name</subject> is required",
     "tag-no-match": "<subject>Value</subject> must be one from the list",

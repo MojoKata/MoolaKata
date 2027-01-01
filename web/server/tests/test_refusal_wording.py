@@ -379,8 +379,6 @@ OVER = re.compile(r"(?i)\btoo (?:long|large|big|many|much|short|small|few)\b|\be
 TWO = re.compile(r"[a-z0-9)”]\. [A-Z]")
 # Where a form truly cannot hold, with why.
 FORM_EXCEPTIONS = {
-    "closed-year": "a question its dialog asks before a filed year's gains move (S2.8.2), "
-    "answered by its button, not a refusal of an action",
     "not-found": "an HTTP 404's own words, for a route and for a record not seen alike "
     "(S13.8.3): there is no thing to name",
 }

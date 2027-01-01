@@ -24,6 +24,7 @@ import {
   FormError,
   Input,
   KEPT_FIRST,
+  Refusal,
   Select,
   SpinInput,
   Switch,
@@ -258,7 +259,7 @@ function Plain({ section }) {
                   ? html`<button type="button" class="btn sm" onClick=${remove}>Remove</button>`
                   : null}</div>
               ${pickErr || (image && avErr)
-                ? html`<div class="err">${said(pickErr || avErr)}</div>`
+                ? html`<${Refusal} error=${pickErr || avErr} />`
                 : null}</div>
             ${image ? null : html`
               <div class="row">
@@ -328,7 +329,7 @@ function Plain({ section }) {
         <${SwitchRow} label="Sign-up" on=${f.signupEnabled}
           onChange=${(/** @type {boolean} */ x) => setF({ ...f, signupEnabled: x })} />
         ${errAt(e, 'signupEnabled')
-          ? html`<div class="err">${said(errAt(e, 'signupEnabled'))}</div>`
+          ? html`<${Refusal} error=${errAt(e, 'signupEnabled')} />`
           : null}
         <${Field} label="Allowed email domains" id="signup-domains" error=${errAt(
           e,
@@ -863,7 +864,7 @@ function FigureTable({ rows, f, help, label = (r) => r.label }) {
                 <input class="in num" style=${{ maxWidth: '200px' }} data-help=${help}
                   aria-label=${label(r)} value=${f.shown(r)}
                   onInput=${(/** @type {any} */ ev) => f.type(r, ev.currentTarget.value)} />
-              `}${error ? html`<div class="err">${said(error)}</div>` : null}</td>
+              `}${error ? html`<${Refusal} error=${error} />` : null}</td>
           </tr>
         `;
       })}</tbody>

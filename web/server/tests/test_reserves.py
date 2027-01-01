@@ -107,8 +107,8 @@ def test_a_reserves_balance_is_kept_until_asked(server, frozen):
         == 200
     )
     r = put_plan(c, b, "2026-12-01", [{"categoryId": repair, "amount": "100"}])
-    assert r.status_code == 409 and r.json()["asks"][0]["code"] == "balance-dropped"
-    assert "200.00" in r.json()["asks"][0]["message"]
+    assert r.status_code == 409 and r.json()["confirm"][0]["code"] == "question.reserve-ended"
+    assert r.json()["confirm"][0]["values"]["held"] == "200.00"
     r = put_plan(c, b, "2026-12-01", [{"categoryId": repair, "amount": "100"}], confirm=True)
     assert r.status_code == 200
     assert row(month(c, b, "2026-12"), "Transportation › Car maintenance")["target"] is None
@@ -230,10 +230,12 @@ def test_turning_reserves_off_takes_every_target_off_from_this_month(server, fro
     path = f"/ui/api/budgets/{b['id']}"
     r = edit(c, "Bdgt", path, reserves=False)
     assert r.status_code == 409, r.text
-    assert r.json()["asks"][0]["message"] == (
-        "Every target comes off from December 2026: Housing › Maintenance holds 300.00,"
-        " Transportation › Car maintenance holds 200.00; the balances stop being kept."
-    )
+    values = r.json()["confirm"][0]["values"]
+    assert (values["month"], values["envelope"]) == ("2026-12-01", "no")
+    assert [x["values"] for x in values["balances"]] == [
+        {"label": "Housing › Maintenance", "held": "300.00"},
+        {"label": "Transportation › Car maintenance", "held": "200.00"},
+    ]
     assert edit(c, "Bdgt", path, True, reserves=False).status_code == 200
     labels = ("Housing › Maintenance", "Transportation › Car maintenance")
     for m in ("2026-12", "2027-02"):
@@ -282,12 +284,10 @@ def test_reserves_turned_off_by_a_writer_ask_in_their_figures_and_change_this_mo
     path = f"/ui/api/budgets/{b['id']}"
     r = edit(john, "Bdgt", path, reserves=False)
     assert r.status_code == 409, r.text
-    assert [(a["code"], a["message"]) for a in r.json()["asks"]] == [
-        (
-            "balance-dropped",
-            "Every target comes off from December 2026: Transportation › Car maintenance holds"
-            " 200.00; the balances stop being kept.",
-        )
+    ((code, values),) = [(a["code"], a["values"]) for a in r.json()["confirm"]]
+    assert code == "question.reserves-ended" and values["envelope"] == "no"
+    assert [x["values"] for x in values["balances"]] == [
+        {"label": "Transportation › Car maintenance", "held": "200.00"}
     ]
     assert edit(john, "Bdgt", path, True, reserves=False).status_code == 200
     with server.db.read(user=jane_id) as s:
@@ -316,8 +316,12 @@ def test_a_balance_is_never_carried_into_a_line_without_a_target(server, frozen)
     assert put_plan(c, b, "2026-08-01", [line]).status_code == 200
     plain = {"categoryId": repair, "amount": "100", "rollover": True}
     r = put_plan(c, b, "2026-12-01", [plain])
-    assert r.status_code == 409 and "400.00" in r.json()["asks"][0]["message"]
-    assert "stops being kept" in r.json()["asks"][0]["message"]
+    assert r.status_code == 409, r.text
+    assert r.json()["confirm"][0]["values"] == {
+        "label": "Transportation › Car maintenance",
+        "held": "400.00",
+        "kept": "no",
+    }
     assert put_plan(c, b, "2026-12-01", [plain], confirm=True).status_code == 200
     r = row(month(c, b, "2026-12"), "Transportation › Car maintenance")
     assert (r["carried"], r["planned"], r["target"]) == ("0.00", "100.00", None)

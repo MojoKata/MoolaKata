@@ -1031,6 +1031,53 @@ def basis_note(result: dict) -> Said | None:
     )  # fmt: skip
 
 
+def rmd_note(result: dict) -> Said | None:
+    """The note under a retirement's chart naming each account of none of its people, counted
+    with the first person's RMDs (S6.5.1); None when there is none."""
+    elsewhere = result.get("rmdElsewhere") or []
+    if not elsewhere:
+        return None
+    return said(
+        "said-notes",
+        notes=[
+            words.entry("said-rmd-counted", account=x["account"], person=x["person"])
+            for x in elsewhere
+        ],
+    )
+
+
+def drawn_note(result: dict, mine: bool, owner: str) -> Said | None:
+    """The note under the chart naming each class not drawn from whole past years in every year
+    of its span, and what it is drawn from then (S6.4.2.5.1, S6.4.2.5.2): its bitcoin model, or
+    its owner's assumptions, before the span's first year it has, after its last, or in every
+    year; None when there is none."""
+    drawn = result.get("drawnOtherwise") or []
+    if not drawn:
+        return None
+
+    def when(x) -> str:
+        if x.get("before") and x.get("after"):
+            return "both"
+        return "before" if x.get("before") else "after" if x.get("after") else "every"
+
+    return said(
+        "said-notes",
+        notes=[
+            words.entry(
+                "said-drawn-from",
+                assetClass=x["assetClass"],
+                by=x["by"],
+                mine="yes" if mine else "no",
+                owner=owner,
+                when=when(x),
+                before=x.get("before") or "",
+                after=x.get("after") or "",
+            )
+            for x in drawn
+        ],
+    )
+
+
 def headline(result: dict) -> Said | str:
     answer = result.get("answer")
     if answer is None:

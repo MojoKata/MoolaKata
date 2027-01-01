@@ -13,11 +13,16 @@ Deno.test('one grammar, largest unit first, each at most once', () => {
   equal(parseDuration(''), { error: msg.text('duration-required') }, 'nothing is refused');
 });
 
-Deno.test('a duration is at most 52 weeks', () => {
+Deno.test('a duration is at most 52 weeks, and at least a minute', () => {
+  const tooLong = { error: msg.text('duration-too-long', { most: 52 * 10080 * 60 }) };
   equal(parseDuration('52w'), { minutes: 52 * 10080 });
-  equal(parseDuration('52w 1m'), { error: msg.text('duration-too-long') });
-  equal(parseDuration('1000000w'), { error: msg.text('duration-too-long') });
-  equal(parseDuration('9'.repeat(400) + 'm'), { error: msg.text('duration-too-long') });
+  equal(parseDuration('52w 1m'), tooLong);
+  equal(parseDuration('1000000w'), tooLong);
+  equal(parseDuration('9'.repeat(400) + 'm'), tooLong);
+  equal(parseDuration('0d 0m'), { error: msg.text('duration-too-short', { least: 60 }) });
+  // The bounds are said as they are typed (S12.13).
+  equal(tooLong.error, 'Duration must be at most 52w');
+  equal(msg.text('duration-too-short', { least: 60 }), 'Duration must be at least 1m');
 });
 
 Deno.test('a duration is shown back as typed', () => {

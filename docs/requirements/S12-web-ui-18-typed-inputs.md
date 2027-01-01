@@ -34,7 +34,8 @@
        1. **Its kind decides how it reads**: an amount as `$1,234.50`, a quantity or count
           grouped, a percent with its `%`, a date as `Oct 12, 2026`, a choice as the chosen
           option's words, a yes or no as a check or a dash in the switch's place, a long text
-          with its lines; a blank as `—`.
+          with its lines; a blank as `—`, or as *None* where a blank means none (an amount
+          whose placeholder, *None*, says so to one who edits it: a projection's contribution).
        2. **A link where it leads somewhere**: a web address opens in a new tab, and a
           reference to a record with a page of its own (an account, a budget, a portfolio, a
           projection) links to that page when the person can see the record. One they can't

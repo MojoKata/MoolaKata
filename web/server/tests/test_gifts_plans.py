@@ -489,8 +489,8 @@ def test_receivers_are_people_the_caller_sees_or_the_plan_names_already(doe, ser
 
 
 def asks(r) -> list[tuple[str, str]]:
-    assert r.status_code == 409 and r.json()["code"] == "confirm-needed", r.text
-    return [(a["code"], a["message"]) for a in r.json()["asks"]]
+    assert r.status_code == 409 and r.json()["code"] == "confirmation-needed", r.text
+    return [(a["code"], a["values"]) for a in r.json()["confirm"]]
 
 
 # ---- Its givers saved, and one who leaves (S7.7.5, S7.8.1) ----
@@ -547,22 +547,17 @@ def test_a_givers_gifts_are_named_when_they_leave_in_words(doe):
     p = plan(doe.jane, [doe.lisa], givers=[doe.jane_id, doe.john_id])
     gift(doe.john, planId=p["id"], people=[doe.lisa], description="Kite")
     r = change(doe.john, "GfPln", read(doe.john, p["id"]), givers=[doe.jane_id])
-    assert asks(r) == [
-        (
-            "leave-gifts",
-            "This gift of yours stays with the plan, and you no longer see it: “Kite”. Take it out "
-            "of the plan first to keep it.",
-        )
-    ]
+    ((code, values),) = asks(r)
+    assert code == "question.gifts-left" and values["n"] == 1
+    assert [x["values"] for x in values["gifts"]] == [{"name": "Kite"}]
     gift(doe.john, planId=p["id"], people=[doe.lisa], description="Drum")
     r = change(doe.john, "GfPln", read(doe.john, p["id"]), givers=[doe.jane_id])
-    assert asks(r) == [
-        (
-            "leave-gifts",
-            "These gifts of yours stay with the plan, and you no longer see them: “Drum” and "
-            "“Kite”. Take them out of the plan first to keep them.",
-        )
-    ]
+    ((code, values),) = asks(r)
+    assert code == "question.gifts-left" and values["n"] == 2
+    assert [x["values"] for x in values["gifts"]] == [{"name": "Drum"}, {"name": "Kite"}]
+    said = words.text(code, {**values, "gifts": [words.entry("said-quoted", name=x)
+                                                for x in ("Drum", "Kite")]})  # fmt: skip
+    assert "2 gifts of yours in it, “Drum” and “Kite”?" in said
 
 
 def test_a_giver_through_a_group_changes_the_plan_unasked(doe, admin_client):
@@ -667,19 +662,13 @@ def test_a_giver_group_taken_off_after_it_went_inactive_is_named_in_activity(doe
 # ---- Deleting a plan, and the answer to a save (S7.7.5) ----
 
 
-@pytest.mark.parametrize(
-    ("count", "words"),
-    [
-        (1, "1 gift is in this plan: it is deleted with it."),
-        (2, "2 gifts are in this plan: they are deleted with it."),
-    ],
-)
-def test_deleting_a_plan_asks_first_naming_how_many_gifts_go_with_it(doe, count, words):
+@pytest.mark.parametrize("count", [1, 2])
+def test_deleting_a_plan_asks_first_naming_how_many_gifts_go_with_it(doe, count):
     p = plan(doe.jane, [doe.lisa])
     for n in range(count):
         gift(doe.jane, planId=p["id"], people=[doe.lisa], description=f"Gift {n}")
     r = remove(doe.jane, "GfPln", read(doe.jane, p["id"]))
-    assert asks(r) == [("plan-gifts", words)]
+    assert asks(r) == [("question.plan-gifts-deleted", {"n": count})]
 
 
 def test_a_plan_and_its_gifts_are_deleted_at_one_moment(doe, monkeypatch):

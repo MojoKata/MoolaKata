@@ -34,26 +34,26 @@ def test_an_options_end_in_a_filed_year_asks_first_and_is_recorded_confirmed(bro
     dialog.get_by_role("radio", name="Expired worthless").click()
     page.locator("#f-settle-date").fill(f"{FILED_YEAR}-11-20")
     page.locator("#f-settle-contracts").fill("1")
-    ask = page.get_by_role("alertdialog")
+    ask = page.locator('.dialog-ask-box.question[data-code="question.filed-gains-changed"]')
 
     def record() -> None:
         with page.expect_response(lambda r: "/settle" in r.url and r.status == 409):
             dialog.get_by_role("button", name="Save", exact=True).click()
-        expect(ask.locator("#confirm-title")).to_have_text("Change a Filed Year?")
-        expect(ask.locator("#confirm-detail")).to_contain_text("amending")
+        expect(ask.locator("#question-title")).to_contain_text("Change the realized gains of 2025")
+        expect(ask.locator("#question-detail")).to_contain_text("amending")
 
-    # No: nothing is recorded, the dialog stays open.
+    # Cancel: nothing is recorded, the dialog stays open.
     record()
-    ask.get_by_role("button", name="No").click()
+    ask.get_by_role("button", name="Cancel").click()
     expect(ask).to_have_count(0)
     expect(dialog).to_be_visible()
     assert len(held()) == 1
-    # Yes: sent again confirmed, and the option's end is recorded.
+    # Confirm: sent again answered, and the option's end is recorded.
     record()
     with page.expect_response(lambda r: "/settle" in r.url) as sent:
-        ask.get_by_role("button", name="Yes").click()
+        ask.get_by_role("button", name="Confirm").click()
     assert sent.value.status == 201, sent.value.text()
-    assert sent.value.request.headers.get("x-moolakata-confirm") == "closed-year"
+    assert sent.value.request.headers.get("x-moolakata-confirm") == "question.filed-gains-changed"
     wait(page, ".dialog", problems, state="detached")
     wait(page, '.toast:has-text("recorded")', problems)
     assert held() == []

@@ -14,7 +14,16 @@ import { useDialogGuide, useGuide } from '../components/help.js';
 import { Empty, Failed, Loading, Tabs } from '../kit/bits.js';
 import { Icon } from '../kit/icon.js';
 import { Dialog, openDialog } from '../kit/dialog.js';
-import { errAt, Field, FormError, Input, Select, SwitchRow, TypedInput } from '../kit/fields.js';
+import {
+  errAt,
+  Field,
+  FormError,
+  Input,
+  Refusal,
+  Select,
+  SwitchRow,
+  TypedInput,
+} from '../kit/fields.js';
 import { toast } from '../kit/toast.js';
 import { BarChart, FlowChart } from '../charts/chart.js';
 import { Dec, dec, num } from '../kit/dec.js';
@@ -24,6 +33,7 @@ import { FIELDS } from '../api/fields.js';
 import { changes } from '../app/stream.js';
 import { spreadByBalance } from '../app/reserves.js';
 import { Amt, said } from '../kit/amount.js';
+import * as msg from '../kit/words.js';
 import { CategoriesTab, CategoryField } from '../components/categories.js';
 import { Action, Attention, StatePill } from '../kit/state.js';
 import {
@@ -1423,11 +1433,12 @@ function Trends({ b, month }) {
  */
 const keyed = (rows) => rows.map((r, i) => ({ ...r, key: String(i) }));
 
-/** How far the last one was from the usual amount, in words. @param {any} r */
+/** How far the last one was from the usual amount, in words, a fraction of it. @param {any} r */
 const changedBy = (r) =>
-  `${Math.round(Math.abs(num(r.lastAmount) / num(r.usual) - 1) * 100)}% ${
-    dec(r.lastAmount).abs().gt(dec(r.usual).abs()) ? 'higher' : 'lower'
-  }`;
+  msg.text('said-recurring-changed-by', {
+    by: Math.abs(num(r.lastAmount) / num(r.usual) - 1),
+    way: dec(r.lastAmount).abs().gt(dec(r.usual).abs()) ? 'higher' : 'lower',
+  });
 
 /**
  * A recurring row's payee and account; an account not shared with the viewer is a row, by its
@@ -1674,9 +1685,7 @@ function PairDialog({ close, item }) {
                 date(o.date)
               } · ${o.accountName}</div></span><span class="amt">${money(o.free)}</span></label>`
             )}
-            ${rec.error('paybackId')
-              ? html`<div class="err">${said(rec.error('paybackId'))}</div>`
-              : null}
+            ${rec.error('paybackId') ? html`<${Refusal} error=${rec.error('paybackId')} />` : null}
           </fieldset>
           <${RecField} rec=${rec} name="amount" label="Pays back" />
         `
@@ -1708,7 +1717,7 @@ function AccountsPicker({ ids, setIds, error }) {
           a.institution || ''
         }</span></span></label>`
       )}
-      ${error ? html`<div class="err">${said(error)}</div>` : null}
+      ${error ? html`<${Refusal} error=${error} />` : null}
     </fieldset>
     ${left.map((x) =>
       html`
