@@ -307,3 +307,30 @@ def test_the_job_reaches_githubs_hosts_alone():
     from moolakata_courier.calls import CALLS
 
     assert CALLS["release"].hosts({}) == release.HOSTS and CALLS["release"].job
+
+
+class _Broken(httpx.SyncByteStream):
+    """An answer that breaks off after its first bytes."""
+
+    def __iter__(self):
+        yield ATTESTATION[:5]
+        raise httpx.ReadError("cut")
+
+
+def test_an_attestation_cut_off_as_it_arrives_is_refused_by_its_own_code(courier, github):
+    """S19.7.4: an attestation that breaks off as it arrives is refused as one that could not
+    be downloaded, nothing passed on."""
+    server, _ = github
+    _hostile(
+        lambda r: (
+            httpx.Response(200, stream=_Broken())
+            if r.url.host.startswith("release-assets") and r.url.path.endswith(".json")
+            else None
+        )
+    )
+    status, _, out, *_ = ask(courier, server, {"version": VERSION, "arch": ARCH})
+    assert (status, out["code"], out["values"]) == (
+        502,
+        "attestation-unread",
+        {"kind": "ReadError"},
+    )

@@ -102,6 +102,27 @@ def test_the_formatter_makes_each_of_agents_cases(case):
     assert m.format_parts("case", values) == case["parts"]
 
 
+def test_the_formatter_refuses_what_it_cannot_make():
+    """What agents' cases leave to each copy's own run: a type named as a built-in or given no
+    function, tags given as one name, a value that is no text or number, a code the table does
+    not have; and the one-off template and the table's codes."""
+    from decimal import Decimal
+
+    for given in ({"types": {"number": str}}, {"types": {"odd": 5}}, {"tags": "subject"}):
+        with pytest.raises(messages.MessageError):
+            messages.Messages({"x": "{n}"}, **given)
+    m = messages.Messages({"x": "{n}"})
+    for bad in (Decimal("NaN"), None, True):
+        with pytest.raises(messages.MessageError):
+            m.format("x", {"n": bad})
+    assert m.format("x", {"n": Decimal("1.50")}) == "1.50"
+    for call in (m.format_parts, m.names):
+        with pytest.raises(messages.MessageError):
+            call("nothing")
+    assert m.codes() == ["x"]
+    assert messages.format_template("{n} of {m}", {"n": 1, "m": 2}) == "1 of 2"
+
+
 # ---------- the table ----------
 
 
