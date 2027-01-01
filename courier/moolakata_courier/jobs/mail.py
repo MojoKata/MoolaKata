@@ -71,7 +71,7 @@ def _text(v, name: str, most: int, need: bool = True) -> str | None:
     if v is None and not need:
         return None
     if not isinstance(v, str) or (need and not v) or len(v) > most:
-        raise Refused("mail-invalid", reason="mail-text-invalid", name=name, most=most)
+        raise Refused("mail-text-invalid", name=name, most=most)
     return v
 
 
@@ -96,7 +96,7 @@ def _address(call: dict, address: str | None) -> str | None:
     `address` (S19.3.5.1)."""
     own = call.get("address")
     if own is not None and not templates.address_ok(own):
-        raise Refused("mail-invalid", reason="mail-address-invalid")
+        raise Refused("mail-address-invalid")
     if own is not None and own != address:
         # The server's address changed since the pairing: the server pairs Courier again, which
         # carries the new one (S19.7.3.2).
@@ -108,36 +108,36 @@ def _address(call: dict, address: str | None) -> str | None:
 
 def read(call: dict, address: str | None = None) -> Mail:
     """The call checked whole and its message written from its template, its links checked
-    against `address`, the one Courier's pairing carried; its own code for values the template
-    does not take, `mail-invalid` for any other shape."""
+    against `address`, the one Courier's pairing carried; refused by the code of the one
+    problem it is otherwise."""
     mid = call.get("id")
     if not isinstance(mid, str) or not ID.fullmatch(mid):
-        raise Refused("mail-invalid", reason="mail-id-missing")
+        raise Refused("mail-id-missing")
     host = call.get("host")
     # No host: the email written and answered whole, sent nowhere (S19.7.3.4).
     port = security = username = None
     most = CAP
     if host is not None:
         if not isinstance(host, str) or not HOST.fullmatch(host.lower()):
-            raise Refused("mail-invalid", reason="mail-host-missing")
+            raise Refused("mail-host-missing")
         port = call.get("port")
         if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
-            raise Refused("mail-invalid", reason="mail-port-invalid")
+            raise Refused("mail-port-invalid")
         security = call.get("security")
         if security not in SECURITY:
-            raise Refused("mail-invalid", reason="mail-security-invalid")
+            raise Refused("mail-security-invalid")
         username = _text(call.get("username"), "username", 200, need=False) or None
         most = call.get("most")
         if isinstance(most, bool) or not isinstance(most, int) or not 1 <= most <= CAP:
-            raise Refused("mail-invalid", reason="mail-most-invalid", most=CAP)
+            raise Refused("mail-most-invalid", most=CAP)
     own = _address(call, address)
     m = call.get("message")
     if not isinstance(m, dict):
-        raise Refused("mail-invalid", reason="mail-message-missing")
+        raise Refused("mail-message-missing")
     try:
         values = templates.check(m.get("template"), m.get("values"), address)
     except templates.Invalid as e:
-        raise Refused(e.code, reason=e.reason, **e.values) from None
+        raise Refused(e.code, **e.values) from None
     made = templates.render(m["template"], values)
     msg = EmailMessage()
     try:
@@ -151,12 +151,12 @@ def read(call: dict, address: str | None = None) -> Mail:
         whole = bytes(msg)
     except ValueError:
         # A header with a line break in it, or an address that is not one.
-        raise Refused("mail-invalid", reason="mail-not-an-email") from None
+        raise Refused("mail-not-an-email") from None
     if len(whole) > MAX_MESSAGE:
-        raise Refused("too-large", reason="mail-too-large", most=MAX_MESSAGE >> 20)
+        raise Refused("mail-too-large", most=MAX_MESSAGE >> 20)
     sender, to = parseaddr(str(msg["From"]))[1], parseaddr(str(msg["To"]))[1]
     if "@" not in to or "@" not in sender:
-        raise Refused("mail-invalid", reason="mail-addresses-missing")
+        raise Refused("mail-addresses-missing")
     return Mail(
         mid,
         host.lower() if host else None,
@@ -235,10 +235,10 @@ def _send(guard: egress.Guard, m: Mail, password: str | None) -> str:
         return _reply(code, text)
 
 
-def _why(reason: str, **values) -> dict:
+def _why(code: str, **values) -> dict:
     """Why an email did not go, as its answer carries it: the words (`why`), their code and
     values (S17.3.11)."""
-    return {"why": texts.text(reason, values), "reason": reason, "values": texts.wire(values)}
+    return {"why": texts.text(code, values), "code": code, "values": texts.wire(values)}
 
 
 def _attempt(guard: egress.Guard, m: Mail, password: str | None) -> dict:
@@ -272,7 +272,7 @@ def _attempt(guard: egress.Guard, m: Mail, password: str | None) -> dict:
     except TimeoutError:
         why = _why("smtp-silent")
     except egress.Refused as e:
-        why = _why(e.reason, **e.values)
+        why = _why(e.code, **e.values)
     except (OSError, smtplib.SMTPException, httpx.HTTPError) as e:
         why = _why("smtp-unreached", kind=type(e).__name__)
     return {"status": "try-again", "reply": None, **why, "every": True}
@@ -366,15 +366,13 @@ def run(c, call: dict) -> dict:
         kept = c.store.credential(SETTING)
         if kept is None:
             raise Refused(
-                "needs-credential",
-                reason="smtp-password-unset",
+                "smtp-password-unset",
                 extra={"host": m.host, "bound": None},
                 host=m.host,
             )
         if kept.host != m.host:
             raise Refused(
-                "needs-credential",
-                reason="smtp-password-elsewhere",
+                "smtp-password-elsewhere",
                 extra={"host": m.host, "bound": kept.host},
                 host=m.host,
                 bound=kept.host,

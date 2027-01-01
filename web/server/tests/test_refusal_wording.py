@@ -547,7 +547,9 @@ def test_every_template_of_each_program_keeps_its_form(program):
     for code, values, said, table in program_words(program):
         if PRODUCT in said:
             wrong.append(f"{code} {said!r}: names the product")
-        if code in PROGRAM_STATEMENTS[program]:
+        # A page's and a command's own words (its titles, labels, hints), `said-` as the
+        # server's statements are: held to the rules every word is, not to a refusal's forms.
+        if code in PROGRAM_STATEMENTS[program] or code.startswith("said-"):
             continue
         if why := form_fault(code, said, values, table) or fault(said):
             wrong.append(f"{code} {said!r}: {why}")

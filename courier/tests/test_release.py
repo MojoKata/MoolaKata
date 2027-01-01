@@ -253,16 +253,15 @@ def test_a_hostile_or_failing_github_is_refused_before_anything_is_passed_on(
     server, _ = github
     _hostile(answer)
     status, _, out, *_ = ask(courier, server, {"version": VERSION, "arch": ARCH})
-    assert (status, out["code"]) == (502, "github-failed")
-    assert out["reason"] == why
+    assert (status, out["code"]) == (502, why)
 
 
 def test_an_address_github_does_not_answer_from_is_never_reached(courier, github, monkeypatch):
     server, _ = github
     courier.guard = egress.Guard(lambda host: ["127.0.0.1"], own=())
     status, _, out, *_ = ask(courier, server, {"version": VERSION, "arch": ARCH})
-    assert (status, out["code"]) == (502, "github-failed")
-    assert (out["reason"], out["values"]["kind"]) == ("host-refused", "loopback")
+    assert status == 502
+    assert (out["code"], out["values"]["kind"]) == ("host-refused", "loopback")
 
 
 @pytest.mark.parametrize("more", [b"x", b""])

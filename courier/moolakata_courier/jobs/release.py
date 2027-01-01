@@ -44,8 +44,8 @@ def bundle_name(version: str, arch: str) -> str:
     return f"moolakata-{version}-{arch}.bundle.tar"
 
 
-def _failed(reason: str, **values) -> Refused:
-    return Refused("github-failed", 502, reason=reason, **values)
+def _failed(code: str, **values) -> Refused:
+    return Refused(code, 502, **values)
 
 
 def _get(client: httpx.Client, url: str) -> httpx.Response:
@@ -58,7 +58,7 @@ def _get(client: httpx.Client, url: str) -> httpx.Response:
         try:
             r = client.send(client.build_request("GET", url), stream=True)
         except egress.Refused as e:
-            raise _failed(e.reason, **e.values) from None
+            raise _failed(e.code, **e.values) from None
         except httpx.HTTPError as e:
             raise _failed("github-unreached", kind=type(e).__name__) from None
         if r.status_code in (301, 302, 303, 307, 308) and "location" in r.headers:
@@ -82,7 +82,7 @@ def _assets(courier, version: str) -> dict[str, int]:
             try:
                 doc = json.loads(r.read())
             except egress.TooLarge as e:
-                raise _failed(e.reason, **e.values) from None
+                raise _failed(e.code, **e.values) from None
             except (httpx.HTTPError, ValueError) as e:
                 raise _failed("github-release-unread", kind=type(e).__name__) from None
         finally:
@@ -152,7 +152,7 @@ def _release(courier, call: dict) -> Streamed:
     try:
         attestation = b"".join(_exactly(r, assets[proof]))
     except egress.TooLarge as e:
-        raise _failed(e.reason, **e.values) from None
+        raise _failed(e.code, **e.values) from None
     except ValueError as e:
         raise _failed(str(e)) from None
     except httpx.HTTPError as e:

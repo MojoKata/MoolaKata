@@ -106,7 +106,7 @@ def test_each_kind_is_its_own_reader_and_an_own_node_needs_its_host():
     for kind in ("electrum", "bitcoinNode"):
         with pytest.raises(Refused) as e:
             bitcoin.source({"source": {"kind": kind, "port": 1, "tls": True}})
-        assert (e.value.code, e.value.reason) == ("bitcoin-invalid", "node-host-missing")
+        assert e.value.code == "node-host-missing"
     # The server's side: no host, nothing to reach.
     assert server.Config(esploraUrl="/api").hosts() == ([], [])
     assert server.Config(kind="bitcoinNode").hosts() == ([], [])
@@ -145,7 +145,7 @@ def test_a_public_explorer_or_its_own_subdomain_is_no_host_an_admin_named(url, n
 def test_an_explorers_address_that_does_not_parse_is_refused(url):
     with pytest.raises(Refused) as e:
         bitcoin.source({"source": {"kind": "esplora", "url": url}})
-    assert (e.value.code, e.value.reason) == ("bitcoin-invalid", "esplora-address-missing")
+    assert e.value.code == "esplora-address-missing"
 
 
 @pytest.mark.parametrize(
@@ -332,7 +332,7 @@ def test_an_address_with_more_pages_than_an_explorer_is_read_for_or_a_batch_too_
     monkeypatch.setattr(bitcoin, "PAGES", 2)
     with pytest.raises(Refused) as got:
         _run_with(_esplora(_full_pages), [FIRST])
-    assert (got.value.reason, got.value.values) == (
+    assert (got.value.code, got.value.values) == (
         "source-address-too-many",
         {"kind": "esplora", "host": "mempool.space"},
     )
@@ -340,7 +340,7 @@ def test_an_address_with_more_pages_than_an_explorer_is_read_for_or_a_batch_too_
     monkeypatch.setattr(bitcoin, "MAX_TRANSACTIONS", 30)
     with pytest.raises(Refused) as got:
         _run_with(_esplora(_full_pages), [FIRST])
-    assert (got.value.reason, got.value.values) == ("bitcoin-batch-too-many", {"most": 30})
+    assert (got.value.code, got.value.values) == ("bitcoin-batch-too-many", {"most": 30})
 
 
 def test_a_coinbase_input_and_an_output_paying_no_address_are_read_as_no_address():
@@ -387,9 +387,8 @@ def test_an_explorers_failure_says_what_to_fix_without_naming_an_address(answer,
     e = _esplora(lambda url: httpx.Response(200, text="1") if url.endswith("height") else answer)
     with pytest.raises(Refused) as got:
         _run_with(e, [FIRST])
-    assert got.value.code == "source-failed"
     explorer = {"kind": "esplora", "host": "mempool.space"}
-    assert (got.value.reason, got.value.values) == (reason, {**values, **explorer})
+    assert (got.value.code, got.value.values) == (reason, {**values, **explorer})
     assert FIRST not in got.value.message
 
 
@@ -399,8 +398,7 @@ def test_the_guards_refusal_is_passed_on_as_it_is():
     e = _esplora(lambda url: httpx.Response(200, text="1") if url.endswith("height") else refused)
     with pytest.raises(Refused) as got:
         _run_with(e, [FIRST])
-    assert (got.value.code, got.value.reason, got.value.values) == (
-        "source-failed",
+    assert (got.value.code, got.value.values) == (
         "host-refused",
         {"host": "mempool.space", "kind": "private"},
     )
@@ -546,7 +544,12 @@ def test_an_electrum_server_without_tls_is_read_and_tested_on_connections_of_the
     cfg = server.Config(kind="electrum", host="node.lan", tls=False)
     said = {"height": 900_105, "server": "Fulcrum 1.11", "certificate": None}
     monkeypatch.setattr(server.CourierSource, "_call", lambda s, body, *a: said)
-    assert server.CourierSource(None, cfg).test() == "Fulcrum 1.11 answered: block 900,105"
+    got = server.CourierSource(None, cfg).test()
+    assert (got.code, got.values) == (
+        "said-bitcoin-answered",
+        {"server": "electrum", "height": 900_105, "named": "yes", "name": "Fulcrum 1.11",
+         "certificate": "none", "sha": ""},
+    )  # fmt: skip
 
 
 def test_an_electrum_servers_version_may_be_one_string(monkeypatch):
@@ -601,8 +604,7 @@ def test_an_electrum_server_without_its_confirmed_certificate_is_never_read(
     e, wires, _ = _over_tls(monkeypatch, certificate=confirmed)
     with pytest.raises(Refused) as refused:
         e.read([FIRST])
-    assert refused.value.code == "certificate-changed"
-    assert (refused.value.reason, refused.value.extra["certificate"]) == (words, CERT_SHA)
+    assert (refused.value.code, refused.value.extra["certificate"]) == (words, CERT_SHA)
     assert wires[0].closed and wires[0].out == b""
 
 
@@ -630,7 +632,7 @@ def test_an_electrum_server_whose_tls_handshake_fails_says_so_and_is_let_go(monk
     with pytest.raises(Failed) as got:
         e.read([FIRST])
     said = got.value.values
-    assert got.value.reason == "node-silent" and (said["host"], said["port"]) == ("node.lan", 50001)
+    assert got.value.code == "node-silent" and (said["host"], said["port"]) == ("node.lan", 50001)
     assert "WRONG_VERSION_NUMBER" in said["error"]  # TLS's own words: what to fix
     assert wires[0].closed and wires[0].out == b""
 
@@ -663,7 +665,7 @@ def test_an_electrum_answer_up_to_the_size_allowed_is_read_and_no_larger(monkeyp
     else:
         with pytest.raises(Failed) as got:
             e._line()
-        assert got.value.reason == "electrum-too-large"
+        assert got.value.code == "electrum-too-large"
 
 
 def test_an_unconfirmed_or_coinbase_transaction_is_read_from_the_server(monkeypatch):
@@ -886,7 +888,7 @@ def test_an_electrum_answer_of_another_kind_than_asked_is_refused_naming_its_req
     e, _ = _connected(monkeypatch, lambda m, *p: wrong if m == method else answer(m, *p))
     with pytest.raises(Failed) as got:
         e.read([FIRST])
-    assert (got.value.reason, got.value.values) == ("electrum-not-asked", {"method": method})
+    assert (got.value.code, got.value.values) == ("electrum-not-asked", {"method": method})
 
 
 class Recorded(Wire):
@@ -952,7 +954,7 @@ def test_an_electrum_server_that_cant_be_reached_says_so(monkeypatch, refused, r
     e = bitcoin.Electrum(Source("electrum", host="node.lan", port=50001, tls=False), None)
     with pytest.raises(Failed) as got:
         e.read([FIRST])
-    assert (got.value.reason, got.value.values) == (reason, values)
+    assert (got.value.code, got.value.values) == (reason, values)
 
 
 class Broken(Wire):
@@ -993,7 +995,7 @@ def test_an_electrum_connection_that_fails_mid_read_says_so(monkeypatch, how, re
     e = _electrum(wire)
     with pytest.raises(Failed) as got:
         e.read([FIRST])
-    assert (got.value.reason, got.value.values) == (reason, values)
+    assert (got.value.code, got.value.values) == (reason, values)
     assert wire.closed and e.sock is None
 
 
@@ -1005,7 +1007,7 @@ def test_an_electrum_servers_refusal_names_what_it_refused():
 
     with pytest.raises(Failed) as got:
         _electrum(Wire(_answers()[0], reply=refuse)).read([FIRST])
-    assert (got.value.reason, got.value.values) == (
+    assert (got.value.code, got.value.values) == (
         "electrum-refused",
         {"method": "blockchain.transaction.get"},
     )
@@ -1051,7 +1053,7 @@ def test_a_nodes_failure_says_what_to_fix(answer, reason, values):
 
         with unittest.mock.patch.object(bitcoin, "reader", lambda c, s: node):
             bitcoin.run(None, {"source": _body(node.src), "test": True})
-    assert (got.value.code, got.value.reason, got.value.values) == ("source-failed", reason, values)
+    assert (got.value.code, got.value.values) == (reason, values)
 
 
 def test_a_node_over_tls_is_asked_at_its_https_address():
@@ -1202,7 +1204,7 @@ def test_a_wallet_with_more_pages_than_a_node_is_read_for_fails_as_the_sources(m
     node = _node(answer)
     with pytest.raises(Refused) as got:
         _run_with(node, [FIRST])
-    assert got.value.reason == "rpc-wallet-too-many"
+    assert got.value.code == "rpc-wallet-too-many"
     assert [a[2][2] for a in node.client.asked if a[1] == "listtransactions"] == [0, 500]
 
 

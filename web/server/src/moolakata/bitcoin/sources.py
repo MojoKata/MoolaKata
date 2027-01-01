@@ -341,21 +341,39 @@ class CourierSource:
         return effects(self.txs, self.tip, set(addresses))
 
 
+# Courier's refusals of a read, one problem each (courier/protocol.md §7): an Electrum server
+# presenting a certificate other than the one confirmed, or none confirmed yet; the node's
+# password not held, or held for another host; and the source's own failure, what it answered
+# or did not, and the guard's refusal of where it is (Courier's `bitcoin.SOURCE_FAILED`, which a
+# test holds this to).
+CERTIFICATE_CHANGED = ("certificate-untrusted", "certificate-unconfirmed")
+NEEDS_PASSWORD = ("node-password-unset", "node-password-elsewhere")
+SOURCE_FAILED = frozenset({
+    "bitcoin-unread", "bitcoin-batch-too-many", "source-address-too-many", "source-silent",
+    "source-slow-down", "source-status", "node-silent", "electrum-closed", "electrum-not-asked",
+    "electrum-other-request", "electrum-refused", "electrum-stopped", "electrum-too-large",
+    "electrum-unread", "rpc-not-imported", "rpc-not-mainnet", "rpc-refused",
+    "rpc-sign-in-refused", "rpc-silent", "rpc-status", "rpc-unread", "rpc-wallet-too-many",
+    "host-not-the-jobs", "host-ipv6", "host-no-ipv4", "host-refused", "scheme-refused",
+    "encoding-refused", "answer-too-large",
+})  # fmt: skip
+
+
 def _refused(e) -> SourceError:
     """Courier's refusal of a read, or its not answering, in the wallet's words: naming Courier
     when it is Courier that could not be reached (S19.8)."""
     detail = getattr(e, "detail", None) or {}
-    if e.code == "certificate-changed":
+    if e.code in CERTIFICATE_CHANGED:
         seen = detail.get("certificate")
         seen = seen if isinstance(seen, str) and FINGERPRINT.fullmatch(seen) else ""
         if e.message[:300]:
             return CertificateChanged(seen, "said-words", words=e.message[:300])
         return CertificateChanged(seen)
-    if e.code == "source-failed":
+    if e.code in SOURCE_FAILED:
         if e.message[:300]:
             return SourceError("said-words", words=e.message[:300])
         return SourceError("said-bitcoin-no-answer")
-    if e.code == "needs-credential":
+    if e.code in NEEDS_PASSWORD:
         return SourceError("said-bitcoin-password-unset")
     if e.code == "locked":
         return SourceError("said-bitcoin-courier-locked")

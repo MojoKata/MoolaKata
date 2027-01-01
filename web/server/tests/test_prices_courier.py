@@ -206,7 +206,8 @@ def test_the_call_names_the_source_what_is_wanted_and_each_symbol_with_its_days(
     [
         ("unreachable", "Courier could not be reached"),
         ("locked", "Courier is locked"),
-        ("needs-credential", "Tiingo's key is not in Courier: set it again"),
+        ("price-key-unset", "Tiingo's key is not in Courier: set it again"),
+        ("price-key-elsewhere", "Tiingo's key is not in Courier: set it again"),
         ("source-unknown", "Courier has no provider for this source: update it"),
         ("answer-unsigned", "Courier's answer is not signed by its key"),
         ("call-invalid", "Courier refused (call-invalid)"),

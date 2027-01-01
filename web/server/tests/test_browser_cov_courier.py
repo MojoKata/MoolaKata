@@ -11,8 +11,6 @@ from browser import GRID_ROWS, press_in_dialog
 from devapp import visit
 from playwright.sync_api import expect
 
-from moolakata import words as msg
-
 # Its tests share one page and its dev server, one after another.
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_courier")]
 
@@ -264,12 +262,12 @@ def test_confirm_says_it_is_done_or_why_not(page):
     assert len(sent) == 1
     page.unroute("**/ui/api/settings/courier/confirm")
     no = {
-        "code": "courier-refused",
-        "detail": msg.text("courier-refused", {"why": "no store here."}),
+        "code": "store-missing",
+        "detail": "Store not opened: Courier has no store (pair it again)",
     }
     answered(page, "confirm", no, 502)
     page.locator(CARD).get_by_role("button", name="Confirm").click()
-    words = msg.text("courier-refused", {"why": "no store here."})
+    words = no["detail"]
     expect(page.locator(f'.toast:has-text("{words}")')).to_be_visible()
     page.unroute("**/ui/api/settings/courier/*")
     page.problems[:] = [p for p in page.problems if not p.startswith("502 for ")]

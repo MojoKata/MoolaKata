@@ -473,10 +473,11 @@ def test_confirm_takes_only_a_sealing_key_the_courier_key_signed_and_says_why_no
         assert (status, got["code"], got["detail"]) == (
             502, "answer-invalid", words.text("courier-sealing-unsigned"),
         )  # fmt: skip
-    # A refusal of Courier's own is said in its words; one the server makes, by its code.
-    why = "The store does not open with this key: pair Courier again."
+    # A refusal of Courier's own is said by its code, in its words; one the server makes, by
+    # its code.
+    why = "Store not opened: it does not open with this key (pair Courier again)"
     status, got = confirm(courier_client.CourierError("wrong-key", 403, said=why))
-    assert (status, got["code"], got["values"]) == (502, "courier-refused", {"why": why})
+    assert (status, got["code"], got["detail"]) == (502, "wrong-key", why)
     status, got = confirm(
         courier_client.CourierError("unreachable", said="Courier cannot be reached.")
     )
@@ -582,4 +583,4 @@ def test_a_box_courier_cannot_take_now_waits_and_one_it_did_not_file_is_said(ser
         keep(at + dt.timedelta(minutes=2))
         answers[:] = [out]
         manage.hand_credentials(server, r)
-        assert held() == (False, "credential-invalid", None)
+        assert held() == (False, "answer-invalid", None)

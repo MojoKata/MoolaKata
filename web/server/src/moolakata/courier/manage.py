@@ -30,10 +30,12 @@ LOCKED_MINUTES = 5  # still locked this long after the key was handed over: S19.
 STORE_KEY = "storeKey"  # the store key's secret, on the Courier's row (S14.4)
 # What the Courier key signs of the sealing key (S19.6.2), as Courier signs it.
 SEALING_LABEL = b"moolakata courier sealing key\x00"
-# The refusals of a box that end it: one sealed for another Courier, one older than the
-# credential Courier holds, one that holds another credential than it is sent as (S19.6.2),
-# and a price source's key not in the shape a source gives one (S4.2.3).
-BOX_ENDED = ("box-unopened", "credential-older", "credential-invalid", "key-invalid")
+# Courier's refusals of a box that end it, one problem each (courier/protocol.md §7): one
+# sealed for another Courier, one older than the credential Courier holds, one that names no
+# setting, no box or no time, or holds another credential than it is sent as (S19.6.2), and a
+# price source's key not in the shape a source gives one (S4.2.3).
+BOX_ENDED = ("box-unopened", "credential-older", "credential-unnamed", "credential-unsealed",
+             "credential-other", "price-key-invalid")  # fmt: skip
 # The store does not open with the key (S19.4.3).
 NO_STORE = ("wrong-key", "store-missing")
 
@@ -626,7 +628,7 @@ def hand_credentials(srv, row: Courier) -> frozenset[str]:
                 c.problem = out["problem"]
                 continue
             if out.get("filed") is not True or out.get("sealedAt") != at:
-                c.problem = "credential-invalid"
+                c.problem = "answer-invalid"
                 continue
             c.setAt, c.setById, c.problem = clock.now(), by, None
             if isinstance(out.get("host"), str):

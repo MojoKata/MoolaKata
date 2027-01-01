@@ -69,11 +69,11 @@ def faults(kind) -> list[tuple]:
     if isinstance(kind, T.Text):
         return [
             ("past its limit", "x" * (kind.most + 1), "mail-value-too-long"),
-            ("a line break", "two\nlines", "mail-value-invalid"),
-            ("a line separator", "two\u2028lines", "mail-value-invalid"),
-            ("blank", "  ", "mail-value-invalid"),
-            ("a number", 5, "mail-value-invalid"),
-            ("null", None, "mail-value-invalid"),
+            ("a line break", "two\nlines", "mail-value-line-break"),
+            ("a line separator", "two\u2028lines", "mail-value-line-break"),
+            ("blank", "  ", "mail-value-not-text"),
+            ("a number", 5, "mail-value-not-text"),
+            ("null", None, "mail-value-not-text"),
         ]
     if isinstance(kind, T.Link):
         out = [
@@ -83,38 +83,38 @@ def faults(kind) -> list[tuple]:
             ("holding a space", f"{ADDRESS}/ui/a b", "mail-link-elsewhere"),
             ("holding a line break", f"{ADDRESS}/ui/a\n", "mail-link-elsewhere"),
             ("past its limit", f"{ADDRESS}/" + "x" * T.LINK_MOST, "mail-value-too-long"),
-            ("empty", "", "mail-value-invalid"),
-            ("a number", 5, "mail-value-invalid"),
+            ("empty", "", "mail-value-not-link"),
+            ("a number", 5, "mail-value-not-link"),
         ]
-        return out if kind.blank else [*out, ("null", None, "mail-value-invalid")]
+        return out if kind.blank else [*out, ("null", None, "mail-value-not-link")]
     if isinstance(kind, T.Count):
         return [
-            ("below its range", kind.lo - 1, "mail-value-invalid"),
-            ("above its range", kind.hi + 1, "mail-value-invalid"),
-            ("a yes or no", True, "mail-value-invalid"),
-            ("text", str(kind.lo), "mail-value-invalid"),
-            ("a fraction", kind.lo + 0.5, "mail-value-invalid"),
-            ("null", None, "mail-value-invalid"),
+            ("below its range", kind.lo - 1, "mail-value-not-count"),
+            ("above its range", kind.hi + 1, "mail-value-not-count"),
+            ("a yes or no", True, "mail-value-not-count"),
+            ("text", str(kind.lo), "mail-value-not-count"),
+            ("a fraction", kind.lo + 0.5, "mail-value-not-count"),
+            ("null", None, "mail-value-not-count"),
         ]
     if isinstance(kind, T.Day):
         return [
-            ("no such day", "2026-02-30", "mail-value-invalid"),
-            ("without dashes", "20261228", "mail-value-invalid"),
-            ("an ISO week", "2026-W52-1", "mail-value-invalid"),
-            ("with a time", "2026-12-28T07:00", "mail-value-invalid"),
-            ("a number", 20261228, "mail-value-invalid"),
-            ("null", None, "mail-value-invalid"),
+            ("no such day", "2026-02-30", "mail-value-not-day"),
+            ("without dashes", "20261228", "mail-value-not-day"),
+            ("an ISO week", "2026-W52-1", "mail-value-not-day"),
+            ("with a time", "2026-12-28T07:00", "mail-value-not-day"),
+            ("a number", 20261228, "mail-value-not-day"),
+            ("null", None, "mail-value-not-day"),
         ]
     assert isinstance(kind, T.Items), kind
     return [
-        ("empty", [], "mail-value-invalid"),
-        ("not a list", ENTRY, "mail-value-invalid"),
-        ("past its most", [ENTRY] * (kind.most + 1), "mail-value-too-long"),
-        ("an entry not values", ["Statement due"], "mail-value-invalid", "alerts"),
+        ("empty", [], "mail-value-not-list"),
+        ("not a list", ENTRY, "mail-value-not-list"),
+        ("past its most", [ENTRY] * (kind.most + 1), "mail-list-too-long"),
+        ("an entry not values", ["Statement due"], "mail-values-not-keyed", "alerts"),
         ("an entry missing a field", [{"title": "Statement due"}], "mail-value-missing", "about"),
         ("an entry with another field", [{**ENTRY, "link": ADDRESS}], "mail-value-extra", "link"),
         ("its field too long", [{**ENTRY, "title": "x" * 201}], "mail-value-too-long", "title"),
-        ("its field a line break", [{**ENTRY, "about": "a\nb"}], "mail-value-invalid", "about"),
+        ("its field a line break", [{**ENTRY, "about": "a\nb"}], "mail-value-line-break", "about"),
     ]
 
 
@@ -146,7 +146,7 @@ def test_each_refusal_names_its_problem_by_its_code_and_values():
     def said(name, values, address=ADDRESS) -> tuple[str, dict]:
         with pytest.raises(T.Invalid) as e:
             T.check(name, values, address)
-        return e.value.reason, e.value.values
+        return e.value.code, e.value.values
 
     invite = good("invitation")
     email = {"email": "invitation", "entry": "none"}
@@ -196,11 +196,7 @@ def test_each_refusal_names_its_problem_by_its_code_and_values():
     for name in ("a-letter-of-its-own", None, 5):
         with pytest.raises(T.Invalid) as e:
             T.check(name, {}, ADDRESS)
-        assert (e.value.code, e.value.reason, e.value.values) == (
-            "mail-template-unknown",
-            "mail-template-unknown",
-            {"name": str(name)},
-        )
+        assert (e.value.code, e.value.values) == ("mail-template-unknown", {"name": str(name)})
 
 
 def test_a_value_at_its_limit_or_null_where_it_may_be_is_taken():

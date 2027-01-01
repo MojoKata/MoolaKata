@@ -235,7 +235,7 @@ def test_with_courier_away_emails_wait_for_it_untried(admin_client, server, smtp
         (CourierError("needs-credential", said="The SMTP password is set for a.lan: enter it again "
                       "for smtp.home.lan."), "waiting",
          "The SMTP password is set for a.lan: enter it again for smtp.home.lan."),
-        (CourierError("too-large", said="The message is larger than 1 MB."), "failed",
+        (CourierError("mail-too-large", said="The message is larger than 1 MB."), "failed",
          "Courier refused it: The message is larger than 1 MB."),
         # Values its template does not take, or links elsewhere, fail at once (S19.7.3).
         (CourierError("mail-link-elsewhere", said="Must be a link at https://a.lan: link is not."),
@@ -1217,7 +1217,7 @@ def test_a_kept_email_courier_refuses_shows_its_values_and_courier_away_ends_the
     assert server.services.mailer.write_kept(server) == 0 and fake.calls == [], "no Courier"
     paired_courier(server)
     fake.answer = lambda body: (
-        CourierError("mail-value-invalid", said="Must be text: by is not.")
+        CourierError("mail-value-not-text", said="Must be text: by is not.")
         if body["id"] == first
         else CourierError("locked", said="Courier is locked: the server unlocks it.")
     )

@@ -124,13 +124,14 @@ def cmd_status(args) -> int:
         )
     )
     if answer.get("fingerprint"):
-        print(f"  fingerprint: {answer['fingerprint']}")
+        print("  " + texts.text("said-status-fingerprint", {"fingerprint": answer["fingerprint"]}))
     if answer.get("server"):
-        print(f"  server:      {answer['server']}")
+        print("  " + texts.text("said-status-server", {"server": answer["server"]}))
     if answer.get("wrongKey"):
         print("  " + texts.text("status-wrong-key"))
     for name, last in sorted(answer.get("jobs", {}).items()):
-        print(f"  {name}: {last['outcome']} at {last['at']}")
+        said = {"job": name, "outcome": last["outcome"], "at": last["at"]}
+        print("  " + texts.text("said-status-job", said))
     return 0
 
 
@@ -167,15 +168,18 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="moolakata-courier", description="Courier")
     ap.add_argument("--version", action="version", version=VERSION)
     sub = ap.add_subparsers(dest="command", required=True)
-    sub.add_parser("serve", help="run Courier").set_defaults(run=cmd_serve)
-    status = sub.add_parser("status", help="its state, and each job's last call")
-    status.add_argument("--json", action="store_true", help="its fields, as JSON")
-    status.set_defaults(run=cmd_status)
-    sub.add_parser("lock", help="lock its store at once").set_defaults(run=cmd_lock)
-    sub.add_parser("unpair", help="delete its store, keys and pairing").set_defaults(run=cmd_unpair)
-    sub.add_parser("reset", help="clear the volume of a Courier that is stopped").set_defaults(
-        run=cmd_reset
-    )
+    runs = {
+        "serve": (cmd_serve, "said-help-serve"),
+        "status": (cmd_status, "said-help-status"),
+        "lock": (cmd_lock, "said-help-lock"),
+        "unpair": (cmd_unpair, "said-help-unpair"),
+        "reset": (cmd_reset, "said-help-reset"),
+    }
+    for name, (run, about) in runs.items():
+        one = sub.add_parser(name, help=texts.text(about))
+        one.set_defaults(run=run)
+        if name == "status":
+            one.add_argument("--json", action="store_true", help=texts.text("said-help-json"))
     args = ap.parse_args(argv)
     return args.run(args)
 

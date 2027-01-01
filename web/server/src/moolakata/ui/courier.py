@@ -251,16 +251,15 @@ def view(s, srv) -> CourierOut:
 STATUS = {"not-found": 404, "not-confirmed": 409, "host-changed": 422, "box-invalid": 422}
 # Courier's refusals of what a box holds, at the dialog's field that typed it: a price source's
 # key (S4.2.3), in the words of the browser's own check (`keyProblem`).
-AT_FIELD = {"key-invalid": "apiKey"}
+AT_FIELD = {"price-key-invalid": "apiKey"}
 
 
 def _problem(e: CourierError) -> Problem:
-    """The server's own codes as they are; a refusal of Courier's own, which its protocol
-    names (courier/protocol.md §7), as `courier-refused` with Courier's words."""
-    if e.code in CourierError.CODES or e.code == "not-found" or e.parts is not None:
-        # The server's own, or Courier's with the values and pieces it made them from.
-        return passed_on(None, e, STATUS.get(e.code, 502))
-    return refuse(None, "courier-refused", 502, why=e.message)
+    """The server's own codes as they are, and a refusal of Courier's own by its code, which its
+    protocol names (courier/protocol.md §7), with the words, values and pieces it made them
+    from: a Courier of another release is refused by the protocol's header before it answers
+    (S19.5.4)."""
+    return passed_on(None, e, STATUS.get(e.code, 502))
 
 
 @router.get("/settings/courier", response_model=CourierOut)

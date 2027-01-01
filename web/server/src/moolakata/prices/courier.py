@@ -43,6 +43,10 @@ WORDS = {
 }
 
 
+# Courier holds no key for the source, or one set for another host (courier/protocol.md §7).
+NEEDS_KEY = ("price-key-unset", "price-key-elsewhere")
+
+
 def ready(s) -> bool:
     """Whether a Courier is paired and confirmed, so prices can be asked of it (S19.5.2): with
     none, the sources it fetches are not asked, and Settings › Prices says so."""
@@ -224,7 +228,7 @@ class CourierAsk:
         try:
             out, _ = client.call(srv, peer, "prices", body, read_seconds=ANSWER_SECONDS)
         except CourierError as e:
-            if e.code == "needs-credential":
+            if e.code in NEEDS_KEY:
                 raise SourceError("said-price-key-missing", label=cls.label) from None
             if e.code in WORDS:
                 raise SourceError(WORDS[e.code]) from None

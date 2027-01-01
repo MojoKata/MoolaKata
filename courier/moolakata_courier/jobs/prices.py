@@ -52,7 +52,7 @@ def _day(v) -> dt.date | None:
 def _asks(body: dict, want: str) -> list[tuple[Ref, dt.date | None, dt.date | None]]:
     """The symbols asked for, each with its class and, for closes, its dates; a call that names
     them otherwise is refused whole."""
-    wrong = Refused("call-invalid", reason="prices-symbols-invalid")
+    wrong = Refused("prices-symbols-invalid")
     symbols = body.get("symbols")
     if not isinstance(symbols, list) or not 1 <= len(symbols) <= MOST_SYMBOLS:
         raise wrong
@@ -82,15 +82,13 @@ def _key(c, provider: type[Provider]) -> str | None:
     host = provider.key_host()
     if held is None:
         raise Refused(
-            "needs-credential",
-            reason="price-key-unset",
+            "price-key-unset",
             extra={"host": host, "bound": None},
             source=provider.label,
         )
     if held.host != host:
         raise Refused(
-            "needs-credential",
-            reason="price-key-elsewhere",
+            "price-key-elsewhere",
             extra={"host": host, "bound": held.host},
             source=provider.label,
             bound=held.host,
@@ -124,9 +122,9 @@ def run(c, body: dict) -> dict:
         raise Refused("source-unknown")
     want = body.get("want")
     if want not in WANTS:
-        raise Refused("call-invalid", reason="prices-want-invalid")
+        raise Refused("prices-want-invalid")
     if want == "quote" and provider.quote_delay is None:
-        raise Refused("call-invalid", reason="source-no-quotes", source=provider.label)
+        raise Refused("source-no-quotes", source=provider.label)
     asks = _asks(body, want)
     if c.canned:
         # Dev mode's Courier (S19.10.2): its answers canned, with no key, limit or call out.
@@ -161,23 +159,23 @@ def _run(p: Provider, provider: type[Provider], want: str, asks) -> dict:
         except NotListed:
             answers.append({**base, "outcome": "not-listed"})
         except SourceError as e:
-            answers.append({**base, "outcome": "failed", **_failed(e.reason, e.values)})
+            answers.append({**base, "outcome": "failed", **_symbol_failed(e.code, e.values)})
         except Exception as e:
             # An answer its parser could not read: the kind of failure is logged, never what
             # the answer held (S19.7).
             log.warning("%s gave an answer that could not be read: %s", provider.name,
                         type(e).__name__)  # fmt: skip
-            unread = _failed("source-unread", {"source": provider.label})
+            unread = _symbol_failed("source-unread", {"source": provider.label})
             answers.append({**base, "outcome": "failed", **unread})
     told = sum(1 for a in answers if a["outcome"] == "ok")
     log.info("prices from %s: %d of %d answered", provider.name, told, len(answers))
     return {"source": provider.name, "want": want, "answers": answers}
 
 
-def _failed(reason: str, values: dict) -> dict:
+def _symbol_failed(code: str, values: dict) -> dict:
     """A symbol's failure as its answer carries it: its words (`error`), their code and values
     (S17.3.11)."""
-    return {"error": texts.text(reason, values), "reason": reason, "values": texts.wire(values)}
+    return {"error": texts.text(code, values), "code": code, "values": texts.wire(values)}
 
 
 register(Call("prices", run, job=True, hosts=_hosts))
