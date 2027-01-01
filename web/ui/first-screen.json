@@ -1,6 +1,6 @@
 {
   "frame": {
-    "total": 84809,
+    "total": 84836,
     "modules": [
       "api/client.js",
       "app/config.js",
@@ -689,7 +689,7 @@
     },
     "screens/settings.js": {
       "grid": true,
-      "total": 158974,
+      "total": 159036,
       "modules": [
         "api/fields.js",
         "api/jobs.js",
@@ -735,7 +735,7 @@
     },
     "screens/setup.js": {
       "grid": false,
-      "total": 96075,
+      "total": 96137,
       "modules": [
         "api/fields.js",
         "app/draft.js",

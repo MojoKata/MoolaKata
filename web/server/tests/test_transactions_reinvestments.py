@@ -51,7 +51,7 @@ def test_a_reinvestment_changed_in_its_notes_leaves_its_income_row_alone(server)
     t = _reinvested(c, a)
     saved(change(c, "Txn", _income(c, a), cleared=True))
     saved(change(c, "Recon", reconcile(c, a, "2026-09-30", "50.00"), finished=True))
-    assert asked(change(c, "Txn", _income(c, a), memo="Sep")) == ["reconciled-period"]
+    assert asked(change(c, "Txn", _income(c, a), memo="Sep")) == ["question.reconciled-changed"]
     t = c.get(f"/ui/api/transactions/{t['id']}").json()
     assert saved(change(c, "Txn", t, memo="Sep"))["memo"] == "Sep"
 
@@ -128,8 +128,8 @@ def test_a_reinvestment_changed_or_retyped_asks_first_about_its_income_rows_reco
     t = _reinvested(c, a)
     saved(change(c, "Txn", _income(c, a), cleared=True))
     saved(change(c, "Recon", reconcile(c, a, "2026-09-30", "50.00"), finished=True))
-    assert asked(change(c, "Txn", t, amount="-60.00")) == ["reconciled-period"]
-    assert asked(change(c, "Txn", t, kind="buy")) == ["reconciled-period"]
+    assert asked(change(c, "Txn", t, amount="-60.00")) == ["question.reconciled-changed"]
+    assert asked(change(c, "Txn", t, kind="buy")) == ["question.reconciled-changed"]
     income = _income(c, a)
     saved(change(c, "Txn", t, confirm=True, kind="buy"))
     assert [r[1] for r in _rows(c, a)] == ["deposit", "buy"]

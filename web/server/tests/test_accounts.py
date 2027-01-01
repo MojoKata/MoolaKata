@@ -408,7 +408,7 @@ def test_reconciled_periods_ask_before_an_edit(server):
     current = c.get("/ui/api/transactions").json()["items"]
     t = next(x for x in current if x["id"] == t["id"])
     assert t["reconciled"]
-    assert asked(change(c, "Txn", t, memo="x")) == ["reconciled-period"]
+    assert asked(change(c, "Txn", t, memo="x")) == ["question.reconciled-changed"]
     saved(change(c, "Txn", t, confirm=True, memo="x"))
 
 
@@ -1907,7 +1907,7 @@ def test_deleting_a_reinvestments_dividend_asks_as_its_buy_would(server):
                price="55", fees="0", picks=[pick])  # fmt: skip
     items = c.get(f"/ui/api/transactions?account={a}").json()["items"]
     income = next(x for x in items if x["reinvestmentId"])
-    assert asked(remove(c, "Txn", income)) == ["picks-dropped"]
+    assert asked(remove(c, "Txn", income)) == ["question.picks-dropped"]
     assert remove(c, "Txn", income, confirm=True).status_code == 200
     assert [r[1] for r in _rows(c, a)] == ["deposit", "sell"]
     assert c.get(f"/ui/api/transactions/{sale['id']}").json()["picks"] == []

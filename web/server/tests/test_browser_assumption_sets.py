@@ -84,10 +84,20 @@ def test_a_set_is_added_renamed_made_the_default_and_deleted(browser, household)
     wait(page, "#f-assumption-set", problems)
     choose(page, "#f-assumption-set", mine["id"])
     _named(page, "Delete…").click()
-    ask = page.get_by_role("alertdialog")
-    expect(ask).to_contain_text("Delete My assumptions?")
-    expect(ask).to_contain_text("On mine uses it: it will follow your default, Cautious.")
-    ask.get_by_role("button", name="Yes").click()
+    box = '.dialog-ask-box.question[data-code="question.set-deleted"]'
+    wait(page, box, problems)
+    ask = page.locator(box)
+    # The words are the point: the question names the set it deletes (S6.3.2.3).
+    on_mine = [{"code": "said-name", "values": {"name": "On mine"}}]
+    said = msg.text(
+        "question.set-deleted",
+        {"set": "My assumptions", "n": 1, "names": on_mine, "default": "Cautious"},
+    )
+    change, _, means = said.partition("? ")
+    assert change == "Delete My assumptions"
+    expect(ask.locator("#question-title")).to_have_text(change + "?")
+    expect(ask.locator("#question-detail")).to_have_text(means)
+    ask.get_by_role("button", name="Confirm").click()
     wait(page, '.toast:has-text("My assumptions deleted")', problems)
     assert [x["name"] for x in _sets(h, "sela")] == ["Cautious"]
     # The name taken was refused (422) and the delete asked (409), as meant.

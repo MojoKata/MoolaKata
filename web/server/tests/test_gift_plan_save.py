@@ -420,7 +420,7 @@ def test_any_giver_deletes_a_plan_and_its_gifts_go_with_it_once_asked(doe):
     gift(doe.jane, planId=p["id"], people=[doe.lisa])
     gift(doe.jane, people=[doe.lisa], description="Direct")
     p = read(doe.john, p["id"])
-    assert asked(remove(doe.john, "GfPln", p)) == ["plan-gifts"]
+    assert asked(remove(doe.john, "GfPln", p)) == ["question.plan-gifts-deleted"]
     assert remove(doe.john, "GfPln", p, confirm=True).status_code == 200
     assert plans(doe.jane) == [] and gifts_of(doe.jane) == ["Direct"]
     empty = plan(doe.jane, [doe.lisa])

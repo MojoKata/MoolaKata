@@ -4625,7 +4625,8 @@ DIALOGS.newCategory = () => ({ title: 'New Category', body: catBody({}), ok: 'Sa
 // An assumption set (S6.3.2): a new one starts as a copy of the set shown; a name is the user's own.
 DIALOGS.newSet = () => ({ title: 'New Set', body: `${field('Name', inp('', 'ex: Conservative'))}<p class="small dim" style="margin:0">A copy of My assumptions.</p>`, ok: 'Save' });
 DIALOGS.renameSet = () => ({ title: 'Rename My assumptions', body: field('Name', inp('My assumptions')), ok: 'Done', cancel: 'Discard' });
-DIALOGS.deleteSet = () => ({ title: 'Delete Conservative?', body: `<p style="margin-top:0">Retire at 62 and Retire at 65 use it: they will follow your default, My assumptions.</p>`, ok: 'Delete', danger: true });
+// In the words of the server's question.set-deleted (S6.3.2.3), as its box asks it.
+DIALOGS.deleteSet = () => ({ title: 'Delete Conservative?', body: `<p style="margin-top:0">Retire at 62 and Retire at 65 use it, and follow your default, My assumptions</p>`, ok: 'Confirm', danger: true });
 DIALOGS.editCategory = () => ({ title: 'Edit Pets › Vet', body: catBody({ name: 'Vet', under: 'Pets', tag: 'Medical and dental' }), ok: 'Save', note: '<button class="btn danger" data-act="confirm" data-v="Delete Pets › Vet?||Category deleted (mock)">Delete</button>' });
 DIALOGS.editCategoryKept = () => ({ title: 'Edit Gifts', body: catBody({ name: 'Gifts', kindLock: true }), ok: 'Save' });
 // R3.11, S12.15.4: a value given is checked for every problem it has, and each is said; several at
