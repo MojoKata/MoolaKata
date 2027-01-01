@@ -9,6 +9,7 @@ from decimal import Decimal
 
 import pytest
 from browser import (
+    FILED_YEAR,
     GRID_ROWS,
     asked_discard,
     choices,
@@ -890,9 +891,12 @@ def test_no_amendment_needed_settles_an_edit_made_after_filing(browser, world):
 
 def test_new_tax_book_makes_this_years_book(browser, world):
     """S8.14.1: New tax book offers this year and the two before, last year's by default;
-    with no spouse, filing jointly can't be chosen; this year has last year's book to start
-    from; Create makes it and shows it."""
+    with no spouse, filing jointly can't be chosen; last year has the household's book of
+    the year before to start from, this year none; Create makes it and shows it."""
     c, year = world.c, int(months_back(0)[:4])
+    # The household's books: the year before last's alone (browser.tax_book), the module's
+    # own years long past.
+    assert year - 2 == FILED_YEAR
     page, problems = signed_in(browser, world.h, "/ui/taxes/summary", "#f-tax-book")
     made_id = None
     try:
@@ -909,9 +913,10 @@ def test_new_tax_book_makes_this_years_book(browser, world):
             "Add your spouse among your relationships in Profile first"
         )
         start = page.locator(".dialog #f-start-from-last-year")
-        assert start.get_attribute("data-tip") == "No book for the year before"
+        assert start.get_attribute("data-tip") is None
         choose(page, "#f-year", str(year))
-        wait(page, ".dialog #f-start-from-last-year:not([data-tip])", problems)
+        wait(page, '.dialog #f-start-from-last-year[data-tip="No book for the year before"]',
+             problems)  # fmt: skip
         assert picked(page, "#f-bitcoin-fees") == "sale"
         page.click(".dialog footer button.primary")
         wait(page, ".dialog", problems, state="detached")
