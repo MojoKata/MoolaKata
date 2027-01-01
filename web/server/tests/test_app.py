@@ -319,11 +319,11 @@ def test_a_linked_households_window_opens_with_its_words(page):
 
 def test_the_help_pane_follows_the_focus_and_f1_toggles_it(page):
     visit(page, "/ui/profile")
-    page.focus("#f-birthday")
-    page.wait_for_selector('.help [data-anchor="birthday"].flash')
-    page.wait_for_selector('.help [data-anchor="birthday"]:not(.flash)')
+    page.focus("#f-birth-date")
+    page.wait_for_selector('.help [data-anchor="birth-date"].flash')
+    page.wait_for_selector('.help [data-anchor="birth-date"]:not(.flash)')
     assert page.locator(".help h2.active").evaluate_all("hs => hs.map(h => h.dataset.anchor)") == [
-        "birthday"
+        "birth-date"
     ]
     page.focus("#f-display-name")
     page.wait_for_selector('.help [data-anchor="display-name"].active')

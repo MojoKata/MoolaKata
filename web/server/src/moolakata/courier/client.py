@@ -166,6 +166,12 @@ def _refusal(peer: Peer, status: int, answer: bytes, asked, headers) -> CourierE
         signing.verify_answer(peer.public, status, answer, asked, headers, scheme=COUR)
     except signing.Refused as e:
         return CourierError("answer-unsigned", status, reason=e.reason, **e.values)
+    # Signed, so whose release it names is known; another's refusal is said in this server's
+    # words (protocol §6).
+    try:
+        _release(headers.get(tandem.HEADER))
+    except CourierError as e:
+        return e
     try:
         out = json.loads(answer)
     except ValueError:
@@ -206,7 +212,7 @@ def files(
     try:
         if r.status_code != 200 or r.headers.get("content-type") != STREAM_TYPE:
             raise _refusal(peer, r.status_code, r.read(), asked, r.headers)
-        _release(r.headers.get(tandem.HEADER))
+        release = r.headers.get(tandem.HEADER)
         t = r.headers.get(COUR.h("Time"), "")
         if not t.isdigit() or abs(time.time() - int(t)) > signing.SKEW:
             raise CourierError("answer-unsigned", reason="courier-answer-unsigned")
@@ -247,6 +253,8 @@ def files(
         )
     except ValueError, TypeError, KeyError, signing.Refused:
         raise CourierError("answer-unsigned", reason="courier-files-unsigned") from None
+    # Its release read once the signature over every byte checks, as a whole answer's is.
+    _release(release)
     return head, sums
 
 
