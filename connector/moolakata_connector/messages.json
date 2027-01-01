@@ -1,5 +1,5 @@
 {
-  "about": "The connector's message table (requirements S18, S17.3.11): each code's words, in agents' subset of ICU MessageFormat, made by texts.py: its refusals, each Connection's state, its page's notices and what its commands print; its page's and its commands' own words are statements, their codes starting said-.",
+  "about": "The connector's message table (requirements S18, S17.3.11): each code's words, in agents' subset of ICU MessageFormat, made by texts.py: its refusals, each Connection's state, its page's notices and what its commands print; its page's and its commands' own words are statements, their codes starting page. and command.",
   "tags": [
     "subject",
     "action",
@@ -33,6 +33,7 @@
     "command.credentials-go-to": "{label} ({driver}): its credentials go to {hosts, select, none {no host} other {{hosts}}} only",
     "command.help-connect": "type a Connection's credentials here",
     "command.help-init": "make the vault and show its words",
+    "command.help-json": "its fields, as JSON",
     "command.help-lock": "lock the vault",
     "command.help-pair": "pair with a server, with the code its Settings shows",
     "command.help-reset": "a new vault with new words (the old one is lost)",

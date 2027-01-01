@@ -350,7 +350,11 @@ def test_a_projection_runs_on_its_set_and_one_deleted_asks_then_follows_the_defa
     r = remove(jane, "Asmpt", high)
     assert asked(r) == ["question.set-deleted"]
     values = r.json()["confirm"][0]["values"]
-    assert (values["n"], values["default"]) == (1, "My assumptions")
+    assert (values["set"], values["n"], values["default"]) == (
+        "High inflation",
+        1,
+        "My assumptions",
+    )
     assert [x["values"] for x in values["names"]] == [{"name": "On high"}]
     assert remove(jane, "Asmpt", high, confirm=True).status_code == 200
     got = jane.get(f"/ui/api/projections/{p['id']}").json()
