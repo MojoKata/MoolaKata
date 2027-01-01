@@ -42,6 +42,7 @@
     "command.status-line": "Courier {version} (protocol {protocol}): {state, select, unpaired {not paired} waiting {waiting} other {paired}}, {locked, select, yes {locked} other {unlocked}}",
     "command.status-server": "server:      {server}",
     "command.unpaired": "Courier unpaired: the store, its credentials, the keys and the pairing are deleted",
+    "courier-answer-missing": "Command not answered: Courier dropped its request (run the command again)",
     "courier-not-running": "Courier not reached: no socket at {path} (start it first)",
     "credential-older": "Credential not filed: Courier already holds a newer one for this setting",
     "credential-other": "Credential not filed: the box does not hold the credential it is sent as",

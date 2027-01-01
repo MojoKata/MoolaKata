@@ -62,6 +62,7 @@
     "connection.ofx-no-account": "No account here names this institution account",
     "connection.statements": "{n, plural, one {# statement} other {# statements}}",
     "connection.statements-left-out": "{n, plural, one {# statement} other {# statements}}; {left, plural, =0 {} one {# transaction} other {# transactions}}{both, select, yes { and } other {}}{held, plural, =0 {} one {# position} other {# positions}} left out: {names}",
+    "connector-answer-missing": "Command not answered: the connector dropped its request (run the command again)",
     "connector-not-running": "Connector not reached: no socket at {path} (start it first)",
     "credential-blank": "Credentials not filed: {name} is blank",
     "credentials-host-changed": "Credentials not used: the server address changed from {was} to {now} (enter the credentials again)",
