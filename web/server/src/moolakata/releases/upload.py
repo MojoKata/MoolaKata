@@ -180,9 +180,9 @@ def finish(srv, upload_id: str, record: dict, trust: attest.Trust | None = None)
             published = catalog.checked(srv, version, arch, path, proof, trust)
         entry_id = catalog.store(srv, path, version, arch, published=published, by=record["by"])
     except attest.AttestError as e:
-        raise _one("attestation", "attestation-refused", {"why": e}) from None
+        raise _one("attestation", "attestation-refused", {"why": [e.entry]}) from None
     except bundle.BundleError as e:
-        raise _one("bundle", "bundle-unusable", {"why": e}) from None
+        raise _one("bundle", "bundle-unusable", {"why": [e.entry]}) from None
     except catalog.Refused as e:
         raise UploadError(422, e.code, [FieldError("unattested", e.code, e.values)]) from None
     with srv.db.tx(unscoped="releases.upload: recorded") as s:

@@ -281,7 +281,7 @@ def test_an_inbox_at_its_cap_discards_nothing_and_waits_for_an_unlock(server, se
     with server.db.read(unscoped="test") as s:
         link = s.get(Link, link_id)
         assert not link.needsFull
-        assert workers.blocked(server, link) == "inbox full: waiting for an unlock"
+        assert workers.blocked(server, link).values["locked"] == "yes"
 
 
 def test_every_label_a_file_is_sealed_under_is_the_one_the_requirements_name():

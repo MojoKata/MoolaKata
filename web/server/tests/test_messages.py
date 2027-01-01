@@ -321,6 +321,14 @@ def test_each_listed_place_still_makes_its_own_words():
 # ---------- both formatters alike ----------
 
 
+# A duration's and a percent's values at their edges: each unit's first and last, a fraction of
+# a second, a tie, a negative, a value written with an exponent.
+TYPE_TURNS = {
+    "duration": (0, 1, 59, 119, 120, 7199, 7200, 172799, 172800, 1_000_000, Decimal("90.7")),
+    "percent": (0, 0.005, 0.015, Decimal("0.125"), 1, -0.05, 12.345, 1e-7, "0.999"),
+}
+
+
 def _samples(code: str, template: str | None = None) -> list[dict]:
     """Values for a code's template (the server's table's, or the one given: another program's,
     S17.3.11): one of each kind, then each plural category and each select case in turn, so
@@ -345,8 +353,12 @@ def _samples(code: str, template: str | None = None) -> list[dict]:
                             {"code": "said-name", "values": {"name": "a"}},
                             {"code": "said-year-move", "values": {"year": 2026, "move": "-5"}},
                         ],
+                        "duration": 7200,
+                        "percent": 0.405,
                     }[kind],
                 )
+                # Each unit's edges, both formatters alike (S17.3.11).
+                turns.extend((n[1], v) for v in TYPE_TURNS.get(kind, ()))
             elif n[0] == "plural":
                 base.setdefault(n[1], 3)
                 turns.extend(
@@ -479,6 +491,25 @@ def test_the_projects_types_write_each_style_and_refuse_any_other():
     assert words._date("2026-10-14T09:00:00", None) == "Oct 14, 2026"
     with pytest.raises(ValueError, match="no date style"):
         words._date("2026-10-14", "long")
+    # A duration in seconds, by the largest unit counting it at least twice; as typed
+    assert [words._duration(s, None) for s in (1, 119, 120, 7199, 7200, 172800)] == [
+        "1 second", "119 seconds", "2 minutes", "119 minutes", "2 hours", "2 days"
+    ]  # fmt: skip
+    assert words._duration(90061, "typed") == "1d 1h 1m"
+    with pytest.raises(ValueError, match="no duration style"):
+        words._duration(60, "long")
+    for wrong in (-1, True, float("nan")):
+        with pytest.raises(ValueError, match="number of seconds"):
+            words._duration(wrong, None)
+    # A fraction as a whole percent, half to even, on its decimal digits
+    assert [words._percent(p, None) for p in (0.405, 0.125, 0.135, 1, -0.05)] == [
+        "40%", "12%", "14%", "100%", "−5%"
+    ]  # fmt: skip
+    with pytest.raises(ValueError, match="no percent style"):
+        words._percent(0.5, "signed")
+    for wrong in (True, float("inf")):
+        with pytest.raises(ValueError, match="a fraction"):
+            words._percent(wrong, None)
 
 
 def _styles_by_name(template: str) -> dict[str, set[tuple[str, str | None]]]:

@@ -60,7 +60,7 @@ def test_the_stub_is_dev_modes_and_any_other_source_is_read_through_courier(serv
     with server.db.read(unscoped="test") as s, pytest.raises(sources.SourceError) as e:
         sync.source(server, s)
     # The wallet shows a read's failure in its own words (S1.6.2.5).
-    assert str(e.value) == "The stub source is dev mode's: choose an explorer or a node."
+    assert e.value.code == "said-bitcoin-stub"
     _source(server, "esplora")
     with server.db.read(unscoped="test") as s:
         src = sync.source(server, s)
@@ -196,7 +196,7 @@ def test_a_changed_node_certificate_is_kept_for_an_admin_and_reported(server, ja
     sha = "ab" * 32
 
     def changed(srv, account_id):
-        raise sources.CertificateChanged("the node's certificate changed", sha)
+        raise sources.CertificateChanged(sha)
 
     monkeypatch.setattr(sync, "sync_account", changed)
     with pytest.raises(sources.SourceError, match="certificate changed"):
@@ -260,7 +260,9 @@ def test_a_failure_before_the_server_stops_is_still_reported(server, jane, monke
     _wallet(jane, LONE)
     _wallet(jane, FIRST)
     stop = threading.Event()
-    src = Asked(None, sources.SourceError("the explorer could not be reached"), stop.set)
+    src = Asked(
+        None, sources.SourceError("said-words", words="the explorer could not be reached"), stop.set
+    )
     monkeypatch.setattr(sync, "source", lambda srv, s, a=None: src)
     with pytest.raises(sources.SourceError) as e:
         sync.sync_all(server, types.SimpleNamespace(stop=stop))

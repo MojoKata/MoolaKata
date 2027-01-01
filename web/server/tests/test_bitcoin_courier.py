@@ -97,7 +97,8 @@ def test_a_well_formed_answer_is_taken_whole():
 def test_an_answer_that_is_not_courier_s_plain_shape_is_refused_whole(bad, why):
     with pytest.raises(sources.SourceError) as e:
         sources.check(bad, [FIRST])
-    assert str(e.value) == f"Courier's answer could not be used: {why}."
+    assert e.value.code == "said-bitcoin-answer-unusable"
+    assert str(e.value) == f"Courier's answer could not be used: {why}"
 
 
 def test_an_answer_listing_an_address_with_a_transaction_of_another_is_refused():
@@ -207,41 +208,64 @@ def _error(code: str, message: str = "", **detail) -> CourierError:
         (
             _error("source-failed", "mempool.space answered 503."),
             sources.SourceError,
-            "mempool.space answered 503.",
+            ("said-words", {"words": "mempool.space answered 503."}),
         ),
-        (_error("source-failed"), sources.SourceError, "The explorer or node did not answer."),
+        (_error("source-failed"), sources.SourceError, ("said-bitcoin-no-answer", {})),
         (
             _error("needs-credential", "set for old.lan", host="node.lan", bound="old.lan"),
             sources.SourceError,
-            "The Bitcoin node's password is not set for its host: enter it in Settings › Bitcoin.",
+            ("said-bitcoin-password-unset", {}),
         ),
         (
             _error("locked", "Courier is locked."),
             sources.SourceError,
-            "Courier is locked: it is unlocked at the server's next check.",
+            ("said-bitcoin-courier-locked", {}),
         ),
         (
             CourierError("unreachable", said="Courier cannot be reached at https://courier:37376."),
             sources.SourceError,
-            "Courier could not be reached: Courier cannot be reached at https://courier:37376.",
+            (
+                "said-bitcoin-courier-unreached",
+                {
+                    "why": [
+                        {
+                            "code": "said-words",
+                            "values": {
+                                "words": "Courier cannot be reached at https://courier:37376."
+                            },
+                        }
+                    ]
+                },
+            ),
         ),
         (
             _error("bitcoin-invalid", "A bitcoin call names its source."),
             sources.SourceError,
-            "Courier refused the read (bitcoin-invalid): A bitcoin call names its source.",
+            (
+                "said-bitcoin-courier-refused",
+                {
+                    "code": "bitcoin-invalid",
+                    "why": [
+                        {
+                            "code": "said-words",
+                            "values": {"words": "A bitcoin call names its source."},
+                        }
+                    ],
+                },
+            ),
         ),
     ],
 )
 def test_a_refusal_of_courier_s_is_the_wallets_failure_in_its_own_words(error, kind, words):
     got = sources._refused(error)
-    assert type(got) is kind and str(got) == words
+    assert type(got) is kind and (got.code, got.values) == words
 
 
 def test_a_changed_certificate_is_kept_only_as_a_fingerprint():
     got = sources._refused(_error("certificate-changed", "changed", certificate="ab" * 32))
     assert isinstance(got, sources.CertificateChanged) and got.sha256 == "ab" * 32
     hostile = sources._refused(_error("certificate-changed", "", certificate="<b>x</b>"))
-    assert hostile.sha256 == "" and str(hostile) == "The Electrum server's certificate changed."
+    assert hostile.sha256 == "" and hostile.code == "said-bitcoin-certificate-changed"
 
 
 @pytest.mark.parametrize(
@@ -286,7 +310,7 @@ def test_test_says_the_chains_height_and_an_electrum_servers_certificate(
 ):
     calls = Calls(lambda body: said)
     monkeypatch.setattr(sources.CourierSource, "_call", lambda src, body, *a: calls(body))
-    assert sources.CourierSource(None, cfg).test() == words
+    assert sources.CourierSource(None, cfg).test().plain() == words
     assert calls.bodies[0]["test"] is True
 
 
@@ -301,7 +325,7 @@ def test_with_no_courier_confirmed_nothing_is_asked(server):
     src = sources.CourierSource(server, sources.Config())
     with pytest.raises(sources.WaitsForCourier) as e:
         src.history([FIRST])
-    assert str(e.value) == "Courier is not paired: pair it in Settings › Courier."
+    assert e.value.code == "said-bitcoin-courier-unpaired"
 
 
 def test_the_stubs_source_carries_the_servers_moment(monkeypatch):

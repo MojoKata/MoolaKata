@@ -19,6 +19,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 
 from moolakata import clock
+from moolakata import words as msg
 from moolakata.releases import (
     attest,
     bundle,
@@ -471,7 +472,7 @@ class Courier:
     def ask(self, srv, version, arch, work: Path):
         self.asked.append((version, arch))
         if self.refused is not None:
-            if self.refused == "it is not a published release":
+            if self.refused == "said-fetch-unpublished":
                 catalog._keep_date(srv.config.data_dir, version, None)
             raise catalog.FetchError(self.refused)
         (work / "bundle").write_bytes(self.data)
@@ -546,7 +547,7 @@ def test_a_fetch_for_another_build_than_the_published_one_keeps_nothing_and_asks
 @pytest.mark.parametrize(
     "setup,why",
     [
-        (lambda c: setattr(c, "refused", "it is not a published release"), "not a published"),
+        (lambda c: setattr(c, "refused", "said-fetch-unpublished"), "not a published"),
         (lambda c: setattr(c, "proof", False), "missing"),
         (lambda c: setattr(c, "data", c.data + b"tampered"), "another file"),
     ],
@@ -569,7 +570,7 @@ def test_a_release_however_old_is_fetched_and_installed(server, courier):
 
 
 def test_a_version_courier_says_is_not_published_is_asked_again_a_day_later(server, courier):
-    courier.refused = "it is not a published release"
+    courier.refused = "said-fetch-unpublished"
     for _ in range(2):
         with pytest.raises(catalog.FetchError, match="not a published release"):
             catalog.fetch(server, VERSION)
@@ -586,11 +587,13 @@ def test_a_version_courier_says_is_not_published_is_asked_again_a_day_later(serv
 def test_a_background_fetch_runs_once_and_keeps_why_it_failed(server, courier):
     import threading
 
-    courier.refused = "it is not a published release"
+    courier.refused = "said-fetch-unpublished"
     done = threading.Event()
     assert catalog.fetch_soon(server, VERSION, done.set)
     assert done.wait(30)
-    assert "published" in catalog.fetches(server.config.data_dir).failed[VERSION]
+    assert catalog.fetches(server.config.data_dir).failed[VERSION] == msg.entry(
+        "said-fetch-unpublished"
+    )
 
 
 def test_the_build_id_is_the_releases_inputs_the_same_on_every_architecture(tmp_path, capsys):

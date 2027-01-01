@@ -133,24 +133,28 @@ def test_only_the_codings_decoded_are_asked_for(monkeypatch):
 @pytest.mark.parametrize(
     ("address", "why"),
     [
-        ("127.0.0.1", "a loopback address"),
-        ("169.254.169.254", "a cloud metadata address"),
-        ("100.100.100.200", "a cloud metadata address"),
-        ("169.254.10.1", "a link-local address"),
-        ("0.0.0.0", "not a host address"),
-        ("224.0.0.1", "not a host address"),
-        ("240.0.0.1", "not a host address"),
+        ("127.0.0.1", "loopback"),
+        ("169.254.169.254", "metadata"),
+        ("100.100.100.200", "metadata"),
+        ("169.254.10.1", "link-local"),
+        ("0.0.0.0", "other"),
+        ("224.0.0.1", "other"),
+        ("240.0.0.1", "other"),
     ],
 )
 def test_an_address_that_is_no_host_to_reach_is_refused_saying_why(address, why):
     """S13.5: every IPv4 address a name resolves to is checked, a public one beside it or
-    not; one that isn't a host on the network is refused, the words naming what it is."""
+    not; one that isn't a host on the network is refused, its code's values naming what it is
+    (S17.3.11)."""
     for answers in ([address], ["192.0.2.10", address], ["2606:4700::1111", address]):
         guard = net.Guard(resolver=lambda host, answers=answers: answers)
         guard.allow(["peer.lan"])
         with pytest.raises(net.EgressRefused) as e:
             guard.check("peer.lan", 443)
-        assert str(e.value) == f"peer.lan resolves to {why}; an admin can allow it by name"
+        assert (e.value.code, e.value.values) == (
+            "said-egress-forbidden",
+            {"host": "peer.lan", "kind": why},
+        )
 
 
 @pytest.mark.parametrize(
@@ -172,10 +176,10 @@ def test_a_name_with_no_ipv4_address_is_refused_as_is_an_ipv6_literal(answers, n
     use = "courier" if named else None
     with pytest.raises(net.EgressRefused) as e:
         guard.check("peer.lan", 443, use)
-    assert str(e.value) == "peer.lan has no IPv4 address: only IPv4 addresses are reached"
+    assert (e.value.code, e.value.values) == ("said-egress-no-ipv4", {"host": "peer.lan"})
     with pytest.raises(net.EgressRefused) as e:
         guard.check("[2606:4700::1111]", 443, use)
-    assert str(e.value) == "[2606:4700::1111] is an IPv6 address: only IPv4 addresses are reached"
+    assert (e.value.code, e.value.values) == ("said-egress-ipv6", {"host": "[2606:4700::1111]"})
 
 
 def test_a_name_answering_ipv6_first_is_reached_at_its_ipv4_addresses_in_their_order():

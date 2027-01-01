@@ -13,6 +13,7 @@ from moolakata import clock, ids
 from moolakata import words as msg
 from moolakata.ids import SYSTEM
 from moolakata.links import changes, client, copy, keys, receive, sealed, signing
+from moolakata.said import Said
 from moolakata.store.entities.links import Link, LinkedItem, LinkFile
 from moolakata.store.entities.users import User
 
@@ -918,7 +919,9 @@ def test_files_staged_wait_while_no_worker_can_run_and_a_bad_one_named_by_no_rec
     monkeypatch.setattr(server.copies, "get", lambda lid, for_person=True: object())
 
     def cannot(srv, link):
-        raise workers.WindowError(409, "cant-show", "downloading it")
+        raise workers.WindowError(
+            409, "cant-show", Said("said-release-downloading", {"peer": [], "version": "1"})
+        )
 
     monkeypatch.setattr(workers, "opened", cannot)
     receive.place_arrived(server, link_id)

@@ -56,10 +56,20 @@ def link(srv, peer_url, peer_key, state="active", role="inviter") -> str:
         return row.id
 
 
+def peer_titled(alert: dict) -> tuple:
+    """A linked server's alert title as an answer sends it: its code, the server it names
+    (entries of the table, by code and values), and the refusal it names (S17.3.11)."""
+    code, values = told(alert["title"])
+    return code, [told(e) for e in values["name"]], values["refusal"]
+
+
 def refusing_shown(srv, why: str) -> bool:
     """Whether an open alert says a link with no name yet refused what it sent for `why`, in
     the words the Alerts screen reads from its code and values (S12.11.1, S17.3.11)."""
-    said = ("alert-link-refusing-title", {"name": "A linked server", "refusal": why})
+    said = (
+        "alert-link-refusing-title",
+        {"name": [msg.entry("said-linked-server")], "refusal": why},
+    )
     with srv.db.read(unscoped="test") as s:
         rows = s.scalars(select(Alert).where(Alert.resolvedAt.is_(None)))
         return said in [told(alerts.title_of(a)) for a in rows]
@@ -303,8 +313,8 @@ def test_a_directory_that_doesnt_fit_is_refused_whole_and_said_on_the_link(admin
     alerts.evaluate(a)
     (alert,) = [x for x in ca.get("/ui/api/alerts").json()["open"] if x["kind"] == "link-refusing"]
     refusal = msg.text("link-directory-refused", {"why": why})
-    assert stored.told(alert["title"]) == (
-        "alert-link-refusing-title", {"name": after["peerName"], "refusal": refusal}
+    assert peer_titled(alert) == (
+        "alert-link-refusing-title", [("said-name", {"name": after["peerName"]})], refusal
     )  # fmt: skip
     opened = ca.get("/ui/api/alerts").json()["open"]
     assert not [x for x in opened if x["title"]["code"] == "alert-link-unreached-title"]
@@ -507,11 +517,17 @@ def test_a_refusing_link_is_alerted_even_while_paused_and_never_as_unreachable(s
     assert set(causes) == {"link-refusing", "source-failing"}
     assert causes["link-refusing"].title == Said(
         "alert-link-refusing-title",
-        {"name": "doe-parents", "refusal": "change 3 is not in the shape of a change"},
+        {
+            "name": [msg.entry("said-name", name="doe-parents")],
+            "refusal": "change 3 is not in the shape of a change",
+        },
     )
     assert causes["link-refusing"].key == f"link-refused:{paused}"
     unreached = causes["source-failing"].title
-    assert (unreached.code, unreached.values["name"]) == ("alert-link-unreached-title", "ortiz-cpa")
+    assert (unreached.code, unreached.values["name"]) == (
+        "alert-link-unreached-title",
+        [msg.entry("said-name", name="ortiz-cpa")],
+    )
 
 
 def test_a_pause_is_told_to_the_peer_and_ending_reaches_the_other_side(admins):
@@ -1976,8 +1992,8 @@ def test_a_change_the_peer_refuses_shows_refused_by_it_never_unreachable_or_refu
     assert out["state"] == "active"
     alerts.evaluate(b)
     (alert,) = [x for x in cb.get("/ui/api/alerts").json()["open"] if x["kind"] == "link-refused"]
-    assert stored.told(alert["title"]) == (
-        "alert-link-refused-title", {"name": out["peerName"], "refusal": why}
+    assert peer_titled(alert) == (
+        "alert-link-refused-title", [("said-name", {"name": out["peerName"]})], why
     )  # fmt: skip
     assert not [x for x in cb.get("/ui/api/alerts").json()["open"] if "not reached" in x["title"]]
     # Paused, it is alerted all the same: what crosses a paused link can be refused too.

@@ -288,7 +288,9 @@ def test_the_bitcoin_test_asks_courier_and_says_what_failed(
 
     def failing():
         seen.append(server.guard.snapshot()[1].get("bitcoin"))
-        raise sources.SourceError("The Bitcoin node refused the RPC user or password.")
+        raise sources.SourceError(
+            "said-words", words="The Bitcoin node refused the RPC user or password."
+        )
 
     monkeypatch.setattr(sync, "source", lambda srv, s, a=None: SimpleNamespace(test=failing))
     assert not server.config.stubs

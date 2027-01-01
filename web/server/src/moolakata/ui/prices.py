@@ -155,7 +155,7 @@ def _row(s, src: PriceSource) -> SourceRow:
         key=_key(s, cls) if cls.needs_key else None,
         lastRunAt=src.lastRunAt,
         lastOkAt=src.lastOkAt,
-        lastError=src.lastError,
+        lastError=pricing.last_error(src),
         version=src.version,
     )
 
@@ -212,7 +212,7 @@ def _courier_hosts(s, srv) -> list:
             continue
         outcome = None
         if r.lastRunAt is not None:
-            outcome = "ok" if r.lastOkAt == r.lastRunAt else (r.lastError or "failed")
+            outcome = "ok" if r.lastOkAt == r.lastRunAt else (pricing.last_error(r) or "failed")
         for h in cls.hosts:
             out.append(
                 courier_ui.CourierHost(

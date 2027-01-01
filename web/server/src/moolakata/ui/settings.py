@@ -11,7 +11,7 @@ from pydantic import Field
 from sqlalchemy import false, func, select, text
 
 from .. import activity, clock, mailcheck, settings, timezones
-from ..errors import FieldError, Problem, refuse, refuse_all
+from ..errors import FieldError, Problem, reasoned, refuse, refuse_all
 from ..people import owners
 from ..said import Said
 from ..store import scoping
@@ -653,17 +653,17 @@ def bitcoin_test(request: Request, c: Caller = Depends(admin)):
     """Ask the saved explorer or node, through Courier, for the chain's height, and say what
     failed (S1.6.2.5, S19.7.2)."""
     from ..bitcoin import sync
-    from ..bitcoin.sources import SourceError, WaitsForCourier
+    from ..bitcoin.sources import SourceError
 
     srv = server(request)
     with srv.db.read(user=c.id) as s:
         if not sync.courier_ready(s):
-            raise Problem(409, "courier-not-paired", said=str(WaitsForCourier()))
+            raise reasoned(409, "courier-not-paired", "said-bitcoin-courier-unpaired")
         src = sync.source(srv, s)
     try:
-        return BitcoinTest(answer=src.test())
+        return BitcoinTest(answer=src.test().plain())
     except SourceError as e:
-        raise Problem(502, "source-failed", said=str(e)) from None
+        raise reasoned(502, "source-failed", e.code, e.values) from None
 
 
 @router.post("/settings/email/test", response_model=TestEmail)

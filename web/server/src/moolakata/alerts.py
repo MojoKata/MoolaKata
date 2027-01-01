@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import and_, false, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
-from . import clock, ids, said, settings, timezones
+from . import clock, ids, said, settings, timezones, words
 from .said import Said
 from .store.entities.alerts import Alert, AlertState
 from .store.entities.users import User
@@ -93,11 +93,25 @@ def _keep(a: Alert, cause: Cause) -> None:
     a.link, a.fix = cause.link, cause.fix
 
 
-def _ago(delta: dt.timedelta) -> str:
-    hours = int(delta.total_seconds() // 3600)
-    if hours < 48:
-        return f"{hours} hours"
-    return f"{hours // 24} days"
+def _ago(delta: dt.timedelta) -> int:
+    """How long something has failed, as a duration's value: its whole seconds, said in words
+    by the table's `duration` type (S17.3.11)."""
+    return int(delta.total_seconds())
+
+
+def _error_of(src) -> list:
+    """A price source's last failure as an alert names it, a list of one entry: by its code and
+    values while the table makes them, else the words kept with it (S17.3.11)."""
+    x = said.read(src, "lastError")
+    if isinstance(x, Said):
+        return [words.entry(x.code, **x.values)]
+    return [words.entry(said.GIVEN, words=x or "")]
+
+
+def _peer(name: str | None) -> list:
+    """A linked server as an alert names it: its name, or *A linked server* while it has
+    none, both the table's (a list of one entry, S17.3.11)."""
+    return [words.entry("said-name", name=name) if name else words.entry("said-linked-server")]
 
 
 # ---------- the causes this release has ----------
@@ -111,7 +125,7 @@ def price_sources(s: Session, server) -> Iterable[Cause]:
     limit = settings.span(s, "alertSourceMinutes")
     now = clock.now()
     for src in enabled(s, server.config.dev):
-        if not src.lastError:
+        if not src.lastErrorText:
             continue
         since = src.lastOkAt or src.createdAt
         label = SOURCES[src.name].label if src.name in SOURCES else src.name
@@ -119,7 +133,7 @@ def price_sources(s: Session, server) -> Iterable[Cause]:
             key=f"prices:{src.name}",
             kind="source-failing",
             title=Said("alert-price-source-title", {"label": label, "ago": _ago(now - since)}),
-            about=Said("alert-price-source-about", {"error": src.lastError}),
+            about=Said("alert-price-source-about", {"error": _error_of(src)}),
             link="/ui/settings/prices",
             fix="Prices Settings",
             icon="sync",
@@ -230,7 +244,7 @@ def linked_servers(s: Session, server) -> Iterable[Cause]:
             "default",
         )
     ):
-        name = link.peerName or "A linked server"
+        name = _peer(link.peerName)
         # At once: the same data is refused again at every exchange until its source changes.
         refusing = Cause(
             key=f"link-refused:{link.id}",
@@ -317,9 +331,7 @@ def linked_servers(s: Session, server) -> Iterable[Cause]:
                 yield Cause(
                     key=f"link-worker:{link.id}",
                     kind="link-worker-large",
-                    title=Said(
-                        "alert-link-worker-title", {"name": name, "gb": f"{took / 1024**3:.1f}"}
-                    ),
+                    title=Said("alert-link-worker-title", {"name": name, "gb": took / 1024**3}),
                     about=Said("alert-link-worker-about"),
                     link="/ui/settings/links",
                     fix="Linked Servers",
@@ -876,10 +888,10 @@ def cash_short(s: Session, server) -> Iterable[Cause]:
             yield Cause(
                 key=f"cash:{b.id}:{a.id}:{u.id}",
                 kind="cash-short",
-                title=Said("alert-cash-short-title", {"account": a.name, "day": _ordinal(dip.day)}),
+                title=Said("alert-cash-short-title", {"account": a.name, "day": dip.day}),
                 about=Said(
                     "alert-cash-short-about",
-                    {"paid": "yes" if paid else "no", "horizon": f"{horizon:%b %-d}"},
+                    {"paid": "yes" if paid else "no", "horizon": horizon},
                 ),
                 user_id=u.id,
                 link=f"/ui/budgets/{b.id}/recurring",
@@ -906,10 +918,6 @@ def _dips(series, balance, today: dt.date) -> tuple[dt.date, dt.date, bool] | No
         if balance < 0:
             return day, horizon, bool(ins)
     return None
-
-
-def _ordinal(n: int) -> str:
-    return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
 
 
 @check
@@ -1041,15 +1049,12 @@ def pledges_due(s: Session, server) -> Iterable[Cause]:
         unmet = giving.pledge_unmet(o, given, today)
         if not unmet:
             continue
-        period = _period(o.pledgeEvery, unmet[0], today) + (
-            f" to {_period(o.pledgeEvery, unmet[-1], today)}" if len(unmet) > 1 else ""
-        )
         yield Cause(
             # One alert while the pledge stands as set: changing it starts the count again.
             key=f"pledge:{o.id}:{o.pledgeFrom.isoformat()}",
             kind="pledge-due",
             title=Said("alert-pledge-title", {"name": o.name}),
-            about=Said("alert-pledge-about", {"period": period}),
+            about=Said("alert-pledge-about", _period(o.pledgeEvery, unmet[0], unmet[-1], today)),
             user_id=o.ownerId,
             link="/ui/giving/organizations",
             fix="Add Donation",
@@ -1057,11 +1062,18 @@ def pledges_due(s: Session, server) -> Iterable[Cause]:
         )
 
 
-def _period(every: str, first: dt.date, today: dt.date) -> str:
-    """A pledge's month or year as its alert names it: *September*, *December 2025*, *2025*."""
-    if every == "year":
-        return str(first.year)
-    return f"{first:%B}" if first.year == today.year else f"{first:%B %Y}"
+def _period(every: str, first: dt.date, last: dt.date, today: dt.date) -> dict:
+    """The months or years a pledge is due for, as its alert's values: *September*, *December
+    2025*, *2025*, and *… to …* when more than one is (S7.9.5), each period an entry of the
+    table's (S17.3.11)."""
+
+    def one(d: dt.date) -> list:
+        if every == "year":
+            return [words.entry("said-pledge-year", year=d.year)]
+        now = "yes" if d.year == today.year else "no"
+        return [words.entry("said-month", month=d.month, year=d.year, now=now)]
+
+    return {"first": one(first), "last": one(last), "range": "yes" if first != last else "no"}
 
 
 @check
