@@ -261,10 +261,12 @@ def test_a_worker_answer_in_no_shape_is_refused(server, setup, monkeypatch):  # 
 
     answers(200, b'{"not": "a list"}')
     r = jane.get(f"/ui/api/linked/{link_id}/items")
-    assert r.status_code == 503 and r.json()["code"] == "worker"
+    assert r.status_code == 503 and r.json()["code"] == "window-answer-unread"
     answers(200, b"[not json")
     r = jane.get(f"/ui/api/linked/{link_id}/files")
-    assert r.status_code == 503 and r.json()["code"] == "worker", "nor one that is not JSON"
+    assert r.status_code == 503 and r.json()["code"] == "window-answer-unread", (
+        "nor one that is not JSON"
+    )
     # #157: a worker's refusal answers in this server's own codes, its own code only when this
     # server declares it, and its words only as `shown` keeps them.
     answers(423, b'{"code": "copy-locked", "detail": "x"}')
@@ -272,10 +274,14 @@ def test_a_worker_answer_in_no_shape_is_refused(server, setup, monkeypatch):  # 
     assert (got.status_code, got.json()["code"]) == (423, "copy-locked")
     answers(404, b'{"code": "made-up", "detail": "<b>gone</b>"}')
     got = jane.get(f"/ui/api/linked/{link_id}/doc?path=/x")
-    assert (got.status_code, got.json()["code"], got.json()["detail"]) == (404, "worker", "gone")
+    assert (got.status_code, got.json()["code"], got.json()["detail"]) == (
+        404,
+        "window-answer-unread",
+        "gone",
+    )
     answers(418, b"not json")
     got = jane.get(f"/ui/api/linked/{link_id}/files/F1")
-    assert (got.status_code, got.json()["code"]) == (418, "worker")
+    assert (got.status_code, got.json()["code"]) == (418, "window-answer-unread")
 
 
 # --- migrating the copy forward ------------------------------------------------------------------

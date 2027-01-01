@@ -54,7 +54,7 @@ def test_addresses_are_checked():
     assert keys.address_script(tr) == "p2tr"
     for bad, code in (
         ("1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN3", "bitcoin-address-invalid"),  # checksum
-        ("tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx", "testnet"),
+        ("tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx", "keys-not-mainnet"),
         ("hello", "bitcoin-address-invalid"),
     ):
         with pytest.raises(keys.Refused) as e:

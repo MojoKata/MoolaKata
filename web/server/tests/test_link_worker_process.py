@@ -433,9 +433,9 @@ def way(monkeypatch):
 @pytest.mark.parametrize(
     "answers,status,code",
     [
-        ([{"error": "boom"}], 503, "worker"),
-        ([{"revision": 1}, {"error": "the worker stopped"}], 503, "worker"),
-        ([{"revision": 1}, {"status": "x", "headers": []}], 503, "worker"),
+        ([{"error": "boom"}], 503, "window-answer-unread"),
+        ([{"revision": 1}, {"error": "the worker stopped"}], 503, "window-answer-unread"),
+        ([{"revision": 1}, {"status": "x", "headers": []}], 503, "window-answer-unread"),
     ],
 )
 def test_the_window_refuses_what_its_worker_couldnt_do(

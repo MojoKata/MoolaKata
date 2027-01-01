@@ -2,7 +2,7 @@ about = """A broker's OFX server answering for an investment account: a deposit,
 written against them and expiring, the shares as the statement's position."""
 account = { type = "brokerage", institution = "Broker" }
 settings = { url = "https://ofx.broker.example/ofx", org = "BROKER", fid = "7777", accountType = "INVESTMENT", accountId = "77770921", bankId = "broker.example" }
-driver = { state = "ok", code = "statements", values = { n = 1 } }
+driver = { state = "ok", code = "connection.statements", values = { n = 1 } }
 
 [expect]
 transactions = [

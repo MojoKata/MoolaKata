@@ -101,7 +101,7 @@ def test_three_words_back_make_the_key_and_unlock(new_server):
     assert r.status_code == 200 and r.json() == {"status": "ok"}, "its status alone (S13.6)"
     # The other visitor's phrase went with it, and no new one is offered.
     r = c.post("/ui/api/welcome/key", json={"token": other["token"], "words": _typed_back(other)})
-    assert r.status_code == 409 and r.json()["code"] == "initialized"
+    assert r.status_code == 409 and r.json()["code"] == "setup-key-exists"
     assert c.post("/ui/api/welcome/phrase").status_code == 409
     with srv.db.read(unscoped="test") as s:
         made = s.query(Activity).filter(Activity.kind == "key.made-welcome").one()
@@ -177,10 +177,10 @@ def test_a_key_made_meanwhile_turns_the_welcome_into_the_locked_screen(new_serve
     assert state["fingerprint"] == master.fingerprint(key)
     assert c.get("/healthz").json()["status"] == "locked"
     r = c.post("/ui/api/welcome/key", json={"token": offer["token"], "words": _typed_back(offer)})
-    assert r.status_code == 409 and r.json()["code"] == "initialized"
+    assert r.status_code == 409 and r.json()["code"] == "setup-key-exists"
     # Asking for a phrase now is refused with why, which the welcome shows (S15.4.4).
     r = c.post("/ui/api/welcome/phrase")
-    assert (r.status_code, r.json()["code"]) == (409, "initialized")
+    assert (r.status_code, r.json()["code"]) == (409, "setup-key-exists")
     assert r.json()["detail"] == msg.text("setup-key-exists")
     r = c.post("/ui/api/unlock", json={"phrase": " ".join(phrase.to_words(key))})
     assert r.status_code == 200 and c.get("/ui/api/unlock").json()["needsAdmin"] is True

@@ -31,7 +31,7 @@ AWAY = {
     "not-confirmed",
     "certificate-mismatch",
     "answer-unsigned",
-    "resource-not-found",
+    "not-found",
     "call-unknown",
     "protocol-unsupported",
     "clock-skew",

@@ -187,7 +187,7 @@ def test_a_page_its_worker_couldnt_give_is_this_servers_own(server, setup, relea
     monkeypatch.setattr(workers, "forward", broken)
     assert _own(jane.get(path))
     r = jane.get(f"/ui/linked/{link_id}/v/{FIXTURE}/app/main.js")
-    assert (r.status_code, r.json()["code"]) == (503, "worker")
+    assert (r.status_code, r.json()["code"]) == (503, "window-answer-unread")
 
 
 def test_a_host_a_policy_can_name(server):

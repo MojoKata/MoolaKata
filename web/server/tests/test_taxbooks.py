@@ -102,7 +102,7 @@ def test_filings_due_dates_overdue_and_results(couple):
     f = r.parent()["filings"][0]
     assert f["dueDate"] == "2026-04-15" and f["overdue"]
     dash = jane.get("/ui/api/dashboard").json()["attention"]
-    assert any(a["text"] == "Federal return for 2025 is past its due date" for a in dash)
+    assert any(plain(a["text"]) == "Federal return for 2025 is past its due date" for a in dash)
     bad = change(jane, "Filng", f, progress="filed")
     assert bad.json()["errors"][0]["field"] == "filedOn"
     fields = {
@@ -498,7 +498,7 @@ def test_an_edit_made_anyway_stays_on_the_book_until_amended_or_waved(server, co
 
     def attention():
         d = jane.get("/ui/api/dashboard").json()
-        return [a["text"] for a in d["attention"] if a["kind"] == "changed-after-filing"]
+        return [plain(a["text"]) for a in d["attention"] if a["kind"] == "changed-after-filing"]
 
     def edit(amount, confirm):
         nonlocal sale

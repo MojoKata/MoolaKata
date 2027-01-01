@@ -99,7 +99,7 @@ def _refusals():
         (f"wpkh({x}/0/*", "descriptor-kind-unsupported", {}),
         ("wpkh(0OIl/0/*)", "descriptor-key-unread",
          {}),
-        (f"wpkh({tpub}/0/*)", "testnet", {"what": "keys"}),
+        (f"wpkh({tpub}/0/*)", "keys-not-mainnet", {"what": "keys"}),
         (f"wpkh({ZPUB}/0/*)", "descriptor-key-not-xpub", {}),
         (f"tr({x}/0/*,{{pk({x}/1/*)}})", "descriptor-tr-scripts-unsupported",
          {}),

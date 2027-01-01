@@ -1188,7 +1188,7 @@ def test_shares_given_leave_as_shares_out_to_whom_they_were_given_by_the_method_
 
 def _basis_missing(c) -> list[tuple]:
     attention = c.get("/ui/api/dashboard").json()["attention"]
-    return [(a["text"], a["count"]) for a in attention if a["kind"] == "basis-missing"]
+    return [(plain(a["text"]), a["count"]) for a in attention if a["kind"] == "basis-missing"]
 
 
 def test_shares_into_a_fund_arrive_as_shares_in_from_their_account_with_the_lots_basis(jane):

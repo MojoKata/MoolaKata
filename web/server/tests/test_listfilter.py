@@ -281,7 +281,7 @@ def test_a_moment_in_python_is_its_day_in_the_time_zone():
 
 
 @pytest.mark.parametrize(
-    ("why", "text"), [("keys-too-long", '{"v": "' + "x" * 8000 + '"}'), ("json", "{not json")]
+    ("why", "text"), [("too-long", '{"v": "' + "x" * 8000 + '"}'), ("json", "{not json")]
 )
 def test_rows_worked_out_in_python_refuse_a_filter_as_sql_does(why, text):
     """S13.8.5.3.4: the Python reader's filter refused alike: too long, or not JSON."""

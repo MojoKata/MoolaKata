@@ -274,7 +274,7 @@ def test_an_old_release_is_shown_with_its_notice_in_settings_and_its_window(page
         visit(page, "/ui/settings/links")
         row = page.locator(f"{COPIES} {GRID_ROWS}", has_text="doe-parents")
         expect(row.locator('[data-help="its-release"] .pill')).to_have_text("ready")
-        expect(row.locator('[data-help="page-release-stale"]')).to_have_text(NOTICE)
+        expect(row.locator('[data-help="old-release"]')).to_have_text(NOTICE)
     finally:
         _unroute(page)
     (home,) = api_items(page, "/ui/api/linked")

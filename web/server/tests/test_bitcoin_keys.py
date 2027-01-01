@@ -96,7 +96,7 @@ def test_a_segwit_version_not_read_is_refused_saying_so(version, length):
 KEYS = {
     "a key not copied whole": (ZPUB[:-1], "wallet-key-unread",
                                {}),
-    "a testnet key": (_with(ZPUB, "043587cf"), "testnet",
+    "a testnet key": (_with(ZPUB, "043587cf"), "keys-not-mainnet",
                       {"what": "keys"}),
     "a multisig Zpub": (_with(ZPUB, "02aa7ed3"), "wallet-key-not-public", {}),
     "a key not compressed": (_with(ZPUB, at=45, byte=4), "wallet-key-invalid",

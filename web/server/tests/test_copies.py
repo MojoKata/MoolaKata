@@ -621,7 +621,7 @@ def test_a_linked_users_card_its_worker_refuses_is_this_servers_refusal(server, 
 
     monkeypatch.setattr(workers, "forward", broken)
     r = jane.get(path)
-    assert (r.status_code, r.json()["code"]) == (503, "worker")
+    assert (r.status_code, r.json()["code"]) == (503, "window-answer-unread")
     body = json.dumps(
         {"code": "resource-not-found", "detail": msg.text("resource-not-found")}
     ).encode()

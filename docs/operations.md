@@ -226,7 +226,7 @@ unlock with a `refusing to unlock:` line, staying locked (§5.1).
   Whether it is ready is `/healthz`'s own answer. From outside,
   point an uptime monitor (Uptime Kuma, for example) at `https://<your address>/healthz`: it
   answers `{"status": "ok"}` once the server is unlocked and ready, 503 with
-  `"server-re-encrypting-busy"` while a re-encryption runs at the unlock, 503 with `"starting"` between
+  `"re-encrypting"` while a re-encryption runs at the unlock, 503 with `"starting"` between
   the unlock and readiness, for a few seconds, 503 with `"locked"` while it
   waits for the phrase, which is how anyone learns that a reboot happened and the phrase is
   needed, and 503 with `"uninitialized"` on a new server, until its welcome makes the key.
