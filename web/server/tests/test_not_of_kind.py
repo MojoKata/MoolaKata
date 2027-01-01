@@ -19,14 +19,17 @@ from moolakata.ui import items as UI
 from moolakata.ui import loans as UL
 from moolakata.ui import transactions as UT
 
-WORDS = msg.text("not-of-kind")
+WORDS = msg.text("field-not-of-kind")
+
+# A today no closing date here passes (S14.9.5).
+TODAY = dt.date(2026, 10, 20)
 
 
 def refused(field: str) -> list[tuple[str, str, str]]:
-    return [(field, "not-of-kind", WORDS)]
+    return [(field, "field-not-of-kind", WORDS)]
 
 
-def got(errors: list[FieldError], code: str = "not-of-kind") -> list[tuple[str, str, str]]:
+def got(errors: list[FieldError], code: str = "field-not-of-kind") -> list[tuple[str, str, str]]:
     return [(e.field, e.code, e.message) for e in errors if e.code == code]
 
 
@@ -42,7 +45,7 @@ def raised(fn) -> list[FieldError]:
 
 
 def test_the_words_are_moolakatas_own_for_every_field_not_of_its_kind():
-    assert words.text("not-of-kind") == WORDS
+    assert words.text("field-not-of-kind") == WORDS
 
 
 @pytest.mark.parametrize("empty", [None, "", []])
@@ -73,7 +76,7 @@ def test_a_field_with_a_value_is_sent_and_refused_unless_its_kind_has_it(value):
 )
 def test_a_field_only_another_account_type_has_is_refused_at_it(type_, field, value):
     body = UA.AccountRecord(name="A", type=type_, **{field: value})
-    assert got(UA._check(body)) == refused(field)
+    assert got(UA._check(body, TODAY)) == refused(field)
 
 
 @pytest.mark.parametrize(
@@ -88,14 +91,14 @@ def test_a_field_only_another_account_type_has_is_refused_at_it(type_, field, va
     ],
 )
 def test_a_types_own_fields_and_empty_others_are_taken(type_, fields):
-    assert got(UA._check(UA.AccountRecord(name="A", type=type_, **fields))) == []
+    assert got(UA._check(UA.AccountRecord(name="A", type=type_, **fields), TODAY)) == []
 
 
 def test_a_change_is_refused_only_the_foreign_fields_it_sends():
     """A change's checks read what it sends (`sent`): one it leaves isn't judged."""
     body = UA.AccountRecord(name="A", type="checking", withdrawalsAMonth=6)
-    assert got(UA._check(body, {"name"})) == []
-    assert got(UA._check(body, {"withdrawalsAMonth"})) == refused("withdrawalsAMonth")
+    assert got(UA._check(body, TODAY, {"name"})) == []
+    assert got(UA._check(body, TODAY, {"withdrawalsAMonth"})) == refused("withdrawalsAMonth")
 
 
 # An item's acquisition, valuation and account (S1.10.1, S1.10.2)
@@ -296,5 +299,5 @@ def test_a_setting_another_driver_reads_is_refused_at_it_and_one_none_reads_too(
     errors = raised(lambda: UC._check_settings("schwab", {"appKey": "k", "url": "https://x"}))
     assert got(errors) == refused("settings.url")
     errors = raised(lambda: UC._check_settings("schwab", {"appKey": "k", "color": "red"}))
-    assert [(e.field, e.code) for e in errors] == [("settings.color", "invalid-extra-forbidden")]
+    assert [(e.field, e.code) for e in errors] == [("settings.color", "input.field-unknown")]
     assert UC._check_settings("schwab", {"appKey": " k ", "url": None}) == {"appKey": "k"}

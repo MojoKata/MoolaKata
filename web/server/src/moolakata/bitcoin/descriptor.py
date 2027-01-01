@@ -40,7 +40,7 @@ def checksum(desc: str) -> str:
     for ch in desc:
         pos = INPUT_CHARSET.find(ch)
         if pos == -1:
-            raise bk.Refused("descriptor-character")
+            raise bk.Refused("descriptor-character-invalid")
         c = _polymod(c, pos & 31)
         cls = cls * 3 + (pos >> 5)
         clscount += 1
@@ -118,7 +118,7 @@ def taproot(pub: bytes) -> str:
     internal = bk._point(b"\x02" + x)
     t = int.from_bytes(_tagged("TapTweak", x), "big")
     if t >= bk.N:
-        raise bk.Refused("descriptor-taproot-key")
+        raise bk.Refused("descriptor-taproot-key-invalid")
     q = bk._add(internal, bk._mul(t))
     return bk.segwit_encode(1, q[0].to_bytes(32, "big"))
 
@@ -145,16 +145,16 @@ def _key(text: str) -> tuple[Key, str]:
         raise bk.Refused("descriptor-key-unread")
     fp, path, xpub, rest = m.groups()
     if xpub[:4] in ("xprv", "tprv", "yprv", "zprv"):
-        raise bk.Refused("private-key", where="descriptor-extended")
+        raise bk.Refused("keys-not-public", where="descriptor-extended")
     if len(xpub) in (51, 52) and xpub[0] in "5KLc9":
-        raise bk.Refused("private-key", where="descriptor")
+        raise bk.Refused("keys-not-public", where="descriptor")
     if not xpub.startswith("xpub"):
         if xpub.startswith("tpub"):
-            raise bk.Refused("testnet", what="keys")
-        raise bk.Refused("descriptor-key-kind")
+            raise bk.Refused("keys-not-mainnet", what="keys")
+        raise bk.Refused("descriptor-key-not-xpub")
     # An ending is one of these as written: none is hardened, so none is read in h or H.
     if rest not in ENDINGS:
-        raise bk.Refused("descriptor-ending")
+        raise bk.Refused("descriptor-ending-invalid")
     origin = f"[{fp}{path}]" if fp else ""
     return Key(origin, xpub, bk.extended(xpub)), rest
 
@@ -164,33 +164,33 @@ def parse(text: str) -> Descriptor:
     text = "".join(text.split())
     body, _, given = text.partition("#")
     if given and checksum(body) != given:
-        raise bk.Refused("descriptor-checksum")
+        raise bk.Refused("descriptor-checksum-mismatch")
     m = re.match(r"^(\w+)\((.*)\)$", body)
     if not m:
-        raise bk.Refused("descriptor-kind")
+        raise bk.Refused("descriptor-kind-unsupported")
     outer, inner = m.groups()
     if outer == "sh":
         m2 = re.match(r"^wpkh\((.*)\)$", inner)
         if not m2:
-            raise bk.Refused("descriptor-sh")
+            raise bk.Refused("descriptor-sh-unsupported")
         outer, inner = "sh-wpkh", m2.group(1)
     if outer in ("pkh", "wpkh", "tr", "sh-wpkh"):
         if "," in inner:
-            raise bk.Refused("descriptor-tr-scripts")
+            raise bk.Refused("descriptor-tr-scripts-unsupported")
         k, ending = _key(inner)
         return Descriptor(outer, (k,), ENDINGS[ending], 1, ending)
     if outer == "wsh":
         mm = MULTI.match(inner)
         if not mm:
-            raise bk.Refused("descriptor-wsh")
+            raise bk.Refused("descriptor-wsh-unsupported")
         kind, k, rest = mm.groups()
         parsed = [_key(x) for x in _split_top(rest)]
         endings = {e for _, e in parsed}
         threshold = int(k)
         if len(endings) != 1 or not 1 <= threshold <= len(parsed) <= 15:
-            raise bk.Refused("descriptor-multisig")
+            raise bk.Refused("descriptor-multisig-invalid")
         ending = endings.pop()
         return Descriptor(
             f"wsh-{kind}", tuple(k for k, _ in parsed), ENDINGS[ending], threshold, ending
         )
-    raise bk.Refused("descriptor-outer", outer=outer)
+    raise bk.Refused("descriptor-outer-unsupported", outer=outer)

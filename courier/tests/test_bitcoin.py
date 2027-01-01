@@ -161,7 +161,7 @@ def test_a_public_explorer_is_reached_over_https_only_and_is_not_typed():
 
 # The codes a bitcoin call that does not name its source and addresses whole is refused with,
 # one problem each (courier/protocol.md §7).
-INVALID = {"bitcoin-addresses-mainnet", "bitcoin-addresses-too-many", "bitcoin-source-missing",
+INVALID = {"bitcoin-addresses-not-mainnet", "bitcoin-addresses-too-many", "bitcoin-source-missing",
            "certificate-not-sha256", "esplora-address-missing", "explorer-https-only",
            "node-host-missing", "node-port-missing", "node-tls-missing", "node-user-invalid",
            "node-wallet-invalid", "node-wallet-missing", "stub-moment-missing"}  # fmt: skip

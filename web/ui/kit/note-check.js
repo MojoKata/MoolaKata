@@ -82,49 +82,51 @@ export function checkNote(doc) {
   /** @param {any} n @param {string} at @param {string} allowed @param {number} depth */
   const walk = (n, at, allowed, depth) => {
     if (!n || typeof n !== 'object' || Array.isArray(n)) {
-      return problems.push(text('note-structure', { at, why: 'not-node' }));
+      return problems.push(text('note-structure-invalid', { at, why: 'not-node' }));
     }
     const extra = Object.keys(n).filter((k) => !KEYS.has(k));
     if (extra.length) {
-      problems.push(text('note-structure', { at, why: 'unknown', keys: extra.join(', ') }));
+      problems.push(text('note-structure-invalid', { at, why: 'unknown', keys: extra.join(', ') }));
     }
     const spec = nodes[n.type];
     if (!spec || n.type === 'doc') {
-      return problems.push(text('note-structure', { at, why: 'kind', type: String(n.type) }));
+      return problems.push(
+        text('note-structure-invalid', { at, why: 'kind', type: String(n.type) }),
+      );
     }
     const here = `${at}.${n.type}`;
     checkAttrs(n, spec, here, problems);
     if (n.type === 'text') {
       if (typeof n.text !== 'string' || !n.text) {
-        problems.push(text('note-structure', { at: here, why: 'no-text' }));
+        problems.push(text('note-structure-invalid', { at: here, why: 'no-text' }));
       } else chars += [...n.text].length;
     } else if (n.text !== undefined) {
-      problems.push(text('note-structure', { at: here, why: 'text-here' }));
+      problems.push(text('note-structure-invalid', { at: here, why: 'text-here' }));
     }
     if (n.marks !== undefined) checkMarks(n.marks, allowed, here, marks, problems);
     const list = n.type === 'bullets' || n.type === 'numbers';
     const deep = depth + (list ? 1 : 0);
     if (list && deep > SPEC.limits.listDepth) {
-      problems.push(text('note-list-depth', { most: SPEC.limits.listDepth }));
+      problems.push(text('note-lists-too-deep', { most: SPEC.limits.listDepth }));
     }
     if (spec.content) children(n, here, spec, deep);
     else if (n.content !== undefined) {
-      problems.push(text('note-structure', { at: here, why: 'content-here' }));
+      problems.push(text('note-structure-invalid', { at: here, why: 'content-here' }));
     }
   };
   /** @param {any} n @param {string} at @param {any} spec @param {number} depth */
   const children = (n, at, spec, depth) => {
     const content = n.content ?? [];
     if (!Array.isArray(content)) {
-      return problems.push(text('note-structure', { at, why: 'content-list' }));
+      return problems.push(text('note-structure-invalid', { at, why: 'content-list' }));
     }
     const rule = /** @type {Term[]} */ (RULES.get(n.type));
     const seen = content.map((/** @type {any} */ c) => c?.type);
     if (!follows(seen, rule)) {
       problems.push(
         seen.length
-          ? text('note-structure', { at, why: 'cannot-hold', kinds: seen.join(', ') })
-          : text('note-structure', { at, why: 'empty' }),
+          ? text('note-structure-invalid', { at, why: 'cannot-hold', kinds: seen.join(', ') })
+          : text('note-structure-invalid', { at, why: 'empty' }),
       );
     }
     content.forEach((/** @type {any} */ c, /** @type {number} */ i) =>
@@ -137,7 +139,9 @@ export function checkNote(doc) {
   const d = /** @type {any} */ (doc);
   const extra = Object.keys(d).filter((k) => k !== 'type' && k !== 'content');
   if (extra.length) {
-    problems.push(text('note-structure', { at: 'doc', why: 'unknown', keys: extra.join(', ') }));
+    problems.push(
+      text('note-structure-invalid', { at: 'doc', why: 'unknown', keys: extra.join(', ') }),
+    );
   }
   children(d, 'doc', nodes.doc, 0);
   if (chars > SPEC.limits.chars) {
@@ -145,7 +149,7 @@ export function checkNote(doc) {
   }
   const bytes = new TextEncoder().encode(JSON.stringify(doc)).length;
   if (bytes > SPEC.limits.bytes) {
-    problems.push(text('note-formatting', { most: SPEC.limits.bytes }));
+    problems.push(text('note-formatting-too-long', { most: SPEC.limits.bytes }));
   }
   return { chars, problems };
 }
@@ -158,7 +162,7 @@ function checkAttrs(n, spec, at, problems) {
   if (n.attrs === undefined) {
     if (spec.attrs) {
       problems.push(
-        text('note-structure', {
+        text('note-structure-invalid', {
           at,
           why: 'attrs-missing',
           keys: Object.keys(spec.attrs).join(', '),
@@ -168,19 +172,20 @@ function checkAttrs(n, spec, at, problems) {
     return;
   }
   if (!n.attrs || typeof n.attrs !== 'object' || !spec.attrs) {
-    return problems.push(text('note-structure', { at, why: 'attrs-here' }));
+    return problems.push(text('note-structure-invalid', { at, why: 'attrs-here' }));
   }
   for (const [k, v] of Object.entries(n.attrs)) {
-    if (!(k in spec.attrs)) problems.push(text('note-structure', { at, why: 'unknown', keys: k }));
-    else if (!spec.attrs[k].includes(v)) {
+    if (!(k in spec.attrs)) {
+      problems.push(text('note-structure-invalid', { at, why: 'unknown', keys: k }));
+    } else if (!spec.attrs[k].includes(v)) {
       problems.push(
-        text('note-structure', { at, why: 'attr-value', key: k, value: JSON.stringify(v) }),
+        text('note-structure-invalid', { at, why: 'attr-value', key: k, value: JSON.stringify(v) }),
       );
     }
   }
   for (const k of Object.keys(spec.attrs)) {
     if (!(k in n.attrs)) {
-      problems.push(text('note-structure', { at, why: 'attrs-missing', keys: k }));
+      problems.push(text('note-structure-invalid', { at, why: 'attrs-missing', keys: k }));
     }
   }
 }
@@ -192,38 +197,42 @@ function checkAttrs(n, spec, at, problems) {
  * @param {string} at @param {Record<string, any>} marks @param {string[]} problems
  */
 function checkMarks(list, allowed, at, marks, problems) {
-  if (!Array.isArray(list)) return problems.push(text('note-structure', { at, why: 'marks-list' }));
+  if (!Array.isArray(list)) {
+    return problems.push(text('note-structure-invalid', { at, why: 'marks-list' }));
+  }
   if (list.length && allowed !== '_') {
-    return problems.push(text('note-structure', { at, why: 'marks-here' }));
+    return problems.push(text('note-structure-invalid', { at, why: 'marks-here' }));
   }
   const seen = new Set();
   for (const m of list) {
     if (!m || typeof m !== 'object' || !marks[m.type]) {
-      problems.push(text('note-structure', { at, why: 'mark-unknown', type: String(m?.type) }));
+      problems.push(
+        text('note-structure-invalid', { at, why: 'mark-unknown', type: String(m?.type) }),
+      );
       continue;
     }
     if (seen.has(m.type)) {
-      problems.push(text('note-structure', { at, why: 'mark-twice', type: m.type }));
+      problems.push(text('note-structure-invalid', { at, why: 'mark-twice', type: m.type }));
     }
     seen.add(m.type);
     const extra = Object.keys(m).filter((k) => k !== 'type' && k !== 'attrs');
     if (extra.length) {
-      problems.push(text('note-structure', { at, why: 'unknown', keys: extra.join(', ') }));
+      problems.push(text('note-structure-invalid', { at, why: 'unknown', keys: extra.join(', ') }));
     }
     if (m.type !== 'link') {
       if (m.attrs !== undefined) {
-        problems.push(text('note-structure', { at, why: 'mark-attrs', type: m.type }));
+        problems.push(text('note-structure-invalid', { at, why: 'mark-attrs', type: m.type }));
       }
       continue;
     }
     const a = m.attrs ?? {};
     const keys = Object.keys(a);
     const one = keys.length === 1 && (keys[0] === 'href' || keys[0] === 'page');
-    if (!one) problems.push(text('note-structure', { at, why: 'link-target' }));
+    if (!one) problems.push(text('note-structure-invalid', { at, why: 'link-target' }));
     else if (keys[0] === 'href' && !isHref(a.href)) {
-      problems.push(text('note-structure', { at, why: 'link-href' }));
+      problems.push(text('note-structure-invalid', { at, why: 'link-href' }));
     } else if (keys[0] === 'page' && !isPage(a.page)) {
-      problems.push(text('note-structure', { at, why: 'link-page' }));
+      problems.push(text('note-structure-invalid', { at, why: 'link-page' }));
     }
   }
 }

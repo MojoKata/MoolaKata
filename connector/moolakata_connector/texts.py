@@ -6,8 +6,8 @@ code and its values, never words. The table holds the connector's own words only
 server sent is said in the server's words, as they came.
 
 A Connection's state goes to the server as its code and values (protocol §4.2), never words:
-the server says it from its own table, where each code of `REPORTED` is `said-connector-<code>` with
-these words, a test holding the two alike."""
+the server says it from its own table, where each code of `REPORTED` is a `connection.` code
+with these words, a test holding the two alike."""
 
 import json
 from decimal import Decimal, InvalidOperation
@@ -48,14 +48,17 @@ def _duration(value: Any, style: str | None) -> str:
 MESSAGES = Messages(TABLE, types={"duration": _duration}, tags=_DATA["tags"])
 
 # Every code a Connection's state is reported by (protocol §4.2): the server's table holds each
-# as `said-connector-<code>`, with the same words.
+# as a `connection.` code (a problem's code taking the family), with the same words.
 REPORTED = frozenset({
-    "credentials-received", "credentials-waited", "credentials-host-moved", "box-other-connector",
-    "box-other-server", "box-older", "driver-failed", "file-refused", "files-waiting",
-    "files-dropped", "statements", "statements-left-out", "ofx-no-account", "ofx-not-https",
-    "ofx-answered", "ofx-sign-in", "ofx-second-factor", "ofx-refused", "ofx-statement-refused",
-    "ofx-value-unsendable", "ofx-value-line-break", "schwab-answered", "schwab-no-code",
-    "schwab-other-sign-in", "schwab-sign-in-expired", "schwab-sign-in-refused",
+    "connection.credentials-received", "connection.credentials-waited", "credentials-host-changed",
+    "box-connector-other",
+    "box-server-other", "box-older", "driver-failed", "file-refused", "connection.files-waiting",
+    "connection.files-dropped", "connection.statements", "connection.statements-left-out",
+    "connection.ofx-no-account", "ofx-not-https",
+    "ofx-http-refused", "ofx-sign-in-refused", "ofx-second-factor-unsupported", "ofx-refused",
+    "ofx-statement-refused",
+    "ofx-value-unsendable", "ofx-value-not-one-line", "schwab-http-refused", "schwab-no-code",
+    "schwab-sign-in-other", "schwab-sign-in-expired", "schwab-sign-in-refused",
     "schwab-token-refused", "host-unresolved", "host-refused", "host-no-ipv4", "host-not-reached",
     "address-not-https", "answer-too-slow", "answer-too-large",
 })  # fmt: skip

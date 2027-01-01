@@ -70,9 +70,9 @@ def test_a_private_tag_isnt_made_while_a_public_one_has_its_name_nor_twice(world
     dining = tags.make(s, john, "dining", public=True)
     assert dining.public and dining.ownerId == john
     for owner, name, public, code in (
-        (jane, "DINING", False, "tag-public"),
-        (john, "dining", True, "tag-public"),
-        (jane, "dining", True, "tag-public"),
+        (jane, "DINING", False, "tag-public-taken"),
+        (john, "dining", True, "tag-public-taken"),
+        (jane, "dining", True, "tag-public-taken"),
     ):
         with pytest.raises(Problem) as e:
             tags.make(s, owner, name, public=public)

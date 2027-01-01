@@ -2,7 +2,7 @@ about = """A credit union's answer for a checking account, written in Windows-12
 with SGML's escapes in the payees (& and < >) and a letter outside ASCII."""
 account = { type = "checking", institution = "Credit union" }
 settings = { url = "https://ofx.cu.example/ofx", org = "CU", fid = "1204", accountType = "CHECKING", accountId = "00001204", bankId = "101000695" }
-driver = { state = "ok", code = "statements", values = { n = 1 } }
+driver = { state = "ok", code = "connection.statements", values = { n = 1 } }
 
 [expect]
 transactions = [

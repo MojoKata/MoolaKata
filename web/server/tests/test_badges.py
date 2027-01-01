@@ -7,7 +7,7 @@ import datetime as dt
 
 import pytest
 from conftest import make_user, sign_in
-from edits import attach, change, detach, make, option_trade, remove, saved, share
+from edits import attach, change, detach, make, option_trade, plain, remove, saved, share
 from test_accounts import add, new_account
 from test_documents import png, upload
 from test_taxbooks import book as tax_book
@@ -97,7 +97,7 @@ def test_documents_counts_the_persons_own_inbox_and_never_anothers(two):
     assert badges(jane)["documents"] == len(inbox) == 2
     [line] = [a for a in jane.get("/ui/api/dashboard").json()["attention"]
               if a["kind"] == "documents-inbox"]  # fmt: skip
-    assert (line["count"], line["text"], line["link"]) == (
+    assert (line["count"], plain(line["text"]), line["link"]) == (
         2,
         "2 documents in the inbox",
         "/ui/documents?show=inbox",

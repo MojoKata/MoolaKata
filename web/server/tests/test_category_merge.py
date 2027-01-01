@@ -365,7 +365,7 @@ REFUSALS = [
         "lonely",
         "lonely",
         {},
-        (422, "into", "merge-itself", msg.text("merge-itself")),
+        (422, "into", "merge-target-is-itself", msg.text("merge-target-is-itself")),
     ),
     (
         "into one deleted",
@@ -379,7 +379,12 @@ REFUSALS = [
         "lonely",
         "wage",
         {},
-        (422, "into", "merge-kind", msg.text("merge-kind", {"kind": "expense"})),
+        (
+            422,
+            "into",
+            "merge-target-kind-other",
+            msg.text("merge-target-kind-other", {"kind": "expense"}),
+        ),
     ),
     (
         "a parent into a child",
@@ -389,8 +394,8 @@ REFUSALS = [
         (
             422,
             "into",
-            "merge-level",
-            msg.text("merge-level"),
+            "merge-levels-too-many",
+            msg.text("merge-levels-too-many"),
         ),
     ),
     (
@@ -398,14 +403,14 @@ REFUSALS = [
         "pet",
         "pets",
         {"dog": "dogs"},
-        (422, "children", "merge-children", msg.text("merge-children")),
+        (422, "children", "merge-children-not-placed", msg.text("merge-children-not-placed")),
     ),
     (
         "a child not its own",
         "lonely",
         "pets",
         {"dog": "dogs"},
-        (422, "children", "merge-children", msg.text("merge-children")),
+        (422, "children", "merge-children-not-placed", msg.text("merge-children-not-placed")),
     ),
     (
         "into a child outside the target",
@@ -424,7 +429,12 @@ REFUSALS = [
         "pet",
         "pets",
         {"dog": "dogs", "toy": "dogs"},
-        (422, "children.toy", "merge-kind", msg.text("merge-kind", {"kind": "savings"})),
+        (
+            422,
+            "children.toy",
+            "merge-target-kind-other",
+            msg.text("merge-target-kind-other", {"kind": "savings"}),
+        ),
     ),
     (
         "a child kept beside its namesake",
@@ -446,8 +456,8 @@ REFUSALS = [
         (
             422,
             None,
-            "category-kept-merge",
-            msg.text("category-kept-merge", {"counted_in": "a gift plan's spending"}),
+            "category-merge-in-use",
+            msg.text("category-merge-in-use", {"counted_in": "a gift plan's spending"}),
         ),
     ),
 ]
@@ -488,9 +498,9 @@ def test_a_child_the_server_counts_in_moves_but_is_never_merged_away(people):
     assert answer(merge(admin, housing, other["id"], {**kids, tax: homes["id"]})) == (
         422,
         f"children.{tax}",
-        "category-kept-merge-moves",
+        "category-merge-moves-kept",
         msg.text(
-            "category-kept-merge-moves",
+            "category-merge-moves-kept",
             {"name": "Property tax", "counted_in": "a loan payment's escrow for property tax"},
         ),
     )
@@ -507,8 +517,8 @@ def test_only_an_admin_merges_and_a_stale_one_is_refused(people):
     assert answer(merge(jane, source, pets["id"])) == (
         403,
         None,
-        "admins-only-merge",
-        msg.text("admins-only-merge"),
+        "category-merge-admins-only",
+        msg.text("category-merge-admins-only"),
     )
     assert next(x for x in admin.get("/ui/api/categories").json()["items"] if x["id"] == pet["id"])[
         "allowed"
@@ -518,8 +528,8 @@ def test_only_an_admin_merges_and_a_stale_one_is_refused(people):
     r = merge(admin, {"id": ids.new_id("Cat"), "version": 1}, pets["id"])
     assert (r.status_code, r.json()["code"], r.json()["detail"]) == (
         404,
-        "not-found",
-        msg.text("not-found"),
+        "resource-not-found",
+        msg.text("resource-not-found"),
     )
 
 
@@ -889,9 +899,9 @@ def test_the_preview_leaves_out_deleted_budgets_and_sorts_by_name(people):
 def test_a_refused_merge_reads_as_its_parts():
     from moolakata.categories import Refused
 
-    e = Refused("into", "merge-kind", {"kind": "expense"})
-    assert (e.field, e.code, e.values) == ("into", "merge-kind", {"kind": "expense"})
-    assert e.args == ("into", "merge-kind", {"kind": "expense"})
+    e = Refused("into", "merge-target-kind-other", {"kind": "expense"})
+    assert (e.field, e.code, e.values) == ("into", "merge-target-kind-other", {"kind": "expense"})
+    assert e.args == ("into", "merge-target-kind-other", {"kind": "expense"})
 
 
 def test_a_second_merge_reads_only_the_live_lines(people, server):

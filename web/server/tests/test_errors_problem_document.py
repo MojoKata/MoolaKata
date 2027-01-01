@@ -56,7 +56,7 @@ def test_a_server_error_is_logged_as_a_warning_and_every_other_problem_as_info(c
 def test_a_route_outside_the_save_refuses_its_request_in_moolakatas_own_words():
     """R3.7 (GH #840 item 2): a request model's refusal on any route has the code the save
     keeps for its kind, never the checking library's words; a kind without a code of its own
-    is `invalid-value`; JSON that doesn't parse is 400."""
+    is `input.value-invalid`; JSON that doesn't parse is 400."""
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
     from pydantic import BaseModel, Field
@@ -78,12 +78,16 @@ def test_a_route_outside_the_save_refuses_its_request_in_moolakatas_own_words():
 
     c = TestClient(app)
     r = c.post("/x", json={"count": "x", "size": 1, "when": 5})
-    assert (r.status_code, r.json()["code"], r.json()["values"]) == (422, "invalid-request", {})
+    assert (r.status_code, r.json()["code"], r.json()["values"]) == (
+        422,
+        "input.request-invalid",
+        {},
+    )
     assert [(e["field"], e["code"], e["values"]) for e in r.json()["errors"]] == [
-        ("name", "invalid-missing", {}),
-        ("count", "invalid-int-parsing", {}),
-        ("size", "invalid-greater-than-equal", {"ge": 3}),  # its bound named (R3.11)
-        ("when", "invalid-value", {}),
+        ("name", "input.value-required", {}),
+        ("count", "input.value-not-whole", {}),
+        ("size", "input.value-below-minimum", {"ge": 3}),  # its bound named (R3.11)
+        ("when", "input.value-invalid", {}),
     ]
     r = c.post("/x", content=b"{", headers={"content-type": "application/json"})
-    assert r.status_code == 400 and r.json()["errors"][0]["code"] == "invalid-json-invalid"
+    assert r.status_code == 400 and r.json()["errors"][0]["code"] == "input.body-not-json"

@@ -98,7 +98,7 @@ def test_a_birthday_plan_is_one_persons_and_dated_by_their_birthday(doe):
     assert p["givers"] == [doe.jane_id] and p["access"]["writable"] and not p["past"]
     for receivers in ([], [doe.lisa, doe.bart]):
         r = make(doe.jane, "GfPln", occasion="birthday", receivers=receivers)
-        assert refused(r) == [("receivers", "receivers-count")]
+        assert refused(r) == [("receivers", "receivers-count-invalid")]
 
 
 def test_a_birthday_already_past_this_year_is_next_years_and_none_without_a_birthday(doe):
@@ -127,9 +127,9 @@ def test_a_wedding_plan_is_the_married_couples_and_dated_by_their_marriage(doe):
         {"date": "2027-06-14", "days": 246, "turns": 18},
     )
     r = make(dave, "GfPln", occasion="wedding", receivers=[doe.lisa, doe.bart])
-    assert refused(r) == [("receivers", "wedding-couple")]
+    assert refused(r) == [("receivers", "receivers-not-couple")]
     r = make(dave, "GfPln", occasion="wedding", receivers=[doe.jane_p])
-    assert refused(r) == [("receivers", "receivers-count")]
+    assert refused(r) == [("receivers", "receivers-count-invalid")]
 
 
 def test_a_holiday_plan_has_one_or_more_receivers_and_the_holidays_date(doe):
@@ -145,7 +145,7 @@ def test_a_holiday_plan_has_one_or_more_receivers_and_the_holidays_date(doe):
     r = make(doe.jane, "GfPln", occasion="holiday", holiday="festivus", receivers=[doe.lisa])
     assert refused(r) == [("holiday", "holiday-invalid")]
     r = make(doe.jane, "GfPln", occasion="holiday", holiday="christmas", receivers=[])
-    assert refused(r) == [("receivers", "receivers-count")]
+    assert refused(r) == [("receivers", "receivers-count-invalid")]
 
 
 def test_a_custom_plan_has_its_own_date_from_the_year_it_began(doe):
@@ -174,7 +174,7 @@ def test_a_custom_plan_has_its_own_date_from_the_year_it_began(doe):
         ({"month": 2, "day": 30}, [("day", "day-not-in-month")]),
         ({"year": 1899}, [("year", "year-invalid")]),
         ({"year": 2127}, [("year", "year-invalid")]),
-        ({"holiday": "christmas"}, [("holiday", "not-of-kind")]),
+        ({"holiday": "christmas"}, [("holiday", "field-not-of-kind")]),
         ({"leadDays": -1}, [("leadDays", "lead-invalid")]),
         ({"leadDays": 121}, [("leadDays", "lead-invalid")]),
     ],
@@ -193,7 +193,7 @@ def test_a_field_its_occasion_doesnt_have_is_refused_at_it(doe, occasion):
     if occasion != "holiday":
         extra["holiday"] = "christmas"
     r = make(doe.jane, "GfPln", occasion=occasion, receivers=[doe.lisa], **extra)
-    assert {f for f, code in refused(r) if code == "not-of-kind"} == set(extra)
+    assert {f for f, code in refused(r) if code == "field-not-of-kind"} == set(extra)
 
 
 def test_a_plans_lead_time_runs_0_to_120_days_and_its_notes_blank_are_none(doe):
@@ -261,7 +261,7 @@ def test_givers_read_and_change_the_plan_and_others_never_see_it(doe, server):
 
 def test_whoever_makes_a_plan_is_one_of_its_givers(doe):
     r = make(doe.jane, "GfPln", receivers=[doe.lisa], givers=[doe.john_id])
-    assert refused(r) == [("givers", "giver-self")]
+    assert refused(r) == [("givers", "givers-without-you")]
     r = make(doe.jane, "GfPln", receivers=[doe.lisa], givers=[])
     assert refused(r) == [("givers", "givers-missing")]
 
@@ -280,15 +280,17 @@ def test_a_receivers_own_user_is_refused_as_a_giver(doe):
     """S7.8.5: John receives in his birthday plan, so he can't give in it; nor can a plan
     made to John's birthday by Jane add him later, nor make him its receiver while he gives."""
     r = make(doe.jane, "GfPln", receivers=[doe.john_p], givers=[doe.jane_id, doe.john_id])
-    assert refused(r) == [("givers", "giver-receives")]
-    assert r.json()["errors"][0]["message"] == msg.text("giver-receives", {"displayName": "John"})
+    assert refused(r) == [("givers", "giver-is-receiver")]
+    assert r.json()["errors"][0]["message"] == msg.text(
+        "giver-is-receiver", {"displayName": "John"}
+    )
     p = plan(doe.jane, [doe.john_p])
     r = change(doe.jane, "GfPln", p, givers={"add": [doe.john_id], "remove": []})
-    assert refused(r) == [("givers", "giver-receives")]
+    assert refused(r) == [("givers", "giver-is-receiver")]
     xmas = plan(doe.jane, [doe.lisa], "holiday", holiday="christmas",
                 givers=[doe.jane_id, doe.john_id])  # fmt: skip
     r = change(doe.jane, "GfPln", xmas, receivers={"add": [doe.john_p], "remove": []})
-    assert refused(r) == [("givers", "giver-receives")]
+    assert refused(r) == [("givers", "giver-is-receiver")]
 
 
 def test_a_giver_group_holding_a_receiver_counts_only_its_other_members(doe, server, admin_client):
@@ -362,7 +364,7 @@ def test_a_plan_with_no_budget_has_none_not_zero(doe):
         ({"amount": "-1"}, [("amount", "amount-invalid")]),
         ({"year": 1899}, [("year", "year-invalid")]),
         ({"year": 2127}, [("year", "year-invalid")]),
-        ({"personId": "me"}, [("personId", "not-a-receiver")]),
+        ({"personId": "me"}, [("personId", "receiver-not-in-plan")]),
     ],
 )
 def test_a_budgets_fields_are_refused_at_each(doe, fields, errors):

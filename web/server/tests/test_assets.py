@@ -255,7 +255,7 @@ def test_a_gifts_held_from_day_is_kept_and_refused_off_a_gift_or_after_it(jane):
     refused_at = lambda r: {(e["field"], e["code"]) for e in r.json()["errors"]}  # noqa: E731
     r = make(jane, "Item", accountId=coll["id"], name="Cup", acquiredOn="2024-01-10",
              costBasis="1", heldFrom="2001-05-01")  # fmt: skip
-    assert r.status_code == 422 and refused_at(r) == {("heldFrom", "not-of-kind")}
+    assert r.status_code == 422 and refused_at(r) == {("heldFrom", "field-not-of-kind")}
     r = make(jane, "Item", accountId=coll["id"], name="Cup", acquiredOn="2024-01-10",
              costBasis="1", acquiredHow="gift", heldFrom="2024-01-11")  # fmt: skip
     assert r.status_code == 422 and refused_at(r) == {("heldFrom", "held-from-after")}
@@ -319,13 +319,13 @@ def test_a_homes_residence_periods_are_kept_with_it_and_refused_outside_its_days
         body = {"itemId": rental["id"], "personId": me, "fromDate": "2023-01-01", **kw}
         return _codes(make(jane, "RsPrd", **body))
 
-    assert refusal(itemId=coin["id"]) == [("itemId", "not-a-home")]
+    assert refusal(itemId=coin["id"]) == [("itemId", "item-not-home")]
     assert refusal(personId=new_id("Persn")) == [("personId", "person-invalid")]
     days = {"fromDate": "2020-01-09", "toDate": "2020-01-20"}  # before Elm St's first: no overlap
-    assert refusal(**days) == [("fromDate", "before-acquired")]
-    assert refusal(fromDate=TOMORROW) == [("fromDate", "date-ahead")]
+    assert refusal(**days) == [("fromDate", "date-before-acquired")]
+    assert refusal(fromDate=TOMORROW) == [("fromDate", "date-today-or-earlier-required")]
     assert refusal(toDate="2022-12-31") == [("toDate", "end-before-start")]
-    assert refusal(toDate=TOMORROW) == [("toDate", "date-ahead")]
+    assert refusal(toDate=TOMORROW) == [("toDate", "date-today-or-earlier-required")]
     # Between the two it fits; a change is checked against the others, never itself.
     between = _period(jane, rental["id"], me, fromDate="2023-01-01", toDate="2024-02-29")
     assert between.status_code == 200, between.text
@@ -335,9 +335,9 @@ def test_a_homes_residence_periods_are_kept_with_it_and_refused_outside_its_days
     saved(sell(jane, home["id"], "2026-06-01", "400000"))
     period = jane.get(f"/ui/api/items/{home['id']}").json()["residencePeriods"][-1]
     r = change(jane, "RsPrd", {**period, "itemId": home["id"]}, toDate="2026-06-02")
-    assert _codes(r) == [("toDate", "after-sold")]
+    assert _codes(r) == [("toDate", "date-after-sold")]
     r = change(jane, "RsPrd", {**period, "itemId": home["id"]}, fromDate="2026-06-02")
-    assert _codes(r) == [("fromDate", "after-sold")]
+    assert _codes(r) == [("fromDate", "date-after-sold")]
     out = saved(change(jane, "RsPrd", {**period, "itemId": home["id"]}, toDate="2026-06-01"))
     saved(remove(jane, "RsPrd", {**out, "itemId": home["id"]}))
     assert len(jane.get(f"/ui/api/items/{home['id']}").json()["residencePeriods"]) == 1
@@ -483,8 +483,8 @@ def test_a_period_outside_both_ends_is_refused_at_both_at_once(jane):
         jane, "RsPrd", {**p, "itemId": home["id"]}, fromDate="2015-01-01", toDate="2021-12-31"
     )
     assert refused(r) == [
-        ("fromDate", "before-acquired", msg.text("before-acquired")),
-        ("toDate", "after-sold", msg.text("after-sold")),
+        ("fromDate", "date-before-acquired", msg.text("date-before-acquired")),
+        ("toDate", "date-after-sold", msg.text("date-after-sold")),
     ]
 
 
@@ -863,7 +863,11 @@ def test_an_items_form_is_refused_at_every_field_at_once(jane):
     assert refusals(r) == [
         ("name", "name-required", msg.text("name-required")),
         ("acquiredHow", "how-invalid", msg.text("how-invalid")),
-        ("acquiredOn", "date-ahead", msg.text("date-ahead")),
+        (
+            "acquiredOn",
+            "date-today-or-earlier-required",
+            msg.text("date-today-or-earlier-required"),
+        ),
         ("costBasis", "amount-invalid", msg.text("amount-invalid")),
         ("quantity", "quantity-invalid", table.text("quantity-invalid")),
         ("insuredValue", "amount-invalid", msg.text("amount-invalid")),
@@ -873,7 +877,7 @@ def test_an_items_form_is_refused_at_every_field_at_once(jane):
         ("purity", "purity-invalid", msg.text("purity-invalid")),
         ("sellPremium", "premium-invalid", msg.text("premium-invalid")),
         # A property's closing costs, on metals: not of its kind (R3.11).
-        ("closingCosts", "not-of-kind", msg.text("not-of-kind")),
+        ("closingCosts", "field-not-of-kind", msg.text("field-not-of-kind")),
     ]
 
 
@@ -916,7 +920,7 @@ PURITY = ("purity", "purity-invalid", msg.text("purity-invalid"))
         # What spot and depreciation ask is asked of nothing else: sent with another
         # valuation, each is refused as not of its kind, whatever it holds (R3.11).
         ({"metal": "tin", "unitWeight": "0", "sellPremium": "500", "depreciationRate": "100"},
-         [(f, "not-of-kind", msg.text("not-of-kind"))
+         [(f, "field-not-of-kind", msg.text("field-not-of-kind"))
           for f in ("metal", "unitWeight", "sellPremium", "depreciationRate")]),
     ],
 )  # fmt: skip
@@ -979,7 +983,7 @@ def test_an_item_keeps_its_words_trimmed_and_only_what_its_valuation_and_account
     r = make(jane, "Item", accountId=coll["id"], acquiredOn="2024-01-10", costBasis="1",
              **every, **spot, depreciationRate="10", **home)  # fmt: skip
     assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [
-        (f, "not-of-kind") for f in (*spot, "depreciationRate", *home)
+        (f, "field-not-of-kind") for f in (*spot, "depreciationRate", *home)
     ]
 
 
@@ -993,10 +997,10 @@ def test_items_are_only_in_physical_asset_accounts_and_stay_in_their_own(jane):
     checking = new_account(jane)
     r = jane.get(f"/ui/api/accounts/{checking['id']}/items")
     assert (r.status_code, r.json()["code"], r.json()["detail"]) == (
-        409, "not-physical", msg.text("not-physical")
+        409, "account-not-physical", msg.text("account-not-physical")
     )  # fmt: skip
     r = make(jane, "Item", accountId=checking["id"], name="X", acquiredOn=TODAY, costBasis="1")
-    assert refused(r, 409) == [(None, "not-physical", msg.text("not-physical"))]
+    assert refused(r, 409) == [(None, "account-not-physical", msg.text("account-not-physical"))]
     coll = new_account(jane, name="Coll", type="collectibles")
     other = new_account(jane, name="Other", type="collectibles")
     coin = item(jane, coll["id"], name="Coin")
@@ -1077,7 +1081,7 @@ def test_a_sale_has_amounts_of_zero_or_more_on_a_day_from_acquired_to_today(serv
         ("soldOn", "sold-before-bought", msg.text("sold-before-bought"))
     ]
     assert refused(sell(jane, coin["id"], TOMORROW, "1")) == [
-        ("soldOn", "date-ahead", msg.text("date-ahead"))
+        ("soldOn", "date-today-or-earlier-required", msg.text("date-today-or-earlier-required"))
     ]
     assert saved(sell(jane, coin["id"], TODAY, "0", "0"))["sale"]["soldOn"] == TODAY
     # Without its amounts, a sale is refused at each, never read as for nothing with no fees
@@ -1095,10 +1099,10 @@ def test_a_sale_has_amounts_of_zero_or_more_on_a_day_from_acquired_to_today(serv
                            "gain": "-1000.00", "collectible": True, "deductible": True}  # fmt: skip
     # Taken away, its amounts go with it and the item is held again: sent without the day,
     # they are a sale's no longer, refused at each (R3.11).
-    words = msg.text("not-of-kind")
+    words = msg.text("field-not-of-kind")
     assert refused(edit(jane, "Item", path, soldOn=None, proceeds="5", saleFees="5")) == [
-        ("proceeds", "not-of-kind", words),
-        ("saleFees", "not-of-kind", words),
+        ("proceeds", "field-not-of-kind", words),
+        ("saleFees", "field-not-of-kind", words),
     ]
     out = saved(edit(jane, "Item", path, soldOn=None, proceeds=None, saleFees=None))
     assert out["sale"] is None and out["value"] == "1000.00"
@@ -1127,7 +1131,7 @@ def test_a_valuation_is_zero_or_more_from_a_known_source_on_a_day_not_ahead(jane
 
     amount = [("value", "amount-invalid", msg.text("amount-invalid"))]
     source = [("source", "source-invalid", msg.text("source-invalid"))]
-    ahead = [("date", "date-ahead", msg.text("date-ahead"))]
+    ahead = [("date", "date-today-or-earlier-required", msg.text("date-today-or-earlier-required"))]
     assert refused(valuation(value="-0.01")) == amount
     assert refused(valuation(source="hunch")) == source
     assert refused(valuation(date=TOMORROW)) == ahead
@@ -1164,7 +1168,7 @@ def test_an_improvement_says_what_was_done_for_more_than_nothing_on_a_day_not_ah
     nothing = [("amount", "amount-not-positive", msg.text("amount-not-positive"))]
     assert refused(improvement(description="  ")) == missing
     assert refused(improvement(amount="0")) == nothing
-    ahead = [("date", "date-ahead", msg.text("date-ahead"))]
+    ahead = [("date", "date-today-or-earlier-required", msg.text("date-today-or-earlier-required"))]
     assert refused(improvement(date=TOMORROW)) == ahead
     m = improvement(description=" Roof ", amount="0.01").json()
     assert (m["date"], m["description"], m["amount"]) == ("2025-05-20", "Roof", "0.01")

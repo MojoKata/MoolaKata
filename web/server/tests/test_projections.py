@@ -290,7 +290,9 @@ def test_assumptions_are_each_users_and_checked(jane):
     assert r.status_code == 422 and r.json()["errors"][0]["field"] == "figures.inflation"
     # The default is never deleted (S6.3.2.2).
     r = remove(jane, "Asmpt", mine)
-    assert r.status_code == 409 and r.json()["errors"][0]["code"] == "default-kept-delete", r.text
+    assert r.status_code == 409 and r.json()["errors"][0]["code"] == "default-set-delete-refused", (
+        r.text
+    )
 
 
 def test_a_new_set_made_first_keeps_the_one_started_with_as_the_default(jane):
@@ -421,7 +423,7 @@ def test_ones_own_assumptions_are_made_once_and_only_by_them(server, jane):
     r = change(sign_in(server, "john"), "Asmpt", mine, figures=figures)
     assert r.status_code == 404, r.text
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        (None, "not-found", msg.text("not-found"))
+        (None, "resource-not-found", msg.text("resource-not-found"))
     ]
     r = change(jane, "Asmpt", {**mine, "id": new_id("Asmpt")}, figures=figures)
     assert r.status_code == 404
@@ -452,16 +454,16 @@ def test_anothers_assumptions_are_not_found_whatever_the_session_shows(server, j
             _assumptions_editable(as_john, mine["id"])
         assert (e.value.status, e.value.code, e.value.detail) == (
             404,
-            "not-found",
-            msg.text("not-found"),
+            "resource-not-found",
+            msg.text("resource-not-found"),
         )
         s.get(AssumptionSet, mine["id"]).mark_deleted(me)
         with pytest.raises(Problem) as e:
             _assumptions_editable(as_me, mine["id"])
         assert (e.value.status, e.value.code, e.value.detail) == (
             404,
-            "not-found",
-            msg.text("not-found"),
+            "resource-not-found",
+            msg.text("resource-not-found"),
         )
 
 
@@ -757,7 +759,7 @@ def test_tax_tables_ship_and_can_be_corrected(server, frozen, admin_client):
     # The shipped value is no correction; deleting the correction puts it back.
     correction = {"id": ira["figureId"], "version": ira["version"]}
     r = change(admin_client, "TaxFg", correction, value=7500)
-    assert r.json()["errors"][0]["code"] == "figure-shipped"
+    assert r.json()["errors"][0]["code"] == "figure-shipped-unchanged"
     assert remove(admin_client, "TaxFg", correction).status_code == 200
     t = admin_client.get("/ui/api/settings/tax-tables").json()
     ira = next(x for x in t["rows"] if x["key"] == "iraLimit")
@@ -783,7 +785,7 @@ def test_a_tax_figure_correction_is_one_per_figure_and_year(server, frozen, admi
              "year-unknown", msg.text("year-unknown"))  # fmt: skip
     t = saved(_figure(admin_client, year=2026, key="iraLimit", value=8000))
     _refused(_figure(admin_client, year=2026, key="iraLimit", value=8100), 409, "key",
-             "figure-corrected", msg.text("figure-corrected"))  # fmt: skip
+             "figure-corrected-already", msg.text("figure-corrected-already"))  # fmt: skip
     ira = next(x for x in t["rows"] if x["key"] == "iraLimit")
     correction = {"id": ira["figureId"], "version": ira["version"]}
     _refused(change(admin_client, "TaxFg", correction, year=2026, key="iraCatchUp", value=1),
@@ -813,7 +815,7 @@ def test_a_correction_is_of_a_figure_its_year_ships_and_never_its_shipped_value(
     _refused(_figure(admin_client, year=2016, key="collegePublic", value=1), 422, "key",
              "figure-not-of-year", msg.text("figure-not-of-year"))  # fmt: skip
     _refused(_figure(admin_client, year=2026, key="iraLimit", value=7500), 422, "iraLimit",
-             "figure-shipped", msg.text("figure-shipped"))  # fmt: skip
+             "figure-shipped-unchanged", msg.text("figure-shipped-unchanged"))  # fmt: skip
 
 
 def _row(c, year, key) -> dict:
@@ -925,7 +927,7 @@ def test_a_tax_correction_never_made_or_deleted_is_not_found(server, frozen, adm
     """S16.11: a correction that doesn't stand, never made or deleted, is not found to change
     or delete, in those words."""
     r = change(admin_client, "TaxFg", {"id": new_id("TaxFg"), "version": 1}, value=1)
-    _refused(r, 404, None, "not-found", msg.text("not-found"))
+    _refused(r, 404, None, "resource-not-found", msg.text("resource-not-found"))
     saved(_figure(admin_client, year=2026, key="iraLimit", value=8000))
     ira = _row(admin_client, 2026, "iraLimit")
     gone = {"id": ira["figureId"], "version": ira["version"]}
@@ -934,10 +936,16 @@ def test_a_tax_correction_never_made_or_deleted_is_not_found(server, frozen, adm
         change(admin_client, "TaxFg", gone, value=8100),
         404,
         None,
-        "not-found",
-        msg.text("not-found"),
+        "resource-not-found",
+        msg.text("resource-not-found"),
     )
-    _refused(remove(admin_client, "TaxFg", gone), 404, None, "not-found", msg.text("not-found"))
+    _refused(
+        remove(admin_client, "TaxFg", gone),
+        404,
+        None,
+        "resource-not-found",
+        msg.text("resource-not-found"),
+    )
 
 
 def test_a_bitcoin_model_with_cases_gives_three_paths(server, jane):
@@ -1016,7 +1024,7 @@ def test_the_bitcoin_models_figures_are_kept_once_and_corrected_by_an_admin(admi
     assert (ark["value"], ark["shipped"], ark["corrected"]) == (1_500_000, 1_200_000, True)
     again = {"op": "create", "entity": "MdlFg", "id": new_id("MdlFg"), "fields": fig}
     r = admin_client.post("/ui/api/save", json={"ops": [again]})
-    assert r.status_code == 409 and r.json()["errors"][0]["code"] == "figure-corrected"
+    assert r.status_code == 409 and r.json()["errors"][0]["code"] == "figure-corrected-already"
     assert jane.get("/ui/api/settings/bitcoin-models").status_code == 403
     correction = {"id": ark["figureId"], "version": ark["version"]}
     # A correction changed again stays a correction, of its new value.
@@ -1025,7 +1033,7 @@ def test_the_bitcoin_models_figures_are_kept_once_and_corrected_by_an_admin(admi
     assert (ark["value"], ark["corrected"]) == (1_600_000, True)
     correction = {"id": ark["figureId"], "version": ark["version"]}
     r = change(admin_client, "MdlFg", correction, value=1_200_000)
-    assert r.json()["errors"][0]["code"] == "figure-shipped"
+    assert r.json()["errors"][0]["code"] == "figure-shipped-unchanged"
     r = change(admin_client, "MdlFg", correction, key="arkBear", value=1)
     assert r.json()["errors"][0]["code"] == "correction-figure-fixed"
     assert remove(admin_client, "MdlFg", correction).status_code == 200
@@ -1173,8 +1181,8 @@ def test_a_shared_projection_shows_on_a_dashboard_when_its_receiver_asks(server,
     (e,) = r.json()["errors"]
     assert (e["field"], e["code"], e["message"]) == (
         "shownProjectionIds",
-        "owner-sees-it",
-        msg.text("owner-sees-it"),
+        "projections-is-own",
+        msg.text("projections-is-own"),
     )
     # Hidden again, then shown again: the one row, taken up again; hidden, it is marked
     # deleted as its receiver's doing.

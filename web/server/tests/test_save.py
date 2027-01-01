@@ -44,7 +44,7 @@ class DonIn(Model):
 def _mine(ctx, entity, record_id):
     r = ctx.s.get(entity, record_id)
     if r is None or r.deleted or r.ownerId != ctx.caller.id:
-        raise Problem(404, "not-found", {}, said="Not found.")
+        raise Problem(404, "resource-not-found", {}, said="Not found.")
     return r
 
 
@@ -376,7 +376,7 @@ def test_ids_made_in_the_browser_are_checked(admin_client):
     assert code_of(r) == invalid
     off = made_at("Orgzn", clock.now() - dt.timedelta(days=2))
     r = post(admin_client, [create("Orgzn", off, name="Old clock")])
-    assert code_of(r) == [("id", "id-clock", table.text("id-clock"))]
+    assert code_of(r) == [("id", "computer-clock-off", table.text("computer-clock-off"))]
     org = new("Orgzn")
     assert post(admin_client, [create("Orgzn", org, name="First")]).is_success
     r = post(admin_client, [create("Orgzn", org, name="Again")])
@@ -399,8 +399,8 @@ def test_a_field_not_accepted_is_refused_at_its_path_with_words(admin_client):
     assert r.status_code == 422, r.text
     errors = r.json()["errors"]
     assert [(e["id"], e["field"], e["code"]) for e in errors] == [
-        (org, "name", "invalid-string-type"),
-        (org, "causes.1", "invalid-string-type"),
+        (org, "name", "input.value-not-text"),
+        (org, "causes.1", "input.value-not-text"),
     ]
     assert all(isinstance(e["message"], str) and e["message"] for e in errors)
 
@@ -476,7 +476,7 @@ def test_each_kind_of_refusal_has_its_own_words_at_its_field(kind, value, refusa
     values = {} if value is ... else {"value": value}
     with pytest.raises(Problem) as e:
         save._fields(dataclasses.replace(ORG, fields=model), values, "Orgzn_rec")
-    code = "invalid-" + refusal.replace("_", "-")
+    code = errors.REFUSED[refusal]
     assert (e.value.status, e.value.code) == (422, code)
     assert [(x.field, x.code, x.values, x.id) for x in e.value.errors] == [
         ("value", code, BOUND_NAMED.get(refusal, {}), "Orgzn_rec")
@@ -502,13 +502,13 @@ def test_a_field_not_in_the_record_and_any_other_kind_of_refusal_say_their_words
     with pytest.raises(Problem) as e:
         save._fields(kind, {"value": "x", "other": 1}, "Orgzn_rec")
     assert [(x.field, x.code, x.values) for x in e.value.errors] == [
-        ("value", "invalid-value", {}),
-        ("other", "invalid-extra-forbidden", {}),
+        ("value", "input.value-invalid", {}),
+        ("other", "input.field-unknown", {}),
     ]
     with pytest.raises(Problem) as e:
         save._fields(kind, "x", "Orgzn_rec")  # type: ignore[arg-type]
     assert [(x.field, x.code, x.message) for x in e.value.errors] == [
-        (None, "invalid-value", table.text("invalid-value"))
+        (None, "input.value-invalid", table.text("input.value-invalid"))
     ]
 
 
@@ -517,7 +517,7 @@ def test_a_models_refusals_are_each_named_by_their_record():
     with pytest.raises(Problem) as e:
         save._fields(ORG, {"name": None}, "Orgzn_rec")
     assert [(x.field, x.code, x.id) for x in e.value.errors] == [
-        ("name", "invalid-string-type", "Orgzn_rec")
+        ("name", "input.value-not-text", "Orgzn_rec")
     ]
 
 
@@ -705,7 +705,7 @@ def test_an_ops_own_refusals_are_named_by_its_record(server):
             with pytest.raises(Problem) as e:
                 save._apply(ctx, op, ORG)
             assert [(x.field, x.code, x.id) for x in e.value.errors] == [
-                ("name", "invalid-string-type", op.id)
+                ("name", "input.value-not-text", op.id)
             ]
 
 
@@ -734,8 +734,8 @@ def test_a_save_holds_at_most_a_thousand_changes(admin_client):
     """S13.8.11.1: a save holds at most 1000 ops: a thousand are taken, one more is not."""
     ops = [create("Orgzn", new("Orgzn"), name=f"O{i}") for i in range(save.MAX_OPS + 1)]
     r = post(admin_client, ops)
-    assert r.status_code == 413 and r.json()["code"] == "too-many-ops"
-    assert r.json()["detail"] == table.text("too-many-ops", {"most": 1000})
+    assert r.status_code == 413 and r.json()["code"] == "save-ops-too-many"
+    assert r.json()["detail"] == table.text("save-ops-too-many", {"most": 1000})
     # Exactly a thousand go in, each refused only for its own kind; changes of a kind no dialog
     # saves stop at their kind, so the thousand cost no records.
     ops = [
@@ -787,4 +787,4 @@ def test_an_id_made_a_day_off_the_servers_clock_is_taken_and_one_further_refused
         r = post(admin_client, [create("Orgzn", made_at("Orgzn", at - day - ms), name="Old")])
     finally:
         clock.fix(None)
-    assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [("id", "id-clock")]
+    assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [("id", "computer-clock-off")]

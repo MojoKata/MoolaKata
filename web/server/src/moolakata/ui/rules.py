@@ -141,7 +141,7 @@ def _check(s, c: Caller, body: RuleFields, tagged: int) -> list[FieldError]:
     for f in ("amountMin", "amountMax"):
         v = getattr(body, f)
         if v is not None and v < 0:
-            e.append(FieldError(f, "amount-signed"))
+            e.append(FieldError(f, "amount-has-sign"))
     if (
         body.amountMin is not None
         and body.amountMax is not None
@@ -159,7 +159,7 @@ def _check(s, c: Caller, body: RuleFields, tagged: int) -> list[FieldError]:
     if tagged > match.MAX_TAGS:
         e.append(FieldError("tagIds", "tags-invalid"))
     if not body.categoryId and not (body.payee or "").strip() and not tagged:
-        e.append(FieldError("categoryId", "rule-sets-nothing"))
+        e.append(FieldError("categoryId", "rule-action-missing"))
     return e
 
 
@@ -229,7 +229,7 @@ def _rule_create(ctx, record_id: str, body: RuleRecord) -> None:
     tags.usable(s, c.id, body.tagIds)
     rules = repo.of_user(s, c.id)
     if len(rules) >= 500:
-        raise refuse(None, "too-many-rules")
+        raise refuse(None, "rules-too-many")
     r = Rule(id=record_id, ownerId=c.id, position=len(rules), **_values(body))
     s.add(r)
     s.flush()

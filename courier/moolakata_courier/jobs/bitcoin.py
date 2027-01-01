@@ -77,10 +77,11 @@ class Failed(Exception):
 # as the source's failure (S19.7.2), and a test holds the two lists alike.
 SOURCE_FAILED = frozenset({
     "bitcoin-unread", "bitcoin-batch-too-many", "source-address-too-many", "source-silent",
-    "source-slow-down", "source-status", "node-silent", "electrum-closed", "electrum-not-asked",
-    "electrum-other-request", "electrum-refused", "electrum-stopped", "electrum-too-large",
+    "source-limited", "bitcoin-source-http-refused", "node-silent", "electrum-closed",
+    "electrum-not-asked",
+    "electrum-request-other", "electrum-refused", "electrum-stopped", "electrum-too-large",
     "electrum-unread", "rpc-not-imported", "rpc-not-mainnet", "rpc-refused",
-    "rpc-sign-in-refused", "rpc-silent", "rpc-status", "rpc-unread", "rpc-wallet-too-many",
+    "rpc-sign-in-refused", "rpc-silent", "rpc-http-refused", "rpc-unread", "rpc-wallet-too-many",
     *egress.CODES,
 })  # fmt: skip
 
@@ -180,7 +181,7 @@ def addresses(body: dict) -> list[str]:
     out = []
     for x in a:
         if not isinstance(x, str) or not bs.is_address(x):
-            raise _invalid("bitcoin-addresses-mainnet")
+            raise _invalid("bitcoin-addresses-not-mainnet")
         # A bech32 address in lower case, as every source writes it, whichever case it was
         # typed in: the answer names it so.
         x = x.lower() if x[:3].lower() == "bc1" else x
@@ -304,9 +305,9 @@ class Esplora:
             # The error's kind only: its text may carry the URL, which names an address.
             raise Failed("source-silent", error=type(e).__name__, **self.src.said()) from None
         if r.status_code == 429:
-            raise Failed("source-slow-down", **self.src.said())
+            raise Failed("source-limited", **self.src.said())
         if r.status_code >= 400:
-            raise Failed("source-status", status=r.status_code, **self.src.said())
+            raise Failed("bitcoin-source-http-refused", status=r.status_code, **self.src.said())
         if "json" in r.headers.get("content-type", ""):
             return json.loads(r.text, parse_float=Decimal)
         return r.text
@@ -450,7 +451,7 @@ class Electrum:
             if out.get("id") is None and "method" in out:
                 continue
             if out.get("id") != self.n:
-                raise Failed("electrum-other-request", method=method)
+                raise Failed("electrum-request-other", method=method)
             break
         if out.get("error"):
             raise Failed("electrum-refused", method=method)
@@ -583,7 +584,7 @@ class BitcoinNode:
             # Amounts in BTC, read as decimals: a float would lose a sat (S1.6.4).
             out = json.loads(r.text, parse_float=Decimal)
         except ValueError:
-            raise Failed("rpc-status", status=r.status_code) from None
+            raise Failed("rpc-http-refused", status=r.status_code) from None
         if not isinstance(out, dict):
             raise Failed("rpc-unread", method=method)
         if out.get("error"):

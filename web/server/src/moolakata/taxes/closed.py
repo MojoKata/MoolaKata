@@ -73,7 +73,7 @@ def _moved(moves: dict[int, Decimal], account_deleted: bool) -> dict:
     each amount as one (S12.3)."""
     years = sorted(moves.items())
     return {
-        "moves": [words.entry("said-year-move", year=y, move=v) for y, v in years],
+        "moves": [words.entry("entry.year-move", year=y, move=v) for y, v in years],
         "n": len(years),
         "deleted": "yes" if account_deleted else "no",
     }

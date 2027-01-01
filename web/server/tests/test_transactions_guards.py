@@ -237,5 +237,5 @@ def test_each_given_transaction_of_a_save_stays_money_in(given):
     r = c.post("/ui/api/save", json={"ops": [op(one, "2.00"), op(other, "-4.20")]})
     assert r.status_code == 422, r.text
     assert [(e["id"], e["field"], e["code"]) for e in r.json()["errors"]] == [
-        (other["id"], "amount", "amount-given")
+        (other["id"], "amount", "amount-given-in-budget")
     ]

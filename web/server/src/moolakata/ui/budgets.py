@@ -965,7 +965,7 @@ def _line_create(ctx, record_id: str, body: LineIn) -> None:
 def _line_editable(ctx, record_id: str) -> BudgetLine:
     ln = ctx.s.get(BudgetLine, record_id)
     if ln is None or ln.deleted:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     access.budget(ctx.s, ctx.caller.id, ln.budgetId, "write")
     return ln
 
@@ -989,7 +989,7 @@ def _line_update(ctx, ln: BudgetLine, body: LineIn) -> None:
         raise refuse("categoryId", "line-fixed")
     b, month = _line_checked(ctx, body)
     if month < ln.fromMonth:
-        raise refuse("fromMonth", "month-earlier")
+        raise refuse("fromMonth", "from-month-before-line")
     values = _values(body)
     stops = (values["out"] and not ln.out) or (ln.target is not None and values["target"] is None)
     if stops:
@@ -1030,7 +1030,7 @@ def _line_update(ctx, ln: BudgetLine, body: LineIn) -> None:
 
 
 def _line_delete(ctx, ln: BudgetLine) -> None:
-    raise refuse(None, "plan-line-delete")
+    raise refuse(None, "plan-line-delete-refused")
 
 
 def _line_read(ctx, record_id: str) -> LineOut:
@@ -1137,7 +1137,7 @@ def _move(s, c: Caller, b: Budget, body: MoveIn, move_id: str) -> BudgetMove:
     ):
         raise refuse("toCategoryId", "move-invalid")
     if body.amount <= 0:
-        raise refuse("amount", "amount-nothing")
+        raise refuse("amount", "amount-not-above-zero")
     if body.note is not None and len(body.note) > 200:
         raise refuse("note", "note-too-long")
     mv = BudgetMove(
@@ -1374,7 +1374,7 @@ def _give_landed(s, c: Caller, b: Budget, body, move_id: str) -> BudgetMove:
     h = {x.accountId: x for x in found}.get(t.accountId)
     if h is None:
         # Money is landed only where reserves are held (S7.10.5).
-        raise refuse("transactionId", "no-reserve-held")
+        raise refuse("transactionId", "transaction-reserve-not-held")
     own = body.toCategoryId is None
     free = next((x.free for x in h.unassigned if x.transactionId == t.id), None)
     if free is None and own:
@@ -1999,7 +1999,7 @@ def _targets_off(ctx, b: Budget) -> None:
             "question.reserves-ended",
             month=month,
             envelope="yes" if b.method == "envelope" else "no",
-            balances=[words.entry("said-reserve-holds", label=x, held=v) for x, v in held],
+            balances=[words.entry("note.reserve-holds", label=x, held=v) for x, v in held],
         )
     for ln in [*reserves, *later]:
         if ln.fromMonth >= month:
@@ -2132,7 +2132,7 @@ def _ba_checked(ctx, body: BudgetAccountRecord, record_id: str) -> Budget:
         if v is not None and v.day != 1:
             raise refuse(f, "month-not-first-day")
     if body.fromMonth and body.untilMonth and body.untilMonth < body.fromMonth:
-        raise refuse("untilMonth", "months-order")
+        raise refuse("untilMonth", "months-out-of-order")
     mine = budgets.Span(body.accountId, body.fromMonth, body.untilMonth)
     for other in _ba_rows(ctx.s, b):
         if other.id == record_id or other.accountId != body.accountId:
@@ -2170,7 +2170,7 @@ def _ba_create(ctx, record_id: str, body: BudgetAccountRecord) -> None:
 def _ba_editable(ctx, record_id: str) -> BudgetAccount:
     m = ctx.s.get(BudgetAccount, record_id)
     if m is None or m.deleted:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     access.budget(ctx.s, ctx.caller.id, m.budgetId, "write")
     return m
 

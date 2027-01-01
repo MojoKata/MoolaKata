@@ -109,8 +109,8 @@ def test_closes_are_answered_per_symbol_in_the_plain_shape_with_the_key_in_its_h
         "symbol": "GONE",
         "class": "equity",
         "outcome": "failed",
-        "error": texts.text("source-answered", {"source": "Tiingo", "status": 500}),
-        "code": "source-answered",
+        "error": texts.text("source-http-refused", {"source": "Tiingo", "status": 500}),
+        "code": "source-http-refused",
         "values": {"source": "Tiingo", "status": 500},
     }
     # An answer its parser cannot read fails that symbol, never the call.

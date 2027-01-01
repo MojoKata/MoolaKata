@@ -230,7 +230,9 @@ def test_a_link_to_what_the_reader_cant_see_is_not_found_to_them(server, jane):
     saved(attach(jane, rid, t["id"]))
     link = saved(attach(jane, rid, hers["id"]))
     john = john_reads(server, jane, shared["id"])
-    refused(remove(john, "DcLnk", link), None, "not-found", msg.text("not-found"), 404)
+    refused(
+        remove(john, "DcLnk", link), None, "resource-not-found", msg.text("resource-not-found"), 404
+    )
 
 
 @pytest.mark.parametrize(
@@ -328,8 +330,8 @@ def test_a_document_is_on_only_the_tax_documents_that_name_it(server, jane):
         assert (r.deleted, r.deletedById) == (True, user_id(server, "jane"))
     labels = [x["label"] for x in jane.get(f"/ui/api/documents/{on}").json()["links"]]
     assert labels == ["1099-INT in the 2026 tax book"]
-    refused(drop(jane, "Docmt", f"/ui/api/documents/{on}"), None, "document-linked",
-            msg.text("document-linked"), 409)  # fmt: skip
+    refused(drop(jane, "Docmt", f"/ui/api/documents/{on}"), None, "document-in-use",
+            msg.text("document-in-use"), 409)  # fmt: skip
 
 
 def test_a_link_keeps_a_document_only_with_a_record_of_the_kind_it_names(server, jane):
@@ -476,8 +478,8 @@ def test_the_routes_refuse_at_their_field_or_status(server, jane, admin_client):
     r = jane.post("/ui/api/documents", files={"file": ("r.png", b"", "image/png")})
     refused(r, "file", "file-empty", msg.text("file-empty"), 422)
     made = {"op": "create", "entity": "Docmt", "id": new_id("Docmt"), "fields": {}}
-    refused(jane.post("/ui/api/save", json={"ops": [made]}), None, "document-uploaded",
-            msg.text("document-uploaded"), 422)  # fmt: skip
+    refused(jane.post("/ui/api/save", json={"ops": [made]}), None, "document-upload-needed",
+            msg.text("document-upload-needed"), 422)  # fmt: skip
     rid = upload(jane, png((8, 1, 8))).json()["id"]
     got = jane.get(f"/ui/api/documents/{rid}").json()
     refused(change(jane, "Docmt", got, payee="p" * 201), "payee", "payee-too-long",
@@ -492,13 +494,15 @@ def test_the_routes_refuse_at_their_field_or_status(server, jane, admin_client):
         msg.text("reading-off")
     )  # fmt: skip
     gone = {"id": "DcLnk_00000000000000000000000000", "version": 1}
-    refused(remove(jane, "DcLnk", gone), None, "not-found", msg.text("not-found"), 404)
+    refused(
+        remove(jane, "DcLnk", gone), None, "resource-not-found", msg.text("resource-not-found"), 404
+    )
     with server.db.tx(unscoped="test") as s:
         s.get(Document, rid).thumbnail = None
     r = jane.get(f"/ui/api/documents/{rid}/thumbnail")
-    assert (r.status_code, r.json()["code"]) == (404, "no-thumbnail")
+    assert (r.status_code, r.json()["code"]) == (404, "thumbnail-missing")
     r = jane.get("/ui/api/transactions/Txn_00000000000000000000000000/documents")
-    assert (r.status_code, r.json()["code"]) == (404, "not-found")
+    assert (r.status_code, r.json()["code"]) == (404, "resource-not-found")
 
 
 def test_a_heic_photo_is_served_as_jpeg_drawn_in_the_worker(server, jane, monkeypatch):
@@ -553,15 +557,15 @@ def test_a_document_the_user_doesnt_read_is_not_found_in_any_session(server, jan
     r = sign_in(server, "john").get(f"/ui/api/documents/{rid}")
     assert (r.status_code, r.json()["code"], r.json()["detail"]) == (
         404,
-        "not-found",
-        msg.text("not-found"),
+        "resource-not-found",
+        msg.text("resource-not-found"),
     )
     with server.db.read(unscoped="test") as s, pytest.raises(Problem) as e:
         documents.get(s, user_id(server, "john"), rid)
     assert (e.value.status, e.value.code, e.value.detail) == (
         404,
-        "not-found",
-        msg.text("not-found"),
+        "resource-not-found",
+        msg.text("resource-not-found"),
     )
 
 
@@ -663,8 +667,8 @@ def test_a_link_is_made_once_by_who_attaches_it_and_taken_away_by_who_changes_it
     t = add(jane, acct["id"], "-42.18", "2026-10-02")
     rid = upload(jane, png((6, 5, 1))).json()["id"]
     link = saved(attach(jane, rid, t["id"]))
-    words = msg.text("already-attached")
-    refused(attach(jane, rid, t["id"]), "itemId", "already-attached", words, 409)
+    words = msg.text("document-attached-already")
+    refused(attach(jane, rid, t["id"]), "itemId", "document-attached-already", words, 409)
     john = john_reads(server, jane, acct["id"])
     words = msg.text("detach-read-only")
     refused(remove(john, "DcLnk", link), None, "detach-read-only", words, 403)

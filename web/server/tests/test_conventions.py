@@ -116,7 +116,7 @@ def test_the_document_lists_the_problems_and_their_codes():
     for code in (
         "confirmation-needed",
         "version-required",
-        "rule-sets-nothing",
+        "rule-action-missing",
         "uploads-in-flight",
     ):
         assert code in codes, code
@@ -142,11 +142,16 @@ def test_the_codes_an_error_carries_are_in_the_openapi_document():
     codes = set(contract.problem_codes())  # the document's enum
     for cls in (LinkError, CopyError, ConnectorError, keys.Refused, categories.Refused):
         assert set(cls.CODES) <= codes, cls
-    assert set(Locked.ANSWERS) <= codes
+    assert {code for code, _ in Locked.ANSWERS.values()} <= codes
     links = {f"link-{s}" for s in lifecycle.STATES} | set(REFUSALS) | set(UNSIGNED.values())
     links |= set(lifecycle.REFUSED.values())
     assert links <= set(LinkError.CODES)
-    assert {"not-moolakata", "unreachable", "certificate-changed", "words-wrong"} <= codes
+    assert {
+        "linked-server-not-moolakata",
+        "unreachable",
+        "certificate-changed",
+        "words-wrong",
+    } <= codes
 
 
 @pytest.mark.parametrize(
@@ -399,7 +404,12 @@ def test_every_problem_code_and_every_422_is_in_the_openapi_document():
 
     doc = contract.openapi_document()
     codes = set(doc["components"]["schemas"]["Problem"]["properties"]["code"]["enum"])
-    assert {"invalid-request", "server-error", "method-not-allowed", "http-error"} <= codes
+    assert {
+        "input.request-invalid",
+        "server-error",
+        "method-not-allowed",
+        "request-http-failed",
+    } <= codes
     assert "HTTPValidationError" not in doc["components"]["schemas"]
     for ops in doc["paths"].values():
         for op in ops.values():
@@ -613,7 +623,7 @@ def test_words_written_out_for_a_printed_export():
     from moolakata.ui.conventions import SaidOut, plain
 
     assert plain("Rent") == "Rent"
-    out = SaidOut(text="$5.00 left", code="said-name", values={"name": "$5.00 left"}, parts=[])
+    out = SaidOut(text="$5.00 left", code="entry.name", values={"name": "$5.00 left"}, parts=[])
     assert plain(out) == out.plain() == out.text
 
 
@@ -668,8 +678,8 @@ def test_if_match_reads_an_entity_tag_strong_or_weak_and_refuses_one_not_a_numbe
 
 
 def test_a_stale_change_is_answered_with_the_record_as_it_is_and_its_version():
-    """S13.8.6: a change made against another version is refused 412 `stale-version`, carrying
-    the record as it is now (`current`) and its version; a create (version 0) matches only
+    """S13.8.6: a change made against another version is refused 412 `record-version-stale`,
+    carrying the record as it is now (`current`) and its version; a create (version 0) matches only
     when there is no record yet."""
     from types import SimpleNamespace
 
@@ -679,7 +689,7 @@ def test_a_stale_change_is_answered_with_the_record_as_it_is_and_its_version():
     def refused(record, version, current) -> dict:
         with pytest.raises(Problem) as got:
             check(record, version, current)
-        assert (got.value.status, got.value.code) == (412, "stale-version")
+        assert (got.value.status, got.value.code) == (412, "record-version-stale")
         return got.value.extra
 
     record = SimpleNamespace(version=3)
@@ -701,7 +711,7 @@ def test_a_stale_answer_carries_the_version_given_else_the_records_own():
 
     def extra(*args) -> dict:
         p = stale(*args)
-        assert (p.status, p.code) == (412, "stale-version")
+        assert (p.status, p.code) == (412, "record-version-stale")
         return p.extra
 
     assert extra({"id": "Acct_1", "version": 4}) == {

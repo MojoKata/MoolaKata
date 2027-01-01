@@ -66,7 +66,7 @@ def test_system_never_signs_in(server, client, login):
     naming no one is, and the failure is recorded as System's, about no user."""
     before = {a for (a,) in _rows(server, select(Activity.id))}
     r = client.post("/ui/api/session", json={"login": login, "password": "anything at all here"})
-    assert r.status_code == 401 and r.json()["code"] == "bad-credentials"
+    assert r.status_code == 401 and r.json()["code"] == "sign-in-credentials-wrong"
     with server.db.read(unscoped="test") as s:
         assert accounts.by_login(s, login) is None
         new = [a for a in s.scalars(select(Activity)) if a.id not in before]

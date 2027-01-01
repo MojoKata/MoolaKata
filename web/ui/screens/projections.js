@@ -1720,7 +1720,7 @@ function MakeActive({ close, p }) {
       if (/** @type {any} */ (e)?.code !== 'confirmation-needed') throw e;
       asks.reload();
       throw new Error(
-        msg.text('plan-active-meanwhile'),
+        msg.text('plan-active-changed'),
       );
     }
     close(true);

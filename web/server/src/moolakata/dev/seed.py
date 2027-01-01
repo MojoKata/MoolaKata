@@ -223,7 +223,7 @@ def seed_alerts(s) -> None:
         openedAt=now - dt.timedelta(days=6),
         resolvedAt=now - dt.timedelta(days=5),
     )
-    keep(a, "title", Said("alert-backup-title"))
-    keep(a, "about", Said("alert-backup-about", {"error": "the backup directory was full"}))
-    keep(a, "resolution", Said("alert-resolved-cleared"))
+    keep(a, "title", Said("alert.backup-title"))
+    keep(a, "about", Said("alert.backup-about", {"error": "the backup directory was full"}))
+    keep(a, "resolution", Said("alert.resolved-cleared"))
     s.add(a)

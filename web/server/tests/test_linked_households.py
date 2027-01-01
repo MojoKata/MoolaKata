@@ -189,11 +189,11 @@ def test_a_households_copy_is_found_while_it_shares_with_you_and_is_active_or_pa
     gone = _link(server, [me], deletedAt=T0, deletedById=me)
 
     assert jane.get(f"/ui/api/linked/{paused}").json()["household"]["linkId"] == paused
-    words = msg.text("nothing-shared")
+    words = msg.text("household-unshared")
     for link_id in (ids.new_id("Link"), ended, pending, not_me, gone):
         r = jane.get(f"/ui/api/linked/{link_id}")
         got = (r.status_code, r.json()["code"], r.json()["detail"])
-        assert got == (404, "nothing-shared", words), link_id
+        assert got == (404, "household-unshared", words), link_id
 
 
 def test_you_choose_a_color_for_each_household_apart_from_another_persons(server, fixed):
@@ -228,11 +228,11 @@ def test_a_color_choice_not_there_or_taken_back_is_not_found(server, fixed):
 
     nothing = {"id": ids.new_id("LkCol"), "version": 1}
     r = change(jane, "LkCol", nothing, linkId=link_id, color="c12")
-    assert refusal(r) == (404, "not-found", msg.text("not-found"))
+    assert refusal(r) == (404, "resource-not-found", msg.text("resource-not-found"))
     assert remove(jane, "LkCol", chose).status_code == 200
     r = change(jane, "LkCol", {**chose, "version": chose["version"] + 1}, linkId=link_id,
                color="c12")  # fmt: skip
-    assert refusal(r) == (404, "not-found", msg.text("not-found"))
+    assert refusal(r) == (404, "resource-not-found", msg.text("resource-not-found"))
 
 
 def test_a_color_choice_is_changed_only_by_its_own_person_while_it_stands(server, fixed):
@@ -262,8 +262,8 @@ def test_a_color_choice_is_changed_only_by_its_own_person_while_it_stands(server
                 _color_editable(ctx, record["id"])
             assert (e.value.status, e.value.code, e.value.detail) == (
                 404,
-                "not-found",
-                msg.text("not-found"),
+                "resource-not-found",
+                msg.text("resource-not-found"),
             )
 
 
@@ -293,7 +293,7 @@ def test_a_color_choice_is_made_changed_found_stale_and_taken_back_through_the_s
     assert kept["household"]["color"] == "c12"
 
     r = change(jane, "LkCol", first, color="c5")
-    assert (r.status_code, r.json()["code"]) == (412, "stale-version")
+    assert (r.status_code, r.json()["code"]) == (412, "record-version-stale")
     (stale,) = r.json()["current"]
     assert stale["current"] == jane.get(page).json()
 

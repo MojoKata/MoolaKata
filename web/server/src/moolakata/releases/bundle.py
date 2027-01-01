@@ -75,7 +75,7 @@ def build_id(commit: str, lock: bytes, pages: dict[str, str] | Path) -> str:
     each named in a fixed order, so every architecture's build of one checkout names the same
     id and any other checkout another."""
     if not COMMIT.fullmatch(commit):
-        raise BundleError("said-bundle-commit")
+        raise BundleError("reason.bundle-commit")
     if isinstance(pages, Path):
         pages = {
             p.relative_to(pages).as_posix(): sha256_of(p) for p in pages.rglob("*") if p.is_file()
@@ -105,7 +105,7 @@ def make(
 
     listed = sorted(wheels.glob("*.whl"))
     if not any(p.name.startswith("moolakata-") for p in listed):
-        raise BundleError("said-bundle-own-wheel")
+        raise BundleError("reason.bundle-own-wheel")
     manifest = {
         "format": FORMAT,
         "version": version,
@@ -147,7 +147,7 @@ def _read_manifest(tar: tarfile.TarFile) -> dict:
         or build_named(manifest.get("build")) is None
         or not isinstance(manifest.get("commit"), str)
     ):
-        raise BundleError("said-bundle-not-bundle")
+        raise BundleError("reason.bundle-not-bundle")
     return manifest
 
 
@@ -159,7 +159,7 @@ def manifest_of(path: Path) -> dict:
         with tarfile.open(path, "r:") as tar:
             return _read_manifest(tar)
     except tarfile.TarError:
-        raise BundleError("said-bundle-not-bundle") from None
+        raise BundleError("reason.bundle-not-bundle") from None
 
 
 def build_of(path: Path) -> str:
@@ -170,14 +170,14 @@ def build_of(path: Path) -> str:
 def _manifest(tar: tarfile.TarFile, version: str, arch: str) -> dict:
     manifest = _read_manifest(tar)
     if manifest.get("version") != version:
-        raise BundleError("said-bundle-other-release", version=version)
+        raise BundleError("reason.bundle-other-release", version=version)
     if manifest.get("arch") != arch:
-        raise BundleError("said-bundle-other-arch", arch=str(manifest.get("arch")), want=arch)
+        raise BundleError("reason.bundle-other-arch", arch=str(manifest.get("arch")), want=arch)
     if manifest.get("python") != python_tag():
-        raise BundleError("said-bundle-python", python=str(manifest.get("python")))
+        raise BundleError("reason.bundle-python", python=str(manifest.get("python")))
     wheels = manifest.get("wheels")
     if not isinstance(wheels, list) or not wheels:
-        raise BundleError("said-bundle-not-bundle")
+        raise BundleError("reason.bundle-not-bundle")
     return manifest
 
 
@@ -191,7 +191,7 @@ def _wheel_into(data: bytes, site: Path) -> None:
             if info.is_dir():
                 continue
             if not _safe(name):
-                raise BundleError("said-bundle-wheel-outside")
+                raise BundleError("reason.bundle-wheel-outside")
             parts = name.split("/")
             if parts[0].endswith(".data"):
                 if len(parts) < 3 or parts[1] not in ("purelib", "platlib"):
@@ -214,14 +214,14 @@ def install(path: Path, dest: Path, version: str, arch: str) -> Path:
         with tarfile.open(path, "r:") as tar:
             members = tar.getmembers()
             if len(members) > MAX_MEMBERS or sum(m.size for m in members) > MAX_BYTES:
-                raise BundleError("said-bundle-too-large")
+                raise BundleError("reason.bundle-too-large")
             manifest = _manifest(tar, version, arch)
             wanted = {w.get("name"): w.get("sha256") for w in manifest["wheels"]}
             seen: set[str] = set()
             lock, pages = b"", {}
             for m in members:
                 if not _safe(m.name) or not (m.isfile() or m.isdir()):
-                    raise BundleError("said-bundle-outside")
+                    raise BundleError("reason.bundle-outside")
                 if m.isdir() or m.name == MANIFEST:
                     continue
                 top, _, rest = m.name.partition("/")
@@ -231,7 +231,7 @@ def install(path: Path, dest: Path, version: str, arch: str) -> Path:
                     lock = data
                 elif top == "wheels" and rest in wanted:
                     if hashlib.sha256(data).hexdigest() != wanted[rest]:
-                        raise BundleError("said-bundle-wheel-other", wheel=rest)
+                        raise BundleError("reason.bundle-wheel-other", wheel=rest)
                     seen.add(rest)
                     _wheel_into(data, staging / "site")
                 elif top == "ui" and rest:
@@ -240,20 +240,20 @@ def install(path: Path, dest: Path, version: str, arch: str) -> Path:
                     target.write_bytes(data)
                     pages[rest] = hashlib.sha256(data).hexdigest()
                 else:
-                    raise BundleError("said-bundle-unlisted", file=m.name)
+                    raise BundleError("reason.bundle-unlisted", file=m.name)
             if seen != set(wanted):
-                raise BundleError("said-bundle-wheel-missing")
+                raise BundleError("reason.bundle-wheel-missing")
             # The build id its manifest claims, from the inputs it holds (S17.10.2): a link
             # matches a source by it, so a bundle never names another build's.
             if build_id(manifest["commit"], lock, pages) != manifest["build"]:
-                raise BundleError("said-bundle-build-id")
+                raise BundleError("reason.bundle-build-id")
             if not (staging / "site" / "moolakata").is_dir():
-                raise BundleError("said-bundle-own-wheel")
+                raise BundleError("reason.bundle-own-wheel")
         (staging / "installed.json").write_text(json.dumps(manifest, sort_keys=True))
         shutil.rmtree(dest, ignore_errors=True)
         os.replace(staging, dest)
     except tarfile.TarError:
-        raise BundleError("said-bundle-not-bundle") from None
+        raise BundleError("reason.bundle-not-bundle") from None
     finally:
         shutil.rmtree(staging, ignore_errors=True)
     return dest

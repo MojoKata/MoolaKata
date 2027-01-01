@@ -147,7 +147,7 @@ def test_a_hello_that_isnt_a_moolakata_servers_is_refused(peer):
     answer(lambda r: httpx.Response(404, text="Not Found"))
     with pytest.raises(client.LinkError) as e:
         client.hello(srv, ADDRESS)
-    assert (e.value.code, e.value.values) == ("not-moolakata", {"address": ADDRESS})
+    assert (e.value.code, e.value.values) == ("linked-server-not-moolakata", {"address": ADDRESS})
 
 
 NONE_SHOWN = "it gave no reason this server shows"
@@ -368,12 +368,12 @@ def test_an_answer_failing_on_a_link_error_of_its_own_is_a_server_error(link_sid
     from moolakata.links import client, manage
 
     def gone(srv, link, body, version):
-        raise client.LinkError("not-found", said="No such link.")
+        raise client.LinkError("resource-not-found", said="No such link.")
 
     monkeypatch.setattr(manage, "answer_exchange", gone)
     assert _post(link_side, "/link/v1/exchange", {}) == (
         500,
-        signing.Refused("server-error", reason="call-failed-here").answer(),
+        signing.Refused("server-error", reason="call-failed").answer(),
     )
 
 
@@ -436,7 +436,7 @@ def test_no_invitation_or_join_without_this_servers_own_address(server, peer):
     from moolakata.links import client, manage
 
     srv, _, public, answer = peer
-    no_address = ("no-address", "no-address")
+    no_address = ("link-address-unset", "link-address-unset")
     with srv.db.tx(unscoped="test") as s:
         settings.put(s, "publicUrl", None, SYSTEM)
         settings.put(s, "linkAddress", None, SYSTEM)
@@ -648,7 +648,7 @@ def test_no_certificate_waiting_is_refused_and_lock_now_answers_the_link(server,
     # link-protocol.md §4.5: nothing to accept is refused at its code, in its words.
     link_id = _a_link(server)
     r = admin_client.post(f"/ui/api/settings/links/{link_id}/accept-certificate")
-    assert _refused(r) == (422, "no-certificate", words.text("no-certificate"))
+    assert _refused(r) == (422, "certificate-not-waiting", words.text("certificate-not-waiting"))
     r = admin_client.post(f"/ui/api/settings/links/{link_id}/lock")
     assert r.status_code == 200 and r.json()["id"] == link_id
 
@@ -675,7 +675,11 @@ def test_joining_from_a_dev_server_may_reach_the_inviting_one_on_this_machine(
     monkeypatch.setattr(net, "network", lambda g, p: httpx.MockTransport(hello))
     code = manage.encode_code("https://peer.test", "f" * 64, "secret")
     r = admin_client.post("/ui/api/settings/links/join", json={"code": code})
-    assert _refused(r) == (422, "not-moolakata", words.text("not-moolakata", {"address": ADDRESS}))
+    assert _refused(r) == (
+        422,
+        "linked-server-not-moolakata",
+        words.text("linked-server-not-moolakata", {"address": ADDRESS}),
+    )
     assert reached == ["peer.test"]
     hosts, named = server.guard.snapshot()
     assert "peer.test" not in hosts | set().union(*named.values()), "allowed for the join alone"

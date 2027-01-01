@@ -38,14 +38,17 @@ Deno.test('each kind takes its own characters, and says which', () => {
   equal(['https://x.com/a?b=1', ' ', 'a b'].map((t) => at('url', t)), [true, false, false]);
   equal(['anything at all, $1 -2%'].map((t) => at('text', t)), [true]);
   equal(at('nonsense-kind', '¿?'), true, 'an unknown kind takes anything');
-  equal(says(money, none), msg.text('chars-allowed', { allowed: 'digits and .' }));
-  equal(says(money, neg), msg.text('chars-allowed', { allowed: 'digits, . and -' }));
-  equal(says(count, none), msg.text('chars-allowed', { allowed: 'digits' }));
-  equal(says(count, neg), msg.text('chars-allowed', { allowed: 'digits and -' }));
-  equal(says(KINDS.percent, none), msg.text('chars-allowed', { allowed: 'digits, . and %' }));
+  equal(says(money, none), msg.text('value-chars-not-allowed', { allowed: 'digits and .' }));
+  equal(says(money, neg), msg.text('value-chars-not-allowed', { allowed: 'digits, . and -' }));
+  equal(says(count, none), msg.text('value-chars-not-allowed', { allowed: 'digits' }));
+  equal(says(count, neg), msg.text('value-chars-not-allowed', { allowed: 'digits and -' }));
+  equal(
+    says(KINDS.percent, none),
+    msg.text('value-chars-not-allowed', { allowed: 'digits, . and %' }),
+  );
   equal(
     says(KINDS.duration, none),
-    msg.text('chars-allowed', { allowed: 'digits, w, d, h, m and spaces' }),
+    msg.text('value-chars-not-allowed', { allowed: 'digits, w, d, h, m and spaces' }),
   );
   equal(says(KINDS.url, none), msg.text('chars-no-spaces'));
   equal(says(KINDS.text, none), '');
@@ -82,7 +85,11 @@ Deno.test('the whole value is checked: its form, then its bounds; a blank never'
   equal(at('money', '12.505'), msg.text('places-too-many', { n: 2 }));
   equal(at('money', '1.2.3'), msg.text('amount-unread'));
   equal(at('money', '.5'), msg.text('amount-unread'));
-  equal(at('money', '-5'), msg.text('below-min', { min: 0 }), 'a negative where none is taken');
+  equal(
+    at('money', '-5'),
+    msg.text('value-below-min', { min: 0 }),
+    'a negative where none is taken',
+  );
   equal(at('money', '-5', neg), null);
   equal(at('quantity', '0.00001'), null, 'a quantity takes any places');
   equal(at('quantity', '1..2'), msg.text('number-unread'));
@@ -92,7 +99,7 @@ Deno.test('the whole value is checked: its form, then its bounds; a blank never'
     msg.text('percent-unread'),
     msg.text('percent-unread'),
   ]);
-  equal(at('percent', '41%', { max: 40 }), msg.text('above-max', { max: 40 }));
+  equal(at('percent', '41%', { max: 40 }), msg.text('value-above-max', { max: 40 }));
   equal(['1', '0042'].map((t) => at('count', t)), [null, null]);
   equal(at('count', '1.5'), msg.text('whole-unread'));
   equal(at('duration', '2w 3d'), null);
@@ -107,31 +114,34 @@ Deno.test('bounds are exact, and say themselves as the field shows them', () => 
   equal(check(money, { min: 10, max: 1250 }, '1250.00', fmt), null);
   equal(
     check(money, { min: 10, max: 1250 }, '9.99', fmt),
-    msg.text('below-min', { min: '$10.00' }),
+    msg.text('value-below-min', { min: '$10.00' }),
   );
   equal(
     check(money, { min: 10, max: 1250 }, '1250.01', fmt),
-    msg.text('above-max', { max: '$1250.00' }),
+    msg.text('value-above-max', { max: '$1250.00' }),
   );
-  equal(check(money, { min: '0.01' }, '0', fmt), msg.text('below-min', { min: '$0.01' }));
-  equal(check(count, { min: 1, max: 2 }, '0'), msg.text('below-min', { min: 1 }));
-  equal(check(count, { min: 1, max: 2 }, '3'), msg.text('above-max', { max: 2 }));
-  equal(check(money, { min: -5, negative: true }, '-5.01'), msg.text('below-min', { min: -5 }));
+  equal(check(money, { min: '0.01' }, '0', fmt), msg.text('value-below-min', { min: '$0.01' }));
+  equal(check(count, { min: 1, max: 2 }, '0'), msg.text('value-below-min', { min: 1 }));
+  equal(check(count, { min: 1, max: 2 }, '3'), msg.text('value-above-max', { max: 2 }));
+  equal(
+    check(money, { min: -5, negative: true }, '-5.01'),
+    msg.text('value-below-min', { min: -5 }),
+  );
   // Bounds with no button: a value it must be more than, and a most.
-  equal(check(money, { above: 0 }, '0', fmt), msg.text('not-above', { above: '$0.00' }));
+  equal(check(money, { above: 0 }, '0', fmt), msg.text('value-not-above', { above: '$0.00' }));
   equal(check(money, { above: 0 }, '0.01', fmt), null);
   equal(check(KINDS.percent, { atMost: 40 }, '40%'), null);
-  equal(check(KINDS.percent, { atMost: 40 }, '40.001%'), msg.text('above-max', { max: 40 }));
+  equal(check(KINDS.percent, { atMost: 40 }, '40.001%'), msg.text('value-above-max', { max: 40 }));
   equal(check(money, { max: 10, atMost: 5 }, '7'), null, 'a max, when given, is the most');
   equal(
     check(money, { min: 10 }, '9.995', fmt),
-    `${msg.text('places-too-many', { n: 2 })}; ${msg.text('below-min', { min: '$10.00' })}`,
+    `${msg.text('places-too-many', { n: 2 })}; ${msg.text('value-below-min', { min: '$10.00' })}`,
     'every problem a value has: too many places, and below its least (R3.11)',
   );
   equal(check(money, { min: 10 }, '1.2.3', fmt), msg.text('amount-unread'));
   equal(
     check(KINDS.quantity, { max: '0.3' }, '0.30000000000000001'),
-    msg.text('above-max', { max: 0.3 }),
+    msg.text('value-above-max', { max: 0.3 }),
     'compared as exact decimals, never floats',
   );
 });
@@ -146,10 +156,10 @@ Deno.test('a duration is bounded by durations, by its length however it is typed
     null,
     null,
   ]);
-  equal(check(span, b, '59m'), msg.text('below-min', { min: '1h' }));
-  equal(check(span, b, '1w 1m'), msg.text('above-max', { max: '1w' }));
+  equal(check(span, b, '59m'), msg.text('value-below-min', { min: '1h' }));
+  equal(check(span, b, '1w 1m'), msg.text('value-above-max', { max: '1w' }));
   equal(check(span, b, '8x'), msg.text('duration-unit-unknown', { unit: 'x' }), 'its form first');
-  equal(check(span, { atMost: '2d' }, '49h'), msg.text('above-max', { max: '2d' }));
+  equal(check(span, { atMost: '2d' }, '49h'), msg.text('value-above-max', { max: '2d' }));
   equal(check(span, b, ''), null, 'a blank is refused at Save, never marked');
 });
 

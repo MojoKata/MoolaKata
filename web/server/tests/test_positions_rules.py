@@ -161,12 +161,12 @@ def _refused(r):
         (
             "sell-to-open",
             "buy-to-open",
-            msg.text("held-other-way", {"side": "short", "count": 2, "close": "Buy to Close"}),
+            msg.text("side-held-other", {"side": "short", "count": 2, "close": "Buy to Close"}),
         ),
         (
             "buy-to-open",
             "sell-to-open",
-            msg.text("held-other-way", {"side": "long", "count": 2, "close": "Sell to Close"}),
+            msg.text("side-held-other", {"side": "long", "count": 2, "close": "Sell to Close"}),
         ),
     ],
 )
@@ -180,7 +180,7 @@ def test_a_trade_to_open_against_the_contract_held_the_other_way_is_refused(
     _option(jane, brk, opened, "2026-09-01", "1.00", contracts="2")
     r = option_trade(jane, brk, "2026-09-02", kind, "msft", "put", "480", "2026-11-20", "1",
                      "1.00", "0")  # fmt: skip
-    assert _refused(r) == [("kind", "held-other-way", words)]
+    assert _refused(r) == [("kind", "side-held-other", words)]
     close = "buy-to-close" if opened == "sell-to-open" else "sell-to-close"
     # Each typed after the one before, as the lots take a day's trades.
     clock.fix(T0 + dt.timedelta(hours=1))
@@ -338,8 +338,8 @@ def test_a_trade_on_the_old_contract_the_day_it_is_adjusted_comes_before_the_adj
     assert _refused(r) == [
         (
             "kind",
-            "held-other-way",
-            msg.text("held-other-way", {"side": "short", "count": 1, "close": "Buy to Close"}),
+            "side-held-other",
+            msg.text("side-held-other", {"side": "short", "count": 1, "close": "Buy to Close"}),
         )
     ]
 
@@ -420,7 +420,7 @@ def test_a_close_dated_before_its_open_is_refused(jane):
     r = option_trade(jane, brk, "2026-09-04", "buy-to-close", "msft", "put", "480",
                      "2026-11-20", "1", "1.00", "0")  # fmt: skip
     assert r.status_code == 422, r.text
-    assert r.json()["errors"][0]["code"] == "nothing-to-close"
+    assert r.json()["errors"][0]["code"] == "close-contracts-not-held"
     r = option_trade(jane, brk, "2026-09-05", "buy-to-close", "msft", "put", "480",
                      "2026-11-20", "1", "1.00", "0")  # fmt: skip
     assert r.status_code == 200, r.text
@@ -473,8 +473,8 @@ def test_each_trade_of_a_save_is_held_one_way_not_only_the_first(jane):
     assert _refused(r) == [
         (
             "kind",
-            "held-other-way",
-            msg.text("held-other-way", {"side": "short", "count": 1, "close": "Buy to Close"}),
+            "side-held-other",
+            msg.text("side-held-other", {"side": "short", "count": 1, "close": "Buy to Close"}),
         )
     ]
     assert r.json()["errors"][0]["id"] == second["id"]
@@ -517,7 +517,11 @@ def test_each_move_out_of_a_save_is_held_to_what_the_account_holds(jane):
 
     r = _save(jane, out("MSFT 20NOV26 500 P", "1"), out("MSFT 20NOV26 480 P", "2"))
     assert _refused(r) == [
-        ("quantity", "more-than-held", msg.text("more-than-held", {"held": 1, "side": "long"}))
+        (
+            "quantity",
+            "contracts-above-held",
+            msg.text("contracts-above-held", {"held": 1, "side": "long"}),
+        )
     ]
 
 

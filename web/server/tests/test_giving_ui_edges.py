@@ -114,8 +114,8 @@ def test_a_plan_changed_is_one_the_caller_reads_and_not_deleted_whatever_the_ses
                 _gplan_editable(ctx, plan["id"])
             assert (e.value.status, e.value.code, e.value.detail) == (
                 404,
-                "not-found",
-                msg.text("not-found"),
+                "resource-not-found",
+                msg.text("resource-not-found"),
             )
 
 
@@ -148,10 +148,22 @@ def test_a_plan_neither_shared_nor_there_is_not_found_to_change(server, jane):
     whether it exists."""
     john, _ = _john(server)
     his = saved(giving_plan(john, 2026, percent="5"))
-    refused(change(jane, "GvPln", his, percent="1"), None, "not-found", msg.text("not-found"), 404)
+    refused(
+        change(jane, "GvPln", his, percent="1"),
+        None,
+        "resource-not-found",
+        msg.text("resource-not-found"),
+        404,
+    )
     mine = saved(giving_plan(jane, 2026, percent="10"))
     assert remove(jane, "GvPln", mine).status_code == 200
-    refused(change(jane, "GvPln", mine, percent="1"), None, "not-found", msg.text("not-found"), 404)
+    refused(
+        change(jane, "GvPln", mine, percent="1"),
+        None,
+        "resource-not-found",
+        msg.text("resource-not-found"),
+        404,
+    )
 
 
 def test_a_plan_a_writer_changes_reads_back_with_what_he_holds(server, jane):
@@ -252,8 +264,8 @@ def test_only_a_grant_from_a_fund_is_paid_or_not(jane):
     food = org(jane, "Food Bank")
     d = made(make(jane, "Dnatn", date="2026-04-01", kind="cash", organizationId=food["id"],
                   amount="30"))  # fmt: skip
-    refused(change(jane, "Dnatn", d, granted=True), "granted", "not-of-kind",
-            msg.text("not-of-kind"))  # fmt: skip
+    refused(change(jane, "Dnatn", d, granted=True), "granted", "field-not-of-kind",
+            msg.text("field-not-of-kind"))  # fmt: skip
     fund = new_account(jane, name="Giving fund", type="daf")
     g = made(make(jane, "Dnatn", date="2026-04-01", kind="daf-grant", organizationId=food["id"],
                   dafAccountId=fund["id"], amount="300", granted=True))  # fmt: skip
@@ -278,11 +290,11 @@ def test_a_contribution_into_a_fund_is_given_to_no_organization(jane):
     fund = new_account(jane, name="Giving fund", type="daf")
     bank = new_account(jane, name="Checking")
     into = {"kind": "daf-contribution", "dafAccountId": fund["id"], "amount": "400"}
-    words = msg.text("not-of-kind")
+    words = msg.text("field-not-of-kind")
     r = make(jane, "Dnatn", date="2026-04-01", fromAccountId=bank["id"],
              organizationId=food["id"], **into)  # fmt: skip
-    refused(r, "organizationId", "not-of-kind", words)
+    refused(r, "organizationId", "field-not-of-kind", words)
     d = made(make(jane, "Dnatn", date="2026-04-01", fromAccountId=bank["id"], **into))
     refused(change(jane, "Dnatn", d, organizationId=food["id"]), "organizationId",
-            "not-of-kind", words)  # fmt: skip
+            "field-not-of-kind", words)  # fmt: skip
     assert saved(change(jane, "Dnatn", d, notes="Thanked"))["organizationId"] is None

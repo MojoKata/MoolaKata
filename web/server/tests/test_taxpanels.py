@@ -616,7 +616,10 @@ def test_a_pick_is_of_a_live_lot_of_the_sales_holding_and_more_than_none(jane):
                price="100")["id"]  # fmt: skip
     for lot in (new_id("Lot"), typed_over):
         r, _ = save_picks(jane, (sale, lot, "1"))
-        assert refusals(r) == (404, [(None, "not-found", msg.text("not-found"))]), lot
+        assert refusals(r) == (
+            404,
+            [(None, "resource-not-found", msg.text("resource-not-found"))],
+        ), lot
     for lot in (
         held[("VTI", "2025-01-06")]["lotId"],
         lots_on(jane, other, "2026-03-02")[("IBM", "2025-01-06")]["lotId"],
@@ -688,7 +691,7 @@ def test_a_pick_keeps_its_sale_and_lot_and_one_taken_away_is_gone(jane):
     gone = {**pick, "version": pick["version"] + 1}
     assert refusals(change(jane, "LotPk", gone, quantity="4")) == (
         404,
-        [(None, "not-found", msg.text("not-found"))],
+        [(None, "resource-not-found", msg.text("resource-not-found"))],
     )
 
 
@@ -858,7 +861,7 @@ def test_foreign_tax_and_crypto_income_on_the_income_panel(jane):
     assert r  # money out is the only sign it takes; a deposit's sign is refused below
     bad = make(jane, "Txn", accountId=brk["id"], date="2026-07-01", amount="5.00",
                kind="foreign-tax", symbol="VXUS")  # fmt: skip
-    assert bad.status_code == 422 and bad.json()["errors"][0]["code"] == "amount-sign"
+    assert bad.status_code == 422 and bad.json()["errors"][0]["code"] == "amount-not-negative"
 
 
 def _rows_8949(c, b):

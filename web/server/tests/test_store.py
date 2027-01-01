@@ -620,7 +620,7 @@ def test_a_persons_stale_save_of_a_counted_table_is_still_refused(server, admin_
     op = {"op": "update", "entity": prefix, "id": row.id, "version": 1, "fields": {}}
     r = admin_client.post("/ui/api/save", json={"ops": [op]})
     assert r.status_code == 412, r.text
-    assert r.json()["code"] == "stale-version"
+    assert r.json()["code"] == "record-version-stale"
     (current,) = r.json()["current"]
     assert (current["id"], current["version"]) == (row.id, 2)
 
@@ -645,7 +645,7 @@ def test_a_stale_answer_to_a_transfer_match_is_still_refused(server, admin_clien
         headers={"If-Match": '"1"'},
     )  # fmt: skip
     assert r.status_code == 412, r.text
-    assert (r.json()["code"], r.json()["version"]) == ("stale-version", 2)
+    assert (r.json()["code"], r.json()["version"]) == ("record-version-stale", 2)
 
 
 def _a_link(s) -> str:

@@ -48,7 +48,7 @@ def parse(text: str) -> dt.timedelta:
         if at == last:
             raise DurationError("duration-unit-twice", {"unit": unit})
         if at < last:
-            raise DurationError("duration-order")
+            raise DurationError("duration-units-out-of-order")
         last = at
         try:
             total += int(m.group(1)) * UNITS[unit]

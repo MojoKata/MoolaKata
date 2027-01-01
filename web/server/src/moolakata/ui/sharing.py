@@ -362,7 +362,7 @@ def _grantee(s, c: Caller, body: ShareFields):
         raise refuse("groupId", "group-not-listed")
     if g.builtIn == "admins":
         # Admins is never a grantee (S10.4): an admin's reach comes from being one.
-        raise refuse("groupId", "group-admins")
+        raise refuse("groupId", "group-is-admins")
     if not g.active:
         raise refuse("groupId", "group-inactive", name=g.name)
     return s.get(Group, g.id)
@@ -450,7 +450,7 @@ def _share_create(kind: str, entity: type[ItemShare], ctx, record_id: str, body)
         if (g.userId or g.groupId) == (body.userId or body.groupId)
     ]
     if same:
-        raise refuse("userId" if body.userId else "groupId", "shared", 409)
+        raise refuse("userId" if body.userId else "groupId", "grantee-shared-already", 409)
     _documents_for(kind, body, grantee)
     _reaches(ctx, grantee)
     row = entity(
@@ -472,7 +472,7 @@ def _share_create(kind: str, entity: type[ItemShare], ctx, record_id: str, body)
 def _share_editable(kind: str, entity: type[ItemShare], ctx, record_id: str) -> ItemShare:
     row = ctx.s.get(entity, record_id)
     if row is None or row.deleted:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     _owner_only(ctx.s, ctx.caller, kind, row.targetId)
     return row
 
@@ -570,17 +570,17 @@ def _counted_create(ctx, record_id: str, body: CountedRecord) -> None:
     s, c = ctx.s, ctx.caller
     a, held = access.account(s, c.id, body.accountId)
     if held.mine:
-        raise refuse(None, "owner-counts", 409)
+        raise refuse(None, "own-accounts-choice-fixed", 409)
     have = by_key(s, CountedAccount, userId=c.id, accountId=a.id)
     if have is not None and not have.deleted:
-        raise refuse("accountId", "counted-set", 409)
+        raise refuse("accountId", "account-chosen-already", 409)
     s.add(CountedAccount(id=record_id, userId=c.id, accountId=a.id, counted=body.counted))
 
 
 def _counted_editable(ctx, record_id: str) -> CountedAccount:
     row = ctx.s.get(CountedAccount, record_id)
     if row is None or row.deleted or row.userId != ctx.caller.id:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     return row
 
 

@@ -1020,12 +1020,12 @@ def basis_note(result: dict) -> Said | None:
     if not unknown:
         return None
     return said(
-        "said-basis-unknown",
+        "note.basis-unknown",
         holdings=[
-            words.entry("said-ticker-in", holding=u["holding"], ticker=u["ticker"],
+            words.entry("entry.ticker-in", holding=u["holding"], ticker=u["ticker"],
                         account=u["account"])
             if u.get("ticker")
-            else words.entry("said-holding-in", holding=u["holding"], account=u["account"])
+            else words.entry("entry.holding-in", holding=u["holding"], account=u["account"])
             for u in unknown
         ],
     )  # fmt: skip
@@ -1038,9 +1038,9 @@ def rmd_note(result: dict) -> Said | None:
     if not elsewhere:
         return None
     return said(
-        "said-notes",
+        "entry.notes",
         notes=[
-            words.entry("said-rmd-counted", account=x["account"], person=x["person"])
+            words.entry("note.rmd-counted", account=x["account"], person=x["person"])
             for x in elsewhere
         ],
     )
@@ -1061,10 +1061,10 @@ def drawn_note(result: dict, mine: bool, owner: str) -> Said | None:
         return "before" if x.get("before") else "after" if x.get("after") else "every"
 
     return said(
-        "said-notes",
+        "entry.notes",
         notes=[
             words.entry(
-                "said-drawn-from",
+                "note.drawn-from",
                 assetClass=x["assetClass"],
                 by=x["by"],
                 mine="yes" if mine else "no",
@@ -1087,15 +1087,15 @@ def headline(result: dict) -> Said | str:
         return away_from(first["field"], first["code"], first["values"], UNREADY_LABELS)
     if answer["kind"] == "education":
         return said(
-            "said-education-funded",
+            "headline.education-funded",
             funded=answer["funded"] / 100,
             name=answer["name"],
             years=answer["years"],
         )
     if answer["kind"] == "retirement":
-        return said("said-retirement-chance", chance=answer["chance"], age=answer["horizonAge"])
+        return said("headline.retirement-chance", chance=answer["chance"], age=answer["horizonAge"])
     return said(
-        "said-savings-chance",
+        "headline.savings-chance",
         chance=answer["chance"],
         target=Decimal(str(answer["target"])),
         date=answer["date"],

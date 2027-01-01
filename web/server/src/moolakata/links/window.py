@@ -179,7 +179,7 @@ def app(pages: dict | None = None) -> FastAPI:
     api.state.ui = ui
     version = str(pages.get("version") or "")
 
-    def _missing(code: str = "not-found", detail: str = "Not found") -> JSONResponse:
+    def _missing(code: str = "resource-not-found", detail: str = "Not found") -> JSONResponse:
         return JSONResponse({"code": code, "detail": detail}, status_code=404)
 
     @api.get("/ui/linked/{link_id}/v/{release}/{rel:path}")
@@ -189,7 +189,8 @@ def app(pages: dict | None = None) -> FastAPI:
         if release != version:
             # A page of the release its source ran before: the window reloads it.
             return _missing(
-                "old-version", "This page is not from the household's current release: reload it."
+                "page-version-stale",
+                "This page is not from the household's current release: reload it.",
             )
         target = pages_rules.served(ui, rel) if ui is not None else None
         if target is None:

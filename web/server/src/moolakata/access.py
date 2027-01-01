@@ -69,15 +69,15 @@ def need(s: Session, entity, item_id: str, user_id: str, permission: str | None 
     p = perms(s, entity, item_id, user_id) if item_id else None
     obj = s.get(entity, item_id) if p is not None else None
     if obj is None:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     if permission is None or getattr(p, permission):
         return obj, p
     what = what or entity.__name__.lower()
     if permission == "writable":
         raise Problem(403, "share-read-only", {"what": what})
     if permission == "shareable":
-        raise Problem(403, "owner-only-sharing")
-    raise Problem(403, "owner-only-record", {"what": what})
+        raise Problem(403, "sharing-owner-only")
+    raise Problem(403, "record-owner-only", {"what": what})
 
 
 def listing(s: Session, entity, user_id: str, *where, sorting: str) -> list[tuple[Any, Perms]]:

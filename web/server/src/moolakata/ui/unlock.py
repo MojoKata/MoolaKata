@@ -90,7 +90,7 @@ async def try_unlock(srv, words: str, address: str) -> LockState:
     guard = srv.sign_in
     wait = guard.locked(address)
     if wait:
-        raise Problem(429, "locked-out", headers={"Retry-After": str(int(wait) + 1)})
+        raise Problem(429, "phrase-tries-too-many", headers={"Retry-After": str(int(wait) + 1)})
     # Phrases sent at once count toward the lockout while they are judged (S13.7.5.1).
     with guard.attempt(address):
         delay = guard.delay(LOGIN)
@@ -105,7 +105,7 @@ async def try_unlock(srv, words: str, address: str) -> LockState:
         try:
             await runtime.unlock(srv, key, wait=False)
         except runtime.Reencrypting:
-            raise Problem(409, "re-encrypting") from None
+            raise Problem(409, "server-re-encrypting-busy") from None
         except master.WrongPhrase:
             guard.failed(LOGIN, address)
             log.warning(
@@ -119,8 +119,8 @@ async def try_unlock(srv, words: str, address: str) -> LockState:
             # One pending under another key names the phrase that finishes it (S15.7.2).
             if isinstance(e, reencrypt.PendingUnder):
                 raise Problem(
-                    409, "reencrypt-pending-under", {"fingerprint": e.fingerprint}
+                    409, "reencrypt-key-pending", {"fingerprint": e.fingerprint}
                 ) from None
-            raise Problem(503, "cannot-unlock") from None
+            raise Problem(503, "server-cannot-unlock") from None
     log.info("unlocked from %s", address)
     return state(srv)

@@ -38,7 +38,7 @@ SHOWN = ("label", "driver", "state", "message")  # each Connection, in `status`
 FORGET = "forget-on-unlock"  # unpaired while locked: the next unlock clears the vault
 WAITING_KEPT = 10  # files kept for a later round, per Connection: the newest
 # A post MoolaKata can't take now, kept for a later round: the Connection says why by its code,
-# a case of `files-waiting` (S18.8, protocol §7); any other refusal drops the file.
+# a case of `connection.files-waiting` (S18.8, protocol §7); any other refusal drops the file.
 KEEP = frozenset(
     {"limit", "uploads-in-flight", "locked", "not-confirmed", "answer-unsigned", "server-error"}
 )
@@ -127,7 +127,7 @@ class Core:
         the code, make the keys, introduce the connector. Returns its fingerprint to compare.
         The vault must be unlocked: the sealing key's private half goes into it (S18.4.5)."""
         if self.vault.locked:
-            raise VaultError(texts.text("vault-locked-pairing"))
+            raise VaultError(texts.text("pairing-vault-locked"))
         c = decode_code(code)
         self.egress.allow(_host(c["a"]))
         cert = c.get("t") if isinstance(c.get("t"), str) else None
@@ -335,7 +335,7 @@ class Core:
                 raise VaultError(texts.text("connection-host-other", said))
             self.vault.put(connection_id, credentials, host)
             c.state, c.last_run = "ok", None
-            c.report("credentials-received")
+            c.report("connection.credentials-received")
         self._wake.set()
 
     def _binds(self, c: ConnectionState) -> str | None:
@@ -469,12 +469,12 @@ class Core:
             opened = sealed.open_box(box, self.vault.sealing_key() or b"", c.id)
         except Exception:
             c.state = "failing"
-            c.report("box-other-connector")
+            c.report("box-connector-other")
             return
         at, host = opened.get("sealedAt"), opened.get("host")
         if host != self._binds(c):
             c.state = "failing"
-            c.report("box-other-server")
+            c.report("box-server-other")
             return
         held = self.vault.sealed_at(c.id)
         if isinstance(at, int | float) and at == held:
@@ -487,7 +487,7 @@ class Core:
             return
         self.vault.put(c.id, opened.get("credentials") or {}, host, at)
         c.state, c.sign_in, c.last_run = "ok", None, None
-        c.report("credentials-received")
+        c.report("connection.credentials-received")
         self._taken(c, server_at)
 
     def _taken(self, c: ConnectionState, server_at: str | None) -> None:
@@ -520,7 +520,7 @@ class Core:
                     c.sign_in, c.sign_in_at = address, time.time()
                     self._tell_sign_in(c, address)
                 c.state, c.last_run = "new", time.time()
-                c.report("credentials-waited")
+                c.report("connection.credentials-waited")
                 return
             bound, wanted = self.vault.host(c.id), d.binds(c.settings)
             if bound != wanted:
@@ -529,7 +529,7 @@ class Core:
                 self.vault.delete(c.id)
                 c.state, c.last_run = "needs-sign-in", time.time()
                 said = {"was": bound or "none", "now": wanted or "none"}
-                c.report("credentials-host-moved", said)
+                c.report("credentials-host-changed", said)
                 return
         try:
             # This run reaches its driver's hosts and no other: not MoolaKata, not another
@@ -563,7 +563,10 @@ class Core:
             # The oldest go: a later run fetches the same days again (S18.8).
             gone = c.backlog[: len(c.backlog) - WAITING_KEPT]
             c.backlog = c.backlog[-WAITING_KEPT:]
-            c.report("files-dropped", {"n": len(gone), "names": ", ".join(f.name for f in gone)})
+            c.report(
+                "connection.files-dropped",
+                {"n": len(gone), "names": ", ".join(f.name for f in gone)},
+            )
 
     def _tell_sign_in(self, c: ConnectionState, address: str) -> None:
         """MoolaKata told where the owner signs in (S18.7.1). A call that fails ends nothing:
@@ -605,7 +608,7 @@ class Core:
                 c.last_added = (c.last_added or 0) + int(imported.get("added") or 0)
             c.backlog = kept
             if c.backlog and c.state == "ok":
-                c.report("files-waiting", {"n": len(c.backlog), **why})
+                c.report("connection.files-waiting", {"n": len(c.backlog), **why})
 
     def _post(self, c: ConnectionState, f: File) -> dict:
         import hashlib

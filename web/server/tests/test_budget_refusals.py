@@ -199,11 +199,13 @@ def test_a_target_is_a_monthly_lines_in_a_budget_with_reserves_aiming_above_zero
     A target without reserves or on a yearly line is not of the line's kind, and one of nothing
     is refused, each at the target (R3.11); a dollar is a target."""
     c, _, cat, b = setup_budget(server)
-    words = msg.text("not-of-kind")
+    words = msg.text("field-not-of-kind")
     roof = cat["Housing › Maintenance"]
-    refused(save(c, _line(b, roof, target="500")), "target", "not-of-kind", words)
+    refused(save(c, _line(b, roof, target="500")), "target", "field-not-of-kind", words)
     reserves_on(c, b)
-    refused(save(c, _line(b, roof, target="500", cadence="year")), "target", "not-of-kind", words)
+    refused(
+        save(c, _line(b, roof, target="500", cadence="year")), "target", "field-not-of-kind", words
+    )
     refused(
         save(c, _line(b, roof, target="0")), "target", "target-invalid", msg.text("target-invalid")
     )
@@ -230,11 +232,11 @@ def test_what_only_a_reserve_or_a_savings_line_has_is_refused_at_it_on_another(s
     dropped."""
     c, _, cat, b = setup_budget(server)
     ally = new_account(c, name="Ally", type="savings", mask="2222")
-    words = msg.text("not-of-kind")
+    words = msg.text("field-not-of-kind")
     held = _line(b, cat["Housing › Maintenance"], heldInId=ally["id"])
-    refused(save(c, held), "heldInId", "not-of-kind", words)
+    refused(save(c, held), "heldInId", "field-not-of-kind", words)
     followed = _line(b, cat["Food"], projectionId=new_id("Prjct"))
-    refused(save(c, followed), "projectionId", "not-of-kind", words)
+    refused(save(c, followed), "projectionId", "field-not-of-kind", words)
 
 
 def test_a_lines_cadence_is_monthly_or_yearly_and_overspending_carried_or_next():
@@ -266,7 +268,11 @@ def test_a_line_keeps_its_category_and_one_not_there_is_not_found(server, frozen
     )
     gone = {**ln, "id": new_id("BdgLn")}
     refused(
-        save(c, update("BdgLn", gone, amount="1.00")), None, "not-found", msg.text("not-found"), 404
+        save(c, update("BdgLn", gone, amount="1.00")),
+        None,
+        "resource-not-found",
+        msg.text("resource-not-found"),
+        404,
     )
 
 
@@ -329,14 +335,14 @@ def test_a_category_is_planned_once_a_line_changed_from_its_own_month_and_never_
     refused(
         save(c, update("BdgLn", ln, amount="1.00", fromMonth="2026-09-01")),
         "fromMonth",
-        "month-earlier",
-        msg.text("month-earlier"),
+        "from-month-before-line",
+        msg.text("from-month-before-line"),
     )
     refused(
         remove(c, "BdgLn", ln),
         None,
-        "plan-line-delete",
-        msg.text("plan-line-delete"),
+        "plan-line-delete-refused",
+        msg.text("plan-line-delete-refused"),
     )
 
 
@@ -376,8 +382,8 @@ def test_a_move_is_of_more_than_nothing_between_categories_with_a_short_note(ser
         refused(
             move(c, b, **base, amount=nothing),
             "amount",
-            "amount-nothing",
-            msg.text("amount-nothing"),
+            "amount-not-above-zero",
+            msg.text("amount-not-above-zero"),
         )
     refused(
         move(c, b, **base, amount="5", note="x" * 201),
@@ -535,7 +541,11 @@ def test_landed_money_is_given_only_from_where_it_landed_to_a_reserve_held_there
 
 NO_MONEY_LANDED = ("transactionId", "landing-not-found", msg.text("landing-not-found"))
 NOT_UNASSIGNED = ("amount", "amount-over-unassigned", msg.text("amount-over-unassigned"))
-NO_RESERVE_HELD = ("transactionId", "no-reserve-held", msg.text("no-reserve-held"))
+NO_RESERVE_HELD = (
+    "transactionId",
+    "transaction-reserve-not-held",
+    msg.text("transaction-reserve-not-held"),
+)
 
 
 def _held_in_ally(c, acct, cat, b):
@@ -656,8 +666,8 @@ def test_a_budgets_accounts_are_the_owners_to_choose_in_whole_months(server, fro
     refused(
         save(c, _ba(b, savings["id"], fromMonth="2026-10-01", untilMonth="2026-09-01")),
         "untilMonth",
-        "months-order",
-        msg.text("months-order"),
+        "months-out-of-order",
+        msg.text("months-out-of-order"),
     )
     refused(
         save(c, _ba(b, card["id"], paidFromId=savings["id"])),
@@ -676,8 +686,8 @@ def test_a_budgets_accounts_are_the_owners_to_choose_in_whole_months(server, fro
     refused(
         save(c, update("BdgAc", gone, untilMonth="2026-10-01")),
         None,
-        "not-found",
-        msg.text("not-found"),
+        "resource-not-found",
+        msg.text("resource-not-found"),
         404,
     )
     # One who writes the budget changes its plan, never its accounts (S7.1.1).
@@ -687,8 +697,8 @@ def test_a_budgets_accounts_are_the_owners_to_choose_in_whole_months(server, fro
     refused(
         save(bob, _ba(b, theirs["id"])),
         "budgetId",
-        "owner-only-record",
-        msg.text("owner-only-record", {"what": "budget"}),
+        "record-owner-only",
+        msg.text("record-owner-only", {"what": "budget"}),
         403,
     )
     refused(

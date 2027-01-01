@@ -132,7 +132,7 @@ def test_a_new_line_and_one_twice(server, frozen):
     r = save(c, [{"op": "create", "entity": "BdgLn", "id": other, "fields": fields}])
     assert r.status_code == 422 and r.json()["errors"][0]["code"] == "category-twice"
     r = save(c, [{"op": "delete", "entity": "BdgLn", "id": new, "version": 1}])
-    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "plan-line-delete"
+    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "plan-line-delete-refused"
 
 
 def test_a_reserve_that_stops_while_it_holds_money_is_asked_by_name(server, frozen):
@@ -162,9 +162,9 @@ def test_a_line_checked_as_the_plans_own_route_checks_it(server, frozen):
     assert r.status_code == 422
     got = {(e["id"], e["field"], e["code"]) for e in r.json()["errors"]}
     assert (line["id"], "amount", "amount-negative") in got
-    assert (line["id"], "target", "not-of-kind") in got
+    assert (line["id"], "target", "field-not-of-kind") in got
     r = save(c, [update(line, amount="1.00", fromMonth="2026-11-01")])
-    assert r.json()["errors"][0]["code"] == "month-earlier"
+    assert r.json()["errors"][0]["code"] == "from-month-before-line"
 
 
 def test_a_plan_line_is_read_with_every_field_as_stored(server, frozen):
@@ -216,7 +216,7 @@ def test_only_a_reserve_is_held_in_an_account(server, frozen):
     r = save_plan(c, b, "2026-12-01", [{"categoryId": dining, "amount": "300.00",
                                         "heldInId": acct["id"]}])  # fmt: skip
     assert r.status_code == 422, r.text
-    assert [e["code"] for e in r.json()["errors"]] == ["not-of-kind"]
+    assert [e["code"] for e in r.json()["errors"]] == ["field-not-of-kind"]
 
 
 def test_a_taking_out_gives_way_to_a_line_planned_from_its_month_deleted_by_its_saver(

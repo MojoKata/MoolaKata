@@ -311,7 +311,7 @@ class Courier:
             log.exception("the call %s failed", entry.name)
             if entry.job:
                 self.last[entry.name] = {"at": at, "outcome": "failed"}
-            raise Refused("failed", 500, kind=type(e).__name__) from None
+            raise Refused("call-failed", 500, kind=type(e).__name__) from None
         if isinstance(out, Streamed):
             return out, None
         outcome = out.pop("_outcome", "ok") if isinstance(out, dict) else "ok"
@@ -331,7 +331,7 @@ class Courier:
         if keys.fingerprint(public) != p.code.server_fp or (
             p.server is not None and p.server != public
         ):
-            raise Refused("code-other-server")
+            raise Refused("code-server-other")
         text = call_text(method, path, body_hash(body), headers[h("time")], nonce, p.fingerprint)
         if not same(headers.get(h("code"), ""), code_mac(p.code.hmac_key, text)):
             raise Refused("code-secret-missing")
@@ -406,7 +406,7 @@ def _unlock(c: Courier, call: dict) -> dict:
         public = c.store.unlock(key, make=make)
     except WrongKey:
         c.wrong_key = True
-        raise Refused("wrong-key") from None
+        raise Refused("store-key-wrong") from None
     except Missing:
         c.wrong_key = True
         raise Refused("store-missing") from None

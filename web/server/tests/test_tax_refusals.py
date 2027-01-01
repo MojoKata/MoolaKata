@@ -19,7 +19,7 @@ UNKNOWN_FILING = "Filng_" + "0" * 26
 FEDERAL = {"jurisdiction": "federal", "form": "1040", "progress": "in progress"}
 
 FILINGS = [
-    ({"jurisdiction": "city"}, "invalid-literal-error"),  # the model refuses it first
+    ({"jurisdiction": "city"}, "input.value-not-offered"),  # the model refuses it first
     ({"jurisdiction": "state", "place": ""}, "place-missing"),
     ({"form": " "}, "form-missing"),
     ({"progress": "done"}, "progress-invalid"),
@@ -31,7 +31,7 @@ FILINGS = [
     ({"payments": [{"quarter": 1, "amount": "-1"}]}, "amount-invalid"),
     ({"amendsId": UNKNOWN_FILING}, "filing-unknown"),
     ({"resultKind": "refund", "resultTransactionId": UNKNOWN_TXN}, "transaction-not-found"),
-    ({"resultTransactionId": UNKNOWN_TXN}, "not-of-kind"),  # no refund or amount owed: none
+    ({"resultTransactionId": UNKNOWN_TXN}, "field-not-of-kind"),  # no refund or amount owed: none
 ]
 BOOKS = [
     ({"year": 1990}, "tax-year-invalid"),
@@ -124,7 +124,7 @@ def test_a_filing_stays_in_its_book_and_never_amends_itself(jane):
     r = make(jane, "Filng", bookId=b["id"], **FEDERAL)
     f = next(x for x in r.parent()["filings"])
     record = {"id": f["id"], "version": f["version"]}
-    _refused(change(jane, "Filng", record, amendsId=f["id"]), "amends-itself")
+    _refused(change(jane, "Filng", record, amendsId=f["id"]), "amended-filing-is-itself")
     other = make(jane, "TaxBk", year=2026, filers=[_me(jane)]).json()
     _refused(change(jane, "Filng", record, bookId=other["id"]), "filing-fixed")
 
@@ -210,7 +210,7 @@ def test_only_a_named_filer_accepts_or_declines(server, jane):
     bart = sign_in(server, "bart")
     for how in ("accept", "decline"):
         r = bart.post(f"/ui/api/tax-books/{b['id']}/{how}")
-        assert (r.status_code, r.json()["code"]) == (404, "not-found")
+        assert (r.status_code, r.json()["code"]) == (404, "resource-not-found")
 
 
 def test_only_its_filers_add_an_account_and_each_once(server, jane):
@@ -224,7 +224,7 @@ def test_only_its_filers_add_an_account_and_each_once(server, jane):
     assert share(jane, "tax-book", b["id"], users={_me(dave): "write"}).status_code == 200
     share(jane, "account", acct["id"], users={_me(dave): "read"})
     _said(make(dave, "TxBkA", bookId=b["id"], accountId=acct["id"], counted=False), "bookId",
-          "filers-only-accounts", msg.text("filers-only-accounts"), 403)  # fmt: skip
+          "book-accounts-filers-only", msg.text("book-accounts-filers-only"), 403)  # fmt: skip
     assert (
         make(jane, "TxBkA", bookId=b["id"], accountId=acct["id"], counted=False).status_code == 200
     )
@@ -238,8 +238,8 @@ def test_only_its_filers_add_an_account_and_each_once(server, jane):
           "tax-book-account-fixed",
           msg.text("tax-book-account-fixed"))  # fmt: skip
     assert change(jane, "TxBkA", _unknown("TxBkA"), counted=True).status_code == 404
-    _said(change(dave, "TxBkA", record, counted=True), None, "filers-only-accounts",
-          msg.text("filers-only-accounts"), 403)  # fmt: skip
+    _said(change(dave, "TxBkA", record, counted=True), None, "book-accounts-filers-only",
+          msg.text("book-accounts-filers-only"), 403)  # fmt: skip
     assert saved(change(jane, "TxBkA", record, counted=True))
     d = jane.get(f"/ui/api/tax-books/{b['id']}").json()
     assert d["leftOut"] == [] and "Brokerage" in [a["name"] for a in d["accounts"]]

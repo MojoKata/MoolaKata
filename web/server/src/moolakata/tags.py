@@ -84,7 +84,7 @@ def make(
     public one has its name, nor a second of either kind (S2.6.1.2)."""
     name = clean(name)
     if public_named(s, name) is not None:
-        raise refuse("name", "tag-public", 409, name=name)
+        raise refuse("name", "tag-public-taken", 409, name=name)
     if not public and private_named(s, owner_id, name) is not None:
         raise refuse("name", "tag-taken", 409, name=name)
     tag = Tag(

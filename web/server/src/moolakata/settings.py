@@ -26,14 +26,19 @@ class Invalid(ValueError):
 
     # Every code it is made with, so the OpenAPI document lists them (S13.8.3).
     CODES = (
-        "setting-avatar-image", "setting-avatar-kind", "setting-choice", "setting-color",
-        "setting-domain", "setting-domains", "setting-duration", "setting-email", "setting-host",
+        "setting-avatar-image-invalid", "setting-avatar-kind-invalid", "setting-choice-invalid",
+        "setting-color-invalid",
+        "setting-domain-invalid", "setting-domains-invalid", "setting-duration-invalid",
+        "setting-email-invalid", "setting-host-invalid",
         "setting-duration-not-in-steps", "setting-duration-too-large",
         "setting-duration-too-small",
-        "setting-initials", "setting-link-url", "setting-no-ipv6", "setting-not-in-steps",
-        "setting-on-off", "setting-range", "setting-ranges", "setting-required", "setting-text",
-        "setting-time", "setting-time-zone", "setting-too-large", "setting-too-long",
-        "setting-too-small", "setting-url", "setting-whole",
+        "setting-initials-invalid", "setting-link-url-invalid", "setting-no-ipv6",
+        "setting-not-in-steps",
+        "setting-on-off", "setting-range-invalid", "setting-ranges-invalid", "setting-required",
+        "setting-text-invalid",
+        "setting-time-invalid", "setting-time-zone-invalid", "setting-too-large",
+        "setting-too-long",
+        "setting-too-small", "setting-url-invalid", "setting-not-whole",
     )  # fmt: skip
 
     def __init__(self, code: str, **values: Any):
@@ -48,7 +53,7 @@ def _int(lo: int, hi: int) -> Callable[[Any], int]:
         if v is None or (isinstance(v, str) and not v.strip()):
             raise Invalid("setting-required")
         if isinstance(v, bool) or not isinstance(v, int):
-            raise Invalid("setting-whole")
+            raise Invalid("setting-not-whole")
         # Out of range is worded as the field marks it while typed (*At least 3.*).
         if v < lo:
             raise Invalid("setting-too-small", least=lo)
@@ -65,7 +70,7 @@ def _minutes(lo: int, hi: int, step: int = 1) -> Callable[[Any], int]:
 
     def check(v: Any) -> int:
         if isinstance(v, bool) or not isinstance(v, int):
-            raise Invalid("setting-duration")
+            raise Invalid("setting-duration-invalid")
         if v < lo:
             raise Invalid("setting-duration-too-small", least=lo * 60)
         if v > hi:
@@ -86,7 +91,7 @@ def _bool(v: Any) -> bool:
 def _text(max_len: int, allow_empty: bool = False) -> Callable[[Any], str]:
     def check(v: Any) -> str:
         if not isinstance(v, str):
-            raise Invalid("setting-text")
+            raise Invalid("setting-text-invalid")
         v = v.strip()
         if not v and not allow_empty:
             raise Invalid("setting-required")
@@ -99,7 +104,7 @@ def _text(max_len: int, allow_empty: bool = False) -> Callable[[Any], str]:
 
 def _time(v: Any) -> str:
     if not isinstance(v, str) or not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", v):
-        raise Invalid("setting-time")
+        raise Invalid("setting-time-invalid")
     return v
 
 
@@ -107,7 +112,7 @@ def _zone(v: Any) -> str:
     try:
         ZoneInfo(v)
     except ZoneInfoNotFoundError, ValueError, TypeError:
-        raise Invalid("setting-time-zone") from None
+        raise Invalid("setting-time-zone-invalid") from None
     return v
 
 
@@ -119,7 +124,7 @@ def _url(v: Any) -> str | None:
     if v in (None, ""):
         return None
     if not isinstance(v, str) or not re.fullmatch(r"https?://[^\s/]+(/[^\s]*)?", v):
-        raise Invalid("setting-url")
+        raise Invalid("setting-url-invalid")
     if re.match(r"https?://(?:[^/@]*@)?\[", v):
         raise Invalid("setting-no-ipv6")
     return v.rstrip("/")
@@ -129,18 +134,18 @@ def _link_url(v: Any) -> str | None:
     """A link address (S11.2): https, a host, no query or fragment."""
     out = _url(v)
     if out is not None and (not out.startswith("https://") or "?" in out or "#" in out):
-        raise Invalid("setting-link-url")
+        raise Invalid("setting-link-url-invalid")
     return out
 
 
 def _domains(v: Any) -> list[str]:
     if not isinstance(v, list) or not all(isinstance(d, str) for d in v):
-        raise Invalid("setting-domains")
+        raise Invalid("setting-domains-invalid")
     out = []
     for d in v:
         d = d.strip().lower().lstrip("@")
         if not re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,}", d):
-            raise Invalid("setting-domain", domain=d)
+            raise Invalid("setting-domain-invalid", domain=d)
         out.append(d)
     return out
 
@@ -150,7 +155,7 @@ def _ranges(v: Any) -> list[str]:
     import ipaddress
 
     if not isinstance(v, list) or not all(isinstance(r, str) for r in v):
-        raise Invalid("setting-ranges")
+        raise Invalid("setting-ranges-invalid")
     out = []
     for r in v:
         r = r.strip()
@@ -159,7 +164,7 @@ def _ranges(v: Any) -> list[str]:
         try:
             out.append(str(ipaddress.ip_network(r, strict=False)))
         except ValueError:
-            raise Invalid("setting-range", range=r) from None
+            raise Invalid("setting-range-invalid", range=r) from None
     return out
 
 
@@ -167,7 +172,7 @@ def _host(v: Any) -> str | None:
     if v in (None, ""):
         return None
     if not isinstance(v, str) or not re.fullmatch(r"[A-Za-z0-9.:\[\]-]{1,253}", v.strip()):
-        raise Invalid("setting-host")
+        raise Invalid("setting-host-invalid")
     if ":" in v or "[" in v or "]" in v:
         raise Invalid("setting-no-ipv6")
     return v.strip().lower()
@@ -176,7 +181,7 @@ def _host(v: Any) -> str | None:
 def _choice(*options: str) -> Callable[[Any], str]:
     def check(v: Any) -> str:
         if v not in options:
-            raise Invalid("setting-choice", options=", ".join(options))
+            raise Invalid("setting-choice-invalid", options=", ".join(options))
         return v
 
     return check
@@ -185,7 +190,7 @@ def _choice(*options: str) -> Callable[[Any], str]:
 def _optional_int(lo: int, hi: int) -> Callable[[Any], int | None]:
     def check(v: Any) -> int | None:
         if isinstance(v, str):  # none is null here, never text
-            raise Invalid("setting-whole")
+            raise Invalid("setting-not-whole")
         return None if v is None else _int(lo, hi)(v)
 
     return check
@@ -207,7 +212,7 @@ def _address(v: Any) -> str | None:
     if not isinstance(v, str) or not re.fullmatch(
         r"([^<>@\n]+<[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+>|[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+)", v.strip()
     ):
-        raise Invalid("setting-email")
+        raise Invalid("setting-email-invalid")
     return v.strip()
 
 
@@ -230,18 +235,18 @@ def avatar(v: Any) -> dict:
     the source sets it (S12.10.3.1). Its color never stops a link (S12.8.1.4): any key the
     source set is folded onto this server's palette, and anything else is green."""
     if not isinstance(v, dict) or v.get("kind") not in ("initials", "image"):
-        raise Invalid("setting-avatar-kind")
+        raise Invalid("setting-avatar-kind-invalid")
     if v["kind"] == "initials":
         initials = v.get("initials", "")
         initials = initials.strip() if isinstance(initials, str) else ""
         if not 1 <= len(initials) <= 3:
-            raise Invalid("setting-initials")
+            raise Invalid("setting-initials-invalid")
         sent = v.get("color", AVATAR_COLOR)
         color = palette.folded(sent) or AVATAR_COLOR
         return {"kind": "initials", "initials": initials, "color": color}
     image = v.get("image")
     if not isinstance(image, str) or not AVATAR_IMAGE.fullmatch(image) or len(image) > AVATAR_MAX:
-        raise Invalid("setting-avatar-image")
+        raise Invalid("setting-avatar-image-invalid")
     return {"kind": "image", "image": image}
 
 
@@ -254,7 +259,7 @@ def household_avatar(v: Any) -> dict:
         and v.get("kind") == "initials"
         and v.get("color", AVATAR_COLOR) not in palette.KEYS
     ):
-        raise Invalid("setting-color")
+        raise Invalid("setting-color-invalid")
     return avatar(v)
 
 
@@ -388,7 +393,7 @@ def coerce(key: str, value: Any) -> Any:
     d = DEFINITIONS.get(key)
     if d is None:
         raise Problem(
-            422, "unknown-setting", {"key": repr(key)}, [FieldError(key, "setting-not-found")]
+            422, "setting-key-unknown", {"key": repr(key)}, [FieldError(key, "setting-not-found")]
         )
     try:
         return d.check(value)

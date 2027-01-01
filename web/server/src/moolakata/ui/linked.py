@@ -170,7 +170,7 @@ def _state(srv, s, c: Caller, link_id: str) -> CopyState:
         or link.id not in mine
         or link.state not in ("active", "paused")
     ):
-        raise Problem(404, "nothing-shared")
+        raise Problem(404, "household-unshared")
     from ..links import workers
 
     o = srv.copies.get(link_id, for_person=False)
@@ -252,7 +252,7 @@ def _color_create(ctx, record_id: str, body: ColorRecord) -> None:
     _color_check(ctx, body)
     have = by_key(ctx.s, LinkColor, userId=ctx.caller.id, linkId=body.linkId)
     if have is not None and not have.deleted:
-        raise refuse("linkId", "color-chosen", 409)
+        raise refuse("linkId", "color-chosen-already", 409)
     ctx.s.add(LinkColor(id=record_id, userId=ctx.caller.id, linkId=body.linkId, color=body.color))
 
 
@@ -261,7 +261,7 @@ def _color_editable(ctx, record_id: str):
 
     row = ctx.s.get(LinkColor, record_id)
     if row is None or row.deleted or row.userId != ctx.caller.id:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     return row
 
 
@@ -415,8 +415,8 @@ def _named_for(s, link_id: str, user_id: str) -> list[str]:
 
 def _refused(status: int, body: bytes) -> Problem:
     """A worker's refusal as this server's own problem: its code one this server declares,
-    else `worker` (`workers.own_code`), and its words as `shown` keeps a text it didn't
-    write (S13.7.9)."""
+    else `window-answer-unread` (`workers.own_code`), and its words as `shown` keeps a text it
+    didn't write (S13.7.9)."""
     from ..links import workers
     from ..links.client import shown
 
@@ -511,7 +511,7 @@ def release_file(request: Request, link_id: str, version: str, rel: str) -> Resp
     c = caller_of_files(request)
     drawn = _drawn(request, link_id, c)
     if drawn is None or drawn[1] != version:
-        raise Problem(404, "old-release", headers={"Cache-Control": "no-store"})
+        raise Problem(404, "page-release-stale", headers={"Cache-Control": "no-store"})
     try:
         status, headers, pieces = workers.forward(
             server(request), drawn[0], c.id, "GET", request.url.path, "", accept="*/*"
@@ -531,7 +531,7 @@ def _listed(answer: Response) -> list:
     except ValueError:
         got = None
     if answer.status_code != 200 or not isinstance(got, list):
-        raise Problem(503, "worker")
+        raise Problem(503, "window-answer-unread")
     return exactjson.marked(got)
 
 

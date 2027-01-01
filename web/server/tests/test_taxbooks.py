@@ -76,7 +76,7 @@ def test_a_joint_book_counts_a_filer_once_they_accept(server, couple):
     make_user(server, "bart")
     c_id = sign_in(server, "bart").get("/ui/api/session").json()["user"]["id"]
     r = make(jane, "TaxBk", year=2026, filers=[a_id, c_id])
-    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "not-married"
+    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "filers-not-married"
 
 
 def test_accounts_left_out_and_added(couple):
@@ -102,7 +102,7 @@ def test_filings_due_dates_overdue_and_results(couple):
     f = r.parent()["filings"][0]
     assert f["dueDate"] == "2026-04-15" and f["overdue"]
     dash = jane.get("/ui/api/dashboard").json()["attention"]
-    assert any(a["text"] == "Federal return for 2025 is past its due date" for a in dash)
+    assert any(plain(a["text"]) == "Federal return for 2025 is past its due date" for a in dash)
     bad = change(jane, "Filng", f, progress="filed")
     assert bad.json()["errors"][0]["field"] == "filedOn"
     fields = {
@@ -289,7 +289,7 @@ def test_dependents_are_suggested_from_the_family_tree_and_aged_on_dec_31(server
     assert d["Lisa Doe"]["under13"] and d["Lisa Doe"]["agesOut"] == []
     assert dependent(jane, b["id"], gran, claimedAs="qualifying relative").status_code == 200
     assert dependent(jane, b["id"], bart).json()["errors"][0]["code"] == "dependent-twice"
-    assert dependent(jane, b["id"], pa).json()["errors"][0]["code"] == "dependent-filer"
+    assert dependent(jane, b["id"], pa).json()["errors"][0]["code"] == "dependent-is-filer"
     assert dependent(jane, b["id"], lisa, months=13).json()["errors"][0]["code"] == "months-invalid"
 
     # Their documents: a student's 1098-T is expected.
@@ -403,7 +403,7 @@ def test_a_helper_edits_but_never_changes_what_the_book_counts(server, couple):
     r = share(john, "tax-book", b["id"], users={g_id: "write"})
     assert r.status_code == 200, r.text
     r = create(gail, "TxBkA", bookId=b["id"], accountId=acct["id"], counted=True)
-    assert r.status_code == 403 and r.json()["errors"][0]["code"] == "filers-only-accounts"
+    assert r.status_code == 403 and r.json()["errors"][0]["code"] == "book-accounts-filers-only"
     r = make(gail, "Filng", bookId=b["id"], form="Form 1040")
     assert r.status_code == 200, r.text
 
@@ -498,7 +498,7 @@ def test_an_edit_made_anyway_stays_on_the_book_until_amended_or_waved(server, co
 
     def attention():
         d = jane.get("/ui/api/dashboard").json()
-        return [a["text"] for a in d["attention"] if a["kind"] == "changed-after-filing"]
+        return [plain(a["text"]) for a in d["attention"] if a["kind"] == "changed-after-filing"]
 
     def edit(amount, confirm):
         nonlocal sale
@@ -724,7 +724,7 @@ def test_a_deleted_books_invitation_is_not_found(couple):
     d = jane.get(f"/ui/api/tax-books/{b['id']}").json()
     assert remove(jane, "TaxBk", d).status_code == 200
     r = john.post(f"/ui/api/tax-books/{b['id']}/accept")
-    assert (r.status_code, r.json()["code"]) == (404, "not-found")
+    assert (r.status_code, r.json()["code"]) == (404, "resource-not-found")
 
 
 def _inactive_filer(server, couple) -> tuple[dict, str, str]:
@@ -846,8 +846,8 @@ def test_a_new_books_refusals_name_their_field_code_and_words(server, couple):
     assert refused(2026, [b_id]) == ("filers", "filers-without-you", msg.text("filers-without-you"))
     assert refused(2026, [a_id, c_id]) == (
         "filers",
-        "not-married",
-        msg.text("not-married"),
+        "filers-not-married",
+        msg.text("filers-not-married"),
     )
     assert refused(2027, [a_id]) == (
         "filers",
@@ -1460,8 +1460,8 @@ def test_a_book_account_change_taken_off_or_never_made_is_not_found(couple):
         (e,) = r.json()["errors"]
         assert (e["field"], e["code"], e["message"], e["id"]) == (
             None,
-            "not-found",
-            msg.text("not-found"),
+            "resource-not-found",
+            msg.text("resource-not-found"),
             record["id"],
         )
 
@@ -1488,7 +1488,7 @@ def test_a_dependents_refusals_name_their_field_code_and_words(couple):
     assert refused(kid, months=-1) == [months]
     assert refused(kid, months=13) == [months]
     assert refused(kid, claimedAs="dependent", months=13) == [claimed, months]
-    assert refused(pa) == [("personId", "dependent-filer", msg.text("dependent-filer"))]
+    assert refused(pa) == [("personId", "dependent-is-filer", msg.text("dependent-is-filer"))]
     assert refused(kid, accountIds=[new_id("Acct")]) == [
         ("accountIds", "account-not-counted", msg.text("account-not-counted"))
     ]
@@ -1559,7 +1559,7 @@ def test_a_dependent_taken_off_or_never_made_is_not_found_and_a_reader_never_cha
     gone = {"id": g["id"], "version": g["version"] + 1}
     never = {"id": new_id("TxDep"), "version": 1}
     for record in (gone, never):
-        missing = (None, "not-found", msg.text("not-found"), record["id"])
+        missing = (None, "resource-not-found", msg.text("resource-not-found"), record["id"])
         assert refusal(change(jane, "TxDep", record, bookId=b["id"], personId=gran), 404) == missing
         assert refusal(remove(jane, "TxDep", record), 404) == missing
 
@@ -1659,7 +1659,7 @@ def test_a_place_sent_with_a_federal_return_is_refused_at_it(couple):
     b = book(jane, 2026, [a_id])
     r = make(jane, "Filng", bookId=b["id"], place="Utah")
     assert r.status_code == 422, r.text
-    assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [("place", "not-of-kind")]
+    assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [("place", "field-not-of-kind")]
 
 
 @pytest.mark.parametrize("result", [None, "none"])
@@ -1679,7 +1679,7 @@ def test_an_amount_sent_with_a_result_that_has_none_is_refused_at_it(couple, res
     r = make(jane, "Filng", bookId=b["id"], dueDate="2027-04-15", resultKind=result,
              **{field: value})  # fmt: skip
     assert r.status_code == 422, r.text
-    assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [(field, "not-of-kind")]
+    assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [(field, "field-not-of-kind")]
 
 
 @pytest.mark.parametrize("result", ["refund", "owed"])
@@ -1763,7 +1763,7 @@ def test_a_filing_taken_off_or_never_made_is_not_found_and_a_reader_never_change
     assert remove(jane, "Filng", g).status_code == 200
     gone = {"id": g["id"], "version": g["version"] + 1}
     never = {"id": new_id("Filng"), "version": 1}
-    missing = (None, "not-found", msg.text("not-found"))
+    missing = (None, "resource-not-found", msg.text("resource-not-found"))
     for record in (gone, never):
         assert refusal(change(jane, "Filng", record, bookId=b["id"]), 404) == missing
         assert refusal(remove(jane, "Filng", record), 404) == missing
@@ -1820,7 +1820,9 @@ def test_a_filing_sent_with_a_received_document_is_refused_at_it(couple):
     f = make(jane, "Filng", bookId=b["id"]).json()
     r = make(jane, "TxDoc", bookId=b["id"], form="W-2", filingId=f["id"])
     assert r.status_code == 422, r.text
-    assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [("filingId", "not-of-kind")]
+    assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [
+        ("filingId", "field-not-of-kind")
+    ]
 
 
 def test_a_document_taken_off_or_never_made_is_not_found_and_a_reader_never_changes_one(
@@ -1857,7 +1859,7 @@ def test_a_document_taken_off_or_never_made_is_not_found_and_a_reader_never_chan
     gone = {"id": g["id"], "version": g["version"] + 1}
     never = {"id": new_id("TxDoc"), "version": 1}
     for record in (gone, never):
-        missing = (None, "not-found", msg.text("not-found"), record["id"])
+        missing = (None, "resource-not-found", msg.text("resource-not-found"), record["id"])
         assert refusal(change(jane, "TxDoc", record, bookId=b["id"], form="W-2"), 404) == missing
         assert refusal(remove(jane, "TxDoc", record), 404) == missing
 
@@ -1876,7 +1878,7 @@ def test_a_filing_stays_in_its_book_and_never_amends_itself(couple):
 
     assert refused(bookId=other["id"]) == [("bookId", "filing-fixed", msg.text("filing-fixed"))]
     assert refused(form="1040-X", amendsId=f["id"]) == [
-        ("amendsId", "amends-itself", msg.text("amends-itself"))
+        ("amendsId", "amended-filing-is-itself", msg.text("amended-filing-is-itself"))
     ]
 
 
@@ -2044,7 +2046,7 @@ def test_an_estimated_payment_taken_off_or_never_made_is_not_found(couple):
     gone = {"id": p["id"], "version": p["version"] + 1}
     never = {"id": new_id("EstPy"), "version": 1}
     for record in (gone, never):
-        missing = (None, "not-found", msg.text("not-found"), record["id"])
+        missing = (None, "resource-not-found", msg.text("resource-not-found"), record["id"])
         fields = {"filingId": f["id"], "quarter": 1, "amount": "200"}
         assert refusal(change(jane, "EstPy", record, **fields)) == missing
         assert refusal(remove(jane, "EstPy", record)) == missing

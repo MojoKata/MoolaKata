@@ -155,7 +155,7 @@ def join(s: Session, user_id: str, p: Person, remote: User) -> None:
     """A remote user joined to a person here, by someone who may change that person; the
     person stays as private as it was, and the remote user's own person goes."""
     if remote not in may_join(s, user_id, p):
-        raise Problem(409, "cannot-join")
+        raise Problem(409, "user-cannot-join")
     # The remote user's record and its own person are the link's, not the joiner's to
     # change: the server joins them, for one who may change the person.
     with scoping.as_server(s, "a linked server's user joined to a person") as srv:
@@ -259,7 +259,7 @@ def get(s: Session, user_id: str, person_id: str, change: bool = False) -> Perso
     perms = access.perms(s, Person, person_id, user_id)
     p = s.get(Person, person_id) if perms is not None else None
     if p is None:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     if change and not perms.writable:
         raise Problem(403, "person-read-only")
     return p
@@ -477,7 +477,7 @@ def check(s: Session, r: Relationship) -> None:
     if r.relation not in RELATIONS:
         errors.append(FieldError("relation", "relation-invalid"))
     if r.person1Id == r.person2Id:
-        errors.append(FieldError("person2Id", "same-person"))
+        errors.append(FieldError("person2Id", "person-is-same"))
     # One ending the day it begins held on no day: it holds up to, not on, its end (See GH #744).
     if r.fromDate and r.toDate and r.toDate <= r.fromDate:
         errors.append(FieldError("toDate", "dates-invalid"))
@@ -485,7 +485,9 @@ def check(s: Session, r: Relationship) -> None:
         refuse_all(errors)
     others = [x for x in live_relationships(s) if x.id != r.id]
     if r.relation == "child" and r.person2Id in _ancestors(others, r.person1Id):
-        raise Problem(422, "ancestor-loop", {}, [FieldError("person2Id", "ancestor-loop")])
+        raise Problem(
+            422, "person-is-own-ancestor", {}, [FieldError("person2Id", "person-is-own-ancestor")]
+        )
     if r.relation == "spouse":
         far = dt.date.max
         start, end = r.fromDate or dt.date.min, held_until(s, r) or far
@@ -496,7 +498,9 @@ def check(s: Session, r: Relationship) -> None:
                 continue
             xs, xe = x.fromDate or dt.date.min, held_until(s, x) or far
             if start < xe and xs < end:
-                raise Problem(422, "one-spouse", {}, [FieldError("fromDate", "one-spouse")])
+                raise Problem(
+                    422, "from-spouse-overlap", {}, [FieldError("fromDate", "from-spouse-overlap")]
+                )
 
 
 def ordered(relation: str, a: str, b: str) -> tuple[str, str]:

@@ -353,13 +353,13 @@ class Refused(Exception):
     # Every code it is made with: the merge route answers them, so the OpenAPI document lists
     # them (S13.8.3).
     CODES = (
-        "category-kept-merge",
-        "category-kept-merge-moves",
+        "category-merge-in-use",
+        "category-merge-moves-kept",
         "merge-child-unknown",
-        "merge-children",
-        "merge-itself",
-        "merge-kind",
-        "merge-level",
+        "merge-children-not-placed",
+        "merge-target-is-itself",
+        "merge-target-kind-other",
+        "merge-levels-too-many",
         "merge-name-taken",
     )
 
@@ -375,17 +375,17 @@ def plan(s: Session, source: Category, target: Category, mapping: dict[str, str]
     with children merges only into a top-level category. Raises `Refused` naming what is
     wrong, at the first child (in the order they were made) for a child's."""
     if target.id == source.id:
-        raise Refused("into", "merge-itself")
+        raise Refused("into", "merge-target-is-itself")
     if target.kind != source.kind:
-        raise Refused("into", "merge-kind", {"kind": source.kind})
+        raise Refused("into", "merge-target-kind-other", {"kind": source.kind})
     if server_named(source):
-        raise Refused(None, "category-kept-merge", {"counted_in": counted_in(source)})
+        raise Refused(None, "category-merge-in-use", {"counted_in": counted_in(source)})
     kids = sorted(children(s, source.id), key=sort_key(Category, "oldest first"))
     if kids and target.parentId:
-        raise Refused("into", "merge-level")
+        raise Refused("into", "merge-levels-too-many")
     theirs = {c.id: c for c in children(s, target.id)}
     if set(mapping) != {c.id for c in kids}:
-        raise Refused("children", "merge-children")
+        raise Refused("children", "merge-children-not-placed")
     pairs: list[tuple[Category, Category]] = [(source, target)]
     moved: list[Category] = []
     names = {c.name.lower() for c in theirs.values()}
@@ -402,11 +402,11 @@ def plan(s: Session, source: Category, target: Category, mapping: dict[str, str]
         if into is None:
             raise Refused(f"children.{c.id}", "merge-child-unknown", {"name": target.name})
         if into.kind != c.kind:
-            raise Refused(f"children.{c.id}", "merge-kind", {"kind": c.kind})
+            raise Refused(f"children.{c.id}", "merge-target-kind-other", {"kind": c.kind})
         if server_named(c):
             raise Refused(
                 f"children.{c.id}",
-                "category-kept-merge-moves",
+                "category-merge-moves-kept",
                 {"name": c.name, "counted_in": counted_in(c)},
             )
         pairs.append((c, into))

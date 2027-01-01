@@ -61,7 +61,7 @@ LASTING = {
     "mail-value-too-long",
     "mail-list-too-long",
     "mail-value-not-text",
-    "mail-value-line-break",
+    "mail-value-not-one-line",
     "mail-value-not-link",
     "mail-value-not-count",
     "mail-value-not-day",
@@ -96,13 +96,13 @@ def away(s) -> Said | None:
     confirmed, locked, or not heard from (S16.2, S19.8)."""
     row = manage.paired(s)
     if row is None:
-        return Said("said-courier-unpaired")
+        return Said("state.courier-unpaired")
     if row.confirmedAt is None:
-        return Said("said-courier-unconfirmed")
+        return Said("state.courier-unconfirmed")
     if manage.silent_for(row) is not None or row.lastFailure == "unreachable":
-        return Said("said-courier-unreached")
+        return Said("state.courier-unreached")
     if row.locked:
-        return Said("said-courier-locked")
+        return Said("state.courier-locked")
     return None
 
 
@@ -169,9 +169,7 @@ def send(srv, where: Peer, call_body: dict) -> Answer:
         if e.code in AWAY:
             raise Away(e.code, _away(e)) from None
         if e.code in LASTING:
-            return Answer(
-                "refused", None, Said("mail-refused-by-courier", {"why": _why(e).plain()})
-            )
+            return Answer("refused", None, Said("mail-courier-refused", {"why": _why(e).plain()}))
         # The password not held, sign-in-needs-tls, a failure of Courier's own: about the settings
         # or Courier, so each email is tried again, and the rest wait for the next run.
         return Answer("try-again", None, _why(e), every=True)

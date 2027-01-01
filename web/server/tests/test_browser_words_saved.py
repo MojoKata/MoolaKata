@@ -68,7 +68,11 @@ def test_words_closed_unsaved_ask_for_no_pull(page):
 
 def test_a_done_the_server_cant_take_stays_open_and_says_why(page):
     visit(page, "/ui/settings/links")
-    no_key = {"status": 409, "code": "no-key", "detail": msg.text("no-key")}
+    no_key = {
+        "status": 409,
+        "code": "copy-access-key-unset",
+        "detail": msg.text("copy-access-key-unset"),
+    }
     page.route(
         "**/ui/api/settings/links/*/copy-key/saved",
         lambda route: route.fulfill(
@@ -83,7 +87,7 @@ def test_a_done_the_server_cant_take_stays_open_and_says_why(page):
     page.check("#f-words-saved")
     done = dialog.get_by_role("button", name="Done", exact=True)
     done.click()
-    expect(dialog.locator(".notice.bad")).to_contain_text(msg.text("no-key"))
+    expect(dialog.locator(".notice.bad")).to_contain_text(msg.text("copy-access-key-unset"))
     expect(dialog.locator(".words .word")).to_have_count(12)  # the words stay to be saved
     done.click()  # the next one is taken
     expect(dialog).to_have_count(0)

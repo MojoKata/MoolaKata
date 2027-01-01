@@ -360,7 +360,9 @@ def test_the_plans_refusals_show_at_their_fields(browser, household, new_loan):
     page.fill("#f-extra-each-month", "-5")
     extra = page.locator("#f-extra-each-month")
     assert extra.input_value() == "100.00"
-    assert extra.get_attribute("data-tip") == msg.text("chars-allowed", {"allowed": "digits and ."})
+    assert extra.get_attribute("data-tip") == msg.text(
+        "value-chars-not-allowed", {"allowed": "digits and ."}
+    )
     # One that doesn't read is marked when left, and the plan stays as it was worked out.
     extra.fill("1.2.3")
     extra.press("Tab")
@@ -689,7 +691,7 @@ def test_the_terms_form_refuses_what_a_loan_cant_be(browser, household, new_loan
     principal.fill("-5")
     assert principal.input_value() == ""
     assert principal.get_attribute("data-tip") == msg.text(
-        "chars-allowed", {"allowed": "digits and ."}
+        "value-chars-not-allowed", {"allowed": "digits and ."}
     )
     page.get_by_role("button", name="Min: $0.00").click()
     assert principal.input_value() == "0.00"
@@ -699,7 +701,7 @@ def test_the_terms_form_refuses_what_a_loan_cant_be(browser, household, new_loan
     # Past 40%, the rate is marked when it is left (S12.18.3); the server refuses it at Save.
     page.keyboard.press("Tab")
     assert page.locator("#f-interest-rate").get_attribute("data-tip") == msg.text(
-        "above-max", {"max": "40%"}
+        "value-above-max", {"max": "40%"}
     )
     page.fill("#f-draw-months", "800")
     page.click(".dialog footer button.primary")

@@ -359,8 +359,8 @@ def test_only_its_owner_deletes_a_budget_which_she_then_no_longer_follows_and_ac
     assert r.status_code == 403, r.text
     e = r.json()["errors"][0]
     assert (e["code"], e["message"]) == (
-        "owner-only-record",
-        msg.text("owner-only-record", {"what": "budget"}),
+        "record-owner-only",
+        msg.text("record-owner-only", {"what": "budget"}),
     )
     r = drop(c, "Bdgt", path)
     assert r.status_code == 200, r.text

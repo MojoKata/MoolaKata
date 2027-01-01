@@ -224,11 +224,27 @@ def wire_parts(code: str, values: dict[str, Any] | None) -> list:
     return styled(parts(code, values))
 
 
-# The table's statements, not refusals: Activity's sentences (S10.8), alerts' titles and
-# abouts (S12.11), a screen's own words that name amounts (`said-`, S12.3), and the questions a
-# change asks with their answers (`question.`, `answer.`, S13.8.11.5), by their codes'
-# first words.
-STATEMENTS = ("activity-", "alert-", "said-", "question.", "answer.")
+# A code's shape says its kind (S17.3.11): a problem is `[<family>.]<subject>-<problem>`, any
+# other message `<family>.<subject>`, its family naming where it is shown. The families of the
+# table's statements, not refusals, each with what it holds:
+FAMILIES = {
+    "activity": "an Activity entry's sentence (S10.8)",
+    "alert": "an alert's title or about (S12.11)",
+    "answer": "an answer a question offers, as its button reads (S13.8.11.5)",
+    "connection": "a Connection's state, in the Connector's words or the server's own (S18)",
+    "entry": "a value's words or a list's entry, said inside another message",
+    "headline": "a headline naming figures: a projection's, a loan's, the Dashboard's (S12.3)",
+    "label": "a screen's own words around a value: a row's label, a line under a figure (S12.3)",
+    "note": "a note beside figures: a tax panel's, a projection's, a plan's, an import's",
+    "notice": "a linked server's release notice and its window's inbox (S11.10)",
+    "question": "a question a change asks before it is made (S13.8.11.5)",
+    "reason": "a cause another message names, an entry of its `{why, list}`",
+    "state": "a thing's state as a screen shows it: Courier's, a wallet's sync, a price source's",
+}
+STATEMENTS = tuple(f"{f}." for f in FAMILIES)
+# The families of problems, each a namespace for one source of them: the request model's own
+# checks, said alike for every route (errors.REFUSED).
+PROBLEM_FAMILIES = {"input": "the request model's own checks (R3.7)"}
 
 # A field's message opens with its subject, the words that name the value ("Value must be less
 # than 10", "Address must start with https://"), marked by this tag; away from its field (a

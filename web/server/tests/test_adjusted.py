@@ -50,12 +50,12 @@ def test_an_action_needs_its_stock_held_but_a_split_reaches_its_options_alone(se
     empty = new_account(jane, type="brokerage", name="Empty")["id"]
     saved(opt(jane, a, "sell-to-open", "2026-09-01", "6.40", fees="0"))
     r = split(jane, empty, "2026-10-01", "2")
-    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "nothing-held"
+    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "instrument-not-held"
     msft = instrument(jane, "MSFT")["id"]
     fields = {"accountId": a, "instrumentId": msft, "kind": "symbol-change",
               "date": "2026-10-01", "newSymbol": "MSFX"}  # fmt: skip
     r = create(jane, "CorpA", **fields)
-    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "nothing-held"
+    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "instrument-not-held"
     assert split(jane, a, "2026-10-01", "2").status_code == 200
 
 
@@ -136,7 +136,9 @@ def test_an_adjusted_contract_is_closed_by_naming_it_and_terms_still_make_a_stan
 
     # By its terms: the standard MSFT put, which the account doesn't hold.
     r = close(symbol="MSFT", right="put", strike="480", expiry="2026-11-20")
-    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "nothing-to-close", r.text
+    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "close-contracts-not-held", (
+        r.text
+    )
     # Named: the adjusted contract itself, whatever else is sent.
     t = saved(close(instrumentId=row["instrumentId"]))
     assert (t["instrumentId"], t["kind"], t["amount"]) == (row["instrumentId"], "buy-to-close",
@@ -146,7 +148,7 @@ def test_an_adjusted_contract_is_closed_by_naming_it_and_terms_still_make_a_stan
     r = close(instrumentId=msft)
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [
-        ("instrumentId", "not-an-option")]  # fmt: skip
+        ("instrumentId", "value-not-option")]  # fmt: skip
 
 
 def test_occ_tickers_are_read_with_their_root():
@@ -278,8 +280,8 @@ def test_an_assigned_shares_trade_changed_keeps_the_deliverables_cash_off_their_
 @pytest.mark.parametrize(
     ("side", "how", "contracts", "code"),
     [
-        ("sell-to-open", "exercise", "2", "short-exercise"),
-        ("buy-to-open", "assign", "2", "long-assign"),
+        ("sell-to-open", "exercise", "2", "short-option-exercise-refused"),
+        ("buy-to-open", "assign", "2", "long-option-assign-refused"),
         # From 1 to those held, whole, in the same plain words when missing: nothing else means all.
         ("sell-to-open", "assign", "3", "contracts-too-many"),
         ("sell-to-open", "assign", "0", "contracts-too-many"),
@@ -306,7 +308,7 @@ def test_shares_are_not_an_option_to_settle(jane):
     [row] = jane.get("/ui/api/positions").json()["open"]
     r = jane.post(f"/ui/api/accounts/{a}/options/{row['instrumentId']}/settle",
                    json={"how": "assign", "date": "2026-11-20", "contracts": "1"})  # fmt: skip
-    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "not-an-option", r.text
+    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "value-not-option", r.text
 
 
 def test_deleting_either_half_of_an_adjustment_undoes_it(server, jane):

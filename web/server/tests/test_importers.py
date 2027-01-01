@@ -1021,7 +1021,7 @@ def test_an_ofx_file_of_no_statement_or_of_several_is_refused():
     twice = bank.replace(block, block + block.replace(b"<TRNUID>1", b"<TRNUID>2"))
     with pytest.raises(ReadError) as refused:
         ofx.read(twice)
-    assert said(refused) == ("file-statements-several", {})
+    assert said(refused) == ("file-accounts-too-many", {})
 
 
 def test_a_file_is_ofx_by_its_header_or_its_ofx_tag_in_its_first_2048_bytes():

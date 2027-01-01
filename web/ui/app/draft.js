@@ -990,7 +990,7 @@ export class Draft {
     // Nothing is sent while a field holds text that doesn't read: its reason is at the field.
     if (this.records.some((r) => !r.removed && r.unread)) {
       for (const r of this.records) if (!r.removed && r.unread) r.refuseUnread();
-      this.formError = msg.text('draft-marked');
+      this.formError = msg.text('draft-fields-invalid');
       this.refusedSaves++;
       this.#tick.value++;
       return { status: 'refused', message: this.formError };

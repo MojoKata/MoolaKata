@@ -327,8 +327,13 @@ def test_compare_is_off_saying_why_until_a_goal_has_two(browser, household):
     page.unroute(listed)
     early = _retire(h, "Compare gone", 60)
     try:
-        page.route(f"**/ui/api/projections/{early['id']}", lambda r: r.fulfill(status=404,
-                   json={"code": "not-found", "detail": msg.text("not-found")}))  # fmt: skip
+        page.route(
+            f"**/ui/api/projections/{early['id']}",
+            lambda r: r.fulfill(
+                status=404,
+                json={"code": "resource-not-found", "detail": msg.text("resource-not-found")},
+            ),
+        )
         page.goto(h.base + "/ui/projections/compare")
         wait(page, ".card[data-help='compare'] .notice.bad", problems)
         assert page.locator("h3:has-text('Median Paths')").count() == 0
@@ -510,7 +515,7 @@ def test_a_savings_target_and_an_education_goal_save_until_earlier(browser, hous
         assert options[0] == "By the target date" and options[-1] == "On a date"
         choose(page, "#f-saving-until", "date")
         page.fill("#f-saving-until-date", "2031-01-01")
-        _run(page, problems, refused="until-past-target")
+        _run(page, problems, refused="until-after-target")
         page.fill("#f-saving-until-date", "2029-01-01")
         _run(page, problems)
         assert _inputs(h, p)["until"] == {"date": "2029-01-01"}
@@ -521,10 +526,15 @@ def test_a_savings_target_and_an_education_goal_save_until_earlier(browser, hous
         choose(page, "#f-saving-until", "age")
         page.fill("#f-saving-until-age", "10")
         # Their birth year isn't set: an age would be reached in no known year.
-        _run(page, problems, refused="birth-year-unset-date", values={"name": "School kid"})
+        _run(
+            page,
+            problems,
+            refused="date-required-without-birth-year",
+            values={"name": "School kid"},
+        )
         choose(page, "#f-saving-until", "date")
         page.fill("#f-saving-until-date", "2099-01-01")
-        _run(page, problems, refused="until-past-school")
+        _run(page, problems, refused="until-after-school")
         assert [x for x in problems if "422" not in x] == []
         page.close()
     finally:
@@ -611,10 +621,10 @@ def test_a_savings_target_saves_until_a_household_persons_age(browser, household
         page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#f-saving-until")
         choose(page, "#f-saving-until", f"who:{sam['id']}")
         page.fill("#f-saving-until-age", "50")
-        _run(page, problems, refused="birth-year-unset-or-date", values={"name": "Until Sam"})
+        _run(page, problems, refused="date-or-birth-year-required", values={"name": "Until Sam"})
         choose(page, "#f-saving-until", f"who:{lisa}")
         page.fill("#f-saving-until-age", "13")
-        _run(page, problems, refused="until-past-target")
+        _run(page, problems, refused="until-after-target")
         page.fill("#f-saving-until-age", "10")
         _run(page, problems)
         assert _inputs(h, p)["until"] == {"age": 10, "personId": lisa}

@@ -210,7 +210,7 @@ def test_schwab_signs_in_from_the_landed_address_keeps_the_refresh_token_and_pos
         [],
         Fake(schwab_answers()),
     )
-    assert (forged.state, forged.code) == ("needs-sign-in", "schwab-other-sign-in")
+    assert (forged.state, forged.code) == ("needs-sign-in", "schwab-sign-in-other")
     http = Fake(schwab_answers())
     http.egress.allow(*d.hosts)
     accounts = [
@@ -303,7 +303,7 @@ def test_a_schwab_run_names_what_it_left_out(monkeypatch):
     creds = {"appSecret": "S", "accessToken": "at-1", "accessUntil": time.time() + 600}
     r = d.run({"appKey": "KEY"}, creds, [Account("Acct_1", "Individual ••4417", ["ofx"])], http)
     assert r.state == "ok" and len(r.files) == 1
-    assert (r.code, r.values["left"]) == ("statements-left-out", 1)
+    assert (r.code, r.values["left"]) == ("connection.statements-left-out", 1)
     assert r.values["names"] == "••4417 20260922 TRADE: BUY E-MINI S&P 500"
 
 
@@ -314,8 +314,8 @@ def test_ofx_direct_names_what_the_server_answered():
     d, creds = OfxDirect(), {"username": "jane", "password": "pw"}
     refused = OFX_OK.replace(b"<SONRS><STATUS><CODE>0", b"<SONRS><STATUS><CODE>2000")
     for status, body, said in (
-        (500, OFX_OK, ("ofx-answered", {"status": 500})),
-        (200, b"<html>maintenance</html>", ("ofx-answered", {"status": 200})),
+        (500, OFX_OK, ("ofx-http-refused", {"status": 500})),
+        (200, b"<html>maintenance</html>", ("ofx-http-refused", {"status": 200})),
         (200, refused, ("ofx-refused", {"code": "2000"})),
     ):
         http = Fake(lambda *a, s=status, b=body: (s, b))
@@ -325,7 +325,7 @@ def test_ofx_direct_names_what_the_server_answered():
     sent = Fake(lambda *a: (200, OFX_OK))
     for field, value in (("username", "jane\r\n<USERPASS>x"), ("password", "p\nw")):
         r = d.run(settings, {**creds, field: value}, [], sent)
-        assert (r.state, r.code, r.values) == ("failing", "ofx-value-line-break", {"what": field})
+        assert (r.state, r.code, r.values) == ("failing", "ofx-value-not-one-line", {"what": field})
     assert sent.calls == []
 
 
@@ -357,7 +357,7 @@ def test_schwab_refusing_or_failing_is_said_and_a_sign_in_needs_the_app_key():
     with pytest.raises(texts.Coded) as e:
         schwab_run([], answers=refusing(503))
     assert (e.value.code, e.value.values) == (
-        "schwab-answered",
+        "schwab-http-refused",
         {"status": 503, "path": "/accounts/accountNumbers"},
     )
     d = Schwab()
@@ -445,7 +445,7 @@ def test_schwab_writes_what_it_can_whole_and_names_the_rest():
     r = schwab_run(txns, positions)
     assert r.state == "ok"
     assert (r.code, r.values) == (
-        "statements-left-out",
+        "connection.statements-left-out",
         {"n": 1, "left": 2, "held": 1, "both": "yes",
          "names": "••4417 20260903 RECEIVE_AND_DELIVER: SHARES TRANSFERRED IN; ••4417 20260905 "
                   "SMA_ADJUSTMENT: SMA ADJ; ••4417 position /ESZ26 (FUTURE)"},
@@ -493,7 +493,7 @@ def test_an_option_whose_terms_schwab_doesnt_give_is_left_out_and_named():
     r = schwab_run(txns, positions)
     assert r.state == "ok"
     assert (r.code, r.values) == (
-        "statements-left-out",
+        "connection.statements-left-out",
         {"n": 1, "left": 2, "held": 1, "both": "yes",
          "names": "••4417 20260901 TRADE: BUY TO OPEN; ••4417 20260902 RECEIVE_AND_DELIVER: "
                   "OPTION EXPIRATION; ••4417 position AAPL WEEKLY (OPTION)"},

@@ -149,50 +149,49 @@ def passed_on(field_name: str | None, e: Exception, status: int = 422) -> Proble
     return relay(field_name, code, said, status, values, parts)
 
 
-# The kinds of refusal of the request model with words of their own (R3.7), each a code
-# `invalid-<kind>`: the same for every field, a save's or any other route's, MoolaKata's own and
-# never the checking library's; any other kind is `invalid-value`. A bound the model declares is
-# named, as a form names it (R3.11, S12.18).
-REFUSED = frozenset(
-    {
-        "missing",
-        "extra_forbidden",
-        "string_type",
-        "string_too_short",
-        "string_too_long",
-        "string_pattern_mismatch",
-        "int_type",
-        "int_parsing",
-        "int_from_float",
-        "bool_type",
-        "bool_parsing",
-        "literal_error",
-        "enum",
-        "date_type",
-        "date_from_datetime_parsing",
-        "date_from_datetime_inexact",
-        "datetime_type",
-        "datetime_parsing",
-        "datetime_from_date_parsing",
-        "decimal_type",
-        "decimal_parsing",
-        "greater_than",
-        "greater_than_equal",
-        "less_than",
-        "less_than_equal",
-        "list_type",
-        "too_short",
-        "too_long",
-        "json_invalid",
-    }
-)
+# The kinds of refusal of the request model with words of their own (R3.7), each the code of the
+# `input.` family its problem is said by: the same for every field, a save's or any other route's,
+# MoolaKata's own and never the checking library's, and one code for kinds that are one problem
+# to the reader (a whole number typed as text or as a fraction); any other kind is
+# `input.value-invalid`. A bound the model declares is named, as a form names it (R3.11, S12.18).
+REFUSED = {
+    "missing": "input.value-required",
+    "extra_forbidden": "input.field-unknown",
+    "string_type": "input.value-not-text",
+    "string_too_short": "input.value-too-short",
+    "string_too_long": "input.value-too-long",
+    "string_pattern_mismatch": "input.value-pattern-mismatch",
+    "int_type": "input.value-not-whole",
+    "int_parsing": "input.value-not-whole",
+    "int_from_float": "input.value-not-whole",
+    "bool_type": "input.value-not-bool",
+    "bool_parsing": "input.value-not-bool",
+    "literal_error": "input.value-not-offered",
+    "enum": "input.value-not-offered",
+    "date_type": "input.value-not-date",
+    "date_from_datetime_parsing": "input.value-not-date",
+    "date_from_datetime_inexact": "input.value-not-date",
+    "datetime_type": "input.value-not-datetime",
+    "datetime_parsing": "input.value-not-datetime",
+    "datetime_from_date_parsing": "input.value-not-datetime",
+    "decimal_type": "input.value-not-number",
+    "decimal_parsing": "input.value-not-number",
+    "greater_than": "input.value-not-above",
+    "greater_than_equal": "input.value-below-minimum",
+    "less_than": "input.value-not-below",
+    "less_than_equal": "input.value-above-maximum",
+    "list_type": "input.value-not-list",
+    "too_short": "input.list-too-short",
+    "too_long": "input.list-too-long",
+    "json_invalid": "input.body-not-json",
+}
 # The bounds a kind of refusal names, each from the checking library's `ctx`.
 BOUNDS = ("min_length", "max_length", "gt", "ge", "lt", "le")
 
 
 def refused_code(kind: str) -> str:
     """The code a kind of the request model's refusal is answered with."""
-    return "invalid-" + (kind if kind in REFUSED else "value").replace("_", "-")
+    return REFUSED.get(kind, "input.value-invalid")
 
 
 def model_refusal(
@@ -209,9 +208,9 @@ def model_refusal(
         elif isinstance(v, (int, float)) and not isinstance(v, bool):
             values[k] = v
         elif v is not None:  # a bound that is no number: said as any other refusal
-            return FieldError(field_name, "invalid-value", id=record_id)
+            return FieldError(field_name, "input.value-invalid", id=record_id)
     if not words.MESSAGES.names(code) <= values.keys():  # a bound its words name, not given
-        return FieldError(field_name, "invalid-value", id=record_id)
+        return FieldError(field_name, "input.value-invalid", id=record_id)
     return FieldError(field_name, code, values, id=record_id)
 
 
@@ -221,7 +220,7 @@ def not_of_kind(sent: dict[str, Any], has: Collection[str] = ()) -> list[FieldEr
     A field left out, null, "" or an empty list isn't sent: an update's draft holds another
     kind's fields so."""
     return [
-        FieldError(f, "not-of-kind")
+        FieldError(f, "field-not-of-kind")
         for f, v in sent.items()
         if f not in has and v is not None and v != "" and v != []
     ]
@@ -416,17 +415,19 @@ def install(app: FastAPI) -> None:
             errors.append(
                 model_refusal(".".join(loc) or None, str(e.get("type", "")), e.get("ctx"))
             )
-        malformed = any(e.code == "invalid-json-invalid" for e in errors)
+        malformed = any(e.code == "input.body-not-json" for e in errors)
         status = 400 if malformed else 422
-        return problem_response(status, "invalid-request", {}, errors)
+        return problem_response(status, "input.request-invalid", {}, errors)
 
     @app.exception_handler(StarletteHTTPException)
     async def on_http(request: Request, exc: StarletteHTTPException):
-        code = {404: "not-found", 405: "method-not-allowed"}.get(exc.status_code, "http-error")
+        code = {404: "resource-not-found", 405: "method-not-allowed"}.get(
+            exc.status_code, "request-http-failed"
+        )
         return problem_response(
             exc.status_code,
             code,
-            {"status": exc.status_code} if code == "http-error" else {},
+            {"status": exc.status_code} if code == "request-http-failed" else {},
             headers=getattr(exc, "headers", None),
         )
 

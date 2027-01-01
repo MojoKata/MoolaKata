@@ -1435,7 +1435,7 @@ const keyed = (rows) => rows.map((r, i) => ({ ...r, key: String(i) }));
 
 /** How far the last one was from the usual amount, in words, a fraction of it. @param {any} r */
 const changedBy = (r) =>
-  msg.text('said-recurring-changed-by', {
+  msg.text('label.recurring-changed-by', {
     by: Math.abs(num(r.lastAmount) / num(r.usual) - 1),
     way: dec(r.lastAmount).abs().gt(dec(r.usual).abs()) ? 'higher' : 'lower',
   });

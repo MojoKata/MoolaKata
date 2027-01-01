@@ -198,11 +198,11 @@ def test_behind_a_proxy_the_allowed_ranges_check_the_address_it_forwards(server,
 
     # Let through, the app asks for a sign-in; kept out, it answers as for nothing there.
     with new_client(server) as c:
-        assert answer(c, **forwarded) == (401, "not-signed-in")
-        assert answer(c) == (404, "not-found")
+        assert answer(c, **forwarded) == (401, "request-not-signed-in")
+        assert answer(c) == (404, "resource-not-found")
     server.config = dataclasses.replace(server.config, mode="tls")
     with new_client(server) as c:
-        assert answer(c, **forwarded) == (404, "not-found")
+        assert answer(c, **forwarded) == (404, "resource-not-found")
 
 
 def test_the_data_version_moves_only_once_another_connection_has_committed(server):

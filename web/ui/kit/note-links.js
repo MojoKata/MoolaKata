@@ -36,10 +36,10 @@ export function readHref(text, own = []) {
     return { error: msg.text('note-link-not-whole') };
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    return { error: msg.text('note-link-scheme') };
+    return { error: msg.text('note-link-scheme-unsupported') };
   }
   if (url.username || url.password) {
-    return { error: msg.text('note-link-password') };
+    return { error: msg.text('note-link-has-password') };
   }
   const mine = own.find((o) => o.origin === url.origin);
   if (mine) {

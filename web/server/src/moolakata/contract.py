@@ -107,7 +107,13 @@ def _subject_calls() -> dict[str, tuple[str, ...]]:
 # What the error handlers answer beyond the calls above: an HTTP error by its status
 # (errors.py's on_http), the gate while the server is locked or starting (middleware.py's
 # Locked), and a field refused by its validation type, `invalid-<type>`.
-HANDLER_CODES = ("http-error", "locked", "method-not-allowed", "not-found", "starting")
+HANDLER_CODES = (
+    "request-http-failed",
+    "locked",
+    "method-not-allowed",
+    "resource-not-found",
+    "server-not-started",
+)
 FIELD_CODE = "^invalid-[a-z0-9-]+$"
 
 
@@ -124,7 +130,7 @@ def problem_codes() -> list[str]:
     from . import errors, words
 
     subjects = _subject_calls()
-    codes: set[str] = {errors.refused_code(k) for k in errors.REFUSED} | {"invalid-value"}
+    codes: set[str] = {errors.refused_code(k) for k in errors.REFUSED} | {"input.value-invalid"}
     literals: set[str] = set()
     for path in paths.PACKAGE.rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text())):

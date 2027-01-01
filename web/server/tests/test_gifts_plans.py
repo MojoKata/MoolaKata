@@ -63,8 +63,8 @@ def test_a_plan_is_found_by_its_readers_and_changed_only_by_its_givers(doe):
                 gifts.plan_by_id(s, who, p["id"], need)
             assert (e.value.status, e.value.code, e.value.detail) == (
                 404,
-                "not-found",
-                msg.text("not-found"),
+                "resource-not-found",
+                msg.text("resource-not-found"),
             )
 
 
@@ -320,7 +320,7 @@ def said(r) -> list[tuple[str, str, str]]:
 def test_a_plans_receivers_are_refused_in_words(doe):
     """S7.7.1: a birthday is one person's, a wedding anniversary a married couple's, any other
     plan one or more people up to 50; someone not here is refused."""
-    couple = msg.text("wedding-couple")
+    couple = msg.text("receivers-not-couple")
     cases = [
         (
             "birthday",
@@ -328,22 +328,26 @@ def test_a_plans_receivers_are_refused_in_words(doe):
             [
                 (
                     "receivers",
-                    "receivers-count",
-                    msg.text("receivers-count", {"occasion": "birthday"}),
+                    "receivers-count-invalid",
+                    msg.text("receivers-count-invalid", {"occasion": "birthday"}),
                 )
             ],
         ),
-        ("wedding", [doe.lisa], [("receivers", "receivers-count", couple)]),
-        ("wedding", [doe.lisa, doe.bart, doe.john_p], [("receivers", "receivers-count", couple)]),
-        ("wedding", [doe.lisa, doe.bart], [("receivers", "wedding-couple", couple)]),
+        ("wedding", [doe.lisa], [("receivers", "receivers-count-invalid", couple)]),
+        (
+            "wedding",
+            [doe.lisa, doe.bart, doe.john_p],
+            [("receivers", "receivers-count-invalid", couple)],
+        ),
+        ("wedding", [doe.lisa, doe.bart], [("receivers", "receivers-not-couple", couple)]),
         (
             "holiday",
             [],
             [
                 (
                     "receivers",
-                    "receivers-count",
-                    msg.text("receivers-count", {"occasion": "holiday"}),
+                    "receivers-count-invalid",
+                    msg.text("receivers-count-invalid", {"occasion": "holiday"}),
                 )
             ],
         ),
@@ -365,7 +369,10 @@ def test_a_plan_is_for_up_to_50_people(doe, count, refused_count):
     receivers = [new_id("Persn") for _ in range(count)]
     r = make(doe.jane, "GfPln", occasion="holiday", holiday="christmas", receivers=receivers)
     codes = [code for _, code, _ in said(r)]
-    assert (codes.count("someone-not-here"), "receivers-count" in codes) == (count, refused_count)
+    assert (codes.count("someone-not-here"), "receivers-count-invalid" in codes) == (
+        count,
+        refused_count,
+    )
 
 
 def test_receivers_with_gifts_here_are_named_and_only_this_plans_live_gifts_count(doe):
@@ -433,8 +440,8 @@ def test_a_plan_never_goes_to_a_server_one_of_its_receivers_is_a_user_of_in_word
     assert said(r) == [
         (
             "readers",
-            "reader-receives",
-            msg.text("reader-receives", {"displayName": "Ann"}),
+            "reader-is-receiver",
+            msg.text("reader-is-receiver", {"displayName": "Ann"}),
         ),
     ]
 
@@ -498,7 +505,7 @@ def asks(r) -> list[tuple[str, str]]:
 
 def test_whoever_makes_a_plan_is_one_of_its_givers_in_words(doe):
     r = make(doe.jane, "GfPln", receivers=[doe.lisa], givers=[doe.john_id])
-    assert said(r) == [("givers", "giver-self", msg.text("giver-self"))]
+    assert said(r) == [("givers", "givers-without-you", msg.text("givers-without-you"))]
 
 
 def test_a_former_member_of_a_giver_group_gives_no_more(doe, admin_client):
@@ -555,7 +562,7 @@ def test_a_givers_gifts_are_named_when_they_leave_in_words(doe):
     ((code, values),) = asks(r)
     assert code == "question.gifts-left" and values["n"] == 2
     assert [x["values"] for x in values["gifts"]] == [{"name": "Drum"}, {"name": "Kite"}]
-    said = words.text(code, {**values, "gifts": [words.entry("said-quoted", name=x)
+    said = words.text(code, {**values, "gifts": [words.entry("entry.quoted", name=x)
                                                 for x in ("Drum", "Kite")]})  # fmt: skip
     assert "2 gifts of yours in it, “Drum” and “Kite”?" in said
 
@@ -730,7 +737,7 @@ def test_a_budgets_fields_are_refused_in_words(doe, frozen):
     cases = [
         (
             {"personId": doe.bart},
-            [("personId", "not-a-receiver", msg.text("not-a-receiver"))],
+            [("personId", "receiver-not-in-plan", msg.text("receiver-not-in-plan"))],
         ),
         ({"year": 1899}, [("year", "year-invalid", msg.text("year-invalid", {"last": 2126}))]),
         ({"amount": "-1"}, [("amount", "amount-invalid", msg.text("amount-invalid"))]),
@@ -822,8 +829,8 @@ def test_a_budget_deleted_is_not_found(doe):
             ui._budget_editable(ctx, p["budgets"][0]["id"])
     assert (e.value.status, e.value.code, e.value.detail) == (
         404,
-        "not-found",
-        msg.text("not-found"),
+        "resource-not-found",
+        msg.text("resource-not-found"),
     )
 
 

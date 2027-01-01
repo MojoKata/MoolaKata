@@ -100,7 +100,7 @@ def hello(request: Request):
     wait = srv.link_unknown.hit(ratelimit.address_key(host))
     if wait:
         seconds = math.ceil(wait)
-        refused = Unsigned("limit", wait, reason="calls-from-address", seconds=seconds)
+        refused = Unsigned("limit", wait, reason="address-calls-too-many", seconds=seconds)
         return gate.refusal(request, refused)
     public, fp = keys.own_public(srv)
     return {"protocol": PROTOCOL, "fingerprint": fp, "key": keys.b64(public)}

@@ -68,9 +68,9 @@ def test_wrong_passwords_lock_the_address_and_only_slow_the_username(client, ser
     for _ in range(9):
         r = client.post("/ui/api/session", json={"login": "john", "password": "wrong"})
         assert r.status_code == 401
-        assert r.json()["code"] == "bad-credentials"
+        assert r.json()["code"] == "sign-in-credentials-wrong"
     r = client.post("/ui/api/session", json={"login": "nobody", "password": "wrong"})
-    assert r.json()["code"] == "bad-credentials"  # the same answer as a wrong password
+    assert r.json()["code"] == "sign-in-credentials-wrong"  # the same answer as a wrong password
     # The tenth failure from this address locks the address: even the right password waits.
     r = client.post("/ui/api/session", json={"login": "john", "password": PW})
     assert r.status_code == 429
@@ -100,7 +100,7 @@ def test_failed_sign_ins_are_logged_for_admins_about_the_user_named_and_lock_by_
     before = _activity_ids(server)
     for login in ("john", "nobody", "john"):
         r = client.post("/ui/api/session", json={"login": login, "password": "wrong"})
-        assert r.status_code == 401 and r.json()["code"] == "bad-credentials", login
+        assert r.status_code == 401 and r.json()["code"] == "sign-in-credentials-wrong", login
     assert _new_activity(server, before) == [
         ("signin.failed", SYSTEM, "user", john.id, john.id, True, "{}"),
         ("signin.failed", SYSTEM, None, None, None, True, "{}"),
@@ -455,7 +455,7 @@ def test_password_reset(client, server):
 def test_a_login_too_long_to_name_anyone_is_a_wrong_sign_in_never_kept(client, server):
     # S10.1.5: the same answer as any wrong sign-in; S13.7.5.5: nothing kept for its name.
     r = client.post("/ui/api/session", json={"login": "x" * 300, "password": "wrong"})
-    assert r.status_code == 401 and r.json()["code"] == "bad-credentials"
+    assert r.status_code == 401 and r.json()["code"] == "sign-in-credentials-wrong"
     assert server.sign_in.held()["usernames"] == 0
     assert kinds(server).count("signin.failed") == 1, "counted against the address"
 
@@ -529,7 +529,7 @@ def test_a_password_change_ends_its_browsers_old_session_at_once(server):
         assert sessions.by_hash(s, sessions.digest(old)) is None, "ended, not left to expire"
     stale = httpx.Cookies({sessions.COOKIE: old})
     r = here.get("/ui/api/profile", cookies=stale)
-    assert (r.status_code, r.json()["code"]) == (401, "not-signed-in")
+    assert (r.status_code, r.json()["code"]) == (401, "request-not-signed-in")
     assert there.get("/ui/api/profile").status_code == 401
     assert here.get("/ui/api/profile").status_code == 200
 
@@ -563,7 +563,7 @@ def test_an_address_asked_for_is_checked_and_ones_own_is_not_taken(server):
     c = sign_in(server, "hal")
     for address, code in (
         ("not an address", "email-invalid"),
-        ("IVY@home.lan", "email-taken-user"),
+        ("IVY@home.lan", "user-email-taken"),
     ):
         r = c.post("/ui/api/profile/email", json={"email": address})
         assert r.status_code == 422, address
@@ -584,7 +584,7 @@ def test_an_address_taken_before_its_link_is_opened_is_refused(server):
     _, token = last_link(server)
     make_user(server, "ivy", email="hal@new.lan")
     r = c.post("/ui/api/email-change/confirm", json={"token": token})
-    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "email-taken-user"
+    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "user-email-taken"
     assert c.get("/ui/api/profile").json()["email"] == "hal@home.lan"
 
 
@@ -673,7 +673,7 @@ def test_the_last_admin_stays(admin_client, server):
         admins = accounts.admins_group(s)
     row = next(u for u in admin_client.get("/ui/api/users").json()["items"] if u["id"] == admin.id)
     r = change(admin_client, "User", row, active=False)
-    assert r.status_code == 409 and r.json()["errors"][0]["code"] == "last-admin"
+    assert r.status_code == 409 and r.json()["errors"][0]["code"] == "admin-is-last"
     g = next(g for g in admin_client.get("/ui/api/groups").json()["items"] if g["id"] == admins.id)
     r = change(admin_client, "Group", g, memberIds={"add": [], "remove": g["memberIds"]})
     assert r.status_code == 409
@@ -689,10 +689,10 @@ def test_one_of_two_admins_may_be_switched_off_and_the_last_is_refused_with_the_
     rows = {u["username"]: u for u in admin_client.get("/ui/api/users").json()["items"]}
     assert saved(change(admin_client, "User", rows["amy"], active=False))["id"] == amy.id
     r = change(admin_client, "User", rows["admin"], active=False)
-    words = table.text("last-admin")
+    words = table.text("admin-is-last")
     assert r.status_code == 409
     [error] = r.json()["errors"]
-    assert (error["field"], error["code"], error["message"]) == ("active", "last-admin", words)
+    assert (error["field"], error["code"], error["message"]) == ("active", "admin-is-last", words)
 
 
 def test_groups(admin_client, server):
@@ -758,7 +758,7 @@ def test_a_users_profile_is_theirs_and_their_email_changes_by_request(server, ad
         u for u in admin_client.get("/ui/api/users").json()["items"] if u["username"] == "kit"
     )
     r = change(admin_client, "User", row, alertEmails="none")
-    assert r.status_code == 403 and r.json()["errors"][0]["code"] == "own-profile"
+    assert r.status_code == 403 and r.json()["errors"][0]["code"] == "profile-user-only"
     p = kit.get("/ui/api/profile").json()
     assert change(kit, "User", p, email="kit@else.lan").status_code == 403
     assert change(kit, "User", p, active=False).status_code == 403
@@ -944,7 +944,7 @@ def test_a_deleted_or_linked_user_signs_in_by_no_login_and_holds_no_username_or_
     them nor holds them. A live local user's are theirs, and their email address another's is
     refused in the words shown. Read unscoped, where no access view leaves a deleted user out."""
     w = _admins_world(server)
-    taken = [FieldError("email", "email-taken-user")]
+    taken = [FieldError("email", "user-email-taken")]
     with server.db.read(unscoped="test") as s:
         logins = ("eve", "fay", "eve@home.lan", "fay@home.lan")
         assert [accounts.by_login(s, x) for x in logins] == [None] * 4
@@ -1247,10 +1247,14 @@ def test_an_invitation_resent_to_a_user_who_has_joined_is_refused_with_the_words
         accounts.resend_invitation(
             s, dev_services(server), accounts.by_login(s, "admin"), s.get(User, ann.id)
         )
-    words = table.text("already-joined", {"displayName": "Ann"})
-    assert (e.value.status, e.value.code, e.value.detail) == (409, "already-joined", words)
+    words = table.text("invitation-joined-already", {"displayName": "Ann"})
+    assert (e.value.status, e.value.code, e.value.detail) == (
+        409,
+        "invitation-joined-already",
+        words,
+    )
     assert [(f.field, f.code, f.message) for f in e.value.errors] == [
-        (None, "already-joined", words)
+        (None, "invitation-joined-already", words)
     ]
     assert mails(server) == []
 
@@ -1991,12 +1995,12 @@ def test_the_admins_group_keeps_an_active_admin_refused_with_the_words_shown(ser
         wanted = [amy.id]
     with pytest.raises(Problem) as e:
         _set_members(server, admins, wanted)
-    words = table.text("last-admin-group")
+    words = table.text("admins-group-admin-needed")
     assert (e.value.status, e.value.code, e.value.detail, e.value.errors) == (
         409,
-        "last-admin-group",
+        "admins-group-admin-needed",
         words,
-        [FieldError("memberIds", "last-admin-group")],
+        [FieldError("memberIds", "admins-group-admin-needed")],
     )
     assert _members(server, admins) == [admin_id]
 

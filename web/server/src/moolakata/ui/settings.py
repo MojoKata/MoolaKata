@@ -131,7 +131,7 @@ def _refuse_internal(key: str) -> None:
     """A certificate pin or the key told to peers is the server's own, written by its own route
     or task (S1.6.2.4, link-protocol.md §4.5), never by a save."""
     if _internal(key):
-        raise refuse("key", "setting-internal")
+        raise refuse("key", "setting-internal-fixed")
 
 
 def _setting_create(ctx, record_id: str, body: SettingRecord) -> None:
@@ -140,7 +140,7 @@ def _setting_create(ctx, record_id: str, body: SettingRecord) -> None:
         raise refuse("key", "setting-unknown")
     _refuse_internal(body.key)
     if settings.row_of(ctx.s, body.key) is not None:
-        raise refuse("key", "setting-saved", 409)
+        raise refuse("key", "setting-saved-already", 409)
     row = Setting(id=record_id, key=body.key, value="null", updatedById=ctx.caller.id)
     _setting_apply(ctx, row, body, new=True)
     ctx.s.add(row)
@@ -150,7 +150,7 @@ def _setting_editable(ctx, record_id: str) -> Setting:
     _setting_admin(ctx)
     row = ctx.s.get(Setting, record_id)
     if row is None or row.deleted:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     return row
 
 
@@ -658,7 +658,7 @@ def bitcoin_test(request: Request, c: Caller = Depends(admin)):
     srv = server(request)
     with srv.db.read(user=c.id) as s:
         if not sync.courier_ready(s):
-            raise reasoned(409, "courier-not-paired", "said-bitcoin-courier-unpaired")
+            raise reasoned(409, "courier-not-paired", "state.bitcoin-courier-unpaired")
         src = sync.source(srv, s)
     try:
         return BitcoinTest(answer=src.test().plain())
@@ -677,7 +677,7 @@ def email_test(request: Request, c: Caller = Depends(admin)):
 
     srv = server(request)
     if not c.user.email:
-        raise Problem(409, "no-email")
+        raise Problem(409, "profile-email-unset")
     with srv.db.read(user=c.id) as s:
         smtp = smtp_settings(s, srv.config)
         name = settings.get(s, "serverName")
@@ -686,8 +686,8 @@ def email_test(request: Request, c: Caller = Depends(admin)):
     if smtp is None:
         raise Problem(422, "smtp-not-set", {}, [FieldError("smtpHost", "smtp-not-set")])
     if where is None:
-        why = away or Said("said-courier-locked")
-        raise Problem(409, "courier-away", {"why": why.plain()})
+        why = away or Said("state.courier-locked")
+        raise Problem(409, "test-email-failed", {"why": why.plain()})
     test = Email(c.user.email, "test", {"server": name})
     values = mailcheck.check(test.template, test.values, smtp.address)
     call = courier_mail.body(ids.new_id("Email"), smtp, test.to, test.template, values,
@@ -695,7 +695,7 @@ def email_test(request: Request, c: Caller = Depends(admin)):
     try:
         answer = courier_mail.send(srv, where, call)
     except courier_mail.Away as e:
-        raise Problem(502, "courier-away", {"why": e.why.plain()}) from None
+        raise Problem(502, "test-email-failed", {"why": e.why.plain()}) from None
     if answer.capped:
         courier_mail.capped(srv)
     if answer.result != "sent":
@@ -767,7 +767,7 @@ def reread_all(request: Request, c: Caller = Depends(admin)):
     # Every document in the household, whoever's: the server's work, for an admin.
     with srv.db.tx(unscoped="documents: every one read again, for an admin") as s:
         if not settings.get(s, "readReceipts"):
-            raise Problem(409, "reading-off-again")
+            raise Problem(409, "receipts-reading-off")
         ids = []
         for r in s.scalars(
             ordered(
@@ -1014,7 +1014,7 @@ async def verify_key(body: PhraseIn, request: Request, c: Caller = Depends(admin
         lockout = settings.get(s, "lockoutFailures"), settings.get(s, "lockoutMinutes")
     wait = guard.locked(address)
     if wait:
-        raise Problem(429, "locked-out", headers={"Retry-After": str(int(wait) + 1)})
+        raise Problem(429, "phrase-tries-too-many", headers={"Retry-After": str(int(wait) + 1)})
     with guard.attempt(address, lockout[0]):
         delay = guard.delay(LOGIN)
         if delay:
@@ -1586,7 +1586,7 @@ def prune_files(body: PruneIn, request: Request, c: Caller = Depends(admin)):
     with srv.db.tx(unscoped="storage: files pruned by an admin") as s:
         rows = retention.prunable(s, body.categories, body.deleted)
         if not rows:
-            raise refuse("categories", "nothing-to-prune")
+            raise refuse("categories", "prune-categories-missing")
         if body.count != len(rows):
             raise refuse("count", "count-mismatch", rows_count=len(rows))
         files = retention.mark_pruned(s, rows, c.id)

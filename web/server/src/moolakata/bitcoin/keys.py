@@ -42,22 +42,22 @@ class Refused(ValueError):
     # lists them (S13.8.3).
     CODES = (
         "bitcoin-address-invalid",
-        "address-segwit-version",
-        "descriptor-character",
-        "descriptor-checksum",
-        "descriptor-ending",
-        "descriptor-key-kind",
+        "address-version-unsupported",
+        "descriptor-character-invalid",
+        "descriptor-checksum-mismatch",
+        "descriptor-ending-invalid",
+        "descriptor-key-not-xpub",
         "descriptor-key-unread",
-        "descriptor-kind",
-        "descriptor-multisig",
-        "descriptor-outer",
-        "descriptor-sh",
-        "descriptor-taproot-key",
-        "descriptor-tr-scripts",
-        "descriptor-wsh",
-        "private-key",
+        "descriptor-kind-unsupported",
+        "descriptor-multisig-invalid",
+        "descriptor-outer-unsupported",
+        "descriptor-sh-unsupported",
+        "descriptor-taproot-key-invalid",
+        "descriptor-tr-scripts-unsupported",
+        "descriptor-wsh-unsupported",
+        "keys-not-public",
         "secret-refused",
-        "testnet",
+        "keys-not-mainnet",
         "wallet-key-invalid",
         "wallet-key-not-public",
         "wallet-key-unread",
@@ -328,9 +328,9 @@ def extended(s: str) -> ExtendedKey:
         raise Refused("wallet-key-unread")
     version = raw[:4]
     if version in PRIVATE:
-        raise Refused("private-key", where="key")
+        raise Refused("keys-not-public", where="key")
     if version in TESTNET:
-        raise Refused("testnet", what="keys")
+        raise Refused("keys-not-mainnet", what="keys")
     if version not in PUBLIC:
         raise Refused("wallet-key-not-public")
     key = raw[45:]
@@ -350,12 +350,12 @@ def address_script(s: str) -> str:
             return "p2wpkh" if len(prog) == 20 else "p2wsh"
         if version == 1 and len(prog) == 32:
             return "p2tr"
-        raise Refused("address-segwit-version")
+        raise Refused("address-version-unsupported")
     raw = b58check_decode(s)
     if raw is not None and len(raw) == 21 and raw[0] in (0, 5):
         return "p2pkh" if raw[0] == 0 else "p2sh"
     if s[:1] in "mn2" or s.lower().startswith(("tb1", "bcrt1")):
-        raise Refused("testnet", what="addresses")
+        raise Refused("keys-not-mainnet", what="addresses")
     raise Refused("bitcoin-address-invalid")
 
 
@@ -394,21 +394,22 @@ def _seed_phrase(text: str) -> bool:
 
 
 def secret_kind(text: str) -> str | None:
-    """What secret the text looks like, if it looks like one: a seed phrase, a private key in
-    WIF or hex, or an extended private key, alone or inside a descriptor."""
+    """What secret the text looks like, if it looks like one, by its code, which the refusal's
+    words name (S17.3.11): a seed phrase, a private key in WIF or hex, or an extended private
+    key, alone or inside a descriptor."""
     if _seed_phrase(text):
-        return "seed phrase"
+        return "seed-phrase"
     if re.search(r"[xyztuv]prv[1-9A-HJ-NP-Za-km-z]{100,}", text):
-        return "extended private key"
+        return "extended-private-key"
     for tok in re.split(r"[^0-9A-Za-z]+", text):
         if len(tok) == 64 and all(c in "0123456789abcdefABCDEF" for c in tok):
-            return "private key (64 hex digits)"
+            return "private-key-hex"
         if tok[:4] in ("xprv", "yprv", "zprv", "tprv", "uprv", "vprv"):
-            return "extended private key"
+            return "extended-private-key"
         if len(tok) in (51, 52) and tok[0] in "5KLc9":
             raw = b58check_decode(tok)
             if raw is not None and raw[0] in (0x80, 0xEF):
-                return "private key (WIF)"
+                return "private-key-wif"
     return None
 
 

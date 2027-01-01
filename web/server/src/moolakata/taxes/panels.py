@@ -899,13 +899,13 @@ def retirement(s: Session, book: TaxBook) -> Retirement:
                 )
         counted = put + employer if a.type == "hsa" else put
         limit = None
-        # The limit's notes, each an entry of `said-limit-note` (S17.3.11).
+        # The limit's notes, each an entry of `entry.limit-note` (S17.3.11).
         notes: list[dict] = []
         if a.type in ("ira", "roth-ira"):
             limit = Decimal(str(figures["iraLimit"]))
             if age and age >= 50:
                 limit += Decimal(str(figures["iraCatchUp"]))
-                notes.append(words.entry("said-note-catchup", age="50"))
+                notes.append(words.entry("note.note-catchup", age="50"))
             if a.type == "roth-ira":
                 reading, allowed = _roth_reading(book, phase_out, limit)
                 notes.append(words.entry(reading.code, **reading.values))
@@ -913,25 +913,25 @@ def retirement(s: Session, book: TaxBook) -> Retirement:
             limit = Decimal(str(figures["k401Deferral"]))
             if age and 60 <= age <= 63:
                 limit += Decimal(str(figures["k401CatchUp6063"]))
-                notes.append(words.entry("said-note-catchup", age="sixty"))
+                notes.append(words.entry("note.note-catchup", age="sixty"))
             elif age and age >= 50:
                 limit += Decimal(str(figures["k401CatchUp"]))
-                notes.append(words.entry("said-note-catchup", age="50"))
+                notes.append(words.entry("note.note-catchup", age="50"))
         else:
             # An HSA, the last of the retirement types: employee and employer money both count
             # against its limit, which its coverage sets, with $1,000 more at 55 (S8.6).
             if a.hsaCoverage == "self":
                 limit = Decimal(str(figures["hsaSelf"]))
-                notes.append(words.entry("said-note-coverage", coverage="self"))
+                notes.append(words.entry("note.note-coverage", coverage="self"))
             else:
                 limit = Decimal(str(figures["hsaFamily"]))
                 coverage = "family" if a.hsaCoverage else "unset"
-                notes.append(words.entry("said-note-coverage", coverage=coverage))
+                notes.append(words.entry("note.note-coverage", coverage=coverage))
             if age and age >= 55:
                 limit += Decimal(str(figures["hsaCatchUp"]))
-                notes.append(words.entry("said-note-catchup", age="55"))
+                notes.append(words.entry("note.note-catchup", age="55"))
             if employer:
-                notes.append(words.entry("said-note-employer", amount=employer))
+                notes.append(words.entry("note.note-employer", amount=employer))
         # Every retirement type has a limit, so each account is listed, nothing put in or not.
         contributions.append(
             Contribution(
@@ -940,7 +940,7 @@ def retirement(s: Session, book: TaxBook) -> Retirement:
                 owner.displayName,
                 counted,
                 limit,
-                said("said-limit-note", notes=notes),
+                said("entry.limit-note", notes=notes),
                 group=LIMIT_GROUPS[a.type],
                 ownerId=owner.id,
                 rothAllowed=allowed if a.type == "roth-ira" else None,
@@ -1050,17 +1050,17 @@ def _roth_reading(
     """A Roth IRA's eligibility at the MAGI typed on the book (S8.6), said, and the most it
     allows; it waits, saying for what, while the MAGI or the filing status isn't known."""
     if book.magi is None:
-        return said("said-roth-waits", why="magi"), None
+        return said("note.roth-waits", why="magi"), None
     if phase_out is None:
-        return said("said-roth-waits", why="status"), None
+        return said("note.roth-waits", why="status"), None
     start, end = phase_out
     allowed = roth_allowed(limit, book.magi, start, end)
     if allowed == limit:
-        return said("said-roth-eligible", magi=book.magi), allowed
+        return said("note.roth-eligible", magi=book.magi), allowed
     if not allowed:
-        return said("said-roth-not", magi=book.magi, end=end), allowed
+        return said("note.roth-not", magi=book.magi, end=end), allowed
     return (
-        said("said-roth-partly", magi=book.magi, allowed=allowed, start=start, end=end),
+        said("note.roth-partly", magi=book.magi, allowed=allowed, start=start, end=end),
         allowed,
     )
 
@@ -1329,7 +1329,7 @@ def gifts_panel(s: Session, book: TaxBook) -> tuple[list[GiftTax], list[str]]:
                     year_n = book.year - r.date.year + 1
                     elections.append(
                         said(
-                            "said-five-year",
+                            "note.five-year",
                             name=r.name,
                             year=r.date.year,
                             account=a.name,
@@ -1558,12 +1558,12 @@ def issues(s: Session, book: TaxBook, rows: list[Row], washes: list[Wash] = ()) 
                 Issue(
                     "possible-wash-sale",
                     said(
-                        "said-wash-sale",
+                        "note.wash-sale",
                         symbol=w.symbol,
                         loss=w.loss,
                         sold=w.sold,
                         account=w.account,
-                        near=[words.entry("said-near", rule=r) for r in w.rules],
+                        near=[words.entry("note.near", rule=r) for r in w.rules],
                     ),
                     "/ui/taxes/gains",
                 )
@@ -1609,7 +1609,7 @@ def issues(s: Session, book: TaxBook, rows: list[Row], washes: list[Wash] = ()) 
         out.append(
             Issue(
                 "form-8615",
-                said("said-form-8615", name=f.name, unearned=f.unearned, threshold=f.threshold),
+                said("note.form-8615", name=f.name, unearned=f.unearned, threshold=f.threshold),
             )
         )
     # Transfers between users' accounts carry a gift's basis over (S8.4).
@@ -1651,10 +1651,10 @@ def changed_after_filing(s: Session, book: TaxBook) -> Said | None:
     if not edits:
         return None
     where = [
-        words.entry("said-account-edits", account=s.get(Account, a).name, n=n)
+        words.entry("entry.account-edits", account=s.get(Account, a).name, n=n)
         for a, n in edits.items()
     ]
-    return said("said-gains-changed", total=total, edits=where)
+    return said("note.gains-changed", total=total, edits=where)
 
 
 def differs_from_filed(s: Session, book: TaxBook, rows: list[Row]) -> Said | None:
@@ -1668,8 +1668,8 @@ def differs_from_filed(s: Session, book: TaxBook, rows: list[Row]) -> Said | Non
     if not off:
         return None
     total = sum(off.values(), Decimal(0))
-    names = [words.entry("said-name", name=n) for n in sorted(s.get(Account, a).name for a in off)]
-    return said("said-gains-differ", total=total, names=names)
+    names = [words.entry("entry.name", name=n) for n in sorted(s.get(Account, a).name for a in off)]
+    return said("note.gains-differ", total=total, names=names)
 
 
 def spouse_accounts(s: Session, book: TaxBook) -> list[Account]:

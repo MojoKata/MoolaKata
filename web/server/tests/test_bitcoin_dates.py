@@ -339,7 +339,7 @@ def test_since_when_is_refused_blank_or_in_the_future(server, jane):
     a day ahead is not."""
     for zone, since, field, code in (
         ("America/New_York", None, "since", "since-required"),
-        ("America/New_York", "2027-03-02", "since", "since-future"),
+        ("America/New_York", "2027-03-02", "since", "since-in-future"),
         ("America/New_York", "1899-12-31", "since", "since-invalid"),
         ("Mars/Olympus", "2027-03-01", "timeZone", "zone-invalid"),
     ):
@@ -352,7 +352,7 @@ def test_since_when_is_refused_blank_or_in_the_future(server, jane):
     r = _since(jane, "UTC", "1899-12-31")
     assert r.json()["errors"][0]["message"] == msg.text("since-invalid")
     r = _since(jane, "America/New_York", "2027-03-02")
-    assert r.json()["errors"][0]["message"] == msg.text("since-future")
+    assert r.json()["errors"][0]["message"] == msg.text("since-in-future")
     r = _since(jane, "Mars/Olympus", "2027-03-01")
     assert r.json()["errors"][0]["message"] == msg.text("zone-invalid")
     # Kiritimati is UTC+14: it is already Mar 2 there.
@@ -427,7 +427,7 @@ def test_a_time_zone_entry_is_editable_only_live_and_by_its_own_user(server, jan
                 profile._zone_editable(ctx(s), record_id)
             assert (e.value.status, e.value.code, e.value.detail, e.value.errors) == (
                 404,
-                "not-found",
-                msg.text("not-found"),
+                "resource-not-found",
+                msg.text("resource-not-found"),
                 [],
             ), record_id

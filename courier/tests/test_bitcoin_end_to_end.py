@@ -211,7 +211,7 @@ def test_with_no_courier_no_wallet_is_read_and_each_screen_says_so(server, admin
     assert jane.get(f"/ui/api/accounts/{wid}/wallet").json()["waitsForCourier"] is True
     r = jane.post(f"/ui/api/accounts/{wid}/wallet/sync")
     assert (r.status_code, r.json()["code"]) == (409, "courier-not-paired")
-    assert r.json()["detail"] == words.text("said-bitcoin-courier-unpaired")
+    assert r.json()["detail"] == words.text("state.bitcoin-courier-unpaired")
     assert sync.sync_all(server) is None
     assert admin_client.get("/ui/api/settings/bitcoin").json()["courier"] is False
     r = admin_client.post("/ui/api/settings/bitcoin/test")

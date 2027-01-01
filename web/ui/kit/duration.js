@@ -30,7 +30,7 @@ export function parseDuration(text) {
     }
     if (at === last) return { error: msg.text('duration-unit-twice', { unit }) };
     if (at < last) {
-      return { error: msg.text('duration-order') };
+      return { error: msg.text('duration-units-out-of-order') };
     }
     last = at;
     total += Number(m[1]) * MINUTES[unit];

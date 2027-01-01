@@ -64,7 +64,7 @@ MAX_ENTRIES = 1000  # keys, descriptors and addresses
 def _wallet_account(s, c: Caller, account_id: str, want: str):
     a, lv = access.account(s, c.id, account_id, want)
     if a.type != "crypto-wallet":
-        raise refuse(None, "not-a-wallet")
+        raise refuse(None, "account-not-wallet")
     return a, lv
 
 
@@ -150,7 +150,7 @@ def checked(text: str, gap_limit: int) -> list:
     """The keys and addresses typed for a wallet, refused at once when anything looks like a
     private key or seed phrase; the refusal never repeats it."""
     if len(text) > MAX_TEXT:
-        raise refuse("walletKeys", "too-long")
+        raise refuse("walletKeys", "keys-too-long")
     what = bk.secret_kind(text)
     if what:
         raise refuse("walletKeys", "secret-refused", what=what)
@@ -200,7 +200,7 @@ def sync_wallet(account_id: str, request: Request, c: Caller = Depends(caller)):
         if not sync.chosen(s):
             raise refuse(None, "bitcoin-not-set", 409)
         if not sync.courier_ready(s):
-            raise reasoned(409, "courier-not-paired", "said-bitcoin-courier-unpaired")
+            raise reasoned(409, "courier-not-paired", "state.bitcoin-courier-unpaired")
     try:
         made = sync.sync_account(srv, a.id)
     except SourceError as e:
@@ -255,7 +255,7 @@ def answer_transfer(
     with server(request).db.tx(user=c.id) as s:
         m = s.get(TransferMatch, match_id)
         if m is None or m.deleted or m.ownerId != c.id or m.state != "proposed":
-            raise Problem(404, "not-found")
+            raise Problem(404, "resource-not-found")
         check(m, version, {"id": m.id, "version": m.version})
         if body.confirm:
             btcmatch.confirm(s, c.id, m)

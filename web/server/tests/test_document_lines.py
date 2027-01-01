@@ -230,7 +230,7 @@ def test_a_line_typed_is_the_persons_and_a_line_removed_is_gone(jane, server):
         ({"description": "x" * 201}, "description", "description-too-long"),
         ({"quantity": "0"}, "quantity", "quantity-invalid"),
         ({"unitPrice": "-1.00"}, "unitPrice", "amount-invalid"),
-        ({"position": -1}, "position", "invalid-greater-than-equal"),
+        ({"position": -1}, "position", "input.value-below-minimum"),
     ],
 )
 def test_a_line_is_refused_at_its_field(jane, server, fields, field, code):

@@ -67,8 +67,8 @@ def refusing_shown(srv, why: str) -> bool:
     """Whether an open alert says a link with no name yet refused what it sent for `why`, in
     the words the Alerts screen reads from its code and values (S12.11.1, S17.3.11)."""
     said = (
-        "alert-link-refusing-title",
-        {"name": [msg.entry("said-linked-server")], "refusal": why},
+        "alert.link-refusing-title",
+        {"name": [msg.entry("entry.linked-server")], "refusal": why},
     )
     with srv.db.read(unscoped="test") as s:
         rows = s.scalars(select(Alert).where(Alert.resolvedAt.is_(None)))
@@ -301,7 +301,7 @@ def test_a_directory_that_doesnt_fit_is_refused_whole_and_said_on_the_link(admin
     make_user(b, "dave")
     out = ca.post(f"/ui/api/settings/links/{a_id}/pull").json()
     # Refusing, never unreachable: it answered (S11.7).
-    why = "its household's avatar is refused: " + msg.text("setting-avatar-kind")
+    why = "its household's avatar is refused: " + msg.text("setting-avatar-kind-invalid")
     assert stored.told(out["refusal"]) == ("link-directory-refused", {"why": why})
     assert out["failingSince"] is None and out["lastError"] is None, "it was reached"
     after = links_of(ca)["links"][0]  # answered, not a 500
@@ -314,10 +314,10 @@ def test_a_directory_that_doesnt_fit_is_refused_whole_and_said_on_the_link(admin
     (alert,) = [x for x in ca.get("/ui/api/alerts").json()["open"] if x["kind"] == "link-refusing"]
     refusal = msg.text("link-directory-refused", {"why": why})
     assert peer_titled(alert) == (
-        "alert-link-refusing-title", [("said-name", {"name": after["peerName"]})], refusal
+        "alert.link-refusing-title", [("entry.name", {"name": after["peerName"]})], refusal
     )  # fmt: skip
     opened = ca.get("/ui/api/alerts").json()["open"]
-    assert not [x for x in opened if x["title"]["code"] == "alert-link-unreached-title"]
+    assert not [x for x in opened if x["title"]["code"] == "alert.link-unreached-title"]
     with b.db.tx(unscoped="test") as s:
         s.query(Setting).filter(Setting.key == "householdAvatar").delete()
     out = ca.post(f"/ui/api/settings/links/{a_id}/pull").json()
@@ -383,11 +383,11 @@ def test_a_peers_avatar_color_that_is_no_key_never_stops_the_link(admins, color)
         ({"household": ["x"]}, "its household is not an object"),
         (
             {"household": {"avatar": ["x"]}},
-            "its household's avatar is refused: " + msg.text("setting-avatar-kind"),
+            "its household's avatar is refused: " + msg.text("setting-avatar-kind-invalid"),
         ),
         (
             {"household": {"avatar": {"kind": "image", "image": "data:image/gif;base64,R0"}}},
-            "its household's avatar is refused: " + msg.text("setting-avatar-image"),
+            "its household's avatar is refused: " + msg.text("setting-avatar-image-invalid"),
         ),
         ({"household": {"serverName": 7}}, "its server name is not text"),
         ({"household": {"name": "x" * 61}}, "its household's name is longer than 60 characters"),
@@ -516,17 +516,17 @@ def test_a_refusing_link_is_alerted_even_while_paused_and_never_as_unreachable(s
         causes = {c.kind: c for c in alerts.linked_servers(s, server)}
     assert set(causes) == {"link-refusing", "source-failing"}
     assert causes["link-refusing"].title == Said(
-        "alert-link-refusing-title",
+        "alert.link-refusing-title",
         {
-            "name": [msg.entry("said-name", name="doe-parents")],
+            "name": [msg.entry("entry.name", name="doe-parents")],
             "refusal": "change 3 is not in the shape of a change",
         },
     )
     assert causes["link-refusing"].key == f"link-refused:{paused}"
     unreached = causes["source-failing"].title
     assert (unreached.code, unreached.values["name"]) == (
-        "alert-link-unreached-title",
-        [msg.entry("said-name", name="ortiz-cpa")],
+        "alert.link-unreached-title",
+        [msg.entry("entry.name", name="ortiz-cpa")],
     )
 
 
@@ -1123,7 +1123,7 @@ def test_a_peers_refusal_is_told_in_this_servers_own_words():
         "peer-refused",
         {"peer": "clock-skew", "sent": "clock-skew", "status": 403},
     )
-    assert client.refusal("link-paused", 403) == ("peer-link-state", {"state": "paused"})
+    assert client.refusal("link-paused", 403) == ("link-peer-state-refused", {"state": "paused"})
     assert client.refusal("whatever", 403) == (
         "peer-refused",
         {"peer": "other", "sent": "whatever", "status": 403},
@@ -1993,7 +1993,7 @@ def test_a_change_the_peer_refuses_shows_refused_by_it_never_unreachable_or_refu
     alerts.evaluate(b)
     (alert,) = [x for x in cb.get("/ui/api/alerts").json()["open"] if x["kind"] == "link-refused"]
     assert peer_titled(alert) == (
-        "alert-link-refused-title", [("said-name", {"name": out["peerName"]})], why
+        "alert.link-refused-title", [("entry.name", {"name": out["peerName"]})], why
     )  # fmt: skip
     assert not [x for x in cb.get("/ui/api/alerts").json()["open"] if "not reached" in x["title"]]
     # Paused, it is alerted all the same: what crosses a paused link can be refused too.

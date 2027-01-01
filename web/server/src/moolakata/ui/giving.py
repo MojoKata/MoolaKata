@@ -137,7 +137,7 @@ def _shown(s, c: Caller, year: int | None, plan_id: str | None):
     (S7.9.1)."""
     plan, held = giving.plan_for(s, c.id, year, plan_id)
     if plan_id is not None and plan is None:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     return plan, held
 
 
@@ -643,7 +643,7 @@ def _record(s, c: Caller, body: DonationIn, donation_id: str) -> Donation:
             "fund-not-plans",
         )
         if fund.type != "daf":
-            raise refuse("dafAccountId", "not-a-fund")
+            raise refuse("dafAccountId", "fund-not-donor-advised")
     values = {
         "date": body.date,
         "kind": body.kind,
@@ -730,7 +730,7 @@ def _adding_to(s, c: Caller, plan_id: str | None, year: int | None) -> str:
         return c.id
     plan, held = giving.plan_for(s, c.id, None, plan_id)
     if plan is None:
-        raise refuse("planId", "not-found", 404)
+        raise refuse("planId", "resource-not-found", 404)
     if not held.writable:
         raise Problem(403, "read-only")
     if year is not None and plan.year != year:
@@ -757,7 +757,7 @@ def _gplan_editable(ctx, record_id: str) -> GivingPlan:
     p = ctx.s.get(GivingPlan, record_id)
     held = access.perms(ctx.s, GivingPlan, record_id, ctx.caller.id)
     if p is None or p.deleted or held is None:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     if not held.writable:
         raise Problem(403, "read-only")
     return p

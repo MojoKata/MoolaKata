@@ -73,7 +73,7 @@ Deno.test('words in pieces said away from their field take its label as their su
 Deno.test("a list's entries are drawn one by one, each amount as one, joined as words", () => {
   // S12.3, S17.3.11: a `{l, list}` value carries each entry in its own pieces.
   const entry = (/** @type {string} */ year, /** @type {string} */ move) => ({
-    code: 'said-year-move',
+    code: 'entry.year-move',
     values: { year, move },
     parts: [
       { value: 'year', text: year },

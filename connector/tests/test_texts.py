@@ -128,7 +128,7 @@ def test_the_formatter_refuses_what_it_cannot_make():
 
 def test_every_code_named_is_in_the_table():
     named = _named()
-    assert {"host-refused", "statements", "answer-not-signed", "box-older"} <= named
+    assert {"host-refused", "connection.statements", "answer-not-signed", "box-older"} <= named
     assert not named - set(texts.TABLE), sorted(named - set(texts.TABLE))
 
 
@@ -166,18 +166,20 @@ def test_every_template_makes_words():
 
 def test_a_connections_state_is_reported_by_codes_the_server_says_alike():
     """Protocol §4.2: a Connection's state goes to the server as its code and values; the
-    server's table holds each as `said-connector-<code>`, in the same words, so both sides say the
-    same. Every code a run, a box or a post reports is one of them."""
-    reported = _named({"report"}) | _named(SECOND) | {"statements-left-out",
-        "ofx-value-unsendable", "ofx-value-line-break", "schwab-answered", "schwab-no-code",
-        "schwab-other-sign-in", "schwab-sign-in-expired", "schwab-sign-in-refused",
+    server's table holds each as a `connection.` code (a problem's taking the family), in the
+    same words, so both sides say the same. Every code a run, a box or a post reports is one of
+    them."""
+    reported = _named({"report"}) | _named(SECOND) | {"connection.statements-left-out",
+        "ofx-value-unsendable", "ofx-value-not-one-line", "schwab-http-refused", "schwab-no-code",
+        "schwab-sign-in-other", "schwab-sign-in-expired", "schwab-sign-in-refused",
         "schwab-token-refused", "host-unresolved", "host-refused", "host-no-ipv4",
         "host-not-reached", "address-not-https", "answer-too-slow", "answer-too-large",
     }  # fmt: skip
     assert reported == texts.REPORTED, sorted(reported ^ texts.REPORTED)
     server = json.loads((ROOT / "web/server/src/moolakata/messages.json").read_text())["messages"]
     for code in texts.REPORTED:
-        assert server.get(f"said-connector-{code}") == texts.TABLE[code], code
+        ours = "connection." + code.removeprefix("connection.")
+        assert server.get(ours) == texts.TABLE[code], code
 
 
 @pytest.mark.parametrize(

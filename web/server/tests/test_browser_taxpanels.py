@@ -528,9 +528,9 @@ def test_the_giving_panel_shows_acknowledgments_and_what_is_apart(browser, world
     page, problems = opened(browser, world, YEAR, "giving", 'h3:text("Not Deducted")')
     notes = page.locator(".notice").all_inner_texts()
     assert notes == [
-        msg.text("said-goods-8283", {"at": giving.FORM_8283_AT}),
+        msg.text("note.goods-8283", {"at": giving.FORM_8283_AT}),
         msg.text(
-            "said-goods-appraisal",
+            "note.goods-appraisal",
             {"what": "TP painting", "name": "St. Mark's Parish", "at": giving.APPRAISAL_AT},
         ),
     ]

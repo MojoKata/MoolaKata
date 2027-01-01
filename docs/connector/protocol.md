@@ -62,7 +62,7 @@ is the one host it may ever be sent to: the one sealed with it, fixed when it is
    `multipart/form-data`, the file up to Settings › Imports' size (S16.8), the one statements
    are held to (S13.7.6). MoolaKata refuses a call of any other type, or of none, with
    `type-unsupported`, and the connector refuses an answer with a body of any other type, or
-   of none, as not MoolaKata's (`not-moolakata`).
+   of none, as not MoolaKata's (`server-not-moolakata`).
 5. Only addresses in Settings › Network's **Allowed to connect** ranges reach `/connector`
    (S16.14); others get 404, as for `/ui`.
 
@@ -154,7 +154,7 @@ is the one host it may ever be sent to: the one sealed with it, fixed when it is
 | `POST /connector/v2/accounts/{id}/files` | the action key | a driver posts a file for one account (section 4.4) |
 | `POST /connector/v2/unpaired` | either key | the connector was told to forget this server (`moolakata-connector unpair`): MoolaKata ends the pairing as Unpair would |
 
-A call the status key signs but may not make is refused `status-key`.
+A call the status key signs but may not make is refused `call-action-key-needed`.
 
 ### 4.1 Pairing
 
@@ -222,7 +222,7 @@ or with null or any other value, is taken as locked:
     {
       "id": "Conn_01k7…",
       "state": "ok",
-      "messageCode": "statements",
+      "messageCode": "connection.statements",
       "messageValues": {"n": 2},
       "lastRunAt": "2026-10-15T05:40:12Z",
       "lastRunAdded": 14,
@@ -241,7 +241,8 @@ or with null or any other value, is taken as locked:
    `texts.REPORTED`) and its values, never words, a credential, an amount or an account number
    beyond its last four digits (S18.5, S17.3.11); words from outside the table (an exception's,
    the server's own refusal of a file) are one value, as they came. MoolaKata says it in its own
-   table's words for that code, `said-connector-<code>`, the same words a test holds alike, and
+   table's words for that code, its `connection.` code (a problem's code taking the family),
+   the same words a test holds alike, and
    keeps the code, the values and those words (docs/schema.md §11); a code it does not know, or
    values its words cannot be made from, keeps no message. A Connection the connector doesn't
    know (made in MoolaKata, not yet collected) is absent; MoolaKata keeps it as `new`.
@@ -363,7 +364,7 @@ What each driver posts, and what its `settings` hold (S18.9):
 
 | Driver | Posts | Settings | Credentials (sealed, 4.3) | Size |
 |---|---|---|---|---|
-| `ofx-direct` | the OFX statement the institution's OFX server answers with, as it is | `url`, `org`, `fid`, `accountType` (`CHECKING`, `SAVINGS`, `CREDITCARD`, `INVESTMENT`), `accountId`, `bankId` (the routing number) for a bank account, and `days`, how many days back each run asks for (1 to 90, 45 when not set) | `{username, password}`, bound to the host of `url` when filed (4.3.3) | 🟢 132 |
+| `ofx-direct` | the OFX statement the institution's OFX server answers with, as it is | `url`, `org`, `fid`, `accountType` (`CHECKING`, `SAVINGS`, `CREDITCARD`, `INVESTMENT`), `accountId`, `bankId` (the routing number) for a bank account, and `days`, how many days back each run asks for (1 to 90, 45 when not set) | `{username, password}`, bound to the host of `url` when filed (4.3.3) | 🟢 134 |
 | `schwab` | positions, transactions and balances from the Trader API, written as an OFX investment statement, one file per account: options whole (opening or closing, contracts' shares, expiry, assignment, exercise), an order's legs one trade each, positions by kind; a transaction or position it can't write whole is named in the run's message (S18.9.2) | `appKey` | `{appSecret, landed}`: the app's secret and the address the owner landed on after signing in; the driver keeps the refresh token in the vault, and asks for a new sign-in when it has run out, after seven days. Bound to no host: the driver's is fixed | 🟢 393 |
 
 **Size** is the driver's lines of code, leaving out blank lines, comments and docstrings, with
@@ -399,7 +400,7 @@ which it treats as a failed call (`answer-unsigned`).
 | `bad-signature` | the signature doesn't match the key, method, path, body, time, nonce and receiver |
 | `replayed` | the nonce was seen from that key in the last two minutes |
 | `not-paired` | the key isn't the paired connector's, or the pairing has ended |
-| `status-key` | a call the status key may not make: only a report and `unpaired` are its |
+| `call-action-key-needed` | a call the status key may not make: only a report and `unpaired` are its |
 | `keys-unsigned` | at pairing, the status and action keys don't sign each other, or are one key |
 | `sealing-unsigned` | at pairing, the sealing key isn't signed by the action key |
 | `keys-invalid` | at pairing, the sealing or status key is missing, isn't base64url, or isn't 32 bytes |
@@ -418,7 +419,7 @@ which it treats as a failed call (`answer-unsigned`).
 | `server-error` | (500) MoolaKata failed on the call; it logged why. The file waits for a later round |
 | `locked` | (503, unsigned) MoolaKata is locked (S13.6); the connector tries again at its next report |
 
-The connector refuses on its own side, sending nothing further: `not-moolakata` (the address
+The connector refuses on its own side, sending nothing further: `server-not-moolakata` (the address
 doesn't answer `hello` as MoolaKata, or an answer's body isn't `application/json`),
 `fingerprint-mismatch` (the server's fingerprint isn't the
 code's or the pairing's), `answer-unsigned` (an answer without its signature) and

@@ -541,7 +541,7 @@ def test_save_in_the_question_saves_and_closes(browser, household):
     page.click('.dialog-ask-buttons button:has-text("Save")')
     wait(page, ".dialog .info-bar", problems)
     assert page.locator(".dialog-ask").count() == 0, "a refusal shows in the dialog"
-    assert msg.text("draft-marked") in page.inner_text(".dialog")
+    assert msg.text("draft-fields-invalid") in page.inner_text(".dialog")
     typed_in(page, "Amount", "12.00")
     page.keyboard.press("Escape")
     wait(page, "text=Save your changes?", problems)
@@ -576,7 +576,7 @@ def test_back_asks_and_text_that_doesnt_read_counts_as_a_change(browser, househo
     typed_in(page, "Amount", "1.2.3")
     page.click(".dialog footer button.primary")
     wait(page, ".dialog .info-bar", problems)
-    assert msg.text("draft-marked") in page.inner_text(".dialog")
+    assert msg.text("draft-fields-invalid") in page.inner_text(".dialog")
     page.go_back()
     wait(page, "text=Save your changes?", problems)
     asked_discard(page).click()
@@ -996,7 +996,7 @@ def test_a_residence_periods_refusal_shows_on_its_line_on_the_general_tab(browse
     wait(page, '.dialog [role=tab][aria-selected=true]:has-text("General")', problems)
     line = page.locator('.dialog .list-item:has-text("You, Jan 1, 2019")')
     wait(page, '.dialog .list-item:has-text("You, Jan 1, 2019") .err', problems)
-    assert line.locator(".err").inner_text() == msg.text("before-acquired")
+    assert line.locator(".err").inner_text() == msg.text("date-before-acquired")
     assert [p for p in problems if not p.startswith("422 for")] == []
     page.close()
 
@@ -1874,7 +1874,9 @@ def test_a_choice_that_takes_effect_when_made_saves_its_record(browser, househol
     until(page, lambda: page.input_value("#f-link-release") == "1h 30m", what="shown back")
     page.fill("#f-link-release", "2m")
     page.press("#f-link-release", "Enter")
-    wait(page, f'#f-link-release[data-tip="{msg.text("below-min", {"min": "5m"})}"]', problems)
+    wait(
+        page, f'#f-link-release[data-tip="{msg.text("value-below-min", {"min": "5m"})}"]', problems
+    )
     assert h.c.get("/ui/api/settings").json()["values"]["linkReleaseMinutes"] == 90
     r = save_settings(h.c, {"linkReleaseMinutes": 60})
     assert r.status_code == 200, r.text
@@ -1901,10 +1903,16 @@ def test_the_timings_are_durations_in_their_ranges(browser, household):
     # Text that doesn't read as a duration never reaches the server.
     page.fill("#f-idle-timeout", "3d 2w")
     page.click(f"{form} button.primary")
-    wait(page, f'#f-idle-timeout-err:has-text("{msg.text("duration-order")}")', problems)
+    wait(
+        page, f'#f-idle-timeout-err:has-text("{msg.text("duration-units-out-of-order")}")', problems
+    )
     page.fill("#f-idle-timeout", "2w")
     page.click(f"{form} button.primary")
-    wait(page, f'#f-idle-timeout-err:has-text("{msg.text("above-max", {"max": "1w"})}")', problems)
+    wait(
+        page,
+        f'#f-idle-timeout-err:has-text("{msg.text("value-above-max", {"max": "1w"})}")',
+        problems,
+    )
     assert [p.split(" http")[0] for p in problems] == ["422 for"], "the server's refusal"
     problems.clear()
     # The server's refusal is the value's: a new value clears it, as at any other field.

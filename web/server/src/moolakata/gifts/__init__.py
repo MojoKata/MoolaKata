@@ -163,7 +163,7 @@ def plan_by_id(
     perms = access.perms(s, GiftPlan, plan_id, user_id)
     gp = s.get(GiftPlan, plan_id) if perms is not None else None
     if gp is None or (need == "write" and not perms.writable):
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     return _plans(s, [(gp, perms)])[0]
 
 
@@ -435,7 +435,7 @@ def what_is_missing(u: Upcoming) -> str:
 
 def title(u: Upcoming) -> Said:
     """'Lisa's birthday in 9 days', 'Christmas: Emma and Jack tomorrow' (S17.3.11)."""
-    return said("said-gift-title", name=u.name, days=u.days)
+    return said("headline.gift-title", name=u.name, days=u.days)
 
 
 def upcoming(s: Session, user_id: str, today: dt.date, days: int = UPCOMING_DAYS) -> list[Upcoming]:

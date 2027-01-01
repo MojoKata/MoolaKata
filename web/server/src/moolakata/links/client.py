@@ -40,13 +40,13 @@ def refusal(code: str, status: int, protocols=None) -> tuple[str, dict]:
         # The peer's list, quoted as `shown` keeps it, else this server's words alone.
         spoken = shown(", ".join(str(int(p)) for p in protocols if isinstance(p, int)), "")
         if spoken:
-            return "peer-protocols", {"spoken": spoken, "own": PROTOCOL}
+            return "link-peer-protocol-other", {"spoken": spoken, "own": PROTOCOL}
     from .lifecycle import STATES
 
     # A state of a link's alone: any other `link-` code a peer sends is quoted as a code, never
     # read into this server's own words (S13.7.9).
     if code.startswith("link-") and code.removeprefix("link-") in STATES:
-        return "peer-link-state", {"state": code.removeprefix("link-")}
+        return "link-peer-state-refused", {"state": code.removeprefix("link-")}
     return "peer-refused", {"peer": code if code in REFUSALS else "other", "sent": code,
                             "status": status}  # fmt: skip
 
@@ -92,12 +92,12 @@ class LinkError(Exception):
         "link-pending",
         "link-requested",
         "locked",
-        "no-address",
-        "no-certificate",
-        "not-found",
+        "link-address-unset",
+        "certificate-not-waiting",
+        "resource-not-found",
         "not-linked",
-        "not-moolakata",
-        "not-requested",
+        "linked-server-not-moolakata",
+        "link-not-requested",
         "not-shared",
         "protocol-unsupported",
         "refused",
@@ -207,7 +207,7 @@ def hello(srv, address: str, pins=None) -> dict:
     except net.httpx.HTTPError as e:
         raise _unreachable(address, e) from None
     if r.status_code != 200:
-        raise LinkError("not-moolakata", address=address)
+        raise LinkError("linked-server-not-moolakata", address=address)
     return r.json()
 
 
@@ -276,7 +276,7 @@ def _json(address: str, headers, content: bytes):
             raise ValueError("not sent as JSON")
         return exactjson.loads(content)
     except ValueError:
-        raise LinkError("not-moolakata", "link-not-json", address=address) from None
+        raise LinkError("linked-server-not-moolakata", "link-not-json", address=address) from None
 
 
 def _refused(address: str, path: str, status: int, out) -> LinkError:

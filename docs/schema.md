@@ -775,11 +775,11 @@ its template takes (`words.fits`), so the words follow the table as it is now; e
 words stored, so a code retired from the table, or a template that takes values the row does not
 have, still reads as it did. A table's code leaves it once the code no longer raises it: no code
 stays for the rows' sake. Words from outside the table (a linked server's, Courier's, the
-Connector's, a library's) are one value of `said-words`, kept as they came.
+Connector's, a library's) are one value of `entry.words`, kept as they came.
 
 A row whose own columns already are a message's code and values keeps only its words beside them,
 declared by `said_by(code, values)`, held to the same rules: an `Activity` entry's words are its
-`text`, made from its `kind` (the code `activity-<kind>`) and the values worked out from its
+`text`, made from its `kind` (the code `activity.<kind>`) and the values worked out from its
 `detail` and what it names, in the server's language, as it is recorded (S10.8).
 
 A column whose name says it holds words (`error`, `message`, `reason`, `refusal`, `resolution`,

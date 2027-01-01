@@ -45,7 +45,7 @@ def test_a_residence_line_refused_at_both_its_ends_says_both(browser, household)
     line = page.locator('.dialog .list-item:has(button[aria-label^="Change You, "])')
     wait(page, '.dialog .list-item:has(button[aria-label^="Change You, "]) .err', problems)
     said = line.locator(".err").inner_text()
-    assert all(msg.text(c) in said for c in ("before-acquired", "after-sold")), said
+    assert all(msg.text(c) in said for c in ("date-before-acquired", "date-after-sold")), said
     assert [p for p in problems if not p.startswith("422 for")] == []
     page.close()
 
@@ -86,7 +86,7 @@ def test_a_line_refused_twice_over_says_each_refusal(browser, household):
     wait(page, f'.dialog .list-item:has-text("Cov deck") .err:has-text("{READ_ONLY}")', problems)
     for line in ("Cov deck", "Estimate"):
         said = page.locator(".dialog .list-item", has_text=line).locator(".err").inner_text()
-        assert said == f"{msg.text('date-ahead')} {READ_ONLY}", line
+        assert said == f"{msg.text('date-today-or-earlier-required')} {READ_ONLY}", line
     assert [p for p in problems if not p.startswith(("422 for", "403 for"))] == []
     page.unroute_all(behavior="ignoreErrors")
     page.close()

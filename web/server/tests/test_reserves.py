@@ -615,7 +615,7 @@ def test_money_in_given_or_kept_stays_money_in_while_any_of_it_is(server, frozen
             assert bad.status_code == 422, bad.text
             (err,) = bad.json()["errors"]
             assert (err["field"], err["code"], err["message"]) == (
-                "amount", "amount-given", msg.text("amount-given")
+                "amount", "amount-given-in-budget", msg.text("amount-given-in-budget")
             )  # fmt: skip
             assert c.get(path).json()["amount"] == txn["amount"]
     path = f"/ui/api/transactions/{pair['id']}"
@@ -650,7 +650,9 @@ def test_money_given_in_a_budget_its_account_owner_cant_see_stays_money_in(serve
     assert bob.get(f"/ui/api/budgets/{b['id']}").status_code == 404
     bad = edit(bob, "Txn", f"/ui/api/transactions/{interest['id']}", amount="-4.20")
     assert bad.status_code == 422, bad.text
-    assert [(e["field"], e["code"]) for e in bad.json()["errors"]] == [("amount", "amount-given")]
+    assert [(e["field"], e["code"]) for e in bad.json()["errors"]] == [
+        ("amount", "amount-given-in-budget")
+    ]
 
 
 def test_each_transactions_parts_are_read_once_however_many_are_asked_never_a_deleted_one(

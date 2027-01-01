@@ -62,7 +62,7 @@ def test_a_token_for_everything_sent_with_items_is_refused_at_them(server, jane)
     them, never made with them dropped (R3.11), and nothing is kept."""
     mine = new_account(jane, name="Brokerage", type="brokerage")
     r = make(jane, "Token", name="All", scope="all", items=[{"kind": "account", "id": mine["id"]}])
-    assert _refusals(r) == [("items", "not-of-kind", msg.text("not-of-kind"))]
+    assert _refusals(r) == [("items", "field-not-of-kind", msg.text("field-not-of-kind"))]
     with server.db.read(unscoped="test") as s:
         assert s.scalars(select(AccessToken)).all() == []
     # With none sent it is made, and keeps none.

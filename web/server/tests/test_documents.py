@@ -158,7 +158,7 @@ def test_attach_suggest_and_share_through_the_transaction(server, jane):
     assert r.status_code == 403 and r.json()["errors"][0]["code"] == "document-read-only"
     # Deleted only by its owner, and only once nothing links to it.
     r = drop(jane, "Docmt", f"/ui/api/documents/{rid}")
-    assert r.status_code == 409 and r.json()["errors"][0]["code"] == "document-linked"
+    assert r.status_code == 409 and r.json()["errors"][0]["code"] == "document-in-use"
     assert detach(jane, rid, t["id"]).status_code == 200
     assert drop(jane, "Docmt", f"/ui/api/documents/{rid}").status_code == 200
     assert jane.get(f"/ui/api/documents/{rid}").status_code == 404
@@ -183,7 +183,7 @@ def test_a_link_is_made_once_and_never_changed(server, jane):
     rid = upload(jane, png()).json()["id"]
     link = saved(attach(jane, rid, t["id"]))
     r = attach(jane, rid, t["id"])
-    assert r.status_code == 409 and r.json()["errors"][0]["code"] == "already-attached"
+    assert r.status_code == 409 and r.json()["errors"][0]["code"] == "document-attached-already"
     r = change(jane, "DcLnk", link, itemId=acct["id"])
     assert r.json()["errors"][0]["code"] == "link-unchanged"
     # An id of another table than its kind's is refused at the field.
@@ -454,4 +454,4 @@ def test_documents_uploaded_go_on_the_rows_ticked_or_every_row_of_a_result(serve
     assert go(jane, ids=[t3], documentIds=[hers_not]).status_code == 404
     assert go(jane, ids=[t3], documentIds=[]).status_code == 422
     r = go(jane, ids=[t3], result=result, documentIds=[r2])
-    assert (r.status_code, r.json()["code"]) == (400, "ids-or-result")
+    assert (r.status_code, r.json()["code"]) == (400, "rows-or-result-not-both")

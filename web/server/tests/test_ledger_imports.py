@@ -98,7 +98,7 @@ def test_shares_a_csv_moves_in_are_a_lot_without_a_basis_and_those_moved_out_tak
 def test_a_position_of_a_security_the_file_doesnt_describe_is_a_warning(book):
     """S1.3.3.8.2: the position is left out, and the import says why."""
     got = _import(book, positions=[Position("912828XX", DAY, D(10))])
-    assert got.warnings == [Said("said-import-position-undescribed")]
+    assert got.warnings == [Said("note.import-position-undescribed")]
 
 
 def test_a_balance_the_file_gives_no_day_is_left_out(book):
@@ -117,7 +117,7 @@ def test_an_options_end_the_file_doesnt_describe_is_a_warning_and_its_trade_kept
     Positions. An assignment's stock trade, when the file has it, is kept as a trade."""
     got = _import(book, Row(DAY, "expire", D(0), fitId="E1", quantity=D(1)))
     assert got.warnings == [
-        Said("said-import-option-undescribed", {"end": "expire", "date": "2026-10-01"})
+        Said("note.import-option-undescribed", {"end": "expire", "date": "2026-10-01"})
     ]
     assert got.added == 0
     buy = Row(DAY, "buy", D(-25000), fitId="B1", security="AAPL", quantity=D(100),
@@ -125,7 +125,7 @@ def test_an_options_end_the_file_doesnt_describe_is_a_warning_and_its_trade_kept
     got = _import(book, buy, Row(DAY, "assign", D(0), fitId="A1", quantity=D(1), relFitId="B1"),
                   securities=[_stock()], name="g.ofx")  # fmt: skip
     assert got.warnings[0] == Said(
-        "said-import-option-undescribed", {"end": "assign", "date": "2026-10-01"}
+        "note.import-option-undescribed", {"end": "assign", "date": "2026-10-01"}
     )
     s, _, a = book
     kept = s.query(Transaction).filter_by(accountId=a.id, fitId="B1").one()
@@ -151,7 +151,7 @@ def test_an_assignment_whose_stock_trade_came_before_is_left_to_settle_by_hand(b
     assign = Row(DAY, "assign", D(0), fitId="A1", security=CALL, quantity=D(1), relFitId="B1")
     got = _import(book, buy, assign, securities=[_stock(), _option()], name="g.ofx")
     assert got.warnings == [
-        Said("said-import-stock-before", {"option": "AAPL 18 Dec 26 250 C", "date": "2026-10-01"})
+        Said("note.import-stock-before", {"option": "AAPL 18 Dec 26 250 C", "date": "2026-10-01"})
     ]
 
 
@@ -185,7 +185,7 @@ def test_an_adjusted_root_is_linked_to_its_contract_or_named_against_the_one_hel
     got = _import(book, securities=[_option(adjusted)], name="g.ofx")
     assert got.warnings == [
         Said(
-            "said-import-option-adjusted",
+            "note.import-option-adjusted",
             {"option": "AAPL1 18 Dec 26 250 C", "of": "AAPL 18 Dec 26 250 C"},
         )
     ]

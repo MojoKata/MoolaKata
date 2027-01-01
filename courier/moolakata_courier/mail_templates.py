@@ -59,7 +59,7 @@ class Text:
         if len(v) > self.most:
             raise Invalid("mail-value-too-long", key=key, most=self.most)
         if CONTROL.search(v):
-            raise Invalid("mail-value-line-break", key=key)
+            raise Invalid("mail-value-not-one-line", key=key)
         return v
 
     def example(self) -> str:
@@ -320,7 +320,7 @@ def _p(code: str, v: dict) -> P:
 
 
 def _hello(v: dict) -> P:
-    return _p("email-hello", v)
+    return _p("mail.hello", v)
 
 
 # ---------- the templates: one for each email the server sends ----------
@@ -328,135 +328,135 @@ def _hello(v: dict) -> P:
 
 @_template("alert")
 def _alert(v):
-    blocks = [_hello(v), _p("email-alert-said", v)]
+    blocks = [_hello(v), _p("mail.alert-said", v)]
     if v["link"]:
-        blocks += [_p("email-alert-fix", v), Go(v["fix"], v["link"])]
-    blocks.append(_p("email-alert-reach", v))
-    return _w("email-alert-subject", v), blocks
+        blocks += [_p("mail.alert-fix", v), Go(v["fix"], v["link"])]
+    blocks.append(_p("mail.alert-reach", v))
+    return _w("mail.alert-subject", v), blocks
 
 
 @_template("alert-digest")
 def _digest(v):
     n = len(v["alerts"]) + v["more"]
-    lines = tuple(_w("email-digest-alert", a) for a in v["alerts"])
+    lines = tuple(_w("mail.digest-alert", a) for a in v["alerts"])
     if v["more"]:
-        lines += (_w("email-digest-more", v),)
-    return _w("email-digest-subject", n=n), [
+        lines += (_w("mail.digest-more", v),)
+    return _w("mail.digest-subject", n=n), [
         _hello(v),
-        _p("email-digest-opened", v),
+        _p("mail.digest-opened", v),
         Bullets(lines),
-        _p("email-digest-reach", v),
+        _p("mail.digest-reach", v),
     ]
 
 
 @_template("two-step-on")
 def _two_step_on(v):
-    return _w("email-two-step-on-subject"), [
-        _hello(v), _p("email-two-step-on", v), _p("email-not-you-tell", v)
+    return _w("mail.two-step-on-subject"), [
+        _hello(v), _p("mail.two-step-on", v), _p("mail.not-you-tell", v)
     ]  # fmt: skip
 
 
 @_template("two-step-off")
 def _two_step_off(v):
-    return _w("email-two-step-off-subject"), [
-        _hello(v), _p("email-two-step-off", v), _p("email-not-you-tell", v)
+    return _w("mail.two-step-off-subject"), [
+        _hello(v), _p("mail.two-step-off", v), _p("mail.not-you-tell", v)
     ]  # fmt: skip
 
 
 @_template("two-step-off-by-admin")
 def _two_step_off_by_admin(v):
-    return _w("email-two-step-off-subject"), [
-        _hello(v), _p("email-two-step-off-by-admin", v), _p("email-not-you-tell", v)
+    return _w("mail.two-step-off-subject"), [
+        _hello(v), _p("mail.two-step-off-by-admin", v), _p("mail.not-you-tell", v)
     ]  # fmt: skip
 
 
 @_template("access-token")
 def _access_token(v):
-    return _w("email-access-token-subject"), [
-        _hello(v), _p("email-access-token", v), _p("email-access-token-not-you", v)
+    return _w("mail.access-token-subject"), [
+        _hello(v), _p("mail.access-token", v), _p("mail.access-token-not-you", v)
     ]  # fmt: skip
 
 
 @_template("invitation")
 def _invitation(v):
-    return _w("email-invitation-subject", v), [
+    return _w("mail.invitation-subject", v), [
         _hello(v),
-        _p("email-invitation", v),
-        _p("email-invitation-username", v),
-        Go(_w("email-invitation-go"), v["link"]),
-        _p("email-invitation-works", v),
+        _p("mail.invitation", v),
+        _p("mail.invitation-username", v),
+        Go(_w("mail.invitation-go"), v["link"]),
+        _p("mail.invitation-works", v),
     ]
 
 
 @_template("reset-password")
 def _reset(v):
-    return _w("email-reset-subject"), [
+    return _w("mail.reset-subject"), [
         _hello(v),
-        _p("email-reset", v),
-        Go(_w("email-reset-go"), v["link"]),
-        _p("email-reset-works", v),
+        _p("mail.reset", v),
+        Go(_w("mail.reset-go"), v["link"]),
+        _p("mail.reset-works", v),
     ]
 
 
 @_template("password-changed")
 def _password_changed(v):
-    return _w("email-password-changed-subject"), [_hello(v), _p("email-password-changed", v)]
+    return _w("mail.password-changed-subject"), [_hello(v), _p("mail.password-changed", v)]
 
 
 @_template("email-change-confirm")
 def _email_change_confirm(v):
-    return _w("email-address-confirm-subject"), [
+    return _w("mail.address-confirm-subject"), [
         _hello(v),
-        _p("email-address-confirm", v),
-        Go(_w("email-confirm-go"), v["link"]),
-        _p("email-address-confirm-works", v),
+        _p("mail.address-confirm", v),
+        Go(_w("mail.confirm-go"), v["link"]),
+        _p("mail.address-confirm-works", v),
     ]
 
 
 @_template("email-changed")
 def _email_changed(v):
-    return _w("email-address-changed-subject"), [
-        _hello(v), _p("email-address-changed", v), _p("email-address-changed-not-you", v)
+    return _w("mail.address-changed-subject"), [
+        _hello(v), _p("mail.address-changed", v), _p("mail.address-changed-not-you", v)
     ]  # fmt: skip
 
 
 @_template("account-active")
 def _account_active(v):
-    return _w("email-account-active-subject"), [_hello(v), _p("email-account-active", v)]
+    return _w("mail.account-active-subject"), [_hello(v), _p("mail.account-active", v)]
 
 
 @_template("signup-confirm")
 def _signup_confirm(v):
-    return _w("email-signup-confirm-subject"), [
+    return _w("mail.signup-confirm-subject"), [
         _hello(v),
-        _p("email-signup-confirm", v),
-        Go(_w("email-confirm-go"), v["link"]),
-        _p("email-signup-confirm-works", v),
+        _p("mail.signup-confirm", v),
+        Go(_w("mail.confirm-go"), v["link"]),
+        _p("mail.signup-confirm-works", v),
     ]
 
 
 @_template("signup-approved")
 def _signup_approved(v):
-    return _w("email-signup-approved-subject"), [
-        _hello(v), _p("email-signup-approved", v), Go(_w("email-sign-in-go"), v["link"])
+    return _w("mail.signup-approved-subject"), [
+        _hello(v), _p("mail.signup-approved", v), Go(_w("mail.sign-in-go"), v["link"])
     ]  # fmt: skip
 
 
 @_template("signup-declined")
 def _signup_declined(v):
-    return _w("email-signup-declined-subject"), [_hello(v), _p("email-signup-declined", v)]
+    return _w("mail.signup-declined-subject"), [_hello(v), _p("mail.signup-declined", v)]
 
 
 @_template("recovery-code-sign-in")
 def _recovery_code(v):
-    return _w("email-recovery-code-subject"), [_hello(v), _p("email-recovery-code", v)]
+    return _w("mail.recovery-code-subject"), [_hello(v), _p("mail.recovery-code", v)]
 
 
 @_template("new-address-sign-in")
 def _new_address(v):
-    return _w("email-new-address-subject"), [_hello(v), _p("email-new-address", v)]
+    return _w("mail.new-address-subject"), [_hello(v), _p("mail.new-address", v)]
 
 
 @_template("test")
 def _test(v):
-    return _w("email-test-subject"), [_p("email-test", v)]
+    return _w("mail.test-subject"), [_p("mail.test", v)]

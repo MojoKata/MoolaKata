@@ -287,7 +287,7 @@ class Source:
                         yield g.relative_to(self.root), leaf.lineno, words
 
 
-CODE = re.compile(r"[a-z0-9-]+|invalid-…")  # a refusal's code, not its words
+CODE = re.compile(r"(?:[a-z]+\.)?[a-z0-9-]+")  # a refusal's code, not its words
 
 
 def _calls(tree, kinds=ast.Call):
@@ -355,7 +355,7 @@ def _table_values():
 
 def test_the_table_is_read():
     got = dict(table_refusals())
-    assert got["not-an-option"] == "Value must be one of the options"
+    assert got["value-not-option"] == "Value must be one of the options"
     assert got["amount-mismatch"].startswith("Amount must match the trade, which comes to ")
 
 
@@ -379,7 +379,7 @@ OVER = re.compile(r"(?i)\btoo (?:long|large|big|many|much|short|small|few)\b|\be
 TWO = re.compile(r"[a-z0-9)”]\. [A-Z]")
 # Where a form truly cannot hold, with why.
 FORM_EXCEPTIONS = {
-    "not-found": "an HTTP 404's own words, for a route and for a record not seen alike "
+    "resource-not-found": "an HTTP 404's own words, for a route and for a record not seen alike "
     "(S13.8.3): there is no thing to name",
 }
 # Statements, not refusals (words.STATEMENTS): Activity's sentences and alerts' titles and
@@ -490,44 +490,25 @@ PROGRAMS = {
     "courier": paths.ROOT / "courier" / "moolakata_courier" / "messages.json",
     "connector": paths.ROOT / "connector" / "moolakata_connector" / "messages.json",
 }
-PROGRAM_STATEMENTS = {
+# Each program's statements by their codes' families (S17.3.11), as the server's are
+# (words.FAMILIES): its page's words, what its commands print and ask, Courier's emails (each
+# sentence of them a code, S19.7.3) and each Connection's state the connector reports.
+PROGRAM_FAMILIES = {
     "courier": {
-        "page-open-for",
-        "status-line",
-        "command-reset",
-        "command-unpaired",
-        "command-locked",
+        "page": "its page's words",
+        "command": "what its commands print and ask",
+        "mail": "an email's sentences",
     },
-    # Each Connection's state and what its commands confirm: statements, not refusals.
     "connector": {
-        "credentials-filed",
-        "credentials-for",
-        "credentials-go-to",
-        "credentials-received",
-        "credentials-waited",
-        "files-dropped",
-        "files-waiting",
-        "nothing-filed",
-        "paired",
-        "paired-compare",
-        "reset-warning",
-        "statements",
-        "statements-left-out",
-        "type-back-three",
-        "unpaired",
-        "vault-locked-now",
-        "vault-made",
-        "vault-remade",
-        "vault-unlocked",
-        "words-kept-first",
-        "ofx-no-account",
+        "page": "its page's words",
+        "command": "what its commands print and ask",
+        "connection": "a Connection's state, as it reports it (protocol §4.2)",
     },
 }
 
 
-# Each program's statements by their codes' first words: Courier's emails, each sentence of
-# them a code (S19.7.3).
-PROGRAM_STATEMENT_HEADS = {"courier": ("email-",), "connector": ()}
+def program_statement(program: str, code: str) -> bool:
+    return code.partition(".")[0] in PROGRAM_FAMILIES[program] and "." in code
 
 
 def program_words(program: str):
@@ -551,21 +532,13 @@ def test_every_template_of_each_program_keeps_its_form(program):
     for code, values, said, table in program_words(program):
         if PRODUCT in said:
             wrong.append(f"{code} {said!r}: names the product")
-        # A page's and a command's own words (its titles, labels, hints), `said-` as the
-        # server's statements are, and an email's sentences: held to the rules every word is,
-        # not to a refusal's forms.
-        heads = ("said-", *PROGRAM_STATEMENT_HEADS[program])
-        if code in PROGRAM_STATEMENTS[program] or code.startswith(heads):
+        # A page's and a command's own words (its titles, labels, hints), an email's sentences
+        # and a Connection's state: held to the rules every word is, not to a refusal's forms.
+        if program_statement(program, code):
             continue
         if why := form_fault(code, said, values, table) or fault(said):
             wrong.append(f"{code} {said!r}: {why}")
     assert not wrong, f"{program}'s messages to reword (R3.11):\n" + "\n".join(wrong)
-
-
-@pytest.mark.parametrize("program", sorted(PROGRAMS))
-def test_each_programs_statements_are_in_its_table(program):
-    table = json.loads(PROGRAMS[program].read_text())["messages"]
-    assert PROGRAM_STATEMENTS[program] <= set(table)
 
 
 def test_every_refusal_of_a_new_password_names_the_problem():

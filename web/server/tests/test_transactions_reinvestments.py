@@ -92,7 +92,7 @@ def test_a_sweeps_reinvested_income_is_interest(server):
     r = change(c, "Txn", _income(c, a), amount="4.00")
     assert [e["message"] for e in r.json()["errors"]] == [
         msg.text(
-            "made-by-reinvestment",
+            "row-from-reinvestment-fixed",
             {
                 "row": "interest",
                 "what": "figures",
@@ -108,8 +108,8 @@ def test_a_reinvestment_is_refused_from_a_cent_in_and_kept_at_none(server):
     c, a = _reinvesting(server)
     r = make(c, "Txn", accountId=a, date="2026-09-04", amount="0.01", kind="reinvest",
              symbol="VXUS", quantity="1", price="50", fees="0")  # fmt: skip
-    words = msg.text("reinvestment-sign")
-    assert _refused_at(r) == (422, [("amount", "reinvestment-sign", words)])
+    words = msg.text("reinvestment-amount-not-negative")
+    assert _refused_at(r) == (422, [("amount", "reinvestment-amount-not-negative", words)])
     add(c, a, "0.00", "2026-09-04", kind="reinvest", symbol="VXUS", quantity="1", price="0",
         fees="0")  # fmt: skip
     assert [r[1:4] for r in _rows(c, a) if r[1] != "deposit"] == [

@@ -26,7 +26,7 @@ from moolakata.store.entities.core import Activity
 
 # A Connection's state as a report names it (protocol §4.2): the connector's code and values.
 WEEKLY = {"messageCode": "schwab-sign-in-expired", "messageValues": {}}
-STATEMENTS = {"messageCode": "statements", "messageValues": {"n": 2}}
+STATEMENTS = {"messageCode": "connection.statements", "messageValues": {"n": 2}}
 
 OFX = b"""OFXHEADER:100
 DATA:OFXSGML
@@ -423,7 +423,7 @@ def test_the_status_key_says_only_that_the_connector_is_locked(server, paired, a
         ("/connector/v2/accounts/Acct_x/files", {}),
     ):  # fmt: skip
         r = paired.call(path, body, status=True)
-        assert r.status_code == 403 and r.json()["code"] == "status-key", path
+        assert r.status_code == 403 and r.json()["code"] == "call-action-key-needed", path
     with server.db.read(unscoped="test") as s:
         assert s.get(Connection, cid).sealedCredential == "c2VhbGVk"
     # `unpaired` is the status key's too: a connector reset for lost words has only it.
@@ -495,7 +495,7 @@ def test_a_pairing_code_needs_the_address_and_expires(server, admin_client, admi
     with server.db.tx(unscoped="test") as s:
         settings.put(s, "publicUrl", None, SYSTEM)
     r = admin.post("/ui/api/settings/connector/pairings")
-    assert r.status_code == 422 and r.json()["code"] == "no-address"
+    assert r.status_code == 422 and r.json()["code"] == "link-address-unset"
     assert r.json()["detail"] == (
         "Set the address the connector reaches this server at (Settings › Connector), or the "
         "public URL, first."
@@ -642,9 +642,9 @@ def test_a_paired_only_calls_finder_takes_the_status_key_only_where_its_route_al
 ):
     """S18.4.2: a route only the paired connector calls finds that connector by the call's
     key, and takes its status key only where the route says so (a report, `unpaired`): any
-    other call under it is refused `status-key`, telling the connector to unlock; a key of no
-    pairing is refused `not-paired`. The finder is made when the routes are, so it is called
-    here as each route makes it."""
+    other call under it is refused `call-action-key-needed`, telling the connector to unlock; a
+    key of no pairing is refused `not-paired`. The finder is made when the routes are, so it is
+    called here as each route makes it."""
     from moolakata.connector import routes
 
     action = keys.raw_public(paired.key.public_key())
@@ -662,7 +662,10 @@ def test_a_paired_only_calls_finder_takes_the_status_key_only_where_its_route_al
     assert found(either, status) == (row_id, "status", keys.b64(status))
     with pytest.raises(signing.Refused) as e:
         only_action(server, signing.Caller(status, "n"))
-    assert (e.value.code, e.value.message) == ("status-key", msg.text("status-key"))
+    assert (e.value.code, e.value.message) == (
+        "call-action-key-needed",
+        msg.text("call-action-key-needed"),
+    )
     for find in (only_action, either):
         with pytest.raises(signing.Refused) as e:
             find(server, signing.Caller(b"\x00" * 32, "n"))
@@ -795,7 +798,7 @@ def test_a_call_is_refused_before_its_body_is_read(server, paired, client, monke
     assert r.status_code == 403 and r.json()["code"] == "not-paired" and read == []
     r = paired.call(files, raw=b"x" * 1000, headers={"Content-Type": "multipart/form-data"},
                     status=True)  # fmt: skip
-    assert r.status_code == 403 and r.json()["code"] == "status-key" and read == []
+    assert r.status_code == 403 and r.json()["code"] == "call-action-key-needed" and read == []
     # A forged signature under the paired key: refused, nothing read.
     signed = signing.sign_request(stranger.key, "POST", files, b"x", paired.fp, scheme=signing.CONN)
     h = {
@@ -854,7 +857,7 @@ def test_a_report_updates_connections_and_answers_with_the_work_waiting(server, 
                 {
                     "id": cid,
                     "state": "ok",
-                    "messageCode": "statements",
+                    "messageCode": "connection.statements",
                     "messageValues": {"n": 2},
                     "lastRunAt": "2026-10-15T05:40:12Z",
                     "lastRunAdded": 14,
@@ -881,7 +884,7 @@ def test_a_report_updates_connections_and_answers_with_the_work_waiting(server, 
     assert view["locked"] is False and view["lastReportAt"]
     (shown,) = view["connections"]
     assert shown["state"] == "ok" and shown["lastRunAdded"] == 14
-    assert told(shown["message"]) == ("said-connector-statements", {"n": 2})
+    assert told(shown["message"]) == ("connection.statements", {"n": 2})
     assert shown["institutionAccounts"] == [
         {"name": "Individual", "last4": "4417"},
         {"name": "Rollover IRA", "last4": "0921"},
@@ -1032,7 +1035,7 @@ def test_settings_connector_shows_who_paired_it_and_its_live_connections_whole_i
     assert _when(shown.pop("createdAt")) == made[later]
     assert shown.pop("version") >= 1
     assert _when(shown.pop("lastRunAt")) == dt.datetime(2026, 10, 15, 5, 40, 12, tzinfo=dt.UTC)
-    assert told(shown.pop("message")) == ("said-connector-schwab-sign-in-expired", {})
+    assert told(shown.pop("message")) == ("connection.schwab-sign-in-expired", {})
     assert shown == {
         "id": later,
         "ownerId": jane,
@@ -1093,7 +1096,7 @@ def test_a_file_post_refusal_carries_its_code_and_words():
     waits = {}
     for wait in (0.0, 0.2, 1.0, 1.01, 59.5):
         e = files.Limit(wait)
-        assert (e.code, e.reason) == ("limit", "upload-limit")
+        assert (e.code, e.reason) == ("limit", "upload-limit-exceeded")
         waits[wait] = e.retry_after
     assert waits == {0.0: "1", 0.2: "1", 1.0: "1", 1.01: "2", 59.5: "60"}
 
@@ -1261,7 +1264,7 @@ def test_a_posted_file_the_import_refuses_is_refused_signed_and_adds_nothing(ser
     values = {"symbol": "AAPL 18 Sep 26 150 P", "did": "sold", "date": "2026-08-03",
               "side": "long", "count": "1"}  # fmt: skip
     assert (r.status_code, r.json()["code"], r.json()["message"]) == (
-        403, "file-refused", msg.text("trade-held-other-way", values))  # fmt: skip
+        403, "file-refused", msg.text("import-trade-side-other", values))  # fmt: skip
     with server.db.read(unscoped="test") as s:
         assert s.query(Transaction).filter_by(accountId=aid).count() == 1
         assert s.query(Import).filter_by(accountId=aid).count() == 0
@@ -1515,21 +1518,21 @@ def test_the_connector_alerts_admins_when_locked_or_silent(server, paired, admin
     paired.call("/connector/v2/report", {"locked": True, "connections": []})
     alerts.evaluate(server)
     titles = [told(a["title"]) for a in admin.get("/ui/api/alerts").json()["open"]]
-    assert ("alert-connector-locked-title", {}) in titles
+    assert ("alert.connector-locked-title", {}) in titles
     paired.call("/connector/v2/report", {"locked": False, "connections": []})
     alerts.evaluate(server)
     open_ = admin.get("/ui/api/alerts").json()["open"]
-    assert not any(a["title"]["code"].startswith("alert-connector-") for a in open_)
+    assert not any(a["title"]["code"].startswith("alert.connector-") for a in open_)
     clock.fix(clock.now() + dt.timedelta(minutes=16))
     alerts.evaluate(server)
     open_ = admin.get("/ui/api/alerts").json()["open"]
-    assert ("alert-connector-silent-title", {}) in [told(a["title"]) for a in open_]
+    assert ("alert.connector-silent-title", {}) in [told(a["title"]) for a in open_]
     view = admin.get("/ui/api/settings/connector").json()
     assert view["silentForSeconds"] and view["silentForSeconds"] >= 60
 
 
 # The alert of Jane's Connection needing a sign-in, by its title's code and values (S12.11).
-NEEDS_SIGN_IN = ("alert-connection-title", {"label": "Jane's Schwab login", "needs": "yes"})
+NEEDS_SIGN_IN = ("alert.connection-title", {"label": "Jane's Schwab login", "needs": "yes"})
 
 
 def test_a_connection_that_needs_a_sign_in_alerts_its_owner_and_admins(server, paired, admin):
@@ -1545,14 +1548,14 @@ def test_a_connection_that_needs_a_sign_in_alerts_its_owner_and_admins(server, p
     alerts.evaluate(server)
     c = sign_in(server, "jane")
     mine = c.get("/ui/api/alerts").json()["open"]
-    expired = {"why": msg.text("said-connector-schwab-sign-in-expired")}
+    expired = {"why": msg.text("connection.schwab-sign-in-expired")}
     assert [told(a["title"]) for a in mine] == [NEEDS_SIGN_IN]
     assert mine[0]["fix"] == "Sign In Again"
-    assert told(mine[0]["about"]) == ("alert-connection-about", expired)
+    assert told(mine[0]["about"]) == ("alert.connection-about", expired)
     # S12.11.1.1: the admins' copy names whose Connection it is.
     theirs = admin.get("/ui/api/alerts").json()["open"]
     (a,) = [a for a in theirs if told(a["title"]) == NEEDS_SIGN_IN]
-    assert told(a["about"]) == ("alert-connection-admins-about", {"owner": "Jane", **expired})
+    assert told(a["about"]) == ("alert.connection-admins-about", {"owner": "Jane", **expired})
 
 
 def test_an_admin_who_owns_the_connection_is_alerted_once(server, paired, admin):
@@ -1851,7 +1854,7 @@ def test_confirm_and_accept_need_a_paired_connector_and_keep_the_first_confirmat
     server, admin, client
 ):
     """S18.4.3, S18.2.4.4: with nothing paired, or only a code out, Confirm and Accept are
-    `not-found`; a second Confirm keeps who confirmed first and when."""
+    `resource-not-found`; a second Confirm keeps who confirmed first and when."""
     for path in ("confirm", "accept-address"):
         r = admin.post(f"/ui/api/settings/connector/{path}")
         assert r.status_code == 404 and r.json()["code"] == "connector-not-paired", path
@@ -1960,7 +1963,7 @@ def test_a_reports_entries_are_each_read_on_their_own_and_each_live_one_answered
         c = s.get(Connection, live)
         assert (c.state, told(said.read(c, "message"))) == (
             "failing",
-            ("said-connector-ofx-refused", {"code": "2000"}),
+            ("connection.ofx-refused", {"code": "2000"}),
         )
         at = c.sealedAt.isoformat()
         assert s.get(Connection, gone).state == "removed"
@@ -1999,7 +2002,7 @@ def test_a_reported_state_keeps_a_value_to_300_characters_and_a_sign_in_address_
         with server.db.read(unscoped="test") as s:
             c = s.get(Connection, cid)
             assert told(said.read(c, "message")) == (
-                "said-connector-driver-failed",
+                "connection.driver-failed",
                 {"kind": "OSError", "why": "w" * manage.VALUE_MOST},
             )
             assert c.signInAddress == (address if kept else None), length
@@ -2073,7 +2076,7 @@ def test_a_sign_in_address_is_for_a_connection_of_this_connector(server, paired)
     cid = connection(server, jane)
     page = "https://api.schwabapi.com/v1/oauth/authorize?client_id=KEY"
     r = paired.call("/connector/v2/connections/Conn_nothere/sign-in", {"address": page})
-    assert r.status_code == 404 and r.json()["code"] == "not-found"
+    assert r.status_code == 404 and r.json()["code"] == "resource-not-found"
     assert r.json()["message"] == msg.text("connection-unknown")
     for address in ("https://[::1/v1/oauth/authorize", "https://api.schwabapi.com:x/v1/oauth"):
         r = paired.call(f"/connector/v2/connections/{cid}/sign-in", {"address": address})
@@ -2119,15 +2122,21 @@ def test_credentials_taken_drop_the_box_and_a_connection_waiting_on_them_is_ok(s
             return c.state, message, c.sealedCredential, c.sealedAt, c.signInAddress
 
     state, message, _, at, address = kept(waiting)
-    assert (state, message, address) == ("needs-sign-in", ("said-connection-sign-in", {}), page)
+    assert (state, message, address) == ("needs-sign-in", ("connection.sign-in", {}), page)
     for cid in (new, waiting, failing):
         at = kept(cid)[3].isoformat()
         r = paired.call(f"/connector/v2/connections/{cid}/credential/taken", {"sealedAt": at})
         assert r.status_code == 200 and r.json() == {"ok": True}, r.text
-    received = ("said-connection-credentials", {})
+    received = ("connection.credentials", {})
     assert kept(new) == ("ok", received, None, None, None)
     assert kept(waiting) == ("ok", received, None, None, None)
-    assert kept(failing) == ("failing", ("said-words", {"words": "bad password"}), None, None, None)
+    assert kept(failing) == (
+        "failing",
+        ("entry.words", {"words": "bad password"}),
+        None,
+        None,
+        None,
+    )
 
 
 def test_a_connector_reaches_only_its_own_live_connections(server, paired):
@@ -2245,7 +2254,7 @@ def test_a_file_post_is_refused_at_its_parts_in_their_words(server, paired):
 
     meta = json.dumps({"connectionId": cid}).encode()
     mp, end = "multipart/form-data; boundary=b", b"--b--\r\n"
-    not_both = msg.text("file-post-parts")
+    not_both = msg.text("file-post-parts-missing")
     # A post that isn't multipart is refused by the gate before its body is read
     # (connector/protocol.md §1.4).
     for ctype in ("application/x-ofx", ""):
@@ -2593,26 +2602,26 @@ def test_a_report_from_an_address_other_than_the_accepted_one_is_alerted(server,
 @pytest.mark.parametrize(
     ("rep", "said"),
     [
-        ({"messageCode": "statements", "messageValues": {"n": 2}},
-         ("said-connector-statements", {"n": 2})),
-        ({"messageCode": "box-older", "messageValues": {}}, ("said-connector-box-older", {})),
+        ({"messageCode": "connection.statements", "messageValues": {"n": 2}},
+         ("connection.statements", {"n": 2})),
+        ({"messageCode": "box-older", "messageValues": {}}, ("connection.box-older", {})),
         # A value of outside words is cut, never the state refused.
         ({"messageCode": "driver-failed", "messageValues": {"kind": "E", "why": "w" * 400}},
-         ("said-connector-driver-failed", {"kind": "E", "why": "w" * manage.VALUE_MOST})),
+         ("connection.driver-failed", {"kind": "E", "why": "w" * manage.VALUE_MOST})),
         # A code the server does not know, no code, or values its words cannot be made from.
         ({"messageCode": "something-new", "messageValues": {}}, None),
         ({"messageCode": None, "messageValues": {}}, None),
-        ({"messageCode": "statements"}, None),
-        ({"messageCode": "statements", "messageValues": {}}, None),
-        ({"messageCode": "statements", "messageValues": {"n": "two"}}, None),
-        ({"messageCode": "statements", "messageValues": {"n": True}}, None),
+        ({"messageCode": "connection.statements"}, None),
+        ({"messageCode": "connection.statements", "messageValues": {}}, None),
+        ({"messageCode": "connection.statements", "messageValues": {"n": "two"}}, None),
+        ({"messageCode": "connection.statements", "messageValues": {"n": True}}, None),
         ({"messageCode": "box-older", "messageValues": dict.fromkeys("abcdefghijk", 1)}, None),
         ({"message": "14 new"}, None),
     ],
 )  # fmt: skip
 def test_a_reported_state_is_said_in_the_servers_words_by_its_code(rep, said):
     """Protocol §4.2, S17.3.11: a Connection's state comes as the connector's code and values
-    and is said by the server's `said-connector-<code>`; words never come, and a code or
+    and is said by the server's `connection.` code; words never come, and a code or
     values it cannot say keep no message."""
     got = manage.told(rep)
     assert (None if got is None else (got.code, got.values)) == said
@@ -2627,4 +2636,4 @@ def test_the_states_the_server_says_are_the_ones_the_connector_reports():
         sys.path.insert(0, str(paths.ROOT / "connector"))
     from moolakata_connector import texts
 
-    assert {f"said-connector-{c}" for c in texts.REPORTED} == manage.REPORTED
+    assert {manage.ours_of(c) for c in texts.REPORTED} == manage.REPORTED

@@ -71,7 +71,7 @@ def source(server, s, account_id: str | None = None):
     chain (S17.7)."""
     cfg = config(s)
     if cfg.kind == "stub" and not server.config.stubs:
-        raise SourceError("said-bitcoin-stub")
+        raise SourceError("state.bitcoin-stub")
     name = s.get(Account, account_id).bitcoinNodeWallet if account_id else None
     return sources.CourierSource(server, cfg, name)
 
@@ -102,7 +102,7 @@ def sync_account(server, account_id: str) -> Recorded:
     """Read one wallet now; returns what it recorded. Raises SourceError."""
     with server.db.read(unscoped="bitcoin.sync: sync account") as s:
         if not chosen(s):
-            raise SourceError("said-bitcoin-unset")
+            raise SourceError("reason.bitcoin-unset")
         if not courier_ready(s):
             raise sources.WaitsForCourier()
         src = source(server, s, account_id)
@@ -418,7 +418,7 @@ def sync_all(server, ctx=None) -> str | None:
         except Exception:
             # One wallet's failure is its own: the others are still read.
             log.exception("bitcoin: reading wallet %s failed", account_id)
-            error = error or ("said-bitcoin-wallet-unread", {})
+            error = error or ("reason.bitcoin-wallet-unread", {})
     if error:
         raise SourceError(error[0], **error[1])
     return None

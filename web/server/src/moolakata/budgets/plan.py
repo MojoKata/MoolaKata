@@ -246,7 +246,7 @@ def estimate(
             amount, cadence = (total / months), "month"
         else:
             amount, cadence = (total * 12 / months), "year"
-        detail = said("said-spent-in", n=spent_in, months=months)
+        detail = said("note.spent-in", n=spent_in, months=months)
         out[cid] = Proposal(cid, _round(amount), cadence, "history", detail)
     # One line per category (S7.1.2): its yearly and quarterly bills summed, plus the average of
     # the rest of its spending, monthly bills included, each bill named (S7.1.5).
@@ -258,7 +258,7 @@ def estimate(
         yearly = sum((abs(x.usual) * (4 if x.every == "quarter" else 1) for x in found), ZERO)
         each = sorted(found, key=lambda x: x.payee.lower())
         bills_ = [
-            words.entry("said-bill", payee=x.payee, amount=_round(abs(x.usual)), every=x.every)
+            words.entry("note.bill", payee=x.payee, amount=_round(abs(x.usual)), every=x.every)
             for x in each
         ]
         total = yearly + monthly * 12
@@ -270,7 +270,7 @@ def estimate(
             "month" if reserve else "year",
             "recurring",
             said(
-                "said-recurring",
+                "note.recurring",
                 bills=bills_,
                 besides="yes" if _round(monthly) else "no",
                 monthly=_round(monthly),

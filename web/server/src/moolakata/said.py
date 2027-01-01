@@ -27,14 +27,14 @@ class Said:
 
 
 def said(code: str, **values: Any) -> Said:
-    """Words of the table by their code and values: `said("said-giving-behind", behind=x)`."""
+    """Words of the table by their code and values: `said("headline.giving-behind", behind=x)`."""
     assert words.known(code), code
     return Said(code, values)
 
 
 # Words from outside the table (a linked server's, Courier's, the Connector's, a library's):
 # one value, kept verbatim (S17.3.11).
-GIVEN = "said-words"
+GIVEN = "entry.words"
 
 
 def given(text: str) -> Said:

@@ -82,7 +82,7 @@ def dismiss(alert_id: str, request: Request, c: Caller = Depends(caller)):
     srv = server(request)
     with srv.db.tx(user=c.id) as s:
         if not alerts.dismiss(s, c.id, c.admin, alert_id):
-            raise Problem(404, "alert-not-open")
+            raise Problem(404, "alert.not-open")
     return Response(status_code=204)
 
 

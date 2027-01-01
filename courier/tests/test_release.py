@@ -148,13 +148,13 @@ def test_a_releases_files_are_passed_on_as_they_arrive_and_signed_at_the_end(cou
 @pytest.mark.parametrize(
     "setup,code",
     [
-        (lambda: setattr(GitHub, "release", None), "not-published"),
+        (lambda: setattr(GitHub, "release", None), "release-not-published"),
         (
             lambda: setattr(GitHub, "release", {"draft": True, "published_at": None}),
-            "not-published",
+            "release-not-published",
         ),
-        (lambda: GitHub.files.pop(NAME), "not-built"),
-        (lambda: GitHub.files.pop(PROOF), "no-attestation"),
+        (lambda: GitHub.files.pop(NAME), "release-bundle-not-built"),
+        (lambda: GitHub.files.pop(PROOF), "release-attestation-missing"),
         (lambda: GitHub.listed.update({NAME: release.MAX_BUNDLE + 1}), "release-too-large"),
         (lambda: GitHub.listed.update({PROOF: release.MAX_ATTESTATION + 1}), "release-too-large"),
     ],
@@ -192,10 +192,10 @@ def _hostile(answer):
 @pytest.mark.parametrize(
     "answer,why",
     [
-        (lambda r: httpx.Response(500), "github-release-status"),
+        (lambda r: httpx.Response(500), "github-release-http-refused"),
         (lambda r: httpx.Response(200, content=b"not json"), "github-release-unread"),
-        (lambda r: httpx.Response(200, json={"draft": False}), "github-release-shape"),
-        (lambda r: httpx.Response(200, json=[1, 2]), "github-release-shape"),
+        (lambda r: httpx.Response(200, json={"draft": False}), "github-release-shape-invalid"),
+        (lambda r: httpx.Response(200, json=[1, 2]), "github-release-shape-invalid"),
         (
             lambda r: (
                 httpx.Response(302, headers={"location": "https://evil.example/x"})
@@ -210,7 +210,7 @@ def _hostile(answer):
                 if r.url.host == "github.com"
                 else None
             ),
-            "github-redirects",
+            "github-redirects-too-many",
         ),
         (
             lambda r: (
@@ -222,7 +222,7 @@ def _hostile(answer):
         ),
         (
             lambda r: httpx.Response(503) if r.url.host.startswith("release-assets") else None,
-            "github-download-status",
+            "github-download-http-refused",
         ),
         (
             lambda r: (
@@ -230,7 +230,7 @@ def _hostile(answer):
                 if r.url.host.startswith("release-assets")
                 else None
             ),
-            "github-download-size",
+            "github-download-size-mismatch",
         ),
         (
             lambda r: (_ for _ in ()).throw(httpx.ConnectTimeout("down")),
@@ -243,7 +243,7 @@ def _hostile(answer):
                 if r.url.host.startswith("release-assets") and r.url.path.endswith(".json")
                 else None
             ),
-            "github-download-short",
+            "github-download-too-short",
         ),
     ],
 )
@@ -277,7 +277,7 @@ def test_a_bundle_not_the_length_github_listed_cuts_the_answer_off(courier, gith
     _hostile(chunked)
     status, _, out, *_ = ask(courier, server, {"version": VERSION, "arch": ARCH})
     assert status == 200
-    with pytest.raises(ValueError, match=r"^github-download-(size|short)$"):
+    with pytest.raises(ValueError, match=r"^github-download-(size-mismatch|too-short)$"):
         b"".join(out)
     assert courier.last["release"]["outcome"] == "failed"
 

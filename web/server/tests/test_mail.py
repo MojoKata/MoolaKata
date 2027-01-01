@@ -164,12 +164,12 @@ def test_a_try_again_is_counted_and_shown_with_its_next_and_a_refusal_fails_it(
     out = {e["recipient"]: e for e in admin_client.get("/ui/api/settings/email").json()["outbox"]}
     dave, erin = out["dave@x.lan"], out["erin@x.lan"]
     assert (dave["state"], dave["tries"], told(dave["error"])) == (
-        "waiting", 1, ("said-words", {"words": "put off: busy"})
+        "waiting", 1, ("entry.words", {"words": "put off: busy"})
     )  # fmt: skip
     assert dave["triedAt"] and dave["nextAt"] > dave["triedAt"]
     assert (erin["state"], told(erin["error"]), erin["reply"]) == (
         "failed",
-        ("said-words", {"words": "refused it: no"}),
+        ("entry.words", {"words": "refused it: no"}),
         "550 5.1.1 no",
     )
     assert erin["failedAt"] and erin["nextAt"] is None
@@ -211,7 +211,7 @@ def test_with_courier_away_emails_wait_for_it_untried(admin_client, server, smtp
     (w,) = server.services.mailer.waiting()
     assert (w.tries, w.error) == (0, None)
     assert told(admin_client.get("/ui/api/settings/email").json()["courier"]) == (
-        "said-courier-unreached",
+        "state.courier-unreached",
         {},
     )
     # Courier saying it is locked is taken as so at once, for the next check to unlock it.
@@ -228,12 +228,12 @@ def test_with_courier_away_emails_wait_for_it_untried(admin_client, server, smtp
         assert kept.text_of(row, "lastError") == "Courier is locked: the server unlocks it"
     paired_courier(server, lastFailure=None, locked=True)
     courier = admin_client.get("/ui/api/settings/email").json()["courier"]
-    assert told(courier) == ("said-courier-locked", {})
+    assert told(courier) == ("state.courier-locked", {})
     calls = len(smtp.calls)
     assert server.services.mailer.send_waiting(server) == 0 and len(smtp.calls) == calls
     paired_courier(server, confirmedAt=None, confirmedById=None)
     v = admin_client.get("/ui/api/settings/email").json()
-    assert told(v["courier"]) == ("said-courier-unconfirmed", {}) and v["sealable"] is False
+    assert told(v["courier"]) == ("state.courier-unconfirmed", {}) and v["sealable"] is False
 
 
 @pytest.mark.parametrize(
@@ -241,14 +241,14 @@ def test_with_courier_away_emails_wait_for_it_untried(admin_client, server, smtp
     [
         (CourierError("needs-credential", said="The SMTP password is set for a.lan: enter it again "
                       "for smtp.home.lan."), "waiting",
-         ("said-words",
+         ("entry.words",
           {"words": "The SMTP password is set for a.lan: enter it again for smtp.home.lan."})),
         (CourierError("mail-too-large", said="The message is larger than 1 MB."), "failed",
-         ("mail-refused-by-courier", {"why": "The message is larger than 1 MB."})),
+         ("mail-courier-refused", {"why": "The message is larger than 1 MB."})),
         # Values its template does not take, or links elsewhere, fail at once (S19.7.3).
         (CourierError("mail-link-elsewhere", said="Must be a link at https://a.lan: link is not."),
          "failed",
-         ("mail-refused-by-courier", {"why": "Must be a link at https://a.lan: link is not."})),
+         ("mail-courier-refused", {"why": "Must be a link at https://a.lan: link is not."})),
         # Courier paired with another address waits, untried, for its pairing again
         # (S19.7.3.2).
         (CourierError("mail-address-changed", said="Must be the address Courier was paired with, "
@@ -256,9 +256,9 @@ def test_with_courier_away_emails_wait_for_it_untried(admin_client, server, smtp
          "waiting", None),
         (CourierError("mail-template-unknown", said="No such email: 'x' is not a template."),
          "failed",
-         ("mail-refused-by-courier", {"why": "No such email: 'x' is not a template."})),
+         ("mail-courier-refused", {"why": "No such email: 'x' is not a template."})),
         (CourierError("failed", said="Courier failed on the call: OSError."), "waiting",
-         ("said-words", {"words": "Courier failed on the call: OSError."})),
+         ("entry.words", {"words": "Courier failed on the call: OSError."})),
     ],
 )  # fmt: skip
 def test_a_refusal_of_couriers_own_is_a_try_or_fails_the_email_by_its_code(
@@ -323,7 +323,7 @@ def test_an_email_that_stopped_waiting_while_courier_had_it_is_left_as_it_is(
     assert server.services.mailer.send_waiting(server) == 0
     (e,) = admin_client.get("/ui/api/settings/email").json()["outbox"]
     assert (e["state"], told(e["error"]), e["reply"]) == (
-        "failed", ("said-words", {"words": "its link expired"}), None
+        "failed", ("entry.words", {"words": "its link expired"}), None
     )  # fmt: skip
 
 
@@ -402,7 +402,7 @@ def test_the_daily_cap_raises_its_alert_once_a_day_with_the_emails_waiting(
         assert manage.paired(s).capReachedAt == reached
     [(key, about)] = open_caps()
     assert key == f"courier:cap:{reached:%Y-%m-%d}"
-    assert json.loads(about) == ["alert-courier-cap-about", {"most": 200, "waiting": 2}]
+    assert json.loads(about) == ["alert.courier-cap-about", {"most": 200, "waiting": 2}]
     # The cap in force is the most emails a day set, lower than Courier's own (S16.2).
     assert save_settings(admin_client, {"mailDailyMost": 50}).status_code == 200
     [(_, about)] = open_caps()
@@ -485,13 +485,13 @@ def test_send_a_test_email_through_courier(admin_client, server, smtp):
         assert manage.paired(s).capReachedAt is not None
     smtp.answer = lambda body: CourierError("locked", said="Courier is locked.")
     r = admin_client.post("/ui/api/settings/email/test")
-    assert (r.status_code, r.json()["code"]) == (502, "courier-away")
-    assert r.json()["detail"] == msg.text("courier-away", {"why": "Courier is locked"})
+    assert (r.status_code, r.json()["code"]) == (502, "test-email-failed")
+    assert r.json()["detail"] == msg.text("test-email-failed", {"why": "Courier is locked"})
     paired_courier(server, locked=True)
     r = admin_client.post("/ui/api/settings/email/test")
     assert (r.status_code, r.json()["detail"]) == (
         409,
-        msg.text("courier-away", {"why": "Courier is locked"}),
+        msg.text("test-email-failed", {"why": "Courier is locked"}),
     )
 
 
@@ -513,8 +513,8 @@ def test_settings_check_the_smtp_fields(admin_client):
         (201, "setting-too-large", {"most": 200}),
         (None, "setting-required", {}),
         ("", "setting-required", {}),
-        ("50", "setting-whole", {}),
-        (2.5, "setting-whole", {}),
+        ("50", "setting-not-whole", {}),
+        (2.5, "setting-not-whole", {}),
     ],
 )
 def test_most_emails_a_day_can_only_lower_couriers_cap_and_a_blank_is_refused(
@@ -645,7 +645,7 @@ def test_sign_up_checks_its_fields_and_domains(admin_client, server, smtp):
     open_signup(admin_client, server, domains=["shaw.family"])
     make_user(server, "john")
     r = sign_up(server, email="erin@elsewhere.lan")
-    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "email-domain"
+    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "email-domain-other"
     r = sign_up(server, username="John Doe")
     assert r.status_code == 422 and r.json()["errors"][0]["code"] == "username-invalid"
     with new_client(server) as c:
@@ -712,7 +712,7 @@ def test_a_username_taken_after_confirming_is_refused_at_approval(admin_client, 
     make_user(server, "erin", email="erin@home.lan")
     rid = admin_client.get("/ui/api/signup-requests").json()["items"][0]["id"]
     r = admin_client.post(f"/ui/api/signup-requests/{rid}/approve", json={})
-    assert r.status_code == 409 and r.json()["code"] == "username-taken-since"
+    assert r.status_code == 409 and r.json()["code"] == "request-username-taken"
 
 
 def test_signup_settings_are_off_by_default(server):
@@ -1025,7 +1025,7 @@ def test_the_queue_lists_what_waits_oldest_first_until_the_instant_its_link_expi
             templateValues=None,
             state="failed",
             failedAt=now - hour,
-            errorCode="said-words",
+            errorCode="entry.words",
             errorValues='{"words": "550 no such user"}',
             errorText="550 no such user",
         ),
@@ -1086,7 +1086,7 @@ def test_queued_emails_fail_from_the_instant_their_links_expire_and_are_counted(
             templateValues=None,
             state="failed",
             failedAt=now - LISTED,
-            errorCode="said-words",
+            errorCode="entry.words",
             errorValues='{"words": "550"}',
             errorText="550",
         ),

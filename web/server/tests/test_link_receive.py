@@ -920,7 +920,7 @@ def test_files_staged_wait_while_no_worker_can_run_and_a_bad_one_named_by_no_rec
 
     def cannot(srv, link):
         raise workers.WindowError(
-            409, "cant-show", Said("said-release-downloading", {"peer": [], "version": "1"})
+            409, "cant-show", Said("notice.release-downloading", {"peer": [], "version": "1"})
         )
 
     monkeypatch.setattr(workers, "opened", cannot)
