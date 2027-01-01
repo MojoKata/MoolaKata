@@ -37,7 +37,7 @@ def _money(text: str) -> Decimal:
 
 def test_the_tax_panels_show_the_apis_figures(browser, household):
     h = household
-    year = int(months_back(0)[:4]) - 2
+    year = int(months_back(0)[:4]) - 7  # a book year no other test's takes, nor FILED_YEAR
     me = h.c.get("/ui/api/session").json()["user"]["id"]
     acct = made(make(h.c, "Acct", name="Panels", type="brokerage"))
 

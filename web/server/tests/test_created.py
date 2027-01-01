@@ -1,13 +1,15 @@
 """Every 201 of the API, walked on a seeded server (requirements S13.8.4): each route that
 makes something is called, and the `Location` it answers, if any, reads what was made."""
 
+import datetime as dt
+
 import pytest
 from conftest import sign_in
 from edits import option_trade, saved
 from sqlalchemy import select
 from test_documents import png
 
-from moolakata import contract
+from moolakata import clock, contract
 from moolakata.app import Server
 
 # Routes the walk can't call on one server, each with why.
@@ -35,11 +37,17 @@ def seeded(store, keyed_config, monkeypatch):
 
     # No listener: its own address is read as a public certificate's (as `server` is).
     monkeypatch.setattr(certs, "_probe", lambda guard, address: None)
-    srv = Server(config=keyed_config, store=store, ready=True)
-    with srv.db.tx(unscoped="test") as s:
-        ensure_categories(s)
-    seed.seed(srv)
-    return srv, seed.PASSWORD
+    # A day late in 2026, as the walk's option is dated: the seed files the year before's
+    # return (S2.8), and an option of a filed year would ask before it is settled.
+    clock.fix(dt.datetime(2026, 12, 20, 15, tzinfo=dt.UTC))
+    try:
+        srv = Server(config=keyed_config, store=store, ready=True)
+        with srv.db.tx(unscoped="test") as s:
+            ensure_categories(s)
+        seed.seed(srv)
+        yield srv, seed.PASSWORD
+    finally:
+        clock.fix(None)
 
 
 def ids(srv) -> dict[str, str]:

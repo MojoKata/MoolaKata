@@ -98,7 +98,7 @@ export function SetKey({ close, src }) {
     const problem = keyProblem(key);
     if (problem) {
       throw Object.assign(new Error(problem), {
-        errors: [{ field: 'apiKey', code: 'key-invalid', message: problem }],
+        errors: [{ field: 'apiKey', code: 'price-key-invalid', message: problem }],
       });
     }
     const body = await sealForCourier(

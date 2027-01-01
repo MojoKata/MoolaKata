@@ -127,8 +127,19 @@ def test_unlock_lock_and_status_go_to_the_running_connector(running, monkeypatch
         "False",
         core.vault.fingerprint(),
     )
+    # Its fields for a script, the release's smoke run: read by their names, never its words,
+    # which are the table's (S17.3.11).
+    assert main.main(["status", "--json"]) == 0
+    fields = json.loads(capsys.readouterr().out)
+    assert (fields["locked"], fields["paired"], fields["vault"]) == (
+        False,
+        False,
+        core.vault.fingerprint(),
+    )
     assert main.main(["lock"]) == 0 and core.vault.locked
     assert capsys.readouterr().out == texts.text("vault-locked-now") + "\n"
+    assert main.main(["status", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["locked"] is True
 
 
 def test_a_command_with_no_connector_running_says_so(at):
@@ -473,8 +484,28 @@ def test_every_command_is_listed_with_what_it_does(capsys):
     with pytest.raises(SystemExit):
         main.main(["--help"])
     shown = capsys.readouterr().out
-    for name, (text, _, _) in main.COMMANDS.items():
-        assert re.search(rf"^\s+{name}\s+{re.escape(text)}$", shown, re.M), name
+    for name, (about, _, _) in main.COMMANDS.items():
+        assert re.search(rf"^\s+{name}\s+{re.escape(texts.text(about))}$", shown, re.M), name
     assert main.parser().parse_args(["pair", "mkp1.x"]).code == "mkp1.x"
     assert main.parser().parse_args(["connect", "Conn_1"]).id == "Conn_1"
     assert json.dumps(main.parser().parse_args([]).command) == "null", "serve, by default"
+
+
+@pytest.mark.parametrize("args", [["status"], ["status", "--json"]])
+def test_status_read_by_a_reader_that_stops_early_breaks_no_pipe(running, args):
+    """The release's smoke run reads status under pipefail, in an image that writes unbuffered:
+    a reader that stops at the first line it wants must not fail the command, so status is one
+    write, its line breaks in it."""
+    import os
+    import subprocess
+    import sys
+
+    env = {**os.environ, "PYTHONUNBUFFERED": "1", "MOOLAKATA_CONNECTOR_SOCKET": str(main.SOCKET),
+           "PYTHONPATH": str(Path(main.__file__).parents[1])}  # fmt: skip
+    command = [sys.executable, "-m", "moolakata_connector.main", *args]
+    for _ in range(20):
+        # This interpreter, on the test's own code.
+        p = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)  # noqa: S603
+        assert p.stdout.read(1)  # the first byte, then the reader is gone
+        p.stdout.close()
+        assert p.wait(timeout=60) == 0, p.stderr.read().decode()

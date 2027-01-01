@@ -84,7 +84,7 @@ def test_an_answer_is_a_figure_or_a_failure_worded_for_settings(answer, outcome)
         with pytest.raises(SourceError) as e:
             src.get_json("https://x.test/q")
         reason, values = outcome
-        assert (e.value.reason, e.value.values) == (
+        assert (e.value.code, e.value.values) == (
             reason,
             {"source": "The plain source", **values},
         )
@@ -155,7 +155,7 @@ def test_tiingo_asks_by_lowercase_symbol_with_its_key_in_a_header_and_reads_past
     for key in (None, ""):
         with pytest.raises(SourceError) as e:
             Tiingo(net, key).closes(Ref("VTI", "etf"), d(2026, 1, 1), d(2026, 1, 2))
-        assert (e.value.reason, e.value.values) == ("source-key-needed", {"source": "Tiingo"})
+        assert (e.value.code, e.value.values) == ("source-key-needed", {"source": "Tiingo"})
     assert Tiingo(net, "k").quote(Ref("VTI", "etf")) is None and Tiingo.quote_delay is None
 
 
@@ -194,7 +194,7 @@ def test_massive_reads_its_daily_bars_by_their_utc_day_and_needs_its_key(chicago
     assert empty == []
     with pytest.raises(SourceError) as e:
         Massive(net, None).closes(Ref("O:X", "option"), d(2026, 1, 1), d(2026, 1, 2))
-    assert (e.value.reason, e.value.values) == (
+    assert (e.value.code, e.value.values) == (
         "source-key-needed",
         {"source": "Massive (Polygon.io)"},
     )
@@ -336,7 +336,7 @@ def test_cboe_names_what_it_cannot_read():
         with pytest.raises(kind) as e:
             Cboe(Net(answer), None).listed("quotes", "VTI")
         source = {"source": "CBOE delayed quotes"}
-        assert (e.value.reason, e.value.values) == (reason, {**source, **values})
+        assert (e.value.code, e.value.values) == (reason, {**source, **values})
     assert Cboe(Net((399, {"data": 1})), None).listed("quotes", "VTI") == 1
 
 

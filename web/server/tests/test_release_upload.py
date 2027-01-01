@@ -673,7 +673,7 @@ def test_a_bundles_body_is_up_to_a_bundles_size_and_never_counted_in_memory():
     [
         (
             workers.FAILED,
-            msg.entry("said-fetch-courier-unpaired"),
+            msg.entry("said-courier-unpaired"),
             "version 1.6.0 could not be fetched (Courier is not paired): upload it in Settings › "
             "Linked Servers",
         ),
@@ -745,7 +745,7 @@ def test_a_releases_mark_is_uploaded_missing_or_none():
         ),
         (
             workers.FAILED,
-            msg.entry("said-fetch-courier-unpaired"),
+            msg.entry("said-courier-unpaired"),
             "doe-parents runs version 1.6.0, which could not be fetched (Courier is not paired): "
             "upload it in Settings › Linked Servers.",
         ),

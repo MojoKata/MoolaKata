@@ -160,12 +160,12 @@ def test_a_key_courier_finds_not_in_a_keys_shape_is_refused_at_the_dialogs_field
     [error] = r.json()["errors"]
     assert (error["field"], error["code"], error["message"]) == (
         "apiKey",
-        "key-invalid",
-        words.text("key-invalid"),
+        "price-key-invalid",
+        words.text("price-key-invalid"),
     )
     assert courier.store.credential("priceKey:tiingo") is None
     key = _key_row(admin_client, tiingo)
-    assert (key["waiting"], key["problem"], key["setAt"]) == (False, "key-invalid", None)
+    assert (key["waiting"], key["problem"], key["setAt"]) == (False, "price-key-invalid", None)
 
 
 @pytest.mark.parametrize("value", ["k" * 8, "k" * 200, "Kz-9_/+=.:~" * 3])

@@ -206,7 +206,8 @@ def test_the_call_names_the_source_what_is_wanted_and_each_symbol_with_its_days(
     [
         ("unreachable", "Courier could not be reached"),
         ("locked", "Courier is locked"),
-        ("needs-credential", "Tiingo's key is not in Courier: set it again"),
+        ("price-key-unset", "Tiingo's key is not in Courier: set it again"),
+        ("price-key-elsewhere", "Tiingo's key is not in Courier: set it again"),
         ("source-unknown", "Courier has no provider for this source: update it"),
         ("answer-unsigned", "Courier's answer is not signed by its key"),
         ("call-invalid", "Courier refused (call-invalid)"),
@@ -337,7 +338,7 @@ def test_a_source_held_back_longer_or_outside_a_task_is_set_aside_for_the_run():
 
 def test_a_call_that_fails_fails_the_source_for_the_rest_of_the_run():
     a, b = src("a"), src("b")
-    built = {a.id: Scripted(SourceError("said-price-courier-locked")), b.id: Scripted()}
+    built = {a.id: Scripted(SourceError("said-courier-locked")), b.id: Scripted()}
     items = [(asking.Ask(k, "X", "etf"), [a, b]) for k in ("k1", "k2")]
     seen, _ = run(items, built)
     assert seen == [("k1", "a", "failed"), ("k2", "a", "failed"), ("k1", "b", "ok"),

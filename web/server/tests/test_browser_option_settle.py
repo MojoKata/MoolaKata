@@ -5,21 +5,18 @@ Year?* first; No leaves the option open, Yes records it confirmed."""
 import re
 
 import pytest
-from browser import drawn_row, made, months_back, signed_in, wait
+from browser import FILED_YEAR, drawn_row, made, signed_in, wait
 from edits import make, option_trade, saved
 from playwright.sync_api import expect
 
 pytestmark = pytest.mark.browser
 
-# Last year's return is filed in the shared household (browser.tax_book).
-FILED = int(months_back(0)[:4]) - 1
-
 
 def test_an_options_end_in_a_filed_year_asks_first_and_is_recorded_confirmed(browser, household):
     h = household
     acct = made(make(h.c, "Acct", name="Settle filed", type="brokerage"))["id"]
-    saved(option_trade(h.c, acct, f"{FILED}-09-02", "sell-to-open", "ZSF", "put", "480",
-                       f"{FILED}-11-20", "1", "6.40", confirm=True))  # fmt: skip
+    saved(option_trade(h.c, acct, f"{FILED_YEAR}-09-02", "sell-to-open", "ZSF", "put", "480",
+                       f"{FILED_YEAR}-11-20", "1", "6.40", confirm=True))  # fmt: skip
 
     def held() -> list[dict]:
         return [r for r in h.c.get("/ui/api/positions").json()["open"]
@@ -35,7 +32,7 @@ def test_an_options_end_in_a_filed_year_asks_first_and_is_recorded_confirmed(bro
     dialog = page.locator(".dialog")
     expect(dialog.get_by_role("heading")).to_contain_text("What Happened?")
     dialog.get_by_role("radio", name="Expired worthless").click()
-    page.locator("#f-settle-date").fill(f"{FILED}-11-20")
+    page.locator("#f-settle-date").fill(f"{FILED_YEAR}-11-20")
     page.locator("#f-settle-contracts").fill("1")
     ask = page.locator('.dialog-ask-box.question[data-code="question.filed-gains-changed"]')
 

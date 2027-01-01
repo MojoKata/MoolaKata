@@ -24,10 +24,16 @@ from . import PROTOCOL, VERSION, signing, texts
 from .keys import Pairing, fingerprint, unb64
 
 
-class EgressRefused(Exception):
-    pass
+class EgressRefused(texts.Coded):
+    """A call the egress allowlist stops, by its code and values (S18.1.2)."""
 
 
+class SlowAnswer(texts.Coded, TimeoutError):
+    """An answer past the call's deadline, by its code and values."""
+
+
+# Where every call goes: the path carries the protocol (protocol §5).
+PATH = f"/connector/v{PROTOCOL}"
 MAX_ANSWER = 25 * 1024 * 1024  # what one answer may hold (S18.1.2)
 DEADLINE = 60  # seconds a whole call may take, an answer that trickles in included (S18.2.2)
 LOOPBACK_OK = os.environ.get("MOOLAKATA_CONNECTOR_DEV") == "1"  # a dev MoolaKata on localhost
@@ -48,21 +54,19 @@ def vetted(host: str, port: int) -> list[str]:
     goes to an address checked, never a second lookup's."""
     answers = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
     if not answers:
-        raise EgressRefused(texts.text("host-unresolved", {"host": host}))
+        raise EgressRefused("host-unresolved", host=host)
     addrs: list[str] = []
     for *_, sa in answers:
         ip = ipaddress.ip_address(sa[0].split("%")[0])
         if ip.version != 4 or sa[0] in addrs:
             continue
         if ip in METADATA or (ip.is_loopback and not LOOPBACK_OK) or ip.is_link_local:
-            said = {"host": host, "ip": str(ip), "kind": "never"}
-            raise EgressRefused(texts.text("host-refused", said))
+            raise EgressRefused("host-refused", host=host, ip=str(ip), kind="never")
         if ip.is_unspecified or ip.is_multicast or ip.is_reserved:
-            said = {"host": host, "ip": str(ip), "kind": "not-host"}
-            raise EgressRefused(texts.text("host-refused", said))
+            raise EgressRefused("host-refused", host=host, ip=str(ip), kind="not-host")
         addrs.append(sa[0])
     if not addrs:
-        raise EgressRefused(texts.text("host-no-ipv4", {"host": host}))
+        raise EgressRefused("host-no-ipv4", host=host)
     return addrs
 
 
@@ -91,7 +95,7 @@ class Egress:
 
     def check(self, host: str) -> None:
         if host.lower() not in self.allowed:
-            raise EgressRefused(texts.text("host-not-reached", {"host": host}))
+            raise EgressRefused("host-not-reached", host=host)
 
 
 @dataclass
@@ -145,7 +149,7 @@ class Transport:
         host = u.hostname or ""
         self.egress.check(host)
         if u.scheme != "https":
-            raise EgressRefused(texts.text("address-not-https", {"address": url}))
+            raise EgressRefused("address-not-https", address=url)
         ctx = ssl.create_default_context()
         if pins is not None:
             ctx.check_hostname = False
@@ -170,7 +174,6 @@ class Transport:
                 end()
             return s
 
-        slow = {"host": host, "seconds": DEADLINE}
         timer = threading.Timer(DEADLINE, end)
         timer.daemon = True
         timer.start()
@@ -187,14 +190,13 @@ class Transport:
             r = conn.getresponse()
             body = r.read(MAX_ANSWER + 1)
             if ended.is_set():
-                raise TimeoutError(texts.text("answer-too-slow", slow))
+                raise SlowAnswer("answer-too-slow", host=host, limit=DEADLINE)
             if len(body) > MAX_ANSWER:
-                said = {"host": host, "most": MAX_ANSWER >> 20}
-                raise EgressRefused(texts.text("answer-too-large", said))
+                raise EgressRefused("answer-too-large", host=host, most=MAX_ANSWER >> 20)
             return Answer(r.status, {k: v for k, v in r.getheaders()}, body, cert)
         except OSError, http.client.HTTPException:
             if ended.is_set():
-                raise TimeoutError(texts.text("answer-too-slow", slow)) from None
+                raise SlowAnswer("answer-too-slow", host=host, limit=DEADLINE) from None
             raise
         finally:
             timer.cancel()
@@ -310,9 +312,7 @@ def _unsigned(r: Answer) -> ServerError:
 
 def hello(transport: Transport, address: str, pins=None) -> dict:
     try:
-        r = transport.request(
-            "GET", address.rstrip("/") + "/connector/v1/hello", {}, b"", pins=pins
-        )
+        r = transport.request("GET", address.rstrip("/") + f"{PATH}/hello", {}, b"", pins=pins)
     except CertificateRefused as e:
         raise ServerError("certificate-changed", str(e)) from None
     try:

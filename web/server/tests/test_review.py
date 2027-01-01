@@ -214,7 +214,7 @@ def test_a_review_compares_each_viewer_with_their_own_figures(server, frozen):
 
 
 # Checking's cash-short alert, by its title's code and values (S7.6.1).
-CHECKING_SHORT = ("alert-cash-short-title", {"account": "Checking", "day": "25th"})
+CHECKING_SHORT = ("alert-cash-short-title", {"account": "Checking", "day": 25})
 
 
 def test_cash_before_payday(server, frozen):
@@ -227,8 +227,8 @@ def test_cash_before_payday(server, frozen):
     opened = alerts.evaluate(server)
     (a,) = [x for x in opened if x.kind == "cash-short"]
     assert (told(alerts.title_of(a)), told(alerts.about_of(a))) == (
-        ("alert-cash-short-title", {"account": "Checking", "day": "25th"}),
-        ("alert-cash-short-about", {"paid": "yes", "horizon": "Nov 1"}),
+        ("alert-cash-short-title", {"account": "Checking", "day": 25}),
+        ("alert-cash-short-about", {"paid": "yes", "horizon": "2026-11-01"}),
     )
 
 
@@ -243,8 +243,8 @@ def test_cash_before_payday_expects_a_quarterly_payment_on_its_day(server, froze
     add(c, acct["id"], "-2500.00", "2026-10-05", payee="Car repair")
     (a,) = [x for x in alerts.evaluate(server) if x.kind == "cash-short"]
     assert (told(alerts.title_of(a)), told(alerts.about_of(a))) == (
-        ("alert-cash-short-title", {"account": "Checking", "day": "25th"}),
-        ("alert-cash-short-about", {"paid": "yes", "horizon": "Nov 1"}),
+        ("alert-cash-short-title", {"account": "Checking", "day": 25}),
+        ("alert-cash-short-about", {"paid": "yes", "horizon": "2026-11-01"}),
     )
 
 

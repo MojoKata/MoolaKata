@@ -99,7 +99,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 said = texts.text("form-too-large", {"most": BODY_LIMIT // 1024})
                 self._answer(413, {"Content-Type": "text/plain"}, said.encode())
                 return
-            refused = Refused("too-large", 413, reason="call-too-large", most=MAX_CALL >> 20)
+            refused = Refused("call-too-large", 413, most=MAX_CALL >> 20)
             self._answer(413, {}, json.dumps(refused.answer()).encode())
             return
         body = self.rfile.read(length) if length else b""

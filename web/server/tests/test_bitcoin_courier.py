@@ -206,13 +206,13 @@ def _error(code: str, message: str = "", **detail) -> CourierError:
     "error, kind, words",
     [
         (
-            _error("source-failed", "mempool.space answered 503."),
+            _error("source-status", "mempool.space answered 503."),
             sources.SourceError,
             ("said-words", {"words": "mempool.space answered 503."}),
         ),
-        (_error("source-failed"), sources.SourceError, ("said-bitcoin-no-answer", {})),
+        (_error("source-silent"), sources.SourceError, ("said-bitcoin-no-answer", {})),
         (
-            _error("needs-credential", "set for old.lan", host="node.lan", bound="old.lan"),
+            _error("node-password-elsewhere", "set for old.lan", host="node.lan", bound="old.lan"),
             sources.SourceError,
             ("said-bitcoin-password-unset", {}),
         ),
@@ -239,12 +239,12 @@ def _error(code: str, message: str = "", **detail) -> CourierError:
             ),
         ),
         (
-            _error("bitcoin-invalid", "A bitcoin call names its source."),
+            _error("bitcoin-source-missing", "A bitcoin call names its source."),
             sources.SourceError,
             (
                 "said-bitcoin-courier-refused",
                 {
-                    "code": "bitcoin-invalid",
+                    "code": "bitcoin-source-missing",
                     "why": [
                         {
                             "code": "said-words",
@@ -262,9 +262,9 @@ def test_a_refusal_of_courier_s_is_the_wallets_failure_in_its_own_words(error, k
 
 
 def test_a_changed_certificate_is_kept_only_as_a_fingerprint():
-    got = sources._refused(_error("certificate-changed", "changed", certificate="ab" * 32))
+    got = sources._refused(_error("certificate-untrusted", "changed", certificate="ab" * 32))
     assert isinstance(got, sources.CertificateChanged) and got.sha256 == "ab" * 32
-    hostile = sources._refused(_error("certificate-changed", "", certificate="<b>x</b>"))
+    hostile = sources._refused(_error("certificate-unconfirmed", "", certificate="<b>x</b>"))
     assert hostile.sha256 == "" and hostile.code == "said-bitcoin-certificate-changed"
 
 

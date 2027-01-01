@@ -1416,7 +1416,7 @@ def test_a_donations_acknowledgment_is_kept_with_save(browser, household):
     # The household is shared with other tests, which add and acknowledge donations of their
     # own: this one makes its own, by an amount no other has, and judges that one alone.
     church = next(o for o in giving_of(h)[1] if o["name"].startswith("St. Mark"))
-    mine = made(make(h.c, "Dnatn", date=f"{months_back(1)}-03", kind="cash",
+    mine = made(make(h.c, "Dnatn", date=f"{months_back(0)}-01", kind="cash",
                      organizationId=church["id"], amount="417.23"))  # fmt: skip
     assert not mine["acknowledged"]
     page, problems = signed_in(browser, h, "/ui/giving/donations", DONATIONS)

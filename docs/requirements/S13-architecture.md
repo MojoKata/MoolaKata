@@ -1,7 +1,7 @@
 # S13. Architecture
 
 1. One HTTPS address. `/` redirects to `/ui`. `/ui/*` serves the app and `/ui/api/*` its API.
-   `/link/*` is the linked-server API (S11). `/connector/v1/*` is where the paired
+   `/link/*` is the linked-server API (S11). `/connector/v2/*` is where the paired
    MoolaKata Connector posts its reports and files (S18.4.3). `/mcp` is the read-only
    endpoint for agents (S10.9). `/healthz` is the health check. `/demo` serves the clickable mockup (S12.9) to
    anyone, without signing in: it holds only sample data, runs in a sandbox with an opaque
@@ -397,7 +397,7 @@
       hours returns the first answer. Imports are idempotent by their content (S1.3).
    9. **Versioning**: `/ui/api` is served with the app and changes with it, so it carries no
       version; the OpenAPI document states the release. `/link` is versioned in its protocol
-      (`docs/link-protocol.md`), `/connector` by its path (`/connector/v1/`), and `/mcp` by
+      (`docs/link-protocol.md`), `/connector` by its path (`/connector/v2/`), and `/mcp` by
       the protocol version the client and server agree on.
    10. **Visibility**: every read goes through the caller's shares (S10.3) and the soft-delete
        views (`schema.md` §4.2). A list never counts or hints at what the caller can't see,
