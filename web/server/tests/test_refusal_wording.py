@@ -491,17 +491,15 @@ PROGRAMS = {
     "connector": paths.ROOT / "connector" / "moolakata_connector" / "messages.json",
 }
 # Each program's statements by their codes' families (S17.3.11), as the server's are
-# (words.FAMILIES): its page's words, what its commands print and ask, Courier's emails (each
-# sentence of them a code, S19.7.3) and each Connection's state the connector reports.
+# (words.FAMILIES): what a command did, Courier's emails (each sentence of them a code,
+# S19.7.3) and each Connection's state the connector reports.
 PROGRAM_FAMILIES = {
     "courier": {
-        "page": "its page's words",
-        "command": "what its commands print and ask",
+        "result": "what a command did, as it prints it",
         "mail": "an email's sentences",
     },
     "connector": {
-        "page": "its page's words",
-        "command": "what its commands print and ask",
+        "result": "what a command did, as it prints it",
         "connection": "a Connection's state, as it reports it (protocol §4.2)",
     },
 }
@@ -532,8 +530,8 @@ def test_every_template_of_each_program_keeps_its_form(program):
     for code, values, said, table in program_words(program):
         if PRODUCT in said:
             wrong.append(f"{code} {said!r}: names the product")
-        # A page's and a command's own words (its titles, labels, hints), an email's sentences
-        # and a Connection's state: held to the rules every word is, not to a refusal's forms.
+        # A command's result, an email's sentences and a Connection's state: held to the rules
+        # every word is, not to a refusal's forms.
         if program_statement(program, code):
             continue
         if why := form_fault(code, said, values, table) or fault(said):

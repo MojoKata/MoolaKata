@@ -37,7 +37,7 @@ OFFERS_KEPT = 20
 BODY_LIMIT = 16 * 1024
 TRIES = 5  # wrong words from one address in a minute (S18.3.3)
 # Why the words' Continue is off, in the words the app says it in (S12.15.8.4, kit/fields.js).
-KEPT_FIRST = "page.words-kept-first"  # the code of its words, the button's tooltip too
+KEPT_FIRST = "Tick the box once they are kept"  # the button's tooltip too
 CERT_DAYS = 825
 STYLE = Path(__file__).with_name("page.css")
 HEADERS = {
@@ -262,27 +262,20 @@ class Page:
 # ---------- rendering ----------
 
 
-def w(code: str, values: dict | None = None) -> str:
-    """Words of the table, escaped for the page (S17.3.11)."""
-    return e(texts.text(code, values))
-
-
-def shown_html(code: str, values: dict | None = None) -> str:
-    """Words of the table as the page's markup: each piece escaped, a word to stress
-    (`<strong>`) or an action named elsewhere (`<action>`, a button's name) in bold."""
-
-    def drawn(pieces) -> str:
-        out = []
-        for piece in pieces:
-            if isinstance(piece, str):
-                out.append(e(piece))
-            elif "tag" in piece:
-                out.append(f"<b>{drawn(piece['parts'])}</b>")
-            else:
-                out.append(e(piece["text"]))
-        return "".join(out)
-
-    return drawn(texts.parts(code, values))
+# The page's own words are text of its code, not messages: nothing tells them apart as a result
+# or a refusal (S17.3.11). A refusal or a state it shows is the table's, by its code. A word to
+# stress, or an action named elsewhere (a button's name), is bold.
+WELCOME_WORDS = (
+    "The vault opens only with <b>12 words</b>, which you keep in the household’s password "
+    "manager. Nothing keeps them for you: the connector asks for them after every restart, and "
+    "without them its sign-ins are entered again."
+)
+RESET_LOST = "Words lost? Reset on the connector’s host instead: <b>moolakata-connector reset</b>."
+PAIRED_NEXT = (
+    "If they match, <b>Confirm</b> there, with your password. Until then your server hands it "
+    "no sign-in and takes no file from it. If they differ, someone else answered the code: "
+    "<b>Unpair</b> there."
+)
 
 
 def e(text) -> str:
@@ -303,13 +296,14 @@ def layout(page: Page, title: str, sub: str, body: str, host: str) -> str:
 """
 
 
-def words_field(label: str = "page.words") -> str:
-    """The words' field, its label by its code of the table."""
+def words_field(label: str = "The vault’s words") -> str:
+    """The words' field, with its label."""
     return (
-        f'<label class="field"><span>{w(label)}</span><input class="in" type="password" '
-        f'name="words" placeholder="{w("page.words-placeholder")}" autocomplete="off" '
-        f'autocapitalize="none" spellcheck="false" required><small>{w("page.words-hint")}'
-        "</small></label>"
+        f'<label class="field"><span>{e(label)}</span><input class="in" type="password" '
+        'name="words" placeholder="twelve words, in order" autocomplete="off" '
+        'autocapitalize="none" spellcheck="false" required><small>From the household’s '
+        "password manager. Four letters of each are enough. Five wrong tries a minute from one "
+        "address make it wait a minute.</small></label>"
     )
 
 
@@ -319,15 +313,16 @@ def notice(message: str | None) -> str:
 
 def _ago(t: float | None) -> str:
     if not t:
-        return texts.text("page.ago-never")
+        return "never"
     s = time.time() - t
     if s < 60:
-        return texts.text("page.ago-now")
+        return "just now"
     if s < 3600:
-        return texts.text("page.ago-minutes", {"n": int(s // 60)})
+        return f"{int(s // 60)} min ago"
     if s < 86400:
-        return texts.text("page.ago-hours", {"n": int(s // 3600)})
-    return texts.text("page.ago-days", {"n": int(s // 86400)})
+        return f"{int(s // 3600)} h ago"
+    days = int(s // 86400)
+    return f"{days} day{'' if days == 1 else 's'} ago"
 
 
 def _when(t: float) -> str:
@@ -338,64 +333,68 @@ def status_rows(st: dict) -> str:
     """What anyone may see (S18.11.3): never an institution, a Connection's name, an account
     or a credential."""
     locked = st["locked"]
-    pill = w("page.vault-pill", {"locked": "yes" if locked else "no"})
+    pill = "locked" if locked else "unlocked"
     vault = f'<span class="pill {"warn" if locked else "ok"}">{pill}</span>'
     fp = st.get("vault") or ""
     fp = " ".join(fp[i : i + 4] for i in range(0, len(fp), 4))
     rows = [
-        f'<div class="list-item"><span class="grow">{w("page.vault")}</span>{vault}'
+        f'<div class="list-item"><span class="grow">Vault</span>{vault}'
         f'<span class="small dim mono">· {e(fp)}</span></div>'
     ]
     if st["paired"]:
         known = st.get("confirmed")
-        said = {"confirmed": "yes" if known else "no"}
-        confirmed = w("page.confirmed", said) if known is not None else ""
+        confirmed = "" if known is None else "· confirmed" if known else "· not confirmed yet"
         rows.append(
-            f'<div class="list-item"><span class="grow">{w("page.paired-with")}</span>'
+            '<div class="list-item"><span class="grow">Paired with</span>'
             '<span class="mono '
             f'small">{e(st["server"])}</span><span class="small dim">{confirmed}</span></div>'
         )
         rows.append(
-            f'<div class="list-item"><span class="grow">{w("page.this-connector")}</span>'
+            '<div class="list-item"><span class="grow">This connector</span>'
             '<span class="mono '
             f'small">{e(st["fingerprint"] or "")}</span></div>'
         )
-        said = "yes" if st["reachable"] and not st.get("lastError") else "no"
-        answered = w("page.answered", {"answered": said})
+        answered = (
+            "· the server answered"
+            if st["reachable"] and not st.get("lastError")
+            else "· the server is not answering"
+        )
         rows.append(
-            f'<div class="list-item"><span class="grow">{w("page.last-report")}</span>'
+            '<div class="list-item"><span class="grow">Last report</span>'
             f'{e(_ago(st["lastReport"]))}<span class="small dim">{answered}</span></div>'
         )
         states = [c.get("state") for c in st["connections"].values()]
         if not states:
-            count = texts.text("page.connections-none")
+            count = "none yet"
         elif locked:
-            count = texts.text("page.connections-locked", {"n": len(states)})
+            count = f"{len(states)}, waiting for the unlock"
         else:
             working = sum(s in WORKING for s in states)
             attention = sum(s in ATTENTION for s in states)
-            said = {"working": working, "attention": attention,
-                    "starting": len(states) - working - attention}  # fmt: skip
-            count = texts.text("page.connections", said)
-        rows.append(
-            f'<div class="list-item"><span class="grow">{w("page.connections-label")}</span>'
-            f"{e(count)}</div>"
-        )
+            starting = len(states) - working - attention
+            count = f"{working} working"
+            if attention:
+                count += f", {attention} need{'s' if attention == 1 else ''} attention"
+            if starting:
+                count += f", {starting} starting"
+        rows.append(f'<div class="list-item"><span class="grow">Connections</span>{e(count)}</div>')
     else:
         rows.append(
-            f'<div class="list-item"><span class="grow">{w("page.paired-with")}</span>'
-            f'{w("page.no-server")}</div><p class="small dim">{w("page.pair-hint")}</p>'
+            '<div class="list-item"><span class="grow">Paired with</span>no server yet</div>'
+            '<p class="small dim">Pair it with the code your server shows in Settings › '
+            "Connector.</p>"
         )
     return "".join(rows)
 
 
 def actions(locked: bool) -> str:
-    lock = "" if locked else f'<a class="btn" href="/lock">{w("page.lock-open")}</a>'
+    lock = "" if locked else '<a class="btn" href="/lock">Lock…</a>'
     return (
-        f'<div class="toolbar">{lock}<a class="btn" href="/pair">{w("page.pair-open")}</a>'
-        f'<a class="btn" href="/unpair">{w("page.unpair-open")}</a><span class="spacer">'
-        f'</span><a class="btn danger" href="/reset">{w("page.reset-open")}</a></div>'
-        f'<p class="small dim">{w("page.actions-hint")}</p>'
+        f'<div class="toolbar">{lock}<a class="btn" href="/pair">Pair…</a>'
+        '<a class="btn" href="/unpair">Unpair…</a><span class="spacer">'
+        '</span><a class="btn danger" href="/reset">Reset…</a></div>'
+        '<p class="small dim">Each asks for the vault’s words. Sign-ins at institutions are '
+        "never typed here: their owners seal them on your server.</p>"
     )
 
 
@@ -506,61 +505,62 @@ class Handler(BaseHTTPRequestHandler):
         core = self.page.core
         if not core.vault.exists():
             self.html(
-                texts.text("page.welcome"),
-                w("page.welcome-about"),
-                notice(message) + f'<p class="small">{shown_html("page.welcome-words")}</p>'
-                f'<p class="small dim">{w("page.welcome-unseen")}</p>'
+                "Welcome to the Connector",
+                "This connector is new. Its vault will keep your household’s sign-ins at "
+                "institutions.",
+                notice(message) + f'<p class="small">{WELCOME_WORDS}</p>'
+                '<p class="small dim">Your server never sees them: this page is the connector’s '
+                "own.</p>"
                 '<form method="post" action="/welcome"><button class="btn primary wide">'
-                f"{w('page.show-words')}</button></form>",
+                "Show my words</button></form>",
                 status,
             )
             return
         st = core.status()
         if st["locked"]:
             self.html(
-                texts.text("page.locked"),
-                w("page.locked-about"),
+                "The connector is locked",
+                "It started and fetches nothing until someone gives it the vault’s words.",
                 status_rows(st)
                 + notice(message)
                 + '<form method="post" action="/unlock">'
                 + words_field()
-                + f'<button class="btn primary wide">{w("page.unlock")}</button></form>'
+                + '<button class="btn primary wide">Unlock</button></form>'
                 + actions(True),
                 status,
             )
             return
-        since = {"when": _when(st["unlockedAt"]) if st.get("unlockedAt") else "none"}
+        since = f"Unlocked since {e(_when(st['unlockedAt']))}. " if st.get("unlockedAt") else ""
         self.html(
-            texts.text("page.connector"),
-            w("page.unlocked-about", since),
+            "Connector",
+            f"{since}It fetches on its schedule and reports every 5 minutes.",
             notice(message) + status_rows(st) + actions(False),
             status,
         )
 
     def form_lock(self, message: str | None = None, status: int = 200) -> None:
         self.html(
-            texts.text("page.lock"),
-            w("page.lock-about"),
+            "Lock",
+            "Close the vault now. The connector fetches nothing until it is unlocked again.",
             notice(message)
             + '<form method="post" action="/lock">'
             + words_field()
-            + f'<div class="row"><a class="btn" href="/">{w("page.cancel")}</a><span '
-            f'class="spacer"></span><button class="btn primary">{w("page.lock")}</button>'
+            + '<div class="row"><a class="btn" href="/">Cancel</a><span '
+            'class="spacer"></span><button class="btn primary">Lock</button>'
             "</div></form>",
             status,
         )
 
     def form_pair(self, message: str | None = None, status: int = 200) -> None:
         self.html(
-            texts.text("page.pair-title"),
-            w("page.pair-about"),
+            "Pair with your server",
+            "Settings › Connector › Pair on your server shows the code, good for 24 hours.",
             notice(message) + '<form method="post" action="/pair"><label class="field">'
-            f'<span>{w("page.code-label")}</span><input class="in" name="code" '
+            '<span>Pairing code</span><input class="in" name="code" '
             'placeholder="mkp1.…" autocomplete="off" spellcheck="false" required>'
-            f"<small>{w('page.code-hint')}</small></label>"
-            + words_field()
-            + f'<div class="row"><a class="btn" href="/">{w("page.cancel")}</a><span '
-            f'class="spacer"></span><button class="btn primary">{w("page.pair")}</button>'
+            "<small>Pairing again replaces the server this connector is paired with.</small>"
+            "</label>" + words_field() + '<div class="row"><a class="btn" href="/">Cancel</a><span '
+            'class="spacer"></span><button class="btn primary">Pair</button>'
             "</div></form>",
             status,
         )
@@ -568,29 +568,33 @@ class Handler(BaseHTTPRequestHandler):
     def form_unpair(self, message: str | None = None, status: int = 200) -> None:
         server = self.page.core.status()["server"]
         self.html(
-            texts.text("page.unpair"),
-            w("page.unpair-about", {"server": server or "none"}),
-            notice(message) + f'<p class="small">{w("page.unpair-what")}</p>'
+            "Unpair",
+            f"Forget {e(server)}, and the sign-ins kept for it." if server else "Not paired.",
+            notice(message) + '<p class="small">The connector stops reporting and deletes '
+            "every credential it holds for that server, and its keys. Pairing again makes new "
+            "ones, and every sign-in is entered again.</p>"
             '<form method="post" action="/unpair">'
             + words_field()
-            + f'<div class="row"><a class="btn" href="/">{w("page.cancel")}</a><span '
-            f'class="spacer"></span><button class="btn danger">{w("page.unpair")}</button>'
+            + '<div class="row"><a class="btn" href="/">Cancel</a><span '
+            'class="spacer"></span><button class="btn danger">Unpair</button>'
             "</div></form>",
             status,
         )
 
     def form_reset(self, message: str | None = None, status: int = 200) -> None:
         self.html(
-            texts.text("page.reset-title"),
-            w("page.reset-about"),
-            notice(message) + f'<div class="notice bad">{w("page.reset-what")}</div>'
+            "Reset the vault",
+            "New words, when the old ones may have been seen.",
+            notice(message) + '<div class="notice bad">This deletes the vault: every sign-in in '
+            "it, and the pairing with your server. Pair again afterwards, and each sign-in is "
+            "entered again.</div>"
             '<form method="post" action="/reset">'
-            + words_field("page.words-now")
-            + f'<label class="field"><span>{w("page.reset-confirm")}'
+            + words_field("The vault’s words, now")
+            + '<label class="field"><span>Type RESET'
             '</span><input class="in" name="confirm" autocomplete="off" required></label>'
-            f'<div class="row"><a class="btn" href="/">{w("page.cancel")}</a><span '
-            f'class="spacer"></span><button class="btn danger">{w("page.reset")}</button>'
-            f'</div></form><p class="small dim">{shown_html("page.reset-lost")}</p>',
+            '<div class="row"><a class="btn" href="/">Cancel</a><span '
+            'class="spacer"></span><button class="btn danger">Reset</button>'
+            f'</div></form><p class="small dim">{RESET_LOST}</p>',
             status,
         )
 
@@ -640,19 +644,19 @@ class Handler(BaseHTTPRequestHandler):
         fp = fingerprint(offer.key)
         fp = " ".join(fp[i : i + 4] for i in range(0, 16, 4))
         self.html(
-            texts.text("page.words"),
-            w("page.words-about"),
-            notice(message)
-            + f'<div class="words">{grid}</div><div class="small dim">{w("page.vault")} '
+            "The vault’s words",
+            "Put these 12 words in your password manager, in order. They are shown here once.",
+            notice(message) + f'<div class="words">{grid}</div><div class="small dim">Vault '
             f"<code>{e(fp)}</code> · {e(dt.date.today().strftime('%b %-d, %Y'))}</div>"
-            f'<div class="notice">{w("page.words-once")}'
+            '<div class="notice">A reload, or another browser, shows other words: only the ones '
+            "you confirm next open the vault."
             # A secret shown once is acknowledged with a checkbox, its button off until it
             # is ticked (S12.15.8.4): Continue, as three of the words are typed back next.
             f'</div><form method="post" action="/welcome/check" class="kept"><input '
             f'type="hidden" name="token" value="{e(token)}"><label class="check"><input '
-            f'type="checkbox" name="kept" value="yes" required> {w("page.kept")}</label>'
-            f'<button class="btn primary wide" title="{w(KEPT_FIRST)}">'
-            f"{w('page.continue')}</button></form>",
+            'type="checkbox" name="kept" value="yes" required> I have kept them</label>'
+            f'<button class="btn primary wide" title="{e(KEPT_FIRST)}">'
+            "Continue</button></form>",
         )
 
     def post_kept(self, form: dict) -> None:
@@ -660,7 +664,7 @@ class Handler(BaseHTTPRequestHandler):
         sends the form anyway), the words again, saying so."""
         if form.get("kept") != "yes":
             if got := self._offered(form):
-                self.show_words(*got, message=texts.text(KEPT_FIRST))
+                self.show_words(*got, message=KEPT_FIRST)
             return
         self.post_check(form)
 
@@ -669,12 +673,12 @@ class Handler(BaseHTTPRequestHandler):
         offer = self.page.on_offer(token)
         if offer is None:
             self.html(
-                texts.text("page.offer-gone"),
-                w("page.offer-gone-about"),
+                "Those words are not on offer",
+                "An hour passed, or a vault was made with other words meanwhile.",
                 '<form method="post" action="/welcome"><button class="btn primary wide">'
-                f"{w('page.show-new-words')}</button></form>"
+                "Show new words</button></form>"
                 if not self.page.core.vault.exists()
-                else f'<a class="btn primary wide" href="/">{w("page.back")}</a>',
+                else '<a class="btn primary wide" href="/">Back to its status</a>',
                 410,
             )
             return None
@@ -690,19 +694,19 @@ class Handler(BaseHTTPRequestHandler):
             return
         token, offer = got
         fields = "".join(
-            f'<label class="field"><span>{w("page.word", {"n": n + 1})}</span><input '
+            f'<label class="field"><span>Word {n + 1}</span><input '
             f'class="in" name="word{n + 1}" '
             'autocomplete="off" autocapitalize="none" spellcheck="false" required></label>'
             for n in offer.picks
         )
         self.html(
-            texts.text("page.check"),
-            w("page.check-about"),
+            "Check what you kept",
+            "Type three of the words from your password manager.",
             notice(message) + f'<form method="post" action="/welcome/vault"><input type="hidden" '
             f'name="token" value="{e(token)}">{fields}<p class="small dim">'
-            f'{w("page.check-hint")}</p><div class="row"><button class="btn" '
-            f'formaction="/welcome/words" formnovalidate>{w("page.back-words")}</button>'
-            f'<span class="spacer"></span><button class="btn primary">{w("page.make")}'
+            'Four letters of each are enough. A wrong word is refused.</p><div class="row">'
+            '<button class="btn" formaction="/welcome/words" formnovalidate>Back</button>'
+            '<span class="spacer"></span><button class="btn primary">Make the vault'
             "</button></div></form>",
             status,
         )
@@ -772,11 +776,11 @@ class Handler(BaseHTTPRequestHandler):
             return
         log.info("paired on its page, from %s", self.client_address[0])
         self.html(
-            texts.text("page.paired"),
-            w("page.paired-about"),
-            f'<div class="fingerprint">{e(fp)}</div><p class="small">'
-            f'{shown_html("page.paired-next")}</p><a class="btn primary wide" href="/">'
-            f"{w('page.done')}</a>",
+            "Paired",
+            "Compare this connector’s fingerprint with what Settings › Connector shows on your "
+            "server.",
+            f'<div class="fingerprint">{e(fp)}</div><p class="small">{PAIRED_NEXT}</p>'
+            '<a class="btn primary wide" href="/">Done</a>',
         )
 
     def post_unpair(self, form: dict) -> None:

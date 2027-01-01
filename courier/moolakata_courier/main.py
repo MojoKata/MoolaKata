@@ -122,17 +122,15 @@ def cmd_status(args) -> int:
         "state": answer["state"],
         "locked": "yes" if answer["locked"] else "no",
     }
-    lines = [texts.text("command.status-line", head)]
+    lines = [texts.text("result.courier-status", head)]
     if answer.get("fingerprint"):
-        fingerprint = {"fingerprint": answer["fingerprint"]}
-        lines.append("  " + texts.text("command.status-fingerprint", fingerprint))
+        lines.append(f"  fingerprint: {answer['fingerprint']}")
     if answer.get("server"):
-        lines.append("  " + texts.text("command.status-server", {"server": answer["server"]}))
+        lines.append(f"  server:      {answer['server']}")
     if answer.get("wrongKey"):
         lines.append("  " + texts.text("status-key-wrong"))
     for name, last in sorted(answer.get("jobs", {}).items()):
-        said = {"job": name, "outcome": last["outcome"], "at": last["at"]}
-        lines.append("  " + texts.text("command.status-job", said))
+        lines.append(f"  {name}: {last['outcome']} at {last['at']}")
     sys.stdout.write("\n".join(lines) + "\n")
     return 0
 
@@ -141,7 +139,7 @@ def cmd_lock(args) -> int:
     answer = sock.ask(socket_path(), {"command": "lock"})
     if _say(answer):
         return 1
-    print(texts.text("command.locked"))
+    print(texts.text("result.courier-locked"))
     return 0
 
 
@@ -149,7 +147,7 @@ def cmd_unpair(args) -> int:
     answer = sock.ask(socket_path(), {"command": "unpair"})
     if _say(answer):
         return 1
-    print(texts.text("command.unpaired" if answer["unpaired"] else "command-not-paired"))
+    print(texts.text("result.courier-unpaired" if answer["unpaired"] else "command-not-paired"))
     return 0
 
 
@@ -162,7 +160,7 @@ def cmd_reset(args) -> int:
     for name in ("store.db", "store.db-wal", "store.db-shm", "store.db-journal", "pairing.json"):
         (data / name).unlink(missing_ok=True)
     tlscert.forget(data / "tls")
-    print(texts.text("command.reset", {"data": str(data)}))
+    print(texts.text("result.courier-reset", {"data": str(data)}))
     return 0
 
 
@@ -171,17 +169,17 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--version", action="version", version=VERSION)
     sub = ap.add_subparsers(dest="command", required=True)
     runs = {
-        "serve": (cmd_serve, "command.help-serve"),
-        "status": (cmd_status, "command.help-status"),
-        "lock": (cmd_lock, "command.help-lock"),
-        "unpair": (cmd_unpair, "command.help-unpair"),
-        "reset": (cmd_reset, "command.help-reset"),
+        "serve": (cmd_serve, "run Courier"),
+        "status": (cmd_status, "its state, and each job's last call"),
+        "lock": (cmd_lock, "lock its store at once"),
+        "unpair": (cmd_unpair, "delete its store, keys and pairing"),
+        "reset": (cmd_reset, "clear the volume of a Courier that is stopped"),
     }
     for name, (run, about) in runs.items():
-        one = sub.add_parser(name, help=texts.text(about))
+        one = sub.add_parser(name, help=about)
         one.set_defaults(run=run)
         if name == "status":
-            one.add_argument("--json", action="store_true", help=texts.text("command.help-json"))
+            one.add_argument("--json", action="store_true", help="its fields, as JSON")
     args = ap.parse_args(argv)
     return args.run(args)
 

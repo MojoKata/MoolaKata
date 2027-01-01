@@ -18,8 +18,8 @@ AGENTS = PACKAGE.parents[1] / "agents" / "messages"
 # The calls that name a code, by the place of the code among their arguments: first, or after
 # the status (the page's refusals).
 FIRST = {"text", "parts", "Refused", "Failed", "SourceError", "NotListed", "Coded", "TooLarge",
-         "EncodingRefused", "Invalid", "_failed", "_symbol_failed", "_invalid", "_why", "home",
-         "shown_html", "_row", "_w", "_p"}  # fmt: skip
+         "EncodingRefused", "Invalid", "_failed", "_symbol_failed", "_invalid", "_why",
+         "home"}  # fmt: skip
 SECOND = {"_said"}
 
 
@@ -133,7 +133,7 @@ def test_every_code_named_is_in_the_table():
     named = _named()
     # The egress module's refusals of the protocol's own (a host refused) are named by its
     # module, a job's by theirs: both kinds are gathered.
-    assert {"unsigned", "host-refused", "mail-value-not-text", "page.open-for"} <= named
+    assert {"unsigned", "host-refused", "mail-value-not-text", "result.courier-locked"} <= named
     assert not named - set(texts.TABLE), sorted(named - set(texts.TABLE))
 
 

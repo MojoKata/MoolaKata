@@ -193,9 +193,9 @@ FOUR = {
     "server": (SERVER / "messages.json", set(words.FAMILIES)),
     "browser": (UI / "kit" / "messages.json", set(words.FAMILIES)),
     "courier": (paths.ROOT / "courier" / "moolakata_courier" / "messages.json",
-                {"page", "command", "mail"}),
+                {"result", "mail"}),
     "connector": (paths.ROOT / "connector" / "moolakata_connector" / "messages.json",
-                  {"page", "command", "connection"}),
+                  {"result", "connection"}),
 }  # fmt: skip
 # A problem's last word, after its subject: what is wrong with it.
 PROBLEMS = set(

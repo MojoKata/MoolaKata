@@ -102,7 +102,7 @@ def test_the_words_are_acknowledged_kept_with_a_checkbox_before_continuing(runni
     assert re.search(r'<button class="btn primary wide" title="[^"]+">Continue</button>', text)
     assert "I have kept them</button>" not in text
     status, _, again = call(running, "POST", "/welcome/check", {"token": token})
-    kept_first = texts.text(page.KEPT_FIRST)
+    kept_first = page.KEPT_FIRST
     assert status == 200 and kept_first in again and offered(again) == (token, shown)
     assert not re.findall(r'name="word(\d+)"', again)
     _, _, check = call(running, "POST", "/welcome/check", {"token": token, "kept": "yes"})
@@ -576,9 +576,10 @@ def test_its_stylesheet_keeps_moolakatas_colors_and_type():
     assert used <= set(dark), used - set(dark)
 
 
-def test_words_drawn_as_markup_escape_each_value_and_stress_a_tag():
-    """S17.3.11: the page draws the table's pieces, a value escaped as text, a tag in bold."""
-    assert page.shown_html("page.unpair-about", {"server": "<b>x</b>"}) == (
-        "Forget &lt;b&gt;x&lt;/b&gt;, and the sign-ins kept for it."
-    )
-    assert "<b>12 words</b>" in page.shown_html("page.welcome-words")
+def test_a_value_is_drawn_as_text_and_a_word_to_stress_in_bold():
+    """S17.3.11: a value goes to the page escaped, as text; a word to stress is bold."""
+    st = {"locked": False, "vault": "", "paired": True, "server": "<b>x</b>", "fingerprint": "<i>",
+          "reachable": True, "lastReport": None, "connections": {}}  # fmt: skip
+    text = page.status_rows(st)
+    assert "&lt;b&gt;x&lt;/b&gt;" in text and "&lt;i&gt;" in text and "<b>x" not in text
+    assert "<b>12 words</b>" in page.WELCOME_WORDS

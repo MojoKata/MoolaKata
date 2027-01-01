@@ -386,9 +386,13 @@
           wallet's sync, a price source's), `notice.` a linked server's release notice and its
           window's inbox, `connection.` a Connection's state, `reason.` a cause another message
           names, `entry.` a value's words inside another message, and `label.` a screen's own
-          words around a value; Courier's and the connector's `page.` (their page's words) and
-          `command.` (what their commands print and ask), Courier's `mail.` (an email's
-          sentences). The link protocol's refusals span releases and keep their names
+          words around a value; `result.` what a command of Courier's or the connector's did,
+          as it prints it (*Courier locked: …*, *Unpaired: …*), and Courier's `mail.` (an
+          email's sentences). Courier's and the connector's page text and command help (a
+          page's headings, instructions, labels and buttons, a command's help and its prompts)
+          are text in their code, outside the table: the table holds a text that code or a test
+          tells apart as a result, a refusal, an error or a state, never pure text nothing
+          reads that way. The link protocol's refusals span releases and keep their names
           (docs/link-protocol.md §7), as do the signed calls' refusals Courier's and the
           connector's protocols share with it (`bad-signature`, `not-paired`). A test holds
           every code of every table to its kind's shape. A stored message keeps the code it was
