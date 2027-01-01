@@ -659,7 +659,7 @@ def test_the_summary_shows_the_years_figures_and_exports(browser, world):
     hrefs = [a.get_attribute("href") for a in exports.locator("a.btn").all()]
     assert hrefs == [f"{base}/8949.csv", f"{base}/moolakata.txf", f"{base}/summary.pdf"]
     assert " ".join(exports.locator(".notice").inner_text().split()) == (
-        "TXF leaves out 3 sales (1 collectible, 1 personal-use loss, 1 sale without a lot)"
+        "TXF leaves out 3 sales (1 collectible, 1 personal-use loss and 1 sale without a lot)"
     )
     status, kind, csv = page.evaluate(
         "async (u) => { const r = await fetch(u);"

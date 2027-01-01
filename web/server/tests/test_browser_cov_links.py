@@ -323,7 +323,7 @@ def test_each_links_state_reads_as_its_pill_with_its_reason(page):
     # nothing of when it resumes.
     row(page, "The Ortiz family").get_by_role("button", name="Pause…").click()
     paused = page.locator(".dialog")
-    expect(paused.get_by_role("heading")).to_have_text("Pause the Link with the other server")
+    expect(paused.get_by_role("heading")).to_have_text("Pause the Link with the Other Server")
     page.fill("#f-pause-for", "soon")
     expect(paused).not_to_contain_text("Resumes on its own")
     paused.get_by_role("button", name="Close").click()

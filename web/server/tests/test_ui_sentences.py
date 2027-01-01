@@ -45,8 +45,6 @@ SENTENCES: dict[str, int] = {
     "screens/users.js": 6,
     "screens/watchlist.js": 1,
     "screens/welcome.js": 2,
-    "components/links.js": 35,
-    "components/taxpanels.js": 13,
 }
 
 
