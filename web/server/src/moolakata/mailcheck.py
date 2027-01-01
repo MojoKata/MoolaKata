@@ -4,7 +4,8 @@ server's image carries of Courier's (Dockerfile). Each template is known by its 
 short name of its kind, which Settings › Email lists each email by (S16.2); its values are
 checked by their keys, each one's kind and limit, and its links at the server's own public
 address, as Courier checks them when it is handed the email. One that fails is the server's own
-fault: `Invalid`, with the code Courier would refuse it with (courier/protocol.md §7)."""
+fault: `Invalid`, with the code Courier would refuse it with (courier/protocol.md §7), one
+problem each."""
 
 import datetime as dt
 import functools
@@ -54,19 +55,19 @@ def _value(key: str, spec: dict, v, address: str | None):
     k = spec["kind"]
     if k == "text":
         if not isinstance(v, str) or not v.strip():
-            raise Invalid("mail-value-invalid", "mail-text-invalid", key=key)
+            raise Invalid("mail-value-not-text", "mail-text-invalid", key=key)
         if len(v) > spec["most"]:
             raise Invalid(
                 "mail-value-too-long", "mail-text-above-maximum", key=key, most=spec["most"]
             )
         if CONTROL.search(v):
-            raise Invalid("mail-value-invalid", "mail-text-line-break", key=key)
+            raise Invalid("mail-value-line-break", "mail-text-line-break", key=key)
         return v
     if k == "link":
         if v is None and spec.get("blank"):
             return None
         if not isinstance(v, str) or not v:
-            raise Invalid("mail-value-invalid", "mail-link-invalid", key=key)
+            raise Invalid("mail-value-not-link", "mail-link-invalid", key=key)
         if len(v) > LINK_MOST:
             raise Invalid("mail-value-too-long", "mail-link-above-maximum", key=key, most=LINK_MOST)
         if CONTROL.search(v) or any(c.isspace() for c in v) or not at(v, address):
@@ -79,7 +80,7 @@ def _value(key: str, spec: dict, v, address: str | None):
     if k == "count":
         lo, hi = spec["least"], spec["most"]
         if isinstance(v, bool) or not isinstance(v, int) or not lo <= v <= hi:
-            raise Invalid("mail-value-invalid", "mail-count-invalid", key=key, least=lo, most=hi)
+            raise Invalid("mail-value-not-count", "mail-count-invalid", key=key, least=lo, most=hi)
         return v
     if k == "day":
         try:
@@ -87,14 +88,14 @@ def _value(key: str, spec: dict, v, address: str | None):
                 raise ValueError(v)
             dt.date.fromisoformat(v)
         except ValueError:
-            raise Invalid("mail-value-invalid", "mail-day-invalid", key=key) from None
+            raise Invalid("mail-value-not-day", "mail-day-invalid", key=key) from None
         return v
     if k == "items":
         if not isinstance(v, list) or not v:
-            raise Invalid("mail-value-invalid", "mail-entries-invalid", key=key)
+            raise Invalid("mail-value-not-list", "mail-entries-invalid", key=key)
         if len(v) > spec["most"]:
             raise Invalid(
-                "mail-value-too-long", "mail-entries-above-maximum", key=key, most=spec["most"]
+                "mail-list-too-long", "mail-entries-above-maximum", key=key, most=spec["most"]
             )
         return [_values({"of": key, "entry": "yes"}, spec["fields"], e, address) for e in v]
     raise ValueError(f"no value kind {k!r}")
@@ -104,7 +105,7 @@ def _values(what: dict, specs: dict, values, address: str | None) -> dict:
     """`what`: whose values they are, an email's (`of` its template) or an entry's of a list
     (`of` its key, `entry` yes), as the refusal's words name it."""
     if not isinstance(values, dict):
-        raise Invalid("mail-value-invalid", "mail-values-invalid", **what)
+        raise Invalid("mail-values-not-keyed", "mail-values-invalid", **what)
     missing = [words.entry("said-name", name=k) for k in specs if k not in values]
     if missing:
         raise Invalid("mail-value-missing", "mail-values-missing", **what, keys=missing)

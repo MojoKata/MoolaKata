@@ -30,8 +30,7 @@ class CourierError(Exception):
     # Every code the server makes itself: the routes answer them, so the OpenAPI document
     # lists them (S13.8.3).
     CODES = ("unreachable", "answer-unsigned", "answer-invalid", "certificate-mismatch",
-             "not-moolakata-courier", "not-confirmed", "host-changed", "box-invalid",
-             "courier-refused")  # fmt: skip
+             "not-moolakata-courier", "not-confirmed", "host-changed", "box-invalid")  # fmt: skip
 
     def __init__(self, code: str, status: int | None = None, detail: dict | None = None, *,
                  reason: str | None = None, said: str | None = None, parts: list | None = None,
@@ -55,8 +54,8 @@ class CourierError(Exception):
 
     @classmethod
     def refused(cls, out: dict, status: int | None) -> CourierError:
-        """Courier's refusal as it came (protocol §7): its code and words, and its values and
-        pieces when it sent them (a Courier of this release does)."""
+        """Courier's refusal as it came (protocol §7): its code, its words, and the values and
+        pieces it made them from; an answer without them is said by its words alone."""
         values, parts = out.get("values"), out.get("parts")
         shaped = isinstance(values, dict) and isinstance(parts, list)
         e = cls(

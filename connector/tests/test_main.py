@@ -473,8 +473,8 @@ def test_every_command_is_listed_with_what_it_does(capsys):
     with pytest.raises(SystemExit):
         main.main(["--help"])
     shown = capsys.readouterr().out
-    for name, (text, _, _) in main.COMMANDS.items():
-        assert re.search(rf"^\s+{name}\s+{re.escape(text)}$", shown, re.M), name
+    for name, (about, _, _) in main.COMMANDS.items():
+        assert re.search(rf"^\s+{name}\s+{re.escape(texts.text(about))}$", shown, re.M), name
     assert main.parser().parse_args(["pair", "mkp1.x"]).code == "mkp1.x"
     assert main.parser().parse_args(["connect", "Conn_1"]).id == "Conn_1"
     assert json.dumps(main.parser().parse_args([]).command) == "null", "serve, by default"

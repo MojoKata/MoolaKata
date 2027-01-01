@@ -384,7 +384,11 @@ def test_courier_answers_refused_unsigned_or_unreachable_are_errors(
     assert out["locked"] is False and json.dumps(out)
     with pytest.raises(client.CourierError) as e:
         client.call(server, where, "nothing", {})
-    assert (e.value.code, e.value.status) == ("not-found", 404)
+    assert (e.value.code, e.value.status, e.value.values) == (
+        "call-unknown",
+        404,
+        {"call": "nothing"},
+    )
     # Another key than the one paired: the answer's signature is not Courier's.
     stranger = client.Peer(where.address, bytes(32), where.certificate)
     with pytest.raises(client.CourierError) as e:

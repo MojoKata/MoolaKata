@@ -308,7 +308,7 @@ takes back only a plain answer it checks.
       says so (*Waiting for Courier*).
    3. **Bound to one host.** Courier sends a credential to the host it was filed for, and
       nowhere else. A job that names another host for that setting gets no credential: Courier
-      answers `needs-credential` naming both hosts, and the section shows *set for
+      refuses it as set elsewhere, naming both hosts, and the section shows *set for
       smtp.old.example: enter it again for smtp.new.example*. Changing a host in Settings
       clears its credential and asks for it again for the new host (S16.2, S16.7), and
       removing a price source takes its key with it (S4.2.3): either way Courier is told to

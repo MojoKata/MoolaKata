@@ -536,6 +536,7 @@ def program_words(program: str):
     from test_messages import _samples
 
     data = json.loads(PROGRAMS[program].read_text())
+    # Each program's types are the server's, written alike (a duration, a day).
     table = messages.Messages(data["messages"], types=words.TYPES, tags=data.get("tags", ()))
     for code, template in sorted(data["messages"].items()):
         for values in _samples(code, template):
@@ -550,7 +551,11 @@ def test_every_template_of_each_program_keeps_its_form(program):
     for code, values, said, table in program_words(program):
         if PRODUCT in said:
             wrong.append(f"{code} {said!r}: names the product")
-        if code in PROGRAM_STATEMENTS[program] or code.startswith(PROGRAM_STATEMENT_HEADS[program]):
+        # A page's and a command's own words (its titles, labels, hints), `said-` as the
+        # server's statements are, and an email's sentences: held to the rules every word is,
+        # not to a refusal's forms.
+        heads = ("said-", *PROGRAM_STATEMENT_HEADS[program])
+        if code in PROGRAM_STATEMENTS[program] or code.startswith(heads):
             continue
         if why := form_fault(code, said, values, table) or fault(said):
             wrong.append(f"{code} {said!r}: {why}")

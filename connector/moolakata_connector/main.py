@@ -21,32 +21,23 @@ DATA = Path(os.environ.get("MOOLAKATA_CONNECTOR_DATA", "/var/lib/moolakata-conne
 SOCKET = Path(os.environ.get("MOOLAKATA_CONNECTOR_SOCKET", "/run/moolakata-connector/sock"))
 
 
-SHEET = """Connector vault words
-
-  vault:  {fingerprint}
-
-{rows}
-
-Keep them in the household's password manager. They are never stored: the vault
-opens only with them, and `reset` is the only way on without them."""
-
-
 def sheet(phrase: list[str], fingerprint: str) -> str:
+    """The words as the terminal shows them, once: the table's sheet, a word a row."""
     rows = "\n".join(f"  {i:>2}. {w}" for i, w in enumerate(phrase, 1))
-    return SHEET.format(fingerprint=fingerprint, rows=rows)
+    return texts.text("said-sheet", {"fingerprint": fingerprint, "rows": rows})
 
 
 def confirm_three(phrase: list[str], ask=input, say=print) -> bool:
     for _ in range(3):
         picks = sorted(secrets.SystemRandom().sample(range(12), 3))
         ok = all(
-            (t := ask(f"word {i + 1}: ").strip().lower()) == phrase[i]
+            (t := ask(texts.text("said-ask-word", {"n": i + 1})).strip().lower()) == phrase[i]
             or (len(t) >= 4 and phrase[i].startswith(t))
             for i in picks
         )
         if ok:
             return True
-        say("That is not right. Check the words and try again.")
+        say(texts.text("said-words-wrong"))
     return False
 
 
@@ -111,7 +102,7 @@ def cmd_reset(args, tty=None) -> int:
 
     t = tty or Terminal()
     t.say(texts.text("reset-warning"))
-    if t.ask("Type RESET to go on: ").strip() != "RESET":
+    if t.ask(texts.text("said-ask-reset")).strip() != "RESET":
         _refused("reset-not-typed")
         return 1
     key = secrets.token_bytes(16)
@@ -133,9 +124,7 @@ def cmd_unpair(args) -> int:
     its words to be cleared now; without them it is cleared at its next unlock."""
     request: dict = {"command": "unpair"}
     if _ask({"command": "status"}).get("locked"):
-        phrase = getpass.getpass(
-            "the vault's 12 words, to delete its credentials now (Enter: at the next unlock): "
-        )
+        phrase = getpass.getpass(texts.text("said-ask-words-unpair"))
         if phrase.strip():
             request["words"] = phrase
     out = _ask(request)
@@ -196,7 +185,7 @@ def _ask(request: dict) -> dict:
 
 
 def cmd_unlock(args) -> int:
-    phrase = getpass.getpass("the vault's 12 words: ")
+    phrase = getpass.getpass(texts.text("said-ask-words"))
     try:
         words.from_words(phrase)
     except words.PhraseError as e:
@@ -209,7 +198,7 @@ def cmd_unlock(args) -> int:
 
 def cmd_status(args) -> int:
     for k, v in _ask({"command": "status"}).items():
-        print(f"{k}: {v}")
+        print(texts.text("said-status-field", {"field": k, "value": str(v)}))
     return 0
 
 
@@ -233,16 +222,16 @@ def cmd_connect(args) -> int:
     where = _ask({"command": "goes-to", "id": args.id})
     hosts = where["host"] or ", ".join(where["hosts"]) or "none"
     print(texts.text("credentials-go-to", {**where, "hosts": hosts}))
-    if input("Is that the institution's own host? [y/N] ").strip().lower() not in ("y", "yes"):
+    if input(texts.text("said-ask-own-host")).strip().lower() not in ("y", "yes"):
         print(texts.text("nothing-filed"))
         return 1
     creds = {}
     print(texts.text("credentials-for", {"id": args.id}))
     while True:
-        name = input("field: ").strip()
+        name = input(texts.text("said-ask-field")).strip()
         if not name:
             break
-        creds[name] = getpass.getpass(f"{name}: ")
+        creds[name] = getpass.getpass(texts.text("said-ask-value", {"name": name}))
         # A blank credential is refused at its field, never filed as one (R3.11).
         if not creds[name].strip():
             _refused("credential-blank", name=name)
@@ -255,24 +244,25 @@ def cmd_connect(args) -> int:
     return 0
 
 
+# Each command: its help, by its code of the table, what it runs, and its one argument.
 COMMANDS = {
-    "serve": ("run the connector (the default)", lambda: cmd_serve, None),
-    "init": ("make the vault and show its words", lambda: cmd_init, None),
-    "unlock": ("unlock the vault with its words", lambda: cmd_unlock, None),
-    "lock": ("lock the vault", lambda: cmd_lock, None),
-    "status": ("what the connector is doing", lambda: cmd_status, None),
-    "unpair": ("forget the paired server and its credentials", lambda: cmd_unpair, None),
-    "reset": ("a new vault with new words (the old one is lost)", lambda: cmd_reset, None),
-    "pair": ("pair with a server, with the code its Settings shows", lambda: cmd_pair, "code"),
-    "connect": ("type a Connection's credentials here", lambda: cmd_connect, "id"),
+    "serve": ("said-help-serve", lambda: cmd_serve, None),
+    "init": ("said-help-init", lambda: cmd_init, None),
+    "unlock": ("said-help-unlock", lambda: cmd_unlock, None),
+    "lock": ("said-help-lock", lambda: cmd_lock, None),
+    "status": ("said-help-status", lambda: cmd_status, None),
+    "unpair": ("said-help-unpair", lambda: cmd_unpair, None),
+    "reset": ("said-help-reset", lambda: cmd_reset, None),
+    "pair": ("said-help-pair", lambda: cmd_pair, "code"),
+    "connect": ("said-help-connect", lambda: cmd_connect, "id"),
 }
 
 
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="moolakata-connector", description=__doc__.split("\n")[0])
     sub = p.add_subparsers(dest="command")
-    for name, (text, func, arg) in COMMANDS.items():
-        cmd = sub.add_parser(name, help=text)
+    for name, (about, func, arg) in COMMANDS.items():
+        cmd = sub.add_parser(name, help=texts.text(about))
         if arg:
             cmd.add_argument(arg)
         cmd.set_defaults(func=func())

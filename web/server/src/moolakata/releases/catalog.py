@@ -433,8 +433,8 @@ WHY = {
     "not-built": "said-fetch-unbuilt",
     "no-attestation": "said-attest-missing",
     "release-too-large": "said-fetch-too-large",
-    "locked": "said-fetch-courier-locked",
-    "certificate-mismatch": "said-fetch-courier-certificate",
+    "locked": "said-courier-locked",
+    "certificate-mismatch": "said-courier-certificate",
 }
 
 
@@ -448,9 +448,7 @@ def ask_courier(srv, version: str, arch: str, work: Path) -> tuple[Path, dict | 
     with srv.db.read(unscoped="releases.catalog: Courier") as s:
         row = manage.paired(s)
         if row is None or row.confirmedAt is None:
-            raise FetchError(
-                "said-fetch-courier-unpaired" if row is None else "said-fetch-courier-unconfirmed"
-            )
+            raise FetchError("said-courier-unpaired" if row is None else "said-courier-unconfirmed")
         peer = manage.peer(s, row)
     limits = {"attestation": MAX_ATTESTATION, "bundle": MAX_BUNDLE}
     try:

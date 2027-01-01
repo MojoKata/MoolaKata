@@ -24,6 +24,10 @@ from moolakata.store.entities.accounts import Account, Import, Transaction
 from moolakata.store.entities.connector import Connection, Connector
 from moolakata.store.entities.core import Activity
 
+# A Connection's state as a report names it (protocol §4.2): the connector's code and values.
+WEEKLY = {"messageCode": "schwab-sign-in-expired", "messageValues": {}}
+STATEMENTS = {"messageCode": "statements", "messageValues": {"n": 2}}
+
 OFX = b"""OFXHEADER:100
 DATA:OFXSGML
 VERSION:102
@@ -107,7 +111,7 @@ class FakeConnector:
         }
 
     def pair(self, code: str, signed: bool = True):
-        return self.call("/connector/v1/pair", self.pair_body(code, signed=signed))
+        return self.call("/connector/v2/pair", self.pair_body(code, signed=signed))
 
 
 @pytest.fixture
@@ -145,13 +149,13 @@ def test_a_connector_reporting_from_a_new_address_is_alerted_until_accepted(
 
     from moolakata import alerts
 
-    paired.call("/connector/v1/report", {"locked": False, "connections": []})
+    paired.call("/connector/v2/report", {"locked": False, "connections": []})
     view = admin.get("/ui/api/settings/connector").json()
     assert view["lastAddress"] == "127.0.0.1" and view["knownAddress"] == "127.0.0.1"
     moved = FakeConnector(server, TestClient(client.app, base_url=ORIGIN, client=("10.9.9.9", 1)))
     moved.key, moved.fp = paired.key, paired.fp
     assert (
-        moved.call("/connector/v1/report", {"locked": False, "connections": []}).status_code == 200
+        moved.call("/connector/v2/report", {"locked": False, "connections": []}).status_code == 200
     )
     view = admin.get("/ui/api/settings/connector").json()
     assert view["lastAddress"] == "10.9.9.9" and view["knownAddress"] == "127.0.0.1"
@@ -182,10 +186,10 @@ def test_an_unconfirmed_pairing_gets_no_credential_and_posts_no_file(server, adm
     jane = make_user(server, "jane").id
     cid = connection(server, jane)
     aid = account(server, jane, cid)
-    out = fake.call("/connector/v1/report", {"locked": False, "connections": []}).json()
+    out = fake.call("/connector/v2/report", {"locked": False, "connections": []}).json()
     assert out["connections"][0]["sealed"] is None
     r = fake.call(
-        f"/connector/v1/accounts/{aid}/files",
+        f"/connector/v2/accounts/{aid}/files",
         raw=b"--x\r\n",
         headers={"Content-Type": "multipart/form-data; boundary=x"},
     )
@@ -197,7 +201,7 @@ def test_an_unconfirmed_pairing_gets_no_credential_and_posts_no_file(server, adm
     assert admin.post("/ui/api/settings/connector/confirm").status_code == 200
     view = admin.get("/ui/api/settings/connector").json()
     assert view["confirmedAt"] and view["confirmedBy"]
-    out = fake.call("/connector/v1/report", {"locked": False, "connections": []}).json()
+    out = fake.call("/connector/v2/report", {"locked": False, "connections": []}).json()
     assert out["connections"][0]["sealed"]["ciphertext"] == "c2VhbGVk"
     assert "connector.confirmed" in [a.kind for a in activity_rows(server)]
 
@@ -210,7 +214,7 @@ def test_a_report_names_its_page_and_the_answer_says_whether_confirmed(server, a
     assert fake.pair(pair_code(admin)).status_code == 200
 
     def report(**extra) -> dict:
-        r = fake.call("/connector/v1/report", {"locked": True, "connections": [], **extra})
+        r = fake.call("/connector/v2/report", {"locked": True, "connections": [], **extra})
         assert r.status_code == 200, r.text
         return r.json()
 
@@ -243,7 +247,7 @@ def test_a_report_names_its_page_and_the_answer_says_whether_confirmed(server, a
 
 def test_pairing_takes_the_code_once_and_records_the_keys(server, admin, client):
     fake = FakeConnector(server, client)
-    hello = client.get("/connector/v1/hello").json()
+    hello = client.get("/connector/v2/hello").json()
     assert hello["protocol"] == PROTOCOL and hello["fingerprint"] == fake.fp
     assert set(hello) == {"protocol", "fingerprint", "key"}, "unsigned: no release named"
     code = pair_code(admin)
@@ -258,7 +262,7 @@ def test_pairing_takes_the_code_once_and_records_the_keys(server, admin, client)
     assert view["fingerprint"] == keys.short(out["connectorFingerprint"])
     assert view["sealingKey"] == keys.b64(b"\x11" * 32)
     assert view["connectorVersion"] == "0.1.0-test"
-    assert view["connectorProtocol"] == 1, "kept and shown beside its version (#839)"
+    assert view["connectorProtocol"] == PROTOCOL, "kept and shown beside its version (#839)"
     # The code worked once.
     again = FakeConnector(server, client).pair(code)
     assert again.status_code == 403 and again.json()["code"] == "code-used"
@@ -281,10 +285,10 @@ def test_a_pairing_whose_keys_dont_sign_each_other_is_refused(server, admin, cli
         {"statusSignature": keys.b64(b"\x00" * 64)},
         {"statusKey": keys.b64(keys.raw_public(fake.key.public_key()))},
     ):
-        r = fake.call("/connector/v1/pair", {**body, **broken})
+        r = fake.call("/connector/v2/pair", {**body, **broken})
         assert r.status_code == 403 and r.json()["code"] == "keys-unsigned", broken
         assert r.json()["message"] == msg.text("keys-unsigned")
-    assert fake.call("/connector/v1/pair", body).status_code == 200
+    assert fake.call("/connector/v2/pair", body).status_code == 200
 
 
 def test_a_pairing_records_its_keys_and_when_for_admins_and_answers_with_this_server(
@@ -301,7 +305,7 @@ def test_a_pairing_records_its_keys_and_when_for_admins_and_answers_with_this_se
     by = _admin_id(server)
     fake = FakeConnector(server, client)
     body = fake.pair_body(pair_code(admin))
-    r = fake.call("/connector/v1/pair", body)
+    r = fake.call("/connector/v2/pair", body)
     assert r.status_code == 200, r.text
     action = keys.raw_public(fake.key.public_key())
     assert r.json() == {
@@ -339,7 +343,7 @@ def test_a_pairing_code_pairs_only_by_its_own_secret_while_its_pairing_is_live(
     code = pair_code(admin)
     c = manage.decode_code(code)
     other = manage.encode_code(c["a"], c["f"], c["c"] + "x")
-    r = fake.call("/connector/v1/pair", fake.pair_body(other))
+    r = fake.call("/connector/v2/pair", fake.pair_body(other))
     assert r.status_code == 403 and r.json()["code"] == "code-used"
     assert r.json()["message"] == msg.text("code-used")
     with server.db.tx(unscoped="test") as s:
@@ -394,15 +398,15 @@ def test_the_status_key_says_only_that_the_connector_is_locked(server, paired, a
                        sealedAt=clock.now())  # fmt: skip
         s.add(c)
         cid = c.id
-    out = paired.call("/connector/v1/report", {"locked": False, "page": "https://c.lan:37374"})
+    out = paired.call("/connector/v2/report", {"locked": False, "page": "https://c.lan:37374"})
     assert out.json()["connections"][0]["sealed"]["ciphertext"] == "c2VhbGVk"
     lying = {
         "locked": False,
         "page": "https://evil.example:37374",
-        "connections": [{"id": cid, "state": "ok", "message": "fine", "signInAddress":
+        "connections": [{"id": cid, "state": "ok", **STATEMENTS, "signInAddress":
                          "https://api.schwabapi.com/v1/oauth/authorize?x=1"}],
     }  # fmt: skip
-    r = paired.call("/connector/v1/report", lying, status=True)
+    r = paired.call("/connector/v2/report", lying, status=True)
     assert r.status_code == 200
     answer = r.json()
     assert answer["ok"] is True and "connections" not in answer and "removed" not in answer
@@ -413,17 +417,17 @@ def test_the_status_key_says_only_that_the_connector_is_locked(server, paired, a
         c = s.get(Connection, cid)
         assert c.state == "new" and c.messageCode is None and c.signInAddress is None
     for path, body in (
-        (f"/connector/v1/connections/{cid}/credential/taken", {}),
-        (f"/connector/v1/connections/{cid}/sign-in",
+        (f"/connector/v2/connections/{cid}/credential/taken", {}),
+        (f"/connector/v2/connections/{cid}/sign-in",
          {"address": "https://api.schwabapi.com/v1/oauth/authorize"}),
-        ("/connector/v1/accounts/Acct_x/files", {}),
+        ("/connector/v2/accounts/Acct_x/files", {}),
     ):  # fmt: skip
         r = paired.call(path, body, status=True)
         assert r.status_code == 403 and r.json()["code"] == "status-key", path
     with server.db.read(unscoped="test") as s:
         assert s.get(Connection, cid).sealedCredential == "c2VhbGVk"
     # `unpaired` is the status key's too: a connector reset for lost words has only it.
-    r = paired.call("/connector/v1/unpaired", {}, status=True)
+    r = paired.call("/connector/v2/unpaired", {}, status=True)
     assert r.status_code == 200
     with server.db.read(unscoped="test") as s:
         assert manage.paired(s) is None
@@ -483,7 +487,7 @@ def test_a_pairing_codes_pin_is_read_at_the_connector_address_it_carries(
     assert manage.decode_code(code)["t"] == at_connector
     fake = FakeConnector(server, client)
     assert fake.pair(code).status_code == 200
-    r = fake.call("/connector/v1/report", {"locked": True, "connections": []})
+    r = fake.call("/connector/v2/report", {"locked": True, "connections": []})
     assert r.status_code == 200 and r.json()["certificate"] == at_connector
 
 
@@ -613,7 +617,7 @@ def test_a_deleted_connector_is_neither_heard_nor_unpaired(server, admin, paired
         row = manage.paired(s)
         row.mark_deleted(SYSTEM)
         gone = row.id
-    r = paired.call("/connector/v1/report", {"locked": False})
+    r = paired.call("/connector/v2/report", {"locked": False})
     assert r.status_code == 403 and r.json()["code"] == "not-paired"
     assert admin.post("/ui/api/settings/connector/unpair").status_code == 404
     with server.db.read(unscoped="test") as s:
@@ -731,43 +735,43 @@ def test_the_hello_is_limited_by_address(server):
     # S13.7.5.4: `/connector` follows `/link`'s rules, the hello 60 a minute per address, past
     # them refused `limit`, unsigned (connector/protocol.md §7).
     with new_client(server) as c:
-        answers = [c.get("/connector/v1/hello") for _ in range(61)]
+        answers = [c.get("/connector/v2/hello") for _ in range(61)]
     assert [r.status_code for r in answers[:60]] == [200] * 60
     assert answers[60].status_code == 429 and answers[60].json()["code"] == "limit"
     assert answers[60].headers["retry-after"]
 
 
 def test_calls_are_signed_and_answers_are_signed_back(server, paired, client):
-    r = paired.call("/connector/v1/report", {"locked": True, "connections": []})
+    r = paired.call("/connector/v2/report", {"locked": True, "connections": []})
     assert r.status_code == 200, r.text
     assert r.json() == {"connections": [], "removed": [], "confirmed": True}
     # Unsigned, a stranger's key, and a replay are refused (signed when there is a nonce).
-    r = client.post("/connector/v1/report", json={}, headers={"Origin": ORIGIN})
+    r = client.post("/connector/v2/report", json={}, headers={"Origin": ORIGIN})
     assert r.status_code == 403 and r.json()["code"] == "unsigned"
     stranger = FakeConnector(server, client)
-    r = stranger.call("/connector/v1/report", {})
+    r = stranger.call("/connector/v2/report", {})
     assert r.status_code == 403 and r.json()["code"] == "not-paired"
     body = b"{}"
     signed = signing.sign_request(
-        paired.key, "POST", "/connector/v1/report", body, paired.fp, scheme=signing.CONN
+        paired.key, "POST", "/connector/v2/report", body, paired.fp, scheme=signing.CONN
     )
-    h = {**signed.headers, "Content-Type": "application/json", "MK-Conn-Protocol": "1"}
+    h = {**signed.headers, "Content-Type": "application/json", "MK-Conn-Protocol": "2"}
     # The call names the hash its signature covers (protocol §3.1); without it, unsigned.
-    r = client.post("/connector/v1/report", content=body, headers=h)
+    r = client.post("/connector/v2/report", content=body, headers=h)
     assert r.status_code == 403 and r.json()["code"] == "unsigned"
     h["MK-Conn-Body-SHA256"] = signed.body_hash
-    assert client.post("/connector/v1/report", content=body, headers=h).status_code == 200
-    r = client.post("/connector/v1/report", content=body, headers=h)
+    assert client.post("/connector/v2/report", content=body, headers=h).status_code == 200
+    r = client.post("/connector/v2/report", content=body, headers=h)
     assert r.status_code == 403 and r.json()["code"] == "replayed"
-    r = paired.call("/connector/v1/report", {}, headers={"MK-Conn-Protocol": "9"})
-    assert r.status_code == 426 and "speaks connector protocol 1" in r.json()["message"]
+    r = paired.call("/connector/v2/report", {}, headers={"MK-Conn-Protocol": "9"})
+    assert r.status_code == 426 and f"speaks connector protocol {PROTOCOL}" in r.json()["message"]
     # A body other than the one signed is refused, signed.
     signed = signing.sign_request(
-        paired.key, "POST", "/connector/v1/report", b"{}", paired.fp, scheme=signing.CONN
+        paired.key, "POST", "/connector/v2/report", b"{}", paired.fp, scheme=signing.CONN
     )
-    h = {**signed.headers, "MK-Conn-Body-SHA256": signed.body_hash, "MK-Conn-Protocol": "1"}
+    h = {**signed.headers, "MK-Conn-Body-SHA256": signed.body_hash, "MK-Conn-Protocol": "2"}
     h["Content-Type"] = "application/json"
-    r = client.post("/connector/v1/report", content=b'{"locked":false}', headers=h)
+    r = client.post("/connector/v2/report", content=b'{"locked":false}', headers=h)
     assert r.status_code == 403 and r.json()["code"] == "bad-signature"
 
 
@@ -785,7 +789,7 @@ def test_a_call_is_refused_before_its_body_is_read(server, paired, client, monke
             yield chunk
 
     monkeypatch.setattr(Request, "stream", watched)
-    files = "/connector/v1/accounts/Acct_x/files"
+    files = "/connector/v2/accounts/Acct_x/files"
     stranger = FakeConnector(server, client)
     r = stranger.call(files, raw=b"x" * 1000, headers={"Content-Type": "multipart/form-data"})
     assert r.status_code == 403 and r.json()["code"] == "not-paired" and read == []
@@ -798,12 +802,12 @@ def test_a_call_is_refused_before_its_body_is_read(server, paired, client, monke
         **signed.headers,
         "MK-Conn-Key": keys.b64(keys.raw_public(paired.key.public_key())),
         "MK-Conn-Body-SHA256": signed.body_hash,
-        "MK-Conn-Protocol": "1",
+        "MK-Conn-Protocol": "2",
         "Content-Type": "multipart/form-data",
     }
     r = client.post(files, content=b"x", headers=h)
     assert r.status_code == 403 and r.json()["code"] == "bad-signature" and read == []
-    assert paired.call("/connector/v1/report", {}).status_code == 200 and read
+    assert paired.call("/connector/v2/report", {}).status_code == 200 and read
 
 
 def connection(server, owner_id: str, label="Jane's Schwab login", driver="schwab") -> str:
@@ -843,14 +847,15 @@ def test_a_report_updates_connections_and_answers_with_the_work_waiting(server, 
     cid = connection(server, jane)
     aid = account(server, jane, cid)
     r = paired.call(
-        "/connector/v1/report",
+        "/connector/v2/report",
         {
             "locked": False,
             "connections": [
                 {
                     "id": cid,
                     "state": "ok",
-                    "message": "14 new",
+                    "messageCode": "statements",
+                    "messageValues": {"n": 2},
                     "lastRunAt": "2026-10-15T05:40:12Z",
                     "lastRunAdded": 14,
                     "institutionAccounts": [
@@ -876,7 +881,7 @@ def test_a_report_updates_connections_and_answers_with_the_work_waiting(server, 
     assert view["locked"] is False and view["lastReportAt"]
     (shown,) = view["connections"]
     assert shown["state"] == "ok" and shown["lastRunAdded"] == 14
-    assert told(shown["message"]) == ("said-words", {"words": "14 new"})
+    assert told(shown["message"]) == ("said-connector-statements", {"n": 2})
     assert shown["institutionAccounts"] == [
         {"name": "Individual", "last4": "4417"},
         {"name": "Rollover IRA", "last4": "0921"},
@@ -888,34 +893,34 @@ def test_a_report_updates_connections_and_answers_with_the_work_waiting(server, 
     # Taken: MoolaKata deletes its copy of the sealed credential, the box the call names
     # (protocol §4.3.2); naming another leaves the one waiting.
     at = c["sealed"]["sealedAt"]
-    r = paired.call(f"/connector/v1/connections/{cid}/credential/taken", {"sealedAt": "older"})
+    r = paired.call(f"/connector/v2/connections/{cid}/credential/taken", {"sealedAt": "older"})
     assert r.status_code == 200
-    out = paired.call("/connector/v1/report", {"locked": False, "connections": []}).json()
+    out = paired.call("/connector/v2/report", {"locked": False, "connections": []}).json()
     assert out["connections"][0]["sealed"]["sealedAt"] == at
-    r = paired.call(f"/connector/v1/connections/{cid}/credential/taken", {"sealedAt": at})
+    r = paired.call(f"/connector/v2/connections/{cid}/credential/taken", {"sealedAt": at})
     assert r.status_code == 200
-    out = paired.call("/connector/v1/report", {"locked": False, "connections": []}).json()
+    out = paired.call("/connector/v2/report", {"locked": False, "connections": []}).json()
     assert out["connections"][0]["sealed"] is None
-    r = paired.call("/connector/v1/connections/Conn_nothere/credential/taken", {})
+    r = paired.call("/connector/v2/connections/Conn_nothere/credential/taken", {})
     assert r.status_code == 404
     # A sign-in address for the owner (S18.7.1): Schwab's own page, and no other.
     page = "https://api.schwabapi.com/v1/oauth/authorize?client_id=KEY&state=s"
-    r = paired.call(f"/connector/v1/connections/{cid}/sign-in", {"address": page})
+    r = paired.call(f"/connector/v2/connections/{cid}/sign-in", {"address": page})
     assert r.status_code == 200
     with server.db.read(unscoped="test") as s:
         c = s.get(Connection, cid)
         assert c.state == "needs-sign-in" and c.signInAddress == page
     r = paired.call(
-        f"/connector/v1/connections/{cid}/sign-in", {"address": "https://schwab.evil/oauth"}
+        f"/connector/v2/connections/{cid}/sign-in", {"address": "https://schwab.evil/oauth"}
     )
     assert r.status_code == 403 and r.json()["code"] == "address-invalid"
-    r = paired.call(f"/connector/v1/connections/{cid}/sign-in", {"address": "http://x"})
+    r = paired.call(f"/connector/v2/connections/{cid}/sign-in", {"address": "http://x"})
     assert r.status_code == 403 and r.json()["code"] == "address-invalid"
     # A report is held to the same page; one naming another keeps no address.
     for address, kept in (("https://api.schwabapi.com.example/v1/oauth/authorize", None),
                           ("https://evil.example/schwab-login", None), (page, page)):  # fmt: skip
         rep = {"id": cid, "state": "needs-sign-in", "signInAddress": address}
-        paired.call("/connector/v1/report", {"locked": False, "connections": [rep]})
+        paired.call("/connector/v2/report", {"locked": False, "connections": [rep]})
         with server.db.read(unscoped="test") as s:
             assert s.get(Connection, cid).signInAddress == kept, address
 
@@ -933,7 +938,7 @@ def test_a_reports_answer_lists_each_connections_own_live_accounts(server, paire
     deleted = account(server, jane, first, name="Old Checking")
     with server.db.tx(unscoped="test") as s:
         s.get(Account, deleted).mark_deleted(SYSTEM)
-    out = paired.call("/connector/v1/report", {"locked": False}).json()
+    out = paired.call("/connector/v2/report", {"locked": False}).json()
     got = {c["id"]: [a["id"] for a in c["accounts"]] for c in out["connections"]}
     assert got == {first: [mine], second: [theirs]}
 
@@ -1007,13 +1012,13 @@ def test_settings_connector_shows_who_paired_it_and_its_live_connections_whole_i
     rep = {
         "id": later,
         "state": "needs-sign-in",
-        "message": "Sign in again",
+        **WEEKLY,
         "lastRunAt": "2026-10-15T05:40:12Z",
         "lastRunAdded": 3,
         "institutionAccounts": [{"name": "Individual", "last4": "4417"}],
         "signInAddress": page,
     }
-    r = paired.call("/connector/v1/report", {"locked": True, "connections": [rep]})
+    r = paired.call("/connector/v2/report", {"locked": True, "connections": [rep]})
     assert r.status_code == 200, r.text
     view = admin.get("/ui/api/settings/connector").json()
     with server.db.read(unscoped="test") as s:
@@ -1027,7 +1032,7 @@ def test_settings_connector_shows_who_paired_it_and_its_live_connections_whole_i
     assert _when(shown.pop("createdAt")) == made[later]
     assert shown.pop("version") >= 1
     assert _when(shown.pop("lastRunAt")) == dt.datetime(2026, 10, 15, 5, 40, 12, tzinfo=dt.UTC)
-    assert told(shown.pop("message")) == ("said-words", {"words": "Sign in again"})
+    assert told(shown.pop("message")) == ("said-connector-schwab-sign-in-expired", {})
     assert shown == {
         "id": later,
         "ownerId": jane,
@@ -1218,7 +1223,7 @@ def test_a_posted_loan_file_leaves_out_and_keeps_rows_before_the_loan_starts(ser
     data = loan_ofx(("20251215", "500.00", "p1"), ("20260101", "1798.65", "p2"))
     body, ctype = _multipart(data, {"connectionId": cid, "format": "ofx"})
     r = paired.call(
-        f"/connector/v1/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
+        f"/connector/v2/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
     )
     assert r.status_code == 200, r.text
     assert r.json()["imported"] == {"added": 1, "matched": 0, "changed": 0}
@@ -1251,7 +1256,7 @@ def test_a_posted_file_the_import_refuses_is_refused_signed_and_adds_nothing(ser
     data = (Path(__file__).parent / "fixtures" / "options.ofx").read_bytes()
     body, ctype = _multipart(data, {"connectionId": cid, "format": "ofx"})
     r = paired.call(
-        f"/connector/v1/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
+        f"/connector/v2/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
     )
     values = {"symbol": "AAPL 18 Sep 26 150 P", "did": "sold", "date": "2026-08-03",
               "side": "long", "count": "1"}  # fmt: skip
@@ -1269,12 +1274,12 @@ def test_a_posted_file_goes_through_the_import_once(server, paired):
     other = account(server, jane, name="Savings")
     body, ctype = _multipart(OFX, {"connectionId": cid, "format": "ofx"})
     r = paired.call(
-        f"/connector/v1/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
+        f"/connector/v2/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
     )
     assert r.status_code == 200, r.text
     assert r.json() == {"imported": {"added": 2, "matched": 0, "changed": 0}, "kept": False}
     r = paired.call(
-        f"/connector/v1/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
+        f"/connector/v2/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
     )
     assert r.json()["imported"] == {"added": 0, "matched": 2, "changed": 0}, "idempotent"
     with server.db.read(unscoped="test") as s:
@@ -1295,19 +1300,19 @@ def test_a_posted_file_goes_through_the_import_once(server, paired):
     assert "42.37" not in json.dumps(acts)
     # An account whose sync doesn't name this Connection is refused.
     r = paired.call(
-        f"/connector/v1/accounts/{other}/files", raw=body, headers={"Content-Type": ctype}
+        f"/connector/v2/accounts/{other}/files", raw=body, headers={"Content-Type": ctype}
     )
     assert r.status_code == 403 and r.json()["code"] == "account-not-synced"
     # The hash in the meta must match.
     body, ctype = _multipart(OFX, {"connectionId": cid, "sha256": "0" * 64})
     r = paired.call(
-        f"/connector/v1/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
+        f"/connector/v2/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
     )
     assert r.status_code == 403 and r.json()["code"] == "file-refused"
     # A CSV with no saved mapping says so.
     body, ctype = _multipart(b"Date,Amount,Payee\n2026-09-01,-1.00,X\n", {"connectionId": cid})
     r = paired.call(
-        f"/connector/v1/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
+        f"/connector/v2/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
     )
     assert r.status_code == 403 and r.json()["code"] == "mapping-missing"
     # A file the reader can't make out is refused, signed (paired.call checks the
@@ -1315,7 +1320,7 @@ def test_a_posted_file_goes_through_the_import_once(server, paired):
     broken = OFX.replace(b"<TRNAMT>-42.37", b"<TRNAMT>lots")
     body, ctype = _multipart(broken, {"connectionId": cid})
     r = paired.call(
-        f"/connector/v1/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
+        f"/connector/v2/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
     )
     assert r.status_code == 403 and r.json()["code"] == "file-refused" and r.json()["message"]
     # A file over Settings › Imports' size is `too-large`, signed.
@@ -1323,7 +1328,7 @@ def test_a_posted_file_goes_through_the_import_once(server, paired):
         settings.put(s, "importMaxMb", 1, SYSTEM)
     body, ctype = _multipart(OFX + b" " * (1024 * 1024), {"connectionId": cid})
     r = paired.call(
-        f"/connector/v1/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
+        f"/connector/v2/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
     )
     assert r.status_code == 413 and r.json()["code"] == "too-large"
 
@@ -1337,7 +1342,7 @@ def test_a_fault_in_a_connector_route_is_answered_signed(server, paired, monkeyp
         raise RuntimeError("a bug")
 
     monkeypatch.setattr(mk_manage, "apply_report", broken)
-    r = paired.call("/connector/v1/report", {"locked": False})  # checks the signature
+    r = paired.call("/connector/v2/report", {"locked": False})  # checks the signature
     assert r.status_code == 500 and r.json()["code"] == "server-error"
     assert "a bug" not in r.text
 
@@ -1349,12 +1354,12 @@ def test_a_posted_statement_is_kept_without_reading_once(server, paired):
     pdf = b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
     body, ctype = _multipart(pdf, {"connectionId": cid}, name="umb-2026-09.pdf")
     r = paired.call(
-        f"/connector/v1/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
+        f"/connector/v2/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
     )
     assert r.status_code == 200, r.text
     assert r.json() == {"imported": None, "kept": True, "repeated": False}
     r = paired.call(
-        f"/connector/v1/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
+        f"/connector/v2/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
     )
     assert r.json()["repeated"] is True
     with server.db.read(unscoped="test") as s:
@@ -1380,7 +1385,7 @@ def test_a_posted_statement_keeps_its_text_layer_read(server, paired):
     body, ctype = _multipart(text_pdf(["UMB BANK", "QUINCEBALANCE 12.00"]), {"connectionId": cid},
                              name="umb-2026-09.pdf")  # fmt: skip
     r = paired.call(
-        f"/connector/v1/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
+        f"/connector/v2/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
     )
     assert r.status_code == 200, r.text
     c = sign_in(server, "jane")
@@ -1398,7 +1403,7 @@ def test_the_owners_upload_limit_counts_the_connectors_posts(server, paired):
         server.upload_rate.hit(jane)
     body, ctype = _multipart(OFX, {"connectionId": cid})
     r = paired.call(
-        f"/connector/v1/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
+        f"/connector/v2/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
     )
     assert r.status_code == 429 and r.json()["code"] == "limit" and r.headers["Retry-After"]
 
@@ -1412,7 +1417,7 @@ def test_unpair_stops_every_connection_and_turns_sync_off(server, paired, admin,
     with server.db.read(unscoped="test") as s:
         assert s.get(Connection, cid).state == "removed"
         assert s.get(Account, aid).connectionId is None
-    r = paired.call("/connector/v1/report", {})
+    r = paired.call("/connector/v2/report", {})
     assert r.status_code == 403 and r.json()["code"] == "not-paired"
     assert admin.post("/ui/api/settings/connector/unpair").status_code == 404
     # Pairing another replaces the one paired (S18.4.3).
@@ -1420,10 +1425,10 @@ def test_unpair_stops_every_connection_and_turns_sync_off(server, paired, admin,
     assert first.pair(pair_code(admin)).status_code == 200
     second = FakeConnector(server, client)
     assert second.pair(pair_code(admin)).status_code == 200
-    assert first.call("/connector/v1/report", {}).status_code == 403
-    assert second.call("/connector/v1/report", {}).status_code == 200
+    assert first.call("/connector/v2/report", {}).status_code == 403
+    assert second.call("/connector/v2/report", {}).status_code == 200
     # And the connector's own unpair ends it here.
-    assert second.call("/connector/v1/unpaired", {}).json()["state"] == "ended"
+    assert second.call("/connector/v2/unpaired", {}).json()["state"] == "ended"
     assert admin.get("/ui/api/settings/connector").json()["state"] == "none"
     with server.db.read(unscoped="test") as s:
         assert [r.state for r in s.query(Connector).order_by(Connector.createdAt)] == [
@@ -1507,11 +1512,11 @@ def test_pairing_and_unpairing_need_the_password_again(server, admin, monkeypatc
 
 
 def test_the_connector_alerts_admins_when_locked_or_silent(server, paired, admin, frozen_clock):
-    paired.call("/connector/v1/report", {"locked": True, "connections": []})
+    paired.call("/connector/v2/report", {"locked": True, "connections": []})
     alerts.evaluate(server)
     titles = [told(a["title"]) for a in admin.get("/ui/api/alerts").json()["open"]]
     assert ("alert-connector-locked-title", {}) in titles
-    paired.call("/connector/v1/report", {"locked": False, "connections": []})
+    paired.call("/connector/v2/report", {"locked": False, "connections": []})
     alerts.evaluate(server)
     open_ = admin.get("/ui/api/alerts").json()["open"]
     assert not any(a["title"]["code"].startswith("alert-connector-") for a in open_)
@@ -1531,22 +1536,23 @@ def test_a_connection_that_needs_a_sign_in_alerts_its_owner_and_admins(server, p
     jane = make_user(server, "jane").id
     cid = connection(server, jane)
     paired.call(
-        "/connector/v1/report",
+        "/connector/v2/report",
         {
             "locked": False,
-            "connections": [{"id": cid, "state": "needs-sign-in", "message": "weekly"}],
+            "connections": [{"id": cid, "state": "needs-sign-in", **WEEKLY}],
         },
     )
     alerts.evaluate(server)
     c = sign_in(server, "jane")
     mine = c.get("/ui/api/alerts").json()["open"]
+    expired = {"why": msg.text("said-connector-schwab-sign-in-expired")}
     assert [told(a["title"]) for a in mine] == [NEEDS_SIGN_IN]
     assert mine[0]["fix"] == "Sign In Again"
-    assert told(mine[0]["about"]) == ("alert-connection-about", {"why": "weekly"})
+    assert told(mine[0]["about"]) == ("alert-connection-about", expired)
     # S12.11.1.1: the admins' copy names whose Connection it is.
     theirs = admin.get("/ui/api/alerts").json()["open"]
     (a,) = [a for a in theirs if told(a["title"]) == NEEDS_SIGN_IN]
-    assert told(a["about"]) == ("alert-connection-admins-about", {"owner": "Jane", "why": "weekly"})
+    assert told(a["about"]) == ("alert-connection-admins-about", {"owner": "Jane", **expired})
 
 
 def test_an_admin_who_owns_the_connection_is_alerted_once(server, paired, admin):
@@ -1556,10 +1562,10 @@ def test_an_admin_who_owns_the_connection_is_alerted_once(server, paired, admin)
     make_user(server, "root2", admin=True)
     cid = connection(server, me["id"])
     paired.call(
-        "/connector/v1/report",
+        "/connector/v2/report",
         {
             "locked": False,
-            "connections": [{"id": cid, "state": "needs-sign-in", "message": "weekly"}],
+            "connections": [{"id": cid, "state": "needs-sign-in", **WEEKLY}],
         },
     )
     opened = alerts.evaluate(server)
@@ -1599,7 +1605,7 @@ def test_network_ranges_decide_who_reaches_each_path(server, admin):
     assert admin.get("/ui/api/settings").status_code == 200
     with new_client(server) as c:
         assert c.get("/link/v1/hello").status_code == 404
-        assert c.get("/connector/v1/hello").status_code == 404
+        assert c.get("/connector/v2/hello").status_code == 404
         assert c.get("/healthz").status_code == 200
     from moolakata.middleware import AddressRanges
 
@@ -1651,7 +1657,7 @@ def test_unpair_ends_the_pairing_and_any_code_still_out(server, admin, client, p
     assert admin.get("/ui/api/settings/connector").json()["state"] in (None, "ended", "none")
     late = FakeConnector(server, client)
     assert late.pair(code).json()["code"] == "code-used"
-    assert paired.call("/connector/v1/report", {"locked": False}).json()["code"] == "not-paired"
+    assert paired.call("/connector/v2/report", {"locked": False}).json()["code"] == "not-paired"
 
 
 def test_unpair_ends_every_live_pairing_and_drops_the_address_awaiting_accept(
@@ -1811,7 +1817,7 @@ def test_a_pairing_call_with_a_damaged_code_or_key_is_refused_at_its_part(server
         {"code": code_of(b'{"a": "https://x", "f": "y", "c": 5}')},  # a secret that isn't text
         {"code": code_of(b'{"a": "https://x", "f": "y", "c": null}')},
     ):
-        r = fake.call("/connector/v1/pair", {**body, **broken})
+        r = fake.call("/connector/v2/pair", {**body, **broken})
         assert r.status_code == 403 and r.json()["code"] == "code-used", broken
         assert r.json()["message"] == msg.text("code-used")
     for broken in (
@@ -1822,23 +1828,23 @@ def test_a_pairing_call_with_a_damaged_code_or_key_is_refused_at_its_part(server
         {"statusKey": keys.b64(b"\x11" * 33)},
         {"statusKey": 7},
     ):
-        r = fake.call("/connector/v1/pair", {**body, **broken})
+        r = fake.call("/connector/v2/pair", {**body, **broken})
         assert r.status_code == 403 and r.json()["code"] == "keys-invalid", broken
         assert r.json()["message"] == msg.text("keys-invalid")
     missing = {k: v for k, v in body.items() if k != "statusKey"}
-    assert fake.call("/connector/v1/pair", missing).json()["code"] == "keys-invalid"
+    assert fake.call("/connector/v2/pair", missing).json()["code"] == "keys-invalid"
     for broken, code_ in (
         ({"sealingSignature": "é"}, "sealing-unsigned"),
         ({"sealingSignature": None}, "sealing-unsigned"),
         ({"statusSignature": "é"}, "keys-unsigned"),
         ({"actionSignature": keys.b64(b"\x00" * 10)}, "keys-unsigned"),
     ):
-        r = fake.call("/connector/v1/pair", {**body, **broken})
+        r = fake.call("/connector/v2/pair", {**body, **broken})
         assert r.status_code == 403 and r.json()["code"] == code_, broken
     assert admin.get("/ui/api/settings/connector").json()["state"] == "pairing"
     # Copied with its lines broken (a terminal's wrap), the code is still the code.
     spread = {**body, "code": code[:20] + "\n  " + code[20:] + " "}
-    assert fake.call("/connector/v1/pair", spread).status_code == 200
+    assert fake.call("/connector/v2/pair", spread).status_code == 200
 
 
 def test_confirm_and_accept_need_a_paired_connector_and_keep_the_first_confirmation(
@@ -1877,7 +1883,7 @@ def test_a_report_keeps_only_what_each_field_can_hold(server, paired, admin):
 
     def report(rep: dict | None = None, **body) -> dict:
         body = {"locked": False, "connections": [{"id": cid, **(rep or {})}], **body}
-        r = paired.call("/connector/v1/report", body)
+        r = paired.call("/connector/v2/report", body)
         assert r.status_code == 200, r.text
         return r.json()
 
@@ -1927,7 +1933,7 @@ def test_a_report_keeps_only_what_each_field_can_hold(server, paired, admin):
         assert kept().signInAddress is None, address
     # Entries that aren't a Connection's, and a list that isn't one, are passed over.
     for connections in (["x", 5, None, [cid]], 5, "x", {"id": cid}, None):
-        r = paired.call("/connector/v1/report", {"locked": False, "connections": connections})
+        r = paired.call("/connector/v2/report", {"locked": False, "connections": connections})
         assert r.status_code == 200, (connections, r.text)
         assert r.json()["connections"][0]["id"] == cid
     assert kept().state == "needs-sign-in"
@@ -1947,13 +1953,14 @@ def test_a_reports_entries_are_each_read_on_their_own_and_each_live_one_answered
         s.get(Connection, live).settings = '{"appKey": "k"}'
         s.get(Connection, gone).state = "removed"
         s.get(Connection, gone).mark_deleted(jane)
-    reps = ["x", {"id": gone, "state": "ok"}, {"id": live, "state": "failing", "message": "no"}]
-    out = paired.call("/connector/v1/report", {"locked": False, "connections": reps}).json()
+    refused = {"messageCode": "ofx-refused", "messageValues": {"code": "2000"}}
+    reps = ["x", {"id": gone, "state": "ok"}, {"id": live, "state": "failing", **refused}]
+    out = paired.call("/connector/v2/report", {"locked": False, "connections": reps}).json()
     with server.db.read(unscoped="test") as s:
         c = s.get(Connection, live)
         assert (c.state, told(said.read(c, "message"))) == (
             "failing",
-            ("said-words", {"words": "no"}),
+            ("said-connector-ofx-refused", {"code": "2000"}),
         )
         at = c.sealedAt.isoformat()
         assert s.get(Connection, gone).state == "removed"
@@ -1974,19 +1981,27 @@ def test_a_reports_entries_are_each_read_on_their_own_and_each_live_one_answered
     }
 
 
-def test_a_reported_message_keeps_200_characters_and_a_sign_in_address_under_2000(server, paired):
-    """Protocol §4.2, §7: a Connection's message is kept to its first 200 characters, and a
-    reported sign-in address only while under 2000 characters, as the sign-in call takes it."""
+def test_a_reported_state_keeps_a_value_to_300_characters_and_a_sign_in_address_under_2000(
+    server, paired
+):
+    """Protocol §4.2, §7: a Connection's state is kept by its code and values, a value of
+    outside words cut to its first 300 characters, and a reported sign-in address only while
+    under 2000 characters, as the sign-in call takes it."""
     jane = make_user(server, "jane").id
     cid = connection(server, jane)
     page = "https://api.schwabapi.com/v1/oauth/authorize?state="
     for length, kept in ((1999, True), (2000, False)):
         address = page + "s" * (length - len(page))
-        rep = {"id": cid, "message": " " + "w" * 200 + "!", "signInAddress": address}
-        paired.call("/connector/v1/report", {"locked": False, "connections": [rep]})
+        values = {"kind": "OSError", "why": "w" * 300 + "!"}
+        rep = {"id": cid, "messageCode": "driver-failed", "messageValues": values,
+               "signInAddress": address}  # fmt: skip
+        paired.call("/connector/v2/report", {"locked": False, "connections": [rep]})
         with server.db.read(unscoped="test") as s:
             c = s.get(Connection, cid)
-            assert said.read_text(c, "message") == "w" * 200
+            assert told(said.read(c, "message")) == (
+                "said-connector-driver-failed",
+                {"kind": "OSError", "why": "w" * manage.VALUE_MOST},
+            )
             assert c.signInAddress == (address if kept else None), length
 
 
@@ -1998,7 +2013,7 @@ def test_a_report_is_unlocked_only_when_it_says_locked_false(server, paired, adm
     connection(server, jane)
 
     def sealed(**body) -> bool:
-        r = paired.call("/connector/v1/report", {"connections": [], **body})
+        r = paired.call("/connector/v2/report", {"connections": [], **body})
         assert r.status_code == 200, r.text
         (c,) = r.json()["connections"]
         locked = admin.get("/ui/api/settings/connector").json()["locked"]
@@ -2030,7 +2045,7 @@ def test_a_removed_or_deleted_connection_is_named_removed_for_the_pairings_life(
         s.get(Connection, deleted).mark_deleted(jane)
 
     def answer(**body) -> dict:
-        r = paired.call("/connector/v1/report", {"locked": False, **body})
+        r = paired.call("/connector/v2/report", {"locked": False, **body})
         assert r.status_code == 200, r.text
         return r.json()
 
@@ -2043,7 +2058,7 @@ def test_a_removed_or_deleted_connection_is_named_removed_for_the_pairings_life(
     # and the first unlocked report after still names both.
     for _ in range(3):
         clock.fix(clock.now() + dt.timedelta(days=15))
-        r = paired.call("/connector/v1/report", {"locked": True}, status=True)
+        r = paired.call("/connector/v2/report", {"locked": True}, status=True)
         assert r.status_code == 200 and "removed" not in r.json()
     assert sorted(answer()["removed"]) == sorted([gone, deleted])
     with server.db.read(unscoped="test") as s:
@@ -2057,25 +2072,25 @@ def test_a_sign_in_address_is_for_a_connection_of_this_connector(server, paired)
     jane = make_user(server, "jane").id
     cid = connection(server, jane)
     page = "https://api.schwabapi.com/v1/oauth/authorize?client_id=KEY"
-    r = paired.call("/connector/v1/connections/Conn_nothere/sign-in", {"address": page})
+    r = paired.call("/connector/v2/connections/Conn_nothere/sign-in", {"address": page})
     assert r.status_code == 404 and r.json()["code"] == "not-found"
     assert r.json()["message"] == msg.text("connection-unknown")
     for address in ("https://[::1/v1/oauth/authorize", "https://api.schwabapi.com:x/v1/oauth"):
-        r = paired.call(f"/connector/v1/connections/{cid}/sign-in", {"address": address})
+        r = paired.call(f"/connector/v2/connections/{cid}/sign-in", {"address": address})
         assert r.status_code == 403 and r.json()["code"] == "address-invalid", address
     # One of 2000 characters or more is refused, never cut to fit: cut, it is no address.
     long = page + "&state=" + "s" * (2000 - len(page) - 7)
-    r = paired.call(f"/connector/v1/connections/{cid}/sign-in", {"address": long})
+    r = paired.call(f"/connector/v2/connections/{cid}/sign-in", {"address": long})
     assert r.status_code == 403 and r.json()["code"] == "address-invalid"
     assert (r.json()["reason"], r.json()["values"]) == ("sign-in-too-long", {"most": 1999})
-    r = paired.call(f"/connector/v1/connections/{cid}/sign-in", {"address": long[:-1]})
+    r = paired.call(f"/connector/v2/connections/{cid}/sign-in", {"address": long[:-1]})
     assert r.status_code == 200
     with server.db.read(unscoped="test") as s:
         assert s.get(Connection, cid).signInAddress == long[:-1]
     with server.db.tx(unscoped="test") as s:
         s.get(Connection, cid).signInAddress = None
     other = connection(server, jane, label="Jane's UMB", driver="ofx-direct")
-    r = paired.call(f"/connector/v1/connections/{other}/sign-in", {"address": page})
+    r = paired.call(f"/connector/v2/connections/{other}/sign-in", {"address": page})
     assert r.status_code == 403 and r.json()["code"] == "address-invalid", "no page of its own"
     with server.db.read(unscoped="test") as s:
         assert s.get(Connection, cid).signInAddress is None
@@ -2090,7 +2105,7 @@ def test_credentials_taken_drop_the_box_and_a_connection_waiting_on_them_is_ok(s
     jane = make_user(server, "jane").id
     new, waiting, failing = (connection(server, jane, label=n) for n in ("A", "B", "C"))
     page = "https://api.schwabapi.com/v1/oauth/authorize?client_id=KEY"
-    r = paired.call(f"/connector/v1/connections/{waiting}/sign-in", {"address": page})
+    r = paired.call(f"/connector/v2/connections/{waiting}/sign-in", {"address": page})
     assert r.status_code == 200, r.text
     with server.db.tx(unscoped="test") as s:
         c = s.get(Connection, failing)
@@ -2107,7 +2122,7 @@ def test_credentials_taken_drop_the_box_and_a_connection_waiting_on_them_is_ok(s
     assert (state, message, address) == ("needs-sign-in", ("said-connection-sign-in", {}), page)
     for cid in (new, waiting, failing):
         at = kept(cid)[3].isoformat()
-        r = paired.call(f"/connector/v1/connections/{cid}/credential/taken", {"sealedAt": at})
+        r = paired.call(f"/connector/v2/connections/{cid}/credential/taken", {"sealedAt": at})
         assert r.status_code == 200 and r.json() == {"ok": True}, r.text
     received = ("said-connection-credentials", {})
     assert kept(new) == ("ok", received, None, None, None)
@@ -2128,7 +2143,7 @@ def test_a_connector_reaches_only_its_own_live_connections(server, paired):
     page = "https://api.schwabapi.com/v1/oauth/authorize?client_id=KEY"
     for cid in (removed, deleted):
         for call, body in (("credential/taken", {}), ("sign-in", {"address": page})):
-            r = paired.call(f"/connector/v1/connections/{cid}/{call}", body)
+            r = paired.call(f"/connector/v2/connections/{cid}/{call}", body)
             assert r.status_code == 404, call
             assert r.json()["message"] == msg.text("connection-unknown"), call
         with server.db.read(unscoped="test") as s:
@@ -2219,7 +2234,7 @@ def test_a_file_post_is_refused_at_its_parts_in_their_words(server, paired):
     jane = make_user(server, "jane").id
     cid = connection(server, jane)
     aid = account(server, jane, cid)
-    files = f"/connector/v1/accounts/{aid}/files"
+    files = f"/connector/v2/accounts/{aid}/files"
 
     def post(body: bytes, ctype: str):
         return paired.call(files, raw=body, headers={"Content-Type": ctype})
@@ -2276,7 +2291,7 @@ def test_a_posted_csv_is_read_with_the_owners_saved_mapping(server, paired):
                             columns=mapping))  # fmt: skip
     body, ctype = _multipart(data, {"connectionId": cid, "fileName": "x" * 300}, name="cu.csv")
     r = paired.call(
-        f"/connector/v1/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
+        f"/connector/v2/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
     )
     assert r.status_code == 403 and r.json()["code"] == "mapping-missing"
     assert r.json()["message"] == msg.text("mapping-missing")
@@ -2284,7 +2299,7 @@ def test_a_posted_csv_is_read_with_the_owners_saved_mapping(server, paired):
         s.add(ImportMapping(id=ids.new_id("Map"), ownerId=jane, institution="Credit Union",
                             columns=mapping))  # fmt: skip
     r = paired.call(
-        f"/connector/v1/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
+        f"/connector/v2/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
     )
     assert r.status_code == 200, r.text
     assert r.json() == {"imported": {"added": 2, "matched": 0, "changed": 0}, "kept": False}
@@ -2467,12 +2482,12 @@ def test_a_posted_photo_is_kept_on_the_account_unread(server, paired):
     aid = account(server, jane, cid)
     body, ctype = _multipart(png(), {"connectionId": cid}, name="statement.png")
     r = paired.call(
-        f"/connector/v1/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
+        f"/connector/v2/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
     )
     assert r.status_code == 200, r.text
     assert r.json() == {"imported": None, "kept": True, "repeated": False}
     r = paired.call(
-        f"/connector/v1/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
+        f"/connector/v2/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
     )
     assert r.json()["repeated"] is True
     c = sign_in(server, "jane")
@@ -2498,7 +2513,7 @@ def test_a_posted_file_that_moves_a_filed_years_gains_is_kept_and_listed(server,
             s.get(Account, aid).connectionId = cid
         body, ctype = _multipart(MISSED.encode(), {"connectionId": cid}, name="missed.ofx")
         r = paired.call(
-            f"/connector/v1/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
+            f"/connector/v2/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
         )
         assert r.status_code == 200, r.text
         assert r.json()["imported"]["added"] == 2
@@ -2573,3 +2588,43 @@ def test_a_report_from_an_address_other_than_the_accepted_one_is_alerted(server,
             "198.51.100.7",
             "198.51.100.7",
         )
+
+
+@pytest.mark.parametrize(
+    ("rep", "said"),
+    [
+        ({"messageCode": "statements", "messageValues": {"n": 2}},
+         ("said-connector-statements", {"n": 2})),
+        ({"messageCode": "box-older", "messageValues": {}}, ("said-connector-box-older", {})),
+        # A value of outside words is cut, never the state refused.
+        ({"messageCode": "driver-failed", "messageValues": {"kind": "E", "why": "w" * 400}},
+         ("said-connector-driver-failed", {"kind": "E", "why": "w" * manage.VALUE_MOST})),
+        # A code the server does not know, no code, or values its words cannot be made from.
+        ({"messageCode": "something-new", "messageValues": {}}, None),
+        ({"messageCode": None, "messageValues": {}}, None),
+        ({"messageCode": "statements"}, None),
+        ({"messageCode": "statements", "messageValues": {}}, None),
+        ({"messageCode": "statements", "messageValues": {"n": "two"}}, None),
+        ({"messageCode": "statements", "messageValues": {"n": True}}, None),
+        ({"messageCode": "box-older", "messageValues": dict.fromkeys("abcdefghijk", 1)}, None),
+        ({"message": "14 new"}, None),
+    ],
+)  # fmt: skip
+def test_a_reported_state_is_said_in_the_servers_words_by_its_code(rep, said):
+    """Protocol §4.2, S17.3.11: a Connection's state comes as the connector's code and values
+    and is said by the server's `said-connector-<code>`; words never come, and a code or
+    values it cannot say keep no message."""
+    got = manage.told(rep)
+    assert (None if got is None else (got.code, got.values)) == said
+
+
+def test_the_states_the_server_says_are_the_ones_the_connector_reports():
+    import sys
+
+    from moolakata import paths
+
+    if str(paths.ROOT / "connector") not in sys.path:
+        sys.path.insert(0, str(paths.ROOT / "connector"))
+    from moolakata_connector import texts
+
+    assert {f"said-connector-{c}" for c in texts.REPORTED} == manage.REPORTED

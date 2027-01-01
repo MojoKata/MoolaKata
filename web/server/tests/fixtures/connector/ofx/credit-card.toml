@@ -1,7 +1,7 @@
 about = "A card's statement: two charges and a payment, the balance owed below zero."
 account = { type = "credit-card", institution = "Credit union" }
 settings = { url = "https://ofx.cu.example/ofx", org = "CU", fid = "1204", accountType = "CREDITCARD", accountId = "4111111111111234" }
-driver = { state = "ok", message = "1 statement" }
+driver = { state = "ok", code = "statements", values = { n = 1 } }
 
 [expect]
 transactions = [

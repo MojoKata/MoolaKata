@@ -27,10 +27,12 @@ AWAY = {
     "unreachable",
     "locked",
     "not-paired",
+    "paired-elsewhere",
     "not-confirmed",
     "certificate-mismatch",
     "answer-unsigned",
     "not-found",
+    "call-unknown",
     "protocol-unsupported",
     "clock-skew",
     "bad-signature",
@@ -40,13 +42,31 @@ AWAY = {
 # Refusals about the email itself, which no try changes: it fails. A template, a value or a link
 # Courier does not take (S19.3.5.1) among them.
 LASTING = {
-    "mail-invalid",
-    "too-large",
+    # A call that does not make one email (courier/protocol.md §4.7.3).
+    "mail-id-missing",
+    "mail-host-missing",
+    "mail-port-invalid",
+    "mail-security-invalid",
+    "mail-most-invalid",
+    "mail-text-invalid",
+    "mail-address-invalid",
+    "mail-message-missing",
+    "mail-not-an-email",
+    "mail-addresses-missing",
+    "mail-too-large",
+    # Its template's values (S19.3.5.1).
     "mail-template-unknown",
     "mail-value-missing",
     "mail-value-extra",
     "mail-value-too-long",
-    "mail-value-invalid",
+    "mail-list-too-long",
+    "mail-value-not-text",
+    "mail-value-line-break",
+    "mail-value-not-link",
+    "mail-value-not-count",
+    "mail-value-not-day",
+    "mail-value-not-list",
+    "mail-values-not-keyed",
     "mail-link-elsewhere",
 }
 
@@ -152,7 +172,7 @@ def send(srv, where: Peer, call_body: dict) -> Answer:
             return Answer(
                 "refused", None, Said("mail-refused-by-courier", {"why": _why(e).plain()})
             )
-        # needs-credential, sign-in-needs-tls, a failure of Courier's own: about the settings
+        # The password not held, sign-in-needs-tls, a failure of Courier's own: about the settings
         # or Courier, so each email is tried again, and the rest wait for the next run.
         return Answer("try-again", None, _why(e), every=True)
     result = out.get("status")

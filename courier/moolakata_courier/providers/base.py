@@ -23,10 +23,10 @@ class SourceError(Exception):
     """A provider's failure, by its code and values, its words Courier's table's (S17.3.11), so
     Settings can show it: never a key, never an amount."""
 
-    def __init__(self, reason: str, **values) -> None:
-        self.reason = reason
+    def __init__(self, code: str, **values) -> None:
+        self.code = code
         self.values = values
-        super().__init__(texts.text(reason, values))
+        super().__init__(texts.text(code, values))
 
 
 class NotListed(SourceError):

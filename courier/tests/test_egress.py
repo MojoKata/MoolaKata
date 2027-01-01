@@ -61,7 +61,7 @@ def test_addresses_no_job_reaches_even_typed(address, why):
         g = egress.Guard(resolver({"x.example": answers}), own=())
         with pytest.raises(egress.Refused) as e:
             g.check("x.example", frozenset({"x.example"}), frozenset({"x.example"}))
-        assert (e.value.reason, e.value.values) == (
+        assert (e.value.code, e.value.values) == (
             "host-refused",
             {"host": "x.example", "kind": why},
         )
@@ -79,11 +79,11 @@ def test_a_host_with_no_ipv4_address_is_refused_as_is_an_ipv6_literal(answers):
     typed = frozenset({"x.example", "[2606:4700::1111]", "fe80::1%eth0"})
     with pytest.raises(egress.Refused) as e:
         g.check("x.example", typed, typed)
-    assert (e.value.reason, e.value.values) == ("host-no-ipv4", {"host": "x.example"})
+    assert (e.value.code, e.value.values) == ("host-no-ipv4", {"host": "x.example"})
     for literal in ("[2606:4700::1111]", "fe80::1%eth0"):
         with pytest.raises(egress.Refused) as e:
             g.check(literal, typed, typed)
-        assert (e.value.reason, e.value.values) == ("host-ipv6", {"host": literal})
+        assert (e.value.code, e.value.values) == ("host-ipv6", {"host": literal})
     assert r.asked == ["x.example"]
 
 

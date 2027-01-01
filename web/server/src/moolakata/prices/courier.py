@@ -35,12 +35,16 @@ OUTCOMES = ("ok", "not-listed", "no-close", "limited", "unasked", "failed")
 # Courier's refusals of the call as a whole, by the table's codes for Settings (S19.8).
 WORDS = {
     "unreachable": "said-price-courier-unreachable",
-    "certificate-mismatch": "said-price-courier-certificate",
+    "certificate-mismatch": "said-courier-certificate",
     "answer-unsigned": "said-price-courier-unsigned",
     "answer-invalid": "said-price-courier-invalid",
-    "locked": "said-price-courier-locked",
+    "locked": "said-courier-locked",
     "source-unknown": "said-price-source-unknown",
 }
+
+
+# Courier holds no key for the source, or one set for another host (courier/protocol.md §7).
+NEEDS_KEY = ("price-key-unset", "price-key-elsewhere")
 
 
 def ready(s) -> bool:
@@ -224,7 +228,7 @@ class CourierAsk:
         try:
             out, _ = client.call(srv, peer, "prices", body, read_seconds=ANSWER_SECONDS)
         except CourierError as e:
-            if e.code == "needs-credential":
+            if e.code in NEEDS_KEY:
                 raise SourceError("said-price-key-missing", label=cls.label) from None
             if e.code in WORDS:
                 raise SourceError(WORDS[e.code]) from None
