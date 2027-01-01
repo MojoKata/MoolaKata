@@ -697,8 +697,8 @@ def test_an_errors_words_are_read_one_way_as_a_row_keeps_them_and_as_a_lists_ent
         code, message = 404, "Not Found"
 
     class Reasoned(Exception):
-        reason, code = "change-worker-stopped", "ignored"
-        values = {"deaths": 2}
+        def __init__(self) -> None:
+            self.reason, self.code, self.values = "change-worker-stopped", "ignored", {"deaths": 2}
 
     cases = [
         (ChangeError("change-worker-stopped", deaths=3),
