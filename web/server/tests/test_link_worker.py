@@ -529,7 +529,16 @@ def test_a_release_is_fetched_ahead_only_when_it_may_be(server, setup, monkeypat
     assert ahead() is True and asked == ["1.6.0"]
     put_release(server, "1.6.0", published=clock.now())
     assert ahead() is False, "its build is here"
-    for version in (server.version, "0.3.0-dev", None):
+    # This server's own release is its version and its build (S11.10.2.4), at a release's
+    # version or a -dev one: set here, so the test reads the same whatever web/VERSION says.
+    for own in ("1.5.0", "1.5.1-dev"):
+        monkeypatch.setattr(server, "version", own)
+        _set(server, link_id, peerVersion=own, peerBuild=server.build)
+        assert ahead() is False, f"{own}: this server's own release"
+    monkeypatch.setattr(server, "version", "1.5.0")
+    _set(server, link_id, peerVersion="1.5.0", peerBuild=BUILD)
+    assert ahead() is True and asked[-1] == "1.5.0", "this server's version, another build"
+    for version in ("1.7.0-dev", None):
         _set(server, link_id, peerVersion=version)
         assert ahead() is False
     _set(server, link_id, peerVersion="1.7.0", peerBuild=BUILD, state="ended")
