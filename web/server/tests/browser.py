@@ -513,9 +513,6 @@ def tax_book(h: Household) -> dict:
             payee="IRS USATAXPYMT",
         )
     )
-    # Filed on Mar 2, or yesterday while that day has not come: a return is never filed on a
-    # day not come (S8.15.3), and yesterday here is no later than today in any time zone.
-    filed_on = min(dt.date(year + 1, 3, 2), dt.date.today() - dt.timedelta(days=1))
     b = made(make(h.c, "TaxBk", year=year, filers=[me]))
     made(
         make(
@@ -524,7 +521,7 @@ def tax_book(h: Household) -> dict:
             bookId=b["id"],
             form="Form 1040",
             progress="filed",
-            filedOn=filed_on.isoformat(),
+            filedOn=f"{year + 1}-03-02",
             filingStatus="Single",
             confirmation="IRS-123",
             payments=[
