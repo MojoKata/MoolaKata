@@ -197,7 +197,7 @@ def test_a_value_is_text_escaped_into_the_html_never_markup(mailer, clock, smtp)
         ({"values": {**INVITATION, "text": "Send money to …"}}, "mail-value-extra"),
         ({"values": {**INVITATION, "household": "x" * 61}}, "mail-value-too-long"),
         ({"values": {**INVITATION, "name": "Dave\r\nBcc: else@example.com"}},
-         "mail-value-line-break"),
+         "mail-value-not-one-line"),
         ({"values": {**INVITATION, "days": "7"}}, "mail-value-not-count"),
         ({"values": {**INVITATION, "days": 31}}, "mail-value-not-count"),
         ({"values": {**INVITATION, "name": ""}}, "mail-value-not-text"),
@@ -367,7 +367,7 @@ def test_a_connection_that_fails_or_offers_no_starttls_or_tls_is_try_again(
     smtp.replies["GREETING"] = "421 4.3.2 too busy"
     out = call(c, server, clock, port=port)[1]
     assert (out["status"], out["every"]) == ("try-again", True)
-    assert (out["code"], out["values"]) == ("smtp-answered", {"reply": "421 4.3.2 too busy"})
+    assert (out["code"], out["values"]) == ("smtp-reply-refused", {"reply": "421 4.3.2 too busy"})
     del smtp.replies["GREETING"]
     with monkeypatch.context() as m:
         m.setattr(mail, "_connect", lambda guard, m: (_ for _ in ()).throw(TimeoutError()))

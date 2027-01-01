@@ -54,7 +54,7 @@ def test_between_the_unlock_and_readiness_only_what_unlocking_needs_answers(lock
         assert c.get("/healthz").json()["status"] == "starting"
         for path in ("/ui/api/session", "/mcp", "/link/v1/hello", "/connector/v2/hello"):
             r = c.get(path)
-            assert r.status_code == 503 and r.json()["code"] == "starting", path
+            assert r.status_code == 503 and r.json()["code"] == "server-not-started", path
             assert r.headers["retry-after"] == "5" and r.headers["cache-control"] == "no-store"
         assert c.get("/ui/").status_code == 200
     finally:
@@ -102,7 +102,7 @@ def test_a_database_from_a_newer_release_is_refused_at_the_unlock(
     monkeypatch.setattr(migrate, "current", lambda engine: "9999")
     words = " ".join(phrase.to_words(master_key))
     r = c.post("/ui/api/unlock", json={"phrase": words}, headers={"Origin": ORIGIN})
-    assert (r.status_code, r.json()["code"]) == (503, "cannot-unlock"), r.text
+    assert (r.status_code, r.json()["code"]) == (503, "server-cannot-unlock"), r.text
     assert any(
         m.startswith("refusing to unlock: ") and "from a newer release" in m
         for m in caplog.messages
@@ -185,8 +185,8 @@ def test_a_phrase_that_isnt_one_counts_and_the_lockout_says_when_to_try_again(lo
     assert r.json()["values"] == {"why": str(why.value)}
     now[0] += 100.25  # the lock, from the tenth failure, has 799.75 seconds left
     r = c.post("/ui/api/unlock", json={"phrase": "not a phrase"}, headers={"Origin": ORIGIN})
-    assert (r.status_code, r.json()["code"]) == (429, "locked-out")
-    assert r.json()["detail"] == msg.text("locked-out")
+    assert (r.status_code, r.json()["code"]) == (429, "phrase-tries-too-many")
+    assert r.json()["detail"] == msg.text("phrase-tries-too-many")
     assert r.headers["retry-after"] == "800" and srv.store is None
 
 
@@ -514,8 +514,8 @@ def test_a_phrase_while_a_reencryption_runs_is_asked_to_wait(locked, master_key)
         r = _unlock(c, master_key)
     finally:
         srv.reencrypting = None
-    assert r.status_code == 409 and r.json()["code"] == "re-encrypting"
-    assert r.json()["detail"] == msg.text("re-encrypting") and srv.store is None
+    assert r.status_code == 409 and r.json()["code"] == "server-re-encrypting-busy"
+    assert r.json()["detail"] == msg.text("server-re-encrypting-busy") and srv.store is None
 
 
 def test_a_phrase_beaten_by_another_unlock_is_told_it_is_unlocked(locked, master_key, monkeypatch):
@@ -546,7 +546,7 @@ def test_a_rotation_pending_under_another_phrase_names_it(locked, master_key):
     reencrypt.schedule(srv.config, {}, None, "rotation", to=master.key_id(new))
     master.write_keyring(reencrypt.next_keyring(srv.config), later)
     r = _unlock(c, master_key)
-    assert r.status_code == 409 and r.json()["code"] == "reencrypt-pending-under"
+    assert r.status_code == 409 and r.json()["code"] == "reencrypt-key-pending"
     assert r.json()["values"] == {"fingerprint": master.fingerprint(new)}
 
 
@@ -555,8 +555,8 @@ def test_a_database_that_wont_open_is_answered_without_its_reason(locked, master
     srv, c = locked
     srv.config.db_path.write_bytes(b"not a database" * 100)
     r = _unlock(c, master_key)
-    assert r.status_code == 503 and r.json()["code"] == "cannot-unlock"
-    assert r.json()["detail"] == msg.text("cannot-unlock")
+    assert r.status_code == 503 and r.json()["code"] == "server-cannot-unlock"
+    assert r.json()["detail"] == msg.text("server-cannot-unlock")
     assert srv.store is None
 
 

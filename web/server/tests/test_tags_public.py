@@ -107,7 +107,7 @@ def test_who_renames_recolors_and_deletes_a_tag(hh, public, who, status, what):
     mine = listed(c["jane"])
     key = f"work:{'public' if public else 'private'}"
     if status != 200:
-        code = "tag-not-yours" if status == 403 else "not-found"
+        code = "tag-not-yours" if status == 403 else "resource-not-found"
         assert [e["code"] for e in r.json()["errors"]] == [code]
         assert mine[key]["color"] == t["color"]
     elif what == "rename":
@@ -225,7 +225,7 @@ def test_a_private_tag_made_public_where_a_public_one_has_its_name_takes_that_on
     _, c, _, txn, rid = hh
     saved(new_tag(c["john"], "dining", public=True))
     # A private one isn't made while the public one has the name: made before it.
-    assert new_tag(c["jane"], "dining").json()["errors"][0]["code"] == "tag-public"
+    assert new_tag(c["jane"], "dining").json()["errors"][0]["code"] == "tag-public-taken"
     public = listed(c["jane"])["dining:public"]
     saved(change(c["john"], "Tag", public, name="eating"))
     mine = saved(new_tag(c["jane"], "dining"))
@@ -308,7 +308,7 @@ def test_a_color_that_is_no_key_of_the_palette_is_refused_at_the_color(hh, color
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"]) for e in r.json()["errors"]] in (
         [("color", "color-invalid")],
-        [("color", "invalid-string-type")],
+        [("color", "input.value-not-text")],
     )
     assert listed(c["jane"])["work:private"]["color"] == t["color"]
 
@@ -330,7 +330,7 @@ def test_a_tag_made_with_a_color_that_is_no_key_is_refused_at_the_color(hh, colo
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"]) for e in r.json()["errors"]] in (
         [("color", "color-invalid")],
-        [("color", "invalid-string-type")],
+        [("color", "input.value-not-text")],
     )
     assert listed(c["jane"]) == {}
 
@@ -352,14 +352,14 @@ def test_a_rename_onto_a_public_tags_name_is_refused_and_a_public_one_onto_a_pri
     mine = saved(new_tag(c["jane"], "mine"))
     r = change(c["jane"], "Tag", mine, name="Home")
     assert [(e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("tag-public", msg.text("tag-public", {"name": "home"}))
+        ("tag-public-taken", msg.text("tag-public-taken", {"name": "home"}))
     ]
     work = saved(new_tag(c["jane"], "work", public=True))
     assert saved(change(c["jane"], "Tag", work, name="mine"))["name"] == "mine"
     assert set(listed(c["jane"])) == {"home:public", "mine:public", "mine:private"}
     other = saved(new_tag(c["jane"], "other", public=True))
     r = change(c["jane"], "Tag", other, name="home")
-    assert r.json()["errors"][0]["code"] == "tag-public"
+    assert r.json()["errors"][0]["code"] == "tag-public-taken"
 
 
 def test_a_removed_receivers_private_tags_go_and_public_ones_stay(hh):

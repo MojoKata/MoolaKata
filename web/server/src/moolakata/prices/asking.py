@@ -23,7 +23,7 @@ log = logging.getLogger("moolakata.prices")
 # Symbols in one call to Courier: a tuning value, well inside what its job takes (S19.7.1).
 BATCH = 50  # pragma: no mutate
 # A source's answer that could not be read: its words the table's, an entry (S17.3.11).
-UNREAD = words.entry("said-price-unread")
+UNREAD = words.entry("reason.price-unread")
 
 
 @dataclass(frozen=True)

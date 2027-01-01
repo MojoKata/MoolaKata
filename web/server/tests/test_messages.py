@@ -174,11 +174,215 @@ def test_every_code_in_the_table_is_used():
     code the code no longer raises leaves the table, as a row that stored it reads the words
     it kept (S17.3.11, schema.md §11), so none stays for the rows' sake."""
     used = _server_literals() | {c for _, src in _ui_sources() for c in UI_CALL.findall(src)}
-    used |= {errors.refused_code(k) for k in errors.REFUSED} | {"invalid-value", "http-error"}
+    used |= {errors.refused_code(k) for k in errors.REFUSED} | {
+        "input.value-invalid",
+        "request-http-failed",
+    }
     used |= set(contract.problem_codes())
     # Activity's sentences, each its kind's code (S10.8).
     used |= {activity.code_of(k) for k in activity.KINDS}
     assert not set(words.TABLE) - used, sorted(set(words.TABLE) - used)
+
+
+# ---------- the codes' shape ----------
+
+# The four tables of one universe (S17.3.11), each with its statements' families: the server's
+# and the browser's (words.FAMILIES), Courier's and the connector's (their pages, commands,
+# emails and Connections' states).
+FOUR = {
+    "server": (SERVER / "messages.json", set(words.FAMILIES)),
+    "browser": (UI / "kit" / "messages.json", set(words.FAMILIES)),
+    "courier": (paths.ROOT / "courier" / "moolakata_courier" / "messages.json",
+                {"page", "command", "mail"}),
+    "connector": (paths.ROOT / "connector" / "moolakata_connector" / "messages.json",
+                  {"page", "command", "connection"}),
+}  # fmt: skip
+# A problem's last word, after its subject: what is wrong with it.
+PROBLEMS = set(
+    [
+        "invalid",
+        "missing",
+        "required",
+        "unknown",
+        "unread",
+        "unreadable",
+        "refused",
+        "failed",
+        "fixed",
+        "taken",
+        "exists",
+        "negative",
+        "twice",
+        "wrong",
+        "needed",
+        "mismatch",
+        "unreached",
+        "unset",
+        "unnamed",
+        "unsupported",
+        "locked",
+        "unsigned",
+        "unopened",
+        "inactive",
+        "unconfirmed",
+        "damaged",
+        "stale",
+        "expired",
+        "gone",
+        "forged",
+        "used",
+        "empty",
+        "stopped",
+        "unpaired",
+        "unshared",
+        "busy",
+        "replayed",
+        "repeated",
+        "unbalanced",
+        "incomplete",
+        "extra",
+        "overlap",
+        "differ",
+        "differs",
+        "partial",
+        "exceeded",
+        "pruned",
+        "blank",
+        "older",
+        "silent",
+        "closed",
+        "changed",
+        "disabled",
+        "unusable",
+        "limited",
+        "pending",
+        "only",
+        "elsewhere",
+        "already",
+        "off",
+        "kept",
+        "unchanged",
+        "backwards",
+        "cut",
+        "unwritten",
+        "unkept",
+        "unstarted",
+        "unexplained",
+        "unresolved",
+        "unsendable",
+        "unlistened",
+        "unheard",
+        "untrusted",
+        "unsealed",
+        "capped",
+        "unwatchable",
+        "unseen",
+        "undrawn",
+        "unassigned",
+        "awaited",
+        "other",
+        "cancelled",
+    ]
+)
+# The words that open a problem's phrase after its subject: `amount-not-positive`,
+# `name-too-long`, `host-no-ipv4`, `date-before-acquired`, `user-cannot-join`.
+PROBLEM_HEADS = set(
+    [
+        "not",
+        "too",
+        "no",
+        "out",
+        "in",
+        "before",
+        "after",
+        "above",
+        "below",
+        "over",
+        "outside",
+        "has",
+        "needs",
+        "is",
+        "without",
+        "cannot",
+    ]
+)
+# A problem's word never opens its code: its subject does (`invalid-x` is `x-invalid`).
+NEVER_FIRST = {
+    "invalid",
+    "missing",
+    "unknown",
+    "bad",
+    "not",
+    "no",
+    "too",
+    "cannot",
+    "already",
+    "nothing",
+}
+# The codes kept as they are, by why: the link protocol's refusals span releases (link-protocol.md
+# §7), and Courier's and the connector's protocols speak the same signed calls, so a signed
+# call's refusal has one code in every table that says it (their `not-paired` is the link's
+# `not-linked`, their `not-found` the server's route not found).
+INTERFACE = {
+    "the link protocol's, spanning releases": {
+        "already-linked", "busy", "locked", "not-linked", "not-shared", "server-error",
+        "too-large",
+    },
+    "a signed call's, as the link protocol's": {
+        "bad-signature", "clock-skew", "replayed", "unsigned", "not-paired", "not-found",
+    },
+}  # fmt: skip
+INTERFACE_CODES = set().union(*INTERFACE.values())
+KEBAB = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+
+
+def shape_fault(code: str, statements: set[str]) -> str | None:
+    """Why a code is not in its kind's shape (S17.3.11): a problem `[<family>.]<subject>-<problem>`,
+    any other message `<family>.<subject>`; None when it is."""
+    family, dot, rest = code.rpartition(".")
+    if dot and family in statements:
+        return None if KEBAB.fullmatch(rest) else "a subject in words joined by hyphens"
+    if dot and family not in words.PROBLEM_FAMILIES:
+        return f"{family!r} is no family of this table's"
+    if code in INTERFACE_CODES:
+        return None
+    w = rest.split("-")
+    if not KEBAB.fullmatch(rest) or len(w) < 2:
+        return "a subject, then its problem"
+    if w[0] in NEVER_FIRST:
+        return f"its problem first ({w[0]!r}): the subject comes first"
+    if w[-1] not in PROBLEMS and not PROBLEM_HEADS & set(w[1:]):
+        return "no problem from the list at its end"
+    return None
+
+
+@pytest.mark.parametrize("table", sorted(FOUR))
+def test_every_code_takes_its_kinds_shape(table):
+    """A code's shape says its kind, in every table of the universe (S17.3.11): a problem is
+    `[<family>.]<subject>-<problem>`, its problem a listed word, its subject first, so dropping
+    words from the left generalizes it; a question, an answer or any other message is
+    `<family>.<subject>`, its family where it is shown. Only the listed interface codes keep a
+    shape of their own."""
+    path, statements = FOUR[table]
+    codes = json.loads(path.read_text())["messages"]
+    wrong = [f"{c}: {why}" for c in sorted(codes) if (why := shape_fault(c, statements))]
+    assert not wrong, "\n".join(wrong)
+    assert not [c for c in codes if c.startswith("said-")], "a statement takes its family"
+
+
+def test_the_shape_rule_refuses_each_fault_and_keeps_its_interface_codes():
+    statements = set(words.FAMILIES)
+    for code, why in [
+        ("invalid-amount", "problem first"),
+        ("amount-photo", "no problem"),
+        ("said.amount", "no family"),
+        ("note.Amount", "hyphens"),
+        ("amount", "a subject"),
+    ]:
+        assert why in (shape_fault(code, statements) or ""), code
+    for code in ("amount-invalid", "input.value-not-bool", "note.rmd-counted", "not-linked"):
+        assert shape_fault(code, statements) is None, code
+    assert set(words.PROBLEM_FAMILIES).isdisjoint(words.FAMILIES)
 
 
 # ---------- no words at a call site ----------
@@ -350,8 +554,8 @@ def _samples(code: str, template: str | None = None) -> list[dict]:
                         "money": Decimal("-1234.5"),
                         "date": "2026-10-14",
                         "list": [
-                            {"code": "said-name", "values": {"name": "a"}},
-                            {"code": "said-year-move", "values": {"year": 2026, "move": "-5"}},
+                            {"code": "entry.name", "values": {"name": "a"}},
+                            {"code": "entry.year-move", "values": {"year": 2026, "move": "-5"}},
                         ],
                         "duration": 7200,
                         "percent": 0.405,
@@ -553,7 +757,7 @@ def test_a_model_refusal_without_its_bound_is_said_as_any_other(kind, ctx):
     """A bound that is no number, or one its words name and the library did not give, is not
     said: the refusal is the plain one, never words with a value missing."""
     got = errors.model_refusal("name", kind, ctx)
-    assert (got.field, got.code, got.values) == ("name", "invalid-value", {})
+    assert (got.field, got.code, got.values) == ("name", "input.value-invalid", {})
 
 
 def test_a_stored_message_is_made_again_while_it_fits_else_read_by_its_stored_words():

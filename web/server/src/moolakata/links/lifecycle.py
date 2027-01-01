@@ -42,7 +42,7 @@ MOVES: dict[str, dict[str | None, str]] = {
 }
 EVENTS = tuple(MOVES)
 
-REFUSED = {"approve": "not-requested", "link-again": "already-linked"}
+REFUSED = {"approve": "link-not-requested", "link-again": "already-linked"}
 
 # Which calls the peer may make in each state (link-protocol.md §4): the routes' finders. A
 # paused link still exchanges and delivers, its removals alone (§4.3.6).

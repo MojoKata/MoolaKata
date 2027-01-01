@@ -309,7 +309,9 @@ def test_a_custom_date_and_a_birthdays_receivers_are_refused_at_their_field(brow
     page.click(SAVE)
     err = f"{DIALOG} .field:has(#f-receivers) .err"
     wait(page, err, problems)
-    assert page.locator(err).inner_text() == msg.text("receivers-count", {"occasion": "birthday"})
+    assert page.locator(err).inner_text() == msg.text(
+        "receivers-count-invalid", {"occasion": "birthday"}
+    )
     # A custom occasion's date is typed as its month and day.
     choose(page, f"{DIALOG} #f-occasion", "custom")
     page.fill(f"{DIALOG} #f-occasion-name", "Graduation")

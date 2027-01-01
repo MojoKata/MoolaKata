@@ -169,8 +169,8 @@ def _admins_only(caller: str, origin: str, field: str) -> str:
     if field == "keepDocumentsYears":
         return "admins-only"
     if origin == "shipped":
-        return "admins-only-shipped"
-    return "admins-only-others" if caller != "jane" else "admins-only-in-use"
+        return "category-shipped-admins-only"
+    return "category-others-admins-only" if caller != "jane" else "admins-only-in-use"
 
 
 @pytest.mark.parametrize("field", FIELDS)
@@ -317,7 +317,7 @@ def test_what_the_server_counts_in_keeps_its_kind_and_stays(people):
             )[2]
             == "category-kept"
         )
-        assert error(remove(admin, "Cat", x))[2] == "category-kept-delete"
+        assert error(remove(admin, "Cat", x))[2] == "category-delete-in-use"
         assert not x["allowed"]["delete"] and not x["allowed"]["merge"]
     gifts = next(x for x in named if x["path"] == "Gifts")
     renamed = saved(change(admin, "Cat", gifts, name="Presents", taxTag="business"))
@@ -364,7 +364,7 @@ def test_who_deletes_a_category_nothing_uses(people, caller, origin, allowed):
         assert r.status_code == 200, r.text
         assert cat["id"] not in {x["id"] for x in c.get("/ui/api/categories").json()["items"]}
     else:
-        assert error(r) == (403, None, "admins-only-delete")
+        assert error(r) == (403, None, "delete-admins-only")
 
 
 def _texts(c) -> list[str]:
@@ -593,8 +593,8 @@ def test_what_a_change_refused_says(people):
             (
                 403,
                 "kind",
-                "admins-only-shipped",
-                msg.text("admins-only-shipped"),
+                "category-shipped-admins-only",
+                msg.text("category-shipped-admins-only"),
             ),
         ),
         (
@@ -604,8 +604,8 @@ def test_what_a_change_refused_says(people):
             (
                 403,
                 "taxTag",
-                "admins-only-others",
-                msg.text("admins-only-others"),
+                "category-others-admins-only",
+                msg.text("category-others-admins-only"),
             ),
         ),
         (
@@ -672,8 +672,8 @@ def test_what_a_delete_refused_says(people):
             (
                 422,
                 None,
-                "category-kept-delete",
-                msg.text("category-kept-delete", {"counted_in": "a gift plan's spending"}),
+                "category-delete-in-use",
+                msg.text("category-delete-in-use", {"counted_in": "a gift plan's spending"}),
             ),
         ),
         (
@@ -692,8 +692,8 @@ def test_what_a_delete_refused_says(people):
             (
                 403,
                 None,
-                "admins-only-delete",
-                msg.text("admins-only-delete", {"why": "a shipped category"}),
+                "delete-admins-only",
+                msg.text("delete-admins-only", {"why": "a shipped category"}),
             ),
         ),
         (
@@ -702,8 +702,8 @@ def test_what_a_delete_refused_says(people):
             (
                 403,
                 None,
-                "admins-only-delete",
-                msg.text("admins-only-delete", {"why": "another user's category"}),
+                "delete-admins-only",
+                msg.text("delete-admins-only", {"why": "another user's category"}),
             ),
         ),
     ]
@@ -719,7 +719,7 @@ def test_a_deleted_category_is_not_found_and_its_name_is_free_again(people, serv
         got = s.get(Category, gone["id"])
         assert got.deleted and got.deletedById == got.createdById  # Jane, who deleted it
     for r in (change(jane, "Cat", gone, name="Back"), remove(jane, "Cat", gone)):
-        assert answer(r) == (404, None, "not-found", msg.text("not-found"))
+        assert answer(r) == (404, None, "resource-not-found", msg.text("resource-not-found"))
     assert new(jane, "Gone soon")["id"] != gone["id"]
 
 

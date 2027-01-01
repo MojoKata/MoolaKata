@@ -265,7 +265,7 @@ def test_a_mortgages_points_are_kept_whole_on_its_terms(server, frozen):
     ("kind", "sent", "field", "code"),
     [
         ("auto-loan", {"points": "100", "pointsPaidOn": "2026-01-01",
-                       "pointsPurpose": "purchase"}, "points", "not-of-kind"),
+                       "pointsPurpose": "purchase"}, "points", "field-not-of-kind"),
         ("mortgage", {"points": "0", "pointsPaidOn": "2026-01-01",
                       "pointsPurpose": "purchase"}, "points", "amount-not-positive"),
         ("mortgage", {"points": "100", "pointsPurpose": "purchase"}, "pointsPaidOn",
@@ -580,7 +580,7 @@ def test_a_payment_is_never_paired_with_a_row_of_the_loans_own_account(server, f
     r = change(c, "Txn", pay, kind="transfer", transferWithId=charge["id"])
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [
-        ("transferWithId", "not-a-transfer")
+        ("transferWithId", "transaction-not-transfer")
     ]
     assert [x["transferId"] for x in _rows(c, loan["id"])] == [None, None]
     assert c.get(f"/ui/api/accounts/{loan['id']}/loan/candidates").json()["items"] == []

@@ -79,22 +79,22 @@ NO_ARCH = "no-arch"
 # Each state's words as the window says them (S12.10.6), and as the sync line names what is
 # missing at the inbox's cap (S11.10.4): codes of the table (S17.3.11).
 MISSING = {
-    DOWNLOADS_OFF: "said-release-downloads-off",
-    DOWNLOADING: "said-release-downloading",
-    UNPUBLISHED: "said-release-unpublished",
-    FAILED: "said-release-failed",
-    OTHER_BUILD: "said-release-other-build",
-    NO_BUILD: "said-release-no-build",
-    NO_ARCH: "said-release-no-arch",
+    DOWNLOADS_OFF: "notice.release-downloads-off",
+    DOWNLOADING: "notice.release-downloading",
+    UNPUBLISHED: "notice.release-unpublished",
+    FAILED: "notice.release-failed",
+    OTHER_BUILD: "notice.release-other-build",
+    NO_BUILD: "notice.release-no-build",
+    NO_ARCH: "notice.release-no-arch",
 }
 STEPS = {
-    DOWNLOADS_OFF: "said-step-downloads-off",
-    DOWNLOADING: "said-step-downloading",
-    UNPUBLISHED: "said-step-unpublished",
-    FAILED: "said-step-failed",
-    OTHER_BUILD: "said-step-other-build",
-    NO_BUILD: "said-step-no-build",
-    NO_ARCH: "said-step-no-arch",
+    DOWNLOADS_OFF: "notice.step-downloads-off",
+    DOWNLOADING: "notice.step-downloading",
+    UNPUBLISHED: "notice.step-unpublished",
+    FAILED: "notice.step-failed",
+    OTHER_BUILD: "notice.step-other-build",
+    NO_BUILD: "notice.step-no-build",
+    NO_ARCH: "notice.step-no-arch",
 }
 
 
@@ -159,10 +159,10 @@ class Release:
         still drawn, its window and Settings asking it to update (S11.10.5); None otherwise."""
         if self.published is None or not catalog.too_old(self.published, clock.today()):
             return None
-        when = words.entry("said-month", month=self.published.month,
+        when = words.entry("entry.month", month=self.published.month,
                            year=self.published.year, now="no")  # fmt: skip
         return Said(
-            "said-release-old",
+            "notice.release-old",
             {"peer": peer(peer_name), "version": self.version or "", "when": [when]},
         )
 
@@ -170,7 +170,9 @@ class Release:
 def peer(name: str | None) -> list:
     """A linked server as its window names it: its name, or *The linked server* while it has
     none, both the table's (a list of one entry, S17.3.11)."""
-    return [words.entry("said-name", name=name) if name else words.entry("said-the-linked-server")]
+    return [
+        words.entry("entry.name", name=name) if name else words.entry("entry.the-linked-server")
+    ]
 
 
 def own_release(srv, version: str | None, build: str | None) -> bool:
@@ -265,7 +267,7 @@ def blocked(srv, link) -> Said | None:
     locked = srv.copies.get(link.id, for_person=False) is None
     step = release_of(srv, link).step()
     return Said(
-        "said-inbox-full",
+        "notice.inbox-full",
         {
             "locked": "yes" if locked else "no",
             "missing": "yes" if step else "no",
@@ -501,8 +503,8 @@ def workers(srv) -> Workers:
 class WindowError(Exception):
     """Why the linked window can't be drawn, or what its worker refused, in this server's own
     codes: the routes answer them, so the OpenAPI document lists them (S13.8.3). A worker's own
-    code is one of these or `worker`, never passed on as it came (`own_code`). Its words are
-    the table's, by their own code and values (`said`, S17.3.11)."""
+    code is one of these or `window-answer-unread`, never passed on as it came (`own_code`).
+    Its words are the table's, by their own code and values (`said`, S17.3.11)."""
 
     CODES = (
         "cant-show",
@@ -511,10 +513,10 @@ class WindowError(Exception):
         "file-type",
         "file-unreadable",
         "not-arrived",
-        "not-found",
+        "resource-not-found",
         "not-shared",
-        "old-version",
-        "worker",
+        "page-version-stale",
+        "window-answer-unread",
     )
 
     def __init__(self, status: int, code: str, said: Said) -> None:
@@ -558,11 +560,13 @@ def opened(srv, link) -> Worker:
             # over, and everything is asked for (S11.9.11), at the link's next exchange, as no
             # read of the window writes (`started_over`).
             LATER.add(link.id)
-            raise WindowError(409, "copy-later", Said("window-copy-later"))
+            raise WindowError(409, "copy-later", Said("window-copy-too-new"))
         if "error" in out:
             # The worker's words, of its own release: one value said as it came.
             error = str(out["error"])
-            raise WindowError(503, "worker", Said("window-copy-unopened", {"error": error}))
+            raise WindowError(
+                503, "window-answer-unread", Said("window-copy-unopened", {"error": error})
+            )
         w.opened.add(link.id)
     if r.entry is not None:
         # The entry drew a copy: its unused alert may come once it draws none (S11.7.5).
@@ -571,9 +575,9 @@ def opened(srv, link) -> Worker:
 
 
 def own_code(code) -> str:
-    """A worker's refusal code as this server's own: one this server declares, else `worker`,
-    so a release never decides this server's codes."""
-    return code if isinstance(code, str) and code in WindowError.CODES else "worker"
+    """A worker's refusal code as this server's own: one this server declares, else
+    `window-answer-unread`, so a release never decides this server's codes."""
+    return code if isinstance(code, str) and code in WindowError.CODES else "window-answer-unread"
 
 
 def way_of(srv, link) -> str:
@@ -693,7 +697,7 @@ def forward(
     )
     if "error" in out:
         error = str(out["error"])
-        raise WindowError(503, "worker", Said("window-undrawn", {"error": error}))
+        raise WindowError(503, "window-answer-unread", Said("window-undrawn", {"error": error}))
     with contextlib.suppress(ValueError, TypeError):
         status = int(out.get("status"))
         headers = [
@@ -701,7 +705,7 @@ def forward(
         ]
         first = base64.b64decode(out.get("body") or "")
         return status, headers, _pieces(w, first, out.get("more"))
-    raise WindowError(503, "worker", Said("worker"))
+    raise WindowError(503, "window-answer-unread", Said("window-answer-unread"))
 
 
 def _pieces(w: Worker, first: bytes, more):

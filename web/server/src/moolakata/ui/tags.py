@@ -134,7 +134,7 @@ def list_tags(request: Request, c: Caller = Depends(caller)):
 def _one(s, user_id: str, tag_id: str) -> TagOut:
     rows = access.listing(s, Tag, user_id, Tag.id == tag_id, sorting="default")
     if not rows:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     return _shaped(s, user_id, rows)[0]
 
 
@@ -196,7 +196,7 @@ def _update(ctx, t: Tag, body: TagRecord) -> None:
     if name != t.name:
         public = tags.public_named(ctx.s, name)
         if public is not None and public.id != t.id:
-            raise refuse("name", "tag-public", 409, name=name)
+            raise refuse("name", "tag-public-taken", 409, name=name)
         if not t.public:
             other = tags.private_named(ctx.s, t.ownerId, name)
             if other is not None and other.id != t.id:

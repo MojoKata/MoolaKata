@@ -43,7 +43,7 @@ def paired(status: bool = False):
         if got is None:
             raise signing.Refused("not-paired", reason="connector-unknown")
         if got[1] == "status" and not status:
-            raise signing.Refused("status-key")
+            raise signing.Refused("call-action-key-needed")
         return got, keys.b64(caller.public)
 
     return find
@@ -60,7 +60,7 @@ def hello(request: Request):
     wait = srv.conn_unknown.hit(ratelimit.address_key(host))
     if wait:
         seconds = math.ceil(wait)
-        refused = Unsigned("limit", wait, reason="calls-from-address", seconds=seconds)
+        refused = Unsigned("limit", wait, reason="address-calls-too-many", seconds=seconds)
         return gate.refusal(request, refused)
     k, fp = own(srv)
     return {
@@ -112,7 +112,7 @@ def credential_taken(call: Call, connection_id: str):
     if not manage.credential_taken(
         call.srv, row, connection_id, at if isinstance(at, str) else None
     ):
-        raise signing.Refused("not-found", reason="connection-unknown")
+        raise signing.Refused("resource-not-found", reason="connection-unknown")
     return {"ok": True}
 
 
@@ -130,7 +130,7 @@ def sign_in(call: Call, connection_id: str):
     if took is None:
         raise signing.Refused("address-invalid", reason="sign-in-elsewhere")
     if not took:
-        raise signing.Refused("not-found", reason="connection-unknown")
+        raise signing.Refused("resource-not-found", reason="connection-unknown")
     call.srv.tasks.run_now("alerts")
     return {"ok": True}
 

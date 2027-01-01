@@ -38,7 +38,7 @@ def test_the_table_is_read():
         "call-not-object",
         "price-key-unset",
         "mail-value-not-text",
-        "github-redirects",
+        "github-redirects-too-many",
     } <= COURIERS
     assert "call-invalid" not in COURIERS, "one code a problem"
 

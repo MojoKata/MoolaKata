@@ -561,7 +561,7 @@ def _option(s: Session, account: Account, sec, result) -> Instrument | None:
         if under is not None and under.symbol == base:
             result.warnings.append(
                 said(
-                    "said-import-option-adjusted",
+                    "note.import-option-adjusted",
                     option=shown(name),
                     of=shown(s.get(Instrument, iid).symbol),
                 )
@@ -701,7 +701,7 @@ def _apply_import(
             # Its stock trade came in with an earlier file, so settling would make it twice.
             result.warnings.append(
                 said(
-                    "said-import-stock-before",
+                    "note.import-stock-before",
                     option=shown(instruments[row.security].symbol),
                     date=row.date.isoformat(),
                 )
@@ -741,7 +741,7 @@ def _apply_import(
     for pos in parsed.positions:
         inst = instruments.get(pos.security)
         if inst is None:
-            result.warnings.append(said("said-import-position-undescribed"))
+            result.warnings.append(said("note.import-position-undescribed"))
             continue
         keep_position(
             s,
@@ -1014,7 +1014,7 @@ def _held_one_way(s: Session, account: Account, added: list[Transaction]) -> Non
     x = next(x for x in led.transactions if x.id == tid)
     count, side = against_words(held)
     raise ReadError(
-        "trade-held-other-way",
+        "import-trade-side-other",
         symbol=shown(s.get(Instrument, x.instrumentId).symbol),
         did="bought" if x.kind == "buy-to-open" else "sold",
         date=x.date,
@@ -1084,10 +1084,10 @@ def _settle(s, account, user_id, imp, row, instruments, leg, result) -> list[Tra
     if inst is None or why is not None:
         on = {"end": row.kind, "date": row.date.isoformat()}
         result.warnings.append(
-            said("said-import-option-undescribed", **on)
+            said("note.import-option-undescribed", **on)
             if inst is None
             else said(
-                "said-import-end-unrecorded",
+                "note.import-end-unrecorded",
                 option=shown(inst.symbol),
                 why=[words.entry(why.code, **why.values)],
                 **on,

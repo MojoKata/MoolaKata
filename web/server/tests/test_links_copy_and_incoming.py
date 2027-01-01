@@ -450,8 +450,13 @@ def test_an_invitation_with_no_address_to_reach_this_server_is_refused_as_a_whol
 ):
     """S11.1: an invitation needs this server's link address, for the other server to reach it:
     without one it is refused as a whole, at no field, in words saying what to set."""
-    _refused(admin_client.post("/ui/api/settings/links/invitations"), 422, None, "no-address",
-             msg.text("no-address"))  # fmt: skip
+    _refused(
+        admin_client.post("/ui/api/settings/links/invitations"),
+        422,
+        None,
+        "link-address-unset",
+        msg.text("link-address-unset"),
+    )
 
 
 def test_joining_a_server_that_doesnt_answer_is_refused_as_a_bad_gateway(

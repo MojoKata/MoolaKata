@@ -64,7 +64,7 @@ def words_wrong(made: Offer, typed: dict[str, str]) -> None:
 
 def _uninitialized(srv) -> None:
     if srv.store is not None or srv.config.keyring_path.exists():
-        raise Problem(409, "initialized")
+        raise Problem(409, "setup-key-exists")
 
 
 @router.post("/phrase", response_model=Offered)

@@ -274,7 +274,7 @@ def test_an_old_release_is_shown_with_its_notice_in_settings_and_its_window(page
         visit(page, "/ui/settings/links")
         row = page.locator(f"{COPIES} {GRID_ROWS}", has_text="doe-parents")
         expect(row.locator('[data-help="its-release"] .pill')).to_have_text("ready")
-        expect(row.locator('[data-help="old-release"]')).to_have_text(NOTICE)
+        expect(row.locator('[data-help="page-release-stale"]')).to_have_text(NOTICE)
     finally:
         _unroute(page)
     (home,) = api_items(page, "/ui/api/linked")
@@ -428,18 +428,18 @@ def test_an_upload_refused_says_so_at_the_file(page):
         "body": json.dumps(
             {
                 "status": 422,
-                "code": "own-release",
-                "detail": msg.text("own-release"),
+                "code": "bundle-is-own-release",
+                "detail": msg.text("bundle-is-own-release"),
                 "errors": [
                     {
                         "field": "bundle",
-                        "code": "own-release",
-                        "message": msg.text("own-release"),
+                        "code": "bundle-is-own-release",
+                        "message": msg.text("bundle-is-own-release"),
                     },
                     {
                         "field": "bundle",
-                        "code": "bundle-arch",
-                        "message": msg.text("bundle-arch", {"arch": "amd64"}),
+                        "code": "bundle-arch-other",
+                        "message": msg.text("bundle-arch-other", {"arch": "amd64"}),
                     },
                 ],
             }
@@ -455,8 +455,8 @@ def test_an_upload_refused_says_so_at_the_file(page):
         dialog.get_by_role("button", name="Upload").click()
         page.get_by_role("button", name="Upload Build").click()
         err = dialog.locator("#f-release-bundle-err")
-        expect(err).to_contain_text(msg.text("own-release"))
-        expect(err).to_contain_text(msg.text("bundle-arch", {"arch": "amd64"}))
+        expect(err).to_contain_text(msg.text("bundle-is-own-release"))
+        expect(err).to_contain_text(msg.text("bundle-arch-other", {"arch": "amd64"}))
         assert [x for x in page.problems if "422" not in x] == []
         page.problems.clear()  # the refusal asked for
     finally:

@@ -394,7 +394,7 @@ def test_the_problem_codes_are_every_code_its_calls_and_error_classes_name(tmp_p
             *contract.HANDLER_CODES,
             # the request model's, by its kinds (S17.3.11)
             *(errors.refused_code(k) for k in errors.REFUSED),
-            "invalid-value",
+            "input.value-invalid",
         }
     )
 

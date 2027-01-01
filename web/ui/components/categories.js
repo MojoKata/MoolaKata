@@ -347,7 +347,8 @@ export function MergeDialog({ close, cat }) {
             <h4 data-help="merge-children">Its Categories</h4>
             ${kids.map((k) =>
               html`
-                <${Field} label=${k.name} id=${'merge-child-' + k.id} help="merge-children"
+                <${Field} label=${k.name} id=${'merge-child-' +
+                  k.id} help="merge-children"
                   error=${err('children.' + k.id)}>
                   <${Select} value=${mapping[k.id] ?? k.id} onChange=${(/** @type {string} */ v) =>
                     setMapping({ ...mapping, [k.id]: v })} options=${[

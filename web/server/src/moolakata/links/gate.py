@@ -38,7 +38,7 @@ STATUS = {
     "type-unsupported": 415,
     "limit": 429,
     "busy": 429,
-    "not-found": 404,
+    "resource-not-found": 404,
     "too-large": 413,
     "server-error": 500,
 }
@@ -187,7 +187,7 @@ class Gate:
         address = ratelimit.address_key(request.client.host if request.client else None)
         wait = unknown.wait(address)
         if wait:
-            raise Unsigned("limit", wait, reason="calls-from-address", seconds=math.ceil(wait))
+            raise Unsigned("limit", wait, reason="address-calls-too-many", seconds=math.ceil(wait))
         try:
             protocol = self._protocol(request)
             digest = request.headers.get(kind.digest, "")
@@ -210,7 +210,9 @@ class Gate:
             takes = (*body, SEALED) if files else body
             if media(request.headers) not in takes:
                 raise signing.Refused(
-                    "type-unsupported", reason="call-body-type", types=" or ".join(takes)
+                    "type-unsupported",
+                    reason="call-body-type-unsupported",
+                    types=" or ".join(takes),
                 )
         except signing.Refused:
             unknown.hit(address)  # never against the key the call names
@@ -278,7 +280,7 @@ class Gate:
                     log.exception("a signed call failed: %s", request.url.path)
                     return self.refusal(
                         request,
-                        signing.Refused("server-error", reason="call-failed-here"),
+                        signing.Refused("server-error", reason="call-failed"),
                     )
                 finally:
                     if call.file is not None:

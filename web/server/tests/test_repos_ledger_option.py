@@ -84,7 +84,7 @@ def test_an_adjusted_root_is_named_only_against_the_contract_it_adjusts(book):
     got = _import(book, securities=[_option("FDX1261218C00250000")], name="g.ofx")
     assert got.warnings == [
         Said(
-            "said-import-option-adjusted",
+            "note.import-option-adjusted",
             {"option": "FDX1 18 Dec 26 250 C", "of": "FDX 18 Dec 26 250 C"},
         )
     ]

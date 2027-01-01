@@ -174,7 +174,7 @@ def test_an_account_no_longer_shared_with_the_owner_leaves_the_budget(server, fr
         return [told(alerts.title_of(x)) for x in alerts.evaluate(server) if x.kind == "cash-short"]
 
     assert month(c, b, "2026-10")["spent"] == "42.00"
-    assert cash_short() == [("alert-cash-short-title", {"account": "Bob Checking", "day": 25})]
+    assert cash_short() == [("alert.cash-short-title", {"account": "Bob Checking", "day": 25})]
     share(bob, "account", theirs["id"], users={jane_id: "none"})
     assert month(c, b, "2026-10")["spent"] == "0.00"
     assert c.get(f"/ui/api/budgets/{b['id']}/recurring").json()["items"] == []

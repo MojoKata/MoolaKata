@@ -118,7 +118,7 @@
    newer release) is refused at the unlock, with the reason in the log, and the server stays
    locked. `/healthz` answers 503 `re-encrypting` while a re-encryption runs at the unlock
    (S15.7.2) and `starting` between the unlock and readiness, while every path the locked
-   server keeps closed answers 503 `starting` with `Retry-After`, and `GET /ui/api/unlock` tells
+   server keeps closed answers 503 `server-not-started` with `Retry-After`, and `GET /ui/api/unlock` tells
    anyone who reaches `/ui` whether the server is uninitialized or locked, the fingerprint its
    keyring is wrapped under, the version, and, once unlocked, whether the first admin is still
    to be set up (S10.1.2). The image's own health check asks only whether the server answers,
@@ -380,7 +380,7 @@
       through the save names the version with each op (S13.8.11); a `DELETE` of a record with
       a version sends the version it was made against in `If-Match`:
       1. without it, the change is refused with 428 `version-required`;
-      2. with a stale one, it is refused with 412 `stale-version`, carrying the record as it is
+      2. with a stale one, it is refused with 412 `record-version-stale`, carrying the record as it is
          now (`current`) and its `version`, for a caller that starts again from it; the
          browser's dialogs reload (S12.15.5);
       3. with the current one, it is applied and the version goes up with what it changed.
@@ -424,7 +424,7 @@
        4. **Refusals.** Every op is checked and every refusal gathered before the transaction
           rolls back, each error naming its record's `id` beside its `field`, `code` and
           `message` (S13.8.3). A stale version anywhere refuses the whole save with 412
-          `stale-version`, listing each stale record as it stands.
+          `record-version-stale`, listing each stale record as it stands.
        5. **Questions.** A change that asks first is gathered with the others; the save rolls
           back and answers 409 `confirmation-needed` with `confirm`, a list of
           `{recordId, code, text, values, parts, answers}`: the record it is about, the

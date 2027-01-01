@@ -42,7 +42,7 @@ def _v(value, what: str) -> str:
     except UnicodeEncodeError:
         raise Unsendable("ofx-value-unsendable", what=what) from None
     if any(ch in text for ch in "\r\n"):
-        raise Unsendable("ofx-value-line-break", what=what)
+        raise Unsendable("ofx-value-not-one-line", what=what)
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
@@ -138,12 +138,14 @@ class OfxDirect(Driver):
         text = r.body.decode("latin-1", "replace")
         code = SIGNON_CODE.search(text)
         if r.status != 200 or not code:
-            return Result("failing", "ofx-answered", {"status": r.status})
+            return Result("failing", "ofx-http-refused", {"status": r.status})
         if code.group(1) != "0":
             if code.group(1) in SIGN_IN_AGAIN:
-                return Result("needs-sign-in", "ofx-sign-in", {"why": SIGN_IN_AGAIN[code.group(1)]})
+                return Result(
+                    "needs-sign-in", "ofx-sign-in-refused", {"why": SIGN_IN_AGAIN[code.group(1)]}
+                )
             if code.group(1) == "3000":
-                return Result("failing", "ofx-second-factor")
+                return Result("failing", "ofx-second-factor-unsupported")
             return Result("failing", "ofx-refused", {"code": code.group(1)})
         last4 = str(settings.get("accountId", ""))[-4:]
         found = [
@@ -159,5 +161,5 @@ class OfxDirect(Driver):
             if a.last4 == last4
         ]
         if not files:
-            return Result("ok", "ofx-no-account", found=found, files=files)
-        return Result("ok", "statements", {"n": len(files)}, found=found, files=files)
+            return Result("ok", "connection.ofx-no-account", found=found, files=files)
+        return Result("ok", "connection.statements", {"n": len(files)}, found=found, files=files)

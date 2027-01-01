@@ -21,57 +21,57 @@ AT_MOST = PREFIX + "A" * (settings.AVATAR_MAX - len(PREFIX))  # an image avatar 
     ("key", "value", "refused"),
     [
         # A whole number: never a bool, a float or text.
-        ("smtpPort", True, ("setting-whole", {})),
-        ("smtpPort", 25.0, ("setting-whole", {})),
-        ("smtpPort", "25", ("setting-whole", {})),
+        ("smtpPort", True, ("setting-not-whole", {})),
+        ("smtpPort", 25.0, ("setting-not-whole", {})),
+        ("smtpPort", "25", ("setting-not-whole", {})),
         # A blank is refused, never read as the default (R3.11).
         ("smtpPort", None, ("setting-required", {})),
         ("mailDailyMost", "", ("setting-required", {})),
-        ("keepStatementsYears", "ten", ("setting-whole", {})),
+        ("keepStatementsYears", "ten", ("setting-not-whole", {})),
         ("signupEnabled", 1, ("setting-on-off", {})),
         ("signupEnabled", None, ("setting-on-off", {})),
-        ("serverName", 7, ("setting-text", {})),
+        ("serverName", 7, ("setting-text-invalid", {})),
         ("serverName", "   ", ("setting-required", {})),
         ("serverName", LONG, ("setting-too-long", {"most": 60})),
         ("smtpUsername", "u" * 201, ("setting-too-long", {"most": 200})),
-        ("smtpUsername", 5, ("setting-text", {})),
-        ("priceRefreshTime", "24:00", ("setting-time", {})),
-        ("priceRefreshTime", "6:00", ("setting-time", {})),
-        ("backupTime", 230, ("setting-time", {})),
-        ("priceRefreshZone", "Mars/Olympus", ("setting-time-zone", {})),
-        ("priceRefreshZone", "", ("setting-time-zone", {})),
-        ("priceRefreshZone", 5, ("setting-time-zone", {})),
-        ("priceRefreshZone", "../etc/passwd", ("setting-time-zone", {})),
+        ("smtpUsername", 5, ("setting-text-invalid", {})),
+        ("priceRefreshTime", "24:00", ("setting-time-invalid", {})),
+        ("priceRefreshTime", "6:00", ("setting-time-invalid", {})),
+        ("backupTime", 230, ("setting-time-invalid", {})),
+        ("priceRefreshZone", "Mars/Olympus", ("setting-time-zone-invalid", {})),
+        ("priceRefreshZone", "", ("setting-time-zone-invalid", {})),
+        ("priceRefreshZone", 5, ("setting-time-zone-invalid", {})),
+        ("priceRefreshZone", "../etc/passwd", ("setting-time-zone-invalid", {})),
         (
             "linkAddress",
             "http://money.example.lan",
-            ("setting-link-url", {}),
+            ("setting-link-url-invalid", {}),
         ),
         (
             "connectorAddress",
             "https://money.example.lan/?a=1",
-            ("setting-link-url", {}),
+            ("setting-link-url-invalid", {}),
         ),
         (
             "linkAddress",
             "https://money.example.lan/#top",
-            ("setting-link-url", {}),
+            ("setting-link-url-invalid", {}),
         ),
-        ("publicUrl", "ftp://money.example.lan", ("setting-url", {})),
-        ("publicUrl", "https://money example", ("setting-url", {})),
-        ("signupDomains", "example.com", ("setting-domains", {})),
-        ("signupDomains", ["example.com", 3], ("setting-domains", {})),
-        ("signupDomains", ["localhost"], ("setting-domain", {"domain": "localhost"})),
-        ("signupDomains", [" "], ("setting-domain", {"domain": ""})),
-        ("networkAppRanges", "10.0.0.0/8", ("setting-ranges", {})),
-        ("networkAppRanges", [None], ("setting-ranges", {})),
+        ("publicUrl", "ftp://money.example.lan", ("setting-url-invalid", {})),
+        ("publicUrl", "https://money example", ("setting-url-invalid", {})),
+        ("signupDomains", "example.com", ("setting-domains-invalid", {})),
+        ("signupDomains", ["example.com", 3], ("setting-domains-invalid", {})),
+        ("signupDomains", ["localhost"], ("setting-domain-invalid", {"domain": "localhost"})),
+        ("signupDomains", [" "], ("setting-domain-invalid", {"domain": ""})),
+        ("networkAppRanges", "10.0.0.0/8", ("setting-ranges-invalid", {})),
+        ("networkAppRanges", [None], ("setting-ranges-invalid", {})),
         (
             "networkLinkRanges",
             ["10.0.0.0/33"],
-            ("setting-range", {"range": "10.0.0.0/33"}),
+            ("setting-range-invalid", {"range": "10.0.0.0/33"}),
         ),
-        ("smtpHost", "smtp example.com", ("setting-host", {})),
-        ("bitcoinNodeHost", 7, ("setting-host", {})),
+        ("smtpHost", "smtp example.com", ("setting-host-invalid", {})),
+        ("bitcoinNodeHost", 7, ("setting-host-invalid", {})),
         # S13.5: only IPv4 is reached, so a host typed as an IPv6 address is refused at Save.
         ("smtpHost", "2001:db8::25", ("setting-no-ipv6", {})),
         ("bitcoinNodeHost", "[fe80::1]", ("setting-no-ipv6", {})),
@@ -81,28 +81,40 @@ AT_MOST = PREFIX + "A" * (settings.AVATAR_MAX - len(PREFIX))  # an image avatar 
             ("setting-no-ipv6", {}),
         ),
         ("publicUrl", "https://u@[::1]/", ("setting-no-ipv6", {})),
-        ("smtpSecurity", "ssl", ("setting-choice", {"options": "starttls, tls, none"})),
-        ("smtpSecurity", None, ("setting-choice", {"options": "starttls, tls, none"})),
+        ("smtpSecurity", "ssl", ("setting-choice-invalid", {"options": "starttls, tls, none"})),
+        ("smtpSecurity", None, ("setting-choice-invalid", {"options": "starttls, tls, none"})),
         (
             "smtpFrom",
             "money@example",
-            ("setting-email", {}),
+            ("setting-email-invalid", {}),
         ),
-        ("smtpFrom", 5, ("setting-email", {})),
-        ("householdAvatar", "MK", ("setting-avatar-kind", {})),
-        ("householdAvatar", {"kind": "emoji"}, ("setting-avatar-kind", {})),
-        ("householdAvatar", {"kind": "initials", "initials": " "}, ("setting-initials", {})),
-        ("householdAvatar", {"kind": "initials", "initials": "ABCD"}, ("setting-initials", {})),
+        ("smtpFrom", 5, ("setting-email-invalid", {})),
+        ("householdAvatar", "MK", ("setting-avatar-kind-invalid", {})),
+        ("householdAvatar", {"kind": "emoji"}, ("setting-avatar-kind-invalid", {})),
+        (
+            "householdAvatar",
+            {"kind": "initials", "initials": " "},
+            ("setting-initials-invalid", {}),
+        ),
+        (
+            "householdAvatar",
+            {"kind": "initials", "initials": "ABCD"},
+            ("setting-initials-invalid", {}),
+        ),
         (
             "householdAvatar",
             {"kind": "initials", "initials": "MK", "color": "green"},
-            ("setting-color", {}),
+            ("setting-color-invalid", {}),
         ),
-        ("householdAvatar", {"kind": "initials", "initials": ["MK"]}, ("setting-initials", {})),
+        (
+            "householdAvatar",
+            {"kind": "initials", "initials": ["MK"]},
+            ("setting-initials-invalid", {}),
+        ),
         (
             "householdAvatar",
             {"kind": "initials", "initials": "MK", "color": 3881815},
-            ("setting-color", {}),
+            ("setting-color-invalid", {}),
         ),
         # S16.1.1, S12.8.1.2: a color that is none of the palette's own keys is refused, a
         # color's value or a key past the palette alike, and before the letters, so both wrong
@@ -110,22 +122,22 @@ AT_MOST = PREFIX + "A" * (settings.AVATAR_MAX - len(PREFIX))  # an image avatar 
         (
             "householdAvatar",
             {"kind": "initials", "initials": "MK", "color": "#3b7a57"},
-            ("setting-color", {}),
+            ("setting-color-invalid", {}),
         ),
         (
             "householdAvatar",
             {"kind": "initials", "initials": "MK", "color": "c13"},
-            ("setting-color", {}),
+            ("setting-color-invalid", {}),
         ),
         (
             "householdAvatar",
             {"kind": "initials", "initials": "MK", "color": "C5"},
-            ("setting-color", {}),
+            ("setting-color-invalid", {}),
         ),
         (
             "householdAvatar",
             {"kind": "initials", "initials": "ABCD", "color": "c0"},
-            ("setting-color", {}),
+            ("setting-color-invalid", {}),
         ),
     ],
 )
@@ -150,9 +162,9 @@ def test_an_image_avatar_refused_names_the_image_a_person_may_pick(image):
     with pytest.raises(Problem) as e:
         settings.coerce("householdAvatar", {"kind": "image", "image": image})
     p = e.value
-    assert p.code == "setting-avatar-image"
+    assert p.code == "setting-avatar-image-invalid"
     [error] = p.errors
-    assert (error.field, error.code) == ("householdAvatar", "setting-avatar-image")
+    assert (error.field, error.code) == ("householdAvatar", "setting-avatar-image-invalid")
     assert settings.coerce("householdAvatar", {"kind": "image", "image": AT_MOST})["image"] == (
         AT_MOST
     )
@@ -184,8 +196,8 @@ def test_a_key_that_is_no_setting_is_refused_at_itself():
     p = e.value
     assert (p.status, p.code, p.detail) == (
         422,
-        "unknown-setting",
-        msg.text("unknown-setting", {"key": "'smtpPassword2'"}),
+        "setting-key-unknown",
+        msg.text("setting-key-unknown", {"key": "'smtpPassword2'"}),
     )
     [error] = p.errors
     assert (error.field, error.code, error.message) == (
@@ -258,10 +270,10 @@ def test_a_timing_is_minutes_in_its_range(key, default, lo, hi, least, most):
     for value, code, values in [
         (lo - 1, "setting-duration-too-small", {"least": lo * 60}),
         (hi + 1, "setting-duration-too-large", {"most": hi * 60}),
-        ("8h", "setting-duration", {}),
-        (90.0, "setting-duration", {}),
-        (True, "setting-duration", {}),
-        (None, "setting-duration", {}),
+        ("8h", "setting-duration-invalid", {}),
+        (90.0, "setting-duration-invalid", {}),
+        (True, "setting-duration-invalid", {}),
+        (None, "setting-duration-invalid", {}),
     ]:
         with pytest.raises(Problem) as e:
             settings.coerce(key, value)
@@ -308,7 +320,7 @@ def test_a_timing_takes_both_ends_and_its_steps_and_names_what_it_missed_as_dura
         "Value must be in steps of 15m"
     )
     for value in (True, False, 30.0, "30m", None):
-        assert refusal(check, value) == ("setting-duration", {}), value
+        assert refusal(check, value) == ("setting-duration-invalid", {}), value
 
 
 def test_a_timing_with_no_step_takes_any_whole_minute():
@@ -323,14 +335,14 @@ def test_a_text_is_kept_trimmed_up_to_its_length_and_never_blank():
     for blank in ("", "   "):
         assert refusal(check, blank) == ("setting-required", {})
     assert refusal(check, "abcdef") == ("setting-too-long", {"most": 5})
-    assert refusal(check, None) == ("setting-text", {})
+    assert refusal(check, None) == ("setting-text-invalid", {})
 
 
 def test_an_optional_text_left_blank_is_none_and_otherwise_a_text():
     check = settings._optional_text(5)
     assert [check(v) for v in (None, "", " ab ", "abcde")] == [None, None, "ab", "abcde"]
     assert refusal(check, "abcdef") == ("setting-too-long", {"most": 5})
-    assert refusal(check, 5) == ("setting-text", {})
+    assert refusal(check, 5) == ("setting-text-invalid", {})
 
 
 def test_an_optional_whole_number_is_none_or_a_whole_number_in_its_range():
@@ -339,16 +351,17 @@ def test_an_optional_whole_number_is_none_or_a_whole_number_in_its_range():
     assert [check(v) for v in (None, 1, 100)] == [None, 1, 100]
     assert refusal(check, 0) == ("setting-too-small", {"least": 1})
     assert refusal(check, 101) == ("setting-too-large", {"most": 100})
-    assert refusal(check, "") == ("setting-whole", {})
+    assert refusal(check, "") == ("setting-not-whole", {})
 
 
 def test_a_choice_takes_each_of_its_options_and_names_them_all_when_refused():
     check = settings._choice("starttls", "tls", "none")
     assert [check(v) for v in ("starttls", "tls", "none")] == ["starttls", "tls", "none"]
     for value in ("ssl", "", None, "TLS"):
-        assert refusal(check, value) == ("setting-choice", {"options": "starttls, tls, none"}), (
-            value
-        )
+        assert refusal(check, value) == (
+            "setting-choice-invalid",
+            {"options": "starttls, tls, none"},
+        ), value
 
 
 @pytest.mark.parametrize("key", ["publicUrl", "linkAddress"])

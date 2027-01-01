@@ -155,9 +155,9 @@ class Provider:
         if status == 404:
             return None
         if status == 429:
-            raise SourceError("source-limit-reached", source=self.label)
+            raise SourceError("source-limit-exceeded", source=self.label)
         if status >= 400:
-            raise SourceError("source-answered", source=self.label, status=status)
+            raise SourceError("source-http-refused", source=self.label, status=status)
         try:
             return json.loads(body, parse_float=Decimal)
         except ValueError:

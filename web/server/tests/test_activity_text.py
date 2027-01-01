@@ -204,8 +204,8 @@ def test_an_entry_its_table_still_makes_reads_as_the_table_makes_it_now():
 # What every writer of a kind records, by key, for the kinds whose words name it.
 RECORDED = {"count": 2, "allow": "read", "added": 3, "source": "Tiingo", "fingerprint": "ab12",
             "from": "Food", "to": "Groceries",
-            "keptFrom": [{"code": "said-keep-parents", "values": {}}],
-            "keptTo": [{"code": "said-years", "values": {"n": 7}}],
+            "keptFrom": [{"code": "entry.keep-parents", "values": {}}],
+            "keptTo": [{"code": "entry.years", "values": {"n": 7}}],
             "name": "Rent", "tool": "list_accounts",
             "why": "restart", "files": 1200, "key": "cd34", "documents": 2, "secrets": 1,
             "subject": "Welcome", "gift": "Kite", "budget": "the budget from 2026",

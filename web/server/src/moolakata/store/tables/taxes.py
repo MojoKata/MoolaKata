@@ -69,7 +69,7 @@ TaxBookAccount = record(
         creates=Via(
             "bookId",
             "configurable",
-            refused="filers-only-accounts",
+            refused="book-accounts-filers-only",
         ),
     ),
     sortings={"default": ("createdAt", "id")},

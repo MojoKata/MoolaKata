@@ -69,14 +69,14 @@ def test_what_is_refused():
     body = f"wpkh({x}/0/*)"
     with pytest.raises(bk.Refused) as e:
         dsc.parse(body + "#aaaaaaaa")
-    assert e.value.code == "descriptor-checksum"
+    assert e.value.code == "descriptor-checksum-mismatch"
     for text, code in (
-        (f"wpkh({x}/0/1)", "descriptor-ending"),
-        (f"sh(wsh(sortedmulti(1,{x}/0/*)))", "descriptor-sh"),
-        ("wpkh(L1aW4aubDFB7yfras2S1mN3bqg9nwySY8nkoLmJebSLD5BWv3ENZ/0/*)", "private-key"),
+        (f"wpkh({x}/0/1)", "descriptor-ending-invalid"),
+        (f"sh(wsh(sortedmulti(1,{x}/0/*)))", "descriptor-sh-unsupported"),
+        ("wpkh(L1aW4aubDFB7yfras2S1mN3bqg9nwySY8nkoLmJebSLD5BWv3ENZ/0/*)", "keys-not-public"),
         (
             "wpkh(xprv9s21ZrQH143K3QTDL4LXw2F7HEK3wJUD2nW2nRk4stbPy6cq3jPPqjiChkVvvNKmPGJxWUtg6LnF5kejMRNNU3TGtRBeJgk33yuGBxrMPHi/0/*)",
-            "private-key",
+            "keys-not-public",
         ),
     ):
         with pytest.raises(bk.Refused) as e:
@@ -92,28 +92,28 @@ def _refusals():
     x = as_xpub(ZPUB)
     tpub = as_version(ZPUB, "043587cf")
     return (
-        (f"wpkh({x}/0/*)#aaaaaaaa", "descriptor-checksum",
+        (f"wpkh({x}/0/*)#aaaaaaaa", "descriptor-checksum-mismatch",
          {}),
-        ("wpkh(é)#aaaaaaaa", "descriptor-character",
+        ("wpkh(é)#aaaaaaaa", "descriptor-character-invalid",
          {}),
-        (f"wpkh({x}/0/*", "descriptor-kind", {}),
+        (f"wpkh({x}/0/*", "descriptor-kind-unsupported", {}),
         ("wpkh(0OIl/0/*)", "descriptor-key-unread",
          {}),
         (f"wpkh({tpub}/0/*)", "testnet", {"what": "keys"}),
-        (f"wpkh({ZPUB}/0/*)", "descriptor-key-kind", {}),
-        (f"tr({x}/0/*,{{pk({x}/1/*)}})", "descriptor-tr-scripts",
+        (f"wpkh({ZPUB}/0/*)", "descriptor-key-not-xpub", {}),
+        (f"tr({x}/0/*,{{pk({x}/1/*)}})", "descriptor-tr-scripts-unsupported",
          {}),
-        (f"sh(wsh(sortedmulti(1,{x}/0/*)))", "descriptor-sh",
+        (f"sh(wsh(sortedmulti(1,{x}/0/*)))", "descriptor-sh-unsupported",
          {}),
-        (f"wsh(pk({x}/0/*))", "descriptor-wsh",
+        (f"wsh(pk({x}/0/*))", "descriptor-wsh-unsupported",
          {}),
-        (f"wsh(multi(3,{x}/0/*,{TR_XPUB}/0/*))", "descriptor-multisig", {}),
-        (f"wsh(multi(1,{x}/0/*,{TR_XPUB}/1/*))", "descriptor-multisig", {}),
-        (f"wsh(multi(0,{x}/0/*))", "descriptor-multisig", {}),
-        (f"wpkh({x}/0/1)", "descriptor-ending", {}),
+        (f"wsh(multi(3,{x}/0/*,{TR_XPUB}/0/*))", "descriptor-multisig-invalid", {}),
+        (f"wsh(multi(1,{x}/0/*,{TR_XPUB}/1/*))", "descriptor-multisig-invalid", {}),
+        (f"wsh(multi(0,{x}/0/*))", "descriptor-multisig-invalid", {}),
+        (f"wpkh({x}/0/1)", "descriptor-ending-invalid", {}),
         # A private key's length whose first character no WIF has is not taken for one.
-        (f"wpkh(X{'1' * 51}/0/*)", "descriptor-key-kind", {}),
-        (f"combo({x}/0/*)", "descriptor-outer", {"outer": "combo"}),
+        (f"wpkh(X{'1' * 51}/0/*)", "descriptor-key-not-xpub", {}),
+        (f"combo({x}/0/*)", "descriptor-outer-unsupported", {"outer": "combo"}),
     )  # fmt: skip
 
 
@@ -162,7 +162,7 @@ def test_a_key_whose_tweak_is_out_of_range_makes_no_taproot_address(monkeypatch)
         with pytest.raises(bk.Refused) as e:
             dsc.taproot(pub)
         assert (e.value.code, e.value.values) == (
-            "descriptor-taproot-key",
+            "descriptor-taproot-key-invalid",
             {},
         )
 
@@ -186,7 +186,7 @@ def test_an_extended_private_key_of_every_kind_is_refused_in_words(version):
     key = as_version(ZPUB, version)
     with pytest.raises(bk.Refused) as e:
         dsc.parse(f"wpkh({key}/0/*)")
-    assert (e.value.code, e.value.values) == ("private-key", XPRV_WORDS)
+    assert (e.value.code, e.value.values) == ("keys-not-public", XPRV_WORDS)
 
 
 # S1.6.3: a WIF private key of each kind, mainnet and testnet, uncompressed (51 characters,
@@ -201,7 +201,7 @@ def test_a_wif_private_key_of_every_kind_is_refused_in_words(prefix, suffix, fir
     assert (len(wif), wif[0] in first) == (51 + len(suffix) // 2, True)
     with pytest.raises(bk.Refused) as e:
         dsc.parse(f"wpkh({wif}/0/*)")
-    assert (e.value.code, e.value.values) == ("private-key", WIF_WORDS)
+    assert (e.value.code, e.value.values) == ("keys-not-public", WIF_WORDS)
 
 
 def test_a_descriptor_copied_across_lines_and_spaces_reads_as_written_whole():
@@ -254,6 +254,6 @@ def test_a_multisig_holds_at_most_15_keys():
     with pytest.raises(bk.Refused) as e:
         dsc.parse(f"wsh(sortedmulti(1,{','.join(k + '/0/*' for k in keys)}))")
     assert (e.value.code, e.value.values) == (
-        "descriptor-multisig",
+        "descriptor-multisig-invalid",
         {},
     )

@@ -66,7 +66,7 @@ class PlanOut(Model):
 def _account(s, c: Caller, account_id: str, need: str = "read") -> tuple[Account, Perms]:
     a, held = access.account(s, c.id, account_id, need)
     if a.type != "529":
-        raise Problem(409, "not-a-529")
+        raise Problem(409, "account-not-529")
     return a, held
 
 
@@ -134,7 +134,7 @@ def _plan_values(ctx, body: EducationPlanRecord, current: str | None = None) -> 
     if body.stateDeduction is not None and body.stateDeduction < 0:
         raise refuse("stateDeduction", "amount-invalid")
     if body.openedOn is not None and body.openedOn > clock.today():
-        raise refuse("openedOn", "date-ahead")
+        raise refuse("openedOn", "date-today-or-earlier-required")
     b = body.beneficiaryId
     if b and b != current and _person_of(ctx.s, ctx.caller, "person", b) is None:
         raise refuse("beneficiaryId", "beneficiary-invalid")
@@ -171,7 +171,7 @@ def _plan_create(ctx, record_id: str, body: EducationPlanRecord) -> None:
 def _plan_editable(ctx, record_id: str) -> EducationPlan:
     plan = ctx.s.get(EducationPlan, record_id)
     if plan is None or plan.deleted:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     _account(ctx.s, ctx.caller, plan.accountId, "write")
     return plan
 
@@ -190,7 +190,7 @@ def _plan_update(ctx, plan: EducationPlan, body: EducationPlanRecord) -> None:
 
 
 def _plan_delete(ctx, plan: EducationPlan) -> None:
-    raise refuse(None, "plan-delete")
+    raise refuse(None, "plan-delete-refused")
 
 
 def _plan_read(ctx, record_id: str) -> PlanOut:
@@ -377,7 +377,7 @@ def _contribution_create(ctx, record_id: str, body: ContributionRecord) -> None:
         if txn is None or txn.deleted or txn.accountId != a.id or txn.amount <= 0:
             raise refuse("transactionId", "contribution-not-found")
         if _tag_of(s, txn.id) is not None:
-            raise refuse("transactionId", "tagged", 409)
+            raise refuse("transactionId", "transaction-tagged-already", 409)
     s.add(Contribution(id=record_id, transactionId=txn.id, fromPersonId=from_person,
                        fiveYear=body.fiveYear))  # fmt: skip
 
@@ -620,7 +620,7 @@ def start_goal(account_id: str, request: Request, c: Caller = Depends(caller)):
         # from that reference, never chosen anew (R3.14).
         b = education.beneficiary(s, education.plan_of(s, a))
         if b is None:
-            raise Problem(409, "no-beneficiary")
+            raise Problem(409, "projection-beneficiary-unset")
         mine = [x.id for x, _ in access.accounts(s, c.id)]
         built = education.accounts_for(s, b.id, mine) or [a.id]
         rows = education.contributions(s, a)

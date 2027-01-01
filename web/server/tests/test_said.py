@@ -13,8 +13,8 @@ from moolakata.ui.conventions import SaidOut, said_out
 
 
 def test_words_are_the_tables_by_their_code_and_values():
-    s = said("said-giving-behind", behind=D("1250.4"), share=D("0.625"))
-    assert s == Said("said-giving-behind", {"behind": D("1250.4"), "share": D("0.625")})
+    s = said("headline.giving-behind", behind=D("1250.4"), share=D("0.625"))
+    assert s == Said("headline.giving-behind", {"behind": D("1250.4"), "share": D("0.625")})
     assert s.plain() == s.text == "Giving is $1,250 behind pace · 62% of the target"
 
 
@@ -27,10 +27,10 @@ def test_sent_as_text_when_a_route_made_them_else_as_code_values_and_pieces():
     """The API sends an amount as its digits (R1.9's exact decimals), never formatted, and the
     words in pieces, the amount its own piece with its style."""
     assert said_out("Federal return is past its due date") == "Federal return is past its due date"
-    got = said_out(said("said-goods-8283", at=D("500")))
+    got = said_out(said("note.goods-8283", at=D("500")))
     assert got == SaidOut(
         text="Goods given this year come to over $500: Form 8283 goes with the return",
-        code="said-goods-8283",
+        code="note.goods-8283",
         values={"at": "500.00"},
         parts=[
             "Goods given this year come to over ",
@@ -42,8 +42,8 @@ def test_sent_as_text_when_a_route_made_them_else_as_code_values_and_pieces():
 
 
 def test_a_lists_entries_carry_their_own_pieces():
-    moves = [words.entry("said-year-move", year=2024, move=D("5")),
-             words.entry("said-year-move", year=2025, move=D("-7"))]  # fmt: skip
+    moves = [words.entry("entry.year-move", year=2024, move=D("5")),
+             words.entry("entry.year-move", year=2025, move=D("-7"))]  # fmt: skip
     got = said_out(said("question.filed-gains-changed", moves=moves, n=2, deleted="no"))
     assert got.text.startswith("Change the realized gains of 2024 by +$5.00 and 2025 by −$7.00")
     entries = got.values["moves"]
@@ -59,7 +59,7 @@ def test_whole_dollars_round_half_up_away_from_zero():
     """`whole` rounds a half to the dollar away from zero, as money is written, never to the
     even dollar."""
     for v, shown in ((D("2.5"), "$3"), (D("-2.5"), "−$3"), (D("3.5"), "$4")):
-        assert said("said-goods-8283", at=v).plain().endswith(f"over {shown}: Form 8283 goes "
+        assert said("note.goods-8283", at=v).plain().endswith(f"over {shown}: Form 8283 goes "
                                                               "with the return")  # fmt: skip
 
 
@@ -67,7 +67,7 @@ def test_a_shown_sign_is_a_plus_for_any_gain_and_none_for_nothing():
     """`signed` puts a plus before every amount above zero, a cent included, and no sign before
     zero."""
     for v, shown in ((D("1"), "+$1.00"), (D("0.01"), "+$0.01"), (D("0"), "$0.00")):
-        assert said("said-year-move", year=2026, move=v).plain() == f"2026 by {shown}"
+        assert said("entry.year-move", year=2026, move=v).plain() == f"2026 by {shown}"
 
 
 def test_the_charts_other_notes_are_the_tables_words():

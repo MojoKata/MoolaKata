@@ -210,20 +210,20 @@ def _codes(rows, goal="retirement", people=1):
         ("2030", "retirement", [("", "mix-points-invalid")]),
         ([{"date": LATER, "mix": MIX}] * 11, "retirement", [("", "mix-points-invalid")]),
         (["2030"], "retirement", [(".0", "input-not-group")]),
-        ([{"mix": MIX}], "retirement", [(".0", "mix-point-when")]),
+        ([{"mix": MIX}], "retirement", [(".0", "mix-point-time-invalid")]),
         ([{"date": LATER, "age": 60, "person": 0, "mix": MIX}], "retirement",
-         [(".0", "mix-point-when")]),
-        ([{"age": 60, "mix": MIX}], "savings", [(".0.age", "not-of-kind"),
-                                                (".0", "mix-point-when")]),
-        ([{"age": 10, "person": 0, "mix": MIX}], "education", [(".0.person", "not-of-kind")]),
+         [(".0", "mix-point-time-invalid")]),
+        ([{"age": 60, "mix": MIX}], "savings", [(".0.age", "field-not-of-kind"),
+                                                (".0", "mix-point-time-invalid")]),
+        ([{"age": 10, "person": 0, "mix": MIX}], "education", [(".0.person", "field-not-of-kind")]),
         ([{"date": LATER, "person": 0, "mix": MIX}], "retirement",
-         [(".0.person", "not-of-kind")]),
+         [(".0.person", "field-not-of-kind")]),
         ([{"date": LATER, "when": 1, "mix": MIX}], "retirement",
-         [(".0.when", "invalid-extra-forbidden")]),
+         [(".0.when", "input.field-unknown")]),
         ([{"date": "", "mix": MIX}], "retirement", [(".0.date", "input-required")]),
         ([{"date": "soon", "mix": MIX}], "retirement", [(".0.date", "date-invalid")]),
         ([{"date": 2030, "mix": MIX}], "retirement", [(".0.date", "date-invalid")]),
-        ([{"date": "2026-10-13", "mix": MIX}], "retirement", [(".0.date", "date-past")]),
+        ([{"date": "2026-10-13", "mix": MIX}], "retirement", [(".0.date", "date-in-past")]),
         ([{"date": "2127-01-01", "mix": MIX}], "retirement", [(".0.date", "date-too-far")]),
         ([{"age": None, "person": 0, "mix": MIX}], "retirement", [(".0.age", "input-required")]),
         ([{"age": 65.5, "person": 0, "mix": MIX}], "retirement",
@@ -281,14 +281,14 @@ def test_a_point_not_after_the_one_before_it_is_refused_at_its_time():
             {"date": "2031-01-01"}]  # fmt: skip
     # 2035, 2035 again, 2029 (Jane at 50), then 2031: after 2029, so it stands.
     assert _order(rows) == [
-        (".1.date", "mix-point-order", {"at": "date"}),
-        (".2.age", "mix-point-order", {"at": "age"}),
+        (".1.date", "mix-point-out-of-order", {"at": "date"}),
+        (".2.age", "mix-point-out-of-order", {"at": "age"}),
     ]
 
 
 def test_an_age_this_year_is_a_point_today_and_an_earlier_one_refused():
     assert _order([{"age": 47, "person": 0}]) == []
-    assert _order([{"age": 46, "person": 0}]) == [(".0.age", "mix-age-reached", {"least": 47})]
+    assert _order([{"age": 46, "person": 0}]) == [(".0.age", "mix-age-below-least", {"least": 47})]
 
 
 def test_an_age_needs_its_persons_birth_year():
@@ -301,7 +301,7 @@ def test_an_age_needs_its_persons_birth_year():
 
 def test_a_refused_point_is_not_compared_with_the_next():
     rows = [{"age": 40, "person": 0}, {"date": "2027-01-01"}]
-    assert _order(rows) == [(".0.age", "mix-age-reached", {"least": 47})]
+    assert _order(rows) == [(".0.age", "mix-age-below-least", {"least": 47})]
 
 
 # ---------- through the API
@@ -362,12 +362,12 @@ def test_a_mix_over_time_is_refused_at_save_by_row(jane):
     refused(_retire(jane, mixOverTime=[{"date": "2031-01-01", "mix": {"usStocks": 90}}]),
             "inputs.mixOverTime.0.mix", "mix-total-invalid")  # fmt: skip
     refused(_retire(jane, mixOverTime=[GLIDE[1], GLIDE[0]]),
-            "inputs.mixOverTime.1.date", "mix-point-order")  # fmt: skip
+            "inputs.mixOverTime.1.date", "mix-point-out-of-order")  # fmt: skip
     refused(_retire(jane, mixOverTime=[{**GLIDE[1], "age": 40}]),
-            "inputs.mixOverTime.0.age", "mix-age-reached")  # fmt: skip
+            "inputs.mixOverTime.0.age", "mix-age-below-least")  # fmt: skip
     r = _retire(jane, mixOverTime=[{**GLIDE[1], "age": 40}])
     assert {k: r.json()["errors"][0][k] for k in ("code", "values")} == {
-        "code": "mix-age-reached",
+        "code": "mix-age-below-least",
         "values": {"least": 47},
     }
 
@@ -379,7 +379,7 @@ def test_a_savings_targets_points_are_dates(jane):
     assert p["result"]["mixByYear"]["cash"][-1] == 1
     aged = {**inputs, "mixOverTime": [{"age": 60, "mix": {"cash": 100}}]}
     refused(make(jane, "Prjct", name="Car", goal="savings", builtOn=TYPED, inputs=aged),
-            "inputs.mixOverTime.0.age", "not-of-kind")  # fmt: skip
+            "inputs.mixOverTime.0.age", "field-not-of-kind")  # fmt: skip
 
 
 def _lisa(jane, born) -> str:

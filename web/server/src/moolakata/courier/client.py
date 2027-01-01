@@ -336,5 +336,5 @@ def call(
             signed.body_hash,
         )
         if not hmac.compare_digest(r.headers.get("MK-Courier-Code", ""), mac(code_key, text)):
-            raise CourierError("answer-unsigned", reason="courier-code-secret")
+            raise CourierError("answer-unsigned", reason="courier-answer-secret-other")
     return out, shown

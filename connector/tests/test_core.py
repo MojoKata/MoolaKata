@@ -27,7 +27,7 @@ def test_words_round_trip_and_catch_a_wrong_word():
     assert words.from_words([x[:4] for x in w]) == key, "the first four letters are enough"
     with pytest.raises(words.PhraseError) as e:
         words.from_words([*w[:-1], "zzzz"])
-    assert str(e.value) == texts.text("phrase-word", {"n": 12, "word": "zzzz"})
+    assert str(e.value) == texts.text("phrase-word-unknown", {"n": 12, "word": "zzzz"})
     with pytest.raises(words.PhraseError, match="must check out"):
         words.from_words([*w[:-1], words.wordlist()[(words.wordlist().index(w[-1]) + 1) % 2048]])
 
@@ -273,7 +273,7 @@ def test_the_socket_commands_talk_to_the_running_connector(tmp_path):
     assert "error" in sock.ask(path, {"command": "unlock", "words": "bad words"})
     # Pairing needs the vault open: the sealing key goes into it.
     refused = sock.ask(path, {"command": "pair", "code": "x"})["error"]
-    assert refused == texts.text("vault-locked-pairing")
+    assert refused == texts.text("pairing-vault-locked")
     assert sock.ask(path, {"command": "unlock", "words": phrase})["locked"] is False
     # Credentials typed here are filed for a Connection the connector knows, bound to the
     # host its settings name (S18.7.3); an unknown one is refused.
@@ -333,7 +333,7 @@ def test_a_changed_server_address_sends_nothing_and_asks_for_the_credentials_aga
     assert sent == ["https://ofx.cu.example/ofx"]
     assert (c.state, c.message_code, c.message_values) == (
         "needs-sign-in",
-        "credentials-host-moved",
+        "credentials-host-changed",
         {"was": "ofx.cu.example", "now": "evil.example"},
     )
     assert core.vault.get("Conn_1") is None, "the old credentials are gone with their binding"
@@ -653,7 +653,7 @@ def test_a_box_older_than_the_credential_held_is_refused(tmp_path):
     assert core.vault.get("Conn_1") == {"appSecret": "s2000"} and c.message_code == "box-older"
     core._collect(c, box(3000, host="evil.example"), "t3")
     assert core.vault.get("Conn_1") == {"appSecret": "s2000"}
-    assert c.message_code == "box-other-server"
+    assert c.message_code == "box-server-other"
     assert len(taken) == 1, "MoolaKata is not told a refused box was taken"
     # The box filed but whose `taken` failed comes back with the same time: it is
     # acknowledged again, nothing else changes, and a failing call stops nothing.
@@ -948,7 +948,9 @@ def test_each_file_is_posted_on_its_own_and_the_report_always_follows(tmp_path):
 
         def run(self, settings, credentials, accounts, http):
             files = [File("Acct_1", n, b"OFX", "ofx") for n in outcomes]
-            return Result("ok", "statements", {"n": 6}, files=files, sign_in="https://x.example/s")
+            return Result(
+                "ok", "connection.statements", {"n": 6}, files=files, sign_in="https://x.example/s"
+            )
 
     core = Core(tmp_path, transport=client.Transport(client.Egress()),
                 drivers={"fetching": Fetching()})  # fmt: skip
@@ -978,7 +980,7 @@ def test_each_file_is_posted_on_its_own_and_the_report_always_follows(tmp_path):
     del outcomes["a.ofx"]
     core.connections.pop("Conn_2")
     core._run(first)
-    assert (len(first.backlog), first.message_code) == (10, "files-dropped")
+    assert (len(first.backlog), first.message_code) == (10, "connection.files-dropped")
     assert first.message_values["names"].startswith("old0.ofx")
 
 

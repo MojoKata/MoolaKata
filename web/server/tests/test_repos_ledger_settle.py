@@ -110,7 +110,7 @@ def test_an_exercise_the_file_doesnt_describe_is_a_warning_and_its_trade_kept_as
                   Row(DAY, "exercise", D(0), fitId="X1", quantity=D(1), relFitId="B1"),
                   name="a.ofx")  # fmt: skip
     assert got.warnings == [
-        Said("said-import-option-undescribed", {"end": "exercise", "date": "2026-10-01"})
+        Said("note.import-option-undescribed", {"end": "exercise", "date": "2026-10-01"})
     ]
     aapl = s.query(Instrument).filter_by(symbol="AAPL").one()
     kept = s.query(Transaction).filter_by(accountId=a.id).one()
@@ -131,10 +131,10 @@ def test_an_options_end_the_account_doesnt_hold_is_named_as_people_read_its_cont
                   name="a.ofx")  # fmt: skip
     assert got.warnings == [
         Said(
-            "said-import-end-unrecorded",
+            "note.import-end-unrecorded",
             {
                 "option": "AAPL 18 Dec 26 250 C",
-                "why": [{"code": "nothing-open", "values": {}}],
+                "why": [{"code": "instrument-not-open", "values": {}}],
                 "end": "expire",
                 "date": "2026-10-01",
             },

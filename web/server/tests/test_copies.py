@@ -127,7 +127,7 @@ def test_wrong_words_are_limited(server, setup):
         == 422
     )
     r = jane.post(f"/ui/api/linked/{link_id}/unlock", json={"words": " ".join(words)})
-    assert r.status_code == 429 and r.json()["code"] == "copy-tries-wrong-paused"
+    assert r.status_code == 429 and r.json()["code"] == "copy-tries-too-many"
     assert int(r.headers["retry-after"]) > 800
 
 
@@ -342,9 +342,9 @@ def test_a_households_color_is_one_of_the_palette_one_per_person_and_stays_with_
     r = create(jane, "LkCol", linkId=link_id, color="c12")
     assert refusal(r) == (
         409,
-        "color-chosen",
+        "color-chosen-already",
         "linkId",
-        msg.text("color-chosen"),
+        msg.text("color-chosen-already"),
     )
     with server.db.read(unscoped="test") as s:
         row = s.query(LinkColor).one()
@@ -357,7 +357,9 @@ def test_a_households_color_is_one_of_the_palette_one_per_person_and_stays_with_
         msg.text("color-fixed"),
     )
     r = change(john, "LkCol", record, linkId=link_id, color="c12")
-    assert r.status_code == 404 and r.json()["errors"][0]["code"] == "not-found", "not theirs"
+    assert r.status_code == 404 and r.json()["errors"][0]["code"] == "resource-not-found", (
+        "not theirs"
+    )
     assert saved(change(jane, "LkCol", record, linkId=link_id, color="c12"))
     homes = jane.get("/ui/api/linked").json()["items"]
     assert homes[0]["color"] == "c12"
@@ -613,15 +615,19 @@ def test_a_linked_users_card_its_worker_refuses_is_this_servers_refusal(server, 
     path = f"/ui/api/persons/{candace}/linked-documents"
 
     def broken(*a, **k):
-        raise workers.WindowError(503, "worker", Said("window-undrawn", {"error": "gone"}))
+        raise workers.WindowError(
+            503, "window-answer-unread", Said("window-undrawn", {"error": "gone"})
+        )
 
     monkeypatch.setattr(workers, "forward", broken)
     r = jane.get(path)
     assert (r.status_code, r.json()["code"]) == (503, "worker")
-    body = json.dumps({"code": "not-found", "detail": msg.text("not-found")}).encode()
+    body = json.dumps(
+        {"code": "resource-not-found", "detail": msg.text("resource-not-found")}
+    ).encode()
     monkeypatch.setattr(workers, "forward", lambda *a, **k: (404, [], iter([body])))
     r = jane.get(path)
-    assert (r.status_code, r.json()["code"]) == (404, "not-found")
+    assert (r.status_code, r.json()["code"]) == (404, "resource-not-found")
 
 
 def test_a_copy_is_shown_unlocked_at_the_time_its_words_opened_it(server, setup):
@@ -925,7 +931,7 @@ def test_five_wrong_words_in_a_row_make_that_person_wait_15_minutes_and_then_cou
     until = now[0] + lcopy.WAIT_SECONDS
     now[0] += 10
     assert _refused(c, tmp_path, "Link_w", public, words, "u1") == (
-        "copy-tries-wrong-paused",
+        "copy-tries-too-many",
         {"n": 5, "pause": 900},
         lcopy.WAIT_SECONDS - 10,
     )

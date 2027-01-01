@@ -77,7 +77,7 @@ def test_a_symbol_is_added_refused_at_its_field_and_removed(browser, emptied):
     page.fill("#f-symbol", "AAPL")
     add.click()
     expect(page.locator("#f-symbol-err")).to_have_text(
-        msg.text("symbol-watched", {"symbol": "AAPL"})
+        msg.text("symbol-watched-already", {"symbol": "AAPL"})
     )
     # A coin's ticker: the switch says so, and the same letters as a share are a coin.
     page.fill("#f-symbol", "aapl")

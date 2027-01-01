@@ -208,8 +208,8 @@ def test_a_givers_holding_is_refused_off_a_gift_and_after_the_day_given_in_its_w
         return _raised(lambda: UI._values(body, "collectibles"))
 
     assert refused(heldFrom=d(2001, 5, 1)) == (
-        422, "not-of-kind", msg.text("not-of-kind"),
-        [("heldFrom", "not-of-kind", msg.text("not-of-kind"))],
+        422, "field-not-of-kind", msg.text("field-not-of-kind"),
+        [("heldFrom", "field-not-of-kind", msg.text("field-not-of-kind"))],
     )  # fmt: skip
     assert refused(heldFrom=d(2024, 1, 11), acquiredHow="gift") == (
         422, "held-from-after", msg.text("held-from-after"),
@@ -385,9 +385,9 @@ def test_a_period_is_refused_where_it_falls_outside_its_home_in_its_words(book):
         p = _lived(s, home, ann, start, end)
         return _raised(lambda: UI._period_owned(ctx, p.id))
 
-    before = ("fromDate", "before-acquired", msg.text("before-acquired"))
-    starts_after = ("fromDate", "after-sold", msg.text("after-sold"))
-    ends_after = ("toDate", "after-sold", msg.text("after-sold"))
+    before = ("fromDate", "date-before-acquired", msg.text("date-before-acquired"))
+    starts_after = ("fromDate", "date-after-sold", msg.text("date-after-sold"))
+    ends_after = ("toDate", "date-after-sold", msg.text("date-after-sold"))
     assert refused(d(2015, 2, 28), d(2015, 12, 31)) == (422, *before[1:], [before])
     assert refused(d(2020, 7, 1)) == (422, *starts_after[1:], [starts_after])
     assert refused(d(2016, 1, 1), d(2020, 7, 1)) == (422, *ends_after[1:], [ends_after])
@@ -470,9 +470,9 @@ def test_a_period_is_only_for_a_home_refused_at_its_home_in_its_words(book):
     """S1.10.4, R3.7: residence periods are a home's; on another item, refused at the item."""
     s, uid = book
     cup = _home(s, _account(s, uid, type="collectibles", name="Coll"), name="Cup")
-    why = msg.text("not-a-home")
+    why = msg.text("item-not-home")
     assert _raised(lambda: _checked(s, uid, cup, _person(s, uid), d(2016, 1, 1))) == (
-        422, "not-a-home", why, [("itemId", "not-a-home", why)]
+        422, "item-not-home", why, [("itemId", "item-not-home", why)]
     )  # fmt: skip
 
 
@@ -504,9 +504,17 @@ def test_a_period_runs_from_a_day_not_ahead_to_one_not_before_it_nor_ahead(book)
     today = clock.today()
     later = today + dt.timedelta(days=1)
     assert _checked(s, uid, home, ann, today, today) is home
-    ahead = ("fromDate", "date-ahead", msg.text("date-ahead"))
+    ahead = (
+        "fromDate",
+        "date-today-or-earlier-required",
+        msg.text("date-today-or-earlier-required"),
+    )
     before = ("toDate", "end-before-start", msg.text("end-before-start"))
-    ends_ahead = ("toDate", "date-ahead", msg.text("date-ahead"))
+    ends_ahead = (
+        "toDate",
+        "date-today-or-earlier-required",
+        msg.text("date-today-or-earlier-required"),
+    )
     assert _raised(lambda: _checked(s, uid, home, ann, later)) == (422, *ahead[1:], [ahead])
     assert _raised(lambda: _checked(s, uid, home, ann, today, today - dt.timedelta(days=1))) == (
         422, *before[1:], [before]
@@ -553,7 +561,7 @@ def test_each_period_made_in_one_save_is_checked_against_its_own_home(jane):
     r = jane.post("/ui/api/save", json={"ops": ops})
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"], e["message"], e["id"]) for e in r.json()["errors"]] == [
-        ("fromDate", "before-acquired", msg.text("before-acquired"), ops[1]["id"])
+        ("fromDate", "date-before-acquired", msg.text("date-before-acquired"), ops[1]["id"])
     ]
 
 

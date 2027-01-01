@@ -145,7 +145,7 @@ def call(srv, link_id: str, path: str, data: dict | None = None) -> dict:
                 row = _get(s, link_id)
                 with contextlib.suppress(LinkError):  # an ended or new link takes no mark
                     lifecycle.apply(row, "not-linked")
-                said.keep(row, "lastError", said.Said("link-gone-there"))
+                said.keep(row, "lastError", said.Said("link-peer-gone"))
                 row.failingSince = row.failingSince or clock.now()
         raise
     if seen and announced and seen[0] == announced:
@@ -176,7 +176,7 @@ def accept_certificate(srv, link_id: str, by: str) -> Link:
     with srv.db.tx(unscoped="links.manage: accept certificate") as s:
         link = _get(s, link_id)
         if not link.peerCertOffered:
-            raise LinkError("no-certificate")
+            raise LinkError("certificate-not-waiting")
         link.peerCert, link.peerCertNext = link.peerCertOffered, None
         link.peerCertOffered = None
         link.failingSince = None
@@ -250,7 +250,7 @@ def invite(srv, by: str) -> tuple[Link, str]:
     with srv.db.tx(unscoped="links.manage: invite") as s:
         address = own_address(s)
         if not address:
-            raise LinkError("no-address")
+            raise LinkError("link-address-unset")
         own = keys.private_key(s, srv.keys.secrets, by)
         fp = keys.fingerprint(keys.raw_public(own.public_key()))
         # A one-time secret (S11.1.1, link-protocol.md §4.1): its size no requirement names, and
@@ -285,7 +285,7 @@ def join(srv, code: str, by: str) -> Link:
     with srv.db.tx(unscoped="links.manage: join") as s:
         address = own_address(s)
         if not address:
-            raise LinkError("no-address")
+            raise LinkError("link-address-unset")
         old = _with_key(s, peer)
         if old is not None:
             lifecycle.step(old.state, old.brokenAt is not None, "link-again")  # or refused
@@ -524,7 +524,7 @@ def end_users(s, link: Link, by: str) -> None:
 def _get(s, link_id: str) -> Link:
     link = s.get(Link, link_id)
     if link is None or link.deleted:
-        raise LinkError("not-found", "link-unknown")
+        raise LinkError("resource-not-found", "link-unknown")
     return link
 
 
@@ -707,7 +707,7 @@ def _exchange(srv, link_id: str) -> None:
                 said.keep(
                     link,
                     "lastError",
-                    said.Said("link-clocks-disagree") if e.code == "clock-skew" else said.of(e),
+                    said.Said("link-clocks-differ") if e.code == "clock-skew" else said.of(e),
                 )
                 link.failingSince = link.failingSince or clock.now()
         raise

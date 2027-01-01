@@ -416,7 +416,7 @@ def test_an_address_past_its_limit_is_refused_unsigned_and_a_key_past_its_own_si
     r = link_side.client.post(path, content=body, headers=link_side.headers(path, body))
     assert r.status_code == 429 and not _signed(r, link_side)
     assert r.json()["code"] == "limit"
-    assert (r.json()["reason"], r.json()["values"]) == ("calls-from-address", {"seconds": 60})
+    assert (r.json()["reason"], r.json()["values"]) == ("address-calls-too-many", {"seconds": 60})
     assert r.headers["retry-after"] == "60"
 
 

@@ -428,7 +428,7 @@ def test_spy_held_by_its_sources_limits_sets_the_source_aside_and_the_shares_dec
 @pytest.mark.parametrize(
     "failure, logged",
     [
-        (SourceError("said-words", words="Quoting answered HTTP 500"), False),
+        (SourceError("entry.words", words="Quoting answered HTTP 500"), False),
         (ValueError("unexpected token"), True),
     ],
 )
@@ -559,7 +559,7 @@ class Quoting(TickerSource):
         if ref.symbol in RAISE:
             raise RAISE[ref.symbol]
         if ref.symbol == "FAIL" or ref.symbol in DOWN:
-            raise SourceError("said-words", words="Quoting answered HTTP 500")
+            raise SourceError("entry.words", words="Quoting answered HTTP 500")
         if ref.symbol == "ODD":
             raise ValueError("unexpected token")
         if ref.symbol == "SLOW":
@@ -807,7 +807,7 @@ def test_the_dev_stub_quotes_on_a_dev_server_alone(market, monkeypatch, dev):
 @pytest.mark.parametrize(
     "failure, logged",
     [
-        (SourceError("said-words", words="Quoting answered HTTP 500"), 0),
+        (SourceError("entry.words", words="Quoting answered HTTP 500"), 0),
         (ValueError("unexpected token"), 1),
     ],
 )

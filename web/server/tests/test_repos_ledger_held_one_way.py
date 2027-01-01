@@ -51,7 +51,7 @@ def test_a_files_buy_to_open_meeting_its_contract_held_short_refuses_the_file(bo
     with pytest.raises(ReadError) as refused:
         _import(book, _open("buy-to-open", DAY, CALL, 1, "O2"), name="b.ofx")
     assert (refused.value.code, refused.value.values) == (
-        "trade-held-other-way",
+        "import-trade-side-other",
         {"symbol": "AAPL 18 Dec 26 250 C", "did": "bought", "date": "2026-10-01",
          "side": "short", "count": "1"},
     )  # fmt: skip
@@ -63,7 +63,7 @@ def test_a_files_sell_to_open_meeting_its_contract_held_long_refuses_the_file(bo
     with pytest.raises(ReadError) as refused:
         _import(book, _open("sell-to-open", DAY, PUT, 1, "O2"), name="b.ofx")
     assert (refused.value.code, refused.value.values) == (
-        "trade-held-other-way",
+        "import-trade-side-other",
         {"symbol": "AAPL 18 Dec 26 250 P", "did": "sold", "date": "2026-10-01",
          "side": "long", "count": "2"},
     )  # fmt: skip

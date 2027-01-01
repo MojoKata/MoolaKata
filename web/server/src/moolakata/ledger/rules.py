@@ -32,7 +32,7 @@ _PLAIN = (
     (
         # (?x), (?a), (?L), (?u) and the like
         re.compile(r"invalid perl operator: \(\?-?[A-Za-z]"),
-        "pattern-flags",
+        "pattern-flags-unsupported",
     ),
 )
 
@@ -43,8 +43,8 @@ class Invalid(ValueError):
 
     # Every code it is made with, so the OpenAPI document lists them (S13.8.3).
     CODES = (
-        "pattern-required", "pattern-too-long", "pattern-empty-re", "pattern-no-lookaround",
-        "pattern-no-atomic", "pattern-flags", "pattern-invalid",
+        "pattern-required", "pattern-too-long", "pattern-re-empty", "pattern-no-lookaround",
+        "pattern-no-atomic", "pattern-flags-unsupported", "pattern-invalid",
     )  # fmt: skip
 
     def __init__(self, code: str, **values: Any):
@@ -75,7 +75,7 @@ def compile_pattern(text: str) -> Any:
         return None
     body = t[3:].strip()
     if not body:
-        raise Invalid("pattern-empty-re")
+        raise Invalid("pattern-re-empty")
     try:
         return re2.compile(body, _OPTIONS)
     except re2.error as e:

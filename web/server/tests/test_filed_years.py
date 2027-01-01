@@ -412,7 +412,7 @@ def test_a_closed_years_question_is_asked_of_the_whole_save_once_its_others_are_
     # The year's move is data beside the words, its own piece of an entry of the list, which
     # the screen draws as an amount (S12.3, S17.3.11).
     [move] = ask["values"]["moves"]
-    assert (move["code"], move["values"]) == ("said-year-move", {"year": 2025, "move": 60})
+    assert (move["code"], move["values"]) == ("entry.year-move", {"year": 2025, "move": 60})
     assert {"value": "move", "text": "+$60.00", "type": "money", "style": "signed"} in move["parts"]
     confirm += [
         {"recordId": x["recordId"], "code": x["code"], "answer": x["answers"][0]["code"]}
@@ -486,8 +486,8 @@ def test_a_closed_years_question_names_each_years_move_and_why_to_close_an_accou
     from moolakata.taxes import closed
 
     entries = [
-        words.entry("said-year-move", year=2024, move=Decimal(-50)),
-        words.entry("said-year-move", year=2025, move=Decimal(60)),
+        words.entry("entry.year-move", year=2024, move=Decimal(-50)),
+        words.entry("entry.year-move", year=2025, move=Decimal(60)),
     ]
     for deleted in (False, True):
         values = {"moves": entries, "n": 2, "deleted": "yes" if deleted else "no"}
@@ -731,7 +731,7 @@ def test_a_routes_refusal_names_the_move_its_amounts_and_to_close_a_deleted_acco
         s.get(Account, w.acct["Second"]["id"]).mark_deleted(jane)
     p = e.value
     assert (p.status, p.code) == (409, "confirmation-needed")
-    moves = [words.entry("said-year-move", year=2025, move=Decimal("-200.00"))]
+    moves = [words.entry("entry.year-move", year=2025, move=Decimal("-200.00"))]
     values = {"moves": moves, "n": 1, "deleted": "yes"}
     (ask,) = p.extra.pop("confirm")
     assert ask == questions.asked("", closed.CODE, values, ("answer.change-them",))

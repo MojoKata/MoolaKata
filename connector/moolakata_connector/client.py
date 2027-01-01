@@ -268,7 +268,7 @@ class Server:
             self.on_cert(r.cert, None)  # the announced key is in use now
         if r.body and not r.typed_json():
             said = texts.text("server-not-json", {"address": p.address})
-            raise ServerError("not-moolakata", said, r.status)
+            raise ServerError("server-not-moolakata", said, r.status)
         out = r.json()
         new = out.get("certificate") if isinstance(out, dict) else None
         if p.cert and isinstance(new, str) and new not in (p.cert, p.cert_next) and self.on_cert:
@@ -322,7 +322,9 @@ def hello(transport: Transport, address: str, pins=None) -> dict:
     # MoolaKata's hello is a JSON object naming its key, sent as `application/json` (protocol
     # §1.4, §4); anything else, at any status, is some other server.
     if not isinstance(out, dict) or not isinstance(out.get("key"), str):
-        raise ServerError("not-moolakata", texts.text("server-not-ours", {"address": address}))
+        raise ServerError(
+            "server-not-moolakata", texts.text("server-not-ours", {"address": address})
+        )
     return out
 
 

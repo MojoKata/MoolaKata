@@ -227,7 +227,7 @@ def _new_id(ctx: Ctx, kind: Kind, record_id: str) -> None:
         raise refuse("id", "id-invalid", kind=kind.prefix)
     made = ids.time_of(record_id)
     if abs(made - clock.now()) > CLOCK_SLACK:
-        raise refuse("id", "id-clock")
+        raise refuse("id", "computer-clock-off")
     if ctx.s.get(kind.entity, record_id) is not None:
         raise refuse("id", "id-taken", 409)
 
@@ -265,7 +265,7 @@ def _may(ctx: Ctx, table, rule: Creates, fields: dict) -> None:
         if held is None:
             if rule.missing:
                 raise refuse(rule.key, rule.missing, 404)
-            raise Problem(404, "not-found")
+            raise Problem(404, "resource-not-found")
         if not getattr(held, rule.permission):
             if rule.refused:
                 raise refuse(rule.key, rule.refused, 403)
@@ -352,7 +352,7 @@ class _Outcome:
 def apply(s: Session, c: Caller, request: Request, body: SaveIn) -> tuple[list[Saved], Ctx]:
     """Apply the ops in `s`, raising one Problem for everything refused (S13.8.11.4, .5)."""
     if len(body.ops) > MAX_OPS:
-        raise Problem(413, "too-many-ops", {"most": MAX_OPS})
+        raise Problem(413, "save-ops-too-many", {"most": MAX_OPS})
     ctx = Ctx(s, c, request, answered(body.confirmation))
     # Foreign keys are checked at the commit, so the order of the ops can't break a reference.
     s.execute(text("PRAGMA defer_foreign_keys = ON"))
@@ -394,7 +394,7 @@ def apply(s: Session, c: Caller, request: Request, body: SaveIn) -> tuple[list[S
             out.ask(first, closed.CODE, closed.values_of(p))
     errors, statuses, stale, asks = out.errors, out.statuses, out.stale, out.asks
     if stale:
-        raise Problem(412, "stale-version", extra={"current": stale})
+        raise Problem(412, "record-version-stale", extra={"current": stale})
     if errors:
         status = statuses.pop() if len(statuses) == 1 else 422
         raise Problem(status, "save-refused", {}, errors)

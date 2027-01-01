@@ -657,7 +657,7 @@ def test_a_workers_folder_past_its_size_is_alerted_to_admins(server, locked, mon
     got = [a for a in alerts.evaluate(server) if a.kind == "link-worker-large"]
     assert [(a.titleCode, json.loads(a.titleValues)) for a in got] == [
         (
-            "alert-link-worker-title",
-            {"name": [msg.entry("said-name", name="doe-parents")], "gb": 10 / 1024**3},
+            "alert.link-worker-title",
+            {"name": [msg.entry("entry.name", name="doe-parents")], "gb": 10 / 1024**3},
         )
     ]

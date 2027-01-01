@@ -93,7 +93,7 @@ class Page:
             return self._said(413, "form-too-large", most=BODY_LIMIT // 1024)
         form = {k: v[0] for k, v in parse_qs(body.decode("utf-8", "replace")).items()}
         if not self.may_try(peer):
-            return self.home("forms-refused-lately", 429)
+            return self.home("form-tries-too-many", 429)
         if not self.window():
             self.wrong(peer)
             return self.home(CLOSED, 403)
@@ -109,11 +109,11 @@ class Page:
             return self.home("code-invalid", 422)
         log.info("took a pairing code on its page, from %s", peer)
         return self.page(
-            texts.text("said-page-took"),
-            texts.text("said-page-took-about"),
+            texts.text("page.took"),
+            texts.text("page.took-about"),
             f'<div class="fingerprint">{e(shown)}</div><p class="small">'
-            f'{shown_html("said-page-took-next")}</p><a class="btn primary wide" href="/">'
-            f"{e(texts.text('said-page-done'))}</a>",
+            f'{shown_html("page.took-next")}</p><a class="btn primary wide" href="/">'
+            f"{e(texts.text('page.done'))}</a>",
         )
 
     def post_unpair(self, form: dict, peer: str) -> Answer:
@@ -132,23 +132,23 @@ class Page:
         state = c.state()
         p = c.pairing
         title, sub = (texts.text(code) for code in TITLES[state])
-        rows = [_row("said-page-state", _pill(state, c.store.open))]
+        rows = [_row("page.state", _pill(state, c.store.open))]
         if p is not None:
             rows.append(
                 _row(
-                    "said-page-this-courier",
+                    "page.this-courier",
                     f'<span class="mono small">{e(keys.short(p.fingerprint))}</span>',
                 )
             )
         if p is not None and p.server_fp:
             rows.append(
                 _row(
-                    "said-page-its-server",
+                    "page.its-server",
                     f'<span class="mono small">{e(keys.short(p.server_fp))}</span>',
                 )
             )
-        version = texts.text("said-page-version-is", {"version": VERSION, "protocol": PROTOCOL})
-        rows.append(_row("said-page-version", e(version)))
+        version = texts.text("page.version-is", {"version": VERSION, "protocol": PROTOCOL})
+        rows.append(_row("page.version", e(version)))
         notice = _notice(texts.text(refused)) if refused else ""
         return self.page(title, sub, notice + "".join(rows) + self._actions(state), status)
 
@@ -156,8 +156,8 @@ class Page:
         left = self.window()
         if not left:
             return f'<p class="small dim">{e(texts.text(CLOSED))}</p>'
-        until = texts.text("page-open-for", {"minutes": math.ceil(left / 60)})
-        said = {code.removeprefix("said-page-"): e(texts.text(code)) for code in PAGE_WORDS}
+        until = texts.text("page.open-for", {"minutes": math.ceil(left / 60)})
+        said = {code.removeprefix("page."): e(texts.text(code)) for code in PAGE_WORDS}
         # The placeholder is the code's form (mkc1.…), no words (S12.15.4).
         pair = (
             '<form method="post" action="/pair"><label class="field">'
@@ -202,13 +202,13 @@ class Page:
 CLOSED = "page-closed"
 # The page's title and the line under it, by Courier's state, as codes of its table.
 TITLES = {
-    "unpaired": ("said-page-unpaired", "said-page-unpaired-about"),
-    "waiting": ("said-page-waiting", "said-page-waiting-about"),
-    "paired": ("said-page-paired", "said-page-paired-about"),
+    "unpaired": ("page.unpaired", "page.unpaired-about"),
+    "waiting": ("page.waiting", "page.waiting-about"),
+    "paired": ("page.paired", "page.paired-about"),
 }
 # The forms' words, by their codes of the table.
-PAGE_WORDS = ("said-page-code-label", "said-page-code-hint", "said-page-pair",
-              "said-page-confirm-label", "said-page-confirm-hint", "said-page-unpair")  # fmt: skip
+PAGE_WORDS = ("page.code-label", "page.code-hint", "page.pair",
+              "page.confirm-label", "page.confirm-hint", "page.unpair")  # fmt: skip
 
 
 def shown_html(code: str, values: dict | None = None) -> str:
@@ -246,7 +246,7 @@ def _row(label: str, value: str) -> str:
 
 def _pill(state: str, unlocked: bool) -> str:
     shown = "unlocked" if state == "paired" and unlocked else state
-    words = e(texts.text("said-page-pill", {"state": shown}))
+    words = e(texts.text("page.pill", {"state": shown}))
     look = {"unlocked": " ok", "paired": " warn"}.get(shown, "")
     return f'<span class="pill{look}">{words}</span>'
 

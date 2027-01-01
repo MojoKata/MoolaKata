@@ -67,7 +67,7 @@ export function looksSecret(text) {
 }
 
 /** A secret typed, refused at once (R3.6), in the server's words for it. @param {string} what */
-const refusal = (what) => text('wallet-secret-typed', { what });
+const refusal = (what) => text('wallet-keys-not-public', { what });
 
 /**
  * The keys box and gap limit, fields of the account's draft in the New account form and the

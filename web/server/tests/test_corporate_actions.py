@@ -46,7 +46,7 @@ def test_an_action_on_a_day_nothing_was_held_is_refused_at_its_instrument(jane):
     bought, nothing was. The refusal as a whole is its first one's code and words (R3.7)."""
     a, fb = _holding(jane)
     r = _action(jane, a, fb, "symbol-change", day="2025-01-01", newSymbol="META")
-    assert _refused(r) == [("instrumentId", "nothing-held", msg.text("nothing-held"))]
+    assert _refused(r) == [("instrumentId", "instrument-not-held", msg.text("instrument-not-held"))]
 
 
 def test_a_refused_action_is_its_first_refusals_code_and_words(server, jane):
@@ -64,11 +64,11 @@ def test_a_refused_action_is_its_first_refusals_code_and_words(server, jane):
     p = refused.value
     assert (p.status, p.code, p.detail) == (
         422,
-        "nothing-held",
-        msg.text("nothing-held"),
+        "instrument-not-held",
+        msg.text("instrument-not-held"),
     )
     assert [e.code for e in p.errors] == [
-        "nothing-held", "ratio-required", "new-symbol-required", "share-required"
+        "instrument-not-held", "ratio-required", "new-symbol-required", "share-required"
     ]  # fmt: skip
 
 
@@ -239,7 +239,7 @@ def test_a_field_the_actions_kind_doesnt_have_is_refused_at_it(jane, kind, field
     a, fb = _holding(jane)
     r = _action(jane, a, fb, kind, **fields, **extra)
     [field] = extra
-    assert _refused(r) == [(field, "not-of-kind", msg.text("not-of-kind"))]
+    assert _refused(r) == [(field, "field-not-of-kind", msg.text("field-not-of-kind"))]
 
 
 def test_undoing_an_action_deletes_its_live_leg_and_no_other_row_pointing_at_it(server, jane):
@@ -291,7 +291,7 @@ def test_an_actions_leg_is_never_let_go_of_its_other_leg(server, jane):
     r = change(jane, "Txn", jane.get(f"/ui/api/transactions/{leg}").json(), transferWithId=None)
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [
-        ("transferWithId", "made-by-an-action")
+        ("transferWithId", "transaction-from-action-fixed")
     ]
     with server.db.read(unscoped="test") as s:
         assert s.get(Transaction, leg).transferId == old

@@ -478,7 +478,7 @@ const copyColumns = (fmt, act, reload, pick) => [
         c.unlocked
           ? html`
             <span class="pill info">unlocked</span><div class="dim">${msg.text(
-              'said-link-locks-in',
+              'label.link-locks-in',
               { by: c.unlockedBy, locks: c.locksInSeconds || 0 },
             )}</div>
           `

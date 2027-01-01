@@ -473,7 +473,7 @@ def refresh(server, ctx: TaskContext | None = None) -> dict:
         if got.outcome in ("failed", "not-listed"):
             # A bad answer fails that source for this instrument, never the refresh (S4.4).
             listed = words.entry(
-                "said-price-not-listed", label=SOURCES[src.name].label, symbol=ask.symbol
+                "state.price-not-listed", label=SOURCES[src.name].label, symbol=ask.symbol
             )
             run["error"] = got.error or listed
             unknown[ask.key] = unknown[ask.key] and got.outcome == "not-listed"

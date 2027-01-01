@@ -137,7 +137,7 @@ def test_fields_marked_first_are_said_in_the_bar(browser, household):
     page.fill("#f-cost-basis", "1.2.3")
     save(page)
     wait(page, BAR, problems)
-    expect(page.locator(BAR)).to_have_text(msg.text("draft-marked"))
+    expect(page.locator(BAR)).to_have_text(msg.text("draft-fields-invalid"))
     assert above_buttons(page) == 0
     assert problems == []
     page.close()

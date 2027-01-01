@@ -46,7 +46,7 @@ def test_read_and_write_shares(server):
     r = change(c["john"], "Acct", acct, lotMethod="lifo")
     assert r.status_code == 403  # a write share doesn't change the account's settings
     r = remove(c["john"], "Acct", acct)
-    assert r.status_code == 403 and r.json()["errors"][0]["code"] == "owner-only-record"
+    assert r.status_code == 403 and r.json()["errors"][0]["code"] == "record-owner-only"
 
 
 def test_groups_via_and_the_higher_level(server, admin_client):
@@ -107,8 +107,8 @@ def test_count_in_my_totals_and_all_my_accounts(server):
     assert sorted(everything["accountIds"]) == sorted([mine["id"], hers["id"]])
     assert everything["value"] == "1010.00"
     r = create(c["jane"], "CntAc", accountId=hers["id"], counted=True)
-    _refused(r, 409, None, "owner-counts",
-             msg.text("owner-counts"))  # fmt: skip
+    _refused(r, 409, None, "own-accounts-choice-fixed",
+             msg.text("own-accounts-choice-fixed"))  # fmt: skip
 
 
 def test_a_portfolio_names_anothers_account_only_to_one_it_is_shared_with_too(server):
@@ -294,26 +294,36 @@ def test_a_grant_names_one_active_user_or_group_once(server, admin_client):
     _refused(create(c["jane"], "AcShr", **grant, groupId=idle["id"]), 422, "groupId",
              "group-inactive", msg.text("group-inactive", {"name": "Idle"}))  # fmt: skip
     first = saved(create(c["jane"], "AcShr", **grant, groupId=g["id"]))
-    _refused(create(c["jane"], "AcShr", **grant, groupId=g["id"]), 409, "groupId", "shared",
-             msg.text("shared"))  # fmt: skip
+    _refused(
+        create(c["jane"], "AcShr", **grant, groupId=g["id"]),
+        409,
+        "groupId",
+        "grantee-shared-already",
+        msg.text("grantee-shared-already"),
+    )
     _refused(change(c["jane"], "AcShr", first, groupId=None, userId=u["bart"].id), 422,
              "userId", "share-fixed",
              msg.text("share-fixed"))  # fmt: skip
     johns = saved(create(c["jane"], "AcShr", **grant, userId=u["john"].id))
-    _refused(create(c["jane"], "AcShr", **grant, userId=u["john"].id), 409, "userId", "shared",
-             msg.text("shared"))  # fmt: skip
+    _refused(
+        create(c["jane"], "AcShr", **grant, userId=u["john"].id),
+        409,
+        "userId",
+        "grantee-shared-already",
+        msg.text("grantee-shared-already"),
+    )
     saved(remove(c["jane"], "AcShr", first))
     gone = {**first, "version": first["version"] + 1}
     _refused(
         change(c["jane"], "AcShr", gone, allow="write"),
         404,
         None,
-        "not-found",
-        msg.text("not-found"),
+        "resource-not-found",
+        msg.text("resource-not-found"),
     )
     never = {**johns, "id": new_id("AcShr")}  # a grant never made
-    _refused(change(c["jane"], "AcShr", never, allow="write"), 404, None, "not-found",
-             msg.text("not-found"))  # fmt: skip
+    _refused(change(c["jane"], "AcShr", never, allow="write"), 404, None, "resource-not-found",
+             msg.text("resource-not-found"))  # fmt: skip
 
 
 def test_a_grant_to_a_linked_server_is_read_only_and_needs_its_link_live(server):
@@ -353,7 +363,7 @@ def test_count_in_my_totals_is_set_once_per_account_and_stays_with_it(server):
     share(c["jane"], "account", other["id"], users={u["john"].id: "read"})
     mine = saved(create(c["john"], "CntAc", accountId=hers["id"], counted=True))
     _refused(create(c["john"], "CntAc", accountId=hers["id"], counted=False), 409, "accountId",
-             "counted-set", msg.text("counted-set"))  # fmt: skip
+             "account-chosen-already", msg.text("account-chosen-already"))  # fmt: skip
     _refused(change(c["john"], "CntAc", mine, accountId=other["id"]), 422, "accountId",
              "counted-fixed", msg.text("counted-fixed"))  # fmt: skip
     mine = saved(change(c["john"], "CntAc", mine, counted=False))
@@ -361,7 +371,7 @@ def test_count_in_my_totals_is_set_once_per_account_and_stays_with_it(server):
     r = change(c["bart"], "CntAc", mine, counted=True)
     assert r.status_code == 404, r.text
     assert [(e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("not-found", msg.text("not-found"))
+        ("resource-not-found", msg.text("resource-not-found"))
     ]
 
 
@@ -538,7 +548,7 @@ def test_a_share_to_the_admins_group_is_refused_at_the_group(server):
     r = create(c["jane"], "AcShr", targetId=a["id"], allow="read", groupId=admins)
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("groupId", "group-admins", msg.text("group-admins"))
+        ("groupId", "group-is-admins", msg.text("group-is-admins"))
     ]
 
 
@@ -564,7 +574,7 @@ def test_include_receipts_on_a_share_to_a_local_user_or_a_group_is_refused_at_it
     def refused(r):
         assert r.status_code == 422, r.text
         assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [
-            ("includeReceipts", "not-of-kind")
+            ("includeReceipts", "field-not-of-kind")
         ]
 
     refused(create(c["jane"], "AcShr", **grant, userId=u["john"].id))
@@ -877,7 +887,7 @@ def test_count_in_my_totals_is_its_receivers_own_even_read_as_the_server(server)
             with pytest.raises(Problem) as refused:
                 sharing._counted_editable(ctx(s, "john"), row["id"])
             assert (refused.value.status, refused.value.code, refused.value.detail) == (
-                404, "not-found", msg.text("not-found"))  # fmt: skip
+                404, "resource-not-found", msg.text("resource-not-found"))  # fmt: skip
         # Bart sets his own on A, which John counts.
         new = new_id("CntAc")
         sharing._counted_create(

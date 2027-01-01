@@ -167,7 +167,7 @@ def test_an_answer_that_isnt_moolakatas_is_read_for_nothing():
         with pytest.raises(client.ServerError) as e:
             client.hello(Answering(status, body), "https://money.lan")
         assert (e.value.code, str(e.value)) == (
-            "not-moolakata",
+            "server-not-moolakata",
             texts.text("server-not-ours", {"address": "https://money.lan"}),
         )
 

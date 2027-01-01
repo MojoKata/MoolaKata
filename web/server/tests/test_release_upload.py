@@ -285,9 +285,9 @@ def test_a_published_versions_build_may_be_uploaded_without_attestation(
     assert not catalog.folder(server.config.data_dir, first.id).exists(), "its files gone"
     # Never the other way round: an unattested upload of its build is refused.
     r = _upload(admin, data, unattested=True)
-    assert (r.status_code, _errors(r)) == (422, [("unattested", "release-attested")])
+    assert (r.status_code, _errors(r)) == (422, [("unattested", "release-attested-already")])
     assert (r.json()["errors"][0]["code"], r.json()["errors"][0]["values"]) == (
-        "release-attested",
+        "release-attested-already",
         {"version": "1.6.0"},
     )
     # Another build of the version is no replacement of it: it sits beside it.
@@ -307,7 +307,7 @@ def test_an_unattested_upload_is_refused_once_an_attested_one_arrived_meanwhile(
     # An attested entry of its build arrives meanwhile, a download say (S11.10.2).
     put_release(server, "1.6.0", build=_build(tmp_path, data), published=LOGGED)
     r = _send(admin, up, data)
-    assert (r.status_code, _errors(r)) == (422, [("unattested", "release-attested")])
+    assert (r.status_code, _errors(r)) == (422, [("unattested", "release-attested-already")])
     path = tmp_path / "again.tar"
     path.write_bytes(data)
     with pytest.raises(catalog.Refused, match="already uploaded"):
@@ -337,9 +337,9 @@ def test_an_unattested_upload_is_refused_when_an_attested_one_arrives_while_it_i
 
     monkeypatch.setattr(bundle, "manifest_of", meanwhile)
     r = _send(admin, up, data)
-    assert (r.status_code, _errors(r)) == (422, [("unattested", "release-attested")])
+    assert (r.status_code, _errors(r)) == (422, [("unattested", "release-attested-already")])
     assert (r.json()["errors"][0]["code"], r.json()["errors"][0]["values"]) == (
-        "release-attested",
+        "release-attested-already",
         {"version": "1.6.0"},
     )
     assert _entry(server, "1.6.0").id == arrived[0]
@@ -366,7 +366,7 @@ def test_an_unattested_entry_installed_as_an_attested_one_arrived_is_removed_aga
     with pytest.raises(catalog.Refused) as e:
         catalog.store(server, path, "1.6.0", ARCH, published=None, by=SYSTEM)
     assert (e.value.code, e.value.values) == (
-        "release-attested",
+        "release-attested-already",
         {"version": "1.6.0"},
     )
     assert _entry(server, "1.6.0").id == arrived[0]
@@ -514,10 +514,10 @@ def test_a_bundle_for_another_architecture_this_servers_own_or_unpublished_is_re
     data = _bundle(tmp_path, "1.5.0-dev", other)
     r = _upload(admin, data, attestation=_proof(signer, "1.5.0-dev", data))
     assert r.status_code == 422, r.text
-    assert _errors(r) == [("bundle", "bundle-arch"), ("unattested", "release-not-published")]
+    assert _errors(r) == [("bundle", "bundle-arch-other"), ("unattested", "release-not-published")]
     words = [e["message"] for e in r.json()["errors"]]
     assert words == [
-        msg.text("bundle-arch", {"arch": ARCH}),
+        msg.text("bundle-arch-other", {"arch": ARCH}),
         msg.text("release-not-published", {"version": "1.5.0-dev"}),
     ]
     r = _upload(admin, b"not a tar at all", unattested=True)
@@ -534,8 +534,8 @@ def test_this_servers_own_release_is_never_uploaded(server, setup, tmp_path):  #
         r = _upload(admin, data, unattested=True)
     finally:
         server.build = None
-    assert (r.status_code, _errors(r)) == (422, [("bundle", "own-release")])
-    assert r.json()["errors"][0]["message"] == msg.text("own-release")
+    assert (r.status_code, _errors(r)) == (422, [("bundle", "bundle-is-own-release")])
+    assert r.json()["errors"][0]["message"] == msg.text("bundle-is-own-release")
 
 
 @pytest.mark.parametrize(
@@ -611,7 +611,7 @@ def test_an_upload_is_its_admins_own_for_an_hour_and_one_at_a_time(
     up = _start(admin, unattested=True).json()["id"]
     upload._ARRIVING.add(up)
     try:
-        assert _send(admin, up, b"x").json()["code"] == "upload-under-way"
+        assert _send(admin, up, b"x").json()["code"] == "upload-started-already"
     finally:
         upload._ARRIVING.discard(up)
 
@@ -641,13 +641,13 @@ def test_a_bundle_this_server_cannot_install_is_refused_at_the_bundle(
     data = _bundle(tmp_path, "1.6.0-dev")
 
     def no_room(*a, **kw):
-        raise bundle.BundleError("said-words", words="no room left")
+        raise bundle.BundleError("entry.words", words="no room left")
 
     monkeypatch.setattr(bundle, "install", no_room)
     r = _upload(admin, data, unattested=True)
     assert (r.status_code, _errors(r)) == (422, [("bundle", "bundle-unusable")])
     assert r.json()["errors"][0]["message"] == (
-        msg.text("bundle-unusable", {"why": [msg.entry("said-words", words="no room left")]})
+        msg.text("bundle-unusable", {"why": [msg.entry("entry.words", words="no room left")]})
     )
     assert _entry(server, "1.6.0-dev") is None
 
@@ -673,7 +673,7 @@ def test_a_bundles_body_is_up_to_a_bundles_size_and_never_counted_in_memory():
     [
         (
             workers.FAILED,
-            msg.entry("said-courier-unpaired"),
+            msg.entry("state.courier-unpaired"),
             "version 1.6.0 could not be fetched (Courier is not paired): upload it in Settings › "
             "Linked Servers",
         ),
@@ -745,7 +745,7 @@ def test_a_releases_mark_is_uploaded_missing_or_none():
         ),
         (
             workers.FAILED,
-            msg.entry("said-courier-unpaired"),
+            msg.entry("state.courier-unpaired"),
             "doe-parents runs version 1.6.0, which could not be fetched (Courier is not paired): "
             "upload it in Settings › Linked Servers.",
         ),

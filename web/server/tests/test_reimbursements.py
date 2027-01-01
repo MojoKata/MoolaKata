@@ -266,11 +266,11 @@ def test_marks_and_pairings_are_checked(server, frozen):
     plain = add(c, acct["id"], "-30.00", "2026-10-03")
     deposit = add(c, acct["id"], "15.00", "2026-10-04")
     r = make(c, "Rmbrs", spendingId=plain["id"], paybackId=deposit["id"], amount="10.00")
-    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "not-reimbursable"
+    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "spending-not-reimbursable"
     r = make(c, "Rmbrs", spendingId=lunch["id"], paybackId=deposit["id"], amount="16.00")
     assert r.status_code == 422 and r.json()["errors"][0]["field"] == "amount"
     r = make(c, "Rmbrs", spendingId=lunch["id"], paybackId=plain["id"], amount="10.00")
-    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "not-a-deposit"
+    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "transaction-not-deposit"
     # Someone else can't pair with the account's spending.
     make_user(server, "john")
     john = sign_in(server, "john")
@@ -292,7 +292,7 @@ def paired(r) -> dict:
 
 AMOUNT_INVALID = (422, "amount", "amount-over-awaited",
                   msg.text("amount-over-awaited"))  # fmt: skip
-NOT_A_DEPOSIT = (422, "paybackId", "not-a-deposit", msg.text("not-a-deposit"))
+NOT_A_DEPOSIT = (422, "paybackId", "transaction-not-deposit", msg.text("transaction-not-deposit"))
 
 
 def test_a_pairing_is_refused_at_its_field_saying_why(server, frozen):
@@ -315,7 +315,11 @@ def test_a_pairing_is_refused_at_its_field_saying_why(server, frozen):
                                    "amount": "10.00", **kw})  # fmt: skip
 
     assert refusal(pair(spendingId=plain["id"])) == (
-        422, "spendingId", "not-reimbursable", msg.text("not-reimbursable"))  # fmt: skip
+        422,
+        "spendingId",
+        "spending-not-reimbursable",
+        msg.text("spending-not-reimbursable"),
+    )
     for back in (plain, nothing, moved_in):
         assert refusal(pair(paybackId=back["id"])) == NOT_A_DEPOSIT, back
     for amount in ("0.00", "-1.00"):

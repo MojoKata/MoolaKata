@@ -63,7 +63,7 @@ class EncodingRefused(Coded):
 
 # Every code the guard stops a call with, one problem each: a job that passes one on refuses
 # with it (courier/protocol.md §7), and a test holds the list to the guard's refusals.
-CODES = frozenset({"host-not-the-jobs", "host-ipv6", "host-no-ipv4", "host-refused",
+CODES = frozenset({"host-not-the-jobs", "host-is-ipv6", "host-no-ipv4", "host-refused",
                    "scheme-refused", "encoding-refused", "answer-too-large"})  # fmt: skip
 
 
@@ -141,7 +141,7 @@ class Guard:
                 raise httpx.ConnectError(f"cannot resolve {host}: {e}") from None
         else:
             if literal.version != 4:
-                raise Refused("host-ipv6", host=host)
+                raise Refused("host-is-ipv6", host=host)
             answers = [str(literal)]
         if not answers:
             raise httpx.ConnectError(f"cannot resolve {host}")

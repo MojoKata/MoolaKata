@@ -104,7 +104,7 @@ def _date(at: str, v, today: dt.date) -> list[FieldError]:
     except ValueError:
         return [FieldError(f"{at}.date", "date-invalid")]
     if d <= today:
-        return [FieldError(f"{at}.date", "date-past")]
+        return [FieldError(f"{at}.date", "date-in-past")]
     if d.year > today.year + 100:
         return [FieldError(f"{at}.date", "date-too-far")]
     return []
@@ -148,10 +148,10 @@ def problems(inputs: dict, goal, today: dt.date) -> list[FieldError]:
         keys = set(row) - {"mix"}
         # Another goal's field is not of this one's kind; any other, not a field at all.
         out += not_of_kind({f"{at}.{k}": row[k] for k in sorted(keys & (OTHERS - reads))})
-        out += [FieldError(f"{at}.{k}", "invalid-extra-forbidden") for k in sorted(keys - OTHERS)]
+        out += [FieldError(f"{at}.{k}", "input.field-unknown") for k in sorted(keys - OTHERS)]
         given = {"date", "age"} & keys & reads
         if len(given) != 1:
-            out.append(FieldError(at, "mix-point-when"))
+            out.append(FieldError(at, "mix-point-time-invalid"))
         elif "date" in given:
             if "person" in row:
                 # A date names no one: whose age is read only beside an age (R3.11).
@@ -181,12 +181,12 @@ def order_problems(rows: list[dict], today: dt.date, births: list[int | None],
                 continue
             least = today.year - births[k]
             if row["age"] < least:
-                out.append(FieldError(f"{at}.age", "mix-age-reached", {"least": least}))
+                out.append(FieldError(f"{at}.age", "mix-age-below-least", {"least": least}))
                 last = None
                 continue
         t = when(row, today, births)
         if last is not None and t <= last:
             kind = "date" if "date" in row else "age"
-            out.append(FieldError(f"{at}.{kind}", "mix-point-order", {"at": kind}))
+            out.append(FieldError(f"{at}.{kind}", "mix-point-out-of-order", {"at": kind}))
         last = t
     return out

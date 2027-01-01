@@ -413,12 +413,12 @@ def tax_notes(gifts: list[Gift]) -> list[Said]:
     goods = [g for g in gifts if g.kind == "goods" and g.deductible]
     out = []
     if sum((g.amount for g in goods), ZERO) > FORM_8283_AT:
-        out.append(said("said-goods-8283", at=FORM_8283_AT))
+        out.append(said("note.goods-8283", at=FORM_8283_AT))
     for g in goods:
         if g.amount > APPRAISAL_AT:
             out.append(
                 said(
-                    "said-goods-appraisal", what=g.record.description, name=g.name, at=APPRAISAL_AT
+                    "note.goods-appraisal", what=g.record.description, name=g.name, at=APPRAISAL_AT
                 )
             )
     return out

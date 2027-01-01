@@ -164,7 +164,7 @@ def _the_giving_line_drawn(browser, h) -> None:
         for a in h.c.get("/ui/api/dashboard").json()["attention"]
         if a["kind"] == "giving-behind"
     ]
-    assert line["text"].startswith("Giving is $") and line["code"] == "said-giving-behind"
+    assert line["text"].startswith("Giving is $") and line["code"] == "headline.giving-behind"
     whole = f"${round(Decimal(str(line['values']['behind']))):,}"
     page, problems = signed_in(browser, h, "/ui/", "main")
     private(page, problems, "/ui/", True)

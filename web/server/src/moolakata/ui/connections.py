@@ -107,7 +107,7 @@ def _address_refused(address: str) -> str | None:
     if u.scheme != "https" or not u.hostname:
         return "settings-address-invalid"
     if "@" in u.netloc:
-        return "settings-address-signed"
+        return "address-has-credentials"
     return None
 
 
@@ -119,9 +119,7 @@ def _check_settings(driver: str, settings: dict) -> dict:
     known = set().union(*SETTINGS.values())
     others = [k for k in settings if k not in shape]
     errors = not_of_kind({f"settings.{k}": settings[k] for k in others if k in known})
-    errors += [
-        FieldError(f"settings.{k}", "invalid-extra-forbidden") for k in others if k not in known
-    ]
+    errors += [FieldError(f"settings.{k}", "input.field-unknown") for k in others if k not in known]
     for key, kind in shape.items():
         v = settings.get(key)
         if kind is int:  # an optional whole number of days
@@ -188,7 +186,7 @@ def _make(s, c: Caller, body: NewConnection, connection_id: str) -> Connection:
     settings = _check_settings(body.driver, body.settings)
     row = manage.paired(s)
     if row is None:
-        raise refuse(None, "no-connector", 409)
+        raise refuse(None, "connector-unpaired", 409)
     twice = s.scalars(
         select(Connection).where(
             Connection.ownerId == c.id,

@@ -195,7 +195,7 @@ export default function Watchlist() {
         ${v
           ? html`<span class="small dim">${
             v.quoting
-              ? msg.text('said-watch-quotes-every', { every: v.quoteMinutes * 60 })
+              ? msg.text('label.watch-quotes-every', { every: v.quoteMinutes * 60 })
               : 'Daily closes'
           }</span>`
           : null}

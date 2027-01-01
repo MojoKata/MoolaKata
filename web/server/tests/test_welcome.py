@@ -181,7 +181,7 @@ def test_a_key_made_meanwhile_turns_the_welcome_into_the_locked_screen(new_serve
     # Asking for a phrase now is refused with why, which the welcome shows (S15.4.4).
     r = c.post("/ui/api/welcome/phrase")
     assert (r.status_code, r.json()["code"]) == (409, "initialized")
-    assert r.json()["detail"] == msg.text("initialized")
+    assert r.json()["detail"] == msg.text("setup-key-exists")
     r = c.post("/ui/api/unlock", json={"phrase": " ".join(phrase.to_words(key))})
     assert r.status_code == 200 and c.get("/ui/api/unlock").json()["needsAdmin"] is True
 
@@ -249,7 +249,7 @@ def test_verify_key_counts_wrong_phrases_by_settings_lockout(admin_client, serve
         admin_client.post("/ui/api/settings/keys/verify", json={"phrase": other}).json()["code"]
         for _ in range(4)
     ]
-    assert codes == ["phrase-wrong", "phrase-wrong", "phrase-wrong", "locked-out"]
+    assert codes == ["phrase-wrong", "phrase-wrong", "phrase-wrong", "phrase-tries-too-many"]
     r = admin_client.post("/ui/api/settings/keys/verify", json={"phrase": "not a phrase"})
     assert r.status_code == 429 and int(r.headers["Retry-After"]) > 23 * 3600, "a day's lock"
 

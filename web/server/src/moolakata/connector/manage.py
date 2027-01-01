@@ -25,7 +25,7 @@ VIA = "the connector"
 class ConnectorError(Exception):
     # Every code it is made with: the routes answer them, so the OpenAPI document lists them
     # (S13.8.3).
-    CODES = ("certificate-unread", "no-address")
+    CODES = ("certificate-unread", "link-address-unset")
 
     def __init__(self, code: str, message: str):
         super().__init__(message)
@@ -106,7 +106,7 @@ def pair_code(srv, by: str) -> tuple[Connector, str]:
         address = own_address(s)
         if not address:
             raise ConnectorError(
-                "no-address",
+                "link-address-unset",
                 "Set the address the connector reaches this server at (Settings › Connector), or "
                 "the public URL, first.",
             )
@@ -478,26 +478,33 @@ def apply_locked(
 
 
 # Every state a Connection reports, by the server's code for the connector's (protocol §4.2):
-# `said-connector-<code>`, the connector's words in the server's table, a test holding the two
-# alike.
+# the `connection.` family's (words.FAMILIES), the connector's words in the server's table, a
+# test holding the two alike. A problem the connector reports has no family there, and takes
+# this one here; a state it reports is of that family already.
 REPORTED = frozenset({
-    "said-connector-credentials-received", "said-connector-credentials-waited",
-    "said-connector-credentials-host-moved", "said-connector-box-other-connector",
-    "said-connector-box-other-server", "said-connector-box-older", "said-connector-driver-failed",
-    "said-connector-file-refused", "said-connector-files-waiting", "said-connector-files-dropped",
-    "said-connector-statements", "said-connector-statements-left-out",
-    "said-connector-ofx-no-account", "said-connector-ofx-not-https", "said-connector-ofx-answered",
-    "said-connector-ofx-sign-in", "said-connector-ofx-second-factor", "said-connector-ofx-refused",
-    "said-connector-ofx-statement-refused", "said-connector-ofx-value-unsendable",
-    "said-connector-ofx-value-line-break", "said-connector-schwab-answered",
-    "said-connector-schwab-no-code", "said-connector-schwab-other-sign-in",
-    "said-connector-schwab-sign-in-expired", "said-connector-schwab-sign-in-refused",
-    "said-connector-schwab-token-refused", "said-connector-host-unresolved",
-    "said-connector-host-refused", "said-connector-host-no-ipv4",
-    "said-connector-host-not-reached", "said-connector-address-not-https",
-    "said-connector-answer-too-slow", "said-connector-answer-too-large",
+    "connection.credentials-received", "connection.credentials-waited",
+    "connection.credentials-host-changed", "connection.box-connector-other",
+    "connection.box-server-other", "connection.box-older", "connection.driver-failed",
+    "connection.file-refused", "connection.files-waiting", "connection.files-dropped",
+    "connection.statements", "connection.statements-left-out",
+    "connection.ofx-no-account", "connection.ofx-not-https", "connection.ofx-http-refused",
+    "connection.ofx-sign-in-refused", "connection.ofx-second-factor-unsupported",
+    "connection.ofx-refused",
+    "connection.ofx-statement-refused", "connection.ofx-value-unsendable",
+    "connection.ofx-value-not-one-line", "connection.schwab-http-refused",
+    "connection.schwab-no-code", "connection.schwab-sign-in-other",
+    "connection.schwab-sign-in-expired", "connection.schwab-sign-in-refused",
+    "connection.schwab-token-refused", "connection.host-unresolved",
+    "connection.host-refused", "connection.host-no-ipv4",
+    "connection.host-not-reached", "connection.address-not-https",
+    "connection.answer-too-slow", "connection.answer-too-large",
 })  # fmt: skip
 VALUE_MOST = 300  # a value's text, as a report may carry it: outside words are cut, not refused
+
+
+def ours_of(code: str) -> str:
+    """The server's code for a state the connector reports by its own code."""
+    return "connection." + code.removeprefix("connection.")
 
 
 def told(rep: dict) -> said.Said | None:
@@ -505,7 +512,7 @@ def told(rep: dict) -> said.Said | None:
     values, in the server's words for that code (S17.3.11). None for a code the server does not
     know, or values its words cannot be made from: the state is still kept."""
     code, values = rep.get("messageCode"), rep.get("messageValues")
-    ours = f"said-connector-{code}"
+    ours = ours_of(code) if isinstance(code, str) else None
     if ours not in REPORTED or not isinstance(values, dict) or len(values) > 10:
         return None
     given = {
@@ -584,7 +591,7 @@ def credential_taken(srv, row: Connector, connection_id: str, at: str | None = N
         c.signInAddress = None
         if c.state in ("new", "needs-sign-in"):
             c.state = "ok"
-            said.keep(c, "message", said.Said("said-connection-credentials"))
+            said.keep(c, "message", said.Said("connection.credentials"))
         return True
 
 
@@ -635,7 +642,7 @@ def sign_in_address(srv, row: Connector, connection_id: str, address: str) -> bo
             return None
         c.signInAddress = address
         c.state = "needs-sign-in"
-        said.keep(c, "message", said.Said("said-connection-sign-in"))
+        said.keep(c, "message", said.Said("connection.sign-in"))
         return True
 
 

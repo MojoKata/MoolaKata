@@ -195,7 +195,7 @@ class ImprovementIn(Model):
 def _account(s, c: Caller, account_id: str, need: str = "read") -> tuple[Account, Perms]:
     a, held = access.account(s, c.id, account_id, need)
     if not assets.is_physical(a.type):
-        raise Problem(409, "not-physical")
+        raise Problem(409, "account-not-physical")
     return a, held
 
 
@@ -410,7 +410,7 @@ def _values(body: ItemIn, account_type: str) -> dict:
     if body.acquiredHow not in HOW:
         e.append(FieldError("acquiredHow", "how-invalid"))
     if body.acquiredOn > clock.today():
-        e.append(FieldError("acquiredOn", "date-ahead"))
+        e.append(FieldError("acquiredOn", "date-today-or-earlier-required"))
     # The giver's holding counts only for a gift, and began before it was given (S1.10.1).
     if body.heldFrom is not None and body.acquiredHow == "gift" and body.heldFrom > body.acquiredOn:
         e.append(FieldError("heldFrom", "held-from-after"))
@@ -619,7 +619,7 @@ def _sale_values(body: ItemRecord) -> dict:
     if body.soldOn < body.acquiredOn:
         raise refuse("soldOn", "sold-before-bought")
     if body.soldOn > clock.today():
-        raise refuse("soldOn", "date-ahead")
+        raise refuse("soldOn", "date-today-or-earlier-required")
     return {"soldOn": body.soldOn, "proceeds": proceeds, "saleFees": fees}
 
 
@@ -705,7 +705,7 @@ def _valuation_checked(body: ValuationRecord) -> None:
     if body.source not in SOURCES:
         raise refuse("source", "source-invalid")
     if body.date > clock.today():
-        raise refuse("date", "date-ahead")
+        raise refuse("date", "date-today-or-earlier-required")
 
 
 def _valuation_create(ctx, record_id: str, body: ValuationRecord) -> None:
@@ -748,7 +748,7 @@ def _improvement_checked(body: ImprovementRecord) -> None:
     if body.amount <= 0:
         raise refuse("amount", "amount-not-positive")
     if body.date > clock.today():
-        raise refuse("date", "date-ahead")
+        raise refuse("date", "date-today-or-earlier-required")
 
 
 def _improvement_create(ctx, record_id: str, body: ImprovementRecord) -> None:
@@ -821,7 +821,9 @@ def _period_owned(ctx, period_id: str) -> None:
         return
     refuse_all(
         [
-            FieldError(field, "after-sold" if word != "starts before" else "before-acquired")
+            FieldError(
+                field, "date-after-sold" if word != "starts before" else "date-before-acquired"
+            )
             for field, word in _outside(it, p)
         ]
     )
@@ -878,7 +880,7 @@ def _period_checked(ctx, body: PeriodRecord, period_id: str, kept: str | None = 
     other periods are checked once the whole save is in."""
     it, a, _ = _item(ctx.s, ctx.caller, body.itemId, "write")
     if a.type != "real-estate":
-        raise refuse("itemId", "not-a-home")
+        raise refuse("itemId", "item-not-home")
     e: list[FieldError] = []
     who = ctx.s.get(Person, body.personId)
     unknown = who is None or who.deleted
@@ -887,11 +889,11 @@ def _period_checked(ctx, body: PeriodRecord, period_id: str, kept: str | None = 
     else:
         e += people.unchoosable(ctx.s, "personId", [who.id], [kept])
     if body.fromDate > clock.today():
-        e.append(FieldError("fromDate", "date-ahead"))
+        e.append(FieldError("fromDate", "date-today-or-earlier-required"))
     if body.toDate is not None and body.toDate < body.fromDate:
         e.append(FieldError("toDate", "end-before-start"))
     elif body.toDate is not None and body.toDate > clock.today():
-        e.append(FieldError("toDate", "date-ahead"))
+        e.append(FieldError("toDate", "date-today-or-earlier-required"))
     refuse_all(e)
     _touched(ctx).add(period_id)
     ctx.verify(f"period-owned:{period_id}", lambda: _period_owned(ctx, period_id))

@@ -152,7 +152,7 @@ def test_an_address_that_is_no_host_to_reach_is_refused_saying_why(address, why)
         with pytest.raises(net.EgressRefused) as e:
             guard.check("peer.lan", 443)
         assert (e.value.code, e.value.values) == (
-            "said-egress-forbidden",
+            "reason.egress-forbidden",
             {"host": "peer.lan", "kind": why},
         )
 
@@ -176,10 +176,10 @@ def test_a_name_with_no_ipv4_address_is_refused_as_is_an_ipv6_literal(answers, n
     use = "courier" if named else None
     with pytest.raises(net.EgressRefused) as e:
         guard.check("peer.lan", 443, use)
-    assert (e.value.code, e.value.values) == ("said-egress-no-ipv4", {"host": "peer.lan"})
+    assert (e.value.code, e.value.values) == ("reason.egress-no-ipv4", {"host": "peer.lan"})
     with pytest.raises(net.EgressRefused) as e:
         guard.check("[2606:4700::1111]", 443, use)
-    assert (e.value.code, e.value.values) == ("said-egress-ipv6", {"host": "[2606:4700::1111]"})
+    assert (e.value.code, e.value.values) == ("reason.egress-ipv6", {"host": "[2606:4700::1111]"})
 
 
 def test_a_name_answering_ipv6_first_is_reached_at_its_ipv4_addresses_in_their_order():

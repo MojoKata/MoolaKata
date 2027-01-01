@@ -478,7 +478,7 @@ def test_a_deleted_documents_file_is_a_part_of_storage_of_its_own_and_prunable(
     r = admin_client.post(
         "/ui/api/settings/storage/prune", json={"categories": [], "deleted": False, "count": 1}
     )
-    assert r.json()["code"] == "nothing-to-prune"
+    assert r.json()["code"] == "prune-categories-missing"
     r = admin_client.post(
         "/ui/api/settings/storage/prune", json={"categories": [], "deleted": True, "count": 1}
     )

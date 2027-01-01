@@ -68,7 +68,7 @@ def _closed_year(move: str) -> dict:
     from moolakata import questions
     from moolakata import words as msg
 
-    values = {"moves": [msg.entry("said-year-move", year=2025, move=move)], "n": 1,
+    values = {"moves": [msg.entry("entry.year-move", year=2025, move=move)], "n": 1,
               "deleted": "no"}  # fmt: skip
     return {"confirm": [questions.asked("", "question.filed-gains-changed", values)]}
 

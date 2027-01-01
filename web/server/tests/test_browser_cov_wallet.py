@@ -74,7 +74,7 @@ def test_the_keys_box_clears_each_kind_of_secret_before_anything_is_sent(browser
     ]
     for text, what in cases:
         box.fill(text)
-        expect(err).to_have_text(msg.text("wallet-secret-typed", {"what": what}))
+        expect(err).to_have_text(msg.text("wallet-keys-not-public", {"what": what}))
         expect(box).to_have_value("")
     # Words broken by other text, twice over, are no phrase.
     box.fill("abandon abandon 1x2 bc1q9 about abandon zz9 about")

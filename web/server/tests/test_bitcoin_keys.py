@@ -88,7 +88,7 @@ def test_a_segwit_version_not_read_is_refused_saying_so(version, length):
     with pytest.raises(bk.Refused) as e:
         bk.address_script(bk.segwit_encode(version, bytes(length)))
     assert (e.value.code, e.value.values) == (
-        "address-segwit-version",
+        "address-version-unsupported",
         {},
     )
 
@@ -124,7 +124,7 @@ def test_an_extended_private_key_is_refused_even_past_the_secret_check():
     with pytest.raises(bk.Refused) as e:
         bk.extended(xprv)
     assert (e.value.code, e.value.values) == (
-        "private-key",
+        "keys-not-public",
         {"where": "key"},
     )
 
@@ -250,17 +250,35 @@ def test_each_kind_of_mainnet_address_reads_as_its_script(address, script):
 
 TESTNET_WORDS = {"what": "addresses"}
 OTHER_NETWORKS = {
-    "testnet P2PKH, m": (bk.b58check_encode(b"\x6f" + bytes(20)), "testnet", TESTNET_WORDS),
-    "testnet P2PKH, n": (bk.b58check_encode(b"\x6f" + b"\xff" * 20), "testnet", TESTNET_WORDS),
-    "testnet P2SH, 2": (bk.b58check_encode(b"\xc4" + bytes(20)), "testnet", TESTNET_WORDS),
-    "testnet segwit, tb1": (bk.segwit_encode(0, bytes(20), "tb"), "testnet", TESTNET_WORDS),
-    "regtest segwit, bcrt1": (bk.segwit_encode(0, bytes(20), "bcrt"), "testnet", TESTNET_WORDS),
-    "regtest in capitals": (bk.segwit_encode(0, bytes(20), "bcrt").upper(), "testnet",
-                            TESTNET_WORDS),
+    "testnet P2PKH, m": (
+        bk.b58check_encode(b"\x6f" + bytes(20)),
+        "keys-not-mainnet",
+        TESTNET_WORDS,
+    ),
+    "testnet P2PKH, n": (
+        bk.b58check_encode(b"\x6f" + b"\xff" * 20),
+        "keys-not-mainnet",
+        TESTNET_WORDS,
+    ),
+    "testnet P2SH, 2": (bk.b58check_encode(b"\xc4" + bytes(20)), "keys-not-mainnet", TESTNET_WORDS),
+    "testnet segwit, tb1": (
+        bk.segwit_encode(0, bytes(20), "tb"),
+        "keys-not-mainnet",
+        TESTNET_WORDS,
+    ),
+    "regtest segwit, bcrt1": (
+        bk.segwit_encode(0, bytes(20), "bcrt"),
+        "keys-not-mainnet",
+        TESTNET_WORDS,
+    ),
+    "regtest in capitals": (
+        bk.segwit_encode(0, bytes(20), "bcrt").upper(),
+        "keys-not-mainnet",
+        TESTNET_WORDS,
+    ),
     # Another coin's Base58Check: a Dash address starts with X.
-    "another coin's": (bk.b58check_encode(b"\x4c" + bytes(20)), "bitcoin-address-invalid",
-                       {}),
-}  # fmt: skip
+    "another coin's": (bk.b58check_encode(b"\x4c" + bytes(20)), "bitcoin-address-invalid", {}),
+}
 
 
 @pytest.mark.parametrize("what", OTHER_NETWORKS)

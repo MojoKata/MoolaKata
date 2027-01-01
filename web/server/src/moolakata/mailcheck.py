@@ -61,7 +61,7 @@ def _value(key: str, spec: dict, v, address: str | None):
                 "mail-value-too-long", "mail-text-above-maximum", key=key, most=spec["most"]
             )
         if CONTROL.search(v):
-            raise Invalid("mail-value-line-break", "mail-text-line-break", key=key)
+            raise Invalid("mail-value-not-one-line", "mail-text-not-one-line", key=key)
         return v
     if k == "link":
         if v is None and spec.get("blank"):
@@ -106,10 +106,10 @@ def _values(what: dict, specs: dict, values, address: str | None) -> dict:
     (`of` its key, `entry` yes), as the refusal's words name it."""
     if not isinstance(values, dict):
         raise Invalid("mail-values-not-keyed", "mail-values-invalid", **what)
-    missing = [words.entry("said-name", name=k) for k in specs if k not in values]
+    missing = [words.entry("entry.name", name=k) for k in specs if k not in values]
     if missing:
         raise Invalid("mail-value-missing", "mail-values-missing", **what, keys=missing)
-    extra = [words.entry("said-name", name=k) for k in sorted(k for k in values if k not in specs)]
+    extra = [words.entry("entry.name", name=k) for k in sorted(k for k in values if k not in specs)]
     if extra:
         raise Invalid("mail-value-extra", "mail-values-extra", **what, keys=extra)
     return {k: _value(k, s, values[k], address) for k, s in specs.items()}

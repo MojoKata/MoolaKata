@@ -218,7 +218,7 @@ class Vault:
         # Open, the vault's own fingerprint is the one its key gave; locked, the one beside it.
         held = self._fp or self._stored()
         if held != fingerprint(key):
-            raise VaultError("words-other-vault", "another vault's")
+            raise VaultError("words-vault-other", "another vault's")
         return key
 
     def lock(self) -> None:

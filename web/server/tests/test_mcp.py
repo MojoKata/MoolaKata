@@ -456,7 +456,7 @@ def test_an_account_outside_a_chosen_items_token_is_refused_saying_so(server, ja
 
 def test_an_item_outside_a_chosen_items_token_is_not_found_as_the_screens_answer_one(server, jane):
     """An account or portfolio a chosen-items token doesn't read is not found to it, as the
-    screens answer one the user doesn't read (404, `not-found`): it isn't told the item is
+    screens answer one the user doesn't read (404, `resource-not-found`): it isn't told the item is
     there. Everything else it reads, and a token for everything reads all."""
     from moolakata.errors import Problem
 
@@ -468,7 +468,7 @@ def test_an_item_outside_a_chosen_items_token_is_not_found_as_the_screens_answer
         jane.get(f"/ui/api/accounts/{acct['id']}/holdings"),
         jane.get(f"/ui/api/portfolios/{port['id']}"),
     ]
-    assert [(r.status_code, r.json()["code"]) for r in screens] == [(404, "not-found")] * 2
+    assert [(r.status_code, r.json()["code"]) for r in screens] == [(404, "resource-not-found")] * 2
 
     w = mcp.Who(token=None, caller=None, chosen={"account": {"Acct_a"}, "portfolio": {"Portf_a"}})
     with pytest.raises(Problem) as account:

@@ -117,7 +117,7 @@ class Guard:
         with self._lock:
             allowed, named = host in self._hosts, host in self._named.get(use or "", ())
         if not allowed:
-            raise EgressRefused("said-egress-host-unset", host=host)
+            raise EgressRefused("reason.egress-host-unset", host=host)
         try:
             literal = ipaddress.ip_address(host.strip("[]").split("%")[0])
         except ValueError:
@@ -127,7 +127,7 @@ class Guard:
                 raise httpx.ConnectError(f"cannot resolve {host}: {e}") from None
         else:
             if literal.version != 4:
-                raise EgressRefused("said-egress-ipv6", host=host)
+                raise EgressRefused("reason.egress-ipv6", host=host)
             answers = [str(literal)]
         if not answers:
             raise httpx.ConnectError(f"cannot resolve {host}")
@@ -142,11 +142,11 @@ class Guard:
             if addr.version == 4:
                 addrs.append(addr)
         if not addrs:
-            raise EgressRefused("said-egress-no-ipv4", host=host)
+            raise EgressRefused("reason.egress-no-ipv4", host=host)
         for a in addrs if not named else ():
             why = _forbidden(a)
             if why:
-                raise EgressRefused("said-egress-forbidden", host=host, kind=why)
+                raise EgressRefused("reason.egress-forbidden", host=host, kind=why)
         return [str(a) for a in addrs]
 
     def using(self, use: str | None) -> Using:
@@ -328,7 +328,7 @@ class _Transport(httpx.BaseTransport):
     def handle_request(self, request: httpx.Request) -> httpx.Response:
         url = request.url
         if url.scheme not in ("https", "http"):
-            raise EgressRefused("said-egress-scheme", scheme=url.scheme)
+            raise EgressRefused("reason.egress-scheme", scheme=url.scheme)
         response = self._inner.handle_request(request)
         coding = response.headers.get("content-encoding", "identity").strip().lower() or "identity"
         if coding not in CODINGS:

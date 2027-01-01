@@ -363,7 +363,7 @@ def _out(s, link: Link, srv) -> LinkOut:
 
 
 def _problem(e: LinkError) -> Problem:
-    if e.code == "not-found":  # this server's own link, not there: its own refusal
+    if e.code == "resource-not-found":  # this server's own link, not there: its own refusal
         return refuse(None, "link-not-found", 404)
     status = 502 if e.code == "unreachable" else 422
     return passed_on("code" if e.code.startswith("code") else None, e, status)
@@ -426,7 +426,7 @@ def join(body: JoinIn, request: Request, c: Caller = Depends(admin)):
         return _out(s, s.get(Link, link.id), srv)
 
 
-LOCAL = ("not-found", "state-invalid", "not-requested")
+LOCAL = ("resource-not-found", "state-invalid", "link-not-requested")
 
 
 def _act(request: Request, c: Caller, link_id: str, fn) -> LinkOut:
@@ -727,7 +727,7 @@ def copy_key_saved(link_id: str, request: Request, c: Caller = Depends(admin)):
         if link is None or link.deleted:
             raise Problem(404, "link-not-found")
         if not link.copyPublicKey:
-            raise Problem(409, "no-key")
+            raise Problem(409, "copy-access-key-unset")
 
     def work(job) -> dict:
         # A failure is recorded on the link, and the next hourly exchange tries again.

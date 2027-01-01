@@ -103,7 +103,7 @@ def test_a_password_changed_while_it_was_checked_is_not_signed_in_with(client, s
 
     monkeypatch.setattr(passwords, "verify", verify)
     r = client.post("/ui/api/session", json={"login": "dot", "password": PW})
-    assert r.status_code == 401 and r.json()["code"] == "bad-credentials"
+    assert r.status_code == 401 and r.json()["code"] == "sign-in-credentials-wrong"
 
 
 # ---------- a new password is hashed outside the write lock (S13.7.3) ----------

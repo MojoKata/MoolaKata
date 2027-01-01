@@ -133,7 +133,7 @@ def test_every_code_named_is_in_the_table():
     named = _named()
     # The egress module's refusals of the protocol's own (a host refused) are named by its
     # module, a job's by theirs: both kinds are gathered.
-    assert {"unsigned", "host-refused", "mail-value-not-text", "page-open-for"} <= named
+    assert {"unsigned", "host-refused", "mail-value-not-text", "page.open-for"} <= named
     assert not named - set(texts.TABLE), sorted(named - set(texts.TABLE))
 
 
@@ -198,7 +198,7 @@ def test_every_refusal_is_in_the_protocols_table():
     import re
 
     listed = set(re.findall(r"`([a-z0-9-]+)`", table.split("| Code | When |", 1)[1]))
-    made = _refusal_codes() | {"github-download-short"}  # a file that ended short, passed on
+    made = _refusal_codes() | {"github-download-too-short"}  # a file that ended short, passed on
     assert {"call-not-object", "mail-value-not-text", "host-refused"} <= made
     assert not made - listed, sorted(made - listed)
     fields = {

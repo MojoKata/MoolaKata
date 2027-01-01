@@ -250,7 +250,7 @@ def view(s, srv) -> CourierOut:
     )
 
 
-STATUS = {"not-found": 404, "not-confirmed": 409, "host-changed": 422, "box-invalid": 422}
+STATUS = {"resource-not-found": 404, "not-confirmed": 409, "host-changed": 422, "box-invalid": 422}
 # Courier's refusals of what a box holds, at the dialog's field that typed it: a price source's
 # key (S4.2.3), in the words of the browser's own check (`keyProblem`).
 AT_FIELD = {"price-key-invalid": "apiKey"}

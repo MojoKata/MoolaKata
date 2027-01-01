@@ -255,12 +255,12 @@ def test_a_plan_never_goes_to_a_server_one_of_its_receivers_is_a_user_of(doe):
     with doe.server.db.tx(unscoped="test: Lisa is their user") as s:
         s.get(User, there["lisa"]).personId = doe.lisa
     r = make(doe.jane, "GfPln", occasion="birthday", receivers=[doe.lisa], readers=[there["ann"]])
-    assert refused(r) == [("readers", "reader-receives")]
+    assert refused(r) == [("readers", "reader-is-receiver")]
     p = plan(doe.jane, [doe.bart], readers=[there["ann"]])
     assert p["id"] in _sent(doe.server, there["link"])[0]
     r = change(doe.jane, "GfPln", p, receivers={"add": [doe.lisa], "remove": []},
                occasion="holiday", holiday="christmas")  # fmt: skip
-    assert refused(r) == [("readers", "reader-receives")]
+    assert refused(r) == [("readers", "reader-is-receiver")]
     with doe.server.db.tx(unscoped="test: Bart joins as their user") as s:
         s.get(User, there["bart"]).personId = doe.bart
     assert p["id"] not in _sent(doe.server, there["link"])[0]

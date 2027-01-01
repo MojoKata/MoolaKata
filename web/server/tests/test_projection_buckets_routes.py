@@ -93,12 +93,12 @@ def test_a_retirements_typed_amount_is_three_a_blank_none(server, jane):
         0.0, [300.0], 200.5,
     )  # fmt: skip
     assert p["result"]["start"] == Decimal("500.50")
-    refused(_retire(jane, {"kind": "typed", "amount": 500}), "builtOn.amount", "not-of-kind")
+    refused(_retire(jane, {"kind": "typed", "amount": 500}), "builtOn.amount", "field-not-of-kind")
     refused(_retire(jane, {"kind": "typed", "free": "lots"}), "builtOn.free", "amount-not-amount")
     refused(_retire(jane, {"kind": "typed", "taxable": -1}), "builtOn.taxable", "amount-not-amount")
     saving = {"target": 1000, "date": "2030-01-01", "monthly": 0, "fees": 0.1}
     refused(make(jane, "Prjct", name="Car", goal="savings", builtOn={**TYPED, "taxable": 1},
-                 inputs=saving), "builtOn.taxable", "not-of-kind")  # fmt: skip
+                 inputs=saving), "builtOn.taxable", "field-not-of-kind")  # fmt: skip
 
 
 def test_nothing_typed_is_nothing_held(jane):
@@ -144,7 +144,7 @@ def test_another_goal_reads_no_draw_from_order_and_no_tax_rate(jane, goal):
     )  # fmt: skip
     r = make(jane, "Prjct", name="Goal", goal=goal, builtOn=TYPED,
              inputs={**inputs, "drawFrom": ["taxable", "deferred", "free"]})  # fmt: skip
-    refused(r, "inputs.drawFrom", "not-of-kind")
+    refused(r, "inputs.drawFrom", "field-not-of-kind")
     r = make(jane, "Prjct", name="Goal", goal=goal, builtOn=TYPED,
              inputs={**inputs, "overrides": {"incomeTaxRate": 10}})  # fmt: skip
     refused(r, "inputs.overrides.incomeTaxRate", "input-unknown")
@@ -232,7 +232,7 @@ def test_whose_is_of_a_retirements_typed_amount_alone(jane):
             "person-not-of-projection")  # fmt: skip
     saving = {"target": 1000, "date": "2030-01-01", "monthly": 0, "fees": 0.1}
     refused(make(jane, "Prjct", name="Car", goal="savings", builtOn={**TYPED, "whose": 0},
-                 inputs=saving), "builtOn.whose", "not-of-kind")  # fmt: skip
+                 inputs=saving), "builtOn.whose", "field-not-of-kind")  # fmt: skip
 
 
 def test_a_couples_tax_deferred_contribution_is_whose_it_is_chosen(server, jane):

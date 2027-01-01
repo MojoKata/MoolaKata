@@ -360,7 +360,7 @@ def test_a_copys_release_runs_only_when_it_may(server, setup, dated):  # noqa: F
     assert look().missing("doe-parents").plain() == OFF
     _downloads(server, True)
     assert look().state == workers.DOWNLOADING
-    catalog.fetches(dated).failed["1.6.0"] = msg.entry("said-attest-missing")
+    catalog.fetches(dated).failed["1.6.0"] = msg.entry("reason.attest-missing")
     assert look().missing("doe-parents").plain() == (
         "doe-parents runs version 1.6.0, which could not be fetched (its attestation is "
         "missing): upload it in Settings › Linked Servers."

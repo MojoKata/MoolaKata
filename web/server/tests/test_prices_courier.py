@@ -103,10 +103,10 @@ def test_what_was_not_asked_is_ignored_and_what_was_asked_and_not_answered_is_un
         (entry("no-close"), "no-close", None, 0),
         (entry("unasked"), "unasked", None, 0),
         (entry("failed", error="Tiingo answered\nHTTP 500"), "failed",
-         msg.entry("said-words", words="Tiingo answered HTTP 500"), 0),
-        (entry("failed", error="x" * 300), "failed", msg.entry("said-words", words="x" * 200), 0),
-        (entry("failed"), "failed", msg.entry("said-price-courier-failed"), 0),
-        (entry("failed", error=5), "failed", msg.entry("said-price-courier-failed"), 0),
+         msg.entry("entry.words", words="Tiingo answered HTTP 500"), 0),
+        (entry("failed", error="x" * 300), "failed", msg.entry("entry.words", words="x" * 200), 0),
+        (entry("failed"), "failed", msg.entry("state.price-courier-failed"), 0),
+        (entry("failed", error=5), "failed", msg.entry("state.price-courier-failed"), 0),
         (entry("limited", until="2026-10-14T22:01:00+00:00"), "limited", None, 60),
         (entry("limited", until="2026-10-14T21:00:00+00:00"), "limited", None, 0),
         (entry("limited", until="3026-10-14T22:00:00+00:00"), "limited", None, 86400),
@@ -338,7 +338,7 @@ def test_a_source_held_back_longer_or_outside_a_task_is_set_aside_for_the_run():
 
 def test_a_call_that_fails_fails_the_source_for_the_rest_of_the_run():
     a, b = src("a"), src("b")
-    built = {a.id: Scripted(SourceError("said-courier-locked")), b.id: Scripted()}
+    built = {a.id: Scripted(SourceError("state.courier-locked")), b.id: Scripted()}
     items = [(asking.Ask(k, "X", "etf"), [a, b]) for k in ("k1", "k2")]
     seen, _ = run(items, built)
     assert seen == [("k1", "a", "failed"), ("k2", "a", "failed"), ("k1", "b", "ok"),

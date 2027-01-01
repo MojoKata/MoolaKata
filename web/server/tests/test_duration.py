@@ -34,7 +34,7 @@ MOST = {"most": 52 * 7 * 86400}
         ("3", "duration-unread", {"part": "3"}),
         ("2x", "duration-unit-unknown", {"unit": "x"}),
         ("1d 2d", "duration-unit-twice", {"unit": "d"}),
-        ("4h 2d", "duration-order", {}),
+        ("4h 2d", "duration-units-out-of-order", {}),
         ("0d", "duration-too-short", {"least": 60}),
         ("0d 0m", "duration-too-short", {"least": 60}),
         ("1 day", "duration-unit-unknown", {"unit": "day"}),

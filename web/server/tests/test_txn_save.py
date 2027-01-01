@@ -156,7 +156,7 @@ def test_left_out_of_a_budget_from_the_transactions_draft(server, frozen):
     assert row["leftOut"]
     other = make(c, "Bdgt", name="Other", accountIds=[]).json()
     r = change(c, "Txn", t, leftOutOf={"add": [other["id"]], "remove": []})
-    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "not-in-budget"
+    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "budget-not-counting"
     # Counted again, then left out once more: the same leave-out comes back.
     t = saved(change(c, "Txn", t, leftOutOf={"add": [], "remove": [b["id"]]}))
     assert t["leftOutOf"] == []
@@ -245,8 +245,8 @@ def test_left_out_by_one_who_writes_the_budget_and_counted_again(server, frozen)
     others = [make(john, "Bdgt", name=n, accountIds=[]).json()["id"] for n in ("Other", "Third")]
     r = change(john, "Txn", t, leftOutOf={"add": others, "remove": []})
     assert sorted(_errors(r)) == [
-        ("leftOutOf", "not-in-budget", msg.text("not-in-budget", {"name": "Other"})),
-        ("leftOutOf", "not-in-budget", msg.text("not-in-budget", {"name": "Third"})),
+        ("leftOutOf", "budget-not-counting", msg.text("budget-not-counting", {"name": "Other"})),
+        ("leftOutOf", "budget-not-counting", msg.text("budget-not-counting", {"name": "Third"})),
     ]
     t = saved(change(john, "Txn", t, leftOutOf={"add": [b["id"]], "remove": []}))
     t = saved(change(john, "Txn", t, leftOutOf={"add": [], "remove": [b["id"]]}))
@@ -314,7 +314,7 @@ def test_a_transfer_matched_by_hand_names_a_live_half_of_another_account_moving_
                  price="50", fees="0")  # fmt: skip
     short = add(c, sav["id"], "-49.00", "2026-10-20")
     unknown = ("transferWithId", "transaction-unknown", msg.text("transaction-unknown"))
-    apart = ("transferWithId", "not-a-transfer", msg.text("not-a-transfer"))
+    apart = ("transferWithId", "transaction-not-transfer", msg.text("transaction-not-transfer"))
     for other, refusal in (
         (new("Txn"), unknown),
         (gone["id"], unknown),
@@ -608,7 +608,7 @@ def test_a_transaction_or_part_deleted_or_never_made_is_not_found(server, frozen
         for r in (change(c, entity, record, memo="again"), remove(c, entity, record)):
             assert r.status_code == 404, r.text
             assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-                (None, "not-found", msg.text("not-found"))
+                (None, "resource-not-found", msg.text("resource-not-found"))
             ], record["id"]
 
 
@@ -941,12 +941,12 @@ def test_only_a_split_has_a_ratio_and_a_split_is_a_corporate_action(server, froz
     trade = {"accountId": brk, "date": "2026-10-02", "amount": "-100.00", "symbol": "VTI",
              "quantity": "5", "price": "20", "fees": "0"}  # fmt: skip
     r = make(c, "Txn", **trade, kind="buy", splitRatio="2")
-    assert _errors(r) == [("splitRatio", "not-of-kind", msg.text("not-of-kind"))]
+    assert _errors(r) == [("splitRatio", "field-not-of-kind", msg.text("field-not-of-kind"))]
     r = make(c, "Txn", **{**trade, "amount": "0.00"}, kind="split", splitRatio="2")
     assert _errors(r)[0] == (
         "kind",
-        "corporate-kind",
-        msg.text("corporate-kind"),
+        "kind-corporate-elsewhere",
+        msg.text("kind-corporate-elsewhere"),
     )
 
 
@@ -1012,7 +1012,7 @@ def test_shares_moved_in_have_their_lots_basis_together(server, frozen):
     saved(edit(c, "Txn", path, transferLots=[typed[0], {**typed[1], "costBasis": None}]))
     assert c.get(path).json()["costBasis"] is None
     assert _errors(edit(c, "Txn", path, costBasis="900.00")) == [
-        ("costBasis", "basis-on-lots", msg.text("basis-on-lots"))
+        ("costBasis", "basis-not-on-lots", msg.text("basis-not-on-lots"))
     ]
     assert _lots_made(server, t["id"]) == [
         ("2020-01-02", 2, 100, False, False),
@@ -1117,7 +1117,7 @@ def test_a_kind_changed_is_checked_where_it_may_be(server, frozen):
     t = add(c, chk, "10.00", "2026-09-01", kind="deposit")
     path = f"/ui/api/transactions/{t['id']}"
     for kind, code in (("capital-gain", "capital-gain-needs-investing"),
-                       ("split", "corporate-kind"),
+                       ("split", "kind-corporate-elsewhere"),
                        ("reinvest", "kind-needs-investing-trades")):  # fmt: skip
         r = edit(c, "Txn", path, kind=kind)
         assert [(e["field"], e["code"]) for e in r.json()["errors"]][:1] == [("kind", code)], kind
@@ -1201,7 +1201,7 @@ def test_one_lot_typed_takes_its_basis_on_the_lot_and_a_note_leaves_the_lots(ser
     saved(edit(c, "Txn", path, transferLots=[
         {"acquiredOn": "2020-01-02", "quantity": "5", "costBasis": "100"}]))  # fmt: skip
     assert _errors(edit(c, "Txn", path, costBasis="200.00")) == [
-        ("costBasis", "basis-on-lots", msg.text("basis-on-lots"))
+        ("costBasis", "basis-not-on-lots", msg.text("basis-not-on-lots"))
     ]
     two = [{"acquiredOn": "2020-01-02", "quantity": "2", "costBasis": "100"},
            {"acquiredOn": "2021-01-04", "quantity": "3", "costBasis": "300"}]  # fmt: skip

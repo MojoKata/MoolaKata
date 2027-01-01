@@ -224,7 +224,7 @@ def test_a_lock_that_lands_mid_round_collects_runs_and_posts_nothing(tmp_path):
 
         def run(self, settings, credentials, accounts, http):
             ran.append(credentials)
-            return Result("ok", "statements", {"n": 1})
+            return Result("ok", "connection.statements", {"n": 1})
 
     core = None
     answer_with = {}
@@ -258,7 +258,7 @@ def test_a_lock_that_lands_mid_round_collects_runs_and_posts_nothing(tmp_path):
     assert core.vault.locked and ran == []
     assert [f.name for f in c.backlog] == ["old.ofx"]
     said = {"n": 1, "why": "unposted", "kind": "VaultError", "said": texts.text("vault-locked")}
-    assert (c.message_code, c.message_values) == ("files-waiting", said)
+    assert (c.message_code, c.message_values) == ("connection.files-waiting", said)
     assert moola.paths() == ["/connector/v2/report"], "nothing taken, posted or reported after"
     core.unlock(phrase)
     assert core.vault.get("Conn_1") == {"token": "t"}, "the box waits for an unlocked report"
@@ -281,13 +281,13 @@ def test_an_answer_not_sent_as_json_is_refused_as_not_moolakatas(tmp_path):
         with pytest.raises(client.ServerError) as e:
             client.hello(moola, ADDRESS)
         assert (e.value.code, str(e.value)) == (
-            "not-moolakata",
+            "server-not-moolakata",
             texts.text("server-not-ours", {"address": ADDRESS}),
         )
         with pytest.raises(client.ServerError) as e:
             server.call("/connector/v2/report", {}, key=key)
         assert (e.value.code, str(e.value), e.value.status) == (
-            "not-moolakata",
+            "server-not-moolakata",
             texts.text("server-not-json", {"address": ADDRESS}),
             200,
         )
@@ -314,7 +314,7 @@ def test_a_box_that_doesnt_open_here_is_named_and_files_nothing(tmp_path):
         c.state = None
         c.report(None)
         core._collect(c, box, "t")
-        assert (c.state, c.message_code) == ("failing", "box-other-connector")
+        assert (c.state, c.message_code) == ("failing", "box-connector-other")
     assert core.vault.ids() == [] and moola.calls == []
 
 
@@ -351,7 +351,7 @@ def test_a_run_that_fails_asks_for_a_sign_in_or_keeps_new_credentials(tmp_path, 
     core._run(c)
     assert (c.state, c.message_code, c.sign_in) == (
         "new",
-        "credentials-waited",
+        "connection.credentials-waited",
         "https://bank.example/s",
     )
     assert "The server was not told of a sign-in; the report carries it" in caplog.text
@@ -366,7 +366,7 @@ def test_a_run_that_fails_asks_for_a_sign_in_or_keeps_new_credentials(tmp_path, 
     core._run(c)
     said = {"kind": "KeyError", "why": "'accounts'"}
     assert (c.state, c.message_code, c.message_values) == ("failing", "driver-failed", said)
-    asking.outcome = Result("ok", "statements", {"n": 1}, credentials={"token": "fresh"})
+    asking.outcome = Result("ok", "connection.statements", {"n": 1}, credentials={"token": "fresh"})
     core._run(c)
     assert c.state == "ok" and core.vault.get("Conn_1") == {"token": "fresh"}
     assert core.vault.host("Conn_1") is None and c.sign_in is None

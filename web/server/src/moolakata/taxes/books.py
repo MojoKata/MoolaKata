@@ -57,7 +57,7 @@ def get(s: Session, user_id: str, book_id: str, need: str = "read") -> tuple[Tax
     p = access.perms(s, TaxBook, book_id, user_id)
     b = s.get(TaxBook, book_id) if p is not None else None
     if b is None:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     want = {"read": None, "write": "writable"}.get(need, need)
     if want is not None and not getattr(p, want):
         if want == "deletable":
@@ -232,7 +232,7 @@ def expected(s: Session, book: TaxBook) -> list[Expected]:
     out: list[Expected] = []
     for a in counted(s, book).accounts:
         inst = a.institution or a.name
-        # Each form and what it is for, by its case of `said-form-from` (S17.3.11).
+        # Each form and what it is for, by its case of `note.form-from` (S17.3.11).
         forms: list[tuple[str, str]] = []
         if a.type == "brokerage":
             forms.append(("1099 (composite)", "brokerage"))
@@ -261,7 +261,7 @@ def expected(s: Session, book: TaxBook) -> list[Expected]:
         elif a.type == "crypto-exchange":
             forms.append(("1099-DA", "crypto"))
         for form, why in forms:
-            told = said("said-form-from", account=a.name, why=why, least=INTEREST_FORM_AT)
+            told = said("note.form-from", account=a.name, why=why, least=INTEREST_FORM_AT)
             out.append(Expected(form, inst, a.id, told))
     # Last year's received documents are expected again, when the book starts from last year
     # (S8.14.4).

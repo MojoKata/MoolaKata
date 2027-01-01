@@ -324,8 +324,8 @@ def test_a_connection_needs_a_paired_connector(server, admin_client):
     e = r.json()["errors"][0]
     assert (e["field"], e["code"], e["message"]) == (
         None,
-        "no-connector",
-        msg.text("no-connector"),
+        "connector-unpaired",
+        msg.text("connector-unpaired"),
     )
 
 
@@ -367,7 +367,7 @@ def test_an_ofx_connection_may_name_how_many_days_back_each_run_asks_for(server,
         assert r.status_code == 200, (url, r.text)
         assert r.json()["host"] == "ofx.cu.example" and r.json()["address"] == url.strip()
     # A sign-in in the address is refused, made or changed: it goes in the credentials.
-    words = msg.text("settings-address-signed")
+    words = msg.text("address-has-credentials")
     signed_in = ("https://jane:pw@ofx.cu.example/ofx", "https://jane@ofx.cu.example/ofx",
                  "https://:pw@ofx.cu.example/ofx", "https://@ofx.cu.example/ofx")  # fmt: skip
     for url in signed_in:
@@ -376,7 +376,7 @@ def test_an_ofx_connection_may_name_how_many_days_back_each_run_asks_for(server,
         e = r.json()["errors"][0]
         assert (e["field"], e["code"], e["message"]) == (
             "settings.url",
-            "settings-address-signed",
+            "address-has-credentials",
             words,
         )
     made = make(c, "Conn", driver="ofx-direct", label="CU 3", settings=base).json()
@@ -484,8 +484,8 @@ def test_a_setting_the_driver_doesnt_read_is_refused_at_it_in_the_words_the_form
     r = make(c, "Conn", driver="schwab", label="Schwab", settings=settings)
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("settings.url", "not-of-kind", msg.text("not-of-kind")),
-        ("settings.color", "invalid-extra-forbidden", msg.text("invalid-extra-forbidden")),
+        ("settings.url", "field-not-of-kind", msg.text("field-not-of-kind")),
+        ("settings.color", "input.field-unknown", msg.text("input.field-unknown")),
     ]
 
 

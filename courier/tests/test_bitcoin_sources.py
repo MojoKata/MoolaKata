@@ -376,9 +376,9 @@ def test_a_coinbase_input_and_an_output_paying_no_address_are_read_as_no_address
     "answer, reason, values",
     [
         (httpx.ConnectTimeout(f"/address/{FIRST}"), "source-silent", {"error": "ConnectTimeout"}),
-        (httpx.Response(429), "source-slow-down", {}),
-        (httpx.Response(400), "source-status", {"status": 400}),
-        (httpx.Response(503), "source-status", {"status": 503}),
+        (httpx.Response(429), "source-limited", {}),
+        (httpx.Response(400), "bitcoin-source-http-refused", {"status": 400}),
+        (httpx.Response(503), "bitcoin-source-http-refused", {"status": 503}),
         (httpx.Response(200, json=[{"status": {}}]), "bitcoin-unread", {"error": "KeyError"}),
         (httpx.Response(200, json={"txid": FIRST}), "bitcoin-unread", {"error": "ValueError"}),
     ],
@@ -546,7 +546,7 @@ def test_an_electrum_server_without_tls_is_read_and_tested_on_connections_of_the
     monkeypatch.setattr(server.CourierSource, "_call", lambda s, body, *a: said)
     got = server.CourierSource(None, cfg).test()
     assert (got.code, got.values) == (
-        "said-bitcoin-answered",
+        "state.bitcoin-answered",
         {"server": "electrum", "height": 900_105, "named": "yes", "name": "Fulcrum 1.11",
          "certificate": "none", "sha": ""},
     )  # fmt: skip
@@ -1021,7 +1021,7 @@ def test_an_electrum_servers_refusal_names_what_it_refused():
     [
         (httpx.ConnectError("refused"), "rpc-silent", {"error": "ConnectError"}),
         (httpx.Response(401), "rpc-sign-in-refused", {}),
-        (httpx.Response(502, text="<html>Bad gateway</html>"), "rpc-status", {"status": 502}),
+        (httpx.Response(502, text="<html>Bad gateway</html>"), "rpc-http-refused", {"status": 502}),
         (
             httpx.Response(500, json={"result": None, "error": {"message": "Method not found"}}),
             "rpc-refused",

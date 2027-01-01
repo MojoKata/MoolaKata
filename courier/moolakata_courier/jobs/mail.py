@@ -266,7 +266,7 @@ def _attempt(guard: egress.Guard, m: Mail, password: str | None) -> dict:
         why = _why("smtp-no-starttls")
     except smtplib.SMTPResponseException as e:
         # A reply the client could not go on from (the greeting, STARTTLS): about the server.
-        why = _why("smtp-answered", reply=_reply(e.smtp_code, e.smtp_error))
+        why = _why("smtp-reply-refused", reply=_reply(e.smtp_code, e.smtp_error))
     except ssl.SSLError as e:
         why = _why("smtp-tls-failed", why=e.reason or type(e).__name__)
     except TimeoutError:

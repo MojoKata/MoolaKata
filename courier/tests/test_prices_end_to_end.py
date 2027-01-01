@@ -104,7 +104,7 @@ def test_a_key_sealed_in_settings_reaches_its_host_alone_and_the_refresh_stores_
         pricing.refresh(server)
     assert closes(server, vti) == {}
     with server.db.read(unscoped="test") as s:
-        assert s.get(PriceSource, tiingo).lastErrorCode == "said-price-fails-check"
+        assert s.get(PriceSource, tiingo).lastErrorCode == "reason.price-fails-check"
 
     def honest(guard, hosts, typed):
         def handle(request: httpx.Request) -> httpx.Response:

@@ -211,7 +211,7 @@ def test_a_peer_with_no_link_with_this_one_marks_the_link_broken_and_says_what_t
     link says to end it or link again and has failed since the first failure. An ended or new
     link takes no mark, but says so all the same, and the peer's refusal is what the caller
     gets."""
-    said = words.text("link-gone-there")
+    said = words.text("link-peer-gone")
     peer.answer = _refusing(client.LinkError("not-linked", said="no such link"))
     fresh = _link(server)
     failing = _link(server, state="paused", failingSince=EARLIER)
@@ -1065,7 +1065,7 @@ def test_an_exchange_refused_for_now_or_failing_says_so_on_the_link(server, peer
         (busy, None, busy.message, None),
         (UNREACHABLE, None, UNREACHABLE.message, NOW),
         (UNREACHABLE, EARLIER, UNREACHABLE.message, EARLIER),
-        (skew, None, words.text("link-clocks-disagree"), NOW),
+        (skew, None, words.text("link-clocks-differ"), NOW),
     ]
     for refusal, since, said, failing in cases:
         link_id = _link(server, failingSince=since)
@@ -1115,7 +1115,7 @@ def test_an_exchange_the_peer_ended_or_has_no_link_for_is_kept_as_the_call_said(
     row = _row(server, broken)
     assert (row.brokenAt, stored.text_of(row, "lastError"), row.failingSince) == (
         NOW,
-        words.text("link-gone-there"),
+        words.text("link-peer-gone"),
         NOW,
     )
 

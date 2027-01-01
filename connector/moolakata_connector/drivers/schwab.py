@@ -81,7 +81,7 @@ def _get(http, token: str, path: str) -> object:
     if r.status == 401:
         raise SignInRefused("schwab-token-refused")
     if r.status != 200:
-        raise Failed("schwab-answered", status=r.status, path=path.split("?", 1)[0])
+        raise Failed("schwab-http-refused", status=r.status, path=path.split("?", 1)[0])
     return json.loads(r.body)
 
 
@@ -431,7 +431,7 @@ class Schwab(Driver):
             if not code:
                 raise SignInRefused("schwab-no-code")
             if back.get("state", [""])[0] != self._state.get(settings.get("appKey") or ""):
-                raise SignInRefused("schwab-other-sign-in")
+                raise SignInRefused("schwab-sign-in-other")
             fields = {"grant_type": "authorization_code", "code": code, "redirect_uri": REDIRECT}
         else:
             raise SignInRefused("schwab-sign-in-expired")
@@ -484,11 +484,11 @@ class Schwab(Driver):
                     held.append(f"••{a.last4} {x}")
                 else:
                     left.append(f"••{a.last4} {x}")
-        code, said = "statements", {"n": len(files)}
+        code, said = "connection.statements", {"n": len(files)}
         if left or held:
             # What couldn't be written whole is named, never dropped unsaid (S18.9.2.5): the
             # counts are values of their own, so the cut of the names never takes them.
-            code = "statements-left-out"
+            code = "connection.statements-left-out"
             said |= {"left": len(left), "held": len(held), "both": "yes" if left and held else "no",
                      "names": "; ".join(left + held)[:NAMES_MOST]}  # fmt: skip
         return Result("ok", code, said, found=found, files=files, credentials=kept)

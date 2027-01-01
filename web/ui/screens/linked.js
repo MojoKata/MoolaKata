@@ -194,7 +194,7 @@ function Frame({ id, st, reload, sub, subId, tab }) {
             }: uploaded by ${st.devBuild.by} on ${fmt.day(st.devBuild.at)}`}
               >dev</${StatePill}></span>`
             : null}<span class="dim">synced ${ago(h.syncedAt)}</span> <span class="dim"
-          >${msg.text('said-linked-unlocked', {
+          >${msg.text('label.linked-unlocked', {
             by: st.unlockedBy,
             locks: st.locksInSeconds || 0,
           })}</span><span class="spacer"></span><button type="button" class="btn sm"

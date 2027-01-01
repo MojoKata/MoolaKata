@@ -19,14 +19,14 @@ from moolakata.ui import items as UI
 from moolakata.ui import loans as UL
 from moolakata.ui import transactions as UT
 
-WORDS = msg.text("not-of-kind")
+WORDS = msg.text("field-not-of-kind")
 
 
 def refused(field: str) -> list[tuple[str, str, str]]:
-    return [(field, "not-of-kind", WORDS)]
+    return [(field, "field-not-of-kind", WORDS)]
 
 
-def got(errors: list[FieldError], code: str = "not-of-kind") -> list[tuple[str, str, str]]:
+def got(errors: list[FieldError], code: str = "field-not-of-kind") -> list[tuple[str, str, str]]:
     return [(e.field, e.code, e.message) for e in errors if e.code == code]
 
 
@@ -42,7 +42,7 @@ def raised(fn) -> list[FieldError]:
 
 
 def test_the_words_are_moolakatas_own_for_every_field_not_of_its_kind():
-    assert words.text("not-of-kind") == WORDS
+    assert words.text("field-not-of-kind") == WORDS
 
 
 @pytest.mark.parametrize("empty", [None, "", []])
@@ -296,5 +296,5 @@ def test_a_setting_another_driver_reads_is_refused_at_it_and_one_none_reads_too(
     errors = raised(lambda: UC._check_settings("schwab", {"appKey": "k", "url": "https://x"}))
     assert got(errors) == refused("settings.url")
     errors = raised(lambda: UC._check_settings("schwab", {"appKey": "k", "color": "red"}))
-    assert [(e.field, e.code) for e in errors] == [("settings.color", "invalid-extra-forbidden")]
+    assert [(e.field, e.code) for e in errors] == [("settings.color", "input.field-unknown")]
     assert UC._check_settings("schwab", {"appKey": " k ", "url": None}) == {"appKey": "k"}

@@ -294,8 +294,10 @@
        `{s, duration}`, seconds in words by the largest unit that counts them at least twice
        (*45 seconds*, *90 minutes*, *2 hours*, *3 days*; with `typed`, as S12.13 types one:
        *1w 2d*), and `{p, percent}`, a fraction as a whole percent (*40%*), are written alike
-       by both. A reason a message names (why a release could not be fetched, why a host is
-       refused, why a price source failed) is a list of one entry, so its words are the
+       by both; a template writes each value in one type and style, in every case of a plural
+       or select, and a table that does not is refused when it loads. A reason a message names
+       (why a release could not be fetched, why a host is refused, why a price source failed)
+       is a list of one entry, so its words are the
        table's too; words from elsewhere (a worker's, Courier's) are one value said as they
        came. An answer carries a list's entries each in its own pieces, so the
        screen draws each amount in it as one, and words a screen shows that name amounts (a
@@ -360,3 +362,26 @@
           library's) are one value, kept as they came. An email's words are Courier's table's,
           each sentence a code named with the email's values (S19.7.3), its subject starting
           *MoolaKata · *.
+       7. **A code's shape says its kind**, in all four tables (the server's, the browser's,
+          Courier's and the connector's): a problem is `[<family>.]<subject>-<problem>`, its
+          subject first, so dropping words from the left generalizes it
+          (`bitcoin-address-invalid` is an `address-invalid`), and its problem a word from a
+          listed vocabulary (`invalid`, `required`, `taken`, `unknown`…) or a phrase opened by
+          one of a listed few (`not-`, `too-`, `no-`, `before-`, `is-`…): `name-too-long`,
+          `account-not-529`, `date-before-acquired`. The request model's own checks are the one
+          family of problems, `input.` (`input.value-not-whole`), one code for the kinds of
+          check that are one problem to the reader. Any other message is
+          `<family>.<subject>`, its family where it is shown: `activity.` an Activity entry's
+          sentence, `alert.` an alert's title and about, `question.` and `answer.` a change's
+          questions and their answers, `note.` a note beside a screen's figures, `headline.` a
+          headline naming figures, `state.` a thing's state as a screen shows it (Courier's, a
+          wallet's sync, a price source's), `notice.` a linked server's release notice and its
+          window's inbox, `connection.` a Connection's state, `reason.` a cause another message
+          names, `entry.` a value's words inside another message, and `label.` a screen's own
+          words around a value; Courier's and the connector's `page.` (their page's words) and
+          `command.` (what their commands print and ask), Courier's `mail.` (an email's
+          sentences). The link protocol's refusals span releases and keep their names
+          (docs/link-protocol.md §7), as do the signed calls' refusals Courier's and the
+          connector's protocols share with it (`bad-signature`, `not-paired`). A test holds
+          every code of every table to its kind's shape. A stored message keeps the code it was
+          stored with: a code renamed later reads its old rows by the words they kept (6).

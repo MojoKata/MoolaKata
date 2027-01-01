@@ -326,7 +326,7 @@ def test_a_tax_figure_is_corrected_refused_and_put_back(browser, household):
         wait(page, f'main tr:has(input[aria-label="{one["label"]}"]) .err', problems)
         assert page.locator(
             f'main tr:has(input[aria-label="{one["label"]}"]) .err'
-        ).inner_text() == table.text("invalid-decimal-parsing")
+        ).inner_text() == table.text("input.value-not-number")
         # The year can't change while a change waits.
         expect(page.locator("#f-year")).to_be_disabled()
         box.fill(str(float(one["shipped"]) + 1))

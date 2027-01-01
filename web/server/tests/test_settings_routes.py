@@ -36,23 +36,26 @@ def test_a_setting_is_saved_once_by_its_key_and_keeps_it(admin_client):
     assert save_settings(admin_client, {"serverName": "doe-home"}).status_code == 200
     again = post(admin_client, [create("Setng", new("Setng"), key="serverName", value="x")])
     e = _error(again, 409)
-    assert (e["field"], e["code"]) == ("key", "setting-saved")
-    assert e["message"] == msg.text("setting-saved")
+    assert (e["field"], e["code"]) == ("key", "setting-saved-already")
+    assert e["message"] == msg.text("setting-saved-already")
     ref = admin_client.get("/ui/api/settings").json()["records"]["serverName"]
     op = {"op": "update", "entity": "Setng", "id": ref["id"], "version": ref["version"]}
     e = _error(post(admin_client, [{**op, "fields": {"key": "smtpHost"}}]), 422)
     assert (e["field"], e["code"], e["message"]) == ("key", "setting-fixed",
                                                      msg.text("setting-fixed"))  # fmt: skip
     e = _error(post(admin_client, [{**op, "id": new("Setng")}]), 404)
-    assert (e["code"], e["message"]) == ("not-found", msg.text("not-found"))
+    assert (e["code"], e["message"]) == ("resource-not-found", msg.text("resource-not-found"))
 
 
 def test_a_setting_the_server_keeps_is_refused_at_its_key(admin_client):
     """S1.6.2.4: a node's certificate pin is written by its own route, never by a save."""
     r = post(admin_client, [create("Setng", new("Setng"), key="bitcoinNodeCert", value="ab")])
     e = _error(r, 422)
-    assert (e["field"], e["code"], e["message"]) == ("key", "setting-internal",
-                                                     msg.text("setting-internal"))  # fmt: skip
+    assert (e["field"], e["code"], e["message"]) == (
+        "key",
+        "setting-internal-fixed",
+        msg.text("setting-internal-fixed"),
+    )
 
 
 def _answered(r) -> dict:
@@ -266,8 +269,8 @@ def _no_email(server, username: str) -> None:
 def test_a_test_email_needs_an_address_to_send_to(server, admin_client):
     _no_email(server, "admin")
     r = admin_client.post("/ui/api/settings/email/test")
-    assert r.status_code == 409 and r.json()["code"] == "no-email"
-    assert r.json()["detail"] == msg.text("no-email")
+    assert r.status_code == 409 and r.json()["code"] == "profile-email-unset"
+    assert r.json()["detail"] == msg.text("profile-email-unset")
 
 
 def test_an_email_not_kept_isnt_found(admin_client):
@@ -289,7 +292,7 @@ def test_the_bitcoin_test_asks_courier_and_says_what_failed(
     def failing():
         seen.append(server.guard.snapshot()[1].get("bitcoin"))
         raise sources.SourceError(
-            "said-words", words="The Bitcoin node refused the RPC user or password."
+            "entry.words", words="The Bitcoin node refused the RPC user or password."
         )
 
     monkeypatch.setattr(sync, "source", lambda srv, s, a=None: SimpleNamespace(test=failing))
@@ -591,8 +594,8 @@ def test_re_read_all_needs_reading_on(admin_client):
     """S9.8.7: with Read receipts off, Re-read all is refused, never queued for later."""
     assert save_settings(admin_client, {"readReceipts": False}).status_code == 200
     r = admin_client.post("/ui/api/settings/documents/reread")
-    assert r.status_code == 409 and r.json()["code"] == "reading-off-again"
-    assert r.json()["detail"] == msg.text("reading-off-again")
+    assert r.status_code == 409 and r.json()["code"] == "receipts-reading-off"
+    assert r.json()["detail"] == msg.text("receipts-reading-off")
 
 
 def test_a_setting_put_back_to_its_default_records_who_did(server, admin_client):
@@ -657,7 +660,7 @@ def test_email_shows_the_password_courier_holds_and_one_the_server_set_by_system
 
     v = admin_client.get("/ui/api/settings/email").json()
     assert (v["password"], v["sealable"], v["outbox"]) == (None, False, [])
-    assert (v["courier"]["code"], v["courier"]["values"]) == ("said-courier-unpaired", {})
+    assert (v["courier"]["code"], v["courier"]["values"]) == ("state.courier-unpaired", {})
     cid = paired_courier(server)
     at = dt.datetime(2026, 10, 13, 12, 0, tzinfo=dt.UTC)
     with server.db.tx(unscoped="test") as s:

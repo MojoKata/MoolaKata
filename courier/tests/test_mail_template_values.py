@@ -69,8 +69,8 @@ def faults(kind) -> list[tuple]:
     if isinstance(kind, T.Text):
         return [
             ("past its limit", "x" * (kind.most + 1), "mail-value-too-long"),
-            ("a line break", "two\nlines", "mail-value-line-break"),
-            ("a line separator", "two\u2028lines", "mail-value-line-break"),
+            ("a line break", "two\nlines", "mail-value-not-one-line"),
+            ("a line separator", "two\u2028lines", "mail-value-not-one-line"),
             ("blank", "  ", "mail-value-not-text"),
             ("a number", 5, "mail-value-not-text"),
             ("null", None, "mail-value-not-text"),
@@ -114,7 +114,12 @@ def faults(kind) -> list[tuple]:
         ("an entry missing a field", [{"title": "Statement due"}], "mail-value-missing", "about"),
         ("an entry with another field", [{**ENTRY, "link": ADDRESS}], "mail-value-extra", "link"),
         ("its field too long", [{**ENTRY, "title": "x" * 201}], "mail-value-too-long", "title"),
-        ("its field a line break", [{**ENTRY, "about": "a\nb"}], "mail-value-line-break", "about"),
+        (
+            "its field a line break",
+            [{**ENTRY, "about": "a\nb"}],
+            "mail-value-not-one-line",
+            "about",
+        ),
     ]
 
 

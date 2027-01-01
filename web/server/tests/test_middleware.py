@@ -133,7 +133,7 @@ def test_every_problem_is_logged_by_its_id_status_and_code(bare_client, caplog):
     with caplog.at_level("INFO", logger="moolakata.errors"):
         r = bare_client.get("/ui/api/no-such-thing")
     assert r.status_code == 404
-    line = f"problem {r.json()['errorId']} 404 not-found"
+    line = f"problem {r.json()['errorId']} 404 resource-not-found"
     assert any(rec.getMessage() == line for rec in caplog.records), caplog.text
 
 
@@ -499,8 +499,8 @@ def test_each_refusal_of_a_body_says_its_status_code_and_words(monkeypatch):
     status, code, detail, _ = _refusal(*_asgi(mw, headers=[UPLOAD, ("content-length", "10")]))
     assert (status, code, detail) == (
         401,
-        "not-signed-in",
-        msg.text("not-signed-in"),
+        "request-not-signed-in",
+        msg.text("request-not-signed-in"),
     )
     mw.in_flight = {"user:u1": 2 * 1024 * 1024}
     status, code, detail, headers = _refusal(
@@ -731,7 +731,7 @@ def test_an_address_that_isnt_one_is_outside_every_range():
 
     mw = AddressRanges(app, lambda: {"app": ["10.0.0.0/8"]})
     status, code, detail, _ = _refusal(*_asgi(mw, "/ui/api/x", client=("testclient", 1)))
-    assert (status, code, detail) == (404, "not-found", msg.text("not-found"))
+    assert (status, code, detail) == (404, "resource-not-found", msg.text("resource-not-found"))
     starts, _ = _asgi(mw, "/healthz", client=("testclient", 1))
     assert starts[0]["status"] == 200
 
@@ -750,19 +750,19 @@ def test_a_connection_with_no_client_address_is_outside_every_range():
     starts, _ = _asgi(mw, "/healthz", client=None)
     assert starts[0]["status"] == 200
     status, code, detail, _ = _refusal(*_asgi(mw, "/ui/api/x", client=None))
-    assert (status, code, detail) == (404, "not-found", msg.text("not-found"))
+    assert (status, code, detail) == (404, "resource-not-found", msg.text("resource-not-found"))
 
 
 @pytest.mark.parametrize(
-    ("state", "detail", "retry"),
+    ("state", "code", "detail", "retry"),
     [
-        ("locked", msg.text("locked", {"at": "gate"}), b"30"),
-        ("starting", msg.text("starting"), b"5"),
+        ("locked", "locked", msg.text("locked", {"at": "gate"}), b"30"),
+        ("starting", "server-not-started", msg.text("server-not-started"), b"5"),
     ],
 )
-def test_a_locked_or_starting_server_answers_its_state_with_its_words(state, detail, retry):
-    """S13.6: what isn't open while the server is locked or starting answers 503 with the state
-    as its code, its words, when to ask again and never kept; what is open passes."""
+def test_a_locked_or_starting_server_answers_its_state_with_its_words(state, code, detail, retry):
+    """S13.6: what isn't open while the server is locked or starting answers 503 with its
+    state's code, its words, when to ask again and never kept; what is open passes."""
     from moolakata.middleware import Locked
 
     async def app(scope, receive, send):
@@ -771,8 +771,8 @@ def test_a_locked_or_starting_server_answers_its_state_with_its_words(state, det
 
     mw = Locked(app, lambda: state)
     for path in ("/ui/api/accounts", "/link/v1/hello", "/connector/v2/hello", "/mcp"):
-        status, code, words, headers = _refusal(*_asgi(mw, path))
-        assert (status, code, words) == (503, state, detail), path
+        status, got, words, headers = _refusal(*_asgi(mw, path))
+        assert (status, got, words) == (503, code, detail), path
         assert headers[b"retry-after"] == retry and headers[b"cache-control"] == b"no-store"
     for path in ("/ui/api/unlock", "/ui/app.js", "/healthz", "/demo"):
         assert _asgi(mw, path)[0][0]["status"] == 200, path
@@ -893,7 +893,7 @@ def test_an_upload_without_a_session_cookie_is_no_ones_whatever_the_lookup_says(
 
     mw = middleware.BodyLimit(_reading_app(), upload_limit=lambda: 10_000, session_user=anyone)
     status, code, _, _ = _refusal(*_asgi(mw, headers=(UPLOAD, ("content-length", "10"))))
-    assert (status, code, asked) == (401, "not-signed-in", [])
+    assert (status, code, asked) == (401, "request-not-signed-in", [])
 
 
 def test_a_body_exactly_at_its_limit_is_taken_declared_or_counted():
@@ -924,7 +924,7 @@ def test_a_body_past_64_kb_to_the_api_needs_a_session_and_one_of_64_kb_doesnt():
     assert [s["status"] for s in starts] == [200]
     for length in (str(64 * 1024 + 1), "12x"):
         status, code, _, _ = _refusal(*_asgi(mw, "/ui/api/x", [json, ("content-length", length)]))
-        assert (status, code) == (401, "not-signed-in"), length
+        assert (status, code) == (401, "request-not-signed-in"), length
 
 
 def test_an_upload_holds_its_declared_length_at_once_unless_it_is_counted_as_it_arrives():

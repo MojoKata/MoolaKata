@@ -235,7 +235,7 @@ def test_an_answer_signed_but_no_json_object_or_not_under_the_codes_secret_is_re
     answering(lambda r: answer(server, key, r, b"{}", code_key=bytes(32)))
     with pytest.raises(courier_client.CourierError) as e:
         courier_client.call(server, peer, "pair", {}, code_key)
-    assert (e.value.code, e.value.reason) == ("answer-unsigned", "courier-code-secret")
+    assert (e.value.code, e.value.reason) == ("answer-unsigned", "courier-answer-secret-other")
     answering(lambda r: answer(server, key, r, b'{"key": "k"}', code_key=code_key))
     assert courier_client.call(server, peer, "pair", {}, code_key)[0] == {"key": "k"}
 
@@ -479,8 +479,8 @@ def test_confirm_takes_only_a_sealing_key_the_courier_key_signed_and_says_why_no
     # A refusal of Courier's own is said by its code, in its words; one the server makes, by
     # its code.
     why = "Store not opened: it does not open with this key (pair Courier again)"
-    status, got = confirm(courier_client.CourierError("wrong-key", 403, said=why))
-    assert (status, got["code"], got["detail"]) == (502, "wrong-key", why)
+    status, got = confirm(courier_client.CourierError("store-key-wrong", 403, said=why))
+    assert (status, got["code"], got["detail"]) == (502, "store-key-wrong", why)
     status, got = confirm(
         courier_client.CourierError("unreachable", said="Courier cannot be reached.")
     )

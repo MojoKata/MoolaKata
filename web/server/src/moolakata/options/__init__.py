@@ -140,11 +140,11 @@ def settle(
 
     c = contract_of(s, inst.id)
     if c is None:
-        raise refuse("instrumentId", "not-an-option")
+        raise refuse("instrumentId", "value-not-option")
     replay = repo.load(s, account).replay()
     held = replay.quantity(inst.id)
     if not held:
-        raise refuse("instrumentId", "nothing-open")
+        raise refuse("instrumentId", "instrument-not-open")
     # All of them only when the caller says nothing (an automatic expiry); a count given is
     # 1 to those held, a whole number, and 0 or none is refused, not taken for all (R3.11).
     n = abs(held) if contracts is None else Decimal(contracts)
@@ -152,9 +152,9 @@ def settle(
         raise refuse("contracts", "contracts-too-many", held=abs(held))
     long = held > 0
     if how == "exercise" and not long:
-        raise refuse("how", "short-exercise")
+        raise refuse("how", "short-option-exercise-refused")
     if how == "assign" and long:
-        raise refuse("how", "long-assign")
+        raise refuse("how", "long-option-assign-refused")
     repo.within_open(account, day)
     made = []
     end = Transaction(

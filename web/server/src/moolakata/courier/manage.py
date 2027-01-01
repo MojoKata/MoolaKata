@@ -37,7 +37,7 @@ SEALING_LABEL = b"moolakata courier sealing key\x00"
 BOX_ENDED = ("box-unopened", "credential-older", "credential-unnamed", "credential-unsealed",
              "credential-other", "price-key-invalid")  # fmt: skip
 # The store does not open with the key (S19.4.3).
-NO_STORE = ("wrong-key", "store-missing")
+NO_STORE = ("store-key-wrong", "store-missing")
 
 # The settings whose credentials Courier keeps (S19.6.1) and the credentials route takes, each
 # with the host its section names now, which a box must be sealed for: each job's change adds
@@ -266,7 +266,7 @@ def poll_pairing(srv) -> bool:
         code_key,
     )
     if out.get("key") != said["key"] or not shown or out.get("certificate") != shown:
-        raise CourierError("certificate-mismatch", reason="courier-answer-other-key")
+        raise CourierError("certificate-mismatch", reason="courier-answer-key-other")
     now = clock.now()
     with srv.db.tx(unscoped="courier.manage: paired") as s:
         row = s.get(Courier, row_id)
@@ -648,7 +648,9 @@ def seal(srv, setting: str, host: str, box: str, sealed_at: dt.datetime, by: str
     with srv.db.tx(unscoped="courier.manage: seal") as s:
         _confirmed(s)
         if setting not in CREDENTIALS:
-            raise CourierError("not-found", reason="courier-credential-unknown", setting=setting)
+            raise CourierError(
+                "resource-not-found", reason="courier-credential-unknown", setting=setting
+            )
         keep_box(s, setting, CREDENTIALS[setting](s), host, box, sealed_at, by)
     with srv.db.read(unscoped="courier.manage: seal") as s:
         row = paired(s)

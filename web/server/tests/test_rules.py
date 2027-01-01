@@ -62,7 +62,7 @@ def test_patterns_that_cant_be_kept_are_refused(bad):
 
 NO_BACKTRACKING = "pattern-no-lookaround"
 NO_ATOMIC = "pattern-no-atomic"
-FLAGS = "pattern-flags"
+FLAGS = "pattern-flags-unsupported"
 
 
 @pytest.mark.parametrize(
@@ -158,7 +158,7 @@ def test_rules_are_kept_in_order_and_first_match_wins(jane):
     assert r.status_code == 422 and r.json()["errors"][0]["field"] == "payeeMatch"
     assert r.json()["errors"][0]["message"] == table.text("pattern-no-lookaround")
     r = make(jane, "Rule", payeeMatch="kroger")
-    assert r.json()["errors"][0]["code"] == "rule-sets-nothing"
+    assert r.json()["errors"][0]["code"] == "rule-action-missing"
     make(jane, "Rule", payeeMatch="kroger", categoryId=c["Food › Groceries"])
     r = make(
         jane, "Rule", payeeMatch="re:^KROGER #1", categoryId=c["Food › Dining out"], payee="Kroger"
@@ -234,7 +234,7 @@ def test_a_rule_changed_keeps_its_place_and_sets_what_it_says(server, jane):
     assert [x["id"] for x in items] == [first["id"], second["id"]]
     assert (items[0]["payee"], items[0]["tags"]) == ("Acme Corp", ["work"])
     r = change(jane, "Rule", items[1], categoryId=None)
-    assert r.json()["errors"][0]["code"] == "rule-sets-nothing"
+    assert r.json()["errors"][0]["code"] == "rule-action-missing"
 
 
 def test_a_documents_merchant_is_renamed_by_the_rules(server, jane):
@@ -306,7 +306,7 @@ def test_re2s_reason_is_read_whatever_form_it_comes_in(args, code, values):
     assert (got.code, got.values) == (code, values)
 
 
-AMOUNT = table.text("amount-signed")
+AMOUNT = table.text("amount-has-sign")
 
 
 @pytest.mark.parametrize(
@@ -316,8 +316,8 @@ AMOUNT = table.text("amount-signed")
          ("payeeMatch", "pattern-no-lookaround", table.text("pattern-no-lookaround"))),
         ({"direction": "sideways"},
          ("direction", "direction-invalid", table.text("direction-invalid"))),
-        ({"amountMin": "-0.01"}, ("amountMin", "amount-signed", AMOUNT)),
-        ({"amountMax": "-0.01"}, ("amountMax", "amount-signed", AMOUNT)),
+        ({"amountMin": "-0.01"}, ("amountMin", "amount-has-sign", AMOUNT)),
+        ({"amountMax": "-0.01"}, ("amountMax", "amount-has-sign", AMOUNT)),
         ({"amountMin": "10", "amountMax": "9.99"},
          ("amountMax", "range-invalid", table.text("range-invalid"))),
         ({"accountId": "theirs"},
@@ -327,7 +327,7 @@ AMOUNT = table.text("amount-signed")
         ({"payee": "x" * 201}, ("payee", "payee-too-long", table.text("payee-too-long"))),
         ({"tags": 11}, ("tagIds", "tags-invalid", table.text("tags-invalid"))),
         ({"payee": "   ", "categoryId": None},
-         ("categoryId", "rule-sets-nothing", table.text("rule-sets-nothing"))),
+         ("categoryId", "rule-action-missing", table.text("rule-action-missing"))),
         # Each bound's own side is kept, and an account of the caller's own.
         ({"direction": "in"}, None),
         ({"amountMin": "0", "amountMax": "0"}, None),
@@ -519,7 +519,7 @@ def test_five_hundred_rules_and_no_more(server, jane):
     r = make(jane, "Rule", payeeMatch="over", payee="x")
     assert r.status_code == 422, r.text
     e = r.json()["errors"][0]
-    assert (e["code"], e["message"]) == ("too-many-rules", table.text("too-many-rules"))
+    assert (e["code"], e["message"]) == ("rules-too-many", table.text("rules-too-many"))
 
 
 def test_uncategorized_counts_what_a_rule_would_set_in_the_callers_accounts_alone(server, jane):
@@ -613,8 +613,8 @@ def test_a_rule_matches_by_direction_size_account_and_the_payees_first_500_chara
     [
         ("", "pattern-required", {}),
         ("x" * 201, "pattern-too-long", {"most": 200}),
-        ("re:", "pattern-empty-re", {}),
-        ("RE:  ", "pattern-empty-re", {}),
+        ("re:", "pattern-re-empty", {}),
+        ("RE:  ", "pattern-re-empty", {}),
     ],
 )
 def test_a_pattern_empty_or_too_long_is_refused_by_its_code(pattern, code, values):
