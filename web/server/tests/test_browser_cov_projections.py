@@ -95,7 +95,7 @@ def test_make_active_refused_for_another_reason_says_why_and_stays_open(browser,
     h = household
     on = {"kind": "accounts", "ids": [h.extra["savings"]["id"]]}
     goal = {"target": 50000, "date": "2030-01-01", "monthly": 0, "fees": 0.1}
-    p = made(make(h.c, "Prjct", name="Cov gone meanwhile", goal="savings", builtOn=on,
+    p = made(make(h.c, "Prjct", name="Cov plan deleted meanwhile", goal="savings", builtOn=on,
                   inputs=goal))  # fmt: skip
     page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#f-fees")
     page.click('.toolbar button:has-text("Make Active")')
