@@ -1455,6 +1455,7 @@
     "reason.bitcoin-wallet-unread": "a wallet could not be read; the server's log says why",
     "reason.bundle-build-id": "its build id is not the one its files make",
     "reason.bundle-commit": "its source commit is not a commit's id",
+    "reason.bundle-messages-missing": "the message file its release words everything by is missing",
     "reason.bundle-not-bundle": "it is not a release bundle",
     "reason.bundle-other-arch": "it is for another architecture ({arch}), not {want}",
     "reason.bundle-other-release": "it is the bundle of another release, not {version}",

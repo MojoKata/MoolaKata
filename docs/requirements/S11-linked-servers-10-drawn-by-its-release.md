@@ -10,9 +10,10 @@
        first message names its own folder and the hand-off of each copy it draws. A copy is
        always drawn by its source's release run as a worker, this server's own release too.
        It is installed from the release's **bundle** (S17.10.2), one per architecture, which
-       holds MoolaKata's wheel and every dependency's and is attested as the release's images
-       are, so a worker is installed from GitHub alone, downloaded through MoolaKata Courier
-       or uploaded by an admin (S11.10.2); its own architecture is checked at upload and
+       holds MoolaKata's wheel, every dependency's and its message file, and is attested as
+       the release's images are, so a worker is installed from GitHub alone, downloaded
+       through MoolaKata Courier or uploaded by an admin (S11.10.2); its own architecture is
+       checked at upload and
        download, and the bundle is checked against its attestation
        before it is installed, but for an unattested build an admin uploaded knowingly
        (S11.10.2.3). It integrates the copy's incoming changes and files
@@ -45,9 +46,9 @@
        in one repository. Each **entry** is a release's version and its **build id**, attested
        or not, built for this server's architecture: one entry per version and build, so
        builds of one version sit side by side. The build id is the SHA-256 of the release's
-       inputs, its source commit, its lock file and its pages (S17.10.2), the same on every
-       architecture, so a source on arm64 and a server on amd64 name one release's build
-       alike. Entries come from an admin's upload, with or without an attestation, and from
+       inputs, its source commit, its lock file, its pages and its message file (S17.10.2), the
+       same on every architecture, so a source on arm64 and a server on amd64 name one
+       release's build alike. Entries come from an admin's upload, with or without an attestation, and from
        downloads through Courier, which are always attested. An attested entry replaces only
        an unattested one of the same build; an unattested upload never replaces an attested
        one, refused as *Release not uploaded: version 1.6.0 (attested) is already uploaded*.
