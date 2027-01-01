@@ -181,6 +181,7 @@
     "server-refused": "Call refused: the server refused it ({status})",
     "server-silent": "Server not reached: {address} is not answering ({kind}), and the connector waits for it",
     "server-unreached": "Server not reached: {address} cannot be reached ({why})",
+    "server-version-other": "Server not reached: it runs {server} and the connector {connector} ({newer, select, server {update the Connector app to {server}} other {update the server to {connector}}})",
     "start-page-unlistened": "Connector not started: its page cannot listen on {port} ({why})",
     "start-refused": "Connector not started: {why}",
     "tls-file-unread": "Connector not started: its {what} cannot be read ({path}: {why})",

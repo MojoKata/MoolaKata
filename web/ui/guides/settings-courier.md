@@ -10,7 +10,7 @@ at each unlock, so there are no words to keep for it. Admins only.
 ![Courier](shots/settings-courier.png)
 
 The card shows whether a Courier is paired, its fingerprint and this server's, the version it
-runs and the protocol it speaks, how the pairing was made and when, and when it was last heard
+runs, how the pairing was made and when, and when it was last heard
 from. This server asks Courier for its status every minute.
 
 ## Its state {#courier-state}
@@ -22,6 +22,12 @@ pair it again, then type its keys and passwords again. **silent**: it has not an
 for 15 minutes; it is stopped, down, or out of this server's reach. Admins are alerted to a
 store that does not open, to a Courier still locked five minutes after this server handed it its
 key, and to one not heard from, and what waits on Courier waits until it answers.
+
+## Another release {#version-other}
+
+Courier and this server are updated together: each speaks only to its own release, so a Courier
+of another release answers no call, and admins are alerted. The notice names both versions and
+which side to update; a `-dev` build counts as its version.
 
 ## Last call failed: unreachable, invalid or refused {#courier-error}
 

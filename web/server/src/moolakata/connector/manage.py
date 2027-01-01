@@ -187,7 +187,7 @@ def _key_field(body: dict, name: str, size: int) -> bytes:
     return raw
 
 
-def answer_pair(srv, caller_public: bytes, body: dict, version: str | None, protocol: int | None):
+def answer_pair(srv, caller_public: bytes, body: dict, version: str | None):
     """The connector introduces itself with the code (S18.4.2), the call signed by its new
     action key: the code's secret must match the hash kept, within its time; the keys, each
     signed by the other, are then recorded, and a connector paired before is replaced as Unpair
@@ -241,7 +241,6 @@ def answer_pair(srv, caller_public: bytes, body: dict, version: str | None, prot
         row.pairedAt = now
         row.lastReportAt = now
         row.connectorVersion = version
-        row.protocol = protocol
         activity.record(
             s,
             "connector.paired",
@@ -350,7 +349,6 @@ def apply_report(
     row: Connector,
     body: dict,
     version: str | None,
-    protocol: int | None,
     address: str | None = None,
 ):
     """A report (S18.5, protocol §4.2): what the connector says of itself and each Connection,
@@ -358,7 +356,7 @@ def apply_report(
     account number beyond its last four digits: what it says is kept as its words."""
     with srv.db.tx(unscoped="connector.manage: apply report") as s:
         row = s.get(Connector, row.id)
-        _heard(s, row, version, protocol, address)
+        _heard(s, row, version, address)
         # Unlocked only when the report says so in as many words: missing, null or anything
         # else is read as locked, so no sealed box goes out on a report that didn't say.
         row.locked = body.get("locked") is not False
@@ -440,11 +438,20 @@ def apply_report(
         return {"connections": live, "removed": removed, "confirmed": row.confirmedAt is not None}
 
 
-def _heard(s, row: Connector, version: str | None, protocol: int | None, address: str | None):
+def heard_version(srv, row: Connector, version: str | None) -> None:
+    """The release a call of the paired connector named, one this server refused for being
+    another than its own (S18.4.3): Settings › Connector shows it and it is alerted."""
+    with srv.db.tx(unscoped="connector.manage: another release") as s:
+        row = s.get(Connector, row.id)
+        if row is not None and row.connectorVersion != version:
+            row.connectorVersion = version
+    srv.tasks.run_now("alerts")
+
+
+def _heard(s, row: Connector, version: str | None, address: str | None):
     """What any report tells, under either key: when, what it runs, and where from."""
     row.lastReportAt = clock.now()
     row.connectorVersion = version
-    row.protocol = protocol
     if address and address != row.lastAddress:
         # A report from somewhere new (S18.2.4.4): the first address is taken as known; a later
         # change is alerted until an admin accepts it.
@@ -464,15 +471,13 @@ def _heard(s, row: Connector, version: str | None, protocol: int | None, address
         row.lastAddress = address
 
 
-def apply_locked(
-    srv, row: Connector, version: str | None, protocol: int | None, address: str | None = None
-) -> dict:
+def apply_locked(srv, row: Connector, version: str | None, address: str | None = None) -> dict:
     """A report under the status key (S18.5): the connector is locked, and nothing else is
     taken from it; the answer acknowledges it and carries nothing about a Connection, an owner
     or an account, since a copy of the connector's volume holds this key (S18.2.4.4)."""
     with srv.db.tx(unscoped="connector.manage: apply locked") as s:
         row = s.get(Connector, row.id)
-        _heard(s, row, version, protocol, address)
+        _heard(s, row, version, address)
         row.locked = True
     return {"ok": True}
 

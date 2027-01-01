@@ -1,5 +1,5 @@
 """The calls the server makes of Courier past pairing (docs/courier/protocol.md §4): each one
-signed POST to `/courier/v1/<name>`, kept here by its name. The core registers its own
+signed POST to `/courier/<name>`, kept here by its name. The core registers its own
 (`status`, `unlock`, `credential`, `unpair`); a job's PR adds its job the same way, in a module
 of `jobs/` that `jobs/__init__.py` imports, naming the hosts it reaches, so the guard lets it
 reach those and no other (S19.1.2, S19.3.4).

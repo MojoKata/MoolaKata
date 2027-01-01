@@ -14,7 +14,7 @@ from pathlib import Path
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from . import PROTOCOL, SUPPORTED, VERSION, egress, keys, mail_templates, tlscert
+from . import VERSION, egress, keys, mail_templates, tandem, tlscert
 from .calls import CALLS, Call, Streamed, register
 from .sealed import open_box
 from .signing import (
@@ -33,7 +33,8 @@ from .store import Missing, Store, WrongKey
 
 log = logging.getLogger("moolakata.courier")
 
-PREFIX = "/courier/v"
+# The server's calls' paths: no version, the release's own speaking to its own (protocol §6).
+PREFIX = "/courier/"
 # The file in the folder Courier shares with the server beside it where a code waits (S19.5.2).
 CODE_FILE = "code"
 # What the Courier key signs of the sealing key, so a browser seals only to the key of the
@@ -52,6 +53,21 @@ Answer = tuple[int, dict[str, str], bytes | Iterator[bytes]]
 # A streamed answer's type (courier/protocol.md §4.7.4), and a frame's length before it.
 STREAM_TYPE = "application/vnd.moolakata.courier-files"
 FRAME = 8
+
+
+def _same_release(theirs: str | None) -> None:
+    """A call of the server's own release, else refused naming both (protocol §6, §7)."""
+    if not theirs:
+        raise Refused("call-version-unnamed", 426, header=tandem.HEADER)
+    if not tandem.same(theirs, VERSION):
+        raise Refused(
+            "version-other",
+            426,
+            extra={"version": VERSION},
+            server=theirs[:40],
+            courier=VERSION,
+            newer="server" if tandem.newer(theirs, VERSION) else "courier",
+        )
 
 
 def _json(obj: dict) -> bytes:
@@ -112,7 +128,6 @@ class Courier:
             "fingerprint": keys.short(p.fingerprint) if p else None,
             "server": keys.short(p.server_fp) if p and p.server_fp else None,
             "version": VERSION,
-            "protocol": PROTOCOL,
             "jobs": dict(self.last),
         }
 
@@ -189,16 +204,20 @@ class Courier:
         nothing of what it holds."""
         p = self.pairing
         return {
-            "protocol": PROTOCOL,
-            "protocols": list(SUPPORTED),
             "version": VERSION,
             "state": self.state(),
             "key": keys.b64(p.public) if p else None,
         }
 
     def handle(self, method: str, path: str, headers: dict, body: bytes, peer: str) -> Answer:
-        """One call, answered whole: its status, headers and body. `headers` in lower case."""
-        if path == "/courier/v1/hello" and method == "GET":
+        """One call, answered whole: its status, headers and body. `headers` in lower case.
+        Every answer names Courier's release (`MK-Version`), so the server speaks only to its
+        own (protocol §6)."""
+        status, out_headers, out = self._handle(method, path, headers, body, peer)
+        return status, {**out_headers, tandem.HEADER: VERSION}, out
+
+    def _handle(self, method: str, path: str, headers: dict, body: bytes, peer: str) -> Answer:
+        if path == "/courier/hello" and method == "GET":
             return 200, {}, _json(self.hello())
         p = self.pairing
         nonce = headers.get(h("nonce"))
@@ -206,15 +225,7 @@ class Courier:
         try:
             if not path.startswith(PREFIX):
                 raise Refused("not-found", 404)
-            version, _, name = path[len(PREFIX) :].partition("/")
-            spoken = headers.get(h("protocol"), version)
-            if version not in {str(v) for v in SUPPORTED} or spoken != version:
-                raise Refused(
-                    "protocol-unsupported",
-                    426,
-                    extra={"protocols": list(SUPPORTED)},
-                    protocols=", ".join(map(str, SUPPORTED)),
-                )
+            name = path[len(PREFIX) :]
             if method != "POST":
                 raise Refused("not-found", 404)
             if headers.get("content-type", "").split(";")[0].strip() != "application/json":
@@ -225,6 +236,9 @@ class Courier:
                 headers, method, path, body, p.fingerprint, self.nonces, self.clock()
             )
             caller_fp = keys.fingerprint(public)
+            # Checked once the call is known to be its server's, so only it learns the release
+            # (S13.6), and refused, signed, when the server runs another (protocol §6).
+            _same_release(headers.get(tandem.HEADER.lower()))
             try:
                 call = json.loads(body or b"{}")
             except ValueError:
@@ -349,7 +363,6 @@ class Courier:
                 "key": keys.b64(p.public),
                 "certificate": p.certificate,
                 "version": VERSION,
-                "protocol": PROTOCOL,
             }
         )
         signed = self._signed(200, out, nonce, keys.fingerprint(public), body)
@@ -382,7 +395,6 @@ def _status(c: Courier, call: dict) -> dict:
         "storeMade": bool(p and p.store_made),
         "wrongKey": c.wrong_key,
         "version": VERSION,
-        "protocol": PROTOCOL,
         "certificate": p.certificate if p else None,
         "jobs": dict(c.last),
     }

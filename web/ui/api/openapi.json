@@ -5122,17 +5122,6 @@
             "title": "Connections",
             "type": "array"
           },
-          "connectorProtocol": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Connectorprotocol"
-          },
           "connectorVersion": {
             "anyOf": [
               {
@@ -5267,6 +5256,20 @@
           "state": {
             "title": "State",
             "type": "string"
+          },
+          "versionOther": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/SaidOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Versionother"
           }
         },
         "required": [
@@ -6153,17 +6156,6 @@
             ],
             "title": "Pinnedaddress"
           },
-          "protocol": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Protocol"
-          },
           "sealingKey": {
             "anyOf": [
               {
@@ -6244,7 +6236,6 @@
           "lastFailure",
           "lastError",
           "courierVersion",
-          "protocol",
           "codeExpiresAt",
           "jobs",
           "hosts",
@@ -23565,6 +23556,7 @@
               "call-protocol-unnamed",
               "call-protocol-unsupported",
               "call-replayed",
+              "call-version-unnamed",
               "calls-too-many",
               "cant-show",
               "capital-gain-needs-investing",
@@ -23635,6 +23627,7 @@
               "connector-not-paired",
               "connector-unknown",
               "connector-unpaired",
+              "connector-version-other",
               "contract-not-open",
               "contracts-above-held",
               "contracts-missing",
@@ -23684,6 +23677,7 @@
               "courier-unconfirmed",
               "courier-unpaired",
               "courier-unreached",
+              "courier-version-other",
               "coverage-invalid",
               "cursor-invalid",
               "daf-invalid",
@@ -24521,6 +24515,7 @@
               "value-invalid",
               "value-missing",
               "value-not-option",
+              "version-other",
               "version-required",
               "wallet-entries-too-many",
               "wallet-key-invalid",
@@ -24691,6 +24686,7 @@
                   "call-protocol-unnamed",
                   "call-protocol-unsupported",
                   "call-replayed",
+                  "call-version-unnamed",
                   "calls-too-many",
                   "cant-show",
                   "capital-gain-needs-investing",
@@ -24761,6 +24757,7 @@
                   "connector-not-paired",
                   "connector-unknown",
                   "connector-unpaired",
+                  "connector-version-other",
                   "contract-not-open",
                   "contracts-above-held",
                   "contracts-missing",
@@ -24810,6 +24807,7 @@
                   "courier-unconfirmed",
                   "courier-unpaired",
                   "courier-unreached",
+                  "courier-version-other",
                   "coverage-invalid",
                   "cursor-invalid",
                   "daf-invalid",
@@ -25647,6 +25645,7 @@
                   "value-invalid",
                   "value-missing",
                   "value-not-option",
+                  "version-other",
                   "version-required",
                   "wallet-entries-too-many",
                   "wallet-key-invalid",

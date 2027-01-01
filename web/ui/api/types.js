@@ -915,7 +915,7 @@
  * @property {(string | null)} page
  * @property {(number | null)} silentForSeconds
  * @property {(string | null)} connectorVersion
- * @property {(number | null)} [connectorProtocol]
+ * @property {(string | SaidOut | null)} [versionOther]
  * @property {(string | null)} codeExpiresAt
  * @property {Array<ConnectionOut>} connections
  */
@@ -1071,7 +1071,6 @@
  * @property {(string | null)} lastFailure
  * @property {(string | SaidOut | null)} lastError
  * @property {(string | null)} courierVersion
- * @property {(number | null)} protocol
  * @property {(string | null)} codeExpiresAt
  * @property {Array<CourierJob>} jobs
  * @property {Array<CourierHost>} hosts
@@ -4157,6 +4156,7 @@
  *   | "call-protocol-unnamed"
  *   | "call-protocol-unsupported"
  *   | "call-replayed"
+ *   | "call-version-unnamed"
  *   | "calls-too-many"
  *   | "cant-show"
  *   | "capital-gain-needs-investing"
@@ -4227,6 +4227,7 @@
  *   | "connector-not-paired"
  *   | "connector-unknown"
  *   | "connector-unpaired"
+ *   | "connector-version-other"
  *   | "contract-not-open"
  *   | "contracts-above-held"
  *   | "contracts-missing"
@@ -4276,6 +4277,7 @@
  *   | "courier-unconfirmed"
  *   | "courier-unpaired"
  *   | "courier-unreached"
+ *   | "courier-version-other"
  *   | "coverage-invalid"
  *   | "cursor-invalid"
  *   | "daf-invalid"
@@ -5113,6 +5115,7 @@
  *   | "value-invalid"
  *   | "value-missing"
  *   | "value-not-option"
+ *   | "version-other"
  *   | "version-required"
  *   | "wallet-entries-too-many"
  *   | "wallet-key-invalid"
@@ -5245,6 +5248,7 @@
  *       | "call-protocol-unnamed"
  *       | "call-protocol-unsupported"
  *       | "call-replayed"
+ *       | "call-version-unnamed"
  *       | "calls-too-many"
  *       | "cant-show"
  *       | "capital-gain-needs-investing"
@@ -5315,6 +5319,7 @@
  *       | "connector-not-paired"
  *       | "connector-unknown"
  *       | "connector-unpaired"
+ *       | "connector-version-other"
  *       | "contract-not-open"
  *       | "contracts-above-held"
  *       | "contracts-missing"
@@ -5364,6 +5369,7 @@
  *       | "courier-unconfirmed"
  *       | "courier-unpaired"
  *       | "courier-unreached"
+ *       | "courier-version-other"
  *       | "coverage-invalid"
  *       | "cursor-invalid"
  *       | "daf-invalid"
@@ -6201,6 +6207,7 @@
  *       | "value-invalid"
  *       | "value-missing"
  *       | "value-not-option"
+ *       | "version-other"
  *       | "version-required"
  *       | "wallet-entries-too-many"
  *       | "wallet-key-invalid"

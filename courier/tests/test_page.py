@@ -56,7 +56,7 @@ def test_its_page_shows_its_state_and_pairs_from_a_code(courier, listening):
     _, _, text = call(listening, "GET", "/")
     assert keys.short(server.fp) in text and "paired · unlocked" in text
     # Its server's calls are still answered beside it.
-    status, headers, _ = call(listening, "GET", "/courier/v1/hello", origin=None)
+    status, headers, _ = call(listening, "GET", "/courier/hello", origin=None)
     assert status == 200 and headers["content-type"] == "application/json"
     status, headers, _ = call(listening, "GET", "/style.css", origin=None)
     assert status == 200 and headers["content-type"].startswith("text/css")
@@ -205,6 +205,6 @@ def test_each_state_reads_as_a_title(courier, listening, state):
 
 def test_words_drawn_as_markup_escape_each_value_and_bold_an_action():
     """S17.3.11: the page draws the table's pieces, a value escaped as text, an action in bold."""
-    said = {"version": "<b>1</b>", "protocol": 1}
-    assert page.shown_html("page.version-is", said) == "&lt;b&gt;1&lt;/b&gt; · protocol 1"
+    said = {"version": "<b>1</b>"}
+    assert page.shown_html("page.version-is", said) == "&lt;b&gt;1&lt;/b&gt;"
     assert "<b>Confirm</b>" in page.shown_html("page.took-next")

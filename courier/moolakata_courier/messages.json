@@ -19,6 +19,7 @@
     "call-not-object": "Call not taken: its body must be a JSON object",
     "call-too-large": "Call not taken: a call must be at most {most} MB",
     "call-unknown": "Call not taken: Courier has no call {call} (update Courier)",
+    "call-version-unnamed": "Call not taken: it must name its release ({header})",
     "certificate-not-sha256": "Call not taken: a certificate must be named by its SHA-256, in hex",
     "certificate-unconfirmed": "Source not read: the Electrum server's certificate is not confirmed yet (confirm it in Settings › Bitcoin)",
     "certificate-untrusted": "Source not read: the Electrum server's certificate is not the one trusted (an admin confirms it in Settings › Bitcoin)",
@@ -39,7 +40,7 @@
     "command.reset": "Courier reset: {data} is cleared (start Courier, then in Settings › Courier unpair it and pair it again)",
     "command.status-fingerprint": "fingerprint: {fingerprint}",
     "command.status-job": "{job}: {outcome} at {at}",
-    "command.status-line": "Courier {version} (protocol {protocol}): {state, select, unpaired {not paired} waiting {waiting} other {paired}}, {locked, select, yes {locked} other {unlocked}}",
+    "command.status-line": "Courier {version}: {state, select, unpaired {not paired} waiting {waiting} other {paired}}, {locked, select, yes {locked} other {unlocked}}",
     "command.status-server": "server:      {server}",
     "command.unpaired": "Courier unpaired: the store, its credentials, the keys and the pairing are deleted",
     "courier-answer-missing": "Command not answered: Courier dropped its request (run the command again)",
@@ -187,7 +188,7 @@
     "page.unpaired": "Courier is not paired",
     "page.unpaired-about": "Pair it with the code Settings › Courier shows.",
     "page.version": "Version",
-    "page.version-is": "{version} · protocol {protocol}",
+    "page.version-is": "{version}",
     "page.waiting": "Courier waits for its server",
     "page.waiting-about": "The server finishes the pairing.",
     "paired-elsewhere": "Call not taken: Courier is paired with another server",
@@ -197,7 +198,6 @@
     "price-key-unset": "Prices not read: {source} has no API key set (set it in Settings › Prices)",
     "prices-symbols-invalid": "Call not taken: a prices call must name each symbol with its class, and for closes its first and last day",
     "prices-want-invalid": "Call not taken: a prices call must want closes, the latest close or a quote",
-    "protocol-unsupported": "Call not taken: Courier speaks protocol {protocols} only",
     "release-attestation-missing": "Release not downloaded: version {version} has no attestation beside its bundle",
     "release-bundle-not-built": "Release not downloaded: version {version} has no bundle for {arch}",
     "release-invalid": "Call not taken: a release must be asked for by a published version and an architecture, {arches}",
@@ -247,6 +247,7 @@
     "ticker-not-occ": "Price not read: {ticker} is not an OCC option ticker",
     "type-unsupported": "Call not taken: a call must be application/json",
     "unpair-not-typed": "Courier not unpaired: the confirmation must be UNPAIR, typed in capitals",
-    "unsigned": "Call not taken: it is not signed"
+    "unsigned": "Call not taken: it is not signed",
+    "version-other": "Call not taken: the server runs {server} and Courier {courier} ({newer, select, server {update Courier to {server}} other {update the server to {courier}}})"
   }
 }

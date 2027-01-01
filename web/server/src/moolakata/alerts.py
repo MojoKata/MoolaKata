@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import and_, false, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
-from . import clock, ids, said, settings, timezones, words
+from . import clock, ids, said, settings, tandem, timezones, words
 from .said import Said
 from .store.entities.alerts import Alert, AlertState
 from .store.entities.users import User
@@ -401,6 +401,21 @@ def connector(s: Session, server) -> Iterable[Cause]:
             icon="sync",
             since=row.lastReportAt,
         )
+    if row.connectorVersion and not tandem.same(row.connectorVersion):
+        # Of another release than this server's, its calls refused: they speak only to their
+        # own (S18.4.3).
+        other = words.entry(
+            "connector-version-other", **tandem.values("connector", row.connectorVersion)
+        )
+        yield Cause(
+            key="connector:version",
+            kind="connector-version",
+            title=Said("alert.connector-version-title"),
+            about=Said("alert.connector-version-about", {"why": [other]}),
+            link="/ui/settings/connector",
+            fix="Connector Settings",
+            icon="alert",
+        )
     # Open until an admin accepts the new address or unpairs, whatever the connector reports
     # from next: the genuine one reporting again doesn't clear a thief's (S18.5.4).
     if row.newAddress and row.knownAddress:
@@ -514,6 +529,17 @@ def courier(s: Session, server) -> Iterable[Cause]:
             fix="Courier Settings",
             icon="lock",
             since=row.keyHandedAt or row.lastHeardAt,
+        )
+    if row.lastFailure == "version-other":
+        # Of another release than this server's: they speak only to their own (S19.5.4).
+        yield Cause(
+            key="courier:version",
+            kind="courier-version",
+            title=Said("alert.courier-version-title"),
+            about=Said("alert.courier-version-about", {"why": _quoted(row, "lastError")}),
+            link="/ui/settings/courier",
+            fix="Courier Settings",
+            icon="alert",
         )
     if row.capReachedAt is not None:
         # Once each day it is reached (S19.8.3): a later day's is an alert of its own. The cap

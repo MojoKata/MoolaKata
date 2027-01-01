@@ -47,7 +47,7 @@ def test_a_new_server_is_uninitialized_and_answers_only_the_welcome(new_server):
     _, c = new_server
     r = c.get("/healthz")
     assert r.status_code == 503 and r.json()["status"] == "uninitialized"
-    for path in ("/ui/api/session", "/mcp", "/link/v1/hello", "/connector/v2/hello"):
+    for path in ("/ui/api/session", "/mcp", "/link/v1/hello", "/connector/hello"):
         assert c.get(path).status_code == 503, path
     assert c.get("/ui/").status_code == 200
     state = c.get("/ui/api/unlock").json()

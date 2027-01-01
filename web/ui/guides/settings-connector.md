@@ -16,6 +16,12 @@ After pairing, compare the fingerprint shown here with the one the connector's p
 `moolakata-connector pair` printed on its host. If they match, confirm: until then the connector
 gets no sign-in and posts no file. If they differ, someone else answered the code first: unpair.
 
+## Another release {#version-other}
+
+The connector and this server are updated together: each speaks only to its own release, so the
+calls of a connector of another release are refused, and admins are alerted. The notice names
+both versions and which side to update; a `-dev` build counts as its version.
+
 ## Its page {#its-page}
 
 The connector serves a small page of its own, on its own port, linked here once it has

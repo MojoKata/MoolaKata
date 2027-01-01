@@ -31,7 +31,7 @@ def test_a_locked_server_answers_only_what_unlocking_needs(locked):
     _, c = locked
     r = c.get("/healthz")
     assert r.status_code == 503 and r.json() == {"status": "locked"}
-    for path in ("/ui/api/session", "/mcp", "/link/v1/hello", "/connector/v2/hello"):
+    for path in ("/ui/api/session", "/mcp", "/link/v1/hello", "/connector/hello"):
         r = c.get(path)
         assert r.status_code == 503 and r.json()["code"] == "locked", path
         assert r.headers["retry-after"] == "30"
@@ -52,7 +52,7 @@ def test_between_the_unlock_and_readiness_only_what_unlocking_needs_answers(lock
     srv.ready = False  # the store open, the rest of the unlock still running
     try:
         assert c.get("/healthz").json()["status"] == "starting"
-        for path in ("/ui/api/session", "/mcp", "/link/v1/hello", "/connector/v2/hello"):
+        for path in ("/ui/api/session", "/mcp", "/link/v1/hello", "/connector/hello"):
             r = c.get(path)
             assert r.status_code == 503 and r.json()["code"] == "server-not-started", path
             assert r.headers["retry-after"] == "5" and r.headers["cache-control"] == "no-store"

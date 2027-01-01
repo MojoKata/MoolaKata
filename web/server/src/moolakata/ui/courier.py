@@ -83,7 +83,6 @@ class CourierOut(Model):
     # (S19.9), else the table's (S17.3.11).
     lastError: SaidText | None
     courierVersion: str | None
-    protocol: int | None
     # While a pairing code is out: the one waiting, or a replacement beside the paired one.
     codeExpiresAt: dt.datetime | None
     jobs: list[CourierJob]
@@ -216,7 +215,6 @@ def view(s, srv) -> CourierOut:
             lastFailure=row.lastFailure if row is not None else None,
             lastError=said.read(row, "lastError") if row is not None else None,
             courierVersion=None,
-            protocol=None,
             jobs=[],
             credentials=[],
             **base,
@@ -243,7 +241,6 @@ def view(s, srv) -> CourierOut:
         lastFailure=row.lastFailure,
         lastError=said.read(row, "lastError"),
         courierVersion=row.courierVersion,
-        protocol=row.protocol,
         jobs=_jobs(row),
         credentials=_credentials(s, row),
         **base,
@@ -259,8 +256,8 @@ AT_FIELD = {"price-key-invalid": "apiKey"}
 def _problem(e: CourierError) -> Problem:
     """The server's own codes as they are, and a refusal of Courier's own by its code, which its
     protocol names (courier/protocol.md §7), with the words, values and pieces it made them
-    from: a Courier of another release is refused by the protocol's header before it answers
-    (S19.5.4)."""
+    from: a Courier of another release is refused by its answer's `MK-Version`, and refuses
+    this server's calls by theirs (S19.5.4)."""
     return passed_on(None, e, STATUS.get(e.code, 502))
 
 

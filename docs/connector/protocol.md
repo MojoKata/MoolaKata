@@ -20,13 +20,13 @@ is the one host it may ever be sent to: the one sealed with it, fixed when it is
 
 ```
  connector                                                  MoolaKata
-   |  GET  /connector/v2/hello                                 |  unsigned: {protocol, fingerprint, key}
+   |  GET  /connector/hello                                    |  unsigned: {fingerprint, key}
    |---------------------------------------------------------->|
-   |  POST /connector/v2/pair {code, sealingKey, statusKey, …} |  once; signed by the new action key
+   |  POST /connector/pair {code, sealingKey, statusKey, …}    |  once; signed by the new action key
    |---------------------------------------------------------->|
-   |  POST /connector/v2/report {locked: true}                 |  locked: the status key's, answered
+   |  POST /connector/report {locked: true}                    |  locked: the status key's, answered
    |---------------------------------------------------------->|   {ok, certificate} and nothing more
-   |  POST /connector/v2/report {locked: false, connections[]} |  every 5 minutes, the action key's
+   |  POST /connector/report {locked: false, connections[]}    |  every 5 minutes, the action key's
    |---------------------------------------------------------->|
    |<----------------------------------------------------------|  {connections: settings, accounts,
    |                                                           |   sealed (once confirmed)}, removed[],
@@ -37,15 +37,16 @@ is the one host it may ever be sent to: the one sealed with it, fixed when it is
    |---------------------------------------------------------->|
    |  POST …/accounts/{id}/files  (multipart: meta, file)      |  through the owner's import
    |---------------------------------------------------------->|
-   |  POST /connector/v2/unpaired                              |  the connector forgot this server;
+   |  POST /connector/unpaired                                 |  the connector forgot this server;
    |---------------------------------------------------------->|   either key
-   every answer to a signed call is signed back by MoolaKata's link key
+   every answer to a signed call is signed back by MoolaKata's link key; each call and answer
+   names its release in MK-Version (section 5)
 ```
 
 ## 1. Transport
 
 1. The connector **only opens connections** (S18.2.2): HTTPS POSTs of JSON, or multipart for a
-   file, to `/connector/v2/` on MoolaKata's address, the one in the pairing code: Settings ›
+   file, to `/connector/` on MoolaKata's address, the one in the pairing code: Settings ›
    Connector's address for the connector, or, when it is empty, the public URL (S18.4.1),
    never the link address, whose proxy may pass only `/link/`. MoolaKata
    never calls the connector; everything the connector must learn comes back in the answers
@@ -96,8 +97,7 @@ is the one host it may ever be sent to: the one sealed with it, fixed when it is
    | `MK-Conn-Nonce` | 16 random bytes, base64url |
    | `MK-Conn-Signature` | Ed25519 over the lines below, base64url |
 | `MK-Conn-Body-SHA256` | the SHA-256 of the body, hex: the hash the signature covers, named so MoolaKata checks the signature before it reads the body |
-   | `MK-Conn-Protocol` | the protocol version the call speaks (section 5), for Settings › Connector to show too |
-   | `MK-Conn-Version` | the connector's version, for Settings › Connector to show |
+   | `MK-Version` | the connector's release (section 5), for Settings › Connector to show; on `hello` too |
 
    The signed text is these lines, joined by `\n`:
 
@@ -146,13 +146,13 @@ is the one host it may ever be sent to: the one sealed with it, fixed when it is
 
 | Path | Signed by | What it does |
 |---|---|---|
-| `GET /connector/v2/hello` | no one | `{protocol, fingerprint, key}`, `key` being the link key's public half, whose SHA-256 is the fingerprint: lets a connector check the fingerprint in a pairing code before it sends anything; unsigned, it names no MoolaKata release |
-| `POST /connector/v2/pair` | the connector's new action key | introduces the connector with a pairing code (section 4.1) |
-| `POST /connector/v2/report` | the action key; the status key while locked | the connector's state every 5 minutes, answered with the work waiting; locked, only that it is locked (section 4.2) |
-| `POST /connector/v2/connections/{id}/credential/taken` | the action key | the sealed credential was filed in the vault: MoolaKata deletes its copy (section 4.3) |
-| `POST /connector/v2/connections/{id}/sign-in` | the action key | a driver needs the owner to sign in at the institution's page: the address to open (section 4.3) |
-| `POST /connector/v2/accounts/{id}/files` | the action key | a driver posts a file for one account (section 4.4) |
-| `POST /connector/v2/unpaired` | either key | the connector was told to forget this server (`moolakata-connector unpair`): MoolaKata ends the pairing as Unpair would |
+| `GET /connector/hello` | no one | `{fingerprint, key}`, `key` being the link key's public half, whose SHA-256 is the fingerprint: lets a connector check the fingerprint in a pairing code before it sends anything; unsigned, it names no MoolaKata release |
+| `POST /connector/pair` | the connector's new action key | introduces the connector with a pairing code (section 4.1) |
+| `POST /connector/report` | the action key; the status key while locked | the connector's state every 5 minutes, answered with the work waiting; locked, only that it is locked (section 4.2) |
+| `POST /connector/connections/{id}/credential/taken` | the action key | the sealed credential was filed in the vault: MoolaKata deletes its copy (section 4.3) |
+| `POST /connector/connections/{id}/sign-in` | the action key | a driver needs the owner to sign in at the institution's page: the address to open (section 4.3) |
+| `POST /connector/accounts/{id}/files` | the action key | a driver posts a file for one account (section 4.4) |
+| `POST /connector/unpaired` | either key | the connector was told to forget this server (`moolakata-connector unpair`): MoolaKata ends the pairing as Unpair would |
 
 A call the status key signs but may not make is refused `call-action-key-needed`.
 
@@ -204,7 +204,7 @@ A call the status key signs but may not make is refused `call-action-key-needed`
 
 Every 5 minutes, at once after an unlock, a run or a change the connector wants to tell of, and
 every 15 seconds for up to 10 minutes while a Connection waits for a sign-in (so the address an
-owner pastes back is exchanged within seconds), `POST /connector/v2/report`.
+owner pastes back is exchanged within seconds), `POST /connector/report`.
 
 **Locked**, the report is the status key's and is `{"locked": true}`: MoolaKata takes from it
 the time, the version and the address it came from (item 3 below), marks the connector locked,
@@ -321,7 +321,7 @@ or with null or any other value, is taken as locked:
 
 ### 4.4 Files
 
-`POST /connector/v2/accounts/{id}/files`, multipart with one `file` part and a `meta` part:
+`POST /connector/accounts/{id}/files`, multipart with one `file` part and a `meta` part:
 
 ```json
 {"connectionId": "Conn_01k7…", "format": "ofx", "fetchedAt": "2026-10-15T05:40:10Z",
@@ -347,16 +347,20 @@ or with null or any other value, is taken as locked:
 
 ## 5. Versions
 
-1. The protocol has one number, `2`, in the path (`/connector/v2/`) and in `MK-Conn-Protocol`.
-   The connector ships with MoolaKata, in an image of the same version (S18.10), so the
-   protocol is the release's: a release that changes it changes its number, and a server
-   answers its own alone. It refuses any other with `protocol-unsupported`, naming the one it
-   speaks, so the admin learns which side needs updating. Only the link protocol spans
-   releases (`link-protocol.md` §5).
+1. The protocol has no number: the connector ships with MoolaKata, in an image of the same
+   version (S18.10), and the two are updated together, so each speaks only to its own release.
+   Each call, `hello` too, names the connector's release in `MK-Version`, and each answer to a
+   signed call MoolaKata's, as the version string (`0.2.1`); a `-dev` build counts as its
+   version. MoolaKata refuses a signed call naming another release with `version-other` and
+   HTTP 426, once the caller is known, naming both and which side to update (the paired
+   connector's release kept, so Settings › Connector shows it and admins are alerted); one
+   naming none is refused `unsigned`, saying which header names it. `hello` names no release
+   (S13.6). The connector answers a MoolaKata of another release no further, its refusal
+   included, in its own words. Only the link protocol spans releases (`link-protocol.md` §5).
 2. Within a version, a message may gain fields: a receiver ignores fields it doesn't know, and
    a sender never relies on a new field being understood.
-3. Settings › Connector shows the connector's version (from `MK-Conn-Version`) and, beside it,
-   the protocol its last call spoke (from `MK-Conn-Protocol`).
+3. Settings › Connector shows the connector's version (from `MK-Version`), and while it is
+   another release than MoolaKata's, both and which to update.
 
 ## 6. Drivers
 
@@ -383,7 +387,7 @@ institution with nothing to fetch from has no driver: its files are uploaded by 
 A refusal is JSON `{code, message, reason, values, parts}`: `message` its words, made from the
 server's message table by `reason`, the code of the one problem it is (the code itself unless
 the code names several), with `values`, and `parts` the words in pieces (requirements S17.3.11);
-a reader of an earlier release finds `code` and `message` alone. It has HTTP 403 (426 for a protocol, 415 for a type, 429
+a reader of an earlier release finds `code` and `message` alone. It has HTTP 403 (426 for another release, 415 for a type, 429
 for a limit, 404 for an account or Connection that doesn't exist or isn't this connector's, 413
 for a file too large, 500 for a fault), signed as section 3 says when the call carried a nonce. Four are made
 before the call's signature is checked, on its headers or as its body arrives, and are
@@ -406,7 +410,7 @@ which it treats as a failed call (`answer-unsigned`).
 | `keys-invalid` | at pairing, the sealing or status key is missing, isn't base64url, or isn't 32 bytes |
 | `not-confirmed` | an admin has not yet confirmed the pairing (S18.4.2); the file is kept for a later run |
 | `code-used` | the pairing code was used, expired or withdrawn |
-| `protocol-unsupported` | the call's protocol isn't one this server answers |
+| `version-other` | the call's release is another than this server's; `connector`, `server` and `newer` name both and the newer |
 | `type-unsupported` | the call's body isn't `application/json`, or, for a file post, `multipart/form-data` |
 | `account-not-synced` | the account's sync doesn't name this Connection |
 | `mapping-missing` | a CSV for an account with no saved mapping |
