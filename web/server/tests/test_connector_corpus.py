@@ -50,7 +50,8 @@ SECTIONS = (
 @dataclass
 class Entry(corpus.Entry):
     """A corpus entry whose file is the driver's: `left` names what it couldn't write whole;
-    `driver` what the run said (OFX Direct Connect's); `settings` its Connection's."""
+    `driver` what the run came to (OFX Direct Connect's), its state, its code and values;
+    `settings` its Connection's."""
 
     left: list = field(default_factory=list)
     driver: dict = field(default_factory=dict)
@@ -231,5 +232,6 @@ def test_the_run_says_what_happened(e, part):
     e.data()
     r = e.driver_result
     assert r.state == e.driver["state"]
-    assert e.driver.get("message", "") in (r.message or "")
+    # What it came to, by the code of the connector's table and its values (S17.3.11).
+    assert (r.code, r.values) == (e.driver["code"], e.driver.get("values", {}))
     assert len(r.files) == e.driver.get("files", 1)

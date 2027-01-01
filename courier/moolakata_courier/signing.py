@@ -24,15 +24,14 @@ NONCE_LEAST, NONCE_MOST = 8, 64
 
 
 class Refused(Exception):
-    """A call Courier does not take: its code (courier/protocol.md §7), the HTTP status it is
-    answered with, and its words, made from Courier's table by the code of the one problem it is,
-    its `reason` (the code itself, unless the protocol's code names several), and the values
-    (S17.3.11). `extra` holds the answer's other fields (a certificate, the protocols)."""
+    """A call Courier does not take: its code (courier/protocol.md §7), the one problem it is,
+    the HTTP status it is answered with, and its values; its words are made from Courier's table
+    by the code (S17.3.11). `extra` holds the answer's other fields (a certificate, the
+    protocols)."""
 
-    def __init__(self, code: str, status: int = 403, /, *, reason: str | None = None,
-                 extra: dict | None = None, **values):  # fmt: skip
+    def __init__(self, code: str, status: int = 403, /, *, extra: dict | None = None,
+                 **values):  # fmt: skip
         self.code = code
-        self.reason = reason or code
         self.values = values
         self.status = status
         self.extra = extra or {}
@@ -40,17 +39,16 @@ class Refused(Exception):
 
     @property
     def message(self) -> str:
-        return texts.text(self.reason, self.values)
+        return texts.text(self.code, self.values)
 
     def answer(self) -> dict:
-        """The refusal as its answer carries it: the code, the words, their own code, the
-        values and the words in pieces, so the server says them as they came."""
+        """The refusal as its answer carries it: the code, the words, the values and the words
+        in pieces, so the server says them as they came."""
         return {
             "code": self.code,
             "message": self.message,
-            "reason": self.reason,
             "values": texts.wire(self.values),
-            "parts": texts.parts(self.reason, self.values),
+            "parts": texts.parts(self.code, self.values),
             **self.extra,
         }
 

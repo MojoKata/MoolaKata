@@ -121,7 +121,8 @@ def test_the_servers_check_and_couriers_agree_on_every_value():
         assert ours == theirs, (name, values)
         seen.add(ours[0])
     assert seen >= {"ok", "mail-template-unknown", "mail-value-missing", "mail-value-extra",
-                    "mail-value-invalid", "mail-value-too-long", "mail-link-elsewhere"}  # fmt: skip
+                    "mail-value-not-text", "mail-value-not-count", "mail-value-too-long",
+                    "mail-link-elsewhere"}  # fmt: skip
 
 
 @pytest.mark.parametrize("address", [None, ""])

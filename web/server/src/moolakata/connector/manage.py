@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 from sqlalchemy import false, select
 
-from .. import activity, clock, ids, said, settings
+from .. import activity, clock, ids, said, settings, words
 from ..links import keys
 from ..store.entities.accounts import Account
 from ..store.entities.connector import Connection, Connector
@@ -382,9 +382,8 @@ def apply_report(
             state = rep.get("state")
             if state in STATES:
                 c.state = state
-            # The connector's own words, as they came (S17.3.11).
-            told = _short(rep.get("message"))
-            said.keep(c, "message", said.given(told) if told else None)
+            # The connector's code and values, in the server's words for it (S17.3.11).
+            said.keep(c, "message", told(rep))
             c.lastRunAt = _when(rep.get("lastRunAt")) or c.lastRunAt
             added = rep.get("lastRunAdded")
             # A count, or unknown: what a column holds and the page shows whole.
@@ -476,6 +475,52 @@ def apply_locked(
         _heard(s, row, version, protocol, address)
         row.locked = True
     return {"ok": True}
+
+
+# Every state a Connection reports, by the server's code for the connector's (protocol §4.2):
+# `said-connector-<code>`, the connector's words in the server's table, a test holding the two
+# alike.
+REPORTED = frozenset({
+    "said-connector-credentials-received", "said-connector-credentials-waited",
+    "said-connector-credentials-host-moved", "said-connector-box-other-connector",
+    "said-connector-box-other-server", "said-connector-box-older", "said-connector-driver-failed",
+    "said-connector-file-refused", "said-connector-files-waiting", "said-connector-files-dropped",
+    "said-connector-statements", "said-connector-statements-left-out",
+    "said-connector-ofx-no-account", "said-connector-ofx-not-https", "said-connector-ofx-answered",
+    "said-connector-ofx-sign-in", "said-connector-ofx-second-factor", "said-connector-ofx-refused",
+    "said-connector-ofx-statement-refused", "said-connector-ofx-value-unsendable",
+    "said-connector-ofx-value-line-break", "said-connector-schwab-answered",
+    "said-connector-schwab-no-code", "said-connector-schwab-other-sign-in",
+    "said-connector-schwab-sign-in-expired", "said-connector-schwab-sign-in-refused",
+    "said-connector-schwab-token-refused", "said-connector-host-unresolved",
+    "said-connector-host-refused", "said-connector-host-no-ipv4",
+    "said-connector-host-not-reached", "said-connector-address-not-https",
+    "said-connector-answer-too-slow", "said-connector-answer-too-large",
+})  # fmt: skip
+VALUE_MOST = 300  # a value's text, as a report may carry it: outside words are cut, not refused
+
+
+def told(rep: dict) -> said.Said | None:
+    """A Connection's state as its report names it (protocol §4.2): the connector's code and
+    values, in the server's words for that code (S17.3.11). None for a code the server does not
+    know, or values its words cannot be made from: the state is still kept."""
+    code, values = rep.get("messageCode"), rep.get("messageValues")
+    ours = f"said-connector-{code}"
+    if ours not in REPORTED or not isinstance(values, dict) or len(values) > 10:
+        return None
+    given = {
+        str(k)[:40]: (v[:VALUE_MOST] if isinstance(v, str) else v)
+        for k, v in values.items()
+        if isinstance(v, (str, int)) and not isinstance(v, bool)
+    }
+    if not words.fits(ours, given):
+        return None
+    x = said.Said(ours, given)
+    try:
+        x.plain()
+    except ValueError:  # a value of another kind than its words take (a count as text)
+        return None
+    return x
 
 
 def _short(v) -> str | None:

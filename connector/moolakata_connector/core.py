@@ -52,13 +52,26 @@ class ConnectionState:
     settings: dict
     accounts: list[Account]
     state: str = "new"
-    message: str | None = None
+    # What it last came to, by its code of the table and its values (S17.3.11): reported so,
+    # never as words (protocol §4.2).
+    message_code: str | None = None
+    message_values: dict = field(default_factory=dict)
     last_run: float | None = None
     last_added: int | None = None
     found: list[dict] = field(default_factory=list)
     sign_in: str | None = None
     sign_in_at: float | None = None  # since when the sign-in has waited
     backlog: list[File] = field(default_factory=list)
+
+    def report(self, code: str | None, values: dict | None = None) -> None:
+        """Its state, by its code of the table and its values, as the next report carries it."""
+        assert code is None or code in texts.REPORTED, code
+        self.message_code, self.message_values = code, texts.wire(values)
+
+    @property
+    def message(self) -> str | None:
+        """Its state in words, for `status` on its host."""
+        return texts.text(self.message_code, self.message_values) if self.message_code else None
 
 
 class Core:
@@ -133,7 +146,7 @@ class Core:
         # so MoolaKata knows both are this connector's. The call itself is the action key's.
         with _reaching(c["a"]):
             out = server.call(
-                "/connector/v1/pair",
+                f"{client.PATH}/pair",
                 {
                     "code": code,
                     "sealingKey": keys.b64(public),
@@ -173,7 +186,7 @@ class Core:
                 try:
                     if self.server is None:
                         self._attach(self.pairing)
-                    self.server.call("/connector/v1/unpaired", key=self._key())
+                    self.server.call(f"{client.PATH}/unpaired", key=self._key())
                 except Exception as e:
                     log.warning("the server was not told of the unpairing: %s", e)
             cleared = self._forget()
@@ -229,7 +242,7 @@ class Core:
                 try:
                     if self.server is None:
                         self._attach(self.pairing)
-                    self.server.call("/connector/v1/unpaired", key=self.pairing.status)
+                    self.server.call(f"{client.PATH}/unpaired", key=self.pairing.status)
                     told = True
                 except Exception as e:
                     log.warning("The server was not told of the reset: %s", e)
@@ -321,7 +334,8 @@ class Core:
                 said = {"now": self._binds(c) or "none", "confirmed": host or "none"}
                 raise VaultError(texts.text("connection-host-other", said))
             self.vault.put(connection_id, credentials, host)
-            c.state, c.message, c.last_run = "ok", texts.text("credentials-received"), None
+            c.state, c.last_run = "ok", None
+            c.report("credentials-received")
         self._wake.set()
 
     def _binds(self, c: ConnectionState) -> str | None:
@@ -374,7 +388,7 @@ class Core:
             # or its answer is about a Connection, and nothing is run or posted.
             report = {"locked": True} if locked else self._report()
             try:
-                answer = self.server.call("/connector/v1/report", report, key=self._key())
+                answer = self.server.call(f"{client.PATH}/report", report, key=self._key())
             except ServerError as e:
                 if e.code == "not-paired":
                     # MoolaKata, in a signed answer, no longer knows this connector: unpaired
@@ -393,7 +407,7 @@ class Core:
             self._post_backlogs()
             if ran:  # what each run came to, at once rather than at the next round (S18.5)
                 self._apply(
-                    self.server.call("/connector/v1/report", self._report(), key=self._action())
+                    self.server.call(f"{client.PATH}/report", self._report(), key=self._action())
                 )
                 self.last_report = time.time()
 
@@ -406,7 +420,8 @@ class Core:
                 {
                     "id": c.id,
                     "state": c.state,
-                    "message": c.message,
+                    "messageCode": c.message_code,
+                    "messageValues": c.message_values,
                     "lastRunAt": _iso(c.last_run),
                     "lastRunAdded": c.last_added,
                     "institutionAccounts": c.found,
@@ -453,11 +468,13 @@ class Core:
         try:
             opened = sealed.open_box(box, self.vault.sealing_key() or b"", c.id)
         except Exception:
-            c.state, c.message = "failing", texts.text("box-other-connector")
+            c.state = "failing"
+            c.report("box-other-connector")
             return
         at, host = opened.get("sealedAt"), opened.get("host")
         if host != self._binds(c):
-            c.state, c.message = "failing", texts.text("box-other-server")
+            c.state = "failing"
+            c.report("box-other-server")
             return
         held = self.vault.sealed_at(c.id)
         if isinstance(at, int | float) and at == held:
@@ -465,11 +482,12 @@ class Core:
             self._taken(c, server_at)
             return
         if not isinstance(at, int | float) or at < held:
-            c.state, c.message = "failing", texts.text("box-older")
+            c.state = "failing"
+            c.report("box-older")
             return
         self.vault.put(c.id, opened.get("credentials") or {}, host, at)
         c.state, c.sign_in, c.last_run = "ok", None, None
-        c.message = texts.text("credentials-received")
+        c.report("credentials-received")
         self._taken(c, server_at)
 
     def _taken(self, c: ConnectionState, server_at: str | None) -> None:
@@ -478,7 +496,7 @@ class Core:
         applied meanwhile."""
         try:
             self.server.call(
-                f"/connector/v1/connections/{c.id}/credential/taken",
+                f"{client.PATH}/connections/{c.id}/credential/taken",
                 {"sealedAt": server_at},
                 key=self._action(),
             )
@@ -502,7 +520,7 @@ class Core:
                     c.sign_in, c.sign_in_at = address, time.time()
                     self._tell_sign_in(c, address)
                 c.state, c.last_run = "new", time.time()
-                c.message = texts.text("credentials-waited")
+                c.report("credentials-waited")
                 return
             bound, wanted = self.vault.host(c.id), d.binds(c.settings)
             if bound != wanted:
@@ -511,7 +529,7 @@ class Core:
                 self.vault.delete(c.id)
                 c.state, c.last_run = "needs-sign-in", time.time()
                 said = {"was": bound or "none", "now": wanted or "none"}
-                c.message = texts.text("credentials-host-moved", said)
+                c.report("credentials-host-moved", said)
                 return
         try:
             # This run reaches its driver's hosts and no other: not MoolaKata, not another
@@ -519,14 +537,18 @@ class Core:
             own = client.Egress()
             own.allow(*d.hosts_for(c.settings))
             r = d.run(c.settings, creds, c.accounts, self.transport.with_egress(own))
-        except client.EgressRefused as e:
-            c.state, c.message, c.last_run = "failing", str(e), time.time()
+        except texts.Coded as e:
+            # The egress allowlist's refusal, or the driver's own, by its code (S17.3.11).
+            c.state, c.last_run = "failing", time.time()
+            c.report(e.code, e.values)
             return
         except Exception as e:
-            said = texts.text("driver-failed", {"kind": type(e).__name__, "why": str(e)})
-            c.state, c.message, c.last_run = "failing", said, time.time()
+            # Words from outside the table, one value kept as they came.
+            c.state, c.last_run = "failing", time.time()
+            c.report("driver-failed", {"kind": type(e).__name__, "why": str(e)})
             return
-        c.state, c.message, c.last_run = r.state, r.message, time.time()
+        c.state, c.last_run = r.state, time.time()
+        c.report(r.code, r.values)
         c.found = r.found or c.found
         if r.sign_in and r.sign_in != c.sign_in:
             c.sign_in_at = time.time()
@@ -541,16 +563,14 @@ class Core:
             # The oldest go: a later run fetches the same days again (S18.8).
             gone = c.backlog[: len(c.backlog) - WAITING_KEPT]
             c.backlog = c.backlog[-WAITING_KEPT:]
-            c.message = texts.text(
-                "files-dropped", {"n": len(gone), "names": ", ".join(f.name for f in gone)}
-            )
+            c.report("files-dropped", {"n": len(gone), "names": ", ".join(f.name for f in gone)})
 
     def _tell_sign_in(self, c: ConnectionState, address: str) -> None:
         """MoolaKata told where the owner signs in (S18.7.1). A call that fails ends nothing:
         the report carries the address too, and the round goes on (S18.5)."""
         try:
             self.server.call(
-                f"/connector/v1/connections/{c.id}/sign-in",
+                f"{client.PATH}/connections/{c.id}/sign-in",
                 {"address": address},
                 key=self._action(),
             )
@@ -573,7 +593,8 @@ class Core:
                         why = {"why": e.code, "kind": "", "said": ""}
                     else:
                         said = {"name": f.name, "said": e.message}
-                        c.state, c.message = "failing", texts.text("file-refused", said)
+                        c.state = "failing"
+                        c.report("file-refused", said)
                     continue
                 except (VaultError, OSError, http.client.HTTPException, signing.Refused) as e:
                     # Locked meanwhile, MoolaKata out of reach, or an answer that isn't its own.
@@ -584,7 +605,7 @@ class Core:
                 c.last_added = (c.last_added or 0) + int(imported.get("added") or 0)
             c.backlog = kept
             if c.backlog and c.state == "ok":
-                c.message = texts.text("files-waiting", {"n": len(c.backlog), **why})
+                c.report("files-waiting", {"n": len(c.backlog), **why})
 
     def _post(self, c: ConnectionState, f: File) -> dict:
         import hashlib
@@ -606,7 +627,7 @@ class Core:
                 f"\r\n--{b}--\r\n".encode(),
             ]
         )
-        path = f"/connector/v1/accounts/{f.account_id}/files"
+        path = f"{client.PATH}/accounts/{f.account_id}/files"
         return self.server.call(
             path, body=body, ctype=f"multipart/form-data; boundary={b}", key=self._action()
         )

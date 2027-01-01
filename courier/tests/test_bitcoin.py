@@ -154,11 +154,17 @@ def test_a_public_explorer_is_reached_over_https_only_and_is_not_typed():
     assert CALLS["bitcoin"].hosts(own) == CALLS["bitcoin"].typed(own) == {"umbrel.local"}
     with pytest.raises(bitcoin.Refused) as e:
         bitcoin.source({"source": {"kind": "esplora", "url": "http://mempool.space/api"}})
-    assert e.value.code == "bitcoin-invalid"
+    assert e.value.code == "explorer-https-only"
     assert CALLS["bitcoin"].hosts({"source": "x"}) == frozenset()
     assert CALLS["bitcoin"].typed({"source": "x"}) == frozenset()
 
 
+# The codes a bitcoin call that does not name its source and addresses whole is refused with,
+# one problem each (courier/protocol.md §7).
+INVALID = {"bitcoin-addresses-mainnet", "bitcoin-addresses-too-many", "bitcoin-source-missing",
+           "certificate-not-sha256", "esplora-address-missing", "explorer-https-only",
+           "node-host-missing", "node-port-missing", "node-tls-missing", "node-user-invalid",
+           "node-wallet-invalid", "node-wallet-missing", "stub-moment-missing"}  # fmt: skip
 ADDRESS = "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu"  # the mock wallet's first
 
 
@@ -224,7 +230,7 @@ ADDRESS = "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu"  # the mock wallet's firs
 )
 def test_a_call_that_does_not_name_its_source_and_addresses_whole_is_refused(server, courier, body):
     status, out, _ = server.call(courier, "bitcoin", body)
-    assert (status, out["code"]) == (403, "bitcoin-invalid"), out
+    assert status == 403 and out["code"] in INVALID, out
     assert courier.guard.asked == []
 
 
@@ -265,7 +271,8 @@ def test_an_electrum_server_is_read_only_under_the_certificate_an_admin_confirme
     assert out == {"height": TIP, "server": "MoolaKata mock Electrum 1.0", "certificate": sha}
     for trusted in (None, "0" * 64):
         status, out = read(server, courier, electrum(mocks, trusted), [c.first])
-        assert (status, out["code"], out["certificate"]) == (403, "certificate-changed", sha)
+        code = "certificate-untrusted" if trusted else "certificate-unconfirmed"
+        assert (status, out["code"], out["certificate"]) == (403, code, sha)
     status, out = read(server, courier, electrum(mocks, sha), [c.first, c.change, c.far])
     assert status == 200, out
     assert out["addresses"] == {
@@ -296,8 +303,8 @@ def test_an_electrum_server_without_tls_and_one_that_answers_another_transaction
         # A transaction is what its id says.
         c.raw[t["later"]] = c.raw[t["fund"]]
         status, out = read(server, courier, electrum(m, tls=False), [c.far])
-        assert (status, out["code"]) == (403, "source-failed")
-        assert (out["reason"], out["values"]) == (
+        assert status == 403
+        assert (out["code"], out["values"]) == (
             "bitcoin-unread",
             {"error": "ValueError", "kind": "electrum", "host": ""},
         )
@@ -344,14 +351,14 @@ def test_a_node_is_sent_its_password_only_at_the_host_it_is_bound_to(server, cou
     status, out = read(server, courier, node(mocks), [c.first])
     assert (status, out["code"], out["host"], out["bound"]) == (
         403,
-        "needs-credential",
+        "node-password-unset",
         "node.lan",
         None,
     )
     file_password(server, courier, "old.lan")
     status, out = read(server, courier, node(mocks), [c.first])
-    assert (out["code"], out["bound"]) == ("needs-credential", "old.lan")
-    assert (out["reason"], out["values"]) == (
+    assert out["bound"] == "old.lan"
+    assert (out["code"], out["values"]) == (
         "node-password-elsewhere",
         {"host": "node.lan", "bound": "old.lan"},
     )
@@ -468,9 +475,9 @@ def test_a_malformed_or_hostile_explorer_answer_is_the_sources_failure(
     answered(answer)
     src = {"kind": "esplora", "url": "https://mempool.space/api"}
     status, out = read(server, courier, src, [ADDRESS])
-    assert (status, out["code"]) == (403, "source-failed"), out
+    assert status == 403 and out["code"] in bitcoin.SOURCE_FAILED, out
     assert ADDRESS not in out["message"] and "mempool.space" in out["message"]
-    assert server.call(courier, "status")[1]["jobs"]["bitcoin"]["outcome"] == "source-failed"
+    assert server.call(courier, "status")[1]["jobs"]["bitcoin"]["outcome"] == out["code"]
 
 
 def test_a_well_formed_explorer_answer_reads_and_pages_through_confirmed_transactions(
@@ -637,7 +644,7 @@ def test_a_malformed_or_hostile_node_answer_is_the_sources_failure(
     file_password(server, courier, "node.lan")
     answered(rpc({**NODE, **over}, status))
     st, out = read(server, courier, NODE_SOURCE, [ADDRESS])
-    assert (st, out["code"]) == (403, "source-failed"), out
+    assert st == 403 and out["code"] in bitcoin.SOURCE_FAILED, out
     assert ADDRESS not in out["message"]
 
 

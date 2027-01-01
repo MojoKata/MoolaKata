@@ -228,18 +228,18 @@ class Courier:
             try:
                 call = json.loads(body or b"{}")
             except ValueError:
-                raise Refused("call-invalid", reason="call-not-object") from None
+                raise Refused("call-not-object") from None
             if not isinstance(call, dict):
-                raise Refused("call-invalid", reason="call-not-object")
+                raise Refused("call-not-object")
             if name == "pair":
                 return self._pair(p, public, nonce, headers, method, path, body)
             if p.server is None or public != p.server:
-                raise Refused("not-paired", reason="paired-elsewhere")
+                raise Refused("paired-elsewhere")
             # The server's own address is never one a job reaches (S19.3.4).
             self.guard.never(peer)
             entry = CALLS.get(name)
             if entry is None:
-                raise Refused("not-found", 404, reason="call-unknown", call=name)
+                raise Refused("call-unknown", 404, call=name)
             if not entry.when_locked and not self.store.open:
                 raise Refused("locked", 423)
             answer, after = self._run(entry, call)
@@ -331,15 +331,15 @@ class Courier:
         if keys.fingerprint(public) != p.code.server_fp or (
             p.server is not None and p.server != public
         ):
-            raise Refused("code-mismatch", reason="code-other-server")
+            raise Refused("code-other-server")
         text = call_text(method, path, body_hash(body), headers[h("time")], nonce, p.fingerprint)
         if not same(headers.get(h("code"), ""), code_mac(p.code.hmac_key, text)):
-            raise Refused("code-mismatch", reason="code-secret-missing")
+            raise Refused("code-secret-missing")
         # The server's address, signed with the call and under the code's HMAC: what every
         # link an email carries must be at, until a new pairing names another (S19.3.5.1).
         address = json.loads(body or b"{}").get("address")
         if address is not None and not mail_templates.address_ok(address):
-            raise Refused("call-invalid", reason="pairing-address-invalid")
+            raise Refused("pairing-address-invalid")
         with self._lock:
             p.server, p.address = public, address
             keys.save(self.data / "pairing.json", p)
@@ -428,12 +428,12 @@ def _credential(c: Courier, call: dict) -> dict:
     deleted (its host changed, S19.6.3). Answers which box it took, by its time."""
     setting = call.get("setting")
     if not isinstance(setting, str) or not SETTING.fullmatch(setting):
-        raise Refused("credential-invalid", reason="credential-unnamed")
+        raise Refused("credential-unnamed")
     if call.get("forget") is True:
         return {"setting": setting, "forgotten": c.store.forget(setting)}
     box, sealed_at = call.get("box"), call.get("sealedAt")
     if not isinstance(box, str) or _when(sealed_at) is None:
-        raise Refused("credential-invalid", reason="credential-unsealed")
+        raise Refused("credential-unsealed")
     try:
         plain = open_box(box, c.store.sealing(), setting)
     except ValueError:
@@ -444,9 +444,9 @@ def _credential(c: Courier, call: dict) -> dict:
     # keeps it (S19.6.2).
     same_time = _when(plain["sealedAt"]) == _when(sealed_at)
     if plain["setting"] != setting or not same_time or not HOST.fullmatch(host):
-        raise Refused("credential-invalid", reason="credential-other")
+        raise Refused("credential-other")
     if setting.startswith(PRICE_KEY) and not KEY_SHAPE.fullmatch(plain["value"]):
-        raise Refused("key-invalid")
+        raise Refused("price-key-invalid")
     held = c.store.credential(setting)
     if held is not None and (_when(held.sealed_at) or dt.datetime.min.replace(tzinfo=dt.UTC)) > (
         _when(sealed_at) or dt.datetime.min.replace(tzinfo=dt.UTC)

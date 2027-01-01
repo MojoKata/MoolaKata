@@ -15,14 +15,16 @@ import uuid
 from decimal import Decimal
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from .. import texts
-from . import Account, Driver, File, Result
+from . import Account, Driver, Failed, File, Result, SignInRefused
 
 HOST = "api.schwabapi.com"
 REDIRECT = "https://127.0.0.1"
 TOKEN = f"https://{HOST}/v1/oauth/token"
 TRADER = f"https://{HOST}/trader/v1"
 REFRESH_DAYS = 7
+# The most of the names of what a statement left out that a Connection reports: its counts are
+# values of their own (S18.9.2.5).
+NAMES_MOST = 150
 # What each of Schwab's asset types is in OFX (protocol §6): its security's aggregate, its
 # trades' and its position's. A money market fund (Schwab's cash equivalents among them) is a
 # mutual fund there.
@@ -70,18 +72,16 @@ def _form(http, settings, credentials, fields: dict) -> dict:
     }
     r = http.request("POST", TOKEN, headers, urlencode(fields).encode())
     if r.status != 200:
-        raise PermissionError(texts.text("schwab-sign-in-refused", {"status": r.status}))
+        raise SignInRefused("schwab-sign-in-refused", status=r.status)
     return json.loads(r.body)
 
 
 def _get(http, token: str, path: str) -> object:
     r = http.request("GET", TRADER + path, {"Authorization": f"Bearer {token}"}, b"")
     if r.status == 401:
-        raise PermissionError(texts.text("schwab-token-refused"))
+        raise SignInRefused("schwab-token-refused")
     if r.status != 200:
-        raise OSError(
-            texts.text("schwab-answered", {"status": r.status, "path": path.split("?", 1)[0]})
-        )
+        raise Failed("schwab-answered", status=r.status, path=path.split("?", 1)[0])
     return json.loads(r.body)
 
 
@@ -429,12 +429,12 @@ class Schwab(Driver):
             back = parse_qs(urlsplit(creds["landed"]).query)
             code = back.get("code", [""])[0]
             if not code:
-                raise PermissionError(texts.text("schwab-no-code"))
+                raise SignInRefused("schwab-no-code")
             if back.get("state", [""])[0] != self._state.get(settings.get("appKey") or ""):
-                raise PermissionError(texts.text("schwab-other-sign-in"))
+                raise SignInRefused("schwab-other-sign-in")
             fields = {"grant_type": "authorization_code", "code": code, "redirect_uri": REDIRECT}
         else:
-            raise PermissionError(texts.text("schwab-sign-in-expired"))
+            raise SignInRefused("schwab-sign-in-expired")
         got = _form(http, settings, creds, fields)
         fresh = bool(got.get("refresh_token"))
         kept = {
@@ -453,8 +453,8 @@ class Schwab(Driver):
             token, kept = self._tokens(settings, credentials or {}, http)
             numbers = _get(http, token, "/accounts/accountNumbers")
             details = _get(http, token, "/accounts?fields=positions")
-        except PermissionError as e:
-            return Result("needs-sign-in", str(e), sign_in=self.sign_in(settings))
+        except SignInRefused as e:
+            return Result("needs-sign-in", e.code, e.values, sign_in=self.sign_in(settings))
         by_last4, found = {}, []
         for entry in details:
             acct = entry.get("securitiesAccount") or {}
@@ -484,13 +484,11 @@ class Schwab(Driver):
                     held.append(f"••{a.last4} {x}")
                 else:
                     left.append(f"••{a.last4} {x}")
-        message = texts.text("statements", {"n": len(files)})
+        code, said = "statements", {"n": len(files)}
         if left or held:
             # What couldn't be written whole is named, never dropped unsaid (S18.9.2.5): the
-            # counts first, so the cut to 200 never takes them.
-            message = texts.text(
-                "statements-left-out",
-                {"n": len(files), "left": len(left), "held": len(held),
-                 "both": "yes" if left and held else "no", "names": "; ".join(left + held)},
-            )  # fmt: skip
-        return Result("ok", message[:200], found=found, files=files, credentials=kept)
+            # counts are values of their own, so the cut of the names never takes them.
+            code = "statements-left-out"
+            said |= {"left": len(left), "held": len(held), "both": "yes" if left and held else "no",
+                     "names": "; ".join(left + held)[:NAMES_MOST]}  # fmt: skip
+        return Result("ok", code, said, found=found, files=files, credentials=kept)

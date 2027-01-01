@@ -20,13 +20,13 @@ is the one host it may ever be sent to: the one sealed with it, fixed when it is
 
 ```
  connector                                                  MoolaKata
-   |  GET  /connector/v1/hello                                 |  unsigned: {protocol, fingerprint, key}
+   |  GET  /connector/v2/hello                                 |  unsigned: {protocol, fingerprint, key}
    |---------------------------------------------------------->|
-   |  POST /connector/v1/pair {code, sealingKey, statusKey, …} |  once; signed by the new action key
+   |  POST /connector/v2/pair {code, sealingKey, statusKey, …} |  once; signed by the new action key
    |---------------------------------------------------------->|
-   |  POST /connector/v1/report {locked: true}                 |  locked: the status key's, answered
+   |  POST /connector/v2/report {locked: true}                 |  locked: the status key's, answered
    |---------------------------------------------------------->|   {ok, certificate} and nothing more
-   |  POST /connector/v1/report {locked: false, connections[]} |  every 5 minutes, the action key's
+   |  POST /connector/v2/report {locked: false, connections[]} |  every 5 minutes, the action key's
    |---------------------------------------------------------->|
    |<----------------------------------------------------------|  {connections: settings, accounts,
    |                                                           |   sealed (once confirmed)}, removed[],
@@ -37,7 +37,7 @@ is the one host it may ever be sent to: the one sealed with it, fixed when it is
    |---------------------------------------------------------->|
    |  POST …/accounts/{id}/files  (multipart: meta, file)      |  through the owner's import
    |---------------------------------------------------------->|
-   |  POST /connector/v1/unpaired                              |  the connector forgot this server;
+   |  POST /connector/v2/unpaired                              |  the connector forgot this server;
    |---------------------------------------------------------->|   either key
    every answer to a signed call is signed back by MoolaKata's link key
 ```
@@ -45,7 +45,7 @@ is the one host it may ever be sent to: the one sealed with it, fixed when it is
 ## 1. Transport
 
 1. The connector **only opens connections** (S18.2.2): HTTPS POSTs of JSON, or multipart for a
-   file, to `/connector/v1/` on MoolaKata's address, the one in the pairing code: Settings ›
+   file, to `/connector/v2/` on MoolaKata's address, the one in the pairing code: Settings ›
    Connector's address for the connector, or, when it is empty, the public URL (S18.4.1),
    never the link address, whose proxy may pass only `/link/`. MoolaKata
    never calls the connector; everything the connector must learn comes back in the answers
@@ -146,13 +146,13 @@ is the one host it may ever be sent to: the one sealed with it, fixed when it is
 
 | Path | Signed by | What it does |
 |---|---|---|
-| `GET /connector/v1/hello` | no one | `{protocol, fingerprint, key}`, `key` being the link key's public half, whose SHA-256 is the fingerprint: lets a connector check the fingerprint in a pairing code before it sends anything; unsigned, it names no MoolaKata release |
-| `POST /connector/v1/pair` | the connector's new action key | introduces the connector with a pairing code (section 4.1) |
-| `POST /connector/v1/report` | the action key; the status key while locked | the connector's state every 5 minutes, answered with the work waiting; locked, only that it is locked (section 4.2) |
-| `POST /connector/v1/connections/{id}/credential/taken` | the action key | the sealed credential was filed in the vault: MoolaKata deletes its copy (section 4.3) |
-| `POST /connector/v1/connections/{id}/sign-in` | the action key | a driver needs the owner to sign in at the institution's page: the address to open (section 4.3) |
-| `POST /connector/v1/accounts/{id}/files` | the action key | a driver posts a file for one account (section 4.4) |
-| `POST /connector/v1/unpaired` | either key | the connector was told to forget this server (`moolakata-connector unpair`): MoolaKata ends the pairing as Unpair would |
+| `GET /connector/v2/hello` | no one | `{protocol, fingerprint, key}`, `key` being the link key's public half, whose SHA-256 is the fingerprint: lets a connector check the fingerprint in a pairing code before it sends anything; unsigned, it names no MoolaKata release |
+| `POST /connector/v2/pair` | the connector's new action key | introduces the connector with a pairing code (section 4.1) |
+| `POST /connector/v2/report` | the action key; the status key while locked | the connector's state every 5 minutes, answered with the work waiting; locked, only that it is locked (section 4.2) |
+| `POST /connector/v2/connections/{id}/credential/taken` | the action key | the sealed credential was filed in the vault: MoolaKata deletes its copy (section 4.3) |
+| `POST /connector/v2/connections/{id}/sign-in` | the action key | a driver needs the owner to sign in at the institution's page: the address to open (section 4.3) |
+| `POST /connector/v2/accounts/{id}/files` | the action key | a driver posts a file for one account (section 4.4) |
+| `POST /connector/v2/unpaired` | either key | the connector was told to forget this server (`moolakata-connector unpair`): MoolaKata ends the pairing as Unpair would |
 
 A call the status key signs but may not make is refused `status-key`.
 
@@ -204,7 +204,7 @@ A call the status key signs but may not make is refused `status-key`.
 
 Every 5 minutes, at once after an unlock, a run or a change the connector wants to tell of, and
 every 15 seconds for up to 10 minutes while a Connection waits for a sign-in (so the address an
-owner pastes back is exchanged within seconds), `POST /connector/v1/report`.
+owner pastes back is exchanged within seconds), `POST /connector/v2/report`.
 
 **Locked**, the report is the status key's and is `{"locked": true}`: MoolaKata takes from it
 the time, the version and the address it came from (item 3 below), marks the connector locked,
@@ -222,7 +222,8 @@ or with null or any other value, is taken as locked:
     {
       "id": "Conn_01k7…",
       "state": "ok",
-      "message": "14 new",
+      "messageCode": "statements",
+      "messageValues": {"n": 2},
       "lastRunAt": "2026-10-15T05:40:12Z",
       "lastRunAdded": 14,
       "institutionAccounts": [{"name": "Individual", "last4": "4417"},
@@ -234,10 +235,16 @@ or with null or any other value, is taken as locked:
 ```
 
 1. `state` is one of `new` (credentials not yet received), `ok`, `needs-sign-in` (the
-   institution wants the owner again: Schwab's weekly sign-in, a changed password), `failing`
-   (with `message` saying why in the connector's words, never a credential, an amount or an
-   account number beyond its last four digits, S18.5). A Connection the connector doesn't know
-   (made in MoolaKata, not yet collected) is absent; MoolaKata keeps it as `new`.
+   institution wants the owner again: Schwab's weekly sign-in, a changed password) or
+   `failing`. `messageCode` and `messageValues` say what its last run, box or post came to, or
+   why it fails: a code of the connector's message table (`moolakata_connector/messages.json`,
+   `texts.REPORTED`) and its values, never words, a credential, an amount or an account number
+   beyond its last four digits (S18.5, S17.3.11); words from outside the table (an exception's,
+   the server's own refusal of a file) are one value, as they came. MoolaKata says it in its own
+   table's words for that code, `said-connector-<code>`, the same words a test holds alike, and
+   keeps the code, the values and those words (docs/schema.md §11); a code it does not know, or
+   values its words cannot be made from, keeps no message. A Connection the connector doesn't
+   know (made in MoolaKata, not yet collected) is absent; MoolaKata keeps it as `new`.
 2. The answer carries what waits for the connector:
 
    ```json
@@ -313,7 +320,7 @@ or with null or any other value, is taken as locked:
 
 ### 4.4 Files
 
-`POST /connector/v1/accounts/{id}/files`, multipart with one `file` part and a `meta` part:
+`POST /connector/v2/accounts/{id}/files`, multipart with one `file` part and a `meta` part:
 
 ```json
 {"connectionId": "Conn_01k7…", "format": "ofx", "fetchedAt": "2026-10-15T05:40:10Z",
@@ -339,11 +346,12 @@ or with null or any other value, is taken as locked:
 
 ## 5. Versions
 
-1. The protocol has one number, `1`, in the path (`/connector/v1/`) and in `MK-Conn-Protocol`.
-   A server answers the versions it lists as supported and refuses any other with
-   `protocol-unsupported`, naming those it speaks, so the admin learns which side needs
-   updating. A newer MoolaKata keeps answering the older protocol for at least one release
-   after it adds a new one.
+1. The protocol has one number, `2`, in the path (`/connector/v2/`) and in `MK-Conn-Protocol`.
+   The connector ships with MoolaKata, in an image of the same version (S18.10), so the
+   protocol is the release's: a release that changes it changes its number, and a server
+   answers its own alone. It refuses any other with `protocol-unsupported`, naming the one it
+   speaks, so the admin learns which side needs updating. Only the link protocol spans
+   releases (`link-protocol.md` §5).
 2. Within a version, a message may gain fields: a receiver ignores fields it doesn't know, and
    a sender never relies on a new field being understood.
 3. Settings › Connector shows the connector's version (from `MK-Conn-Version`) and, beside it,
@@ -355,8 +363,8 @@ What each driver posts, and what its `settings` hold (S18.9):
 
 | Driver | Posts | Settings | Credentials (sealed, 4.3) | Size |
 |---|---|---|---|---|
-| `ofx-direct` | the OFX statement the institution's OFX server answers with, as it is | `url`, `org`, `fid`, `accountType` (`CHECKING`, `SAVINGS`, `CREDITCARD`, `INVESTMENT`), `accountId`, `bankId` (the routing number) for a bank account, and `days`, how many days back each run asks for (1 to 90, 45 when not set) | `{username, password}`, bound to the host of `url` when filed (4.3.3) | 🟢 135 |
-| `schwab` | positions, transactions and balances from the Trader API, written as an OFX investment statement, one file per account: options whole (opening or closing, contracts' shares, expiry, assignment, exercise), an order's legs one trade each, positions by kind; a transaction or position it can't write whole is named in the run's message (S18.9.2) | `appKey` | `{appSecret, landed}`: the app's secret and the address the owner landed on after signing in; the driver keeps the refresh token in the vault, and asks for a new sign-in when it has run out, after seven days. Bound to no host: the driver's is fixed | 🟢 397 |
+| `ofx-direct` | the OFX statement the institution's OFX server answers with, as it is | `url`, `org`, `fid`, `accountType` (`CHECKING`, `SAVINGS`, `CREDITCARD`, `INVESTMENT`), `accountId`, `bankId` (the routing number) for a bank account, and `days`, how many days back each run asks for (1 to 90, 45 when not set) | `{username, password}`, bound to the host of `url` when filed (4.3.3) | 🟢 132 |
+| `schwab` | positions, transactions and balances from the Trader API, written as an OFX investment statement, one file per account: options whole (opening or closing, contracts' shares, expiry, assignment, exercise), an order's legs one trade each, positions by kind; a transaction or position it can't write whole is named in the run's message (S18.9.2) | `appKey` | `{appSecret, landed}`: the app's secret and the address the owner landed on after signing in; the driver keeps the refresh token in the vault, and asks for a new sign-in when it has run out, after seven days. Bound to no host: the driver's is fixed | 🟢 393 |
 
 **Size** is the driver's lines of code, leaving out blank lines, comments and docstrings, with
 its color (S18.1.2.1): 🟢 under 1,000, 🟡 1,000 to 1,999, 🔴 2,000 or more, a driver to read

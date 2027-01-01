@@ -34,14 +34,13 @@ DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 
 class Invalid(Exception):
-    """Values a template does not take: the refusal's code (courier/protocol.md §7), the code of
-    its words, `reason`, and their values (S17.3.11). Its words are made by the caller from its
-    message table, which this module, the standard library's only, does not read."""
+    """Values a template does not take: the refusal's code (courier/protocol.md §7), one problem
+    each, and its values (S17.3.11). Its words are made by the caller from its message table,
+    which this module, the standard library's only, does not read."""
 
-    def __init__(self, code: str, reason: str, **values) -> None:
-        super().__init__(reason)
+    def __init__(self, code: str, **values) -> None:
+        super().__init__(code)
         self.code = code
-        self.reason = reason
         self.values = values
 
 
@@ -56,11 +55,11 @@ class Text:
 
     def check(self, key: str, v, address: str | None):
         if not isinstance(v, str) or not v.strip():
-            raise Invalid("mail-value-invalid", "mail-value-not-text", key=key)
+            raise Invalid("mail-value-not-text", key=key)
         if len(v) > self.most:
-            raise Invalid("mail-value-too-long", "mail-value-too-long", key=key, most=self.most)
+            raise Invalid("mail-value-too-long", key=key, most=self.most)
         if CONTROL.search(v):
-            raise Invalid("mail-value-invalid", "mail-value-line-break", key=key)
+            raise Invalid("mail-value-line-break", key=key)
         return v
 
     def example(self) -> str:
@@ -77,13 +76,11 @@ class Link:
         if v is None and self.blank:
             return None
         if not isinstance(v, str) or not v:
-            raise Invalid("mail-value-invalid", "mail-value-not-link", key=key)
+            raise Invalid("mail-value-not-link", key=key)
         if len(v) > LINK_MOST:
-            raise Invalid("mail-value-too-long", "mail-value-too-long", key=key, most=LINK_MOST)
+            raise Invalid("mail-value-too-long", key=key, most=LINK_MOST)
         if CONTROL.search(v) or any(c.isspace() for c in v) or not at(v, address):
-            raise Invalid(
-                "mail-link-elsewhere", "mail-link-elsewhere", key=key, at=address or "none"
-            )
+            raise Invalid("mail-link-elsewhere", key=key, at=address or "none")
         return v
 
     def example(self) -> str:
@@ -99,9 +96,7 @@ class Count:
 
     def check(self, key: str, v, address: str | None):
         if isinstance(v, bool) or not isinstance(v, int) or not self.lo <= v <= self.hi:
-            raise Invalid(
-                "mail-value-invalid", "mail-value-not-count", key=key, least=self.lo, most=self.hi
-            )
+            raise Invalid("mail-value-not-count", key=key, least=self.lo, most=self.hi)
         return v
 
     def example(self) -> int:
@@ -119,7 +114,7 @@ class Day:
                 raise ValueError(v)
             dt.date.fromisoformat(v)
         except ValueError:
-            raise Invalid("mail-value-invalid", "mail-value-not-day", key=key) from None
+            raise Invalid("mail-value-not-day", key=key) from None
         return v
 
     def example(self) -> str:
@@ -135,9 +130,9 @@ class Items:
 
     def check(self, key: str, v, address: str | None):
         if not isinstance(v, list) or not v:
-            raise Invalid("mail-value-invalid", "mail-value-not-list", key=key)
+            raise Invalid("mail-value-not-list", key=key)
         if len(v) > self.most:
-            raise Invalid("mail-value-too-long", "mail-list-too-long", key=key, most=self.most)
+            raise Invalid("mail-list-too-long", key=key, most=self.most)
         return [_values({"email": "", "entry": key}, self.fields, one, address) for one in v]
 
     def example(self) -> list[dict]:
@@ -161,16 +156,16 @@ def _values(whose: dict, kinds: dict, values, address: str | None) -> dict:
     whole: the email's (`email`), or each entry of a list (`entry`, its key; "" for none)."""
     whose = {"email": "", "entry": "none", **whose}
     if not isinstance(values, dict):
-        raise Invalid("mail-value-invalid", "mail-values-not-keyed", **whose)
+        raise Invalid("mail-values-not-keyed", **whose)
     missing = [k for k in kinds if k not in values]
     if missing:
         raise Invalid(
-            "mail-value-missing", "mail-value-missing", keys=", ".join(missing),
+            "mail-value-missing", keys=", ".join(missing),
             n=len(missing), **whose,
         )  # fmt: skip
     extra = sorted(k for k in values if k not in kinds)
     if extra:
-        raise Invalid("mail-value-extra", "mail-value-extra", keys=", ".join(extra), **whose)
+        raise Invalid("mail-value-extra", keys=", ".join(extra), **whose)
     return {k: kind.check(k, values[k], address) for k, kind in kinds.items()}
 
 
@@ -247,7 +242,7 @@ def check(name, values, address: str | None) -> dict:
     or extra key, a value of another kind or over its limit, or a link not at `address`."""
     t = TEMPLATES.get(name) if isinstance(name, str) else None
     if t is None:
-        raise Invalid("mail-template-unknown", "mail-template-unknown", name=str(name))
+        raise Invalid("mail-template-unknown", name=str(name))
     return _values({"email": t.name}, t.values, values, address)
 
 
