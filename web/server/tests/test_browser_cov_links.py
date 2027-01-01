@@ -254,7 +254,7 @@ def test_an_unlocked_copy_is_locked_now(page):
     unlocked = {"unlocked": True, "unlockedBy": "Jane", "locksInSeconds": 1790}
     listed(page, copy=unlocked | {"sizeBytes": 5_000_000, "documents": 1, "waiting": 0, "items": 1})
     r = copy_row(page)
-    expect(r).to_contain_text("by Jane · locks in 30 min")
+    expect(r).to_contain_text(msg.text("said-link-locks-in", {"by": "Jane", "locks": 1790}))
     expect(r).to_contain_text("4.8 MB · 1 file")
     expect(r).to_contain_text("1 item shared")
     expect(r).to_contain_text("none")

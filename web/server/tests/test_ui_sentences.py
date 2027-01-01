@@ -34,7 +34,7 @@ SENTENCES: dict[str, int] = {
     "components/holding-dialog.js": 3,
     "components/holdings-grid.js": 2,
     "components/items.js": 5,
-    "components/links.js": 37,
+    "components/links.js": 35,
     "components/loan.js": 8,
     "components/lot-picks.js": 1,
     "components/markdown.js": 4,
@@ -61,7 +61,7 @@ SENTENCES: dict[str, int] = {
     "screens/gifts.js": 2,
     "screens/giving.js": 9,
     "screens/import.js": 19,
-    "screens/linked.js": 16,
+    "screens/linked.js": 13,
     "screens/portfolio.js": 4,
     "screens/portfolios.js": 2,
     "screens/positions.js": 8,
@@ -73,7 +73,7 @@ SENTENCES: dict[str, int] = {
     "screens/taxes.js": 10,
     "screens/transaction-dialog.js": 5,
     "screens/users.js": 8,
-    "screens/watchlist.js": 3,
+    "screens/watchlist.js": 2,
     "screens/welcome.js": 2,
 }
 
