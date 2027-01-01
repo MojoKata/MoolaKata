@@ -1,6 +1,7 @@
 import datetime as dt
 from decimal import Decimal as D
 
+import pytest
 from conftest import make_user, sign_in
 from edits import change, edit, make, new_id, remove, saved
 from sqlalchemy import text
@@ -40,6 +41,26 @@ def test_a_period_the_history_doesnt_reach_back_over_is_a_dash():
     assert returns(d(2026, 7, 1)) == {"1M", "3M"}
     assert returns(d(2025, 1, 1)) == {"1M", "3M", "YTD", "1Y"}
     assert returns(days[0]) == {"1M", "3M", "YTD", "1Y", "3Y", "5Y"}
+
+
+@pytest.mark.parametrize(
+    ("today", "ytd"),
+    [
+        (d(2026, 12, 31), D(100) / D(99) - 1),  # the year's last day, from the one before's
+        (d(2027, 1, 1), D("0.01")),  # its first: its own move, never a dash
+        (d(2027, 1, 2), D("0.0201")),  # both its days
+    ],
+)
+def test_the_year_to_date_runs_from_the_value_the_year_began_with(today, ytd):
+    """S5.2.2: the year to date runs from last year's last day, as a month's return runs
+    from the same day a month back, so January 1 has a return of its own. Worth $99 on
+    Dec 30, 2026, then 1% more each day."""
+    daily = [(d(2026, 12, 30), D(99)), (d(2026, 12, 31), D(100)), (d(2027, 1, 1), D(101)),
+             (d(2027, 1, 2), D("102.01"))]  # fmt: skip
+    got = figures.period_returns([(x, v) for x, v in daily if x <= today], {}, today)["YTD"]
+    exact = D("1E-20")
+    assert got.quantize(exact) == ytd.quantize(exact)
+    assert figures.first_day("YTD", today, None) == d(today.year - 1, 12, 31)
 
 
 def test_benchmark_gets_the_same_money():
@@ -211,19 +232,27 @@ def test_a_portfolio_keeps_a_closed_account_up_to_the_day_it_closed(server):
 
 def test_a_portfolios_returns_count_a_closed_accounts_gain(server):
     # An account's gain before it closed stays in the portfolio's returns (R3.10). Both opened
-    # the year before, so the year to date is theirs whole (S5.2.2).
-    make_user(server, "jane")
-    c = sign_in(server, "jane")
-    a = new_account(c, name="Closed", mask="3333", openingBalance="0.00", openingDate="2025-11-30")
-    add(c, a["id"], "1000.00", "2025-12-01", kind="deposit")
-    add(c, a["id"], "100.00", "2026-08-01", kind="interest")
-    keep = new_account(c, name="Kept", mask="4444", openingBalance="0.00", openingDate="2025-11-30")
-    add(c, keep["id"], "1000.00", "2025-12-01", kind="deposit")
-    p = make(c, "Portf", name="Both", accountIds=[a["id"], keep["id"]]).json()
-    before = c.get(f"/ui/api/portfolios/{p['id']}/returns").json()["items"][-1]["periods"]
-    assert edit(c, "Acct", f"/ui/api/accounts/{a['id']}", closedOn="2026-08-15").status_code == 200
-    after = c.get(f"/ui/api/portfolios/{p['id']}/returns").json()["items"][-1]["periods"]
-    assert before["YTD"] and after["YTD"] == before["YTD"], (before, after)
+    # the year before, so the year to date is theirs whole (S5.2.2): 2026's, on a day of it.
+    clock.fix(dt.datetime(2026, 10, 13, 12, tzinfo=dt.UTC))
+    try:
+        make_user(server, "jane")
+        c = sign_in(server, "jane")
+        a = new_account(c, name="Closed", mask="3333", openingBalance="0.00",
+                        openingDate="2025-11-30")  # fmt: skip
+        add(c, a["id"], "1000.00", "2025-12-01", kind="deposit")
+        add(c, a["id"], "100.00", "2026-08-01", kind="interest")
+        keep = new_account(c, name="Kept", mask="4444", openingBalance="0.00",
+                           openingDate="2025-11-30")  # fmt: skip
+        add(c, keep["id"], "1000.00", "2025-12-01", kind="deposit")
+        p = make(c, "Portf", name="Both", accountIds=[a["id"], keep["id"]]).json()
+        path = f"/ui/api/portfolios/{p['id']}/returns"
+        before = c.get(path).json()["items"][-1]["periods"]
+        r = edit(c, "Acct", f"/ui/api/accounts/{a['id']}", closedOn="2026-08-15")
+        assert r.status_code == 200, r.text
+        after = c.get(path).json()["items"][-1]["periods"]
+    finally:
+        clock.fix(None)
+    assert before["YTD"] == "5.00" and after["YTD"] == before["YTD"], (before, after)
 
 
 def test_a_deleted_account_leaves_a_portfolios_past(server):

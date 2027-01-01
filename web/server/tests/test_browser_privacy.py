@@ -10,7 +10,8 @@ import re
 from decimal import Decimal
 
 import pytest
-from browser import choices, press_in_dialog, signed_in, wait
+from browser import choices, months_back, press_in_dialog, signed_in, wait
+from edits import giving_plan, saved
 
 pytestmark = pytest.mark.browser
 
@@ -147,6 +148,17 @@ def test_the_servers_lines_draw_their_amounts_blurred_and_in_the_persons_format(
     """S12.3.1: the Dashboard's line on giving behind pace comes as words and an amount; the
     amount is drawn as one, in whole dollars as its place says, and blurred in privacy mode."""
     h = household
+    # An income the household's donations are behind the pace to on any day, January 1 too,
+    # when the pace is a day's share of the year's target.
+    year = int(months_back(0)[:4])
+    saved(giving_plan(h.c, year, income="185000000"))
+    try:
+        _the_giving_line_drawn(browser, h)
+    finally:
+        saved(giving_plan(h.c, year, income="185000"))
+
+
+def _the_giving_line_drawn(browser, h) -> None:
     (line,) = [
         a["text"]
         for a in h.c.get("/ui/api/dashboard").json()["attention"]
