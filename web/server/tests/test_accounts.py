@@ -757,6 +757,41 @@ def test_a_closed_date_not_come_is_judged_in_the_closers_own_time_zone(server):
         clock.fix(None)
 
 
+def test_a_balance_date_not_come_is_judged_in_the_typists_own_time_zone(server):
+    """S1.11.2, S14.9.5: "today" for a typed balance is the user's, as a closed date's is:
+    15:00 UTC on Oct 20 is Oct 20 in Chicago and Oct 21 in Auckland."""
+    import datetime as dt
+
+    from moolakata import clock
+    from moolakata.store.entities.users import User
+
+    clock.fix(dt.datetime(2026, 10, 20, 15, 0, tzinfo=dt.UTC))
+    try:
+        jane = make_user(server, "jane")
+        c = sign_in(server, "jane")
+        a = new_account(c, openingBalance="1000.00", openingDate="2026-08-31")
+
+        def zone(name: str) -> None:
+            with server.db.tx(unscoped="test") as s:
+                s.get(User, jane.id).timeZone = name
+
+        def typed(day: str):
+            return create(c, "Anchr", accountId=a["id"], date=day, balance="1000.00")
+
+        zone("America/Chicago")
+        future = [("date", "date-in-future", msg.text("date-in-future"))]
+        assert refusals(typed("2026-10-21")) == future
+        an = saved(typed("2026-10-20"))
+        assert refusals(change(c, "Anchr", an, date="2026-10-21")) == future
+        zone("Pacific/Auckland")
+        an = saved(change(c, "Anchr", an, date="2026-10-21"))
+        saved(typed("2026-10-21"))
+        assert refusals(typed("2026-10-22")) == future
+        assert refusals(change(c, "Anchr", an, date="2026-10-22")) == future
+    finally:
+        clock.fix(None)
+
+
 def test_an_ofx_transfer_in_has_its_day_bought_missing(server):
     """Shares moved in by a broker's file say nothing of when they were bought: the lot
     is marked so, its term unknown, until the day is typed."""
@@ -779,12 +814,14 @@ def test_a_typed_balance_changes_in_place_and_one_from_a_file_never(server):
 
     from edits import share
 
-    from moolakata import clock
+    from moolakata import user_zones
     from moolakata.store.entities.accounts import Anchor
 
     john = make_user(server, "john").id
-    make_user(server, "jane")
+    jane = make_user(server, "jane").id
     c = sign_in(server, "jane")
+    with server.db.read(unscoped="test") as s:
+        today = user_zones.today_of(s, jane)
     a = new_account(c, openingBalance="1000.00", openingDate="2026-08-31")
     other = new_account(c, name="Other")
     add(c, a["id"], "-20.00", "2026-09-05", payee="Cafe")
@@ -792,7 +829,7 @@ def test_a_typed_balance_changes_in_place_and_one_from_a_file_never(server):
     r = change(c, "Anchr", an, accountId=other["id"])
     assert r.status_code == 422, r.text
     assert refusals(r) == [("accountId", "anchor-fixed", msg.text("anchor-fixed"))]
-    tomorrow = (clock.today() + dt.timedelta(days=1)).isoformat()
+    tomorrow = (today + dt.timedelta(days=1)).isoformat()
     future = [("date", "date-in-future", msg.text("date-in-future"))]
     r = change(c, "Anchr", an, date=tomorrow)
     assert (r.status_code, refusals(r)) == (422, future), r.text
@@ -805,7 +842,7 @@ def test_a_typed_balance_changes_in_place_and_one_from_a_file_never(server):
         kept = s.get(Anchor, an["id"])
         assert (kept.note, kept.source) == (None, "typed")
     # Today's is no balance in the future.
-    saved(create(c, "Anchr", accountId=a["id"], date=clock.today().isoformat(), balance="980.00"))
+    saved(create(c, "Anchr", accountId=a["id"], date=today.isoformat(), balance="980.00"))
     job = upload(c, other["id"], "statement.qfx", (FIX / "bank.ofx").read_bytes())
     assert job["state"] == "done", job["error"]
     with server.db.read(unscoped="test") as s:

@@ -920,14 +920,16 @@ class AnchorOut(AnchorRecord):
     version: int
 
 
-def _anchor_check(body: AnchorRecord) -> None:
-    if body.date > clock.today():
+def _anchor_check(ctx, body: AnchorRecord) -> None:
+    # A balance is never reported on a day not come, in the typist's own today (R3.11,
+    # S14.9.5), as an account's closing day is judged.
+    if body.date > user_zones.today_of(ctx.s, ctx.caller.id):
         raise refuse("date", "date-in-future")
 
 
 def _anchor_create(ctx, record_id: str, body: AnchorRecord) -> None:
     s, c = ctx.s, ctx.caller
-    _anchor_check(body)
+    _anchor_check(ctx, body)
     a, _ = access.account(s, c.id, body.accountId)
     s.add(
         Anchor(
@@ -963,7 +965,7 @@ def _anchor_editable(ctx, record_id: str) -> Anchor:
 def _anchor_update(ctx, an: Anchor, body: AnchorRecord) -> None:
     if body.accountId != an.accountId:
         raise refuse("accountId", "anchor-fixed")
-    _anchor_check(body)
+    _anchor_check(ctx, body)
     an.date, an.balance = body.date, body.balance
     an.note = (body.note or "").strip() or None
 
