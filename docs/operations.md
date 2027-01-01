@@ -6,12 +6,14 @@ this page says what to do. Commands are run from the folder holding `compose.yam
 
 ## 1. What runs where
 
-One container, from one image (`moolakata:<version>`), as an unprivileged user (uid 10001),
-listening on port 37373. It needs three things from the host, and one thing from a person:
+The server is one container, from one image (`moolakata:<version>`), as an unprivileged user
+(uid 10001), listening on port 37373. MoolaKata Courier runs beside it in the same compose
+project, from an image of its own (§9), and the connector where it is used (§8). The server
+needs three things from the host, and one thing from a person:
 
 | On the host     | In the container          | Holds                                          |
 |-----------------|---------------------------|------------------------------------------------|
-| `data/`         | `/var/lib/moolakata`      | the database, its keyring, documents, linked copies, copies made before upgrades |
+| `data/`         | `/var/lib/moolakata`      | the database, its keyring, documents, linked copies and the releases that draw them (§1.2), copies made before upgrades |
 | `backups/`      | `/var/backups/moolakata`  | the daily backups                               |
 | `moolakata.toml`| `/etc/moolakata.toml` (read only) | the configuration; never a secret       |
 
@@ -50,6 +52,24 @@ money.example.org {
 
 The app itself (`/ui`) stays reachable only on the household's own network or overlay.
 
+### 1.2 The releases that draw linked copies
+
+A linked copy is drawn by a sandboxed worker of the release its source runs (S11.10), installed
+from that release's **bundle**, one per architecture among the release's files on GitHub
+(`moolakata-<version>-<arch>.bundle.tar`, its attestation beside it as `.sigstore.json`). The
+server keeps them in `data/releases/`, listed in the Releases grid of Settings › Linked Servers:
+
+- **Downloaded through Courier** while **Download the releases linked servers need** is on
+  (Settings › Linked Servers, on by default): a source's release is fetched once a copy needs
+  it, and checked against its attestation before it is installed.
+- **Uploaded** with **Upload Release…** on the Releases grid, for a server with no Courier or
+  with downloads off: both files of the release, from an admin's browser, checked the same way.
+  A build with no attestation (a `-dev` build, say) is uploaded only knowingly, with the
+  password again (S11.10.2.3).
+
+An entry stays until an admin removes it there; one that no copy draws any more raises an alert.
+A copy whose release is missing keeps pulling, and its sync state says what to supply.
+
 ## 2. Installing
 
 1. **Get the image.** Each release is published as `ghcr.io/mojokata/moolakata:<version>`
@@ -64,10 +84,10 @@ The app itself (`/ui`) stays reachable only on the household's own network or ov
    access:
 
    ```sh
-   git checkout v0.1.0                                                            # the release's source
-   docker buildx build -f web/install/Dockerfile -t ghcr.io/mojokata/moolakata:0.1.0 --load .
-   docker save ghcr.io/mojokata/moolakata:0.1.0 | gzip > moolakata-0.1.0.tar.gz   # on the build machine
-   docker load < moolakata-0.1.0.tar.gz                                           # on the server
+   git checkout v0.2.0                                                            # the release's source
+   docker buildx build -f web/install/Dockerfile -t ghcr.io/mojokata/moolakata:0.2.0 --load .
+   docker save ghcr.io/mojokata/moolakata:0.2.0 | gzip > moolakata-0.2.0.tar.gz   # on the build machine
+   docker load < moolakata-0.2.0.tar.gz                                           # on the server
    ```
 
    `web/install/smoke.sh [linux/arm64]` builds the three images for a platform and runs them
@@ -127,9 +147,10 @@ The app itself (`/ui`) stays reachable only on the household's own network or ov
 ### 2.2 On TrueNAS
 
 [`DEPLOY.md`](DEPLOY.md) §4 installs it on TrueNAS Community Edition manually, step by step,
-with nothing typed in a shell: two datasets for data and backups; a **custom app** from
-**Install via YAML** (`install/compose.truenas.yaml`), with the datasets as host paths, a
-one-time `permissions` step that gives them to uid 10001, and the configuration in
+with nothing typed in a shell: three datasets, for data, backups and Courier; a **custom app**
+from **Install via YAML** (`install/compose.truenas.yaml`), with the datasets as host paths,
+one-time `permissions` and `courier-permissions` steps that give them to uid 10001 and to
+Courier's uid 10003, and the configuration in
 `MOOLAKATA_CONFIG` (the same TOML as `moolakata.toml`, which the server reads when no file is
 named with `--config`); and the welcome, which makes the key and the admin.
 
@@ -153,7 +174,7 @@ the household relies on is given a certificate:
 
 Either way the server starts locked after the restart (§2 step 5). Settings › Network shows
 which certificate it serves.
-Both datasets go into snapshot and replication tasks as they are: nothing in them opens
+The datasets go into snapshot and replication tasks as they are: nothing in them opens
 without the phrase. Unlock after each start (§2 step 5).
 
 ### 2.3 On ZFS, with snapshots and replication
@@ -172,9 +193,10 @@ without the phrase. Unlock after each start (§2 step 5).
 1. **Read the release's notes** on the
    [releases page](https://github.com/MojoKata/MoolaKata/releases). A major release opens
    with **Before you upgrade**, which says what the upgrade needs from you. Do that first.
-2. **Change the tags** in `compose.yaml` to the new version, on the `moolakata` and
-   `connector` services' `image:` lines. The key commands run through the `moolakata`
-   service, so they follow it. Then pull the new images and restart:
+2. **Change the tags** in `compose.yaml` to the new version, on the `moolakata`, `courier` and
+   `connector` services' `image:` lines: Courier and the connector take the server's version.
+   The key commands run through the `moolakata` service, so they follow it. Then pull the new
+   images and restart:
 
    ```sh
    docker compose pull
@@ -185,8 +207,9 @@ without the phrase. Unlock after each start (§2 step 5).
    host with no internet access loads the new images first (`docker load`, §2 step 1).
 3. At the unlock the server copies the database into `data/pre-upgrade/` and checks the copy,
    then migrates it one revision at a time. The three newest copies are kept.
-4. Unlock it (§2 step 5), and the connector on its page (§8 step 4). Then watch the server
-   come up: `/healthz` answers `ok` once it serves.
+4. Unlock it (§2 step 5), and the connector on its page (§8 step 4); the server unlocks
+   Courier itself (§9 step 2). Then watch the server come up: `/healthz` answers `ok` once it
+   serves.
 
 **Going back** to the earlier release: stop it, set the old tag again, and restore the copy
 made before the upgrade (`ls data/pre-upgrade/`) with `docker compose run --rm moolakata db
@@ -207,7 +230,7 @@ unlock with a `refusing to unlock:` line, staying locked (§5.1).
   database beside the live one it also picks up. **Backup pruning** keeps the number of
   copies set there (14 by default) and removes older ones. No backup runs while a
   re-encryption does; each waits for the other.
-- **Now**: Settings › Backups › **Back up now**, or `docker compose exec moolakata moolakata db
+- **Now**: Settings › Backups › **Backup Now**, or `docker compose exec moolakata moolakata db
   backup` on the host, which asks the running server; with the server stopped, `docker compose
   run --rm moolakata db backup`, with the phrase.
 - A backup opens only with the phrase of its day; each carries its own keyring, and a rotation
@@ -233,7 +256,9 @@ unlock with a `refusing to unlock:` line, staying locked (§5.1).
   It answers anyone, so it names no release: the version is in Settings and the log.
 - **Alerts**: problems that need someone show in Alerts for admins, and are emailed to those
   who chose it: a failed backup, a price source, email, the bitcoin node or a linked server
-  failing for longer than Settings › Alerts allows, and a recovery phrase not confirmed.
+  failing for longer than Settings › Alerts allows, Courier or the connector locked or not
+  heard from for 15 minutes (§8, §9), a release no linked copy draws any more (§1.2), and a
+  recovery phrase not confirmed.
 - **Logs**: one line per event on the container's output, `docker compose logs -f moolakata`.
   They never hold amounts, names of accounts or payees, secrets or passwords. The example
   compose files keep five files of 10 MB each.
@@ -367,7 +392,7 @@ is an app of its own (DEPLOY.md §8.2).
 
 1. **Its image** is published beside MoolaKata's, as
    `ghcr.io/mojokata/moolakata-connector:<version>`, and pulled by the steps below; or build it
-   (`docker buildx build -f connector/Dockerfile -t ghcr.io/mojokata/moolakata-connector:0.1.0
+   (`docker buildx build -f connector/Dockerfile -t ghcr.io/mojokata/moolakata-connector:0.2.0
    --load connector`) and carry it over as in §2.
 2. **Start it and make its vault**: set `MOOLAKATA_CONNECTOR_NAMES` in `compose.yaml` to the
    addresses browsers use for its page (its certificate names them, and MoolaKata links to the
@@ -387,7 +412,7 @@ is an app of its own (DEPLOY.md §8.2).
    but not this vault's are refused by its fingerprint; when the words are its own and it
    answers that its file is damaged or changed, `vault.db` is no longer as the connector wrote
    it, and nothing in it can be read: reset it (step 11).
-5. **Pair it**: in MoolaKata, Settings › Connector › Pair shows a code; paste it into **Pair**
+5. **Pair it**: in MoolaKata, Settings › Connector › Pair… shows a code; paste it into **Pair**
    on the connector's page with the words (or run `docker compose exec connector
    moolakata-connector pair <code>` with the vault unlocked) and compare the fingerprints both
    sides show. If they match, **Confirm** in Settings › Connector: until then
@@ -395,7 +420,7 @@ is an app of its own (DEPLOY.md §8.2).
    code: Unpair. Pairing makes the connector's keys and files the private halves of its action
    and sealing keys in the vault, so `pair` is refused while the vault is locked. The connector
    reaches MoolaKata at the address in the code: Settings › Connector's **The connector reaches
-   MoolaKata at**, or, when it is empty, the public URL; never the link address. That address
+   this server at**, or, when it is empty, the public URL; never the link address. That address
    must resolve from inside the container: on one host, the compose service name or the host's LAN address,
    not `localhost`. It verifies MoolaKata's certificate: a public one, or one of MoolaKata's
    own whose fingerprint the code carries.
@@ -451,10 +476,10 @@ over its socket, `/run/moolakata-courier/sock`.
    there, Courier takes it within seconds, and within a minute or two Settings › Courier shows
    Courier paired and unlocked, with both fingerprints for reference: MoolaKata confirms that
    pairing itself, as no one else can have read the code. After an Unpair, Settings ›
-   Courier › Pair (your password again) leaves a new code there the same way. Pairing again
+   Courier › Pair… (your password again) leaves a new code there the same way. Pairing again
    replaces the store, and every credential Courier kept is typed again.
    **A Courier on its own** (another host, or one added later) is paired on its page: Settings ›
-   Courier › Pair shows a code; open `https://<its address>:37376/` within 15 minutes of
+   Courier › Pair… shows a code; open `https://<its address>:37376/` within 15 minutes of
    Courier's start (restart it to open its page again), paste the code and **Pair**, and the
    page shows Courier's fingerprint. Within 15 seconds Settings › Courier shows a fingerprint
    too: if the two match, **Confirm** (your password again), and MoolaKata makes the key of

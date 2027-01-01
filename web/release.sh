@@ -44,8 +44,8 @@ can first, and asks before anything that cannot be taken back.
                §9: once web/VERSION's release is published, move web/VERSION and the
                connector and Courier to VERSION-dev, and regenerate the API's document
   attach VERSION
-               add the tag's eight install files to a release that can still take
-               them: a draft, or one published before immutability (0.1.0)
+               add the tag's install files to a release that can still take them:
+               a draft, or one published before immutability
   copy VERSION
                §11: copy the three images to Docker Hub, digests unchanged, when
                release.yml's copy cannot; signed in through a throwaway Docker config

@@ -97,7 +97,7 @@ only while no repository takes it, so `MojoKata/MoneyKata` is never used again.
    and [immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases).
 
    **As set up:** on, set on the repository rather than enforced by the organization. It was
-   turned on after 0.1.0's release, which stays editable (§6).
+   turned on after 0.1.0's release, which stayed editable and was later deleted (§6).
 4. **The `docker-hub` environment** holds Docker Hub's token (§5 step 4).
 5. **The `main` branch's ruleset.** Go to **Settings › Rules › Rulesets › New ruleset › New
    branch ruleset**:
@@ -323,6 +323,10 @@ release after it:
    but a maintainer.
 5. It was copied to Docker Hub by hand (§5 step 6), and its `sha256-…` versions were deleted
    from ghcr.io (§4 step 3).
+6. Its release and its tag were later deleted by a maintainer, since they had neither a
+   signature nor immutability, which leaves 0.2.0 the first published release. Its images
+   stay on both registries under `0.1.0`. Its commit, which RELEASE.md §2 starts 0.2.0's
+   changes from, is `38397b7c75ad`.
 
 ## 7. Checking it
 

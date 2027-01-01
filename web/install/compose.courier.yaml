@@ -5,7 +5,7 @@
 # its certificate names it (S19.3.1).
 services:
   courier:
-    image: ghcr.io/mojokata/moolakata-courier:0.1.0
+    image: ghcr.io/mojokata/moolakata-courier:0.2.0
     restart: unless-stopped
     ports:
       - "37376:37376"

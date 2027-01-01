@@ -4,8 +4,8 @@ years* takes whole years of. Read only: a past year's return is history, not a f
 corrects.
 
 US stocks, bonds, cash, real estate and metals are Aswath Damodaran's historical returns (NYU
-Stern), whose terms put no conditions on their use (docs/dependencies.md, Shipped data): the
-workbook's *Returns by year* sheet, each a percentage to two places. International stocks and
+Stern), whose terms put no conditions on their use (docs/dependencies.md, Shipped data): his page
+of them (`histretSP.html`), each a percentage to two places. International stocks and
 crypto ship none: international stocks for want of an index whose terms let it ship, crypto as
 it always follows its bitcoin model (S6.4.2.5.2).
 """
@@ -13,7 +13,7 @@ it always follows its bitcoin model (S6.4.2.5.2).
 from dataclasses import dataclass
 
 SOURCE = "Aswath Damodaran, NYU Stern: Historical Returns on Stocks, Bonds and Bills"
-TAKEN = "2026-12-10"  # the date the workbook was taken
+TAKEN = "2027-01-01"  # the date the figures were taken from his page
 
 
 @dataclass(frozen=True)
@@ -38,7 +38,7 @@ SERIES = [
 ]
 CLASSES = [s.asset_class for s in SERIES]
 
-# Each year: its returns in percent, in the order of SERIES. From the workbook, never edited by
+# Each year: its returns in percent, in the order of SERIES. From his page, never edited by
 # hand: a new year's row and any year revised come with an update.
 _ROWS = (
     (1928, 43.81, 0.84, 3.08, 1.49, 0.10),
@@ -51,7 +51,7 @@ _ROWS = (
     (1935, 46.74, 4.47, 0.17, 9.77, 0.43),
     (1936, 31.94, 5.02, 0.17, 3.22, 0.09),
     (1937, -35.34, 1.38, 0.28, 2.56, -0.23),
-    (1938, 29.28, 4.21, 0.06, -0.87, 0.17),
+    (1938, 29.28, 4.21, 0.07, -0.87, 0.17),
     (1939, -1.10, 4.41, 0.05, -1.30, -1.23),
     (1940, -10.67, 5.40, 0.04, 3.31, -1.66),
     (1941, -12.77, -2.02, 0.13, -8.38, 0.00),
@@ -61,7 +61,7 @@ _ROWS = (
     (1945, 35.82, 3.80, 0.38, 11.78, 2.54),
     (1946, -8.43, 3.13, 0.38, 24.10, 0.00),
     (1947, 5.20, 0.92, 0.60, 21.26, 0.00),
-    (1948, 5.70, 1.95, 1.04, 2.06, 0.00),
+    (1948, 5.70, 1.95, 1.05, 2.06, 0.00),
     (1949, 18.30, 4.66, 1.12, 0.09, -8.70),
     (1950, 30.81, 0.43, 1.20, 3.64, 9.56),
     (1951, 23.68, -0.30, 1.52, 6.05, 0.00),
@@ -138,7 +138,7 @@ _ROWS = (
     (2022, -18.04, -17.83, 2.09, 5.65, 0.55),
     (2023, 26.06, 3.88, 5.28, 5.68, 13.26),
     (2024, 24.88, -1.64, 5.18, 3.96, 25.96),
-    (2025, 17.72, 7.80, 4.21, 1.58, 66.22),
+    (2025, 17.78, 7.80, 4.21, 1.58, 66.22),
 )  # fmt: skip
 
 # Each class's return by year, as a fraction.

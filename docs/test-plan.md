@@ -21,6 +21,8 @@ which were not.
 | T11 | An install on TrueNAS | a TrueNAS Community Edition box |
 | T12 | A restore onto a new host | a second machine or a scratch VM, and the phrase from its offline copy |
 | T13 | The connector on another machine | a laptop reaching the server's address |
+| T14 | Courier's calls to the real internet | a price source's key, an SMTP account, and a host whose route out can be cut |
+| T15 | A linked copy drawn by a published release | two servers on different releases, one of them published on GitHub |
 
 Each test starts from a server at the release being tested, installed as `operations.md` says,
 with the dev seed's figures where a figure is named.
@@ -228,3 +230,48 @@ Network › Allowed to connect.
 4. With an OFX Direct Connect Connection working, change its server address in Profile ›
    Connections. Passing: the next run sends nothing, the Connection reports *needs a
    sign-in: the server address changed*, and entering the sign-in again makes it run.
+
+## T14: Courier's calls to the real internet
+
+**Needs:** a server installed from `compose.tls.yaml` with Courier paired beside it (`DEPLOY.md`
+§9.2), a price source that takes a key and that key, an SMTP account, and the host's
+`iptables` (`DEPLOY.md` §9.3).
+
+1. Settings › Prices: turn on a source that needs no key, and file the key of one that does
+   (sealed for Courier). Passing: prices arrive for the dev seed's symbols at the next refresh;
+   Settings › Courier lists each source's host under **Hosts It Reaches**, with its last call
+   and outcome; the key is never shown again, in Settings or in Courier's log.
+2. Settings › Email (SMTP): the account's host, user and password; **Send Test Email**.
+   Passing: the email arrives; `mail-sent.log` in Courier's volume names its recipient,
+   `Message-ID` and time, and nothing of its subject or body (`operations.md` §9 step 8).
+3. Lower **Most emails a day** in the same section, and send past it (invitations, say).
+   Passing: the rest wait in the outbox, admins are alerted once that day (S19.8.3), and they
+   go the next day.
+4. Settings › Bitcoin on the public explorer, with a wallet of known transactions. Passing:
+   they are read as T1–T4 step 3 says, and only addresses leave the server (S19.7.2).
+5. Cut the server's route out (`DEPLOY.md` §9.3). Passing: the check there times out, and
+   prices, the test email and the wallet's read all still work through Courier.
+6. Stop Courier for twenty minutes. Passing: admins are alerted *not heard from*; prices and
+   mail wait and go once it is back, unlocked by the server within a minute.
+
+## T15: a linked copy drawn by a published release
+
+**Needs:** two servers at different releases, linked as T5–T6 say: a source at a release
+published on GitHub, and a receiver at another (a later release, or a `-dev` build), with
+Courier paired beside it.
+
+1. On the receiver, keep **Download the releases linked servers need** on (Settings › Linked
+   Servers) and open the source's linked window. Passing: the source's release is fetched
+   through Courier from the release on GitHub, checked against its attestation and listed
+   in the Releases grid as attested; the window is drawn by it, its pages under
+   `/ui/linked/<link-id>/v/<version>/`.
+2. Remove that entry (once no copy is drawn by it, after ending the link, or on a second
+   receiver), turn downloads off, and upload the release's two files from its GitHub page
+   (`moolakata-<version>-<arch>.bundle.tar` and its `.sigstore.json`) with **Upload
+   Release…**. Passing: the upload is accepted as attested and draws the window as the
+   download did; the same bundle with its attestation file changed, or for the other
+   architecture, is refused at the file.
+3. Upgrade the source to a release the receiver does not have. Passing: with downloads on,
+   that release is fetched before the first change in its schema is applied (S11.10.3);
+   with them off, the link's sync state says what is missing and how to supply it
+   (S11.10.4), and the copy is drawn once it is uploaded.

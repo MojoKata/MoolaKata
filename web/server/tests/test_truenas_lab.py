@@ -19,6 +19,13 @@ from moolakata.dev.truenas_lab import __main__ as cli
 from moolakata.dev.truenas_lab import apps, checks, nas, vm, ws
 
 DEPLOY = (paths.ROOT / "docs" / "DEPLOY.md").read_text()
+# The release the install files name: compose.yaml's, which test_install holds to web/VERSION on a
+# release's commit and to an earlier release between them (RELEASE.md §2), so no release moves it.
+INSTALLED = re.search(
+    r"ghcr\.io/mojokata/moolakata:(\d+\.\d+\.\d+)$",
+    (paths.WEB / "install" / "compose.yaml").read_text(),
+    re.MULTILINE,
+)[1]
 
 
 # The WebSocket client.
@@ -274,8 +281,8 @@ def test_the_yaml_is_deploys_as_written():
     d = yaml.safe_load(text)
     assert {"moolakata", "courier", "permissions", "courier-permissions"} <= set(d["services"])
     assert apps.images(text) == [
-        "ghcr.io/mojokata/moolakata:0.1.0",
-        "ghcr.io/mojokata/moolakata-courier:0.1.0",
+        f"ghcr.io/mojokata/moolakata:{INSTALLED}",
+        f"ghcr.io/mojokata/moolakata-courier:{INSTALLED}",
     ]
     assert apps.datasets(text) == [
         "tank/moolakata", "tank/moolakata/data", "tank/moolakata/backups", "tank/moolakata/courier",
@@ -335,8 +342,8 @@ def test_the_train_entry_holds_the_app_its_versions_and_its_catalog_lines():
 def test_both_images_are_tagged_under_every_name_the_install_files_give():
     run = object.__new__(checks.Run)
     names = run.names()
-    assert names["server"] == ["ghcr.io/mojokata/moolakata:0.1.0"]
-    assert names["courier"] == ["ghcr.io/mojokata/moolakata-courier:0.1.0"]
+    assert names["server"] == [f"ghcr.io/mojokata/moolakata:{INSTALLED}"]
+    assert names["courier"] == [f"ghcr.io/mojokata/moolakata-courier:{INSTALLED}"]
 
 
 def test_the_cleanup_removes_what_an_earlier_lab_ran_by_hand():

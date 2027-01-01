@@ -1,6 +1,6 @@
 [project]
 name = "moolakata-courier"
-version = "0.2.0-dev"
+version = "0.2.0"
 description = "Makes MoolaKata's calls to the internet, holding the credentials they need where MoolaKata does not"
 license = "GPL-3.0-only"
 requires-python = "==3.14.*"
