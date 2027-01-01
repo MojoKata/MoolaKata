@@ -412,7 +412,8 @@ def test_an_unlocked_inbox_full_with_its_release_ready_says_its_worker_couldnt_a
     with server.db.read(unscoped="test") as s:
         why = workers.blocked(server, s.get(Link, link_id))
     assert (why.code, why.values) == (
-        "notice.inbox-full", {"locked": "no", "missing": "no", "step": []}
+        "notice.inbox-full",
+        {"locked": "no", "missing": "no", "step": []},
     )
 
 

@@ -56,9 +56,7 @@ def _links(page, line=None, **copy) -> list[str]:
 BLANK_LINE = {"version": "1.6.0", "build": None, "mark": None, "uploadedBy": None,
               "uploadedAt": None, "pickedBy": None, "pickedAt": None, "choices": [],
               "noArch": None}  # fmt: skip
-STEP = (
-    "version 1.6.0 is not here (upload it, or turn on downloads, in Settings › Linked Servers)"
-)
+STEP = "version 1.6.0 is not here (upload it, or turn on downloads, in Settings › Linked Servers)"
 NO_BUILD = (
     "Copy not drawn: doe-parents reports no build (upload its build in Releases and choose it "
     "from its version's (missing) menu)"

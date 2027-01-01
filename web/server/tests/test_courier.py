@@ -202,10 +202,13 @@ def test_a_courier_whose_last_call_found_another_release_is_alerted_until_one_an
         manage.failed(s.get(Courier, rid), refused)
     [cause] = causes()
     assert (cause.key, cause.title.code, cause.link) == (
-        "courier:version", "alert.courier-version-title", "/ui/settings/courier"
+        "courier:version",
+        "alert.courier-version-title",
+        "/ui/settings/courier",
     )
     assert (cause.about.code, cause.about.values["why"]) == (
-        "alert.courier-version-about", [words.entry("courier-version-other", **said)]
+        "alert.courier-version-about",
+        [words.entry("courier-version-other", **said)],
     )
     with server.db.tx(unscoped="test") as s:
         manage.failed(s.get(Courier, rid), None)

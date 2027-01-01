@@ -388,7 +388,8 @@ def test_a_server_of_an_architecture_no_release_is_built_for_takes_an_upload_bui
     r = workers.release(server, _link(server, link_id))
     assert (r.state, r.mark) == (workers.NO_ARCH, "missing")
     assert (r.missing("doe-parents").code, r.missing("doe-parents").values["arch"]) == (
-        "notice.release-no-arch", "riscv64"
+        "notice.release-no-arch",
+        "riscv64",
     )
     assert workers.ahead(server, _link(server, link_id)) is False, "nothing to download for it"
     line = _shown(admin, link_id)["release"]
@@ -720,7 +721,9 @@ def test_the_window_says_one_problem_and_its_action(state, why, code):
         assert said is None
         return
     assert (said.code, said.values["peer"], said.values["version"]) == (
-        code, [msg.entry("entry.name", name="doe-parents")], "1.6.0"
+        code,
+        [msg.entry("entry.name", name="doe-parents")],
+        "1.6.0",
     )
     assert workers.Release("1.6.0", state, why).missing().values["peer"] == [
         msg.entry("entry.the-linked-server")

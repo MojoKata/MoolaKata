@@ -315,9 +315,7 @@ def test_opening_the_copy_in_its_worker_waits_for_a_release_and_an_unlock(server
     with pytest.raises(workers.WindowError) as e:
         workers.opened(server, _link(server, link_id))
     assert e.value.code == "cant-show"
-    assert _said(e.value.said) == (
-        "notice.release-downloading", {"peer": DOE, "version": "1.6.0"}
-    )
+    assert _said(e.value.said) == ("notice.release-downloading", {"peer": DOE, "version": "1.6.0"})
 
 
 # --- which release can run, and taking data --------------------------------------------------
@@ -376,7 +374,8 @@ def test_a_copys_release_runs_only_when_it_may(server, setup, dated):  # noqa: F
     _downloads(server, False)
     assert look().state == workers.DOWNLOADS_OFF
     assert _said(look().missing("doe-parents")) == (
-        "notice.release-downloads-off", {"peer": DOE, "version": "1.6.0"}
+        "notice.release-downloads-off",
+        {"peer": DOE, "version": "1.6.0"},
     )
     _downloads(server, True)
     assert look().state == workers.DOWNLOADING
