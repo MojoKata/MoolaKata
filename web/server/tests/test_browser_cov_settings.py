@@ -6,6 +6,7 @@ backups made, their copies and time; key storage's test, Verify Key, Rotate and 
 refused or cancelled, a copy's removal refused, and the states only a host makes (previous
 keys, a re-encryption's report, a restore's); the rotation reminder; each section failed."""
 
+import datetime as dt
 import re
 
 import pytest
@@ -16,6 +17,7 @@ from playwright.sync_api import expect
 from moolakata import words as msg
 from moolakata import words as table
 from moolakata.dev.waits import eventually
+from moolakata.projections import pastreturns
 
 # One after another on one worker: each test puts back what it changed.
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov-settings")]
@@ -999,7 +1001,10 @@ def test_past_returns_show_each_class_its_years_and_the_returns_by_year(browser,
     expect(page.locator('main [data-help="none-shipped"]')).to_have_text(
         "None shipped: International stocks, Crypto"
     )
-    expect(page.locator("main").get_by_text("taken Dec 10, 2026")).to_have_count(1)
+    taken = dt.date.fromisoformat(pastreturns.TAKEN)
+    expect(
+        page.locator("main").get_by_text(f"taken {taken:%b} {taken.day}, {taken.year}")
+    ).to_have_count(1)
     expect(page.locator(f"main {GRID_ROWS}").first).to_contain_text("43.81")
     expect(page.locator("main input")).to_have_count(0)
     assert problems == []

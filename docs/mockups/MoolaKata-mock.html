@@ -3887,9 +3887,9 @@ SCREENS.settings = () => {
     // Read only (S16.21): each class shipped with its series and years, the source and the
     // date taken, those that ship none, and the returns one year to a row (a few years shown).
     const series = [['US stocks', 'The S&P 500 with dividends (other large-company indexes before 1957)'], ['Bonds', 'The 10-year US Treasury bond, its maturity kept at 10 years'], ['Cash', 'The 3-month US Treasury bill, at the year’s average rate'], ['Real estate', 'US home prices (Shiller’s series, the Case-Shiller index from 1977), their price alone'], ['Metals', 'Gold, by the ounce']];
-    const rows = [[2025, '17.72', '7.80', '4.21', '1.58', '66.22'], [2024, '24.88', '−1.64', '5.18', '3.96', '25.96'], [2023, '26.06', '3.88', '5.28', '5.68', '13.26'], [2022, '−18.04', '−17.83', '2.09', '5.65', '0.55'], [2008, '−36.55', '20.10', '1.40', '−12.00', '4.32'], [1929, '−8.30', '4.20', '3.16', '−2.06', '−0.15'], [1928, '43.81', '0.84', '3.08', '1.49', '0.10']];
+    const rows = [[2025, '17.78', '7.80', '4.21', '1.58', '66.22'], [2024, '24.88', '−1.64', '5.18', '3.96', '25.96'], [2023, '26.06', '3.88', '5.28', '5.68', '13.26'], [2022, '−18.04', '−17.83', '2.09', '5.65', '0.55'], [2008, '−36.55', '20.10', '1.40', '−12.00', '4.32'], [1929, '−8.30', '4.20', '3.16', '−2.06', '−0.15'], [1928, '43.81', '0.84', '3.08', '1.49', '0.10']];
     body = `<div class="card"><h3>Past Returns</h3><div data-help="past-series">${series.map(([name, what]) => `<div class="list-item"><div class="grow">${name}<div class="small dim">${what} · 1928 to 2025</div></div></div>`).join('')}</div>
-      <p class="small dim">Aswath Damodaran, NYU Stern: Historical Returns on Stocks, Bonds and Bills · taken Dec 10, 2026</p>
+      <p class="small dim">Aswath Damodaran, NYU Stern: Historical Returns on Stocks, Bonds and Bills · taken Jan 1, 2027</p>
       <p class="small dim" data-help="none-shipped">None shipped: International stocks, Crypto</p>
       ${dgrid({ key: 'past-returns', auto: true, rows, id: (r) => String(r[0]), name: (r) => String(r[0]), cols: [
         { id: 'year', h: 'Year', kind: 'number', v: (r) => r[0], cell: (r) => String(r[0]) },
