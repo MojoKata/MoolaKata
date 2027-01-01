@@ -76,7 +76,7 @@
     "value-below-min": "<subject>Value</subject> must be at least {min}",
     "value-chars-not-allowed": "<subject>Value</subject> must have only {allowed}",
     "value-not-above": "<subject>Value</subject> must be more than {above}",
-    "wallet-keys-not-public": "<subject>Keys and addresses</subject> must be public: that looks like a {what}, and secrets are never taken (enter an extended public key, such as an xpub, ypub or zpub, a public descriptor or addresses instead)",
+    "wallet-keys-not-public": "<subject>Keys and addresses</subject> must be public: that looks like {what, select, seed-phrase {a seed phrase} extended-private-key {an extended private key} private-key-hex {a private key (64 hex digits)} private-key-wif {a private key (WIF)} other {a secret}}, and secrets are never taken (enter an extended public key, such as an xpub, ypub or zpub, a public descriptor or addresses instead)",
     "whole-unread": "<subject>Value</subject> must be a whole number"
   }
 }

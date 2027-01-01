@@ -65,12 +65,12 @@ def test_the_keys_box_clears_each_kind_of_secret_before_anything_is_sent(browser
     numbered = " ".join(f"{i}. abandon" for i in range(1, 12)) + " 12. about"
     first_mistyped = "abandxn9 " + ("abandon " * 10) + "about"
     cases = [
-        (words, "seed phrase"),
-        (numbered, "seed phrase"),
-        (first_mistyped, "seed phrase"),
-        (HEX, "private key (64 hex digits)"),
-        (f"wpkh({XPRV}/0/*)", "extended private key"),
-        (WIF, "private key (WIF)"),
+        (words, "seed-phrase"),
+        (numbered, "seed-phrase"),
+        (first_mistyped, "seed-phrase"),
+        (HEX, "private-key-hex"),
+        (f"wpkh({XPRV}/0/*)", "extended-private-key"),
+        (WIF, "private-key-wif"),
     ]
     for text, what in cases:
         box.fill(text)

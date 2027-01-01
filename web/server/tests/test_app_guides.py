@@ -406,9 +406,9 @@ def test_every_dialog_reached_through_another_has_its_guide(fresh):
     numbered = " ".join(f"{i}. {w}" for i, w in enumerate(["abandon"] * 11 + ["about"], 1))
     wif = "5HueCGU8rMjxEXxiPuD5BDku4MkFqeZyd4dZ1jvhTVqvbTLvyTJ"
     for secret, what in (
-        ("abandon " * 11 + "about", "seed phrase"),
-        (numbered, "seed phrase"),
-        (f"wpkh({wif})#qwer1234", "private key (WIF)"),
+        ("abandon " * 11 + "about", "seed-phrase"),
+        (numbered, "seed-phrase"),
+        (f"wpkh({wif})#qwer1234", "private-key-wif"),
     ):
         page.fill(".dialog #f-wallet-keys", secret)
         assert page.input_value(".dialog #f-wallet-keys") == "", secret

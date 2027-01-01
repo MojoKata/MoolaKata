@@ -394,21 +394,22 @@ def _seed_phrase(text: str) -> bool:
 
 
 def secret_kind(text: str) -> str | None:
-    """What secret the text looks like, if it looks like one: a seed phrase, a private key in
-    WIF or hex, or an extended private key, alone or inside a descriptor."""
+    """What secret the text looks like, if it looks like one, by its code, which the refusal's
+    words name (S17.3.11): a seed phrase, a private key in WIF or hex, or an extended private
+    key, alone or inside a descriptor."""
     if _seed_phrase(text):
-        return "seed phrase"
+        return "seed-phrase"
     if re.search(r"[xyztuv]prv[1-9A-HJ-NP-Za-km-z]{100,}", text):
-        return "extended private key"
+        return "extended-private-key"
     for tok in re.split(r"[^0-9A-Za-z]+", text):
         if len(tok) == 64 and all(c in "0123456789abcdefABCDEF" for c in tok):
-            return "private key (64 hex digits)"
+            return "private-key-hex"
         if tok[:4] in ("xprv", "yprv", "zprv", "tprv", "uprv", "vprv"):
-            return "extended private key"
+            return "extended-private-key"
         if len(tok) in (51, 52) and tok[0] in "5KLc9":
             raw = b58check_decode(tok)
             if raw is not None and raw[0] in (0x80, 0xEF):
-                return "private key (WIF)"
+                return "private-key-wif"
     return None
 
 

@@ -1288,7 +1288,7 @@
     "scope-invalid": "<subject>Scope</subject> must be everything you can see, or chosen items",
     "sealed-invalid": "<subject>Sealed</subject> must be a sealed credential",
     "sealing-unsigned": "Pairing not made: the sealing key is not signed by the connector's action key (update the connector)",
-    "secret-refused": "<subject>Keys and addresses</subject> must be public: that looks like a {what}, and secrets are never taken (enter an extended public key, such as an xpub, ypub or zpub, a public descriptor or addresses instead)",
+    "secret-refused": "<subject>Keys and addresses</subject> must be public: that looks like {what, select, seed-phrase {a seed phrase} extended-private-key {an extended private key} private-key-hex {a private key (64 hex digits)} private-key-wif {a private key (WIF)} other {a secret}}, and secrets are never taken (enter an extended public key, such as an xpub, ypub or zpub, a public descriptor or addresses instead)",
     "security-id-missing": "File not read: a security in it has no id (fix the file)",
     "sent-invalid": "<subject>Sent</subject> must be e-file or paper",
     "server-cannot-unlock": "Server not unlocked: its data cannot be opened (see its log)",
