@@ -24,7 +24,7 @@ export function NotLoaded({ screen = false }) {
     );
   }, []);
   return html`
-    <div class="notice bad" role="alert" data-not-loaded>
+    <div class="notice bad" role="alert" data-code="module-not-loaded">
       <${Icon} name="alert" />
       <div class="grow">${words}</div>
       <button type="button" class="btn sm" onClick=${() => location.reload()}>Reload</button>
