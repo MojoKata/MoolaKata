@@ -148,7 +148,18 @@ def test_every_template_makes_words():
     for code in texts.TABLE:
         values = dict.fromkeys(texts.MESSAGES.names(code), "x")
         for name in values:
-            if name in ("n", "left", "held", "limit", "most", "port", "status"):
+            if name in (
+                "n",
+                "left",
+                "held",
+                "limit",
+                "most",
+                "port",
+                "status",
+                "working",
+                "attention",
+                "starting",
+            ):
                 values[name] = 2
         assert texts.text(code, values), code
 
