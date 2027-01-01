@@ -786,7 +786,10 @@ export class Draft {
    * @param {{ post?: (body: any, key: string) => Promise<any>, newId?: (prefix: string) => string }} [o]
    */
   constructor(o = {}) {
-    this.post = o.post || ((body, key) => api.post('/save', body, { idempotent: key }));
+    // The save's questions, a filed year's among them, are asked by `saveAsking` and answered in
+    // the body (S13.8.11.5), never by the client's question for a route (S2.8.2).
+    this.post = o.post ||
+      ((body, key) => api.post('/save', body, { idempotent: key, ownQuestions: true }));
     this.newId = o.newId || idMaker();
   }
 
