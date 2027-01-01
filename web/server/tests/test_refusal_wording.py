@@ -527,6 +527,11 @@ PROGRAM_STATEMENTS = {
 }
 
 
+# Each program's statements by their codes' first words: Courier's emails, each sentence of
+# them a code (S19.7.3).
+PROGRAM_STATEMENT_HEADS = {"courier": ("email-",), "connector": ()}
+
+
 def program_words(program: str):
     """(code, values, words) of each template of a program's table, rendered for every plural
     category and select case."""
@@ -549,8 +554,10 @@ def test_every_template_of_each_program_keeps_its_form(program):
         if PRODUCT in said:
             wrong.append(f"{code} {said!r}: names the product")
         # A page's and a command's own words (its titles, labels, hints), `said-` as the
-        # server's statements are: held to the rules every word is, not to a refusal's forms.
-        if code in PROGRAM_STATEMENTS[program] or code.startswith("said-"):
+        # server's statements are, and an email's sentences: held to the rules every word is,
+        # not to a refusal's forms.
+        heads = ("said-", *PROGRAM_STATEMENT_HEADS[program])
+        if code in PROGRAM_STATEMENTS[program] or code.startswith(heads):
             continue
         if why := form_fault(code, said, values, table) or fault(said):
             wrong.append(f"{code} {said!r}: {why}")

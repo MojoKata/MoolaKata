@@ -10,7 +10,8 @@ import email.policy
 from dataclasses import dataclass
 from email.utils import format_datetime
 
-from .. import clock
+from .. import clock, said
+from ..said import Said
 from . import manage
 from .client import CourierError, Peer, call
 
@@ -76,7 +77,7 @@ class Answer:
 
     result: str  # sent, try-again or refused
     reply: str | None  # the SMTP server's reply, as Courier passed it on
-    why: str | None  # in words an admin can act on
+    why: Said | None  # in words an admin can act on, by their code and values (S17.3.11)
     every: bool = False  # the rest would meet the same now: they wait for the next run
     capped: bool = False  # Courier's daily send cap is reached (S19.8.3)
 
@@ -84,24 +85,24 @@ class Answer:
 class Away(Exception):
     """Courier cannot take the email now (S16.2: *waiting for Courier*)."""
 
-    def __init__(self, code: str, why: str) -> None:
-        super().__init__(why)
+    def __init__(self, code: str, why: Said) -> None:
+        super().__init__(why.plain())
         self.code = code
         self.why = why
 
 
-def away(s) -> str | None:
-    """Why emails wait for Courier now, in words, or None when one can take them: not paired,
-    not confirmed, locked, or not heard from (S16.2, S19.8)."""
+def away(s) -> Said | None:
+    """Why emails wait for Courier now, or None when one can take them: not paired, not
+    confirmed, locked, or not heard from (S16.2, S19.8)."""
     row = manage.paired(s)
     if row is None:
-        return "Courier is not paired"
+        return Said("said-courier-unpaired")
     if row.confirmedAt is None:
-        return "Courier's pairing is not confirmed"
-    if manage.silent_for(row) is not None or row.lastError == "unreachable":
-        return "Courier cannot be reached"
+        return Said("said-courier-unconfirmed")
+    if manage.silent_for(row) is not None or row.lastFailure == "unreachable":
+        return Said("said-courier-unreached")
     if row.locked:
-        return "Courier is locked"
+        return Said("said-courier-locked")
     return None
 
 
@@ -142,6 +143,23 @@ def _text(v, most: int = 500) -> str | None:
     return " ".join(v.split())[:most] if isinstance(v, str) and v.strip() else None
 
 
+def _why(e: CourierError) -> Said:
+    """A call's failure in words: the table's by their code and values, or Courier's own, as
+    they came, one line; its code when it gave none."""
+    why = said.of(e)
+    if why.code != said.GIVEN:
+        return why
+    return said.given(_text(why.values["words"]) or e.code)
+
+
+def _away(e: CourierError) -> Said:
+    """Why Courier cannot take an email now, said inside another message: no final period."""
+    why = _why(e)
+    if why.code != said.GIVEN:
+        return why
+    return said.given(why.values["words"].rstrip(".") or e.code)
+
+
 def send(srv, where: Peer, call_body: dict) -> Answer:
     """One email handed to Courier, and its answer read: sent, try again or refused. Away when
     Courier cannot take it now; a refusal of Courier's that no try changes is refused."""
@@ -149,21 +167,22 @@ def send(srv, where: Peer, call_body: dict) -> Answer:
         out, _ = call(srv, where, "mail", call_body)
     except CourierError as e:
         if e.code in AWAY:
-            raise Away(e.code, (e.message or e.code).rstrip(".")) from None
-        why = _text(e.message) or e.code
+            raise Away(e.code, _away(e)) from None
         if e.code in LASTING:
-            return Answer("refused", None, f"Courier refused it: {why}")
+            return Answer(
+                "refused", None, Said("mail-refused-by-courier", {"why": _why(e).plain()})
+            )
         # The password not held, sign-in-needs-tls, a failure of Courier's own: about the settings
         # or Courier, so each email is tried again, and the rest wait for the next run.
-        return Answer("try-again", None, why, every=True)
+        return Answer("try-again", None, _why(e), every=True)
     result = out.get("status")
     if out.get("id") != call_body["id"] or result not in RESULTS:
-        raise Away("answer-invalid", "Courier's answer to an email is not one it gives")
+        raise Away("answer-invalid", Said("courier-answer-other"))
     reply, why = _text(out.get("reply")), _text(out.get("why"))
     return Answer(
         result,
         reply,
-        why if result != "sent" else None,
+        said.given(why) if why and result != "sent" else None,
         every=out.get("every") is True,
         capped=out.get("capped") is True,
     )
@@ -181,7 +200,7 @@ def write(srv, where: Peer, call_body: dict) -> str:
         out, _ = call(srv, where, "mail", call_body)
     except CourierError as e:
         if e.code in AWAY:
-            raise Away(e.code, (e.message or e.code).rstrip(".")) from None
+            raise Away(e.code, _away(e)) from None
         raise
     eml = out.get("eml")
     if (
@@ -190,10 +209,10 @@ def write(srv, where: Peer, call_body: dict) -> str:
         or not isinstance(eml, str)
         or len(eml) > EML_MOST
     ):
-        raise Away("answer-invalid", "Courier's answer to an email is not one it gives")
+        raise Away("answer-invalid", Said("courier-answer-other"))
     msg = email.message_from_string(eml, policy=email.policy.default)
     if str(msg["To"] or "") != call_body["message"]["to"] or not msg["Subject"]:
-        raise Away("answer-invalid", "Courier's answer to an email is not one it gives")
+        raise Away("answer-invalid", Said("courier-answer-other"))
     return eml
 
 
@@ -210,12 +229,15 @@ def capped(srv) -> None:
         srv.tasks.run_now("alerts")
 
 
-def unheard(srv, code: str, why: str = "") -> None:
+def unheard(srv, code: str, why: Said) -> None:
     """Courier could not take an email: the next status check says why, and unlocks it."""
     with srv.db.tx(unscoped="courier.mail: Courier away") as s:
         row = manage.paired(s)
         if row is not None:
-            manage.failed(row, CourierError(code, said=why))
+            if why.code == said.GIVEN:
+                manage.failed(row, CourierError(code, said=why.values["words"]))
+            else:
+                manage.failed(row, CourierError(code, reason=why.code, **why.values))
             if code == "locked":
                 row.locked = True
     srv.tasks.run_now("courier")

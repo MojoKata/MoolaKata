@@ -6,6 +6,7 @@ import datetime as dt
 import pytest
 from conftest import make_user, sign_in
 from edits import budget_accounts, change, make, saved, share
+from kept_words import told
 from test_accounts import add, new_account
 from test_budgets import cats, plan, setup_budget
 
@@ -212,6 +213,10 @@ def test_a_review_compares_each_viewer_with_their_own_figures(server, frozen):
     assert v["reviewed"]["byName"] and v["reviewed"]["changes"] == []
 
 
+# Checking's cash-short alert, by its title's code and values (S7.6.1).
+CHECKING_SHORT = ("alert-cash-short-title", {"account": "Checking", "day": "25th"})
+
+
 def test_cash_before_payday(server, frozen):
     c, acct, _, _ = setup_budget(server)
     for m in (7, 8, 9, 10):
@@ -221,9 +226,9 @@ def test_cash_before_payday(server, frozen):
     add(c, acct["id"], "-4900.00", "2026-10-05", payee="Car repair")
     opened = alerts.evaluate(server)
     (a,) = [x for x in opened if x.kind == "cash-short"]
-    assert (alerts.title_of(a), alerts.about_of(a)) == (
-        "Checking dips below zero on the 25th",
-        "before money comes in on Nov 1 · the recurring payments from it",
+    assert (told(alerts.title_of(a)), told(alerts.about_of(a))) == (
+        ("alert-cash-short-title", {"account": "Checking", "day": "25th"}),
+        ("alert-cash-short-about", {"paid": "yes", "horizon": "Nov 1"}),
     )
 
 
@@ -237,9 +242,9 @@ def test_cash_before_payday_expects_a_quarterly_payment_on_its_day(server, froze
         add(c, acct["id"], "-1500.00", f"2026-{m:02d}-25", payee="State Farm")
     add(c, acct["id"], "-2500.00", "2026-10-05", payee="Car repair")
     (a,) = [x for x in alerts.evaluate(server) if x.kind == "cash-short"]
-    assert (alerts.title_of(a), alerts.about_of(a)) == (
-        "Checking dips below zero on the 25th",
-        "before money comes in on Nov 1 · the recurring payments from it",
+    assert (told(alerts.title_of(a)), told(alerts.about_of(a))) == (
+        ("alert-cash-short-title", {"account": "Checking", "day": "25th"}),
+        ("alert-cash-short-about", {"paid": "yes", "horizon": "Nov 1"}),
     )
 
 
@@ -258,7 +263,7 @@ def test_cash_before_payday_goes_to_each_who_follows_the_budget(server, frozen):
     alerts.evaluate(server)
     for who in (c, john):
         (a,) = [x for x in who.get("/ui/api/alerts").json()["open"] if x["kind"] == "cash-short"]
-        assert a["title"] == "Checking dips below zero on the 25th"
+        assert told(a["title"]) == CHECKING_SHORT
 
 
 def test_cash_before_payday_names_the_account_to_a_follower_not_shared_it(server, frozen):
@@ -278,7 +283,7 @@ def test_cash_before_payday_names_the_account_to_a_follower_not_shared_it(server
     def opened(who):
         return [x for x in who.get("/ui/api/alerts").json()["open"] if x["kind"] == "cash-short"]
 
-    assert [a["title"] for a in opened(c)] == ["Checking dips below zero on the 25th"]
+    assert [told(a["title"]) for a in opened(c)] == [CHECKING_SHORT]
     (a,) = opened(john)
-    assert a["title"] == "Checking dips below zero on the 25th"
+    assert told(a["title"]) == CHECKING_SHORT
     assert "Car repair" not in str(a) and "Oak Street" not in str(a)

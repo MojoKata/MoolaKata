@@ -322,7 +322,7 @@ export const FIELDS = {
     kind: {"type": "text"},
     amount: {"type": "money"},
     payee: {"type": "text", "nullable": true},
-    reason: {"type": "text"},
+    reason: {"type": "json"},
   },
   LegIn: {
     instrumentId: {"type": "text"},
@@ -535,6 +535,12 @@ export const FIELDS = {
     payee: {"type": "text", "nullable": true},
     tagIds: {"type": "list", "items": {"type": "ref", "prefix": "Tag"}, "set": true},
     position: {"type": "int", "nullable": true},
+  },
+  SaidOut: {
+    text: {"type": "text"},
+    code: {"type": "text"},
+    values: {"type": "json"},
+    parts: {"type": "list", "items": {"type": "json"}},
   },
   SettingRecord: {
     key: {"type": "text"},

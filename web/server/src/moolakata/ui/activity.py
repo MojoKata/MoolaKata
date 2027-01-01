@@ -280,12 +280,56 @@ def _children(rows: list[dict]) -> str:
 
 
 def render(a: Activity, names: dict[tuple[str, str], str]) -> str:
-    """An entry's words: its kind's template, each value it names worked out from the entry.
-    Only the values the template names are worked out, each from what every writer of a kind
-    that names it records, so none needs a default."""
+    """An entry's words: made from its kind's template while the table has it and the entry
+    gives every value it names, so the words follow the table as it is now; else the words
+    made when it was recorded, so a kind retired from the table still reads as it did
+    (S10.8, S17.3.11, docs/schema.md §11)."""
+    made = _made(a, names)
+    return a.text if made is None else made
+
+
+def sentence(a: Activity, names: dict[tuple[str, str], str]) -> str:
+    """An entry's words as it is recorded, in the server's language, kept as its `text`: a kind
+    the table has no words for says who and what (`activity-unknown`)."""
+    made = _made(a, names)
+    if made is not None:
+        return made
+    return words.text("activity-unknown", {"actor": _actor(a, names), "kind": a.kind})
+
+
+def recorded(s, a: Activity) -> str:
+    """The words an entry keeps as it is recorded: its sentence, naming what it names as it is
+    named now."""
+    return sentence(a, _names(s, [a]))
+
+
+def _actor(a: Activity, names: dict[tuple[str, str], str]) -> str:
+    return names[("user", a.actorId)]
+
+
+def _made(a: Activity, names: dict[tuple[str, str], str]) -> str | None:
+    """An entry's words from its kind's template, each value it names worked out from the
+    entry, or None when the table no longer has the kind or the entry lacks a value it names
+    (`words.fits`). Only the values the template names are worked out, each from what every
+    writer of a kind that names it records, so none needs a default."""
+    if a.kind not in TEXT:
+        return None
+    code = code_of(a.kind)
+    values = _values(a, names)
+    worked = {}
+    for k in words.MESSAGES.names(code):
+        try:
+            worked[k] = values[k]()
+        except KeyError:  # a value the entry does not record
+            continue
+    return words.text(code, worked) if words.fits(code, worked) else None
+
+
+def _values(a: Activity, names: dict[tuple[str, str], str]) -> dict:
+    """How each value a kind's template may name is worked out from an entry."""
     detail = json.loads(a.detail)
-    values = {
-        "actor": lambda: names[("user", a.actorId)],
+    return {
+        "actor": lambda: _actor(a, names),
         # A gift plan's entries name it as it was named then (S7.8.8).
         "subject": lambda: names.get(
             (a.subjectKind or "", a.subjectId or ""), detail.get("plan") or "something"
@@ -323,10 +367,6 @@ def render(a: Activity, names: dict[tuple[str, str], str]) -> str:
         "shares": lambda: (": " + "; ".join(detail["shares"])) if detail.get("shares") else "",
         "children": lambda: _children(detail.get("children") or []),
     }
-    if a.kind not in TEXT:
-        return words.text("activity-unknown", {"actor": values["actor"](), "kind": a.kind})
-    code = code_of(a.kind)
-    return words.text(code, {k: values[k]() for k in words.MESSAGES.names(code)})
 
 
 def _changes(said: list) -> str:

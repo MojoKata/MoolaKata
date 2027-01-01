@@ -232,11 +232,13 @@ def _courier(server, confirmed: bool) -> None:
 
 
 def test_a_release_is_asked_of_a_paired_and_confirmed_courier_only(server, tmp_path):
-    with pytest.raises(catalog.FetchError, match=r"^Courier is not paired$"):
+    with pytest.raises(catalog.FetchError) as e:
         catalog.ask_courier(server, VERSION, ARCH, tmp_path)
+    assert e.value.code == "said-courier-unpaired"
     _courier(server, confirmed=False)
-    with pytest.raises(catalog.FetchError, match=r"^Courier is not confirmed$"):
+    with pytest.raises(catalog.FetchError) as e:
         catalog.ask_courier(server, VERSION, ARCH, tmp_path)
+    assert e.value.code == "said-courier-unconfirmed"
 
 
 @pytest.mark.parametrize(

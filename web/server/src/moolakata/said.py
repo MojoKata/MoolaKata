@@ -32,6 +32,27 @@ def said(code: str, **values: Any) -> Said:
     return Said(code, values)
 
 
+# Words from outside the table (a linked server's, Courier's, the Connector's, a library's):
+# one value, kept verbatim (S17.3.11).
+GIVEN = "said-words"
+
+
+def given(text: str) -> Said:
+    """Words made outside the table, said as they came."""
+    return Said(GIVEN, {"words": text})
+
+
+def of(e: Exception) -> Said:
+    """An error's words as a row keeps them: the table's by its own code (`reason`, else its
+    code) and values, or the words it came with, from outside the table, as they came."""
+    if getattr(e, "said", None) is not None:
+        return given(e.said)
+    code = getattr(e, "reason", None) or getattr(e, "code", None)
+    if code and words.known(code):
+        return Said(code, dict(getattr(e, "values", None) or {}))
+    return given(str(e))
+
+
 class Reason(Exception):
     """A failure whose reason another message gives (why a release could not be fetched, why
     a host is refused): its code of the table and its values, its words the table's, and as an
@@ -63,10 +84,9 @@ def text_of(x: Said | None) -> str | None:
 
 
 def kept(x: Said | None) -> tuple[str | None, str, str | None]:
-    """Words as a row keeps them (an alert's, a document's failed reading, a mail's): their
-    code, their values as JSON, a value no JSON holds (a date, an amount) as its text, as the
-    formatter takes it, and the words made now, read when the table no longer makes them
-    (S17.3.11)."""
+    """Words as a row keeps them (docs/schema.md §11): their code, their values as JSON, a
+    value no JSON holds (a date, an amount) as its text, as the formatter takes it, and the
+    words made now, read when the table no longer makes them (S17.3.11)."""
     if x is None:
         return None, "{}", None
     return (
@@ -83,3 +103,29 @@ def stored(code: str | None, values: str, text: str | None) -> Said | str | None
     if words.fits(code, given):
         return Said(code, given)
     return text
+
+
+def keep(row: Any, name: str, x: Said | None) -> None:
+    """Words kept on a row as its three columns `<name>Code`, `<name>Values` and `<name>Text`
+    (docs/schema.md §11); None clears them."""
+    code, values, text = kept(x)
+    setattr(row, f"{name}Code", code)
+    setattr(row, f"{name}Values", values)
+    setattr(row, f"{name}Text", text)
+
+
+def read(row: Any, name: str) -> Said | str | None:
+    """Words a row keeps as its three columns, read back (`stored`)."""
+    return stored(
+        getattr(row, f"{name}Code"), getattr(row, f"{name}Values"), getattr(row, f"{name}Text")
+    )
+
+
+def written(x: Said | str | None) -> str | None:
+    """Words read back as one text: for a log, an email, another message's value."""
+    return x.plain() if isinstance(x, Said) else x
+
+
+def read_text(row: Any, name: str) -> str | None:
+    """Words a row keeps as one text (`read`, `written`)."""
+    return written(read(row, name))

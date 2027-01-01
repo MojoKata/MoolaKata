@@ -348,7 +348,7 @@ def test_a_store_that_does_not_open_and_a_silent_courier_are_alerted(
     manage.check(server)
     with server.db.tx(unscoped="test") as s:
         row = manage.paired(s)
-        assert row.lastError == "unreachable"
+        assert row.lastFailure == "unreachable"
         row.lastHeardAt = row.lastHeardAt - dt.timedelta(minutes=16)
     assert "courier-silent" in open_alerts(server)
     view = admin_client.get("/ui/api/settings/courier").json()

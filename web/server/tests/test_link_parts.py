@@ -1,6 +1,7 @@
 """The links code's parts on their own (requirements S11.1.3, link-protocol.md §3, §7): each
 refusal pinned at its code and in its words, in process, without a second server."""
 
+import kept_words as kept
 import pytest
 from sqlalchemy import select
 from test_gate import Side, link_side  # noqa: F401
@@ -358,7 +359,7 @@ def test_a_delivered_change_that_doesnt_check_is_refused_and_the_link_shows_it(l
     )
     with link_side.srv.db.read(unscoped="test") as s:
         row = s.get(Link, link_side.counted)
-        assert row.refusal == msg.text("change-unsigned", {"seq": "1"})
+        assert kept.text_of(row, "refusal") == msg.text("change-unsigned", {"seq": "1"})
         assert row.failingSince is None
 
 
@@ -487,14 +488,15 @@ def test_a_certificate_presented_before_it_was_announced_is_pinned_by_the_announ
     with server.db.tx(unscoped="test") as s:
         row = s.get(Link, link_id)
         row.peerCert, row.peerCertOffered = old, new
-        row.lastError, row.failingSince = "a certificate key other than the one", clock.now()
+        kept.put(row, "lastError", "a certificate key other than the one")
+        row.failingSince = clock.now()
     with server.db.read(unscoped="test") as s:
         row = s.get(Link, link_id)
     assert manage.answer_certificate(server, row, {"fingerprint": new}) == {"ok": True}
     with server.db.read(unscoped="test") as s:
         row = s.get(Link, link_id)
         assert (row.peerCert, row.peerCertNext, row.peerCertOffered) == (new, None, None)
-        assert row.lastError is None and row.failingSince is None
+        assert row.lastErrorCode is None and row.failingSince is None
     manage.answer_certificate(server, row, {"fingerprint": "not one"})
     with server.db.read(unscoped="test") as s:
         assert s.get(Link, link_id).peerCertNext is None, "anything else is none"

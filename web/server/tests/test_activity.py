@@ -140,3 +140,41 @@ def test_an_entry_names_what_it_affected_or_nothing(server):
     signin = next(x for x in items if x["kind"] == "signin")
     assert signin["subjectName"] == "Jane"
     assert all(x["subjectName"] is None for x in items if x["subjectKind"] is None)
+
+
+def test_an_entry_keeps_its_words_and_reads_them_once_its_kind_is_retired(server, monkeypatch):
+    """S17.3.11, docs/schema.md §11: an entry keeps the words its kind makes as it is recorded,
+    in the server's language; once the table no longer has its kind, the list reads those."""
+    from moolakata import ids
+    from moolakata.store.entities.core import Activity
+    from moolakata.ui import activity as screen
+
+    jane = make_user(server, "jane")
+    c = sign_in(server, "jane")
+    with server.db.tx(unscoped="test") as s:
+        added = activity.record(s, "prices.source-added", actor=jane.id, owner=jane.id,
+                                detail={"source": "Tiingo"})  # fmt: skip
+        mended = activity.record(s, "ledger.mended", actor=jane.id, owner=jane.id)
+        # As an older release recorded them: its words then, and a value its template lacks.
+        older = Activity(id=ids.new_id("Actv"), kind="prices.source-added", actorId=jane.id,
+                         ownerId=jane.id, detail='{"source": "Tiingo"}',
+                         text="Jane added Tiingo")  # fmt: skip
+        lacking = Activity(id=ids.new_id("Actv"), kind="prices.source-added", actorId=jane.id,
+                           ownerId=jane.id, text="Jane added a price source")  # fmt: skip
+        s.add_all([older, lacking])
+    assert (added.text, mended.text) == (
+        "Jane added the price source Tiingo",
+        "Jane: ledger.mended",
+    )
+
+    def listed() -> dict:
+        items = c.get("/ui/api/activity", params={"person": jane.id}).json()["items"]
+        return {x["id"]: x["text"] for x in items}
+
+    assert {k: v for k, v in listed().items() if k in (older.id, lacking.id, mended.id)} == {
+        older.id: "Jane added the price source Tiingo",
+        lacking.id: "Jane added a price source",
+        mended.id: "Jane: ledger.mended",
+    }, "the table's words while it makes them; else the words kept"
+    monkeypatch.delitem(screen.TEXT, "prices.source-added")
+    assert listed()[older.id] == "Jane added Tiingo", "its kind retired: the words kept"

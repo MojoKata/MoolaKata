@@ -401,10 +401,11 @@ host the password is set for, or null.
 #### 4.7.3 `mail` (S19.7.3)
 
 One email a call, from the outbox or Settings › Email's **Send Test Email**, as one of Courier's
-templates and its values. Its words are `courier/moolakata_courier/mail_templates.py`; what each
-template takes, its kind and its values with each key's kind and limit, is
-`courier/moolakata_courier/mail_schema.json`, which the server's image carries too, and the
-server checks every email against it as it makes it (S19.7.3.4):
+templates and its values. Its words are codes of Courier's message table
+(`courier/moolakata_courier/messages.json`, S17.3.11), which `mail_templates.py` names with
+the email's values; what each template takes, its kind and its values with each key's kind
+and limit, is `courier/moolakata_courier/mail_schema.json`, which the server's image carries
+too, and the server checks every email against it as it makes it (S19.7.3.4):
 
 ```
 {id, host, port, security, username, address, most,

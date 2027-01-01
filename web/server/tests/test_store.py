@@ -350,7 +350,7 @@ def _a_price_source(s):
 def _a_link_row(s):
     from moolakata.store.entities.links import Link
 
-    return s.get(Link, _a_link(s)), "lastError", ("unreachable", "refused")
+    return s.get(Link, _a_link(s)), "lastErrorText", ("unreachable", "refused")
 
 
 def _a_connector(s):
@@ -585,7 +585,7 @@ def _persons(s, owner: str, prefix: str):
             id=ids.new_id("Conn"), ownerId=owner, connectorId=connector.id, driver="folder",
             label="Bank", state="ok",
         )  # fmt: skip
-        return row, "message"
+        return row, "messageText"
     acct = Account(id=ids.new_id("Acct"), ownerId=owner, name="Checking", type="checking")
     s.add(acct)
     s.flush()

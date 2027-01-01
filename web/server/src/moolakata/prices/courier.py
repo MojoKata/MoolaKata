@@ -35,10 +35,10 @@ OUTCOMES = ("ok", "not-listed", "no-close", "limited", "unasked", "failed")
 # Courier's refusals of the call as a whole, by the table's codes for Settings (S19.8).
 WORDS = {
     "unreachable": "said-price-courier-unreachable",
-    "certificate-mismatch": "said-price-courier-certificate",
+    "certificate-mismatch": "said-courier-certificate",
     "answer-unsigned": "said-price-courier-unsigned",
     "answer-invalid": "said-price-courier-invalid",
-    "locked": "said-price-courier-locked",
+    "locked": "said-courier-locked",
     "source-unknown": "said-price-source-unknown",
 }
 

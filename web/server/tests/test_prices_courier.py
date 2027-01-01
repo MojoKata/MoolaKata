@@ -338,7 +338,7 @@ def test_a_source_held_back_longer_or_outside_a_task_is_set_aside_for_the_run():
 
 def test_a_call_that_fails_fails_the_source_for_the_rest_of_the_run():
     a, b = src("a"), src("b")
-    built = {a.id: Scripted(SourceError("said-price-courier-locked")), b.id: Scripted()}
+    built = {a.id: Scripted(SourceError("said-courier-locked")), b.id: Scripted()}
     items = [(asking.Ask(k, "X", "etf"), [a, b]) for k in ("k1", "k2")]
     seen, _ = run(items, built)
     assert seen == [("k1", "a", "failed"), ("k2", "a", "failed"), ("k1", "b", "ok"),

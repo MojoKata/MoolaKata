@@ -11,7 +11,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from sqlalchemy import false, select
 
-from .. import clock, ids
+from .. import clock, ids, said
 from ..links import keys
 from ..store.entities.accounts import Account
 from ..store.entities.connector import Connection, Connector
@@ -53,12 +53,13 @@ def seed_connector(s, people: dict) -> None:
             driver=driver,
             label=label,
             state=state,
-            message=message,
             lastRunAt=now - run if run else None,
             lastRunAdded=added,
             institutionAccounts=json.dumps(found),
             settings=json.dumps(settings, sort_keys=True),
         )
+        # The connector's own words for its state, as they came (S17.3.11).
+        said.keep(c, "message", said.given(message))
         s.add(c)
         return c
 

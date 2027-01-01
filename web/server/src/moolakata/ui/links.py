@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import Field
 from sqlalchemy import false, select
 
-from .. import activity, clock, settings
+from .. import activity, clock, said, settings
 from ..errors import Problem, passed_on, refuse
 from ..links import keys, manage
 from ..links.client import LinkError
@@ -18,7 +18,7 @@ from ..said import text_of
 from ..store.entities.links import Link
 from ..store.entities.users import User
 from ..store.sortings import ordered
-from .conventions import Deleted, ExactRoute, Gone, Model, if_match
+from .conventions import Deleted, ExactRoute, Gone, Model, SaidText, if_match
 from .deps import Caller, admin, server
 from .imports import JobOut, accepted
 from .prices import apply_egress
@@ -182,10 +182,12 @@ class LinkOut(Model):
     peerProtocol: int | None = None  # the link protocol it last spoke (link-protocol.md §5.4)
     codeExpiresAt: dt.datetime | None
     lastOkAt: dt.datetime | None
-    lastError: str | None
+    # Words a row keeps, made from their code and values while the table makes them, else as
+    # they were made when kept (S17.3.11).
+    lastError: SaidText | None
     failingSince: dt.datetime | None  # no answer since then: unreachable (S11.7)
     # What the peer sent that was refused, and why: it answered, so refusing (S11.7).
-    refusal: str | None = None
+    refusal: SaidText | None = None
     # What this server sent that the peer refused, and its reason: refused by it (S11.7).
     peerRefusal: str | None = None
     createdAt: dt.datetime
@@ -334,9 +336,9 @@ def _out(s, link: Link, srv) -> LinkOut:
         peerProtocol=link.peerProtocol,
         codeExpiresAt=link.codeExpiresAt if link.state == "invited" else None,
         lastOkAt=link.lastOkAt,
-        lastError=link.lastError,
+        lastError=said.read(link, "lastError"),
         failingSince=link.failingSince,
-        refusal=link.refusal,
+        refusal=said.read(link, "refusal"),
         peerRefusal=link.peerRefusal,
         createdAt=link.createdAt,
         endedAt=link.endedAt,

@@ -19,7 +19,7 @@ AGENTS = PACKAGE.parents[1] / "agents" / "messages"
 # the status (the page's refusals).
 FIRST = {"text", "parts", "Refused", "Failed", "SourceError", "NotListed", "Coded", "TooLarge",
          "EncodingRefused", "Invalid", "_failed", "_symbol_failed", "_invalid", "_why", "home",
-         "shown_html", "_row"}  # fmt: skip
+         "shown_html", "_row", "_w", "_p"}  # fmt: skip
 SECOND = {"_said"}
 
 
@@ -155,8 +155,10 @@ def test_every_template_makes_words():
     for code in texts.TABLE:
         values = dict.fromkeys(texts.MESSAGES.names(code), "x")
         for name in values:
-            if name in ("n", "minutes", "most", "cap"):
+            if name in ("n", "minutes", "most", "cap", "hours", "days", "revoked", "left"):
                 values[name] = 2
+            if name == "until":
+                values[name] = "2026-12-28"
         assert texts.text(code, values), code
 
 

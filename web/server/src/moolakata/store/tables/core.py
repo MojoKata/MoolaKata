@@ -13,7 +13,7 @@ from sqlalchemy import (
 )
 
 from ..types import UtcTimestamp
-from ._base import Seen, exception, record, unique_live
+from ._base import Seen, exception, record, said, unique_live
 
 # A setting an admin saved (S16): one live row a key; a key with none stands at its default.
 Setting = record(
@@ -92,7 +92,8 @@ QueuedEmail = record(
     Column("sentAt", UtcTimestamp),
     Column("failedAt", UtcTimestamp),
     Column("reply", Text),  # the SMTP server's reply to it, as Courier passed it on
-    Column("error", Text),  # the last try's, or why it failed, or why Courier refused it kept
+    # The last try's error, or why it failed, or why Courier refused it kept (S17.3.11).
+    *said("error"),
     # Kept: the message whole (RFC 5322) as Courier wrote it, for Open (S19.7.3.4).
     Column("eml", Text),
     CheckConstraint("state IN ('waiting', 'kept', 'sent', 'failed')", name="state"),

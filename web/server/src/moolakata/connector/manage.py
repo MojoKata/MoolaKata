@@ -382,7 +382,8 @@ def apply_report(
             state = rep.get("state")
             if state in STATES:
                 c.state = state
-            c.message = _short(said.text_of(told(rep)))
+            # The connector's code and values, in the server's words for it (S17.3.11).
+            said.keep(c, "message", told(rep))
             c.lastRunAt = _when(rep.get("lastRunAt")) or c.lastRunAt
             added = rep.get("lastRunAdded")
             # A count, or unknown: what a column holds and the page shows whole.
@@ -583,7 +584,7 @@ def credential_taken(srv, row: Connector, connection_id: str, at: str | None = N
         c.signInAddress = None
         if c.state in ("new", "needs-sign-in"):
             c.state = "ok"
-            c.message = "credentials received"
+            said.keep(c, "message", said.Said("said-connection-credentials"))
         return True
 
 
@@ -634,7 +635,7 @@ def sign_in_address(srv, row: Connector, connection_id: str, address: str) -> bo
             return None
         c.signInAddress = address
         c.state = "needs-sign-in"
-        c.message = "sign in at the institution's page"
+        said.keep(c, "message", said.Said("said-connection-sign-in"))
         return True
 
 

@@ -22,21 +22,13 @@ LINK_MOST = 2000
 
 
 class Invalid(ValueError):
-    """Values a template does not take: the code Courier refuses them with, and why, by its
-    own code of the table and its values (S17.3.11)."""
+    """Values a template does not take, the server's own fault: the code Courier refuses them
+    with, and why, by its own code of the table and its values (S17.3.11), never words; a fault
+    is logged by its codes."""
 
     def __init__(self, code: str, reason: str, **values) -> None:
-        super().__init__(reason)
+        super().__init__(code, reason)
         self.code, self.reason, self.values = code, reason, values
-
-    @property
-    def message(self) -> str:
-        from . import words
-
-        return words.text(self.reason, self.values)
-
-    def __str__(self) -> str:
-        return self.message
 
 
 @functools.cache

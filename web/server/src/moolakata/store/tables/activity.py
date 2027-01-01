@@ -4,7 +4,7 @@ kept as written, never deleted, and never name an amount (R3.8)."""
 from sqlalchemy import Boolean, Column, ForeignKey, Index, Text, text
 
 from ..types import UtcTimestamp
-from ._base import Seen, exception
+from ._base import Seen, exception, said_by
 
 Activity = exception(
     "Activity",
@@ -18,6 +18,9 @@ Activity = exception(
     Column("ownerId", Text, ForeignKey("User.id")),
     Column("forAdmins", Boolean, nullable=False, server_default=text("0")),
     Column("detail", Text, nullable=False, server_default=text("'{}'")),
+    # Its words as made when recorded, in the server's language, read once the table no longer
+    # makes them from its kind and detail (S10.8, S17.3.11).
+    said_by("kind", "detail", required=True),
     Index("ix_Activity_at", "at"),
     Index("ix_Activity_subject", "subjectId", "at"),
     prefix="Actv",

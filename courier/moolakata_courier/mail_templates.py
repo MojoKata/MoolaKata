@@ -6,12 +6,13 @@ Courier's own. Every link must be at the server's address Courier holds (`check`
 that is not itself cannot send a link elsewhere.
 
 Every subject starts with "MoolaKata · ", so the household's mail from it filters and reads at a
-glance; no text or HTML part names the product (S12.11, S16.2).
+glance; no text or HTML part names the product (S12.11, S16.2). Every other word is a code of
+Courier's message table (`texts`, S17.3.11), the template naming its code and values.
 
-The standard library only, and nothing of Courier's imported. What each template takes, its
-kind and its values with their kinds and limits, is `mail_schema.json` beside it, no words in
-it: the server's image carries that file and none of this one, and checks every email it makes
-against it (S19.7.3.4)."""
+The standard library and Courier's words only. What each template takes, its kind and its
+values with their kinds and limits, is `mail_schema.json` beside it, no words in it: the
+server's image carries that file and none of this one, and checks every email it makes against
+it (S19.7.3.4)."""
 
 import datetime as dt
 import html
@@ -20,6 +21,8 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from . import texts
 
 PREFIX = "MoolaKata · "
 # A value is one line: a line break in a subject would make a header of it.
@@ -302,24 +305,22 @@ def _html(subject: str, blocks: list) -> str:
     )
 
 
-# ---------- the words that recur ----------
+# ---------- the words: Courier's table's, by their codes (S17.3.11) ----------
 
 
-def _hours(n: int) -> str:
-    return "an hour" if n == 1 else "a day" if n == 24 else f"{n} hours"
+def _w(code: str, v: dict | None = None, **values) -> str:
+    """The words of a code of Courier's table, from the email's values its template names, and
+    any others given."""
+    named = {n: v[n] for n in texts.MESSAGES.names(code) if n not in values} if v else {}
+    return texts.text(code, {**named, **values})
 
 
-def _days(n: int) -> str:
-    return "a day" if n == 1 else "a week" if n == 7 else f"{n} days"
-
-
-def _day(iso: str) -> str:
-    d = dt.date.fromisoformat(iso)
-    return f"{d:%b} {d.day}, {d.year}"
+def _p(code: str, v: dict) -> P:
+    return P(_w(code, v))
 
 
 def _hello(v: dict) -> P:
-    return P(f"Hello {v['name']},")
+    return _p("email-hello", v)
 
 
 # ---------- the templates: one for each email the server sends ----------
@@ -327,220 +328,135 @@ def _hello(v: dict) -> P:
 
 @_template("alert")
 def _alert(v):
-    blocks = [_hello(v), P(f"{v['title']}\n{v['about']}")]
+    blocks = [_hello(v), _p("email-alert-said", v)]
     if v["link"]:
-        blocks += [P(f"{v['fix']}:"), Go(v["fix"], v["link"])]
-    blocks.append(
-        P(
-            "Alerts resolve by themselves when their cause clears. Choose how they reach you "
-            "in Profile."
-        )
-    )
-    return f"Alert: {v['title']}", blocks
+        blocks += [_p("email-alert-fix", v), Go(v["fix"], v["link"])]
+    blocks.append(_p("email-alert-reach", v))
+    return _w("email-alert-subject", v), blocks
 
 
 @_template("alert-digest")
 def _digest(v):
     n = len(v["alerts"]) + v["more"]
-    lines = tuple(f"{a['title']} ({a['about']})" for a in v["alerts"])
+    lines = tuple(_w("email-digest-alert", a) for a in v["alerts"])
     if v["more"]:
-        lines += (f"and {v['more']} more",)
-    return f"{n} new alert{'' if n == 1 else 's'}", [
+        lines += (_w("email-digest-more", v),)
+    return _w("email-digest-subject", n=n), [
         _hello(v),
-        P("Opened since your last summary:"),
+        _p("email-digest-opened", v),
         Bullets(lines),
-        P("See them on the Alerts screen. Choose how alerts reach you in Profile."),
-    ]
-
-
-def _two_step(v: dict, what: str, more: str) -> list:
-    return [
-        _hello(v),
-        P(f"Two-step sign-in for {v['username']} on {v['server']} was just {what}. {more}"),
-        P("If you did not do this, tell an admin."),
+        _p("email-digest-reach", v),
     ]
 
 
 @_template("two-step-on")
 def _two_step_on(v):
-    return "Two-step sign-in was turned on", _two_step(
-        v, "turned on", "Each sign-in now asks for a code from your app."
-    )
+    return _w("email-two-step-on-subject"), [
+        _hello(v), _p("email-two-step-on", v), _p("email-not-you-tell", v)
+    ]  # fmt: skip
 
 
 @_template("two-step-off")
 def _two_step_off(v):
-    return "Two-step sign-in was turned off", _two_step(
-        v, "turned off", "Signing in now needs only your password."
-    )
+    return _w("email-two-step-off-subject"), [
+        _hello(v), _p("email-two-step-off", v), _p("email-not-you-tell", v)
+    ]  # fmt: skip
 
 
 @_template("two-step-off-by-admin")
 def _two_step_off_by_admin(v):
-    return "Two-step sign-in was turned off", _two_step(
-        v,
-        "turned off",
-        f"{v['by']}, an admin, turned it off for you. Sign in with your password, and turn it "
-        "on again in Profile.",
-    )
+    return _w("email-two-step-off-subject"), [
+        _hello(v), _p("email-two-step-off-by-admin", v), _p("email-not-you-tell", v)
+    ]  # fmt: skip
 
 
 @_template("access-token")
 def _access_token(v):
-    return "An access token was made", [
-        _hello(v),
-        P(
-            f'An access token named "{v["token"]}" was just made for {v["username"]} on '
-            f"{v['server']}. It lets an agent read what you can see until {_day(v['until'])}."
-        ),
-        P(
-            "If you did not make it, revoke it in Profile › Access tokens, change your "
-            "password, and tell an admin."
-        ),
-    ]
+    return _w("email-access-token-subject"), [
+        _hello(v), _p("email-access-token", v), _p("email-access-token-not-you", v)
+    ]  # fmt: skip
 
 
 @_template("invitation")
 def _invitation(v):
-    return f"{v['by']} invited you", [
+    return _w("email-invitation-subject", v), [
         _hello(v),
-        P(
-            f"{v['by']} invited you to {v['household']}'s server, where the household keeps its "
-            "accounts, budgets and plans."
-        ),
-        P(f"Your username is {v['username']}. Choose your password here:"),
-        Go("Choose Your Password", v["link"]),
-        P(f"The link works once, for {_days(v['days'])}."),
+        _p("email-invitation", v),
+        _p("email-invitation-username", v),
+        Go(_w("email-invitation-go"), v["link"]),
+        _p("email-invitation-works", v),
     ]
 
 
 @_template("reset-password")
 def _reset(v):
-    return "Reset your password", [
+    return _w("email-reset-subject"), [
         _hello(v),
-        P(
-            f"Someone asked to reset the password for {v['username']}. If it was you, choose "
-            "a new one here:"
-        ),
-        Go("Choose a New Password", v["link"]),
-        P(
-            f"The link works once, for {_hours(v['hours'])}. If it was not you, ignore this "
-            "email: your password stays as it is."
-        ),
+        _p("email-reset", v),
+        Go(_w("email-reset-go"), v["link"]),
+        _p("email-reset-works", v),
     ]
 
 
 @_template("password-changed")
 def _password_changed(v):
-    n = v["revoked"]
-    tokens = (
-        f" and its {n} access tokens revoked"
-        if n > 1
-        else " and its access token revoked"
-        if n == 1
-        else ""
-    )
-    return "Your password was changed", [
-        _hello(v),
-        P(
-            f"The password for {v['username']} was just changed, and every session was signed "
-            f"out{tokens}. If you did not do this, ask an admin to reset your account."
-        ),
-    ]
+    return _w("email-password-changed-subject"), [_hello(v), _p("email-password-changed", v)]
 
 
 @_template("email-change-confirm")
 def _email_change_confirm(v):
-    return "Confirm your new email address", [
+    return _w("email-address-confirm-subject"), [
         _hello(v),
-        P(f"To use this address for {v['username']}, open this link:"),
-        Go("Confirm This Address", v["link"]),
-        P(f"It works once, for {_hours(v['hours'])}. Until then your old address stays in use."),
+        _p("email-address-confirm", v),
+        Go(_w("email-confirm-go"), v["link"]),
+        _p("email-address-confirm-works", v),
     ]
 
 
 @_template("email-changed")
 def _email_changed(v):
-    return "Your email address was changed", [
-        _hello(v),
-        P(
-            f"The email address for {v['username']} is now {v['address']}. This address no "
-            "longer receives its emails."
-        ),
-        P("If you did not make this change, tell an admin at once."),
-    ]
+    return _w("email-address-changed-subject"), [
+        _hello(v), _p("email-address-changed", v), _p("email-address-changed-not-you", v)
+    ]  # fmt: skip
 
 
 @_template("account-active")
 def _account_active(v):
-    return "Your account is active again", [
-        _hello(v),
-        P(f"{v['by']} made your account active again. You can sign in as before."),
-    ]
+    return _w("email-account-active-subject"), [_hello(v), _p("email-account-active", v)]
 
 
 @_template("signup-confirm")
 def _signup_confirm(v):
-    return "Confirm your email", [
+    return _w("email-signup-confirm-subject"), [
         _hello(v),
-        P(f"You asked for an account on {v['household']}'s server. Confirm this address here:"),
-        Go("Confirm This Address", v["link"]),
-        P(
-            f"The link works once, for {_hours(v['hours'])}. An admin then approves or rejects "
-            "the request, and you will get an email either way. If you did not ask, ignore "
-            "this email."
-        ),
+        _p("email-signup-confirm", v),
+        Go(_w("email-confirm-go"), v["link"]),
+        _p("email-signup-confirm-works", v),
     ]
 
 
 @_template("signup-approved")
 def _signup_approved(v):
-    return "Your account is ready", [
-        _hello(v),
-        P(
-            f"{v['by']} approved your request. Sign in as {v['username']} with the password "
-            "you chose:"
-        ),
-        Go("Sign In", v["link"]),
-    ]
+    return _w("email-signup-approved-subject"), [
+        _hello(v), _p("email-signup-approved", v), Go(_w("email-sign-in-go"), v["link"])
+    ]  # fmt: skip
 
 
 @_template("signup-declined")
 def _signup_declined(v):
-    return "Your request", [
-        _hello(v),
-        P(f"Your request for an account on {v['household']}'s server was not approved."),
-    ]
+    return _w("email-signup-declined-subject"), [_hello(v), _p("email-signup-declined", v)]
 
 
 @_template("recovery-code-sign-in")
 def _recovery_code(v):
-    left = v["left"]
-    return "A sign-in with a recovery code", [
-        _hello(v),
-        P(
-            f"Someone signed in as {v['username']} with one of your two-step recovery codes; "
-            f"{left} {'is' if left == 1 else 'are'} left. If it was you, make new codes in "
-            "Profile once you have your app again. If it was not, change your password now "
-            "and tell an admin."
-        ),
-    ]
+    return _w("email-recovery-code-subject"), [_hello(v), _p("email-recovery-code", v)]
 
 
 @_template("new-address-sign-in")
 def _new_address(v):
-    return "A sign-in from a new address", [
-        _hello(v),
-        P(
-            f"Someone signed in as {v['username']} from {v['address']}, an address not used "
-            f"in the last {v['days']} days. If it was you, there is nothing to do. If it was "
-            "not, change your password now and tell an admin."
-        ),
-    ]
+    return _w("email-new-address-subject"), [_hello(v), _p("email-new-address", v)]
 
 
 @_template("test")
 def _test(v):
-    return "Test email", [
-        P(f"This is a test email from {v['server']}. Its emails reach you."),
-    ]
+    return _w("email-test-subject"), [_p("email-test", v)]

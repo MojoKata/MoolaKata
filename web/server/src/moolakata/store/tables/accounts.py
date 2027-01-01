@@ -16,7 +16,7 @@ from sqlalchemy import (
 from ... import palette
 from ..sortings import folded
 from ..types import Cents, Day, Dec, UtcTimestamp
-from ._base import AllOf, Seen, Via, done_by, pairs, record, unique_live, versioned
+from ._base import AllOf, Seen, Via, done_by, pairs, record, said, unique_live, versioned
 
 ACCOUNT_TYPES = (
     "checking",
@@ -318,7 +318,7 @@ ImportLeftOut = record(
     Column("payee", Text),
     Column("memo", Text),
     Column("fitId", Text),
-    Column("reason", Text, nullable=False),
+    *said("reason", required=True),
     Index("ix_ImportLeftOut_importId", "importId"),
     seen=Seen.child("importId"),
     sortings={"default": ("createdAt", "id")},

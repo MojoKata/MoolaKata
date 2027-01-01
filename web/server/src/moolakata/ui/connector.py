@@ -8,6 +8,7 @@ import json
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy import false, select
 
+from .. import said
 from ..connector import manage
 from ..connector.manage import ConnectorError
 from ..errors import Problem, passed_on
@@ -18,7 +19,7 @@ from ..store.entities.accounts import Account
 from ..store.entities.connector import Connection
 from ..store.entities.users import User
 from ..store.sortings import ordered
-from .conventions import ExactRoute, Model
+from .conventions import ExactRoute, Model, SaidText
 from .deps import Caller, admin, recent_auth, server
 
 router = APIRouter(prefix="/ui/api", route_class=ExactRoute, tags=["connector"])
@@ -42,7 +43,7 @@ class ConnectionOut(Model):
     driver: str
     label: str
     state: str  # new, ok, needs-sign-in, failing, removed
-    message: str | None
+    message: SaidText | None  # what its state means (S17.3.11)
     lastRunAt: dt.datetime | None
     lastRunAdded: int | None
     institutionAccounts: list[InstitutionAccount]
@@ -108,7 +109,7 @@ def connection_out(s, c: Connection, mine: bool = False) -> ConnectionOut:
         driver=c.driver,
         label=c.label,
         state=c.state,
-        message=c.message,
+        message=said.read(c, "message"),
         lastRunAt=c.lastRunAt,
         lastRunAdded=c.lastRunAdded,
         institutionAccounts=[

@@ -8,14 +8,14 @@ import pytest
 
 from moolakata.ids import SYSTEM
 from moolakata.store.entities.core import Activity
-from moolakata.ui.activity import TEXT, render
+from moolakata.ui.activity import TEXT, render, sentence
 
 NAMES = {("user", "usr_jane"): "Jane", ("account", "acc_1"): "Checking"}
 
 
 def _say(kind: str, **detail) -> str:
     a = Activity(id="act_1", kind=kind, actorId="usr_jane", subjectKind="account",
-                 subjectId="acc_1", detail=json.dumps(detail))  # fmt: skip
+                 subjectId="acc_1", detail=json.dumps(detail), text="")  # fmt: skip
     return render(a, NAMES)
 
 
@@ -69,10 +69,14 @@ WHO = {
 }
 
 
-def _entry(kind: str, actor="usr_jane", via=None, kind_of=None, about=None, **detail) -> str:
-    a = Activity(id="act_1", kind=kind, actorId=actor, via=via, subjectKind=kind_of,
-                 subjectId=about, detail=json.dumps(detail))  # fmt: skip
-    return render(a, WHO)
+def _row(kind: str, actor="usr_jane", via=None, kind_of=None, about=None, text="",
+         **detail) -> Activity:  # fmt: skip
+    return Activity(id="act_1", kind=kind, actorId=actor, via=via, subjectKind=kind_of,
+                    subjectId=about, detail=json.dumps(detail), text=text)  # fmt: skip
+
+
+def _entry(kind: str, **kw) -> str:
+    return render(_row(kind, **kw), WHO)
 
 
 @pytest.mark.parametrize(
@@ -164,9 +168,37 @@ def test_a_release_removed_names_it_and_its_build():
     assert got == "Jane removed version 1.6.0 build abababab (attested) from the releases"
 
 
-def test_a_kind_without_words_reads_as_its_actor_and_kind():
-    """An entry of a kind with no words of its own still says who and what."""
-    assert _entry("ledger.mended", actor="usr_jane") == "Jane: ledger.mended"
+def test_a_kind_without_words_is_recorded_as_its_actor_and_kind():
+    """An entry of a kind with no words of its own is recorded saying who and what."""
+    assert sentence(_row("ledger.mended", actor="usr_jane"), WHO) == "Jane: ledger.mended"
+
+
+def test_an_entry_is_recorded_with_the_words_its_kind_makes():
+    """S17.3.11: the words an entry keeps are those its kind makes as it is recorded."""
+    row = _row("prices.source-added", source="Tiingo")
+    assert sentence(row, WHO) == render(row, WHO) == "Jane added the price source Tiingo"
+
+
+def test_a_kind_retired_from_the_table_reads_as_it_was_recorded():
+    """S17.3.11, docs/schema.md §11: an entry whose kind the table no longer has reads
+    the words made when it was recorded."""
+    kept = "Jane mended the ledger of Checking"
+    assert "ledger.mended" not in TEXT
+    assert _entry("ledger.mended", kind_of="account", about="acc_1", text=kept) == kept
+
+
+def test_an_entry_missing_a_value_its_words_name_reads_as_it_was_recorded():
+    """S17.3.11: a kind whose words name a value the entry does not record (its template
+    changed since) reads the words made when it was recorded."""
+    kept = "Jane added a price source"
+    assert _entry("prices.source-added", text=kept) == kept
+
+
+def test_an_entry_its_table_still_makes_reads_as_the_table_makes_it_now():
+    """S17.3.11: while the table makes an entry's words, they follow the table as it is
+    now, never the words kept with it."""
+    got = _entry("prices.source-added", source="Tiingo", text="older words")
+    assert got == "Jane added the price source Tiingo"
 
 
 # What every writer of a kind records, by key, for the kinds whose words name it.
