@@ -7,12 +7,13 @@ import {
   amountsHidden,
   Amt,
   awayFrom,
-  codeOf,
+  codesOf,
   problems,
+  Refusal,
   refusal,
   said,
-  valuesOf,
 } from './amount.js';
+export { Refusal };
 import { slug } from './format.js';
 import { Icon } from './icon.js';
 import { Picker, ServerPicker } from './picker.js';
@@ -61,7 +62,7 @@ export function useReading(own) {
  *   rows?: number, id?: string, style?: any, [k: string]: any }} p
  */
 export function ReadValue({ text, href, external, select, rows, id, style, ...rest }) {
-  const blank = text === '—' || text === NONE;
+  const blank = text === '—' || text === 'None';
   const cls = 'in read' + (select ? ' select' : '') + (rows ? ' multi' : '') +
     (blank ? ' blank' : '');
   const named = {
@@ -88,17 +89,8 @@ export function ReadValue({ text, href, external, select, rows, id, style, ...re
   `;
 }
 
-/** What a blank that means none reads as, as its placeholder says to one who edits (S12.18.6). */
-export const NONE = 'None';
-
-/**
- * A read value's words: a blank as `—`, or as *None* where the blank means none (its
- * placeholder, *None*, says so to one who edits it, R3.11).
- * @param {string} text @param {string | undefined} placeholder
- */
-export function readBlank(text, placeholder) {
-  return text === '—' && placeholder === NONE ? NONE : text;
-}
+/** A blank read: *None* where its placeholder says so (S12.18.6.1). @param {string} t @param {string} [p] */
+const readBlank = (t, p) => (t === '—' && p === 'None' ? p : t);
 
 /**
  * A field: its label, the control, a hint and the server's refusal. `tip` is the situational
@@ -132,19 +124,6 @@ export function Field({ label, id, hint, error, help, tip, children }) {
     ${hint ? html`<div class="hint">${hint}</div>` : null}
     ${error ? html`<${Refusal} error=${error} id=${fid + '-err'} />` : null}
   </div>`;
-}
-
-/**
- * A refusal at its field, or beside what it is about: its words, and the code and values its
- * element carries for a test to read (`data-code`, `data-values`, S17.3.11).
- * @param {{ error: import('./amount.js').Words | null | undefined, id?: string }} p
- */
-export function Refusal({ error, id }) {
-  if (!error) return null;
-  return html`
-    <div class="err" id=${id} role="alert" data-code=${codeOf(error)}
-      data-values=${valuesOf(error)}>${said(error)}</div>
-  `;
 }
 
 /**
@@ -960,9 +939,7 @@ export function FormError({ error, shown = [] }) {
     )
     : error.message;
   if (error.errors?.length && !errs.length) return null;
-  const codes = errs.map((/** @type {any} */ e) => e.code).filter(Boolean).join(' ') ||
-    error.code || undefined;
-  return html`<div class="notice bad" role="alert" data-code=${codes}>${text}${
+  return html`<div class="notice bad" role="alert" data-code=${codesOf(errs, error)}>${text}${
     error.errorId ? html`${' '}<span class="small dim">(${error.errorId})</span>` : null
   }</div>`;
 }

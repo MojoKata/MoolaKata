@@ -55,6 +55,27 @@ export function valuesOf(w) {
 }
 
 /**
+ * The codes of an answer's refusals said together (an info bar's, `data-code`), else its own.
+ * @param {{ code?: string }[]} errs @param {{ code?: string }} error
+ */
+export function codesOf(errs, error) {
+  return errs.map((e) => e.code).filter(Boolean).join(' ') || error.code || undefined;
+}
+
+/**
+ * A refusal at its field, or beside what it is about: its words, and the code and values its
+ * element carries for a test to read (`data-code`, `data-values`, S17.3.11).
+ * @param {{ error: Words | null | undefined, id?: string }} p
+ */
+export function Refusal({ error, id }) {
+  if (!error) return null;
+  return html`
+    <div class="err" id=${id} role="alert" data-code=${codeOf(error)}
+      data-values=${valuesOf(error)}>${said(error)}</div>
+  `;
+}
+
+/**
  * The problems at one place, as one Words (R3.11, S12.15.4): one as it is; several drawn as a
  * bullet list, one problem an item, and read as plain text one after another, a semicolon
  * between them.
