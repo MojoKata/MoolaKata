@@ -148,7 +148,7 @@ def test_an_estimated_payment_refuses_each_wrong_field(jane, fields, code):
 
 def test_a_dependent_is_claimed_as_a_child_or_a_relative(jane):
     b = _book(jane)
-    kid = make(jane, "Persn", name="Lisa", sex="female", birthYear=2015).json()["id"]
+    kid = make(jane, "Persn", name="Lisa", sex="female", birthDate="2015-01-01").json()["id"]
     _refused(make(jane, "TxDep", bookId=b["id"], personId=kid, claimedAs="cousin", months=12),
              "claimed-as-invalid")  # fmt: skip
 
@@ -250,7 +250,7 @@ def test_a_dependent_is_one_of_the_households_people_and_stays_in_its_book(jane)
     _said(make(jane, "TxDep", bookId=b["id"], personId=new_id("Persn"),
                claimedAs="qualifying child", months=12), "personId", "person-not-of-household",
           msg.text("person-not-of-household"))  # fmt: skip
-    kid = make(jane, "Persn", name="Lisa", sex="female", birthYear=2015).json()["id"]
+    kid = make(jane, "Persn", name="Lisa", sex="female", birthDate="2015-01-01").json()["id"]
     r = make(jane, "TxDep", bookId=b["id"], personId=kid, claimedAs="qualifying child",
              months=12)  # fmt: skip
     assert r.status_code == 200, r.text

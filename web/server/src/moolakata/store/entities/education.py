@@ -11,9 +11,7 @@ class Person(Record):
     name: str
     sex: str
     ownerId: str
-    birthMonth: int | None = None
-    birthDay: int | None = None
-    birthYear: int | None = None
+    birthDate: dt.date | None = None
     diedOn: dt.date | None = None
     private: bool = False
 

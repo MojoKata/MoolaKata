@@ -20,7 +20,7 @@ from .store.entities.users import User, UserTimeZone
 from .store.sortings import ordered
 
 # The date the time zone a user had before their first change is kept from, and the earliest
-# a change may be from (R3.11): as far back as a birthday's year goes (S12.2.16).
+# a change may be from (R3.11): before any birth date (S10.10.1).
 ALL_ALONG = dt.date(1900, 1, 1)
 
 

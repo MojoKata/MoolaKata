@@ -87,13 +87,13 @@ SCHOOLING = {"startAge": 18, "schoolYears": 4, "costBasis": "public"}
 
 def _named(c, inputs: dict) -> dict:
     """The inputs with their people named: @me the signed-in user's person, @jim a person
-    born in 1980, @john one with no birth year, each made when first asked for."""
+    born in 1980, @john one with no birth date, each made when first asked for."""
     text = json.dumps(inputs)
     if '"@me"' in text:
         text = text.replace('"@me"', json.dumps(c.get("/ui/api/profile").json()["personId"]))
     for key, name, born in (("@jim", "Jim", 1980), ("@john", "John", None)):
         if f'"{key}"' in text:
-            body = {"name": name, "sex": "male"} | ({"birthYear": born} if born else {})
+            body = {"name": name, "sex": "male"} | ({"birthDate": f"{born}-01-01"} if born else {})
             text = text.replace(f'"{key}"', json.dumps(made(make(c, "Persn", **body))["id"]))
     return json.loads(text)
 
@@ -138,7 +138,7 @@ def _retire(c, built=TYPED_RET, **inputs):
         ({"income": [{**PENSION, "label": 5}]}, "income.0.label", "input-text-invalid"),
         ({"income": ["pension"]}, "income.0", "input-not-group"),
         ({"people": ["Jane"]}, "people.0", "input-not-group"),
-        ({"people": [{"personId": "@me", "retireAge": 62, "birthYear": 1979}]}, "people.0",
+        ({"people": [{"personId": "@me", "retireAge": 62, "birthDate": "1979-01-01"}]}, "people.0",
          "input-retirement-invalid"),
         ({"people": [{"retireAge": 62}]}, "people.0.personId", "person-required"),
         ({"people": [{"personId": 5, "retireAge": 62}]}, "people.0.personId", "person-required"),
@@ -146,8 +146,8 @@ def _retire(c, built=TYPED_RET, **inputs):
          "person-required"),
         ({"people": [{"personId": "@me", "retireAge": 62}] * 2}, "people.1.personId",
          "person-repeated"),
-        ({"people": [{"personId": "@john", "retireAge": 62}]}, "people.0.birthYear",
-         "birth-year-unset"),
+        ({"people": [{"personId": "@john", "retireAge": 62}]}, "people.0.birthDate",
+         "birth-date-unset"),
         ({"people": [{"personId": "@me"}]}, "people.0.retireAge", "input-required"),
         ({"people": []}, "people", "people-invalid"),
         ({"people": None}, "people", "people-invalid"),
@@ -176,13 +176,13 @@ def test_every_input_the_model_reads_is_checked_at_its_field(jane, inputs, field
 
 
 def test_a_person_without_a_birth_year_is_refused_by_name(jane):
-    """S6.2.1, S10.10, R3.11: a person's birth year is theirs; one not set is refused, named,
+    """S6.2.1, S10.10, R3.11: a person's birth date is theirs; one not set is refused, named,
     never taken from another's."""
     r = _retire(jane, people=[{"personId": "@me", "retireAge": 62},
                               {"personId": "@john", "retireAge": 62}])  # fmt: skip
-    refused(r, "inputs.people.1.birthYear", "birth-year-unset")
+    refused(r, "inputs.people.1.birthDate", "birth-date-unset")
     assert r.json()["errors"][0]["message"] == (
-        msg.text("birth-year-unset", {"name": "John", "where": "people"})
+        msg.text("birth-date-unset", {"name": "John", "where": "people"})
     )
 
 
@@ -226,7 +226,7 @@ def test_a_savings_target_on_a_loan_alone_has_nothing_to_track(jane):
 
 
 def test_a_retirement_reads_its_peoples_birth_years_live(jane):
-    """S6.2.1, S10.10: a projection names its people; their birth years are read from them
+    """S6.2.1, S10.10: a projection names its people; their birth dates are read from them
     each time, so one changed shows in its ages without editing it, and one cleared leaves it
     unworked, saying why, until set again."""
     from edits import change, saved
@@ -234,23 +234,23 @@ def test_a_retirement_reads_its_peoples_birth_years_live(jane):
     p = made(_retire(jane, people=[{"personId": "@jim", "retireAge": 62}]))
     jim = jane.get(f"/ui/api/persons/{p['inputs']['people'][0]['personId']}").json()
     assert p["result"]["answer"]["people"] == [
-        {"personId": jim["id"], "name": "Jim", "birthYear": 1980, "retireAge": 62}
+        {"personId": jim["id"], "name": "Jim", "birthDate": "1980-01-01", "retireAge": 62}
     ]
     assert p["result"]["answer"]["retireYear"] == 2042
-    jim = saved(change(jane, "Persn", jim, birthYear=1983))
+    jim = saved(change(jane, "Persn", jim, birthDate="1983-01-01"))
     now = jane.get(f"/ui/api/projections/{p['id']}").json()
     assert now["inputs"] == p["inputs"], "nothing in it changed"
-    assert now["result"]["answer"]["people"][0]["birthYear"] == 1983
+    assert now["result"]["answer"]["people"][0]["birthDate"] == "1983-01-01"
     assert now["result"]["answer"]["retireYear"] == 2045
-    saved(change(jane, "Persn", jim, birthYear=None))
+    saved(change(jane, "Persn", jim, birthDate=None))
     now = jane.get(f"/ui/api/projections/{p['id']}").json()
-    words = msg.text("birth-year-unset", {"name": "Jim", "where": "people"})
-    unset = {"field": "inputs.people.0.birthYear", "code": "birth-year-unset",
+    words = msg.text("birth-date-unset", {"name": "Jim", "where": "people"})
+    unset = {"field": "inputs.people.0.birthDate", "code": "birth-date-unset",
              "values": {"name": "Jim", "where": "people"}, "message": words}  # fmt: skip
     assert bare(now["result"]["unready"]) == [unset]
     assert now["result"]["answer"] is None and now["headline"] == words
     r = jane.post(f"/ui/api/projections/{p['id']}/activate")
-    refused(r, "inputs.people.0.birthYear", "birth-year-unset")
+    refused(r, "inputs.people.0.birthDate", "birth-date-unset")
 
 
 def test_a_couple_with_one_not_worked_out_is_unready_by_that_one(server, jane):
@@ -285,13 +285,13 @@ def test_a_couple_with_one_not_worked_out_is_unready_by_that_one(server, jane):
 
 
 def test_a_users_birth_year_not_set_is_set_in_their_profile(server, jane):
-    """S10.10, R3.11: a user's birth year is theirs to set, in their Profile; a person who
+    """S10.10, R3.11: a user's birth date is theirs to set, in their Profile; a person who
     isn't a user has theirs set on Gifts › People."""
     make_user(server, "john", sex="male")
     r = _retire(sign_in(server, "john"))
-    refused(r, "inputs.people.0.birthYear", "birth-year-unset")
+    refused(r, "inputs.people.0.birthDate", "birth-date-unset")
     assert r.json()["errors"][0]["message"] == (
-        msg.text("birth-year-unset", {"name": "John", "where": "profile"})
+        msg.text("birth-date-unset", {"name": "John", "where": "profile"})
     )
 
 
@@ -321,7 +321,9 @@ def test_saving_stops_before_its_goal_never_after(jane, goal, inputs, field, cod
         r = make(jane, "Prjct", name="Car", goal="savings", builtOn=TYPED,
                  inputs={"target": 1000, "date": "2030-01-01", **SPENT, **inputs})  # fmt: skip
     else:
-        gift = made(make(jane, "Persn", name="Lisa Doe", sex="female", birthYear=2027 - 18))
+        gift = made(
+            make(jane, "Persn", name="Lisa Doe", sex="female", birthDate=f"{2027 - 18}-01-01")
+        )
         who = {"kind": "person", "id": gift["id"]}
         r = make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
                  inputs={"beneficiary": who, **SCHOOLING, **SPENT, **inputs})  # fmt: skip
@@ -342,7 +344,7 @@ def test_an_education_plans_saving_stops_before_its_own_school_start(jane, input
     """S6.1.2: an education goal's saving stops before school starts: at an age below the
     plan's own age school starts, or on a date before the Sep 1 its first year starts."""
     # Lisa is 18 in 2027, her first year of school at 18; at 20 it is 2029.
-    gift = made(make(jane, "Persn", name="Lisa Doe", sex="female", birthYear=2027 - 18))
+    gift = made(make(jane, "Persn", name="Lisa Doe", sex="female", birthDate=f"{2027 - 18}-01-01"))
     who = {"kind": "person", "id": gift["id"]}
     r = make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
              inputs={"beneficiary": who, **SCHOOLING, **SPENT, **inputs})  # fmt: skip
@@ -355,9 +357,9 @@ def test_an_education_plans_saving_stops_before_its_own_school_start(jane, input
 
 def test_a_savings_target_saves_until_a_household_persons_age(jane):
     """S6.1.2: a savings target's saving stops by its date, or earlier at a household
-    person's age, the year they reach it; their birth year is needed, and the age must be
+    person's age, the year they reach it; their birth date is needed, and the age must be
     reached by the date's year."""
-    lisa = made(make(jane, "Persn", name="Lisa Doe", sex="female", birthYear=2018))["id"]
+    lisa = made(make(jane, "Persn", name="Lisa Doe", sex="female", birthDate="2018-01-01"))["id"]
     sam = made(make(jane, "Persn", name="Sam Roe", sex="male"))["id"]
     cash = {"kind": "typed", "amount": 1000, "allocation": {"cash": 100}}
     target = {"target": 50000, "date": "2030-06-01", "monthly": 500, "fees": 0.1}
@@ -372,9 +374,9 @@ def test_a_savings_target_saves_until_a_household_persons_age(jane):
     # An age is placed by its year: one reached in the target date's own year is taken.
     made(car({"age": 12, "personId": lisa}))
     r = car({"age": 10, "personId": sam})
-    refused(r, "inputs.until.personId", "date-or-birth-year-required")
+    refused(r, "inputs.until.personId", "date-or-birth-date-required")
     assert r.json()["errors"][0]["message"] == (
-        msg.text("date-or-birth-year-required", {"name": "Sam Roe"})
+        msg.text("date-or-birth-date-required", {"name": "Sam Roe"})
     )
     full = _median(jane, "savings", target, cash)
     # Lisa is 10 in 2028: nothing goes in from then.
@@ -387,12 +389,14 @@ def test_a_savings_target_saves_until_a_household_persons_age(jane):
 
 def test_a_savings_targets_persons_age_ends_its_saving_for_one_not_shown_them(server, jane):
     """S6.1, S6.1.2: one shared a savings target whose saving stops at a household person's
-    age sees the results its owner does, the person's birth year read though they don't see
+    age sees the results its owner does, the person's birth date read though they don't see
     the person, never saving to the date as if no age were given."""
     from edits import share
 
     # Private: Jane's to see, never John's (S10.10.2).
-    lisa = made(make(jane, "Persn", name="Lisa Doe", sex="female", birthYear=2018, private=True))
+    lisa = made(
+        make(jane, "Persn", name="Lisa Doe", sex="female", birthDate="2018-01-01", private=True)
+    )
     lisa = lisa["id"]
     cash = {"kind": "typed", "amount": 1000, "allocation": {"cash": 100}}
     target = {"target": 50000, "date": "2030-06-01", "monthly": 500, "fees": 0.1, **STILL}
@@ -517,22 +521,22 @@ def test_a_savings_target_is_an_amount_by_a_date_given(jane, inputs, field, code
     assert r.json()["errors"][0]["message"] == words
 
 
-def test_an_education_goal_saving_to_an_age_needs_their_birth_year(jane):
-    """S6.1.2, R3.11: an age is reached in a year only a birth year gives: for a beneficiary
+def test_an_education_goal_saving_to_an_age_needs_their_birth_date(jane):
+    """S6.1.2, R3.11: an age is reached in a year only a birth date gives: for a beneficiary
     without one it is refused, naming them, never read from a stand-in."""
     kid = made(make(jane, "Persn", name="Kid Doe", sex="female"))
     r = make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
              inputs={"beneficiary": {"kind": "person", "id": kid["id"]}, **SCHOOLING,
                      **SPENT, "firstYear": 2040, "until": {"age": 10}})  # fmt: skip
-    refused(r, "inputs.until.age", "date-required-without-birth-year")
+    refused(r, "inputs.until.age", "date-required-without-birth-date")
     assert r.json()["errors"][0]["message"] == msg.text(
-        "date-required-without-birth-year", {"name": "Kid Doe"}
+        "date-required-without-birth-date", {"name": "Kid Doe"}
     )
 
 
 def test_an_education_goal_saves_until_a_date_before_school(jane):
     """S6.1.2: a date before school starts ends the saving; it is kept."""
-    gift = made(make(jane, "Persn", name="Lisa Doe", sex="female", birthYear=2018))
+    gift = made(make(jane, "Persn", name="Lisa Doe", sex="female", birthDate="2018-01-01"))
     who = {"kind": "person", "id": gift["id"]}
     until = {"date": "2030-01-01"}
     p = made(make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
@@ -586,7 +590,7 @@ def test_contributions_stop_at_their_end(jane):
 
 
 def test_an_education_goal_saves_until_the_age_given(jane):
-    gift = made(make(jane, "Persn", name="Lisa Doe", sex="female", birthYear=2018))
+    gift = made(make(jane, "Persn", name="Lisa Doe", sex="female", birthDate="2018-01-01"))
     who = {"kind": "person", "id": gift["id"]}
     cash = {"kind": "typed", "amount": 1000, "allocation": {"cash": 100}}
     goal = {"beneficiary": who, **SCHOOLING, "monthly": 300, "fees": 0.1}
@@ -672,7 +676,7 @@ def test_a_person_a_retirement_names_stays_though_its_owner_no_longer_sees_them(
     see them (made private by whoever added them); its other fields still change at Save."""
     make_user(server, "john")
     johns = sign_in(server, "john")
-    jim = made(make(johns, "Persn", name="Jim", sex="male", birthYear=1980))
+    jim = made(make(johns, "Persn", name="Jim", sex="male", birthDate="1980-01-01"))
     p = made(_retire(jane, people=[{"personId": jim["id"], "retireAge": 62}]))
     saved(change(johns, "Persn", jim, private=True))
     assert jane.get(f"/ui/api/persons/{jim['id']}").status_code == 404
@@ -685,7 +689,9 @@ def test_a_person_its_owner_doesnt_see_is_refused_at_who_it_is(server, jane):
     """S6.2.1, S10.10.2: a retirement names a household person its owner sees; one private to
     whoever added them, not named in it already, is refused at who it is (R3.14 keeps only
     one it named)."""
-    lisa = made(make(jane, "Persn", name="Lisa", sex="female", birthYear=1980, private=True))
+    lisa = made(
+        make(jane, "Persn", name="Lisa", sex="female", birthDate="1980-01-01", private=True)
+    )
     make_user(server, "john")
     r = _retire(sign_in(server, "john"), people=[{"personId": lisa["id"], "retireAge": 62}])
     refused(r, "inputs.people.0.personId", "person-unknown")
@@ -1743,7 +1749,7 @@ def test_one_active_education_plan_per_beneficiary(jane):
     """S6.7.1: an education goal's subject is its beneficiary: making a second for the same
     person active turns off the first, and one for another person stays."""
     me = {"kind": "person", "id": jane.get("/ui/api/profile").json()["personId"]}
-    gift = made(make(jane, "Persn", name="Lisa Doe", sex="female", birthYear=2018))
+    gift = made(make(jane, "Persn", name="Lisa Doe", sex="female", birthDate="2018-01-01"))
     lisa = {"kind": "person", "id": gift["id"]}
     goal = {"name": "College", "goal": "education", "builtOn": TYPED}
     a = made(make(jane, "Prjct", **goal, inputs={"beneficiary": me, **SCHOOLING, **SPENT}))
@@ -3084,7 +3090,7 @@ SCHOOL = {"costBasis", "startAge", "schoolYears", "cost", "firstYear"}  # an edu
         # A couple's second retirement age is asked for as the first's is.
         ({"people": [{"personId": "@me", "retireAge": 62}, {"personId": "@jim"}]},
          "people.1.retireAge", "input-required", msg.text("input-required")),
-        ({"people": [{"personId": "@me", "retireAge": 62, "birthYear": 1979}]}, "people.0",
+        ({"people": [{"personId": "@me", "retireAge": 62, "birthDate": "1979-01-01"}]}, "people.0",
          "input-retirement-invalid",
          msg.text("input-retirement-invalid")),
         ({"people": [{"personId": 5, "retireAge": 62}]}, "people.0.personId", "person-required",
@@ -3495,7 +3501,7 @@ def test_a_couples_retirement_plan_is_read_from_its_people_and_inputs(server, ja
         "glide": [],  # no Mix over Time: its mix holds for the whole run (S6.4.3)
         "past": None,  # drawn from its assumptions, the shipped set's draw (S6.4.2.5)
     }  # fmt: skip
-    assert [x["birthYear"] for x in prep.people] == [1979, 1980]
+    assert [x["birthDate"].year for x in prep.people] == [1979, 1980]
     assert (prep.retire_index, prep.target_index, prep.model) == (15, None, "assumption")
     assert (prep.start_part, prep.btc_now) == (1.0, None)
 
@@ -3514,7 +3520,7 @@ def test_a_retirement_saves_until_the_year_before_it_and_runs_two_years_at_least
     """S6.2.1, S6.4: withdrawals start the year the household retires, next year at the
     earliest, and contributions stop the year before, none once retired; a projection runs
     at least this year and the next, however near its horizon."""
-    who = made(make(jane, "Persn", name="Ada", sex="female", birthYear=born))["id"]
+    who = made(make(jane, "Persn", name="Ada", sex="female", birthDate=f"{born}-01-01"))["id"]
     p = made(_retire(jane, people=[{"personId": who, "retireAge": 62}], horizonAge=horizon,
                      income=[], runs=100))  # fmt: skip
     plan = _prepared(server, p)[0].plan
@@ -3629,7 +3635,7 @@ def test_an_unready_projection_is_still_named_by_what_it_is_built_on(jane):
     p = made(_retire(jane, {"kind": "accounts", "ids": [acct["id"]]},
                      people=[{"personId": "@jim", "retireAge": 62}]))  # fmt: skip
     jim = jane.get(f"/ui/api/persons/{p['inputs']['people'][0]['personId']}").json()
-    saved(change(jane, "Persn", jim, birthYear=None))
+    saved(change(jane, "Persn", jim, birthDate=None))
     got = jane.get(f"/ui/api/projections/{p['id']}").json()
     assert got["result"]["answer"] is None and got["result"]["unready"]
     assert got["builtOnLabel"] == got["result"]["builtOnLabel"] == "Nest egg"
@@ -3706,15 +3712,15 @@ def test_a_horizon_at_retirement_is_taken(jane):
 
 def test_a_retirement_past_its_horizon_gives_the_median_at_the_horizon(jane):
     """S6.2.1, S10.10: the answer's balance at retirement is the median the year the household
-    retires. Its people's birth years are read live, so a horizon at retirement when saved may
+    retires. Its people's birth dates are read live, so a horizon at retirement when saved may
     fall before it once one changes: the fan then ends first, and that is its last median."""
-    kid = made(make(jane, "Persn", name="Kid Doe", sex="female", birthYear=2009))
+    kid = made(make(jane, "Persn", name="Kid Doe", sex="female", birthDate="2009-01-01"))
     # Jane, born 1979, retires at 90 in 2069; the youngest, born 2009, is 60 in 2069.
     p = made(_retire(jane, people=[{"personId": "@me", "retireAge": 90},
                                    {"personId": kid["id"], "retireAge": 60}],
                      horizonAge=60))  # fmt: skip
     assert p["result"]["years"][-1] == 2069
-    saved(change(jane, "Persn", kid, birthYear=1989))  # 60 in 2049
+    saved(change(jane, "Persn", kid, birthDate="1989-01-01"))  # 60 in 2049
     res = jane.get(f"/ui/api/projections/{p['id']}").json()["result"]
     assert res["years"][-1] == 2049 and res["answer"]["retireYear"] == 2069
     assert res["answer"]["atRetirement"] == res["percentiles"]["50"][-1]
@@ -3739,7 +3745,7 @@ def test_a_figure_however_large_goes_out_to_the_cent():
 @pytest.mark.parametrize(
     ("given", "school"),
     [
-        # No first year given: the beneficiary's birth year and the age school starts give it.
+        # No first year given: the beneficiary's birth date and the age school starts give it.
         ({"startAge": 20, "schoolYears": 1, "costBasis": "public"},
          {"firstYear": 2038, "years": 1, "cost": 27100.0, "basis": "public"}),
         ({"startAge": 18, "firstYear": 2031, "schoolYears": 4, "costBasis": "private"},
@@ -3750,16 +3756,16 @@ def test_a_figure_however_large_goes_out_to_the_cent():
     ids=["public", "private", "typed"],
 )  # fmt: skip
 def test_an_education_plan_pays_for_its_years_of_school_at_their_cost(server, jane, given, school):
-    """S6.2.2: the beneficiary's birth year gives the first year of school, unless one is
+    """S6.2.2: the beneficiary's birth date gives the first year of school, unless one is
     given; the years of school are as set, one at least; a year's cost in today's dollars is
     typed, or the shipped average for public or private colleges of the year asked."""
     from moolakata.projections import education_school
 
-    lisa = made(make(jane, "Persn", name="Lisa Doe", sex="female", birthYear=2018))
+    lisa = made(make(jane, "Persn", name="Lisa Doe", sex="female", birthDate="2018-01-01"))
     inputs = {"beneficiary": {"kind": "person", "id": lisa["id"]}, **given}
     with server.db.read(unscoped="test") as s:
         got = education_school(s, inputs, 2026)
-    assert got == {"name": "Lisa Doe", "birthYear": 2018, **school}
+    assert got == {"name": "Lisa Doe", "birthDate": dt.date(2018, 1, 1), **school}
 
 
 @pytest.mark.parametrize("cost", [BLANK, None], ids=["missing", "null"])
@@ -3775,24 +3781,24 @@ def test_a_typed_cost_per_year_left_out_or_blank_is_refused(jane, cost):
 
 
 def test_a_beneficiary_with_no_birth_year_needs_a_first_year_of_school(jane):
-    """S6.2.2, R3.11: the first year of school is given, or the beneficiary's birth year gives
+    """S6.2.2, R3.11: the first year of school is given, or the beneficiary's birth date gives
     it: with neither it is refused at who it is for, naming them, never read from a stand-in;
-    their birth year cleared once saved, it says so in place of its figures."""
+    their birth date cleared once saved, it says so in place of its figures."""
     kid = made(make(jane, "Persn", name="Kid Doe", sex="female"))
     inputs = {"beneficiary": {"kind": "person", "id": kid["id"]}, **SCHOOLING, **SPENT}
     r = make(jane, "Prjct", name="College", goal="education", builtOn=TYPED, inputs=inputs)
-    words = msg.text("birth-year-unset", {"name": "Kid Doe", "where": "people"})
+    words = msg.text("birth-date-unset", {"name": "Kid Doe", "where": "people"})
     assert r.status_code == 422, r.text
     got = [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
-    assert got == [("inputs.beneficiary", "birth-year-unset", words)]
+    assert got == [("inputs.beneficiary", "birth-date-unset", words)]
     made(make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
               inputs={**inputs, "firstYear": 2040}))  # fmt: skip
-    kid = saved(change(jane, "Persn", kid, birthYear=2020))
+    kid = saved(change(jane, "Persn", kid, birthDate="2020-01-01"))
     p = made(make(jane, "Prjct", name="College", goal="education", builtOn=TYPED, inputs=inputs))
     assert p["result"]["answer"]["firstYear"] == 2038
-    saved(change(jane, "Persn", kid, birthYear=None))
+    saved(change(jane, "Persn", kid, birthDate=None))
     got = jane.get(f"/ui/api/projections/{p['id']}").json()
-    unset = {"field": "inputs.beneficiary", "code": "birth-year-unset",
+    unset = {"field": "inputs.beneficiary", "code": "birth-date-unset",
              "values": {"name": "Kid Doe", "where": "people"}, "message": words}  # fmt: skip
     assert bare(got["result"]["unready"]) == [unset]
     # Away from its field, the headline says it as it is: an action's words, of no subject.

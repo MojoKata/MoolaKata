@@ -223,7 +223,7 @@ def test_plans_are_listed_by_their_next_date_then_undated_then_past(doe):
     bart = plan(doe.jane, [doe.bart])  # 2 March
     lisa = plan(doe.jane, [doe.lisa])  # 20 October
     undated = plan(doe.jane, [person(doe.jane, "Al Lee", "male")])
-    sam = person(doe.jane, "Sam Lee", "male", birthMonth=10, birthDay=12)
+    sam = person(doe.jane, "Sam Lee", "male", birthDate="2000-10-12")
     past = plan(doe.jane, [sam])
     _delete(doe.jane, sam)
     assert [x["id"] for x in plans(doe.jane)] == [lisa["id"], bart["id"], undated["id"], past["id"]]

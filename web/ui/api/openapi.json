@@ -2117,16 +2117,17 @@
       "BeneficiaryOut": {
         "additionalProperties": false,
         "properties": {
-          "birthYear": {
+          "birthDate": {
             "anyOf": [
               {
-                "type": "integer"
+                "format": "date",
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Birthyear"
+            "title": "Birthdate"
           },
           "deleted": {
             "default": false,
@@ -2150,7 +2151,7 @@
           "kind",
           "id",
           "name",
-          "birthYear"
+          "birthDate"
         ],
         "title": "BeneficiaryOut",
         "type": "object"
@@ -21172,18 +21173,19 @@
       },
       "Partner": {
         "additionalProperties": false,
-        "description": "Who the user is married to today, as the household person they are, a user here or not\n(S10.10.4): whom a couple's retirement projection names (S6.2.1), birth year and all.",
+        "description": "Who the user is married to today, as the household person they are, a user here or not\n(S10.10.4): whom a couple's retirement projection names (S6.2.1), birth date and all.",
         "properties": {
-          "birthYear": {
+          "birthDate": {
             "anyOf": [
               {
-                "type": "integer"
+                "format": "date",
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Birthyear"
+            "title": "Birthdate"
           },
           "name": {
             "title": "Name",
@@ -21197,7 +21199,7 @@
         "required": [
           "personId",
           "name",
-          "birthYear"
+          "birthDate"
         ],
         "title": "Partner",
         "type": "object"
@@ -21804,43 +21806,20 @@
       },
       "PersonRecord": {
         "additionalProperties": false,
-        "description": "A person as a draft saves them. `differentPerson`, on a new one, says a name already\nhere is someone else, told apart by birth year (S10.10.3).",
+        "description": "A person as a draft saves them. `differentPerson`, on a new one, says a name already\nhere is someone else, told apart by birth date (S10.10.3).",
         "properties": {
-          "birthDay": {
+          "birthDate": {
             "anyOf": [
               {
-                "type": "integer"
+                "format": "date",
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
             "default": null,
-            "title": "Birthday"
-          },
-          "birthMonth": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Birthmonth"
-          },
-          "birthYear": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Birthyear"
+            "title": "Birthdate"
           },
           "diedOn": {
             "anyOf": [
@@ -21933,38 +21912,17 @@
           "access": {
             "$ref": "#/components/schemas/Access"
           },
-          "birthDay": {
+          "birthDate": {
             "anyOf": [
               {
-                "type": "integer"
+                "format": "date",
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Birthday"
-          },
-          "birthMonth": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Birthmonth"
-          },
-          "birthYear": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Birthyear"
+            "title": "Birthdate"
           },
           "canMakePrivate": {
             "title": "Canmakeprivate",
@@ -22059,9 +22017,7 @@
           "id",
           "name",
           "sex",
-          "birthMonth",
-          "birthDay",
-          "birthYear",
+          "birthDate",
           "diedOn",
           "private",
           "userId",
@@ -23551,13 +23507,9 @@
               "benchmark-invalid",
               "beneficiary-invalid",
               "beneficiary-required",
-              "birth-year-invalid",
-              "birth-year-not-distinct",
-              "birth-year-unset",
-              "birthday-month-invalid",
-              "birthday-no-day",
-              "birthday-no-month",
-              "birthday-not-in-month",
+              "birth-date-invalid",
+              "birth-date-not-distinct",
+              "birth-date-unset",
               "bitcoin-address-invalid",
               "bitcoin-not-set",
               "book-accounts-filers-only",
@@ -23719,11 +23671,11 @@
               "date-in-past",
               "date-invalid",
               "date-missing",
-              "date-or-birth-year-required",
+              "date-or-birth-date-required",
               "date-outside-plan",
               "date-price-typed-already",
               "date-required",
-              "date-required-without-birth-year",
+              "date-required-without-birth-date",
               "date-today-or-earlier-required",
               "date-too-far",
               "date-unreadable",
@@ -24238,7 +24190,6 @@
               "proceeds-required",
               "profile-email-unset",
               "profile-user-only",
-              "profile-year-invalid",
               "progress-invalid",
               "projection-beneficiary-unset",
               "projection-owner-only",
@@ -24682,13 +24633,9 @@
                   "benchmark-invalid",
                   "beneficiary-invalid",
                   "beneficiary-required",
-                  "birth-year-invalid",
-                  "birth-year-not-distinct",
-                  "birth-year-unset",
-                  "birthday-month-invalid",
-                  "birthday-no-day",
-                  "birthday-no-month",
-                  "birthday-not-in-month",
+                  "birth-date-invalid",
+                  "birth-date-not-distinct",
+                  "birth-date-unset",
                   "bitcoin-address-invalid",
                   "bitcoin-not-set",
                   "book-accounts-filers-only",
@@ -24850,11 +24797,11 @@
                   "date-in-past",
                   "date-invalid",
                   "date-missing",
-                  "date-or-birth-year-required",
+                  "date-or-birth-date-required",
                   "date-outside-plan",
                   "date-price-typed-already",
                   "date-required",
-                  "date-required-without-birth-year",
+                  "date-required-without-birth-date",
                   "date-today-or-earlier-required",
                   "date-too-far",
                   "date-unreadable",
@@ -25369,7 +25316,6 @@
                   "proceeds-required",
                   "profile-email-unset",
                   "profile-user-only",
-                  "profile-year-invalid",
                   "progress-invalid",
                   "projection-beneficiary-unset",
                   "projection-owner-only",
@@ -25763,38 +25709,17 @@
             ],
             "title": "Avatar"
           },
-          "birthDay": {
+          "birthDate": {
             "anyOf": [
               {
-                "type": "integer"
+                "format": "date",
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Birthday"
-          },
-          "birthMonth": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Birthmonth"
-          },
-          "birthYear": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Birthyear"
+            "title": "Birthdate"
           },
           "bitcoinUnit": {
             "title": "Bitcoinunit",
@@ -25903,9 +25828,7 @@
           "zone",
           "personId",
           "sex",
-          "birthMonth",
-          "birthDay",
-          "birthYear",
+          "birthDate",
           "alertEmails",
           "bitcoinUnit",
           "shownProjectionIds",
@@ -30429,16 +30352,17 @@
         "additionalProperties": false,
         "description": "Who the user is married to today, when they are a user here (S10.10.4.3).",
         "properties": {
-          "birthYear": {
+          "birthDate": {
             "anyOf": [
               {
-                "type": "integer"
+                "format": "date",
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Birthyear"
+            "title": "Birthdate"
           },
           "displayName": {
             "title": "Displayname",
@@ -30452,7 +30376,7 @@
         "required": [
           "id",
           "displayName",
-          "birthYear"
+          "birthDate"
         ],
         "title": "Spouse",
         "type": "object"
@@ -33813,7 +33737,7 @@
       },
       "UserRecord": {
         "additionalProperties": false,
-        "description": "A user as a draft saves them: an admin's (S10.1), invited when made, their email\nchanged only while the invitation is pending; and the user's own Profile (S12.2.16),\ntheirs alone, their sex and birthday their person's (S10.10.1).",
+        "description": "A user as a draft saves them: an admin's (S10.1), invited when made, their email\nchanged only while the invitation is pending; and the user's own Profile (S12.2.16),\ntheirs alone, their sex and birth date their person's (S10.10.1).",
         "properties": {
           "active": {
             "default": true,
@@ -33851,41 +33775,18 @@
             "default": null,
             "title": "Avatar"
           },
-          "birthDay": {
+          "birthDate": {
             "anyOf": [
               {
-                "type": "integer"
+                "format": "date",
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
             "default": null,
-            "title": "Birthday"
-          },
-          "birthMonth": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Birthmonth"
-          },
-          "birthYear": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Birthyear"
+            "title": "Birthdate"
           },
           "bitcoinUnit": {
             "default": "btc",
@@ -43731,18 +43632,19 @@
           },
           {
             "in": "query",
-            "name": "birthYear",
+            "name": "birthDate",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "format": "date",
+                  "type": "string"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "title": "Birthyear"
+              "title": "Birthdate"
             }
           }
         ],

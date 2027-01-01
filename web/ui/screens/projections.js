@@ -499,7 +499,7 @@ const LABELS = { builtOn: 'Built on', personId: 'Person' };
 
 /**
  * Why it can't be worked out yet, in place of its figures: a person it names without a birth
- * year, or gone (R3.11, S10.10). Each is refused at its field at Run until set; here, away from
+ * date, or gone (R3.11, S10.10). Each is refused at its field at Run until set; here, away from
  * it, each names its field where its words don't (S12.15.4).
  * @param {{ x: any }} p
  */
@@ -802,7 +802,7 @@ function Inputs({ x, reload }) {
     setF(next);
   };
   const people = f.people || [];
-  // Each person's name and birth year, read from them as it was worked out (S10.10): none
+  // Each person's name and birth date, read from them as it was worked out (S10.10): none
   // kept in its inputs.
   const live = /** @type {any[]} */ (x.result.answer?.people || []);
   const named = people.map((/** @type {any} */ p, /** @type {number} */ i) =>
@@ -834,10 +834,10 @@ function Inputs({ x, reload }) {
                 <${Field} label=${i ? 'Partner retirement age' : 'Retirement age'}
                   id=${i ? 'partner-retirement-age' : 'retirement-age'}
                   hint=${html`${named[i].name ? `${named[i].name}, born` : 'Born'} ${
-                    named[i].birthYear ?? '—'
+                    named[i].birthDate ? date(named[i].birthDate) : '—'
                   }${i ? '' : html`${' · '}<a href="/ui/profile">Profile</a>`}`}
                   error=${errAt(e, `inputs.people.${i}.retireAge`) ||
-                    errAt(e, `inputs.people.${i}.birthYear`) ||
+                    errAt(e, `inputs.people.${i}.birthDate`) ||
                     errAt(e, `inputs.people.${i}.personId`)}>
                   <${TypedInput} kind="count" above=${29} atMost=${90}
                     value=${String(p.retireAge ?? '')} reset=${{ value: '65', label: '65' }}
@@ -1775,10 +1775,10 @@ function NewProjection({ close }) {
   const people = useList('/persons');
   const [child, setChild] = useState('');
   const save = useSubmit(async () => {
-    // Read before it is made, whether or not the dialog had it yet: the names and birth years
+    // Read before it is made, whether or not the dialog had it yet: the names and birth dates
     // are the profile's, never a stand-in for one not loaded.
     const p = /** @type {any} */ (me.data || await api.get('/profile'));
-    // Each is the household person they are, their birth year read from them: one not set
+    // Each is the household person they are, their birth date read from them: one not set
     // is refused at Save, never taken from another's (S6.2.1, S10.10, R3.11).
     const people = [{ personId: p.personId, retireAge: 65 }];
     if (who === 'couple' && p.partner) people.push({ personId: p.partner.personId, retireAge: 65 });
@@ -1857,8 +1857,8 @@ function NewProjection({ close }) {
         : null}
       ${goal === 'retirement'
         ? html`
-          <${Field} label="Who" id="who" error=${errAt(save.error, 'inputs.people.0.birthYear') ||
-            errAt(save.error, 'inputs.people.1.birthYear')}>
+          <${Field} label="Who" id="who" error=${errAt(save.error, 'inputs.people.0.birthDate') ||
+            errAt(save.error, 'inputs.people.1.birthDate')}>
             <${Select} value=${who} onChange=${setWho} options=${[
               ['me', 'Me'],
               // A couple is you and your partner, as Profile's relationships name them.
@@ -1877,8 +1877,8 @@ function NewProjection({ close }) {
         'builtOn.free',
         'builtOn.whose',
         'inputs.beneficiary',
-        'inputs.people.0.birthYear',
-        'inputs.people.1.birthYear',
+        'inputs.people.0.birthDate',
+        'inputs.people.1.birthDate',
       ]} />
     </${Dialog}>
   `;

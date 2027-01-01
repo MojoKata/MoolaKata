@@ -41,7 +41,7 @@ def year_end(book: TaxBook) -> dt.date:
 
 def age_on_dec_31(p: Person, year: int) -> int | None:
     """On Dec 31 every birthday of the year has passed, so the year alone gives the age."""
-    return None if p.birthYear is None else year - p.birthYear
+    return None if p.birthDate is None else year - p.birthDate.year
 
 
 def suggest(descendant: bool, age: int | None, student: bool) -> str:

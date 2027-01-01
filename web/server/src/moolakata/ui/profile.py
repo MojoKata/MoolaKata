@@ -1,4 +1,4 @@
-"""Profile (requirements S12.2.16): name, sex, birthday and relationships (the user's person,
+"""Profile (requirements S12.2.16): name, sex, birth date and relationships (the user's person,
 S10.10), email, avatar, password, two-step sign-in, time zone, alert emails and the bitcoin unit
 (S1.6.4). Assumptions, connections and access tokens come with their features."""
 
@@ -12,7 +12,7 @@ from .. import access, activity, clock, people, settings, timezones
 from ..auth import passwords, sessions, twostep
 from ..auth import users as accounts
 from ..auth.tokens import digest
-from ..errors import FieldError, Problem, refuse, refuse_all
+from ..errors import Problem, refuse, refuse_all
 from ..people import tree
 from ..store.entities.users import OneTimeToken, User, UserTimeZone
 from ..store.sortings import ordered
@@ -35,11 +35,11 @@ class Relation(Model):
 
 class Partner(Model):
     """Who the user is married to today, as the household person they are, a user here or not
-    (S10.10.4): whom a couple's retirement projection names (S6.2.1), birth year and all."""
+    (S10.10.4): whom a couple's retirement projection names (S6.2.1), birth date and all."""
 
     personId: str
     name: str
-    birthYear: int | None
+    birthDate: dt.date | None
 
 
 class Spouse(Model):
@@ -47,7 +47,7 @@ class Spouse(Model):
 
     id: str  # the user
     displayName: str
-    birthYear: int | None
+    birthDate: dt.date | None
 
 
 class TwoStep(Model):
@@ -85,9 +85,7 @@ class Profile(Model):
     zone: str
     personId: str
     sex: str
-    birthMonth: int | None
-    birthDay: int | None
-    birthYear: int | None
+    birthDate: dt.date | None
     alertEmails: str
     bitcoinUnit: str  # how bitcoin amounts are shown: btc or sats (S1.6.4)
     shownProjectionIds: list[str]  # shared projections shown on their Dashboard (S6.8.3)
@@ -139,9 +137,7 @@ def profile(s, u: User) -> Profile:
         zone=timezones.zone_for(u.timeZone),
         personId=me.id,
         sex=me.sex,
-        birthMonth=me.birthMonth,
-        birthDay=me.birthDay,
-        birthYear=me.birthYear,
+        birthDate=me.birthDate,
         alertEmails=u.alertEmails,
         bitcoinUnit=u.bitcoinUnit,
         shownProjectionIds=shown(s, u.id),
@@ -165,7 +161,7 @@ def _partner(s, user_id: str, person_id: str) -> Partner | None:
     p = s.get(Person, other) if other else None
     if p is None or p.deleted or not people.readable(s, user_id, p.id):
         return None
-    return Partner(personId=p.id, name=p.name, birthYear=p.birthYear)
+    return Partner(personId=p.id, name=p.name, birthDate=p.birthDate)
 
 
 def _spouse(s, user_id: str) -> Spouse | None:
@@ -173,7 +169,7 @@ def _spouse(s, user_id: str) -> Spouse | None:
     if other is None:
         return None
     u = s.get(User, other)
-    return Spouse(id=u.id, displayName=u.displayName, birthYear=people.birth_year(s, u.id))
+    return Spouse(id=u.id, displayName=u.displayName, birthDate=people.birth_date(s, u.id))
 
 
 @router.get("/profile", response_model=Profile)
@@ -216,9 +212,7 @@ PROFILE_FIELDS = (
     "displayName",
     "avatar",
     "sex",
-    "birthMonth",
-    "birthDay",
-    "birthYear",
+    "birthDate",
     "alertEmails",
     "bitcoinUnit",
     "activeBudgetId",
@@ -245,7 +239,7 @@ def current(s, u: User) -> dict:
     """The profile's fields as a draft holds them."""
     me = people.of_user(s, u.id)
     return {"displayName": u.displayName, "avatar": u.avatar, "sex": me.sex,
-            "birthMonth": me.birthMonth, "birthDay": me.birthDay, "birthYear": me.birthYear,
+            "birthDate": me.birthDate,
             "alertEmails": u.alertEmails,
             "bitcoinUnit": u.bitcoinUnit, "shownProjectionIds": shown(s, u.id),
             "activeBudgetId": u.activeBudgetId}  # fmt: skip
@@ -276,14 +270,10 @@ def change(s, u: User, body, sent: set[str]) -> None:
             raise refuse("sex", "sex-invalid")
         people.change(s, me, {"sex": body.sex})
         fields.append("sex")
-    if sent & {"birthMonth", "birthDay", "birthYear"}:
-        month, day, year = body.birthMonth, body.birthDay, body.birthYear
-        e = people.birthday_problems(month, day, year)
-        if year is not None and not 1900 <= year <= 2100:
-            e.append(FieldError("birthYear", "profile-year-invalid"))
-        refuse_all(e)
-        people.change(s, me, {"birthMonth": month, "birthDay": day, "birthYear": year})
-        fields.append("birthday")
+    if "birthDate" in sent:
+        refuse_all(people.birth_problems(body.birthDate, me.diedOn))
+        people.change(s, me, {"birthDate": body.birthDate})
+        fields.append("birthDate")
     if "alertEmails" in sent:
         if body.alertEmails not in ("each", "daily", "none"):
             raise refuse("alertEmails", "choice-invalid")

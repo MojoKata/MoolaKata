@@ -48,9 +48,7 @@ class Beneficiary extends Record {
   /** @override */
   static defaults = {
     sex: null,
-    birthMonth: null,
-    birthDay: null,
-    birthYear: null,
+    birthDate: null,
     diedOn: null,
     private: false,
     differentPerson: false,
@@ -80,7 +78,8 @@ function PersonDialog({ close }) {
               ['female', 'Female'],
               ['male', 'Male'],
             ]} />
-            <${RecField} rec=${rec} name="birthYear" label="Year of birth" />
+            <${RecField} rec=${rec} name="birthDate" label="Birth date" id="birth-date"
+              type="date" />
           </div>
         `
         : null}
@@ -177,7 +176,7 @@ export function PlanFacts({ a }) {
       <h3>The Plan</h3>
       <div class="list-item"><span class="grow dim">Beneficiary</span>${b
         ? html`${b.name}${
-          b.birthYear ? html`<span class="small dim"> · born ${b.birthYear}</span>` : null
+          b.birthDate ? html`<span class="small dim"> · born ${date(b.birthDate)}</span>` : null
         }`
         : html`<span class="dim">not chosen</span>`}</div>
       <div class="list-item"><span class="grow dim">Plan</span>${[v.planName, v.planState]

@@ -39,13 +39,13 @@ export function transferLotsLine(rows) {
 }
 
 /**
- * Whether a new person's Birthday warns that its year differs from theirs: a person by this
+ * Whether a new person's Birth date warns that it differs from theirs: a person by this
  * name is already here, the dialog isn't using them, and it is marked A Different Person
  * (S10.10.3).
  * @param {unknown} clash the person already here by this name, or null
  * @param {boolean} using whether the dialog uses them
  * @param {boolean | null | undefined} different whether it is marked A Different Person
  */
-export function birthYearDiffers(clash, using, different) {
+export function birthDateDiffers(clash, using, different) {
   return Boolean(clash && !using && different);
 }

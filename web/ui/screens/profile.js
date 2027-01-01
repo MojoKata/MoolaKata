@@ -1,4 +1,4 @@
-// Profile (requirements S12.2.16): name, sex, birthday and relationships (S10.10), email,
+// Profile (requirements S12.2.16): name, sex, birth date and relationships (S10.10), email,
 // avatar, password, two-step sign-in (S10.1.6), time zone, alert emails, the bitcoin unit
 // (S1.6.4) and connections (S18.6.4). The theme is the sidebar's, each browser's (S12.1.1).
 import * as msg from '../kit/words.js';
@@ -31,7 +31,6 @@ import { copied, num } from '../kit/dec.js';
 import { Draft, Record as Rec } from '../app/draft.js';
 import { Icon } from '../kit/icon.js';
 import { DraftForm, RecField, saveAsking, saveNow, useDraft } from '../components/draft-form.js';
-import { asFields, birthdayError, DAY } from './gift-parts.js';
 import { MODEL_NAMES } from '../app/models.js';
 import { FIELDS } from '../api/fields.js';
 import { confirmAction } from '../kit/confirm.js';
@@ -82,12 +81,6 @@ class ZoneRec extends Rec {
   }
 }
 
-/** A birthday typed as one field, kept as its person's month, day and year. */
-const readBirthday = (/** @type {string} */ t) => {
-  const r = DAY.read(t);
-  return 'error' in r ? r : { value: asFields(r.value, 'birth') };
-};
-
 /**
  * The time zones to choose from, each leading with its city (S12.18.16.3): `Chicago — America`,
  * so type down finds it by the city; in the cities' order, the field showing the zone's name.
@@ -127,8 +120,6 @@ export default function Profile() {
       () => rec.refuse('avatar', NOT_AN_IMAGE),
     );
   };
-  const birthday = rec.typed('birthday') ??
-    DAY.show(rec.get('birthYear'), rec.get('birthMonth'), rec.get('birthDay'));
   return html`
     <div class="grid g2" style=${{ alignItems: 'start' }}>
       <${DraftForm} f=${fd} class="card" where="Profile" what="Your profile"
@@ -161,10 +152,8 @@ export default function Profile() {
               'male',
               'Male',
             ]]} />
-            <${Field} label="Birthday" error=${birthdayError(rec)}><${Input}
-              value=${birthday} placeholder="ex: Apr 12, 1979" onInput=${(
-                /** @type {string} */ v,
-              ) => rec.inputAs('birthday', v, readBirthday)} /></${Field}>
+            <${RecField} rec=${rec} name="birthDate" label="Birth date" id="birth-date"
+              type="date" />
           </div>
           <${RecField} rec=${rec} name="alertEmails" label="Alert emails" options=${[
             ['each', 'Each alert'],

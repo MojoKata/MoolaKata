@@ -113,7 +113,7 @@ def test_every_sold_home_lived_in_is_listed_past_one_never_lived_in(db):  # noqa
         elm = s.scalars(
             panels.select(Item).where(Item.accountId == homes, Item.name == "Elm St")
         ).one()
-        me = people.make(s, "Ann Doe", "female", birth_year=1980, owner_id=SYSTEM).id
+        me = people.make(s, "Ann Doe", "female", birth_date=dt.date(1980, 1, 1), owner_id=SYSTEM).id
         s.add(ResidencePeriod(createdById=SYSTEM,
                               id=ids.new_id("RsPrd"), itemId=elm.id, personId=me,
                               fromDate=d(2020, 1, 1)))  # fmt: skip

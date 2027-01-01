@@ -1,10 +1,8 @@
 // Gifts' small parts (requirements S7.7, S7.8, S10.10): a gift's status, a person named, who may
-// give, a birthday typed, and the plan a gift starts in. A module of its own, without the gift,
+// give, and the plan a gift starts in. A module of its own, without the gift,
 // plan and person dialogs, so a screen that names them loads no dialog (S17.3.4).
 import { html } from '../app/html.js';
 import { useApi } from '../app/hooks.js';
-import { problems } from '../kit/amount.js';
-import { birthdayText, readBirthday } from '../kit/dates.js';
 import { session } from '../store/session.js';
 
 export const STATUS = /** @type {[string, string][]} */ ([
@@ -83,36 +81,6 @@ export const giverNames = (plan, who) => [
   ...plan.givers.map((/** @type {string} */ u) => who.name(u)),
   ...plan.giverGroups.map((/** @type {string} */ g) => groupLabel(plan, g, who.name(g))),
 ];
-
-/**
- * A birthday typed as one field, "Oct 20, 2018" or "Oct 20" without the year, shown back the
- * same way (S10.10.1); each problem of one typed is said (R3.11).
- */
-export const DAY = {
-  /** @param {string} s */
-  read(s) {
-    const r = readBirthday(s);
-    return 'problems' in r ? { error: problems(r.problems) } : r;
-  },
-  show: birthdayText,
-};
-
-/**
- * Every refusal of a birthday, the one field its month, day and year are typed in: what was
- * typed, then the server's at each part, each said (R3.11, S12.15.4).
- * @param {import('../app/draft.js').Record} rec
- */
-export function birthdayError(rec) {
-  const all = ['birthday', 'birthMonth', 'birthDay', 'birthYear'].map((f) => rec.error(f));
-  const said = /** @type {import('../kit/amount.js').Words[]} */ (all.filter(Boolean));
-  return said.length ? problems(said) : null;
-}
-
-/** @param {string} prefix */
-export const asFields = (/** @type {any} */ v, /** @type {string} */ prefix) =>
-  Object.fromEntries(
-    Object.entries(v).map(([k, x]) => [prefix + k[0].toUpperCase() + k.slice(1), x]),
-  );
 
 /**
  * The person a person's dialog saved or chose (S10.10.3), by id, or null.

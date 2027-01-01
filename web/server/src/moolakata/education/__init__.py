@@ -60,7 +60,7 @@ class Beneficiary:
     kind: str  # person
     id: str
     name: str
-    birthYear: int | None
+    birthDate: dt.date | None
     deleted: bool = False  # kept by name (schema.md §6.4)
 
 
@@ -72,7 +72,7 @@ def beneficiary(s: Session, plan: EducationPlan | None) -> Beneficiary | None:
         return None
     p = s.get(Person, plan.beneficiaryId)
     if p is not None:
-        return Beneficiary("person", p.id, p.name, p.birthYear, p.deleted)
+        return Beneficiary("person", p.id, p.name, p.birthDate, p.deleted)
     q = select(Person.name, Person.deletedAt).where(Person.id == plan.beneficiaryId)
     row = s.execute(scoping.unscoped(q, "the name of a 529's beneficiary (R3.14)")).first()
     if row is None:

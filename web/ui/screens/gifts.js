@@ -38,7 +38,7 @@ const GiftDialog = later(() => import('./gift-dialogs.js'), 'GiftDialog');
 const PersonDialog = later(() => import('./gift-dialogs.js'), 'PersonDialog');
 const PlanDialog = later(() => import('./gift-dialogs.js'), 'PlanDialog');
 
-export { asFields, birthdayError, DAY, STATUS } from './gift-parts.js';
+export { STATUS } from './gift-parts.js';
 
 /** What an occasion's pill inside its lead time means (S12.19.3). */
 const LEAD_WHY = 'Inside its Remind us time, so it shows on its givers’ Dashboards.';
@@ -522,12 +522,10 @@ function People() {
       width: 130,
       sortable: true,
       // By the day of the year it falls on.
-      value: (/** @type {any} */ p) => p.birthMonth ? birthdayOf(p).slice(5) : null,
+      value: (/** @type {any} */ p) => p.birthDate ? p.birthDate.slice(5) : null,
       cell: (/** @type {any} */ p) =>
         html`<span class="small" style=${{ whiteSpace: 'nowrap' }}>${
-          p.birthMonth
-            ? date(birthdayOf(p), { year: !!p.birthYear })
-            : html`<span class="dim">—</span>`
+          p.birthDate ? date(p.birthDate) : html`<span class="dim">—</span>`
         }</span>`,
     },
     {
@@ -579,12 +577,6 @@ function People() {
   `;
 }
 
-/** A person's birthday as a day, in the year 2000 where their year isn't known. @param {any} p */
-const birthdayOf = (p) =>
-  `${p.birthYear || 2000}-${String(p.birthMonth).padStart(2, '0')}-${
-    String(p.birthDay).padStart(2, '0')
-  }`;
-
 /** A person's page (S12.2.8): their details, the plans they receive in, ideas and history. */
 /** @param {{ id: string }} p */
 function PersonPage({ id }) {
@@ -615,8 +607,8 @@ function PersonPage({ id }) {
     });
   const open = (/** @type {any} */ g) =>
     openDialog(GiftDialog, { gift: g, fromRow: true }).then(reload);
-  const birthday = x.birthMonth ? `birthday ${date(birthdayOf(x), { year: !!x.birthYear })}` : '';
-  const about = [x.relation ? x.relation[0].toUpperCase() + x.relation.slice(1) : '', birthday]
+  const born = x.birthDate ? `born ${date(x.birthDate)}` : '';
+  const about = [x.relation ? x.relation[0].toUpperCase() + x.relation.slice(1) : '', born]
     .filter(Boolean).join(' · ');
   return html`
     <div

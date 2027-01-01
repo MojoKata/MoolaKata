@@ -33,11 +33,10 @@ the new time zone is, is refused.
 
 Chooses the words for the family tree: wife or husband, mother-in-law or father-in-law.
 
-## Birthday
+## Birth date
 
-Typed as the month by its name, the day and the year: Apr 12, 1979. Typed with no month, or no
-day, or a day its month does not have (Feb 30), it is refused, each problem said. For retirement
-contribution catch-up limits, required minimum distributions and your age in projections.
+The day you were born: Apr 12, 1979. For retirement contribution catch-up limits, required minimum
+distributions, your age in projections, and your birthday in the household's gift plans.
 
 ## Alert emails
 

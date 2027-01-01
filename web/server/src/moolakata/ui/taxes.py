@@ -441,7 +441,7 @@ class DependentOut(Model):
     claimedAs: str
     months: int
     student: bool
-    age: int | None  # on Dec 31; none without a birth year
+    age: int | None  # on Dec 31; none without a birth date
     under17: bool
     under13: bool
     agesOut: list[str]

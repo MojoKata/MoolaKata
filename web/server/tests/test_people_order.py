@@ -1,6 +1,7 @@
 """The order people are named in (requirements S10.10.7), as Person's sortings declare it
 (docs/schema.md §9): a couple by (sex, name), men first; a person's children oldest first."""
 
+import datetime as dt
 import itertools
 from dataclasses import dataclass, field
 
@@ -15,9 +16,7 @@ _n = itertools.count(1)
 @dataclass
 class P:
     name: str
-    birthYear: int | None = None
-    birthMonth: int | None = None
-    birthDay: int | None = None
+    birthDate: dt.date | None = None
     sex: str | None = None
     id: str = field(default_factory=lambda: f"Prson_{next(_n)}")
 
@@ -43,23 +42,21 @@ def test_a_couple_is_named_by_sex_then_name(couple, want):
 
 def test_children_are_listed_oldest_first():
     kids = [
-        P("Lisa", 2018, 10, 20),
-        P("No year"),
-        P("Bart", 2012, 3, 3),
-        P("May", 2012, 5),  # a month, no day
-        P("Year only", 2012),
-        P("Twin b", 2015, 6, 1),
-        P("Twin A", 2015, 6, 1),
-        P("March 4th", 2012, 3, 4),
+        P("Lisa", dt.date(2018, 10, 20)),
+        P("No date"),
+        P("Bart", dt.date(2012, 3, 3)),
+        P("May", dt.date(2012, 5, 1)),
+        P("Twin b", dt.date(2015, 6, 1)),
+        P("Twin A", dt.date(2015, 6, 1)),
+        P("March 4th", dt.date(2012, 3, 4)),
     ]
     got = [k.name for k in sorted(kids, key=sort_key(Person, "oldest first"))]
     assert got == [
         "Bart",  # 2012-03-03
         "March 4th",  # a day later
-        "May",  # May, its day unknown: after the known days of 2012 before it
-        "Year only",  # 2012, month unknown: after those known that year
+        "May",
         "Twin A",  # twins by name, in any case
         "Twin b",
         "Lisa",
-        "No year",  # no birth year: last
+        "No date",  # no birth date: last
     ]

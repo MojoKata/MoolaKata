@@ -3,7 +3,6 @@ household's unless private, one person is added once, and dated relationships sa
 married to whom on a given day, for wash sales (S3.8) and joint tax books (S8.14.1), once
 either spouse has confirmed it."""
 
-import calendar
 import datetime as dt
 import re
 from dataclasses import dataclass
@@ -40,26 +39,16 @@ def name_problems(field: str, subject: str, name: str | None, most: int = 80) ->
     return e
 
 
-def birthday_problems(month: int | None, day: int | None, year: int | None) -> list[FieldError]:
-    """Every problem a birthday has (S10.10.1, R3.11), typed as one field and kept as its
-    month, day and year, each with a code of its own (S13.8.3): none is no birthday; one
-    given has a month, a day, and a day that month has (Feb 29 only in a leap year, or with
-    no year known). Its year is checked apart, by its own bounds."""
-    if month is None and day is None:
-        return []
+def birth_problems(born: dt.date | None, died: dt.date | None) -> list[FieldError]:
+    """Every problem a person's birth date and death date have (S10.10.1, R3.11), each at its
+    own field: a birth date, when given, is in one of the last 120 years and not ahead; a
+    death date is not ahead, and not before the birth."""
+    today = clock.today()
     e = []
-    if month is None:
-        e.append(FieldError("birthMonth", "birthday-no-month"))
-    elif not 1 <= month <= 12:
-        e.append(FieldError("birthMonth", "birthday-month-invalid"))
-    if day is None:
-        e.append(FieldError("birthDay", "birthday-no-day"))
-    else:
-        # 2000 is a leap year: Feb 29 without a year is a day February has.
-        known = year if year is not None and 1 <= year <= 9999 else 2000
-        last = calendar.monthrange(known, month)[1] if month and 1 <= month <= 12 else 31
-        if not 1 <= day <= last:
-            e.append(FieldError("birthDay", "birthday-not-in-month"))
+    if born is not None and not (today.year - 120 <= born.year and born <= today):
+        e.append(FieldError("birthDate", "birth-date-invalid"))
+    if died is not None and (died > today or (born is not None and died < born)):
+        e.append(FieldError("diedOn", "died-on-invalid"))
     return e
 
 
@@ -77,7 +66,7 @@ def make(
     name: str,
     sex: str,
     owner_id: str,
-    birth_year: int | None = None,
+    birth_date: dt.date | None = None,
 ) -> Person:
     """A new person, added by `owner_id`; a user's own is made with the user, before it
     (User.personId), by whoever made the user: System for the first admin and a linked
@@ -85,7 +74,7 @@ def make(
     if sex not in SEXES:
         raise Problem(422, "sex-invalid", {}, [FieldError("sex", "sex-invalid")])
     p = Person(
-        id=ids.new_id("Persn"), name=name.strip(), sex=sex, ownerId=owner_id, birthYear=birth_year
+        id=ids.new_id("Persn"), name=name.strip(), sex=sex, ownerId=owner_id, birthDate=birth_date
     )
     s.add(p)
     s.flush()
@@ -184,9 +173,9 @@ def users_by_person(s: Session) -> dict[str, User]:
     }
 
 
-def birth_year(s: Session, user_id: str) -> int | None:
+def birth_date(s: Session, user_id: str) -> dt.date | None:
     p = of_user(s, user_id)
-    return p.birthYear if p else None
+    return p.birthDate if p else None
 
 
 # ---- Who sees and changes a person (S10.10.2) ----
@@ -287,7 +276,7 @@ class Named:
 
     id: str
     name: str
-    birthYear: int | None
+    birthDate: dt.date | None
     private: bool
     ownerId: str | None
     creator: str | None  # who added them, by name
@@ -295,7 +284,7 @@ class Named:
 
 def same_name(s: Session, name: str, exclude: str | None = None) -> list[Named]:
     q = (
-        select(Person.id, Person.name, Person.birthYear, Person.private, Person.ownerId)
+        select(Person.id, Person.name, Person.birthDate, Person.private, Person.ownerId)
         .add_columns(select(User.displayName).where(User.id == Person.ownerId).scalar_subquery())
         .where(Person.deletedAt.is_(None), func.lower(Person.name) == name.strip().lower())
     )
@@ -304,15 +293,15 @@ def same_name(s: Session, name: str, exclude: str | None = None) -> list[Named]:
     return [Named(*r) for r in s.execute(scoping.unscoped(q, "one person, once"))]
 
 
-def told_apart(a: int | None, b: int | None) -> bool:
-    """A different person with the same name: both have birth years, and they differ."""
+def told_apart(a: dt.date | None, b: dt.date | None) -> bool:
+    """A different person with the same name: both have birth dates, and they differ."""
     return a is not None and b is not None and a != b
 
 
-def clash(s: Session, name: str, birth_year: int | None, exclude: str | None = None):
+def clash(s: Session, name: str, birth_date: dt.date | None, exclude: str | None = None):
     """The person already here under this name that a new one can't be told apart from."""
     for p in same_name(s, name, exclude):
-        if not told_apart(p.birthYear, birth_year):
+        if not told_apart(p.birthDate, birth_date):
             return p
     return None
 

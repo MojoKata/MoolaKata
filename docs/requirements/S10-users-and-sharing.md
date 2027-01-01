@@ -136,7 +136,7 @@
    | **Giving plan** | its target, pace, donations and organizations (S7.9.1) |
    | **Tax book** | its panels, filings and documents (S8.14.3) |
    | **Projection** | its inputs, results and tracking (S6) |
-   | **Person** | a private person: their name, birthday and relationships (S10.10.2) |
+   | **Person** | a private person: their name, birth date and relationships (S10.10.2) |
    | **Document** | its file, what was read from it, its notes and tags (S9.6, S9.10) |
 
    A gift plan is not shared: its givers plan it together, and it names its linked readers
@@ -260,13 +260,14 @@
       GET is refused); the token as a bearer token; a request whose Origin header names
       another site is refused, so a web page can't use a token it has found.
 10. **People and relationships.**
-    1. **A person** has a name, a **sex** (*male* or *female*, required), a **birthday** (the
-       year optional, for their age) and, once they have died, the date (`diedOn`). A birthday
-       is typed as one field, the month by its name and the day, the year after them when it
-       is known (*Mar 14*, *Mar 14, 1979*), in Profile and in a person's dialog; one typed has
-       each of its problems said (R3.11): *Birthday must have a month*, *Birthday must have a day*,
-       *Birthday must be a day that month has* (Feb 30, or Feb 29 in a year that is not a leap year). **Every
-       user is a person**: a user's display name and birthday are their person's, edited in
+    1. **A person** has a name, a **sex** (*male* or *female*, required), an optional **birth
+       date** (`birthDate`), a full date when given, and, once they have died, the date
+       (`diedOn`). The birth date gives their age (a tax book's limits and RMDs, S8.6, and
+       projections, S6) and their birthday (gift plans, S7.7.1); one whose year is not known is
+       given any year, and then its age is that year's, so where the age counts the year given
+       is the real one. It is a date field, in Profile and in a person's dialog, refused as any
+       date is, and within the last 120 years, not ahead. **Every
+       user is a person**: a user's display name and birth date are their person's, edited in
        Profile (the name by an admin in Edit user too). A remote user's person is filled from its server (S10.3.3.1) and is used only
        for gifts, its page also showing, read only, the documents its server shares about
        them (S11.5.1.2). A new local user whose name is already that of a person here who isn't a user
@@ -285,10 +286,10 @@
        case, shows that person instead and asks *Is this the same person?* (S12.19.4). Its
        **Yes** uses that person, or, for a private one, asks its creator and the admins to
        share it (an alert, S12.11). **No** adds the new one as a different person only once
-       both have birth years and they differ, so the two can be told apart. The
+       both have birth dates and they differ, so the two can be told apart. The
        dialog asks on any match; Save refuses only a person, added or changed, who can't be
-       told apart from one here of that name (either birth year missing, or the same): at
-       the name, or at the birth year once marked a different person. A person added from a
+       told apart from one here of that name (either birth date missing, or the same): at
+       the name, or at the birth date once marked a different person. A person added from a
        gift plan's dialog, as one of its receivers, is part of the plan's draft: saved with
        the plan in its one Save, and gone if the plan is cancelled (S7.7.1). A user renamed, in
        Profile or Edit user, to the name of someone else here is refused at the name.
@@ -343,7 +344,7 @@
     7. **The order people are named in.** A name the app makes of a couple, as a joint tax
        book's (*2026 · John & Jane (joint)*, S8.14.1), names them by **(sex, name)**, men first.
        A person's children (sons, daughters, grandchildren and stepchildren) are listed
-       **oldest first**: one whose birth year isn't known after those whose is, and twins by
+       **oldest first**: one whose birth date isn't known after those whose is, and twins by
        name. So are a tax book's dependents and the people it suggests as dependents (S8.14.5),
        children first, then anyone else by name; and Profile's relationships, nearest first,
        and as near the younger generation first (descendants before ancestors: a son before

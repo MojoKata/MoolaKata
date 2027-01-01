@@ -119,7 +119,7 @@ def test_only_an_admin_puts_a_user_in_a_group_their_own_profile_included(server,
 @pytest.mark.parametrize(
     ("fields", "at"),
     [
-        ({"birthYear": 1980, "sex": "male"}, "birthYear"),
+        ({"birthDate": "1980-01-01", "sex": "male"}, "birthDate"),
         # The name, which an admin may change, sorts first: the refusal is at the part they
         # may not.
         ({"displayName": "Amy Ray", "sex": "male"}, "sex"),

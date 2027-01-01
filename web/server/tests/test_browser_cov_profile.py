@@ -1,5 +1,5 @@
 """Profile (requirements S12.2.16), in headless Chromium, as users who joined for each test: a
-birthday refused at its field and saved; a marriage confirmed; relationships made and changed
+birth date refused at its field and saved; a marriage confirmed; relationships made and changed
 from either side, and by an admin between two others; a new email address and a password,
 each refused at its field, the password asked again where it must be; two-step sign-in turned
 on, its codes made again, and turned off; the assumptions changed and a blank refused; the
@@ -54,25 +54,25 @@ def person_of(c) -> str:
     return c.get("/ui/api/profile").json()["personId"]
 
 
-def test_a_birthday_typed_otherwise_is_refused_at_its_field(browser, household):
+def test_a_birth_date_typed_otherwise_is_refused_at_its_field(browser, household):
     h = household
     join(h, "prue", "Prue Profile")
-    page, problems = signed_in_as(browser, h, "prue", "/ui/profile", "#f-birthday")
+    page, problems = signed_in_as(browser, h, "prue", "/ui/profile", "#f-birth-date")
     # A file dialog closed with nothing chosen changes nothing.
     page.set_input_files("#f-avatar", files=[])
-    page.fill("#f-birthday", "May the 6th")
+    page.fill("#f-birth-date", "May the 6th")
     form = "form.card:has(h3:text-is('Profile'))"
     page.click(f"{form} button.primary")
-    err = ".field:has(#f-birthday) .err"
+    err = ".field:has(#f-birth-date) .err"
     wait(page, err, problems)
-    assert page.locator(err).inner_text() == msg.text("birthday-no-day")
-    page.fill("#f-birthday", "May 6, 1990")
+    assert page.locator(err).inner_text() == msg.text("draft-date-unread")
+    page.fill("#f-birth-date", "May 6, 1990")
     page.click(f"{form} button.primary")
     wait(page, f'{SAVED_TOAST}:has-text("Saved")', problems)
     c = their_client(h, "prue")
     me = c.get(f"/ui/api/persons/{person_of(c)}").json()
     c.close()
-    assert (me["birthYear"], me["birthMonth"], me["birthDay"]) == (1990, 5, 6)
+    assert me["birthDate"] == "1990-05-06"
     assert problems == []
     page.close()
 

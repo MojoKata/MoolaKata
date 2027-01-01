@@ -21,28 +21,15 @@ import { isTicked } from '../kit/grid/selection.js';
 import { Amt } from '../kit/amount.js';
 import { Dec, dec } from '../kit/dec.js';
 import { READ_ONLY, Record as Rec, whyNot, whyRead } from '../app/draft.js';
-import { birthYearDiffers } from '../app/warnings.js';
+import { birthDateDiffers } from '../app/warnings.js';
 import { FIELDS } from '../api/fields.js';
 import { DraftDialog, RecField, useDraft } from '../components/draft-form.js';
 import { confirmAction } from '../kit/confirm.js';
 import { Action, Answers, Attention } from '../kit/state.js';
 import { TagInput } from '../kit/tags.js';
-import {
-  asFields,
-  birthdayError,
-  DAY,
-  giverNames,
-  groupLabel,
-  me,
-  named,
-  STATUS,
-  useChoices,
-} from './gift-parts.js';
+import { giverNames, groupLabel, me, named, STATUS, useChoices } from './gift-parts.js';
 // Its small parts are gift-parts.js's (S17.3.4), named here too for those that open a dialog.
 export {
-  asFields,
-  birthdayError,
-  DAY,
   giverNames,
   groupLabel,
   me,
@@ -66,14 +53,24 @@ class PersonRec extends Rec {
   static defaults = {
     name: '',
     sex: null,
-    birthMonth: null,
-    birthDay: null,
-    birthYear: null,
+    birthDate: null,
     diedOn: null,
     private: false,
     differentPerson: false,
   };
 }
+
+/**
+ * Who a new person may be, by the name and birth date typed (S10.10.3): a birth date not typed
+ * yet, or not read as one, is none.
+ * @param {PersonRec} who
+ */
+const clashQuery = (who) => {
+  const born = who.get('birthDate');
+  return /^\d{4}-\d{2}-\d{2}$/.test(born ?? '')
+    ? { name: who.get('name'), birthDate: born }
+    : { name: who.get('name') };
+};
 
 /** A custom occasion's month and day as typed, "06-05" (S7.7.1). */
 const MONTH_DAY = {
@@ -117,8 +114,7 @@ export function PersonDialog({ close, person: p }) {
   const [clash, setClash] = useState(/** @type {any} */ (null));
   useEffect(() => {
     if (!who || who.state !== 'new' || !who.error('name')) return;
-    api.get('/persons/clash', { name: who.get('name'), birthYear: who.get('birthYear') ?? '' })
-      .then(setClash, () => {});
+    api.get('/persons/clash', clashQuery(who)).then(setClash, () => {});
   }, [who?.error('name')]);
   const join = useSubmit(async (/** @type {any} */ r) => {
     await api.post(`/persons/${p.id}/join`, { userId: r.id });
@@ -132,10 +128,6 @@ export function PersonDialog({ close, person: p }) {
   });
   const rels = useApi(p ? `/persons/${p.id}/relations` : null, {});
   const relations = /** @type {any[]} */ ((/** @type {any} */ (rels.data))?.items || []);
-  const birthday = who
-    ? who.typed('birthday') ??
-      DAY.show(who.get('birthYear'), who.get('birthMonth'), who.get('birthDay'))
-    : '';
   return html`
     <${DraftDialog} f=${f} close=${close} what="This person" title=${p ? p.name : 'New Person'}
       saveWhy=${canWrite ? null : READ_ONLY}
@@ -178,18 +170,10 @@ export function PersonDialog({ close, person: p }) {
                 ['female', 'Female'],
                 ['male', 'Male'],
               ]} />
-              <${Field} label="Birthday" error=${birthdayError(who)}
-                hint=${birthYearDiffers(clash, false, who.get('differentPerson'))
-                  ? 'A birth year that differs from theirs.'
-                  : null}>
-                <${Input} value=${birthday} placeholder="ex: Oct 20, 2018" onInput=${(
-                  /** @type {string} */ v,
-                ) =>
-                  who.inputAs('birthday', v, (t) => {
-                    const r = DAY.read(t);
-                    return 'error' in r ? r : { value: asFields(r.value, 'birth') };
-                  })} />
-                </${Field}>
+              <${RecField} rec=${who} name="birthDate" label="Birth date" id="birth-date"
+                type="date" hint=${birthDateDiffers(clash, false, who.get('differentPerson'))
+                  ? 'A birth date that differs from theirs.'
+                  : null} />
               </div>
               <div class="row">
                 <${RecField} rec=${who} name="diedOn" label="Died on" id="died-on" type="date"
@@ -255,10 +239,7 @@ function NewPersonDialog({ close, draft }) {
     // One person, once: a name already here shows them, unless answered No: a different
     // person (S10.10.3).
     if (!who.get('differentPerson') && who.get('name')?.trim()) {
-      const other = await api.get('/persons/clash', {
-        name: who.get('name'),
-        birthYear: who.get('birthYear') ?? '',
-      }).catch(() => null);
+      const other = await api.get('/persons/clash', clashQuery(who)).catch(() => null);
       if (other) {
         setClash(other);
         return false;
@@ -272,8 +253,6 @@ function NewPersonDialog({ close, draft }) {
     toast(`Asked ${clash.createdBy} to share ${clash.name}`);
     cancel(null);
   });
-  const birthday = who.typed('birthday') ??
-    DAY.show(who.get('birthYear'), who.get('birthMonth'), who.get('birthDay'));
   return html`
     <${Dialog} title="New Person" close=${() => cancel(null)}
       changed=${() => draft.changedSince(at)} save=${done}
@@ -288,18 +267,10 @@ function NewPersonDialog({ close, draft }) {
           ['female', 'Female'],
           ['male', 'Male'],
         ]} />
-        <${Field} label="Birthday" error=${birthdayError(who)}
-          hint=${birthYearDiffers(clash, false, who.get('differentPerson'))
-            ? 'A birth year that differs from theirs.'
-            : null}>
-          <${Input} value=${birthday} placeholder="ex: Oct 20, 2018" onInput=${(
-            /** @type {string} */ v,
-          ) =>
-            who.inputAs('birthday', v, (t) => {
-              const r = DAY.read(t);
-              return 'error' in r ? r : { value: asFields(r.value, 'birth') };
-            })} />
-          </${Field}>
+        <${RecField} rec=${who} name="birthDate" label="Birth date" id="birth-date"
+          type="date" hint=${birthDateDiffers(clash, false, who.get('differentPerson'))
+            ? 'A birth date that differs from theirs.'
+            : null} />
         </div>
         ${clash
           ? html`

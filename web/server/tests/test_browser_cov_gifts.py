@@ -71,10 +71,11 @@ def max_plan(household):
     admin's: his birthday plan reminds 30 days ahead with a budget of 300; the couple's wedding
     anniversary plan; and a custom plan for both, their dog's day, tomorrow since 2020."""
     h = household
-    plan = made(make(h.c, "GfPln", name="Max Gifts", sex="male", birthMonth=TODAY.month,
-                     birthDay=TODAY.day, birthYear=1985, leadDays=30, budget="300"))  # fmt: skip
+    born = TODAY.replace(year=1985).isoformat()
+    plan = made(make(h.c, "GfPln", name="Max Gifts", sex="male", birthDate=born, leadDays=30,
+                     budget="300"))  # fmt: skip
     max_ = plan["receivers"][0]
-    mia = made(make(h.c, "Persn", name="Mia Gifts", sex="female", birthYear=1986))
+    mia = made(make(h.c, "Persn", name="Mia Gifts", sex="female", birthDate="1986-01-01"))
     made(make(h.c, "Rltn", person1Id=max_, person2Id=mia["id"], relation="spouse",
               fromDate=f"2018-{TOMORROW:%m-%d}"))  # fmt: skip
     made(make(h.c, "Rltn", person1Id=h.c.get("/ui/api/profile").json()["personId"],
@@ -741,13 +742,13 @@ def test_a_person_already_here_is_used_and_another_is_added_then_deleted(browser
     page.click('button:has-text("Add Person")')
     page.fill(f"{DIALOG} #f-name", "Pia Gifts")
     choose(page, f"{DIALOG} #f-sex", "female")
-    page.fill(f"{DIALOG} #f-birthday", "Mar 5, 2016")
+    page.fill(f"{DIALOG} #f-birth-date", "Mar 5, 2016")
     page.click(SAVE)
     wait(page, f'{SAVED_TOAST}:has-text("Pia Gifts added")', problems)
     pia = person_id(h, "Pia Gifts")
     page.wait_for_url(f"**/ui/gifts/people/{pia}")
     p = h.c.get(f"/ui/api/persons/{pia}").json()
-    assert (p["birthMonth"], p["birthDay"], p["birthYear"]) == (3, 5, 2016)
+    assert p["birthDate"] == "2016-03-05"
     page.get_by_role("button", name="Edit Person").click()
     wait(page, f"{SAVE}:enabled", problems)
     page.locator(DIALOG).get_by_role("button", name="Delete Person").click()

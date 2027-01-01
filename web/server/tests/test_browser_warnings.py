@@ -1,6 +1,6 @@
 """Warnings that show by their field only while they apply (requirements R3.12), in headless
 Chromium: a donation's acknowledgment from $250 (S8.9), the line under lots moved in while
-one has no cost (S2.2), and a new person's birth year for a different person by the name of one
+one has no cost (S2.2), and a new person's birth date for a different person by the name of one
 already here (S10.10.3). Each dialog is left unsaved. Each condition's every data point is in
 the unit tests (`web/ui/tests/warnings.test.js`); these see each warning come and go."""
 
@@ -75,23 +75,23 @@ def test_lots_moved_in_say_a_cost_is_missing_until_it_is_typed(browser, househol
     page.close()
 
 
-def test_a_different_person_by_a_name_already_here_needs_a_birth_year(browser, household):
+def test_a_different_person_by_a_name_already_here_needs_a_birth_date(browser, household):
     """S10.10.3: a new person by the name of one already here shows them; No (a different person)
-    warns by Birthday that the birth year must differ from theirs; a name typed again, the
+    warns by Birth date that the birth date must differ from theirs; a name typed again, the
     warning goes."""
     page, problems = signed_in(
         browser, household, "/ui/gifts/people", 'button:has-text("Add Person")'
     )
     page.click('button:has-text("Add Person")')
     wait(page, ".dialog #f-name", problems)
-    hint = ".dialog .field:has(#f-birthday) .hint"
+    hint = ".dialog .field:has(#f-birth-date) .hint"
     page.fill(".dialog #f-name", "Lisa Doe")
     choose(page, ".dialog #f-sex", "female")
     page.click(".dialog footer button.primary")
     wait(page, '.dialog .notice:has-text("Lisa Doe is already here")', problems)
     assert page.locator(hint).count() == 0, "not yet marked a different person"
     page.click('.dialog button[aria-label="No, a different person"]')
-    wait(page, f'{hint}:text-is("A birth year that differs from theirs.")', problems)
+    wait(page, f'{hint}:text-is("A birth date that differs from theirs.")', problems)
     page.fill(".dialog #f-name", "Lisa Dee")
     wait(page, hint, problems, state="detached")
     discard(page, problems)

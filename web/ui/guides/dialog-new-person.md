@@ -11,6 +11,6 @@ The new person's name.
 
 The new person's: it chooses the words for the family tree, such as daughter or son.
 
-## Year of birth
+## Birth date
 
-Their year of birth, for when school starts on the 529's Goal tab.
+The day they were born: it sets when school starts on the 529's Goal tab, and their birthday.

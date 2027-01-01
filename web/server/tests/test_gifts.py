@@ -485,7 +485,7 @@ def test_a_deleted_person_leaves_every_plans_receivers_and_keeps_what_was_given(
     too, which Jane can't see; his ideas alone go, whoever's; a shared one loses only him;
     gifts bought or given stay, as *Sam Lee (deleted)*, and his birthday plan is a past plan
     with its history and no more dates."""
-    sam = person(doe.jane, "Sam Lee", "male", birthMonth=11, birthDay=1)
+    sam = person(doe.jane, "Sam Lee", "male", birthDate="2000-11-01")
     xmas = plan(doe.jane, [doe.lisa, sam], "holiday", holiday="christmas")
     bday = plan(doe.jane, [sam], budget="100")
     his = plan(doe.john, [sam], "custom", name="Graduation", month=6, day=1)
@@ -778,14 +778,13 @@ def test_a_persons_wedding_is_their_marriage_only_while_it_holds(doe, admin_clie
     assert (rows[ann], rows[bob], rows[doe.jane_p]) == (None, None, "2009-06-14")
 
 
-def test_a_birthday_without_its_day_gives_its_plan_no_date(doe):
-    """S7.7.1: a birthday plan has a date only once its person has a whole birthday, month
-    and day; a row holding the month alone gives none (a second guard, the save's beside)."""
+def test_a_person_without_a_birth_date_gives_their_birthday_plan_no_date(doe):
+    """S7.7.1: a birthday plan has a date only while its person has a birth date."""
     from moolakata.store.entities.education import Person
 
     p = plan(doe.jane, [doe.lisa])
-    with doe.server.db.tx(unscoped="test: a birthday without its day") as s:
-        s.get(Person, doe.lisa).birthDay = None
+    with doe.server.db.tx(unscoped="test: a birth date taken away") as s:
+        s.get(Person, doe.lisa).birthDate = None
     r = doe.jane.get(f"/ui/api/gift-plans/{p['id']}")
     assert (r.status_code, r.json()["next"]) == (200, None)
 
@@ -820,7 +819,7 @@ def test_a_holiday_past_its_shipped_table_gives_its_plan_no_date(doe):
 
 def test_an_occasion_today_is_the_plans_next_date(doe):
     """S7.7.3: an occasion falling today is still the next one, 0 days away."""
-    kim = person(doe.jane, "Kim Doe", birthMonth=10, birthDay=11, birthYear=2010)
+    kim = person(doe.jane, "Kim Doe", birthDate="2010-10-11")
     assert plan(doe.jane, [kim])["next"] == {"date": "2026-10-11", "days": 0, "turns": 16}
 
 

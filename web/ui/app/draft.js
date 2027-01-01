@@ -400,7 +400,7 @@ export class Record {
   }
 
   /**
-   * Set several fields from one typed text (a birthday's month, day and year): `read` gives
+   * Set several fields from one typed text (a custom occasion's month and day): `read` gives
    * their values, or why the text doesn't read; the text stays as typed under `key`.
    * @param {string} key @param {string} input
    * @param {(t: string) => { value: { [name: string]: any } } | { error: import('../kit/amount.js').Words }} read

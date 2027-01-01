@@ -87,7 +87,7 @@ def test_a_profiles_version_moves_with_its_persons_fields(server, frozen):
     jane = sign_in(server, "jane")
     me = jane.get("/ui/api/profile").json()
     later()
-    saved(change(jane, "User", me, birthYear=1980))
+    saved(change(jane, "User", me, birthDate="1980-01-01"))
     assert jane.get("/ui/api/profile").json()["version"] == me["version"] + 1
 
 

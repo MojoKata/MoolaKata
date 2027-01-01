@@ -1162,7 +1162,7 @@ def test_a_person_crosses_a_link_with_their_relationships_and_a_pull_names_its_l
     make_user(a, "jane")
     jane = sign_in(a, "jane")
     rose = make(
-        jane, "Persn", name="Grandma Rose", sex="female", birthMonth=5, birthDay=3, private=True
+        jane, "Persn", name="Grandma Rose", sex="female", birthDate="2000-05-03", private=True
     ).json()
     bart_here = next(u for u in links_of(ca)["links"][0]["users"] if u["username"] == "bart")
     r = share(jane, "person", rose["id"], users={bart_here["id"]: "read"})
@@ -1178,7 +1178,7 @@ def test_a_person_crosses_a_link_with_their_relationships_and_a_pull_names_its_l
     assert r.status_code == 200, r.text
     rows = bart.get(f"/ui/api/linked/{b_id}/items").json()["items"]
     assert [(r["kind"], r["name"]) for r in rows] == [("person", "Grandma Rose")]
-    assert (rows[0]["row"]["birthMonth"], rows[0]["row"]["birthDay"]) == (5, 3)
+    assert rows[0]["row"]["birthDate"] == "2000-05-03"
     got = bart.get(
         f"/ui/api/linked/{b_id}/doc", params={"path": f"/persons/{rose['id']}/relations"}
     )

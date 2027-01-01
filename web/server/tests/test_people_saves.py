@@ -1,5 +1,5 @@
 """One person, once (requirements S10.10.3): a person added under a name already here, ignoring
-case, is refused at the name, unless both have birth years and they differ; the refusal names
+case, is refused at the name, unless both have birth dates and they differ; the refusal names
 who it is."""
 
 import pytest
@@ -24,15 +24,18 @@ def two(server):
 
 def test_a_name_already_here_is_refused_at_the_name_unless_birth_years_tell_them_apart(two):
     jane, john = two
-    add(jane, "Ruth Doe", birthYear=1950)
+    add(jane, "Ruth Doe", birthDate="1950-01-01")
     r = make(john, "Persn", name="ruth doe", sex="female")
     assert r.status_code == 409, r.text
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
         ("name", "person-exists", msg.text("person-exists", {"name": "Ruth Doe"}))
     ]
-    # The same birth year doesn't tell them apart; a different one does, unasked.
-    assert make(john, "Persn", name="Ruth Doe", sex="female", birthYear=1950).status_code == 409
-    other = make(john, "Persn", name="Ruth Doe", sex="female", birthYear=1980)
+    # The same birth date doesn't tell them apart; a different one does, unasked.
+    assert (
+        make(john, "Persn", name="Ruth Doe", sex="female", birthDate="1950-01-01").status_code
+        == 409
+    )
+    other = make(john, "Persn", name="Ruth Doe", sex="female", birthDate="1980-01-01")
     assert other.status_code == 200, other.text
 
 

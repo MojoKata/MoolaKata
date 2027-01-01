@@ -296,28 +296,26 @@ SHIPPED: dict[int, dict] = {
 }
 
 
-def rmd_age(figures: dict, birth_year: int, birth_month: int | None = None) -> float:
+def rmd_age(figures: dict, born: dt.date) -> float:
     """The age a person's required minimum distributions start at, by their birth date, as a
-    year's figures (`figures`) give it: a whole age or a half one (70½). A birth month not
-    known reads as the year's first half, the earlier RMD, as the one missed is the costly
-    one (S8.6)."""
-    if birth_year < 1949 or (birth_year == 1949 and (birth_month or 1) < 7):
+    year's figures (`figures`) give it: a whole age or a half one (70½) (S8.6)."""
+    if born < dt.date(1949, 7, 1):
         span = "BeforeJuly1949"
-    elif birth_year <= 1950:
+    elif born.year <= 1950:
         span = "July1949To1950"
-    elif birth_year <= 1959:
+    elif born.year <= 1959:
         span = "1951To1959"
     else:
         span = "From1960"
     return figures[f"rmdAge{span}"]
 
 
-def rmd_start(figures: dict, birth_year: int, birth_month: int | None = None) -> int:
+def rmd_start(figures: dict, born: dt.date) -> int:
     """The first year a person owes an RMD, as a year's figures give it: the year they reach
     the age `rmd_age` gives. A half-year age is reached six months after that birthday, so
     one born July to December reaches 70½ the year after they turn 70 (S8.6)."""
-    months = round(rmd_age(figures, birth_year, birth_month) * 12)
-    return birth_year + (months + (birth_month or 1) - 1) // 12
+    months = round(rmd_age(figures, born) * 12)
+    return born.year + (months + born.month - 1) // 12
 
 
 def _rows(figures: dict) -> list[int]:

@@ -359,7 +359,7 @@ FORMS = [
         home,
     ),
     Form(
-        "the profile, a birthday and a time zone among it",
+        "the profile, a birth date and a time zone among it",
         lambda h: "/ui/profile",
         'form.card:has-text("Display name")',
         "",
@@ -912,7 +912,7 @@ def test_a_new_gift_plan_for_a_new_person_added_over_it(browser, household):
     wait(page, "#d1-f-name", problems)
     page.fill("#d1-f-name", "Leo Doe")
     choose(page, "#d1-f-sex", "male")
-    page.fill("#d1-f-birthday", "Mar 4, 2021")
+    page.fill("#d1-f-birth-date", "Mar 4, 2021")
     page.locator('.dialog footer button:text-is("Done")').click()
     wait(page, '.dialog .tag[aria-label="Leo Doe"]', problems)
     expect(page.locator(".dialog")).to_have_count(1)
@@ -921,7 +921,7 @@ def test_a_new_gift_plan_for_a_new_person_added_over_it(browser, household):
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
     leo = next(p for p in h.c.get("/ui/api/persons").json()["items"] if p["name"] == "Leo Doe")
-    assert (leo["birthYear"], leo["birthMonth"], leo["birthDay"]) == (2021, 3, 4)
+    assert leo["birthDate"] == "2021-03-04"
     plans = h.c.get("/ui/api/gift-plans").json()["items"]
     plan = next(p for p in plans if p["receivers"] == [leo["id"]])
     assert (plan["occasion"], plan["title"]) == ("birthday", "Leo Doe's birthday")
@@ -2392,7 +2392,7 @@ def test_a_529s_beneficiary_added_in_a_dialog_over_its_settings(browser, househo
     choose(page, "#f-beneficiary", "new")
     wait(page, ".dialog #f-their-name", problems)
     page.fill(".dialog #f-their-name", "Browser Wren")
-    page.fill(".dialog #f-year-of-birth", "2019")
+    page.fill(".dialog #f-birth-date", "Mar 4, 2019")
     page.click(".dialog footer button.primary")
     wait(
         page, f'.dialog .err:has-text("{msg.text("sex-invalid")}")', problems

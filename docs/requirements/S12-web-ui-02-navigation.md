@@ -204,7 +204,7 @@
    14. **Alerts**: what needs the user's attention, with a live count on its badge (S12.11);
    15. **Users and Groups**, **Settings** (admins);
    16. the user tile's avatar and name are an entry of the navigation like the others (no
-       menu, no underline), opening **Profile** (name, sex, birthday, relationships (S10.10),
+       menu, no underline), opening **Profile** (name, sex, birth date, relationships (S10.10),
        email, avatar, password, two-step, alert emails, time zone (S14.9), the bitcoin unit
        (S1.6.4), assumptions for projections (S6.3), Connections (S18.6.4), access tokens, and
        **This Browser**: its **Reset State** forgets, after asking, all this browser keeps for

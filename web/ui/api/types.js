@@ -371,7 +371,7 @@
  * @property {string} kind
  * @property {string} id
  * @property {string} name
- * @property {(number | null)} birthYear
+ * @property {(string | null)} birthDate
  * @property {boolean} [deleted]
  */
 
@@ -3639,11 +3639,11 @@
 
 /**
  * Who the user is married to today, as the household person they are, a user here or not
- * (S10.10.4): whom a couple's retirement projection names (S6.2.1), birth year and all.
+ * (S10.10.4): whom a couple's retirement projection names (S6.2.1), birth date and all.
  * @typedef {Object} Partner
  * @property {string} personId
  * @property {string} name
- * @property {(number | null)} birthYear
+ * @property {(string | null)} birthDate
  */
 
 /**
@@ -3770,13 +3770,11 @@
 
 /**
  * A person as a draft saves them. `differentPerson`, on a new one, says a name already
- * here is someone else, told apart by birth year (S10.10.3).
+ * here is someone else, told apart by birth date (S10.10.3).
  * @typedef {Object} PersonRecord
  * @property {string} name
  * @property {(string | null)} [sex]
- * @property {(number | null)} [birthMonth]
- * @property {(number | null)} [birthDay]
- * @property {(number | null)} [birthYear]
+ * @property {(string | null)} [birthDate]
  * @property {(string | null)} [diedOn]
  * @property {boolean} [private]
  * @property {boolean} [differentPerson]
@@ -3795,9 +3793,7 @@
  * @property {string} id
  * @property {string} name
  * @property {string} sex
- * @property {(number | null)} birthMonth
- * @property {(number | null)} birthDay
- * @property {(number | null)} birthYear
+ * @property {(string | null)} birthDate
  * @property {(string | null)} diedOn
  * @property {boolean} private
  * @property {(string | null)} userId
@@ -4125,13 +4121,9 @@
  *   | "benchmark-invalid"
  *   | "beneficiary-invalid"
  *   | "beneficiary-required"
- *   | "birth-year-invalid"
- *   | "birth-year-not-distinct"
- *   | "birth-year-unset"
- *   | "birthday-month-invalid"
- *   | "birthday-no-day"
- *   | "birthday-no-month"
- *   | "birthday-not-in-month"
+ *   | "birth-date-invalid"
+ *   | "birth-date-not-distinct"
+ *   | "birth-date-unset"
  *   | "bitcoin-address-invalid"
  *   | "bitcoin-not-set"
  *   | "book-accounts-filers-only"
@@ -4293,11 +4285,11 @@
  *   | "date-in-past"
  *   | "date-invalid"
  *   | "date-missing"
- *   | "date-or-birth-year-required"
+ *   | "date-or-birth-date-required"
  *   | "date-outside-plan"
  *   | "date-price-typed-already"
  *   | "date-required"
- *   | "date-required-without-birth-year"
+ *   | "date-required-without-birth-date"
  *   | "date-today-or-earlier-required"
  *   | "date-too-far"
  *   | "date-unreadable"
@@ -4812,7 +4804,6 @@
  *   | "proceeds-required"
  *   | "profile-email-unset"
  *   | "profile-user-only"
- *   | "profile-year-invalid"
  *   | "progress-invalid"
  *   | "projection-beneficiary-unset"
  *   | "projection-owner-only"
@@ -5218,13 +5209,9 @@
  *       | "benchmark-invalid"
  *       | "beneficiary-invalid"
  *       | "beneficiary-required"
- *       | "birth-year-invalid"
- *       | "birth-year-not-distinct"
- *       | "birth-year-unset"
- *       | "birthday-month-invalid"
- *       | "birthday-no-day"
- *       | "birthday-no-month"
- *       | "birthday-not-in-month"
+ *       | "birth-date-invalid"
+ *       | "birth-date-not-distinct"
+ *       | "birth-date-unset"
  *       | "bitcoin-address-invalid"
  *       | "bitcoin-not-set"
  *       | "book-accounts-filers-only"
@@ -5386,11 +5373,11 @@
  *       | "date-in-past"
  *       | "date-invalid"
  *       | "date-missing"
- *       | "date-or-birth-year-required"
+ *       | "date-or-birth-date-required"
  *       | "date-outside-plan"
  *       | "date-price-typed-already"
  *       | "date-required"
- *       | "date-required-without-birth-year"
+ *       | "date-required-without-birth-date"
  *       | "date-today-or-earlier-required"
  *       | "date-too-far"
  *       | "date-unreadable"
@@ -5905,7 +5892,6 @@
  *       | "proceeds-required"
  *       | "profile-email-unset"
  *       | "profile-user-only"
- *       | "profile-year-invalid"
  *       | "progress-invalid"
  *       | "projection-beneficiary-unset"
  *       | "projection-owner-only"
@@ -6255,9 +6241,7 @@
  * @property {string} zone
  * @property {string} personId
  * @property {string} sex
- * @property {(number | null)} birthMonth
- * @property {(number | null)} birthDay
- * @property {(number | null)} birthYear
+ * @property {(string | null)} birthDate
  * @property {string} alertEmails
  * @property {string} bitcoinUnit
  * @property {Array<string>} shownProjectionIds
@@ -7180,7 +7164,7 @@
  * @typedef {Object} Spouse
  * @property {string} id
  * @property {string} displayName
- * @property {(number | null)} birthYear
+ * @property {(string | null)} birthDate
  */
 
 /**
@@ -7776,7 +7760,7 @@
 /**
  * A user as a draft saves them: an admin's (S10.1), invited when made, their email
  * changed only while the invitation is pending; and the user's own Profile (S12.2.16),
- * theirs alone, their sex and birthday their person's (S10.10.1).
+ * theirs alone, their sex and birth date their person's (S10.10.1).
  * @typedef {Object} UserRecord
  * @property {string} displayName
  * @property {string} username
@@ -7785,9 +7769,7 @@
  * @property {boolean} [active]
  * @property {Array<string>} [groupIds]
  * @property {(string | null)} [avatar]
- * @property {(number | null)} [birthMonth]
- * @property {(number | null)} [birthDay]
- * @property {(number | null)} [birthYear]
+ * @property {(string | null)} [birthDate]
  * @property {string} [alertEmails]
  * @property {string} [bitcoinUnit]
  * @property {Array<string>} [shownProjectionIds]

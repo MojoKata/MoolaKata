@@ -3,6 +3,7 @@ order and the gross-up, over plain data with no returns unless a test gives them
 figure is worked out by hand; and the pure pieces around them (the RMD age and table, which
 account is which, the inputs' refusals)."""
 
+import datetime as dt
 from decimal import Decimal
 
 import numpy as np
@@ -195,7 +196,7 @@ def test_other_incomes_taxed_share_pays_the_income_rate_before_it_meets_the_need
 
 
 def _rmd(birth: int, years: int) -> list[float]:
-    return buckets.periods(T, birth, FIRST, years)
+    return buckets.periods(T, dt.date(birth, 1, 1), FIRST, years)
 
 
 def test_no_rmd_before_the_required_age_and_one_from_it():
@@ -244,26 +245,27 @@ def test_a_couple_takes_each_persons_rmd_from_their_own_age():
 
 def test_the_rmd_age_follows_the_birth_date():
     """This year's rules (S6.5.3): 70½ born before July 1, 1949, 72 born then to 1950, 73 born
-    1951 to 1959, 75 born 1960 or later; a birth month not known reads as January."""
-    born = [(1945, None), (1949, 6), (1949, None), (1949, 7), (1950, 12), (1951, 1), (1959, 12),
-            (1960, 1), (1990, None)]  # fmt: skip
-    assert [taxtables.rmd_age(T, y, m) for y, m in born] == [
-        70.5, 70.5, 70.5, 72, 72, 73, 73, 75, 75,
+    1951 to 1959, 75 born 1960 or later."""
+    born = [(1945, 1, 1), (1949, 6, 30), (1949, 7, 1), (1950, 12, 31), (1951, 1, 1),
+            (1959, 12, 31), (1960, 1, 1), (1990, 5, 5)]  # fmt: skip
+    assert [taxtables.rmd_age(T, dt.date(*b)) for b in born] == [
+        70.5, 70.5, 72, 72, 73, 73, 75, 75,
     ]  # fmt: skip
     # The tax tables' figures, as corrected: each age by its birth dates.
     moved = {**T, "rmdAgeJuly1949To1950": 70, "rmdAge1951To1959": 74, "rmdAgeFrom1960": 76}
-    assert [taxtables.rmd_age(moved, y) for y in (1950, 1951, 1959, 1960)] == [70, 74, 74, 76]
+    assert [taxtables.rmd_age(moved, dt.date(y, 1, 1)) for y in (1950, 1951, 1959, 1960)] == [
+        70, 74, 74, 76,
+    ]  # fmt: skip
 
 
 def test_a_half_year_age_is_reached_six_months_after_the_birthday():
     """S8.6: born January to June, 70½ is reached the year they turn 70; born July to
-    December, the year after; a month not known reads as the earlier. A whole age is the year
-    of that birthday, whatever the month."""
+    December, the year after. A whole age is the year of that birthday, whatever the month."""
     old = taxtables.SHIPPED[2019]
-    assert [taxtables.rmd_start(old, 1948, m) for m in (1, 6, 7, 12, None)] == [
-        2018, 2018, 2019, 2019, 2018,
+    assert [taxtables.rmd_start(old, dt.date(1948, m, 1)) for m in (1, 6, 7, 12)] == [
+        2018, 2018, 2019, 2019,
     ]  # fmt: skip
-    assert [taxtables.rmd_start(T, 1955, m) for m in (1, 12, None)] == [2028, 2028, 2028]
+    assert [taxtables.rmd_start(T, dt.date(1955, m, 1)) for m in (1, 12)] == [2028, 2028]
 
 
 def test_the_uniform_lifetime_table_runs_from_72_and_holds_its_last_period_from_120():
@@ -330,22 +332,22 @@ def test_each_years_rmd_rows_name_their_own_source_and_last_row():
 def test_a_year_whose_rmds_are_waived_takes_none():
     """S6.5.3: a projection's year whose tax tables waive its RMDs takes none; the years after
     it do, and the first RMD is the first year not waived."""
-    got = buckets.periods(T, 1960, FIRST, 12, frozenset({2035}))
+    got = buckets.periods(T, dt.date(1960, 1, 1), FIRST, 12, frozenset({2035}))
     assert got[:10] == [0.0] * 10 and got[10:] == [23.7, 22.9]
-    names, births = ["John"], [1962]
+    names, births = ["John"], [dt.date(1962, 1, 1)]
     first = buckets.first_rmd(T, names, births, [1.0], FIRST, 60, frozenset({2037}))
     assert first == {"year": 2038, "name": "John", "age": 76}
 
 
 def test_periods_are_none_before_the_age_and_never_for_today():
-    got = buckets.periods(T, 1960, FIRST, 12)
+    got = buckets.periods(T, dt.date(1960, 1, 1), FIRST, 12)
     # 75 in 2035, index 9.
     assert got[:9] == [0.0] * 9 and got[9:] == [24.6, 23.7, 22.9]
-    assert buckets.periods(T, 1940, FIRST, 2)[0] == 0.0
+    assert buckets.periods(T, dt.date(1940, 1, 1), FIRST, 2)[0] == 0.0
 
 
 def test_the_first_rmd_is_the_earliest_person_with_tax_deferred_money():
-    names, births = ["Jane", "John"], [1979, 1962]
+    names, births = ["Jane", "John"], [dt.date(1979, 1, 1), dt.date(1962, 1, 1)]
     assert buckets.first_rmd(T, names, births, [1.0, 1.0], FIRST, 60) == {
         "year": 2037, "name": "John", "age": 75,
     }  # fmt: skip
@@ -417,7 +419,9 @@ def test_an_employer_plans_roth_part_is_tax_free_and_deferred_money_is_its_owner
 
 def test_the_buckets_a_plan_gets_follow_its_inputs_and_figures():
     figures = {"incomeTaxRate": 22.0, "gainsTaxRate": 15.0}
-    got = buckets.plan_buckets(1.0, 1.0, [2.0], 3.0, [1960], {}, figures, T, FIRST, 3)
+    got = buckets.plan_buckets(
+        1.0, 1.0, [2.0], 3.0, [dt.date(1960, 1, 1)], {}, figures, T, FIRST, 3
+    )
     assert (got.order, got.income_rate, got.gains_rate) == (engine.BUCKETS, 0.22, 0.15)
     assert got.split is None and got.periods == [[0.0, 0.0, 0.0]]
     mine = buckets.plan_buckets(
@@ -425,7 +429,7 @@ def test_the_buckets_a_plan_gets_follow_its_inputs_and_figures():
         1.0,
         [2.0],
         3.0,
-        [1960],
+        [dt.date(1960, 1, 1)],
         {"drawFrom": ["free", "taxable", "deferred"], "contribution": {"free": 10}},
         figures,
         T,

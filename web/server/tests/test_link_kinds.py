@@ -254,7 +254,7 @@ def test_a_gift_plan_sends_its_gifts_and_documents_only_with_include_receipts(
     tables = {r["table"] for r in mine}
     assert {"GiftPlan", "GiftPlanReceivers", "Gift", "Person", "Transaction"} <= tables
     (person,) = [r["row"] for r in mine if r["table"] == "Person"]
-    assert person["name"] == "Lisa Doe" and person["birthYear"] is None
+    assert person["name"] == "Lisa Doe" and person["birthDate"] is None
     (paid,) = [r["row"] for r in mine if r["table"] == "Transaction"]
     assert paid["amount"] == "-5.00" and paid["payee"] is None
     assert paid["accountId"] == (a if shared_account else None)

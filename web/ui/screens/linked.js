@@ -1289,17 +1289,13 @@ function Gifts({ rows, people }) {
   }${rows.map((r) => html`<${PlanGifts} plan=${r} />`)}`;
 }
 
-/** A person shared on their own (S10.3): their name, birthday and relationships. */
+/** A person shared on their own (S10.3): their name, birth date and relationships. */
 /** @param {{ person: any }} p */
 function SharedPerson({ person }) {
   const res = useList(`/persons/${person.id}/relations`);
   const rel = /** @type {any[]} */ (res.data);
   const row = person.row || {};
-  const born = row.birthMonth
-    ? `born ${MONTHS[row.birthMonth - 1]} ${row.birthDay || ''}${
-      row.birthYear ? ', ' + row.birthYear : ''
-    }`
-    : '';
+  const born = row.birthDate ? `born ${date(row.birthDate)}` : '';
   return html`
     <div class="list-item">
       <div class="grow">${person.name}<div class="small dim">${[
@@ -1309,8 +1305,6 @@ function SharedPerson({ person }) {
     </div>
   `;
 }
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** A gift plan that names you a linked reader (S7.8.5): its gifts, from its server. */
 /** @param {{ plan: any }} p */
