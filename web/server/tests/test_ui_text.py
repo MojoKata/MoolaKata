@@ -313,7 +313,6 @@ AROUND_VALUES = {
         "Pair them as one transfer?",
     ),  # a question, its answers Yes and No (S12.19.4)
     ("screens/budgets.js", "paid for a reserve"),  # the money to move, worked out
-    ("screens/import.js", "below the rows"),  # what the mapping read: lines left out
     ("screens/import.js", "read from its text layer"),  # a statement's state: how it was read
     ("screens/import.js", "do not add up to the summary's"),  # a check worked out, before Save
     ("screens/gift-dialogs.js", "Is this the same person?"),  # a question, Yes and No
@@ -395,7 +394,7 @@ KEPT = {
     ("screens/budgets.js", "money for its reserves"): "a field's label",
     ("screens/gift-dialogs.js", "A birth date that differs"): "a warning while it differs",
     ("screens/giving.js", "the fund · not in net"): "the fund's state",
-    ("screens/import.js", "… line … below the rows"): "what the mapping read: lines left out",
+    ("screens/import.js", "… line"): "what the mapping read: lines left out",
     ("screens/import.js", "The ending value becomes"): "Import's consequence, with its date",
     ("screens/import.js", "This account is kept by snapshots"): "Import's consequence, dated",
     ("screens/portfolios.js", "Your accounts, and shared"): "what the portfolio holds",
