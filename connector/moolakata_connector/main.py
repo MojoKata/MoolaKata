@@ -7,6 +7,7 @@ import argparse
 import contextlib
 import getpass
 import io
+import json
 import logging
 import os
 import secrets
@@ -197,8 +198,16 @@ def cmd_unlock(args) -> int:
 
 
 def cmd_status(args) -> int:
-    for k, v in _ask({"command": "status"}).items():
-        print(texts.text("said-status-field", {"field": k, "value": str(v)}))
+    out = _ask({"command": "status"})
+    if getattr(args, "json", False):
+        # Its fields as the socket answers them, for a script to read (the release's smoke run):
+        # the lines below are the table's words and change with it (S17.3.11).
+        sys.stdout.write(json.dumps(out, sort_keys=True, default=str) + "\n")
+        return 0
+    # One write, its line breaks in it (print writes its end apart, and unbuffered that is a
+    # write of its own): a reader that stops at the line it wants never breaks the pipe.
+    lines = [texts.text("said-status-field", {"field": k, "value": str(v)}) for k, v in out.items()]
+    sys.stdout.write("\n".join(lines) + "\n")
     return 0
 
 
@@ -265,6 +274,8 @@ def parser() -> argparse.ArgumentParser:
         cmd = sub.add_parser(name, help=texts.text(about))
         if arg:
             cmd.add_argument(arg)
+        if name == "status":
+            cmd.add_argument("--json", action="store_true", help=texts.text("said-help-json"))
         cmd.set_defaults(func=func())
     return p
 
