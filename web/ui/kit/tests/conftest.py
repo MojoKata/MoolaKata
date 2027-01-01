@@ -38,6 +38,14 @@ VIEWPORT = {"width": 1440, "height": 900}
 expect.set_options(timeout=TIMEOUT * 1000)
 
 
+def pytest_configure(config):
+    # Every test here drives a page: the run moves to a network namespace of its own, where the
+    # machine allows one, as the app's browser tests do (`moolakata.dev.ownnet`).
+    from moolakata.dev import ownnet
+
+    ownnet.enter(config, always=True)
+
+
 class Files(SimpleHTTPRequestHandler):
     """The ui directory's files, each with its type; nothing logged."""
 

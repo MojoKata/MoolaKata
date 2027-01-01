@@ -41,6 +41,16 @@ expect.set_options(timeout=TIMEOUT * 1000)
 # reads a month twice also proves the cache answers what the data says.
 month_cache.CHECK = True
 
+
+def pytest_configure(config):
+    # A run of browser tests moves to a network namespace of its own, where the machine allows
+    # one, so another session's container starting fails none of Chromium's requests with
+    # net::ERR_NETWORK_CHANGED (S17.5.8, `moolakata.dev.ownnet`).
+    from moolakata.dev import ownnet
+
+    ownnet.enter(config)
+
+
 # The live stream's nudges that a write touched transactions or made an Activity entry (S12.6):
 # a test of other events leaves them out of what it hears.
 NUDGES = ("transactions", "activity")
