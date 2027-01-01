@@ -11,6 +11,8 @@ from browser import GRID_ROWS, press_in_dialog
 from devapp import visit
 from playwright.sync_api import expect
 
+from moolakata import words as msg
+
 # Its tests share one page and its dev server, one after another.
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_connector")]
 
@@ -110,7 +112,8 @@ def test_each_state_reads_as_its_pill(page):
     connector, a code out with none paired, or nothing paired."""
     shown(page, silentForSeconds=1260)
     expect(pill(page)).to_contain_text("silent")
-    expect(pill(page)).to_have_attribute("data-tip", "Not heard from for 21 min.")
+    said = msg.text("state.connector-silent", {"silent": 1260})
+    expect(pill(page)).to_have_attribute("data-tip", said)
     shown(page, locked=True, lastReportAt=None, pairedAt=None)
     expect(pill(page)).to_contain_text("paired · locked")
     expect(page.locator(CARD)).to_contain_text("Last report")

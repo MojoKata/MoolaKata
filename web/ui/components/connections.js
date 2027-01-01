@@ -241,7 +241,9 @@ export function ConnectionDialog({ close, connection }) {
     <${Dialog} title=${existing ? `${existing.label}: credentials` : 'New Connection'}
       close=${() => close(made?.connection)} onSubmit=${() => save.run().catch(() => {})}
       changed=${() => JSON.stringify(f) !== start}
-      note=${v.fingerprint ? `Sealed with the connector's key ${v.fingerprint}.` : ''}
+      note=${v.fingerprint
+        ? msg.text('label.sealed-with-connector-key', { fingerprint: v.fingerprint })
+        : ''}
       footer=${html`
         <button type="button" class="btn" data-cancel>Discard</button><button
           class="btn primary" disabled=${save.busy}>${f.how === 'host'
@@ -346,8 +348,10 @@ export function ConnectionDialog({ close, connection }) {
               ? html`
                 <div class="notice">
                   <${Icon} name="info" />
-                  <div><a href=${existing.signInAddress} target="_blank" rel="noopener">Open
-                    Schwab's sign-in at ${existing.signInHost}</a></div>
+                  <div><a href=${existing.signInAddress} target="_blank" rel="noopener">${msg.text(
+                    'label.open-schwab-sign-in',
+                    { host: existing.signInHost },
+                  )}</a></div>
                 </div>
               `
               : null}
@@ -379,5 +383,8 @@ export function ConnectionDialog({ close, connection }) {
 
 /** @param {any} c */
 function command(c) {
-  return `docker compose exec connector moolakata-connector connect ${c.id}`;
+  // A command to copy and run, not words: it stays as the connector takes it.
+  return ['docker', 'compose', 'exec', 'connector', 'moolakata-connector', 'connect', c.id].join(
+    ' ',
+  );
 }

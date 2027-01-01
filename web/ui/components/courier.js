@@ -20,6 +20,7 @@ import { useSettingsDraft } from './settings-draft.js';
 import { Attention, Empty, StatePill } from '../kit/state.js';
 import { plainSaid } from '../kit/amount.js';
 import { ListGrid } from './listgrid.js';
+import * as msg from '../kit/words.js';
 
 /** Courier's state as its pill (S19.9): paired and unlocked, locked, or not heard from.
  * @param {any} v @param {(t: any) => string} moment */
@@ -27,9 +28,9 @@ function statePill(v, moment) {
   const lock = html`<${Icon} name="lock" />`;
   if (v.silentForSeconds) {
     return html`
-      <${StatePill} tone="warn" why=${`Not heard from since ${
-        moment(v.lastHeardAt)
-      }: it is stopped, down, or out of this server's reach.`}>silent</${StatePill}>
+      <${StatePill} tone="warn" why=${msg.text('state.courier-silent', {
+        at: moment(v.lastHeardAt),
+      })}>silent</${StatePill}>
     `;
   }
   if (v.lockedAlert) {
@@ -67,29 +68,20 @@ function statePill(v, moment) {
 function errorPill(code, text, address) {
   /** @type {Record<string, string>} */
   const invalid = {
-    'not-moolakata-courier':
-      `Not Courier: the service at ${address} does not answer as Courier. Check the address.`,
-    'certificate-mismatch':
-      'Another certificate: the service at Courier’s address shows another certificate than the one paired. Unpair it, and pair the Courier there again.',
-    'answer-unsigned':
-      'A bad answer: it is not signed by the key of the Courier paired. Unpair it, and pair the Courier there again.',
-    'answer-invalid':
-      'A bad answer: Courier’s answer cannot be read. It is tried again within a minute.',
+    'not-moolakata-courier': msg.text('state.courier-call-not-courier', { address }),
+    'certificate-mismatch': msg.text('state.courier-call-certificate'),
+    'answer-unsigned': msg.text('state.courier-call-unsigned'),
+    'answer-invalid': msg.text('state.courier-call-unread'),
   };
   const [words, why] = code === 'version-other'
     ? ['another release', text || code]
     : code === 'unreachable'
-    ? [
-      'unreachable',
-      `Nothing answers at ${address}: check that Courier runs, and that it listens at that address. It is tried again within a minute.`,
-    ]
+    ? ['unreachable', msg.text('state.courier-call-unreachable', { address })]
     : invalid[code]
     ? ['invalid', invalid[code]]
     : [
       'refused',
-      `Courier refused the last call: ${
-        (text || code).replace(/\.$/, '')
-      }. It is tried again within a minute.`,
+      msg.text('state.courier-call-refused', { why: (text || code).replace(/\.$/, '') }),
     ];
   return html`<${StatePill} tone="warn" why=${why}>${words}</${StatePill}>`;
 }
@@ -152,9 +144,9 @@ export function CourierSection() {
           ${v.codeExpiresAt
             ? html`
               <div class="list-item"><span class="grow dim">Replacement code</span><${StatePill}
-                  tone="info" why=${`It expires ${
-                    fmt.moment(v.codeExpiresAt)
-                  }: pairing with it replaces this Courier, and Unpair withdraws it.`}>code
+                  tone="info" why=${msg.text('state.courier-code-replaces', {
+                    at: fmt.moment(v.codeExpiresAt),
+                  })}>code
                   out</${StatePill}></div>
             `
             : null}
@@ -203,9 +195,7 @@ export function CourierSection() {
         ? html`
           <${StatePill} tone="info" why=${v.via === 'folder'
             ? 'Left for the Courier beside this server, which pairs with it once it runs.'
-            : `It expires ${
-              fmt.moment(v.codeExpiresAt)
-            }: give it to Courier on its page, then compare the fingerprint both sides show.`}>code
+            : msg.text('state.courier-code-out', { at: fmt.moment(v.codeExpiresAt) })}>code
             out</${StatePill}>
           ${v.lastFailure
             ? html`
