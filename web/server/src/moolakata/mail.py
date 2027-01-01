@@ -178,7 +178,7 @@ class InOutbox:
 def _out_of_time(row) -> said.Said:
     """Why a waiting email failed when its time ran out: its link expired, or a day passed for
     one with no link (S16.2), with the last try's error when there was one."""
-    last = said.text_of(row, "error")
+    last = said.read_text(row, "error")
     if last:
         return said.Said("mail-time-ran-out-after", {"error": last})
     return said.Said("mail-time-ran-out")
@@ -273,7 +273,7 @@ class Mailer:
                     json.loads(r.templateValues or "{}"),
                     r.tries,
                     r.triedAt,
-                    said.text_of(r, "error"),
+                    said.read_text(r, "error"),
                 )
                 for r in rows
             ]

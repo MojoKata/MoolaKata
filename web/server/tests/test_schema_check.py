@@ -2,7 +2,17 @@
 schema.md's tables or a migrated database can have is named, in its words."""
 
 import pytest
-from sqlalchemy import Boolean, CheckConstraint, Column, Computed, ForeignKey, MetaData, Table, Text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Column,
+    Computed,
+    ForeignKey,
+    MetaData,
+    Table,
+    Text,
+    text,
+)
 
 from moolakata.store import access_views, schema_check, views
 from moolakata.store.tables import metadata
@@ -439,10 +449,14 @@ def _listed(*columns: str) -> str:
 
 
 def test_a_stored_message_is_its_code_its_values_and_its_words():
-    """§5.8: `said` declares the three columns; one missing, values that may be empty or have
-    another default, or words not set exactly when the code is, is named."""
+    """§5.8: `said` declares the three columns, or they are named so however declared; one
+    missing, values that may be empty or have another default, or words not set exactly when
+    the code is, is named."""
     md = MetaData()
     Table("Whole", md, *said("why"), *said("title", required=True), info=SERVER)
+    Table("Named", md, Column("whyCode", Text), Column("whyText", Text),
+          Column("whyValues", Text, nullable=False, server_default=text("'{}'")),
+          info=SERVER)  # fmt: skip
     Table("Half", md, *said("why")[:2], info=SERVER)
     tag = {SAID: "why"}
     Table("Open", md, Column("whyCode", Text, info=tag), Column("whyValues", Text, info=tag),

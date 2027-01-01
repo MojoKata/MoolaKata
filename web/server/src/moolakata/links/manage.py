@@ -863,7 +863,7 @@ def _tell_worker_refusal(srv, link_id: str) -> None:
     and marked told (S11.9.5.3, link-protocol.md §4.3.5)."""
     with srv.db.read(unscoped="links.manage: tell") as s:
         link = _get(s, link_id)
-        tell = said.text_of(link, "refusal") if link.refusedRelease is not None else None
+        tell = said.read_text(link, "refusal") if link.refusedRelease is not None else None
     if tell and _tell_refused(srv, link_id, tell):
         with srv.db.tx(unscoped="links.manage: tell") as s:
             _get(s, link_id).refusedTold = True
@@ -1048,7 +1048,7 @@ def answer_exchange(
             ),
             # A change of the caller's that this side's copy refused since (§4.3.5).
             **(
-                {"refused": {"message": said.text_of(row, "refusal")}}
+                {"refused": {"message": said.read_text(row, "refusal")}}
                 if row.refusedRelease is not None and row.refusalCode
                 else {}
             ),

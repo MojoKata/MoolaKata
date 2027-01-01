@@ -570,7 +570,7 @@ def test_a_stored_message_is_made_again_while_it_fits_else_read_by_its_stored_wo
 @pytest.mark.parametrize(
     ("entity", "name"),
     [("Alert", "title"), ("Alert", "about"), ("Alert", "resolution"), ("Link", "lastError"),
-     ("Link", "refusal"), ("LinkFile", "error"), ("PriceSource", "lastError"),
+     ("Link", "refusal"), ("LinkFile", "error"),
      ("QueuedEmail", "error"), ("Connection", "message"), ("Courier", "lastError"),
      ("ImportLeftOut", "reason"), ("Document", "readError")],
 )  # fmt: skip
@@ -596,7 +596,7 @@ def test_a_rows_message_retired_or_no_longer_fitting_reads_by_its_stored_words(
     monkeypatch.undo()
     monkeypatch.delitem(words.TABLE, "file-column-missing")
     assert said.read(row, name) == stored, "its code retired from the table"
-    assert said.text_of(row, name) == stored
+    assert said.read_text(row, name) == stored
     said.keep(row, name, None)
     assert said.read(row, name) is None and getattr(row, f"{name}Values") == "{}"
 

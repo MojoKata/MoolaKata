@@ -111,7 +111,7 @@ def price_sources(s: Session, server) -> Iterable[Cause]:
     limit = settings.span(s, "alertSourceMinutes")
     now = clock.now()
     for src in enabled(s, server.config.dev):
-        if not src.lastErrorCode:
+        if not src.lastError:
             continue
         since = src.lastOkAt or src.createdAt
         label = SOURCES[src.name].label if src.name in SOURCES else src.name
@@ -119,7 +119,7 @@ def price_sources(s: Session, server) -> Iterable[Cause]:
             key=f"prices:{src.name}",
             kind="source-failing",
             title=Said("alert-price-source-title", {"label": label, "ago": _ago(now - since)}),
-            about=Said("alert-price-source-about", {"error": said.text_of(src, "lastError")}),
+            about=Said("alert-price-source-about", {"error": src.lastError}),
             link="/ui/settings/prices",
             fix="Prices Settings",
             icon="sync",
@@ -237,7 +237,7 @@ def linked_servers(s: Session, server) -> Iterable[Cause]:
             kind="link-refusing",
             title=Said(
                 "alert-link-refusing-title",
-                {"name": name, "refusal": said.text_of(link, "refusal")},
+                {"name": name, "refusal": said.read_text(link, "refusal")},
             ),
             about=Said("alert-linked-server-about"),
             link="/ui/settings/links",
@@ -297,7 +297,7 @@ def linked_servers(s: Session, server) -> Iterable[Cause]:
                     {"name": name, "ago": _ago(now - link.failingSince)},
                 ),
                 about=Said(
-                    "alert-link-unreached-about", {"error": said.text_of(link, "lastError")}
+                    "alert-link-unreached-about", {"error": said.read_text(link, "lastError")}
                 ),
                 link="/ui/settings/links",
                 fix="Linked Servers",
@@ -429,7 +429,7 @@ def connector(s: Session, server) -> Iterable[Cause]:
         title = Said(
             "alert-connection-title", {"label": c.label, "needs": "yes" if needs else "no"}
         )
-        about = Said("alert-connection-about", {"why": said.text_of(c, "message") or c.driver})
+        about = Said("alert-connection-about", {"why": said.read_text(c, "message") or c.driver})
         # Admins, and the owner of each account it keeps current (S18.5.3).
         owners = {c.ownerId} | set(
             s.scalars(
@@ -458,7 +458,7 @@ def connector(s: Session, server) -> Iterable[Cause]:
             title=title,
             about=Said(
                 "alert-connection-admins-about",
-                {"owner": owner.displayName, "why": said.text_of(c, "message") or c.driver},
+                {"owner": owner.displayName, "why": said.read_text(c, "message") or c.driver},
             )
             if owner is not None
             else about,

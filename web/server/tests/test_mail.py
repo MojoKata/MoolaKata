@@ -164,12 +164,12 @@ def test_a_try_again_is_counted_and_shown_with_its_next_and_a_refusal_fails_it(
     out = {e["recipient"]: e for e in admin_client.get("/ui/api/settings/email").json()["outbox"]}
     dave, erin = out["dave@x.lan"], out["erin@x.lan"]
     assert (dave["state"], dave["tries"], told(dave["error"])) == (
-        "waiting", 1, ("said-given", {"words": "put off: busy"})
+        "waiting", 1, ("said-words", {"words": "put off: busy"})
     )  # fmt: skip
     assert dave["triedAt"] and dave["nextAt"] > dave["triedAt"]
     assert (erin["state"], told(erin["error"]), erin["reply"]) == (
         "failed",
-        ("said-given", {"words": "refused it: no"}),
+        ("said-words", {"words": "refused it: no"}),
         "550 5.1.1 no",
     )
     assert erin["failedAt"] and erin["nextAt"] is None
@@ -241,7 +241,7 @@ def test_with_courier_away_emails_wait_for_it_untried(admin_client, server, smtp
     [
         (CourierError("needs-credential", said="The SMTP password is set for a.lan: enter it again "
                       "for smtp.home.lan."), "waiting",
-         ("said-given",
+         ("said-words",
           {"words": "The SMTP password is set for a.lan: enter it again for smtp.home.lan."})),
         (CourierError("too-large", said="The message is larger than 1 MB."), "failed",
          ("mail-refused-by-courier", {"why": "The message is larger than 1 MB."})),
@@ -258,7 +258,7 @@ def test_with_courier_away_emails_wait_for_it_untried(admin_client, server, smtp
          "failed",
          ("mail-refused-by-courier", {"why": "No such email: 'x' is not a template."})),
         (CourierError("failed", said="Courier failed on the call: OSError."), "waiting",
-         ("said-given", {"words": "Courier failed on the call: OSError."})),
+         ("said-words", {"words": "Courier failed on the call: OSError."})),
     ],
 )  # fmt: skip
 def test_a_refusal_of_couriers_own_is_a_try_or_fails_the_email_by_its_code(
@@ -323,7 +323,7 @@ def test_an_email_that_stopped_waiting_while_courier_had_it_is_left_as_it_is(
     assert server.services.mailer.send_waiting(server) == 0
     (e,) = admin_client.get("/ui/api/settings/email").json()["outbox"]
     assert (e["state"], told(e["error"]), e["reply"]) == (
-        "failed", ("said-given", {"words": "its link expired"}), None
+        "failed", ("said-words", {"words": "its link expired"}), None
     )  # fmt: skip
 
 
@@ -1025,7 +1025,7 @@ def test_the_queue_lists_what_waits_oldest_first_until_the_instant_its_link_expi
             templateValues=None,
             state="failed",
             failedAt=now - hour,
-            errorCode="said-given",
+            errorCode="said-words",
             errorValues='{"words": "550 no such user"}',
             errorText="550 no such user",
         ),
@@ -1086,7 +1086,7 @@ def test_queued_emails_fail_from_the_instant_their_links_expire_and_are_counted(
             templateValues=None,
             state="failed",
             failedAt=now - LISTED,
-            errorCode="said-given",
+            errorCode="said-words",
             errorValues='{"words": "550"}',
             errorText="550",
         ),

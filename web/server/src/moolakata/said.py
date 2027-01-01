@@ -34,7 +34,7 @@ def said(code: str, **values: Any) -> Said:
 
 # Words from outside the table (a linked server's, Courier's, the Connector's, a library's):
 # one value, kept verbatim (S17.3.11).
-GIVEN = "said-given"
+GIVEN = "said-words"
 
 
 def given(text: str) -> Said:
@@ -96,6 +96,6 @@ def written(x: Said | str | None) -> str | None:
     return x.plain() if isinstance(x, Said) else x
 
 
-def text_of(row: Any, name: str) -> str | None:
+def read_text(row: Any, name: str) -> str | None:
     """Words a row keeps as one text (`read`, `written`)."""
     return written(read(row, name))

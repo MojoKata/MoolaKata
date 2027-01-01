@@ -876,7 +876,7 @@ def test_a_report_updates_connections_and_answers_with_the_work_waiting(server, 
     assert view["locked"] is False and view["lastReportAt"]
     (shown,) = view["connections"]
     assert shown["state"] == "ok" and shown["lastRunAdded"] == 14
-    assert told(shown["message"]) == ("said-given", {"words": "14 new"})
+    assert told(shown["message"]) == ("said-words", {"words": "14 new"})
     assert shown["institutionAccounts"] == [
         {"name": "Individual", "last4": "4417"},
         {"name": "Rollover IRA", "last4": "0921"},
@@ -1027,7 +1027,7 @@ def test_settings_connector_shows_who_paired_it_and_its_live_connections_whole_i
     assert _when(shown.pop("createdAt")) == made[later]
     assert shown.pop("version") >= 1
     assert _when(shown.pop("lastRunAt")) == dt.datetime(2026, 10, 15, 5, 40, 12, tzinfo=dt.UTC)
-    assert told(shown.pop("message")) == ("said-given", {"words": "Sign in again"})
+    assert told(shown.pop("message")) == ("said-words", {"words": "Sign in again"})
     assert shown == {
         "id": later,
         "ownerId": jane,
@@ -1953,7 +1953,7 @@ def test_a_reports_entries_are_each_read_on_their_own_and_each_live_one_answered
         c = s.get(Connection, live)
         assert (c.state, told(said.read(c, "message"))) == (
             "failing",
-            ("said-given", {"words": "no"}),
+            ("said-words", {"words": "no"}),
         )
         at = c.sealedAt.isoformat()
         assert s.get(Connection, gone).state == "removed"
@@ -1986,7 +1986,7 @@ def test_a_reported_message_keeps_200_characters_and_a_sign_in_address_under_200
         paired.call("/connector/v1/report", {"locked": False, "connections": [rep]})
         with server.db.read(unscoped="test") as s:
             c = s.get(Connection, cid)
-            assert said.text_of(c, "message") == "w" * 200
+            assert said.read_text(c, "message") == "w" * 200
             assert c.signInAddress == (address if kept else None), length
 
 
@@ -2112,7 +2112,7 @@ def test_credentials_taken_drop_the_box_and_a_connection_waiting_on_them_is_ok(s
     received = ("said-connection-credentials", {})
     assert kept(new) == ("ok", received, None, None, None)
     assert kept(waiting) == ("ok", received, None, None, None)
-    assert kept(failing) == ("failing", ("said-given", {"words": "bad password"}), None, None, None)
+    assert kept(failing) == ("failing", ("said-words", {"words": "bad password"}), None, None, None)
 
 
 def test_a_connector_reaches_only_its_own_live_connections(server, paired):

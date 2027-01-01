@@ -762,7 +762,8 @@ Connector's vault (`vault.db`, requirements S18.3), whose tables `docs/connector
 
 A table never stores MoolaKata's words except beside their code and values (requirements
 S17.3.11). A message a row keeps (why a link's last exchange failed, an alert's title, why an
-email failed) is three columns, which `said(name)` in `store/tables/_base.py` declares:
+email failed) is three columns, named so, which `said(name)` in `store/tables/_base.py`
+declares:
 
 1. `<name>Code`, a code of the message table;
 2. `<name>Values`, its values as JSON, `NOT NULL` and `'{}'` by default: a value no JSON holds
@@ -774,7 +775,7 @@ its template takes (`words.fits`), so the words follow the table as it is now; e
 words stored, so a code retired from the table, or a template that takes values the row does not
 have, still reads as it did. A table's code leaves it once the code no longer raises it: no code
 stays for the rows' sake. Words from outside the table (a linked server's, Courier's, the
-Connector's, a library's) are one value of `said-given`, kept as they came.
+Connector's, a library's) are one value of `said-words`, kept as they came.
 
 A column whose name says it holds words (`error`, `message`, `reason`, `refusal`, `resolution`,
 `text`, `why`, … or one ending so: `lastError`) is one of the three, or one of these, which hold

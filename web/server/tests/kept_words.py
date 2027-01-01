@@ -26,7 +26,7 @@ def assign(row, name: str, value) -> None:
 
 
 def text_of(row, name: str) -> str | None:
-    return said.text_of(row, name)
+    return said.read_text(row, name)
 
 
 def told(x):

@@ -386,17 +386,26 @@ def _check_messages(t: Table, exempt: set[tuple[str, str]]) -> list[str]:
     """schema.md §11: words kept beside their code and values, as `said` declares the three;
     any other column named for words is one §11 lists."""
     out = []
-    names = {c.info[SAID] for c in t.columns if SAID in c.info}
+    # Declared by `said`, or the three by their names however declared.
+    names = {c.info[SAID] for c in t.columns if SAID in c.info} | {
+        c.name.removesuffix("Code")
+        for c in t.columns
+        if c.name.endswith("Code")
+        and {f"{c.name[:-4]}Values", f"{c.name[:-4]}Text"} <= set(t.c.keys())
+    }  # fmt: skip
+    parts: set[str] = set()
     for n in sorted(names):
         code, values, words = (t.c.get(f"{n}{part}") for part in ("Code", "Values", "Text"))
-        if any(c is None or c.info.get(SAID) != n for c in (code, values, words)):
+        if any(c is None for c in (code, values, words)):
             out.append(f"{t.name}.{n}: a stored message is {n}Code, {n}Values and {n}Text")
-        elif values.nullable or str(getattr(values.server_default, "arg", "")) != "'{}'":
+            continue
+        parts |= {code.name, values.name, words.name}
+        if values.nullable or str(getattr(values.server_default, "arg", "")) != "'{}'":
             out.append(f"{t.name}.{n}Values: NOT NULL, '{{}}' by default")
         elif code.nullable != words.nullable:
             out.append(f"{t.name}.{n}Text: set exactly when {n}Code is")
     for c in t.columns:
-        if SAID in c.info or (t.name, c.name) in exempt or not WORDY.search(c.name):
+        if c.name in parts or (t.name, c.name) in exempt or not WORDY.search(c.name):
             continue
         out.append(f"{t.name}.{c.name} holds words: its code, values and words (schema.md §11)")
     return out

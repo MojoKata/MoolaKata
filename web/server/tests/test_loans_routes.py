@@ -6,9 +6,9 @@ import datetime as dt
 from decimal import Decimal as D
 
 import pytest
-from kept_words import told
 from conftest import make_user, sign_in
 from edits import change, default_set, edit, loan_payment, make, remove, saved, share, terms
+from kept_words import told
 from sqlalchemy import select
 from test_accounts import add, logged, new_account
 

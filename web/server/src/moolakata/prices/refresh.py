@@ -18,7 +18,7 @@ from decimal import Decimal
 from sqlalchemy import and_, false, func, insert, select, update
 from sqlalchemy.orm import Session
 
-from .. import clock, ids, options, said, valuation
+from .. import clock, ids, options, valuation
 from ..projections import taxtables
 from ..store.entities.accounts import Account, Holding, Instrument, OptionContract, Transaction
 from ..store.entities.assets import Item
@@ -405,14 +405,6 @@ def spot(server, figure: str | None, closes: list[tuple[dt.date, Decimal]]) -> l
     return [(d, (c / ounces[d.year]).quantize(Decimal("0.01"))) for d, c in closes]
 
 
-def _why(error) -> said.Said | None:
-    """A source's failure as its row keeps it: the table's words by their code and values, or
-    words made outside the table as they came (S17.3.11)."""
-    if error is None or isinstance(error, said.Said):
-        return error
-    return said.of(error) if isinstance(error, Exception) else said.given(str(error))
-
-
 def refresh(server, ctx: TaskContext | None = None) -> dict:
     """Load what is missing up to today for every priced instrument."""
     dev = server.config.dev
@@ -421,8 +413,7 @@ def refresh(server, ctx: TaskContext | None = None) -> dict:
         sources = asked(s, dev)
         wanted = priced(s)
         last = last_stored(s)
-    # A source tried either answers ("ok") or fails, and then has its "error", by its code and
-    # values, which the source keeps (S17.3.11).
+    # A source tried either answers ("ok") or fails, and then has its "error".
     runs: dict[str, dict] = {r.id: {"ok": False, "used": False} for r in sources}
     # Sources whose limits would hold the refresh too long, with the seconds until they allow
     # a call: set aside for the rest of it, and a run once they allow picks up (S4.4).
@@ -480,9 +471,8 @@ def refresh(server, ctx: TaskContext | None = None) -> dict:
         run["used"] = True
         if got.outcome in ("failed", "not-listed"):
             # A bad answer fails that source for this instrument, never the refresh (S4.4).
-            run["error"] = _why(got.error) or said.said(
-                "said-source-not-listing", source=SOURCES[src.name].label, symbol=ask.symbol
-            )
+            listed = f"{SOURCES[src.name].label} does not list {ask.symbol}"
+            run["error"] = got.error or listed
             unknown[ask.key] = unknown[ask.key] and got.outcome == "not-listed"
             return False
         run["ok"] = True
@@ -517,7 +507,7 @@ def refresh(server, ctx: TaskContext | None = None) -> dict:
             src.lastRunAt = now
             if run["ok"]:
                 src.lastOkAt = now
-            said.keep(src, "lastError", run["error"] if not run["ok"] else None)
+            src.lastError = run["error"] if not run["ok"] else None
         # A miss is kept from the first refresh of a run of them: cleared by a close, by its
         # being no longer held, or by a refresh with no source to ask; one a failure left
         # unknown keeps what it had.
@@ -538,7 +528,7 @@ def refresh(server, ctx: TaskContext | None = None) -> dict:
         ctx.again(min(later.values()))
     used = [r for r in runs.values() if r["used"]]
     if used and not any(r["ok"] for r in used):
-        raise SourceError(said.written(next(r["error"] for r in used if r["error"])))
+        raise SourceError(next(r["error"] for r in used if r["error"]))
     return {"stored": stored, "unpriced": missing, "unknown": len(misses)}
 
 

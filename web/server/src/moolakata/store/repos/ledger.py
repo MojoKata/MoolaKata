@@ -852,7 +852,7 @@ def left_shown(x: ImportLeftOut) -> dict:
         "kind": x.kind,
         "amount": str(x.amount),
         "payee": x.payee,
-        "reason": said.text_of(x, "reason"),
+        "reason": said.read_text(x, "reason"),
     }
 
 

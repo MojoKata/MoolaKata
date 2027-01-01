@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import Field
 from sqlalchemy import false, select
 
-from .. import access, activity, clock, exactjson, said, settings
+from .. import access, activity, clock, exactjson, settings
 from ..courier import manage as courier_manage
 from ..errors import FieldError, Problem, refuse, refuse_all
 from ..people import owners
@@ -23,7 +23,7 @@ from ..store.entities.prices import TypedPrice as Typed
 from ..store.sortings import ordered
 from . import courier as courier_ui
 from . import save
-from .conventions import ExactRoute, IdOf, Model, Quantity, SaidText
+from .conventions import ExactRoute, IdOf, Model, Quantity
 from .deps import Caller, admin, caller, server
 from .imports import JobOut, accepted
 
@@ -74,7 +74,7 @@ class SourceRow(SourceKind):
     key: SourceKey | None
     lastRunAt: dt.datetime | None
     lastOkAt: dt.datetime | None
-    lastError: SaidText | None  # why its last run failed (S17.3.11)
+    lastError: str | None
     version: int
 
 
@@ -155,7 +155,7 @@ def _row(s, src: PriceSource) -> SourceRow:
         key=_key(s, cls) if cls.needs_key else None,
         lastRunAt=src.lastRunAt,
         lastOkAt=src.lastOkAt,
-        lastError=said.read(src, "lastError"),
+        lastError=src.lastError,
         version=src.version,
     )
 
@@ -212,9 +212,7 @@ def _courier_hosts(s, srv) -> list:
             continue
         outcome = None
         if r.lastRunAt is not None:
-            outcome = (
-                "ok" if r.lastOkAt == r.lastRunAt else (said.text_of(r, "lastError") or "failed")
-            )
+            outcome = "ok" if r.lastOkAt == r.lastRunAt else (r.lastError or "failed")
         for h in cls.hosts:
             out.append(
                 courier_ui.CourierHost(

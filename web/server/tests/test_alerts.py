@@ -58,15 +58,16 @@ CLEARED = {"resolutionCode": "alert-resolved-cleared", "resolutionText": "the ca
 
 def failing_source(server, ok_hours_ago: float, error="Tiingo refused the key (HTTP 401)"):
     with server.db.tx(unscoped="test") as s:
-        src = PriceSource(
-            createdById=SYSTEM,
-            id=ids.new_id("Src"),
-            name="tiingo",
-            enabled=True,
-            lastOkAt=clock.now() - dt.timedelta(hours=ok_hours_ago),
+        s.add(
+            PriceSource(
+                createdById=SYSTEM,
+                id=ids.new_id("Src"),
+                name="tiingo",
+                enabled=True,
+                lastOkAt=clock.now() - dt.timedelta(hours=ok_hours_ago),
+                lastError=error,
+            )
         )
-        kept.keep(src, "lastError", kept.given(error))
-        s.add(src)
 
 
 def set_source_error(server, error):
@@ -74,7 +75,7 @@ def set_source_error(server, error):
 
     with server.db.tx(unscoped="test") as s:
         src = s.scalars(select(PriceSource)).one()
-        kept.keep(src, "lastError", kept.given(error) if error else None)
+        src.lastError = error
         if error is None:
             src.lastOkAt = clock.now()
 

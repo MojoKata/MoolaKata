@@ -344,7 +344,7 @@ def _a_price_source(s):
     from moolakata.store.entities.prices import PriceSource
 
     src = PriceSource(createdById=SYSTEM, id=ids.new_id("Src"), name="counted-test", enabled=True)
-    return src, "lastErrorText", ("refused", "timed out")
+    return src, "lastError", ("refused", "timed out")
 
 
 def _a_link_row(s):
@@ -570,7 +570,7 @@ def _persons(s, owner: str, prefix: str):
     if prefix == "Src":
         return PriceSource(
             createdById=SYSTEM, id=ids.new_id("Src"), name="tiingo", enabled=True
-        ), "lastErrorText"
+        ), "lastError"
     if prefix == "Setng":
         return Setting(
             updatedById=SYSTEM, id=ids.new_id("Setng"), key="householdName", value='"Home"'

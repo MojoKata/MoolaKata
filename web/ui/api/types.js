@@ -7141,7 +7141,7 @@
  * @property {(SourceKey | null)} key
  * @property {(string | null)} lastRunAt
  * @property {(string | null)} lastOkAt
- * @property {(string | SaidOut | null)} lastError
+ * @property {(string | null)} lastError
  * @property {number} version
  */
 

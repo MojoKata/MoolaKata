@@ -30090,9 +30090,6 @@
                 "type": "string"
               },
               {
-                "$ref": "#/components/schemas/SaidOut"
-              },
-              {
                 "type": "null"
               }
             ],
