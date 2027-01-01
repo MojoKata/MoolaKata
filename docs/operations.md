@@ -216,7 +216,7 @@ made before the upgrade (`ls data/pre-upgrade/`) with `docker compose run --rm m
 restore /var/lib/moolakata/pre-upgrade/<copy>`, as §6.1 restores a backup (or the last
 backup, §6). An
 older release refuses a database that a newer one has migrated: it starts, and refuses the
-unlock with a `refusing to unlock:` line, staying locked (§5.1).
+unlock with a `refusing to unlock (server-cannot-unlock):` line, staying locked (§5.1).
 
 ## 4. Backups
 
@@ -281,7 +281,8 @@ causes:
 | the data directory is in use          | another server, or a host command, is using the same `data/`: stop it |
 
 A server that started but stays locked after the phrase was entered says why in its log
-(`refusing to unlock:`): a database from a newer release (run that release or a later one,
+(`refusing to unlock (server-cannot-unlock):`): a database from a newer release (run that
+release or a later one,
 or restore a backup made by this one), or a keyring the phrase doesn't open (the wrong
 phrase, or the keyring from another server: the line names its fingerprint).
 

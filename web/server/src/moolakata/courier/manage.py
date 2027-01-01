@@ -304,7 +304,7 @@ def poll_pairing(srv) -> bool:
         try:
             confirm(srv, by)
         except CourierError as e:
-            log.info("Courier beside this server did not take its store key yet: %s", e.code)
+            log.info("Courier beside this server did not take its store key yet (%s)", e.code)
     return True
 
 
@@ -453,7 +453,7 @@ def check(srv, ctx=None) -> None:
         try:
             confirm(srv, row.pairedById)
         except CourierError as e:
-            log.info("Courier beside this server did not take its store key yet: %s", e.code)
+            log.info("Courier beside this server did not take its store key yet (%s)", e.code)
         with srv.db.read(unscoped="courier.manage: check") as s:
             row = s.get(Courier, row.id)
     before = alerting(row)

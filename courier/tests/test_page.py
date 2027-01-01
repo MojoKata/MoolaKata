@@ -5,7 +5,6 @@ starts; forms come only from the page itself, at most 16 KB, five refused a minu
 address; its words name no product and its stylesheet keeps the app's tokens. Driven over
 HTTPS against its own listener."""
 
-import html
 import http.client
 import re
 import ssl
@@ -68,7 +67,7 @@ def test_its_page_shows_its_state_and_pairs_from_a_code(courier, listening):
 
 def test_a_code_that_is_no_code_is_refused_on_its_form(courier, listening):
     status, _, text = call(listening, "POST", "/pair", {"code": "mkp1.something"})
-    assert status == 422 and html.escape(texts.text("code-invalid")) in text
+    assert status == 422 and 'role="alert" data-code="code-invalid"' in text
     assert courier.state() == "unpaired"
 
 
@@ -76,7 +75,7 @@ def test_unpair_takes_unpair_typed_and_deletes_the_pairing(courier, listening):
     server = Server()
     server.paired(courier)
     status, _, text = call(listening, "POST", "/unpair", {"confirm": "unpair"})
-    assert status == 422 and texts.text("unpair-not-typed") in text and courier.state() == "paired"
+    assert status == 422 and 'data-code="unpair-not-typed"' in text and courier.state() == "paired"
     status, headers, _ = call(listening, "POST", "/unpair", {"confirm": "UNPAIR"})
     assert (status, headers["location"]) == (303, "/")
     assert courier.state() == "unpaired" and not courier.store.path.exists()
@@ -206,8 +205,8 @@ def test_each_state_reads_as_a_title(courier, listening, state):
 def test_a_refusal_and_a_value_are_drawn_as_text_and_an_action_in_bold():
     """S17.3.11: a refusal's words and a value go to the page escaped, as text; an action named
     elsewhere is bold, as a button's name is written."""
-    assert page._notice("<b>x</b>") == (
-        '<div class="notice bad" role="alert">&lt;b&gt;x&lt;/b&gt;</div>'
+    assert page._notice("<b>x</b>", "code-invalid") == (
+        '<div class="notice bad" role="alert" data-code="code-invalid">&lt;b&gt;x&lt;/b&gt;</div>'
     )
     assert (
         page._row("<i>", "v") == '<div class="list-item"><span class="grow">&lt;i&gt;</span>v</div>'

@@ -75,13 +75,16 @@ def _new_id(prefix: str) -> str:
 
 
 class VaultError(Exception):
-    """`kind` says what was wrong without the words: what a log may keep (S18.3.1)."""
+    """`kind` says what was wrong without the words: what a log may keep (S18.3.1); `code`, the
+    table's code of the one problem, when it has one."""
 
-    def __init__(self, message: str, kind: str = "refused"):
+    def __init__(self, message: str, kind: str = "refused", code: str | None = None):
         # A message that is a code of the table is said in its words (S17.3.11).
-        message = texts.text(message) if message in texts.TABLE else message
+        if message in texts.TABLE:
+            code, message = message, texts.text(message)
         super().__init__(message)
         self.kind = kind
+        self.code = code
 
 
 def fingerprint(key: bytes) -> str:
@@ -214,7 +217,7 @@ class Vault:
             key = words.from_words(phrase)
         except words.PhraseError as e:
             # The message may name a mistyped word, for the person typing; the kind never does.
-            raise VaultError(str(e), "not a valid phrase") from None
+            raise VaultError(str(e), "not a valid phrase", e.code) from None
         # Open, the vault's own fingerprint is the one its key gave; locked, the one beside it.
         held = self._fp or self._stored()
         if held != fingerprint(key):

@@ -27,9 +27,11 @@ def test_words_round_trip_and_catch_a_wrong_word():
     assert words.from_words([x[:4] for x in w]) == key, "the first four letters are enough"
     with pytest.raises(words.PhraseError) as e:
         words.from_words([*w[:-1], "zzzz"])
+    assert (e.value.code, e.value.values) == ("phrase-word-unknown", {"n": 12, "word": "zzzz"})
     assert str(e.value) == texts.text("phrase-word-unknown", {"n": 12, "word": "zzzz"})
-    with pytest.raises(words.PhraseError, match="must check out"):
+    with pytest.raises(words.PhraseError) as e:
         words.from_words([*w[:-1], words.wordlist()[(words.wordlist().index(w[-1]) + 1) % 2048]])
+    assert e.value.code == "phrase-checksum-mismatch"
 
 
 def test_the_vault_opens_only_with_its_words_and_makes_no_one_wait(tmp_path):

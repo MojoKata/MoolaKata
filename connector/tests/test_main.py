@@ -4,7 +4,6 @@ with its words and exit code; `serve` starting the connector and its page, or re
 the reason. Against a real MoolaKata where a command reaches it."""
 
 import json
-import logging
 import os
 import re
 import signal
@@ -417,21 +416,18 @@ def serving(at, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    ("vault", "paired", "names", "said"),
+    ("vault", "paired", "names", "address"),
     [
-        (False, False, "127.0.0.1", "no vault yet; its page makes one, https://127.0.0.1:{port}"),
-        (True, False, "", "locked, not paired; its page is port {port}"),
-        (
-            True,
-            True,
-            " connector.lan , ",
-            "locked, paired; its page is https://connector.lan:{port}",
-        ),
+        (False, False, "127.0.0.1", "https://127.0.0.1:{port}"),
+        (True, False, "", None),
+        (True, True, " connector.lan , ", "https://connector.lan:{port}"),
     ],
 )
-def test_serve_starts_locked_and_says_what_it_is(
-    at, serving, monkeypatch, caplog, vault, paired, names, said
+def test_serve_starts_locked_with_its_page_at_its_address(
+    at, serving, monkeypatch, vault, paired, names, address
 ):
+    # What it logs as it starts and stops is for a person, held to no words (S17.3.11): the
+    # state it starts in is what the test reads.
     port = reserved_port()
     monkeypatch.setenv("MOOLAKATA_CONNECTOR_PORT", str(port))
     monkeypatch.setenv("MOOLAKATA_CONNECTOR_NAMES", names)
@@ -443,12 +439,11 @@ def test_serve_starts_locked_and_says_what_it_is(
         _, public = keys.new_sealing_key()
         _, action = keys.new_action_key()
         keys.save(at / "pairing.json", keys.make("https://127.0.0.1:9", "f" * 64, action, public))
-    caplog.set_level(logging.INFO)
     assert main.main(["serve"]) == 0
-    logged = [r.getMessage() for r in caplog.records if r.name == "root"]
-    assert logged[0] == f"Connector {main.VERSION}: " + said.format(port=port)
-    assert logged[-1] == "stopped"
     assert len(serving) == 1 and serving[0].server_address[1] == port
+    core = serving[0].RequestHandlerClass.page.core
+    assert core.page == (address.format(port=port) if address else None)
+    assert core.vault.exists() is vault and (core.pairing is not None) is paired
     assert (at / "tls" / "cert.pem").exists()
 
 

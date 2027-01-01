@@ -147,7 +147,7 @@ class Page:
                 )
             )
         rows.append(_row("Version", e(f"{VERSION} · protocol {PROTOCOL}")))
-        notice = _notice(texts.text(refused)) if refused else ""
+        notice = _notice(texts.text(refused), refused) if refused else ""
         return self.page(title, sub, notice + "".join(rows) + self._actions(state), status)
 
     def _actions(self, state: str) -> str:
@@ -244,5 +244,10 @@ def _pill(state: str, unlocked: bool) -> str:
     return f'<span class="pill{look}">{words}</span>'
 
 
-def _notice(message: str | None) -> str:
-    return f'<div class="notice bad" role="alert">{e(message)}</div>' if message else ""
+def _notice(message: str | None, code: str | None = None) -> str:
+    """A refusal above the page, its code on its element (`data-code`), so a test reads the
+    code, never the words (S17.3.11)."""
+    if not message:
+        return ""
+    coded = f' data-code="{e(code)}"' if code else ""
+    return f'<div class="notice bad" role="alert"{coded}>{e(message)}</div>'

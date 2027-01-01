@@ -95,7 +95,8 @@ def test_a_database_from_a_newer_release_is_refused_at_the_unlock(
     locked, master_key, monkeypatch, caplog
 ):
     """S13.6: the database is read only once the phrase opens it, so a newer release's is
-    refused at the unlock, said in a `refusing to unlock:` line, and the server stays locked."""
+    refused at the unlock, its log line naming the refusal's code, and the server stays
+    locked."""
     from moolakata.store import migrate
 
     srv, c = locked
@@ -103,10 +104,7 @@ def test_a_database_from_a_newer_release_is_refused_at_the_unlock(
     words = " ".join(phrase.to_words(master_key))
     r = c.post("/ui/api/unlock", json={"phrase": words}, headers={"Origin": ORIGIN})
     assert (r.status_code, r.json()["code"]) == (503, "server-cannot-unlock"), r.text
-    assert any(
-        m.startswith("refusing to unlock: ") and "from a newer release" in m
-        for m in caplog.messages
-    )
+    assert [r.args[0] for r in caplog.records if r.levelname == "ERROR"] == ["server-cannot-unlock"]
     assert srv.store is None and c.get("/healthz").json() == {"status": "locked"}
 
 

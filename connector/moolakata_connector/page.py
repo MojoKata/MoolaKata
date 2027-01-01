@@ -307,8 +307,28 @@ def words_field(label: str = "The vault’s words") -> str:
     )
 
 
+class Refusal(str):
+    """A refusal's words that keep its code, which its notice carries (`data-code`), so a test
+    reads the code, never the words (S17.3.11)."""
+
+    code: str | None = None
+
+    def __new__(cls, said: str, code: str | None) -> Refusal:
+        out = super().__new__(cls, said)
+        out.code = code
+        return out
+
+
+def refusal(code: str, values: dict | None = None) -> Refusal:
+    return Refusal(texts.text(code, values), code)
+
+
 def notice(message: str | None) -> str:
-    return f'<div class="notice bad" role="alert">{e(message)}</div>' if message else ""
+    if not message:
+        return ""
+    code = getattr(message, "code", None)
+    coded = f' data-code="{e(code)}"' if code else ""
+    return f'<div class="notice bad" role="alert"{coded}>{e(message)}</div>'
 
 
 def _ago(t: float | None) -> str:
@@ -467,8 +487,13 @@ class Handler(BaseHTTPRequestHandler):
         phrase = form.get("words", "")
         vault = self.page.core.vault
         if not self.page.may_try(self.client_address[0]):
-            log.warning("words tried too often on its page from %s", self.client_address[0])
-            self.refused = texts.text("tries-too-many")
+            # The log names the refusal's code beside the address (S18.3.3).
+            log.warning(
+                "words tried too often on its page from %s (%s)",
+                self.client_address[0],
+                "tries-too-many",
+            )
+            self.refused = refusal("tries-too-many")
             return None
         try:
             if unlock and vault.locked:
@@ -477,8 +502,14 @@ class Handler(BaseHTTPRequestHandler):
                 vault.check(phrase)
         except VaultError as err:
             self.page.wrong(self.client_address[0])
-            log.warning("wrong words on its page from %s: %s", self.client_address[0], err.kind)
-            self.refused = str(err)
+            # The address and the kind, and the refusal's code: never a word typed (S18.3.3).
+            log.warning(
+                "wrong words on its page from %s: %s (%s)",
+                self.client_address[0],
+                err.kind,
+                err.code,
+            )
+            self.refused = Refusal(str(err), err.code)
             return None
         return phrase
 
