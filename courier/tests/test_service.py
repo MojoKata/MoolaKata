@@ -218,19 +218,34 @@ def test_an_asker_gone_before_its_answer_or_a_read_that_fails_leaves_the_socket_
     monkeypatch.setattr(sock, "handle", real)
     assert sock.ask(path, {"command": "status"})["state"] == "unpaired"
     # A request that cannot be read is dropped, the connection closed with no answer: the
-    # asker sees it reset (its request unread) or closed.
-    failed, recv = [], sock._recv
+    # asker sees it reset (its request unread), closed, or, when the drop comes before the
+    # asker has written (a busy machine), its write refused (a broken pipe). Each order is
+    # made here, never left to the scheduler; the next request is served after each.
+    failed, armed, dropped, recv = [], [True], threading.Event(), sock._recv
 
     def broken(conn):
-        if threading.current_thread().name == "courier-socket" and not failed:
+        if threading.current_thread().name == "courier-socket" and armed:
+            armed.pop()  # one drop for each case
             failed.append(1)
+            dropped.set()
             raise ConnectionResetError(104, "Connection reset by peer")
         return recv(conn)
 
     monkeypatch.setattr(sock, "_recv", broken)
-    with pytest.raises((ConnectionResetError, ValueError)):
+    with pytest.raises((ConnectionError, ValueError)):
         sock.ask(path, {"command": "status"})
-    assert failed and sock.ask(path, {"command": "status"})["state"] == "unpaired"
+    assert failed == [1] and sock.ask(path, {"command": "status"})["state"] == "unpaired"
+    dropped.clear()
+    armed.append(True)
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as c:
+        c.connect(str(path))
+        assert dropped.wait(5), "the socket dropped the request before it was written"
+        with pytest.raises((ConnectionError, ValueError)):
+            # The write refused, or, were it taken before the close, no answer but the close.
+            c.sendall(b'{"command": "status"}\n')
+            if not c.recv(1):
+                raise ValueError("closed with no answer")
+    assert failed == [1, 1] and sock.ask(path, {"command": "status"})["state"] == "unpaired"
 
 
 def test_the_socket_stops_serving_once_it_is_shut(courier, tmp_path):

@@ -533,7 +533,8 @@ WORDS = {kind: _fixed_words(t) for kind, t in TEXT.items()}
 def _columns(s, c: Caller, q, text: str | None):
     """The list's column filters (S12.2.13): When by the day in the reader's time zone,
     Affected by what an entry is about (a kind, or one of a kind), and Action by its kind's own
-    words or the name of what it is about."""
+    words or the name of what it is about, or, for a kind retired from the table, by the words
+    it was recorded with."""
     if not text:
         return q
 
@@ -558,6 +559,12 @@ def _columns(s, c: Caller, q, text: str | None):
         plan = func.json_extract(Activity.detail, "$.plan")  # a gift plan as named then
         return or_(
             Activity.kind.in_(kinds),
+            # A kind retired from the table has no words of its own left: its entry reads as
+            # recorded (`render`), so Action matches those words (S12.2.13, S17.3.11).
+            and_(
+                Activity.kind.not_in(sorted(WORDS)),
+                listfilter.text_sql(Activity.text, op, words, exact),
+            ),
             *(
                 and_(Activity.subjectKind == k, Activity.subjectId.in_(v))
                 for k, v in sorted(named.items())
