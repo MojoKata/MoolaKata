@@ -18,8 +18,9 @@ from decimal import Decimal
 from sqlalchemy import and_, false, func, insert, select, update
 from sqlalchemy.orm import Session
 
-from .. import clock, ids, options, valuation
+from .. import clock, ids, options, valuation, words
 from ..projections import taxtables
+from ..said import Said, kept, stored
 from ..store.entities.accounts import Account, Holding, Instrument, OptionContract, Transaction
 from ..store.entities.assets import Item
 from ..store.entities.prices import Price, PriceSource, WatchedInstrument
@@ -471,7 +472,9 @@ def refresh(server, ctx: TaskContext | None = None) -> dict:
         run["used"] = True
         if got.outcome in ("failed", "not-listed"):
             # A bad answer fails that source for this instrument, never the refresh (S4.4).
-            listed = f"{SOURCES[src.name].label} does not list {ask.symbol}"
+            listed = words.entry(
+                "said-price-not-listed", label=SOURCES[src.name].label, symbol=ask.symbol
+            )
             run["error"] = got.error or listed
             unknown[ask.key] = unknown[ask.key] and got.outcome == "not-listed"
             return False
@@ -507,7 +510,7 @@ def refresh(server, ctx: TaskContext | None = None) -> dict:
             src.lastRunAt = now
             if run["ok"]:
                 src.lastOkAt = now
-            src.lastError = run["error"] if not run["ok"] else None
+            keep_error(src, None if run["ok"] else run.get("error"))
         # A miss is kept from the first refresh of a run of them: cleared by a close, by its
         # being no longer held, or by a refresh with no source to ask; one a failure left
         # unknown keeps what it had.
@@ -528,8 +531,23 @@ def refresh(server, ctx: TaskContext | None = None) -> dict:
         ctx.again(min(later.values()))
     used = [r for r in runs.values() if r["used"]]
     if used and not any(r["ok"] for r in used):
-        raise SourceError(next(r["error"] for r in used if r["error"]))
+        first = next(r["error"] for r in used if r.get("error"))
+        raise SourceError(first["code"], **first["values"])
     return {"stored": stored, "unpriced": missing, "unknown": len(misses)}
+
+
+def keep_error(src: PriceSource, error: dict | None) -> None:
+    """A source's last failure kept as a stored message: its code, its values and the words
+    made now (S17.3.11); none once it answers."""
+    said = Said(error["code"], error["values"]) if error else None
+    src.lastErrorCode, src.lastErrorValues, src.lastErrorText = kept(said)
+
+
+def last_error(src: PriceSource) -> str | None:
+    """A source's last failure in words: made again from its code while the table makes
+    them, else the words kept with it (S17.3.11)."""
+    x = stored(src.lastErrorCode, src.lastErrorValues, src.lastErrorText)
+    return x.plain() if isinstance(x, Said) else x
 
 
 def status(s: Session, dev: bool, viewer: str) -> dict:

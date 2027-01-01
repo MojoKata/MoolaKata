@@ -32,6 +32,36 @@ def said(code: str, **values: Any) -> Said:
     return Said(code, values)
 
 
+class Reason(Exception):
+    """A failure whose reason another message gives (why a release could not be fetched, why
+    a host is refused): its code of the table and its values, its words the table's, and as an
+    entry, the value a message names its reason by (`{why, list}`, S17.3.11)."""
+
+    def __init__(self, code: str, /, **values: Any) -> None:
+        assert words.known(code), code
+        self.code, self.values = code, values
+        super().__init__(words.text(code, values))
+
+    @property
+    def entry(self) -> dict[str, Any]:
+        return words.entry(self.code, **self.values)
+
+
+def entry_of(e: Exception) -> dict[str, Any]:
+    """An error's words as an entry of a list value: by its own code and values while the
+    table makes them (a Reason's, a client's `reason`), else its words as they came, one value
+    kept verbatim (S17.3.11)."""
+    code = getattr(e, "reason", None) or getattr(e, "code", None)
+    if getattr(e, "said", None) is None and isinstance(code, str) and words.known(code):
+        return words.entry(code, **(getattr(e, "values", None) or {}))
+    return words.entry("said-words", words=str(getattr(e, "message", None) or e))
+
+
+def text_of(x: Said | None) -> str | None:
+    """Words as one text, or None when there are none."""
+    return None if x is None else x.plain()
+
+
 def kept(x: Said | None) -> tuple[str | None, str, str | None]:
     """Words as a row keeps them (an alert's, a document's failed reading, a mail's): their
     code, their values as JSON, a value no JSON holds (a date, an amount) as its text, as the

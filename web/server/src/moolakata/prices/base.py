@@ -9,13 +9,15 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import ClassVar
 
+from ..said import Reason
 from ..tasks import TaskError
 
 SOURCES: dict[str, type[TickerSource]] = {}
 
 
-class SourceError(TaskError):
-    """A source's failure, worded so Settings can show it (no keys, names or amounts)."""
+class SourceError(Reason, TaskError):
+    """A source's failure, said so Settings can show it (no keys, names or amounts): a reason
+    of the table's, by its code and values (S17.3.11)."""
 
 
 class NotListed(SourceError):

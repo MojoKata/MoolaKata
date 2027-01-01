@@ -47,7 +47,7 @@ class Broken(TickerSource):
     classes = frozenset({"etf"})
 
     def history(self, ref, start, end):
-        raise SourceError("Broken answered HTTP 500")
+        raise SourceError("said-words", words="Broken answered HTTP 500")
 
 
 @register
@@ -119,8 +119,11 @@ def test_refresh_falls_back_records_errors_and_stores_once(server):
     assert result["stored"] > 10
     with server.db.read(unscoped="test") as s:
         rows = {r.name: r for r in s.scalars(select(PriceSource))}
-        assert rows["broken-test"].lastError == "Broken answered HTTP 500"
-        assert rows["stub"].lastOkAt is not None and rows["stub"].lastError is None
+        assert (rows["broken-test"].lastErrorCode, rows["broken-test"].lastErrorText) == (
+            "said-words",
+            "Broken answered HTTP 500",
+        )
+        assert rows["stub"].lastOkAt is not None and rows["stub"].lastErrorCode is None
         n = s.scalar(select(func.count()).select_from(Price))
         p = pricing.stored_closes(s, [inst_id], TODAY)[inst_id]
         assert p.source == "close" and not p.stale
@@ -151,7 +154,7 @@ def test_an_unreadable_answer_falls_back_like_a_failure(server):
     assert pricing.refresh(server)["stored"] > 10
     with server.db.read(unscoped="test") as s:
         rows = {r.name: r for r in s.scalars(select(PriceSource))}
-        assert rows["garbled-test"].lastError == "an answer it could not read"
+        assert rows["garbled-test"].lastErrorCode == "said-price-unread"
 
 
 def test_only_what_is_held_is_priced(server):
@@ -1039,7 +1042,7 @@ def test_a_refresh_asks_each_source_for_what_is_missing_and_stores_it(server, mo
     assert closes[xag.id].price == (D("27.50") / silver).quantize(D("0.01"))
     assert (rows[idle.id].lastRunAt, rows[idle.id].lastOkAt) == (None, None)
     for x in (keyed, rec):
-        assert (rows[x.id].lastRunAt, rows[x.id].lastOkAt, rows[x.id].lastError) == (
+        assert (rows[x.id].lastRunAt, rows[x.id].lastOkAt, rows[x.id].lastErrorCode) == (
             MONDAY, MONDAY, None)  # fmt: skip
 
 
@@ -1089,8 +1092,12 @@ def test_a_symbol_no_source_knows_is_recorded_until_its_first_close(server, mond
             r.txn(acct, i, _d(10, 1))
         r.price(known, _d(10, 9))
         flaky.priceMissedAt = sold.priceMissedAt = earlier  # an earlier refresh's
-    ANSWERS.update({"VTIX": NotListed("Recorder does not list VTIX"),
-                    "FLAKY": SourceError("Recorder answered HTTP 500")})  # fmt: skip
+    ANSWERS.update(
+        {
+            "VTIX": NotListed("said-price-not-listed", label="Recorder", symbol="VTIX"),
+            "FLAKY": SourceError("said-words", words="Recorder answered HTTP 500"),
+        }
+    )
 
     def missed():
         with server.db.read(unscoped="test") as s:
@@ -1234,7 +1241,7 @@ def test_settings_prices_lists_each_source_in_the_order_it_was_added_with_its_ke
         idle = r.source("idle-test", enabled=False, createdAt=MONDAY)
         recorder = r.source("recorder-test", {"equity": 2, "etf": 1}, createdAt=MONDAY - 3 * day,
                             lastRunAt=MONDAY, lastOkAt=MONDAY - day,
-                            lastError="Recorder answered HTTP 500")  # fmt: skip
+                            lastErrorText="Recorder answered HTTP 500")  # fmt: skip
         keyed = r.source("keyed-test", createdAt=MONDAY - 2 * day)
         tiingo = r.source("tiingo", createdAt=MONDAY - 4 * day)
         massive = r.source("massive", enabled=False, createdAt=MONDAY - day)
@@ -1381,7 +1388,7 @@ def test_a_source_whose_limits_would_hold_the_refresh_long_is_set_aside_till_a_l
     assert len(asked) == 2
     with server.db.read(unscoped="test") as s:
         rows = {x.id: x for x in s.scalars(select(PriceSource))}
-    assert (rows[keyed.id].lastRunAt, rows[keyed.id].lastError) == (None, None)
+    assert (rows[keyed.id].lastRunAt, rows[keyed.id].lastErrorCode) == (None, None)
     assert rows[rec.id].lastOkAt == MONDAY
 
 
@@ -1400,7 +1407,12 @@ def test_a_source_that_fails_for_one_instrument_is_still_ok(server, monday, capl
         acct = r.account()
         for symbol in ("VTI", "VTX"):
             r.txn(acct, r.inst(symbol, "etf"), _d(10, 1))
-    ANSWERS.update({"VTI": [(_d(10, 9), D(250))], "VTX": SourceError("Recorder answered 500")})
+    ANSWERS.update(
+        {
+            "VTI": [(_d(10, 9), D(250))],
+            "VTX": SourceError("said-words", words="Recorder answered 500"),
+        }
+    )
     with caplog.at_level("WARNING", logger="moolakata.prices"):
         assert pricing.refresh(server) == {"stored": 1, "unpriced": 0, "unknown": 0}
     assert sorted(x.getMessage() for x in caplog.records if x.name == "moolakata.prices") == [
@@ -1409,9 +1421,12 @@ def test_a_source_that_fails_for_one_instrument_is_still_ok(server, monday, capl
     ]
     with server.db.read(unscoped="test") as s:
         rows = {x.id: x for x in s.scalars(select(PriceSource))}
-    assert rows[broken.id].lastError == "Broken answered HTTP 500"
-    assert rows[garbled.id].lastError == "an answer it could not read"
-    assert rows[rec.id].lastError is None and rows[rec.id].lastOkAt == MONDAY
+    assert (rows[broken.id].lastErrorCode, rows[broken.id].lastErrorText) == (
+        "said-words",
+        "Broken answered HTTP 500",
+    )
+    assert rows[garbled.id].lastErrorCode == "said-price-unread"
+    assert rows[rec.id].lastErrorCode is None and rows[rec.id].lastOkAt == MONDAY
     ANSWERS["VTX"] = Stopping()
     with pytest.raises(Stopping):
         pricing.refresh(server)

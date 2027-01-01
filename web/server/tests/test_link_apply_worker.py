@@ -402,7 +402,7 @@ def test_an_unlocked_inbox_full_with_its_release_ready_says_its_worker_couldnt_a
     open_copy()
     with server.db.read(unscoped="test") as s:
         why = workers.blocked(server, s.get(Link, link_id))
-    assert why == "inbox full: its worker could not apply it"
+    assert why.plain() == "inbox full: its worker could not apply it"
 
 
 def test_a_full_inbox_without_a_worker_asks_for_the_registry_alone(server, setup, monkeypatch):  # noqa: F811
@@ -648,5 +648,8 @@ def test_a_workers_folder_past_its_size_is_alerted_to_admins(server, locked, mon
     monkeypatch.setattr(workers, "WORKER_ALERT_BYTES", 10)
     got = [a for a in alerts.evaluate(server) if a.kind == "link-worker-large"]
     assert [(a.titleCode, json.loads(a.titleValues)) for a in got] == [
-        ("alert-link-worker-title", {"name": "doe-parents", "gb": "0.0"})
+        (
+            "alert-link-worker-title",
+            {"name": [msg.entry("said-name", name="doe-parents")], "gb": 10 / 1024**3},
+        )
     ]

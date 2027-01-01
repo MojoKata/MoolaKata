@@ -171,7 +171,10 @@ def test_a_kind_without_words_reads_as_its_actor_and_kind():
 
 # What every writer of a kind records, by key, for the kinds whose words name it.
 RECORDED = {"count": 2, "allow": "read", "added": 3, "source": "Tiingo", "fingerprint": "ab12",
-            "from": "Food", "to": "Groceries", "name": "Rent", "tool": "list_accounts",
+            "from": "Food", "to": "Groceries",
+            "keptFrom": [{"code": "said-keep-parents", "values": {}}],
+            "keptTo": [{"code": "said-years", "values": {"n": 7}}],
+            "name": "Rent", "tool": "list_accounts",
             "why": "restart", "files": 1200, "key": "cd34", "documents": 2, "secrets": 1,
             "subject": "Welcome", "gift": "Kite", "budget": "the budget from 2026",
             "plan": "Lisa's birthday", "changes": [["the status", "idea", "bought"]],

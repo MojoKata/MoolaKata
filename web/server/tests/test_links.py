@@ -57,7 +57,9 @@ def link(srv, peer_url, peer_key, state="active", role="inviter") -> str:
 def refusing_shown(srv, why: str) -> bool:
     """Whether an open alert says a link with no name yet refused what it sent for `why`, in
     the words the Alerts screen reads from its code and values (S12.11.1, S17.3.11)."""
-    said = msg.text("alert-link-refusing-title", {"name": "A linked server", "refusal": why})
+    said = msg.text(
+        "alert-link-refusing-title", {"name": [msg.entry("said-linked-server")], "refusal": why}
+    )
     with srv.db.read(unscoped="test") as s:
         rows = s.scalars(select(Alert).where(Alert.resolvedAt.is_(None)))
         return said in {alerts.title_of(a) for a in rows}
@@ -503,11 +505,17 @@ def test_a_refusing_link_is_alerted_even_while_paused_and_never_as_unreachable(s
     assert set(causes) == {"link-refusing", "source-failing"}
     assert causes["link-refusing"].title == Said(
         "alert-link-refusing-title",
-        {"name": "doe-parents", "refusal": "change 3 is not in the shape of a change"},
+        {
+            "name": [msg.entry("said-name", name="doe-parents")],
+            "refusal": "change 3 is not in the shape of a change",
+        },
     )
     assert causes["link-refusing"].key == f"link-refused:{paused}"
     unreached = causes["source-failing"].title
-    assert (unreached.code, unreached.values["name"]) == ("alert-link-unreached-title", "ortiz-cpa")
+    assert (unreached.code, unreached.values["name"]) == (
+        "alert-link-unreached-title",
+        [msg.entry("said-name", name="ortiz-cpa")],
+    )
 
 
 def test_a_pause_is_told_to_the_peer_and_ending_reaches_the_other_side(admins):

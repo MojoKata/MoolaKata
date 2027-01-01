@@ -397,10 +397,10 @@ def test_settings_names_only_the_viewers_own_watchlist_among_symbols_priced(admi
 @pytest.mark.parametrize(
     ("minutes", "code", "values"),
     [
-        (0, "setting-too-small", {"least": "15m"}),
-        (10, "setting-too-small", {"least": "15m"}),
-        (50, "setting-not-in-steps", {"each": "15m"}),
-        (1455, "setting-too-large", {"most": "1d"}),
+        (0, "setting-duration-too-small", {"least": 900}),
+        (10, "setting-duration-too-small", {"least": 900}),
+        (50, "setting-duration-not-in-steps", {"each": 900}),
+        (1455, "setting-duration-too-large", {"most": 86400}),
         (True, "setting-duration", {}),
     ],
 )

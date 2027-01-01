@@ -20,6 +20,7 @@ from moolakata.ids import SYSTEM
 from moolakata.links import workers
 from moolakata.middleware import RELEASE_BUNDLE_LIMIT, BodyLimit
 from moolakata.releases import attest, bundle, bundle_name, catalog, machine_arch
+from moolakata.said import text_of
 from moolakata.store.entities.links import Link
 
 ARCH = machine_arch()
@@ -387,7 +388,7 @@ def test_a_server_of_an_architecture_no_release_is_built_for_takes_an_upload_bui
     _set(server, link_id, peerVersion="1.6.0", peerBuild=_build(tmp_path, data))
     r = workers.release(server, _link(server, link_id))
     assert (r.state, r.mark) == (workers.NO_ARCH, "missing")
-    assert r.missing("doe-parents") == (
+    assert r.missing("doe-parents").plain() == (
         "doe-parents runs version 1.6.0, and no release is built for riscv64, this server's "
         "architecture: upload a build made for it in Settings › Linked Servers."
     )
@@ -445,11 +446,11 @@ def test_a_source_that_reports_no_build_is_drawn_by_the_upload_an_admin_chose(
     _set(server, link_id, peerVersion="1.6.1-dev")
     r = workers.release(server, _link(server, link_id))
     assert r.state == workers.NO_BUILD
-    assert r.missing("doe-parents") == (
+    assert r.missing("doe-parents").plain() == (
         "doe-parents reports no build: upload its build in Releases and choose it from its "
         "version's (missing) menu."
     )
-    assert r.step() == (
+    assert r.step().plain() == (
         "it reports no build: upload its build in Releases and choose it from its version's "
         "(missing) menu"
     )
@@ -640,13 +641,13 @@ def test_a_bundle_this_server_cannot_install_is_refused_at_the_bundle(
     data = _bundle(tmp_path, "1.6.0-dev")
 
     def no_room(*a, **kw):
-        raise bundle.BundleError("no room left on the data volume")
+        raise bundle.BundleError("said-words", words="no room left")
 
     monkeypatch.setattr(bundle, "install", no_room)
     r = _upload(admin, data, unattested=True)
     assert (r.status_code, _errors(r)) == (422, [("bundle", "bundle-unusable")])
     assert r.json()["errors"][0]["message"] == (
-        msg.text("bundle-unusable", {"why": "no room left on the data volume"})
+        msg.text("bundle-unusable", {"why": [msg.entry("said-words", words="no room left")]})
     )
     assert _entry(server, "1.6.0-dev") is None
 
@@ -672,7 +673,7 @@ def test_a_bundles_body_is_up_to_a_bundles_size_and_never_counted_in_memory():
     [
         (
             workers.FAILED,
-            "Courier is not paired",
+            msg.entry("said-fetch-courier-unpaired"),
             "version 1.6.0 could not be fetched (Courier is not paired): upload it in Settings › "
             "Linked Servers",
         ),
@@ -705,7 +706,7 @@ def test_a_bundles_body_is_up_to_a_bundles_size_and_never_counted_in_memory():
 def test_the_sync_line_names_upload_as_a_way_to_supply_the_release(state, why, step):
     """S11.9.5.5, S11.10.4: at the inbox's cap, every release that cannot run but one on its
     way names upload, a failed download's reason first, and never the product's name."""
-    assert workers.Release("1.6.0", state, why).step() == step
+    assert text_of(workers.Release("1.6.0", state, why).step()) == step
 
 
 def test_a_releases_mark_is_uploaded_missing_or_none():
@@ -744,7 +745,7 @@ def test_a_releases_mark_is_uploaded_missing_or_none():
         ),
         (
             workers.FAILED,
-            "Courier is not paired",
+            msg.entry("said-fetch-courier-unpaired"),
             "doe-parents runs version 1.6.0, which could not be fetched (Courier is not paired): "
             "upload it in Settings › Linked Servers.",
         ),
@@ -752,6 +753,8 @@ def test_a_releases_mark_is_uploaded_missing_or_none():
 )
 def test_the_window_says_one_problem_and_its_action(state, why, said):
     """S12.10.6: whole, as the window shows it, never the product's name."""
-    assert workers.Release("1.6.0", state, why).missing("doe-parents") == said
+    assert text_of(workers.Release("1.6.0", state, why).missing("doe-parents")) == said
     if said:
-        assert workers.Release("1.6.0", state, why).missing().startswith("The linked server ")
+        assert (
+            workers.Release("1.6.0", state, why).missing().plain().startswith("The linked server ")
+        )

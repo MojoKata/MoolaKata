@@ -11,6 +11,7 @@ from sqlalchemy import false, select
 
 from .. import activity
 from .. import categories as cats
+from .. import words as text_words
 from ..errors import Problem, refuse, refuse_all, text_problems
 from ..store import scoping
 from ..store.entities.accounts import Account, Category
@@ -232,8 +233,12 @@ def _why_not(ctx, cat: Category) -> str:
     return "admins-only-in-use"
 
 
-def _years(n: int | None) -> str:
-    return "its parent's, or for ever" if n is None else f"{n} year{'' if n == 1 else 's'}"
+def _years(n: int | None) -> list:
+    """How long a category keeps its documents, as its Activity's value: its years, or its
+    parent's when none is set, an entry of the table's (S17.3.11)."""
+    if n is None:
+        return [text_words.entry("said-keep-parents")]
+    return [text_words.entry("said-years", n=n)]
 
 
 def _category_update(ctx, cat: Category, body: CategoryRecord) -> None:
@@ -294,7 +299,8 @@ def _category_update(ctx, cat: Category, body: CategoryRecord) -> None:
             "retention",
             cat,
             name=now,
-            **{"from": _years(before["keepDocumentsYears"]), "to": _years(body.keepDocumentsYears)},
+            keptFrom=_years(before["keepDocumentsYears"]),
+            keptTo=_years(body.keepDocumentsYears),
         )
 
 

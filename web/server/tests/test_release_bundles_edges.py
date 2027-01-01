@@ -19,7 +19,6 @@ from test_release_bundles import (  # noqa: F401 - the fixtures
     signer,
 )
 
-from moolakata import words as msg
 from moolakata.releases import attest, bundle, catalog
 
 
@@ -191,12 +190,12 @@ def test_no_release_is_fetched_for_an_architecture_none_is_built_for(server, mon
 @pytest.mark.parametrize(
     ("error", "said"),
     [
-        (OSError("disk full"), "it could not be downloaded (OSError)"),
+        (OSError("disk full"), {"code": "said-fetch-download-failed", "values": {}}),
         (catalog.Refused("release-attested", version="1.7.0"),
-         msg.text("release-attested", {"version": "1.7.0"})),
+         {"code": "release-attested", "values": {"version": "1.7.0"}}),
     ],
 )  # fmt: skip
-def test_a_background_fetch_says_an_unexpected_failure_by_its_kind(
+def test_a_background_fetch_keeps_an_unexpected_failure_by_its_code_its_kind_logged_alone(
     server, monkeypatch, error, said
 ):
     def broken(srv, version, trust=None, build=None):

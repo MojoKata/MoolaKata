@@ -11,6 +11,7 @@ from test_accounts import new_account
 from moolakata import words as msg
 from moolakata.bitcoin import keys
 from moolakata.ids import SYSTEM
+from moolakata.said import Said
 
 # The BIP84, BIP49 and BIP44 test wallets ("abandon abandon … about"), whose addresses are
 # published with those standards.
@@ -329,7 +330,7 @@ class Fake:
         self.asked: list[list[str]] = []
 
     def test(self):
-        return "Fake answered: block 1"
+        return Said("said-words", {"words": "Fake answered: block 1"})
 
     def history(self, addresses):
         self.asked.append(addresses)
@@ -417,7 +418,9 @@ def test_a_failing_source_says_what_to_fix_without_naming_an_address(server, jan
 
     class Down:
         def history(self, addresses):
-            raise sources.SourceError("https://mempool.space/api did not answer (ConnectTimeout).")
+            raise sources.SourceError(
+                "said-words", words="https://mempool.space/api did not answer (ConnectTimeout)."
+            )
 
     monkeypatch.setattr(sync, "source", lambda srv, s, a=None: Down())
     r = jane.post(f"/ui/api/accounts/{w['id']}/wallet/sync")
