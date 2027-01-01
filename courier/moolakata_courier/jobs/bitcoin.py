@@ -299,7 +299,9 @@ class Esplora:
     def _get(self, path: str):
         try:
             r = self.client.get(self.src.url + path)
-        except egress.Refused:
+        except egress.Coded:
+            # The guard's refusal, or an answer past its ceiling or in an encoding Courier does
+            # not read: passed on by its own code, never as the source's silence (S17.3.11).
             raise
         except httpx.HTTPError as e:
             # The error's kind only: its text may carry the URL, which names an address.
@@ -574,7 +576,7 @@ class BitcoinNode:
         )
         try:
             r = self.client.post(url, json=body, timeout=timeout)
-        except egress.Refused:
+        except egress.Coded:  # by its own code, as an explorer's (`_get`)
             raise
         except httpx.HTTPError as e:
             raise Failed("rpc-silent", error=type(e).__name__) from None

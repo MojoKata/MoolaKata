@@ -392,6 +392,22 @@ def test_an_explorers_failure_says_what_to_fix_without_naming_an_address(answer,
     assert FIRST not in got.value.message
 
 
+@pytest.mark.parametrize(
+    "answer",
+    [
+        egress.TooLarge("answer-too-large", host="mempool.space", most=egress.MAX_ANSWER),
+        egress.EncodingRefused("encoding-refused", host="mempool.space", coding="br"),
+    ],
+)
+def test_an_explorers_answer_courier_does_not_read_is_said_by_its_own_code(answer):
+    """S17.3.11: past its ceiling, or in an encoding Courier does not read: the explorer
+    answered, so never said as its silence."""
+    e = _esplora(lambda url: httpx.Response(200, text="1") if url.endswith("height") else answer)
+    with pytest.raises(Refused) as got:
+        _run_with(e, [FIRST])
+    assert (got.value.code, got.value.values) == (answer.code, answer.values)
+
+
 def test_the_guards_refusal_is_passed_on_as_it_is():
     """Never read as the explorer's silence: the guard's own words, by its code."""
     refused = egress.Refused("host-refused", host="mempool.space", kind="private")
@@ -1043,6 +1059,12 @@ def test_an_electrum_servers_refusal_names_what_it_refused():
             egress.Refused("host-refused", host="node.lan", kind="own"),
             "host-refused",
             {"host": "node.lan", "kind": "own"},
+        ),
+        # An answer it gave that Courier does not read, never said as its silence.
+        (
+            egress.TooLarge("answer-too-large", host="node.lan", most=egress.MAX_ANSWER),
+            "answer-too-large",
+            {"host": "node.lan", "most": egress.MAX_ANSWER},
         ),
     ],
 )

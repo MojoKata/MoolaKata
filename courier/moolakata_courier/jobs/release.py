@@ -57,7 +57,9 @@ def _get(client: httpx.Client, url: str) -> httpx.Response:
             raise _failed("github-elsewhere")
         try:
             r = client.send(client.build_request("GET", url), stream=True)
-        except egress.Refused as e:
+        except egress.Coded as e:
+            # The guard's refusal, or an answer past its ceiling or in an encoding Courier does
+            # not read: said by its own code, never as GitHub not reached (S17.3.11).
             raise _failed(e.code, **e.values) from None
         except httpx.HTTPError as e:
             raise _failed("github-unreached", kind=type(e).__name__) from None
