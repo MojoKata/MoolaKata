@@ -23752,6 +23752,7 @@
               "figure-percent-invalid",
               "figure-shipped",
               "figure-unknown",
+              "figure-yesno-invalid",
               "file-column-missing",
               "file-copy-key-missing",
               "file-damaged",
@@ -24880,6 +24881,7 @@
                   "figure-percent-invalid",
                   "figure-shipped",
                   "figure-unknown",
+                  "figure-yesno-invalid",
                   "file-column-missing",
                   "file-copy-key-missing",
                   "file-damaged",
@@ -27979,6 +27981,20 @@
             },
             "title": "Distributions",
             "type": "array"
+          },
+          "rmdWaived": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/SaidOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rmdwaived"
           },
           "rmds": {
             "items": {

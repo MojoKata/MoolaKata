@@ -29,3 +29,9 @@ every span; from 2020, 72 for those born July 1, 1949 or later; from 2023, 73 bo
 and 75 born 1960 or later. A half-year age is reached six months after that birthday. The table
 is the one of 2002 through 2021, ages 70 to 115 and over, and the one of 2022 from then on, 72 to
 120 and over. Tax books read their own year's; projections read this year's.
+
+## RMDs waived {#rmds-waived}
+
+On in a year whose required minimum distributions the law waived: 2020's, by §2203 of the
+Coronavirus Aid, Relief, and Economic Security Act, and no other year as shipped. A tax book of that year owes no RMD and says so; a projection takes
+none in that year. Switch it on for another year if a law waives that year's too.

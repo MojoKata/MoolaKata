@@ -293,6 +293,8 @@ def test_rmd_years():
             [70.5] * 4 if y <= 2019 else [70.5, 72, 72, 72] if y <= 2022 else [70.5, 72, 73, 75]
         ), y
         assert rows(y) == ((70, 46) if y <= 2021 else (72, 49)), y
+        # The CARES Act §2203 waived 2020's RMDs, and no other year's.
+        assert taxtables.SHIPPED[y]["rmdWaived"] is (y == 2020), y
     old, new = taxtables.SHIPPED[2021], taxtables.SHIPPED[2022]
     assert [old[f"rmdPeriod{a}"] for a in (70, 72, 76, 100, 115)] == [27.4, 25.6, 22.0, 6.3, 1.9]
     assert [new[f"rmdPeriod{a}"] for a in (72, 76, 100, 120)] == [27.4, 23.7, 6.4, 2.0]
@@ -320,6 +322,19 @@ def test_each_years_rmd_rows_name_their_own_source_and_last_row():
     assert old["rmdAgeFrom1960"].source == "SECURE Act §114"
     assert new["rmdAgeFrom1960"].source == "SECURE 2.0 Act §107"
     assert new["rmdAgeBeforeJuly1949"].label == "RMD age, born before July 1, 1949"
+    waived = rmd(2020)["rmdWaived"]
+    assert (waived.label, waived.kind, waived.source) == ("RMDs waived", "yesno", "CARES Act §2203")
+    assert new["rmdWaived"].source == "IRC §401(a)(9)"
+
+
+def test_a_year_whose_rmds_are_waived_takes_none():
+    """S6.5.3: a projection's year whose tax tables waive its RMDs takes none; the years after
+    it do, and the first RMD is the first year not waived."""
+    got = buckets.periods(T, 1960, FIRST, 12, frozenset({2035}))
+    assert got[:10] == [0.0] * 10 and got[10:] == [23.7, 22.9]
+    names, births = ["John"], [1962]
+    first = buckets.first_rmd(T, names, births, [1.0], FIRST, 60, frozenset({2037}))
+    assert first == {"year": 2038, "name": "John", "age": 76}
 
 
 def test_periods_are_none_before_the_age_and_never_for_today():

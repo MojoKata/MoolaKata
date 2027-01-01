@@ -1089,7 +1089,15 @@ def test_a_figure_a_past_year_doesnt_ship_is_the_earliest_years_that_has_it(serv
 
 
 @pytest.mark.parametrize(
-    "key", ["iraLimit", "collectiblesRate", "rmdAge1951To1959", "rmdPeriod80", "federalDueMonth"]
+    "key",
+    [
+        "iraLimit",
+        "collectiblesRate",
+        "rmdAge1951To1959",
+        "rmdPeriod80",
+        "federalDueMonth",
+        "rmdWaived",
+    ],
 )
 def test_no_figure_is_nan_or_infinite(key):
     """R3.11: a correction is a number, never NaN or an infinity, whatever its kind."""
@@ -1119,6 +1127,11 @@ def test_no_figure_is_nan_or_infinite(key):
         ("rmdPeriod90", 0, "rmd-divisor-invalid"),
         ("rmdPeriod90", True, "rmd-divisor-invalid"),
         ("rmdAgeBeforeJuly1949", -1, "rmd-age-invalid"),
+        # A yes or no, never a number or words read as one (R3.11).
+        ("rmdWaived", 1, "figure-yesno-invalid"),
+        ("rmdWaived", 0, "figure-yesno-invalid"),
+        ("rmdWaived", "yes", "figure-yesno-invalid"),
+        ("rmdWaived", None, "figure-yesno-invalid"),
     ],
 )
 def test_a_correction_is_of_its_figures_kind(key, value, code):
@@ -1137,6 +1150,8 @@ def test_a_correction_is_of_its_figures_kind(key, value, code):
     assert taxtables.check("rmdAgeBeforeJuly1949", 1) == 1
     assert taxtables.check("rmdAgeBeforeJuly1949", 70.5) == 70.5
     assert taxtables.check("rmdPeriod120", 0.1) == 0.1
+    assert taxtables.check("rmdWaived", True) is True
+    assert taxtables.check("rmdWaived", False) is False
 
 
 @pytest.mark.parametrize(

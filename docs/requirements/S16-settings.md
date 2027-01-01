@@ -123,9 +123,10 @@ Connector; 15 is not a section:
     to 1950, 1951 to 1959, 1960 or later: 70½ for every span through 2019, 72 from the second
     on from 2020, 73 and 75 for the last two from 2023), and the Uniform Lifetime Table's
     period at each of its ages (Treas. Reg. §1.401(a)(9)-9's table of 2002 through 2021, 70 to
-    *115 and over*; its 2022 table from then on, 72 to *120 and over*). Each field holds one
-    value, with its own label and refusal: an age is in whole or half years (70½ typed as
-    70.5), 1 to 120; a period is above zero; a phase-out's end is above its start, and the
+    *115 and over*; its 2022 table from then on, 72 to *120 and over*), and **RMDs waived**, a
+    yes or no, a switch: yes for 2020 (the CARES Act §2203), no for every other year. Each
+    field holds one value, with its own label and refusal: an age is in whole or half years
+    (70½ typed as 70.5), 1 to 120; a period is above zero; a yes or no is one; a phase-out's end is above its start, and the
     due date's day is one its month has, each refused at Save. A corrected figure is marked, with the shipped value
     beside it; setting it back to the shipped value removes the correction. A year after the
     latest shipped uses the latest: for the due date, its month and day in the year after that

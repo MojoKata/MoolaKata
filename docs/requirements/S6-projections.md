@@ -291,7 +291,8 @@
       period for their age. Each tax year's ages and table are the law's that year, in the
       tax tables (S16.11), shipped and corrected like their other figures; a projection
       reads this year's, as it runs into years no table ships, and a tax book its own year's
-      (S8.6). An employer plan's Roth part, a Roth IRA and an HSA take none. An RMD, less its tax, pays the
+      (S8.6). A year whose tax tables waive its RMDs (**RMDs waived**) takes none; a year no
+      table ships waives none. An employer plan's Roth part, a Roth IRA and an HSA take none. An RMD, less its tax, pays the
       year's need first; what is left of it after tax is reinvested in the taxable bucket,
       before retirement too.
    4. **Draw From**: the order the rest of each year's need is drawn from the buckets, in the

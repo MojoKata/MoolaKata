@@ -4,8 +4,8 @@ before an update. Projections take contribution limits and the bitcoin models' p
 figures from here; taxes, 529s and giving take the rest as they are built.
 
 Each figure is one value, with a kind that says how it is checked and shown: money
-(dollars), percent, number, age (whole or half years), period (a divisor above zero), or
-month. Figures that go together are checked together at Save (`clashes`): a Roth IRA
+(dollars), percent, number, age (whole or half years), period (a divisor above zero), month,
+or yes/no. Figures that go together are checked together at Save (`clashes`): a Roth IRA
 phase-out's end above its start, the due date's day one its month has.
 The bitcoin models' figures are kept apart, once (modelfigures.py, S16.19).
 """
@@ -26,7 +26,7 @@ from ..store.sortings import ordered
 class Figure:
     key: str
     label: str
-    kind: str  # money, percent, number, age, period, month
+    kind: str  # money, percent, number, age, period, month, yesno
     group: str
     source: str
 
@@ -67,6 +67,10 @@ _UNIFORM = (
         5.2, 4.9, 4.6, 4.3, 4.1, 3.9, 3.7, 3.5, 3.4, 3.3, 3.1, 3.0, 2.9, 2.8, 2.7, 2.5, 2.3, 2.0,
     ), "Treas. Reg. §1.401(a)(9)-9 (2022)"),
 )  # fmt: skip
+# The years whose RMDs the law waived, each with its source: 2020's by the CARES Act §2203.
+# Any other year ships none waived, and a waiver of one is a correction like any figure's.
+_WAIVED = {2020: "CARES Act §2203"}
+WAIVED_SOURCE = "IRC §401(a)(9)"
 UNIFORM_FIRST = min(t[1] for t in _UNIFORM)
 UNIFORM_LAST = max(t[1] + len(t[2]) - 1 for t in _UNIFORM)
 
@@ -84,6 +88,7 @@ def _rmd(year: int) -> dict:
     _, ages, _ = _held(_RMD_AGES, year)
     _, first, periods, _ = _held(_UNIFORM, year)
     return {
+        "rmdWaived": year in _WAIVED,
         **{f"rmdAge{key}": age for (key, _), age in zip(RMD_SPANS, ages, strict=True)},
         **{f"rmdPeriod{first + i}": p for i, p in enumerate(periods)},
     }
@@ -147,7 +152,9 @@ FIGURES = [
     Figure("pallOzPerShare", "Palladium per PALL share (troy oz)", "number", "Metal spot", "abrdn"),
     # Required minimum distributions (S6.5.3, S8.6): the age they start at by birth date, and
     # the Uniform Lifetime Table's distribution period at each age of either table; a year
-    # ships the rows of its own, each with its source (`of_year`).
+    # ships the rows of its own, each with its source (`of_year`). And whether the year's RMDs
+    # are waived: a tax book of that year owes none, a projection's year of it takes none.
+    Figure("rmdWaived", "RMDs waived", "yesno", RMD_GROUP, ""),
     *(
         Figure(f"rmdAge{key}", f"RMD age, born {who}", "age", RMD_GROUP, "")
         for key, who in RMD_SPANS
@@ -350,7 +357,9 @@ def of_year(year: int) -> list[Figure]:
     for f in FIGURES:
         if f.key not in SHIPPED[y]:
             continue
-        if f.key.startswith("rmdAge"):
+        if f.key == "rmdWaived":
+            f = replace(f, source=_WAIVED.get(y, WAIVED_SOURCE))
+        elif f.key.startswith("rmdAge"):
             f = replace(f, source=ages)
         elif f.key.startswith("rmdPeriod"):
             f = replace(f, source=table, label=f.label + (" and over" if f.key == last else ""))
@@ -381,6 +390,21 @@ def figures(s: Session, year: int) -> dict[str, object]:
         if row.key in BY_KEY:
             out[row.key] = json.loads(row.value)
     return out
+
+
+def waived(s: Session) -> set[int]:
+    """The tax years whose RMDs are waived, with any admin's corrections: only years the tables
+    ship, since a waiver is one year's law and a year no table ships has none (S6.5.3)."""
+    out = {y: f["rmdWaived"] for y, f in SHIPPED.items()}
+    for row in s.scalars(
+        ordered(
+            select(TaxFigure).where(TaxFigure.key == "rmdWaived", TaxFigure.deleted == false()),
+            "default",
+        )
+    ):
+        if row.year in out:
+            out[row.year] = json.loads(row.value)
+    return {y for y, v in out.items() if v is True}
 
 
 def corrected(s: Session, year: int) -> set[str]:
@@ -418,6 +442,11 @@ def check(key: str, value) -> object:
     f = BY_KEY.get(key)
     if f is None:
         raise Invalid("figure-unknown")
+    # A yes/no is one, never a number read as one (R3.11).
+    if f.kind == "yesno":
+        if not isinstance(value, bool):
+            raise Invalid("figure-yesno-invalid")
+        return value
     # An age is in whole or half years, 70½ typed as 70.5 (S16.11).
     if f.kind == "age" and not (_finite(value) and _whole(value * 2, 2, UNIFORM_LAST * 2)):
         raise Invalid("rmd-age-invalid")

@@ -387,3 +387,29 @@ def test_a_corrected_rmd_figure_moves_a_projections_rmds(server, jane, admin_cli
     assert save("rmdAgeFrom1960", 73).status_code == 200
     again = jane.get(f"/ui/api/projections/{p['id']}").json()["result"]["answer"]["rmd"]
     assert (again["year"], again["age"]) == (2052, 73)
+
+
+def test_rmds_waived_is_a_yes_or_no_of_each_year(admin_client):
+    """S16.11: RMDs waived is shipped yes for 2020 alone, a switch of each year's tables; a
+    correction is a yes or no, never a number read as one, and the shipped value is refused
+    as no correction."""
+
+    def rows(year):
+        got = admin_client.get("/ui/api/settings/tax-tables", params={"year": year}).json()
+        return {r["key"]: r for r in got["rows"]}
+
+    w2020, w2021 = rows(2020)["rmdWaived"], rows(2021)["rmdWaived"]
+    assert (w2020["kind"], w2020["value"], w2020["source"]) == ("yesno", True, "CARES Act §2203")
+    assert (w2021["value"], w2021["source"]) == (False, "IRC §401(a)(9)")
+
+    def save(year, value):
+        return make(admin_client, "TaxFg", year=year, key="rmdWaived", value=value)
+
+    r = save(2021, 1)
+    assert r.status_code == 422, r.text
+    assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [
+        ("rmdWaived", "figure-yesno-invalid")
+    ]
+    assert save(2021, False).status_code == 422, "the shipped value is no correction"
+    assert save(2021, True).status_code == 200
+    assert (rows(2021)["rmdWaived"]["value"], rows(2021)["rmdWaived"]["corrected"]) == (True, True)

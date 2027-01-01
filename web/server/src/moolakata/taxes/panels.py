@@ -817,6 +817,8 @@ class Retirement:
     bases: list[Basis8606]
     conversions: list[Movement]
     rollovers: list[Movement]
+    # A year whose RMDs the law waived: its words, where an RMD would be due (S8.6).
+    rmdWaived: Said | None = None
 
 
 # Which accounts share one limit: a person's IRAs, traditional and Roth; their 401(k) and
@@ -840,6 +842,7 @@ def retirement(s: Session, book: TaxBook) -> Retirement:
     figures = taxtables.figures(s, y)
     accounts = [a for a in books.counted(s, book).accounts if atypes.retirement(a.type)]
     contributions, distributions, rmds = [], [], []
+    waived: Said | None = None  # the words for RMDs the year waived, when one would be due
     phase_out = _phase_out(s, book, figures)
     moved: dict[frozenset, Movement] = {}
     taken_from: dict[str, Decimal] = {}  # distributions by account id
@@ -957,7 +960,11 @@ def retirement(s: Session, book: TaxBook) -> Retirement:
             if age and born and y >= taxtables.rmd_start(figures, born, person.birthMonth)
             else None
         )
-        if factor and a.type in ("ira", "401k", "403b", "457b"):
+        if factor and a.type in ("ira", "401k", "403b", "457b") and figures["rmdWaived"]:
+            # A year whose RMDs the law waived owes none; the panel says so where one would
+            # show (S8.6).
+            waived = said("said-rmd-waived", year=str(y))
+        elif factor and a.type in ("ira", "401k", "403b", "457b"):
             from .. import valuation
 
             led = repo.load(s, a)
@@ -999,7 +1006,7 @@ def retirement(s: Session, book: TaxBook) -> Retirement:
     rollovers = sorted((m for m in moved.values() if m.kind == "rollover"), key=lambda m: m.date)
     for b in bases:
         _pro_rata(s, b, [a for a in iras if a.ownerId == b.ownerId], conversions, taken_from, y)
-    return Retirement(contributions, distributions, rmds, bases, conversions, rollovers)
+    return Retirement(contributions, distributions, rmds, bases, conversions, rollovers, waived)
 
 
 # The Roth IRA phase-out a return's filing status reads (S8.6): single and head of household

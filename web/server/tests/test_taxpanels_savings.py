@@ -543,9 +543,9 @@ def test_an_rmd_is_due_from_73_on_last_years_closing_value_holdings_and_all(db):
     assert (rmds["Oldest IRA"].age, rmds["Oldest IRA"].due) == (101, D("441.67")), "2,650 / 6.0"
 
 
-def _rmds_in(db, year: int, *owners) -> dict:
-    """A book of `year` whose filers (name, birth year, birth month or None) each hold an IRA
-    of $10,000 at the end of the year before: its RMDs by owner, (age, period, due)."""
+def _retirement_in(db, year: int, *owners):
+    """The Retirement panel of a book of `year` whose filers (name, birth year, birth month or
+    None) each hold an IRA of $10,000 at the end of the year before."""
     from moolakata import people
 
     with db.tx(unscoped="test") as s:
@@ -557,7 +557,49 @@ def _rmds_in(db, year: int, *owners) -> dict:
             filers.append(u)
         s.flush()
         b = _book(s, *filers, year=year)
-    return {r.owner: (r.age, r.factor, r.due) for r in _retirement(db, b).rmds}
+    return _retirement(db, b)
+
+
+def _rmds_in(db, year: int, *owners) -> dict:
+    """Such a book's RMDs by owner, (age, period, due), none said waived."""
+    r = _retirement_in(db, year, *owners)
+    assert r.rmdWaived is None
+    return {x.owner: (x.age, x.factor, x.due) for x in r.rmds}
+
+
+def test_a_2020_book_owes_no_rmd_and_says_it_was_waived(db):
+    """S8.6: the CARES Act §2203 waived 2020's RMDs, the tax tables' RMDs waived for 2020:
+    born 1945, 75 in 2020, owes none, and the panel says so where the RMD would show."""
+    r = _retirement_in(db, 2020, ("Ann", 1945, 2))
+    assert r.rmds == []
+    assert (r.rmdWaived.code, r.rmdWaived.values) == ("said-rmd-waived", {"year": "2020"})
+    assert r.rmdWaived.plain() == "No RMD for 2020: waived"
+    # No one of the age: nothing to waive, nothing said.
+    assert _retirement_in(db, 2020, ("Bea", 1980, None)).rmdWaived is None
+
+
+def test_a_waiver_corrected_onto_another_year_takes_its_rmds_away(db):
+    """S16.11: RMDs waived is a figure of each year, corrected as the others are: switched on
+    for 2021, a 2021 book owes none; 2019's, not corrected, still does."""
+    from moolakata.projections import taxtables
+    from moolakata.store.entities.projections import TaxFigure
+
+    fid = ids.new_id("TaxFg")
+    with db.tx(unscoped="test") as s:
+        s.add(TaxFigure(id=fid, year=2021, key="rmdWaived", value="true", changedById=SYSTEM))
+    try:
+        r = _retirement_in(db, 2021, ("Ann", 1945, 2))
+        assert (r.rmds, r.rmdWaived.values) == ([], {"year": "2021"})
+        assert _rmds_in(db, 2019, ("Bea", 1945, 2)) == {"Bea": (74, 23.8, D("420.17"))}
+        with db.read(unscoped="test: the waived years") as s:
+            assert taxtables.waived(s) == {2020, 2021}
+    finally:
+        # The tax tables are the household's, and this module's database is shared: the
+        # correction goes, so no other test's 2021 book reads it.
+        with db.tx(unscoped="test") as s:
+            s.get(TaxFigure, fid).mark_deleted(SYSTEM)
+    with db.read(unscoped="test: the waived years") as s:
+        assert taxtables.waived(s) == {2020}
 
 
 def test_a_2019_book_reads_70_and_a_half_and_the_2002_table(db):

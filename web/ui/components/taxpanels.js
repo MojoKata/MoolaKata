@@ -669,7 +669,9 @@ function Retirement({ p }) {
                 : ''}.</p>
           `
         )}</div>
-      <div class="card"><h3 data-help="rmds">Required Minimum Distributions</h3>${r.rmds.length
+      <div class="card"><h3 data-help="rmds">Required Minimum Distributions</h3>${r.rmdWaived
+        ? html`<${Empty}>${said(r.rmdWaived)}</${Empty}>`
+        : r.rmds.length
         ? r.rmds.map((/** @type {any} */ x) =>
           html`
             <div class="list-item">

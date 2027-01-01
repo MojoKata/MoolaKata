@@ -380,6 +380,31 @@ def test_a_due_dates_day_its_month_hasnt_is_refused_and_both_save_together(brows
     page.close()
 
 
+def test_rmds_waived_is_switched_on_for_a_year_and_back(browser, household):
+    """S16.11: a yes/no figure is a switch: switched on, saved, it is marked corrected with
+    the shipped value in its tooltip; switched off again, the correction goes."""
+    h = household
+    page, problems = signed_in(browser, h, "/ui/settings/tax-tables", "main form h3")
+    switch = 'main button[role="switch"][aria-label="RMDs waived"]'
+    corrected = 'main tr:has(button[aria-label="RMDs waived"]) .pill.warn'
+    try:
+        expect(page.locator(switch)).to_have_attribute("aria-checked", "false")
+        page.click(switch)
+        expect(page.locator(switch)).to_have_attribute("aria-checked", "true")
+        page.click(f"{form('Tax Tables')} button.primary")
+        wait(page, f'{SAVED_TOAST}:has-text("Saved")', problems)
+        wait(page, corrected, problems)
+        assert page.locator(corrected).get_attribute("title") == "Shipped: no"
+        page.click(switch)
+        page.click(f"{form('Tax Tables')} button.primary")
+        wait(page, corrected, problems, state="detached")
+    finally:
+        rows = h.c.get("/ui/api/settings/tax-tables").json()["rows"]
+        assert not next(r for r in rows if r["key"] == "rmdWaived")["corrected"]
+    assert problems == []
+    page.close()
+
+
 def test_a_bitcoin_models_figure_is_corrected_refused_out_of_order_and_put_back(browser, household):
     """S16.19: each model under its name and source, a field a figure; a target that breaks
     bear, base, bull is refused at Save; a correction is marked and the shipped value removes
