@@ -75,8 +75,8 @@ const columns = (fmt, remove) => [
     cell: (/** @type {any} */ x) =>
       html`<b>${symbol(x.symbol)}</b>${
         x.unknownSymbol
-          ? html`<div class="small" style=${{ color: 'var(--ask)' }}>No price source knows ${
-            symbol(x.symbol)
+          ? html`<div class="small" style=${{ color: 'var(--ask)' }}>${
+            msg.text('state.symbol-unknown', { symbol: symbol(x.symbol) })
           }</div>`
           : null
       }`,

@@ -13,6 +13,7 @@ import { FIELDS } from '../api/fields.js';
 import { Avatar, Empty, Loading } from '../kit/bits.js';
 import { Tile } from './groups.js';
 import { Icon } from '../kit/icon.js';
+import * as msg from '../kit/words.js';
 
 const ALLOWS =
   /** @type {[string, string][]} */ ([['none', 'None'], ['read', 'Read'], ['write', 'Write']]);
@@ -226,11 +227,13 @@ export function ShareDialog({ close, kind, id, name }) {
                 <${Icon} name="alert" />
                 <div>
                         ${hiddenNames.map((h) =>
-                          html`<div><b>${h.who}</b> sees ${
-                            h.accounts.join(', ')
-                          } by name alone: left out of the portfolio's figures ${
-                            h.group ? 'its members see' : 'they see'
-                          }.</div>`
+                          html`<div>${
+                            msg.shown('note.share-seen-by-name', {
+                              who: h.who,
+                              accounts: msg.entries(h.accounts),
+                              group: h.group ? 'yes' : 'no',
+                            })
+                          }</div>`
                         )}
                         <div class="toolbar mt" style=${{ marginBottom: 0 }}>${pending.length
                           ? html`
@@ -294,8 +297,11 @@ export function ShareDialog({ close, kind, id, name }) {
                   ? TICKS.map(([field, label, i]) =>
                     html`<div class="list-item"><span class="grow">${label}<div
                       class="small dim">${
-                      FILES[kind][i]
-                    } cross to ${l.serverName} too.</div></span><${Switch}
+                      msg.text('label.share-files-cross', {
+                        files: FILES[kind][i],
+                        server: l.serverName,
+                      })
+                    }</div></span><${Switch}
                       label=${label + ' for ' + l.serverName} id=${l.linkId + '-' + field}
                       help=${field === 'includeReceipts' ? 'include-receipts' : 'include-documents'}
                       on=${tickOn(l, field)}

@@ -208,6 +208,20 @@ def test_a_button_reads_as_a_command_with_no_article():
     assert not found, "a button whose words hold an article:\n" + "\n".join(found)
 
 
+def test_a_call_naming_a_table_code_is_read_as_the_tables_words():
+    """A screen's words around a value are the table's (S17.3.11): read where the call is, each
+    value `…` and each case of a select read in turn, so the rules here still see them."""
+    src = """html`<p class="small dim">${msg.text('note.draft-unsaved-in', { where })}</p>
+      <p class="small dim">${msg.text('state.wallet-watched', { watched, state })}</p>`"""
+    assert [w for _, w in uitext.secondary_lines(src)] == [
+        "What you changed in … is not saved. Save it, or discard it and go on.",
+        "… addresses watched, … used: waiting for Courier",
+        "… addresses watched, … used: not checked yet",
+    ]
+    heading = "html`<h3>${msg.text('label.lots-of', { symbol })}</h3>`"
+    assert [f for _, _, f in uitext.texts(heading)] == [["Lots of ", None]]
+
+
 def test_a_fixed_hint_is_found():
     src = """html`<${Field} label="A" hint="Fixed words." />
       <${Field} label="B" hint=${'Fixed too.'} />

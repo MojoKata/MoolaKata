@@ -137,9 +137,6 @@ async function attachTicked(result, documentIds) {
   return r.changed;
 }
 
-/** "1 document", "3 transactions". @param {number} n @param {string} noun */
-const howMany = (n, noun) => `${n.toLocaleString()} ${noun}${n === 1 ? '' : 's'}`;
-
 /** @param {{ close: (v?: any) => void, count: number }} p */
 function CategorizeDialog({ close, count }) {
   const cats = useCategories();
@@ -192,7 +189,10 @@ export function TxActions({ result }) {
         const changed = await attachTicked(result, got.map((r) => r.id));
         toast(
           changed
-            ? `${howMany(got.length, 'document')} attached to ${howMany(changed, 'transaction')}`
+            ? msg.text('result.documents-attached', {
+              documents: got.length,
+              transactions: changed,
+            })
             : 'Attached to those already',
         );
         result.reload();
@@ -414,7 +414,7 @@ export function TxGrid(
             glyph: 'clip',
             cls: 'tone-dim',
             tip: 'Attach a document',
-            label: `Attach a document to ${payeeOf(t)}`,
+            label: msg.text('label.attach-document-to', { payee: payeeOf(t) }),
             onClick: () => attachTo(t, onChanged),
           }]
           : [],
@@ -441,8 +441,8 @@ export function TxGrid(
       const theirs = !t.access.writable && counted.has(t.accountId);
       const name = payeeOf(t);
       const said = theirs
-        ? `Leave ${name} out of your budgets`
-        : `${t.access.writable ? 'Edit' : 'View'} ${name}`;
+        ? msg.text('label.leave-out-of-budgets', { name })
+        : msg.text('label.edit-or-view', { access: t.access.writable ? 'write' : 'read', name });
       return [
         ...(t.offChainAt
           ? [{

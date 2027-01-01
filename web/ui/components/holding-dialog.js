@@ -13,12 +13,13 @@ import { date, price, quantity, symbol } from '../kit/format.js';
 import { Grid } from '../kit/grid/grid.js';
 import { heldRows } from '../kit/grid/source.js';
 import { StatePill } from '../kit/state.js';
+import * as msg from '../kit/words.js';
 
 /** What a price is, for its tooltip. @param {any} x */
 export const priceSaid = (x) =>
   x.price
-    ? `${
-      x.priceSource === 'close'
+    ? msg.text('label.price-as-of', {
+      source: x.priceSource === 'close'
         ? 'Daily close'
         : x.priceSource === 'statement'
         ? "The broker's statement value"
@@ -28,8 +29,9 @@ export const priceSaid = (x) =>
         ? 'A fixed $1'
         : x.priceSource === 'intrinsic'
         ? 'Its intrinsic value'
-        : 'The last trade'
-    } · as of ${date(x.priceAsOf)}`
+        : 'The last trade',
+      on: x.priceAsOf,
+    })
     : 'No price yet';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -44,7 +46,7 @@ export function dayTip(x) {
   }
   const [y, m, d] = String(x.priceAsOf).split('-').map(Number);
   const wd = WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
-  return `Change on ${wd}, ${date(x.priceAsOf, { year: false })}`;
+  return msg.text('label.change-on-day', { weekday: wd, on: x.priceAsOf });
 }
 
 /**
@@ -179,7 +181,10 @@ export function HoldingDialog({ close, h, scope, portfolio }) {
           `}
       </div>
       <div class="mt">
-        <${Grid} label=${`Lots of ${h.symbol}`} columns=${lotColumns(h, portfolio)}
+        <${Grid} label=${msg.text('label.lots-of', { symbol: h.symbol })} columns=${lotColumns(
+          h,
+          portfolio,
+        )}
           source=${heldRows(h.lots || [])} height="auto" readonly=${true}
           rowKey=${(/** @type {any} */ l) =>
             `${l.lotId ?? `${l.acquiredOn}:${l.quantity}`}:${l.accountId ?? ''}`}

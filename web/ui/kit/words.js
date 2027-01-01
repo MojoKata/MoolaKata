@@ -247,6 +247,12 @@ export function fraction(pct) {
   return m[1] + shifted;
 }
 
+/**
+ * Names as a list's entries (`{l, list}`), each its own words: "a, b and c" (S17.3.11).
+ * @param {any[]} names @returns {{ parts: string[] }[]}
+ */
+export const entries = (names) => names.map((n) => ({ parts: [String(n)] }));
+
 /** A refusal's words with its code, which its element carries (S17.3.11). @param {string} code */
 export const said = (code) => ({ text: own.text(code), code });
 

@@ -23,6 +23,7 @@ import { isTicked, NONE } from '../kit/grid/selection.js';
 import { choicesOf } from '../components/listgrid.js';
 import { startFilters } from '../kit/grid/filtering.js';
 import { later } from '../app/later.js';
+import * as msg from '../kit/words.js';
 
 // Drawn or opened only after the first paint: loaded by import() (S17.3.4).
 const TradeDialog = later(() => import('./trade-dialog.js'), 'TradeDialog');
@@ -311,8 +312,8 @@ export function Open({ rows, reload, compact = false }) {
         }</div>${r.name ? html`<div class="small dim">${r.name}</div>` : null}${
           r
               .unknownSymbol
-            ? html`<div class="small" style=${{ color: 'var(--ask)' }}>No price source knows ${
-              symbol(r.symbol)
+            ? html`<div class="small" style=${{ color: 'var(--ask)' }}>${
+              msg.text('state.symbol-unknown', { symbol: symbol(r.symbol) })
             }</div>`
             : null
         }`,
@@ -364,7 +365,9 @@ export function Open({ rows, reload, compact = false }) {
       num: true,
       cell: (/** @type {any} */ r) =>
         html`<span data-tip=${
-          r.priceAsOf ? `${priced(r.priceSource)} · as of ${date(r.priceAsOf)}` : 'No price yet'
+          r.priceAsOf
+            ? msg.text('label.price-as-of', { source: priced(r.priceSource), on: r.priceAsOf })
+            : 'No price yet'
         }>${r.value ? html`<${Amt} v=${r.value} />` : '—'}</span>${
           SOURCE[
               r.priceSource
@@ -398,7 +401,9 @@ export function Open({ rows, reload, compact = false }) {
   ];
   const body = (/** @type {any} */ r) =>
     html`
-      <${Grid} label=${`Lots of ${r.symbol}`} name="position-lots" columns=${POSITION_LOTS} source=${heldRows(
+      <${Grid} label=${msg.text('label.lots-of', {
+        symbol: r.symbol,
+      })} name="position-lots" columns=${POSITION_LOTS} source=${heldRows(
         r.lots,
       )}
         rowKey=${(/** @type {any} */ l) => `${l.acquiredOn}:${l.quantity}:${l.basis}`}

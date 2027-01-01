@@ -28,6 +28,7 @@ import { Action, Attention, StatePill } from '../kit/state.js';
 import { asNumber, editTool, ListGrid } from './listgrid.js';
 import { rowActions } from '../kit/grid/row-actions.js';
 import { RowActions } from '../kit/list-actions.js';
+import * as msg from '../kit/words.js';
 
 export const METALS = /** @type {[string, string][]} */ ([
   ['gold', 'Gold'],
@@ -597,11 +598,16 @@ function Side({ a, it, rec, draft }) {
       <div class="list-item"><span class="grow dim">Value</span><b><${Amt} v=${it.value}
         cents=${false} /></b></div>
       ${it.valuation === 'spot'
-        ? html`<p class="small dim">${quantity(it.fineOunces)} fine oz × ${
-          it.spot
-            ? html`<${Amt} v=${it.spot} /> spot on ${date(it.spotAsOf)}`
-            : 'spot, once a price is in'
-        }${num(it.sellPremium) ? ` · ${it.sellPremium}% when selling` : ''}</p>`
+        ? html`<p class="small dim">${
+          msg.shown('note.item-spot-value', {
+            ounces: quantity(it.fineOunces),
+            priced: it.spot ? 'yes' : 'no',
+            spot: it.spot ?? '0',
+            on: it.spotAsOf ?? '',
+            selling: num(it.sellPremium) ? 'yes' : 'no',
+            premium: msg.fraction(it.sellPremium ?? '0'),
+          })
+        }</p>`
         : null}
       <div class="list-item"><span class="grow dim">Cost basis</span><${Amt} v=${it.basis}
         cents=${false} /></div>
@@ -817,7 +823,7 @@ function Valuations({ it, rec, draft }) {
             {
               glyph: 'x',
               tip: 'Remove',
-              label: `Remove the ${date(v.get('date'))} valuation`,
+              label: msg.text('label.remove-valuation', { on: v.get('date') }),
               tone: 'deny',
               why: whyRead(it),
               onClick: () => draft.remove(v),
