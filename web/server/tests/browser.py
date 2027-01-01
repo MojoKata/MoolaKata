@@ -312,6 +312,12 @@ def months_back(n: int) -> str:
     return f"{y:04d}-{m + 1:02d}"
 
 
+# The year the shared household's federal return is filed in (tax_book), which closes it
+# (S2.8): the year before last, so no sale a test dates up to a year back moves its gains, in
+# January as in December (the tests' own books take older years, test_browser_taxes).
+FILED_YEAR = int(months_back(0)[:4]) - 2
+
+
 def client(base: str) -> httpx.Client:
     """An API client for the server. The session cookie is Secure, which httpx won't send over
     http, so it is carried by hand."""
@@ -493,10 +499,10 @@ def accounts(h: Household) -> dict:
 
 
 def tax_book(h: Household) -> dict:
-    """Last year's tax book: the federal return filed, with an estimated payment matched to
-    its transaction and figures carried to this year."""
+    """The year before last's tax book (`FILED_YEAR`): the federal return filed, with an
+    estimated payment matched to its transaction and figures carried to the next year."""
     me = h.c.get("/ui/api/session").json()["user"]["id"]
-    year = int(months_back(0)[:4]) - 1
+    year = FILED_YEAR
     paid = made(
         make(
             h.c,
@@ -610,7 +616,7 @@ def gift_plans(h: Household) -> dict:
         make(
             h.c,
             "Dnatn",
-            date=f"{months_back(1)}-02",
+            date=f"{months_back(0)}-01",  # this year's, as Giving shows it first (S7.9.3)
             kind="cash",
             organizationId=church["id"],
             amount="300",
