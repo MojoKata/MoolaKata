@@ -1548,14 +1548,20 @@ def test_a_connection_that_needs_a_sign_in_alerts_its_owner_and_admins(server, p
     alerts.evaluate(server)
     c = sign_in(server, "jane")
     mine = c.get("/ui/api/alerts").json()["open"]
-    expired = {"why": msg.text("connection.schwab-sign-in-expired")}
+    expired = {"why": [msg.entry("connection.schwab-sign-in-expired")]}
+
+    def quoting(x):  # an answer's words by code and values, a quoted list's entries too
+        code, values = told(x)
+        entries = lambda v: [msg.entry(e["code"], **e["values"]) for e in v]  # noqa: E731
+        return code, {k: entries(v) if isinstance(v, list) else v for k, v in values.items()}
+
     assert [told(a["title"]) for a in mine] == [NEEDS_SIGN_IN]
     assert mine[0]["fix"] == "Sign In Again"
-    assert told(mine[0]["about"]) == ("alert.connection-about", expired)
+    assert quoting(mine[0]["about"]) == ("alert.connection-about", expired)
     # S12.11.1.1: the admins' copy names whose Connection it is.
     theirs = admin.get("/ui/api/alerts").json()["open"]
     (a,) = [a for a in theirs if told(a["title"]) == NEEDS_SIGN_IN]
-    assert told(a["about"]) == ("alert.connection-admins-about", {"owner": "Jane", **expired})
+    assert quoting(a["about"]) == ("alert.connection-admins-about", {"owner": "Jane", **expired})
 
 
 def test_an_admin_who_owns_the_connection_is_alerted_once(server, paired, admin):

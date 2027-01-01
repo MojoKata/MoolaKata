@@ -99,13 +99,15 @@ def _ago(delta: dt.timedelta) -> int:
     return int(delta.total_seconds())
 
 
-def _error_of(src) -> list:
-    """A price source's last failure as an alert names it, a list of one entry: by its code and
-    values while the table makes them, else the words kept with it (S17.3.11)."""
-    x = said.read(src, "lastError")
+def _quoted(row, name: str, instead: str = "") -> list:
+    """Another stored message as an alert quotes it (a price source's last failure, a link's,
+    a Connection's), a list of one entry: by its code and values, made into words when read,
+    while the table makes them, else the words kept with it, or `instead` when it kept none
+    (S17.3.11)."""
+    x = said.read(row, name)
     if isinstance(x, Said):
         return [words.entry(x.code, **x.values)]
-    return [words.entry(said.GIVEN, words=x or "")]
+    return [words.entry(said.GIVEN, words=x or instead)]
 
 
 def _peer(name: str | None) -> list:
@@ -133,7 +135,7 @@ def price_sources(s: Session, server) -> Iterable[Cause]:
             key=f"prices:{src.name}",
             kind="source-failing",
             title=Said("alert.price-source-title", {"label": label, "ago": _ago(now - since)}),
-            about=Said("alert.price-source-about", {"error": _error_of(src)}),
+            about=Said("alert.price-source-about", {"error": _quoted(src, "lastError")}),
             link="/ui/settings/prices",
             fix="Prices Settings",
             icon="sync",
@@ -251,7 +253,7 @@ def linked_servers(s: Session, server) -> Iterable[Cause]:
             kind="link-refusing",
             title=Said(
                 "alert.link-refusing-title",
-                {"name": name, "refusal": said.read_text(link, "refusal")},
+                {"name": name, "refusal": _quoted(link, "refusal")},
             ),
             about=Said("alert.linked-server-about"),
             link="/ui/settings/links",
@@ -310,9 +312,7 @@ def linked_servers(s: Session, server) -> Iterable[Cause]:
                     "alert.link-unreached-title",
                     {"name": name, "ago": _ago(now - link.failingSince)},
                 ),
-                about=Said(
-                    "alert.link-unreached-about", {"error": said.read_text(link, "lastError")}
-                ),
+                about=Said("alert.link-unreached-about", {"error": _quoted(link, "lastError")}),
                 link="/ui/settings/links",
                 fix="Linked Servers",
                 icon="link",
@@ -441,7 +441,7 @@ def connector(s: Session, server) -> Iterable[Cause]:
         title = Said(
             "alert.connection-title", {"label": c.label, "needs": "yes" if needs else "no"}
         )
-        about = Said("alert.connection-about", {"why": said.read_text(c, "message") or c.driver})
+        about = Said("alert.connection-about", {"why": _quoted(c, "message", c.driver)})
         # Admins, and the owner of each account it keeps current (S18.5.3).
         owners = {c.ownerId} | set(
             s.scalars(
@@ -470,7 +470,7 @@ def connector(s: Session, server) -> Iterable[Cause]:
             title=title,
             about=Said(
                 "alert.connection-admins-about",
-                {"owner": owner.displayName, "why": said.read_text(c, "message") or c.driver},
+                {"owner": owner.displayName, "why": _quoted(c, "message", c.driver)},
             )
             if owner is not None
             else about,

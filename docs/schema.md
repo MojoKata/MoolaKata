@@ -777,6 +777,11 @@ have, still reads as it did. A table's code leaves it once the code no longer ra
 stays for the rows' sake. Words from outside the table (a linked server's, Courier's, the
 Connector's, a library's) are one value of `entry.words`, kept as they came.
 
+A message that quotes another row's stored message (an alert naming a price source's, a link's
+or a Connection's last failure) keeps it as a value of one list entry, that message's code and
+values, a snapshot taken when it was written, made into words when read; the quoted message's
+kept words, as one `entry.words`, where it had no code (`{error, list}`, `alerts._quoted`).
+
 A row whose own columns already are a message's code and values keeps only its words beside them,
 declared by `said_by(code, values)`, held to the same rules: an `Activity` entry's words are its
 `text`, made from its `kind` (the code `activity.<kind>`) and the values worked out from its

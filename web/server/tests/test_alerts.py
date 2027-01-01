@@ -590,7 +590,7 @@ def test_a_linked_servers_new_certificate_or_its_failing_alerts_admins(server, f
         failing = Link(createdById=SYSTEM,
                        id=ids.new_id("Link"), state="active", role="joiner", copyPublicKey="k",
                        address="https://peer.test", failingSince=since)  # fmt: skip
-        kept.keep(failing, "lastError", kept.given("unreachable"))
+        kept.keep(failing, "lastError", Said("link-peer-protocol-other", {"spoken": 3, "own": 4}))
         s.add_all([changed, failing])
     causes = {c.key: c for c in _causes(server, alerts.linked_servers)}
     assert set(causes) == {f"link-cert:{changed.id}", f"link:{failing.id}"}
@@ -609,7 +609,10 @@ def test_a_linked_servers_new_certificate_or_its_failing_alerts_admins(server, f
         ),
     )
     assert (told(down.about), down.since, down.delay) == (
-        ("alert.link-unreached-about", {"error": "unreachable"}),
+        (
+            "alert.link-unreached-about",
+            {"error": [words.entry("link-peer-protocol-other", spoken=3, own=4)]},
+        ),
         since,
         dt.timedelta(hours=48),
     )
@@ -1482,3 +1485,26 @@ def test_a_daily_summary_goes_once_on_each_of_the_users_own_days(server, frozen)
             mp.undo()
             time.tzset()
     assert _outbox_subjects(server) == ["MoolaKata · 1 new alert"]
+
+
+def test_an_alert_quotes_another_stored_message_by_its_code_and_values():
+    """S17.3.11, schema.md §11: a message an alert quotes is a list of one entry, its code and
+    values while the table makes them; words kept with no code as they were kept; none at all
+    as what the alert names instead (a Connection's driver)."""
+    from types import SimpleNamespace
+
+    def row(x):
+        r = SimpleNamespace()
+        kept.keep(r, "lastError", x)
+        return r
+
+    quoted = Said("link-peer-protocol-other", {"spoken": 3, "own": 4})
+    assert alerts._quoted(row(quoted), "lastError") == [
+        words.entry("link-peer-protocol-other", spoken=3, own=4)
+    ]
+    assert alerts._quoted(row(kept.given("timed out")), "lastError") == [
+        words.entry("entry.words", words="timed out")
+    ]
+    assert alerts._quoted(row(None), "lastError", "schwab") == [
+        words.entry("entry.words", words="schwab")
+    ]
