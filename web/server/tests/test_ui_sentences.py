@@ -21,14 +21,10 @@ COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
 SENTENCES: dict[str, int] = {
     "screens/account-reconcile.js": 11,
     "screens/budgets.js": 35,
-    "screens/gift-dialogs.js": 10,
-    "screens/giving.js": 9,
     "screens/import.js": 15,
     "screens/linked.js": 13,
-    "screens/profile.js": 9,
     "screens/projections.js": 21,
     "screens/settings.js": 23,
-    "screens/taxes.js": 9,
 }
 
 

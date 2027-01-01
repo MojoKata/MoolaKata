@@ -291,7 +291,11 @@ const confirmTool = (r, confirm) => {
     glyph: 'check',
     tip: 'Confirm',
     tone: r.canConfirm ? 'accent' : undefined,
-    why: r.confirmed ? 'Confirmed already' : r.canConfirm ? null : `Waiting for ${who} to confirm`,
+    why: r.confirmed
+      ? 'Confirmed already'
+      : r.canConfirm
+      ? null
+      : msg.text('state.waiting-to-confirm', { who }),
     onClick: () => confirm(r),
   };
 };
@@ -309,7 +313,9 @@ const confirmation = (/** @type {any} */ r) => {
   const who = r.waitingFor.map((/** @type {any} */ x) => x.name).join(' or ');
   return html`
     <div>
-      <${StatePill} why=${`Waiting for ${who} to confirm: it counts for gifts only until then.`}>waiting</${StatePill}></div>
+      <${StatePill} why=${msg.text('state.waiting-to-confirm-gifts', {
+        who,
+      })}>waiting</${StatePill}></div>
   `;
 };
 
@@ -504,7 +510,7 @@ function Email({ p, reload }) {
       }
       throw e;
     }
-    toast(`A confirmation link went to ${email}`);
+    toast(msg.text('result.confirmation-link-sent', { email }));
     setEmail('');
     setNeed(false);
     reload();
@@ -516,7 +522,9 @@ function Email({ p, reload }) {
     }}>
       <h3>Email Address</h3>
       <p class="small" style=${{ marginTop: 0 }}>${p.email}${p.pendingEmail
-        ? html`<span class="dim"> · waiting for ${p.pendingEmail} to be confirmed</span>`
+        ? html`<span class="dim"> · ${
+          msg.text('state.email-waiting-confirmation', { email: p.pendingEmail })
+        }</span>`
         : null}</p>
       <${Field} label="New email address" error=${errAt(save.error, 'email')}>
           <${Input} type="email" value=${email} onInput=${setEmail} autocomplete="email" required /></${Field}>
@@ -1037,7 +1045,7 @@ function IgnoredLines() {
   const remove = async (/** @type {any} */ x) => {
     const sure = await confirmAction({
       title: `Stop Ignoring Lines Starting “${x.start}”?`,
-      detail: `They are read again from ${x.institution}'s next statement.`,
+      detail: msg.text('note.lines-read-again', { institution: x.institution }),
     });
     if (!sure) return;
     try {

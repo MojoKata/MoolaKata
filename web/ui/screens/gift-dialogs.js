@@ -124,7 +124,7 @@ export function PersonDialog({ close, person: p }) {
   });
   const ask = useSubmit(async () => {
     await api.post(`/persons/${clash.id}/ask-to-share`);
-    toast(`Asked ${clash.createdBy} to share ${clash.name}`);
+    toast(msg.text('result.asked-to-share', { owner: clash.createdBy, name: clash.name }));
     close();
   });
   const rels = useApi(p ? `/persons/${p.id}/relations` : null, {});
@@ -157,8 +157,11 @@ export function PersonDialog({ close, person: p }) {
                 <button type="button" class="btn sm"
                   disabled=${join.busy} onClick=${() =>
                     join.run(r).catch(() => {})}>Join Them</button>
-              `}>${r.name} on ${r.server} may be${' '}
-                    ${p.name}</${Attention}></div>
+              `}>${msg.text('note.linked-person-may-be', {
+                them: r.name,
+                server: r.server,
+                name: p.name,
+              })}</${Attention}></div>
         `
       )}
       ${who
@@ -194,9 +197,15 @@ export function PersonDialog({ close, person: p }) {
                   <div class="small dim" data-help="their-relationships"
                     style=${{
                       marginTop: '6px',
-                    }}>${p.name.split(' ')[0]}'s family and friends: ${relations.map((
-                      /** @type {any} */ r,
-                    ) => `${r.name} (${r.label || r.word})`).join(', ')}</div>
+                    }}>${msg.text('label.family-and-friends', {
+                      name: p.name.split(' ')[0],
+                      relations: relations.map((/** @type {any} */ r) => ({
+                        parts: msg.parts('entry.relation', {
+                          name: r.name,
+                          relation: r.label || r.word,
+                        }),
+                      })),
+                    })}</div>
                 `
                 : null}
               </${Reads}>
@@ -204,9 +213,11 @@ export function PersonDialog({ close, person: p }) {
                 ? html`
                   <div class="notice" role="status">
                     <${Icon} name="info" />
-                    <div><b>${clash.name} is already here</b>${clash.visible
-                      ? ''
-                      : `, kept private by ${clash.createdBy}`}. Is this the same person? <${Answers}
+                    <div>${msg.shown('note.person-already-here', {
+                      name: clash.name,
+                      visible: clash.visible ? 'yes' : 'no',
+                      owner: clash.createdBy ?? '',
+                    })} <${Answers}
                       yes=${clash.visible ? `Yes, use ${clash.name}` : 'Yes, ask to share'}
                       no="No, a different person" busy=${ask.busy} onYes=${() =>
                         clash.visible ? close({ use: clash.id }) : ask.run().catch(() => {})}
@@ -252,7 +263,7 @@ function NewPersonDialog({ close, draft }) {
   };
   const ask = useSubmit(async () => {
     await api.post(`/persons/${clash.id}/ask-to-share`);
-    toast(`Asked ${clash.createdBy} to share ${clash.name}`);
+    toast(msg.text('result.asked-to-share', { owner: clash.createdBy, name: clash.name }));
     cancel(null);
   });
   return html`
@@ -278,9 +289,11 @@ function NewPersonDialog({ close, draft }) {
           ? html`
             <div class="notice" role="status">
               <${Icon} name="info" />
-              <div><b>${clash.name} is already here</b>${clash.visible
-                ? ''
-                : `, kept private by ${clash.createdBy}`}. Is this the same person? <${Answers}
+              <div>${msg.shown('note.person-already-here', {
+                name: clash.name,
+                visible: clash.visible ? 'yes' : 'no',
+                owner: clash.createdBy ?? '',
+              })} <${Answers}
                 yes=${clash.visible ? `Yes, use ${clash.name}` : 'Yes, ask to share'}
                 no="No, a different person" busy=${ask.busy} onYes=${() =>
                   clash.visible ? cancel({ use: clash.id }) : ask.run().catch(() => {})}
@@ -548,8 +561,10 @@ export function PlanDialog({ close, plan: row }) {
               ? html`
                 <div class="notice" style=${{ marginBottom: '12px' }}>
                   <${Icon} name="info" />
-                  <div class="grow">${line.budget.name} has its own Gifts line: take it
-                    out, so your gift plans set it.<div class="list-item" style=${{
+                  <div
+                    class="grow">${msg.text('note.budget-own-gifts-line', {
+                      budget: line.budget.name,
+                    })}<div class="list-item" style=${{
                       border: 0,
                       padding: '6px 0 0',
                     }}><span class="grow">Take it out</span><${Switch} on=${lineRec.removed}
@@ -1145,7 +1160,9 @@ function CostFromLinesDialog({ close, draft, gift, receipt, saved }) {
                   !discount(l) && picked.has(l.id) && Dec.of(l.quantity).gt(Dec.parse('1')),
                 draw: (/** @type {any} */ l) =>
                   html`
-                    <${NumberInput} aria-label=${`How many of ${l.description}`}
+                    <${NumberInput} aria-label=${msg.text('label.how-many-of', {
+                      what: l.description,
+                    })}
                       value=${typed.has(l.id) ? typed.get(l.id) : picked.get(l.id)}
                       onChange=${(/** @type {string | null} */ v) => typed.set(l.id, v ?? '')} />
                   `,
