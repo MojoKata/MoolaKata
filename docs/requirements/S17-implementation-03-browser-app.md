@@ -355,7 +355,8 @@
           Each exception is listed with its reason. Activity's sentences and alerts' words are
           statements, held to R3.15 and R3.16 but not to a refusal's forms. A test holds that
           no call site passes words, that every code the server answers or the browser refuses
-          with is in the table, and that every code in the table is used. A refusal on the page
+          with is in the table, that every code in the table is used, and that every kind of
+          Activity entry the code records has its words (S10.8). A refusal on the page
           carries its code on its element (`data-code`, each code of a list of them, and
           `data-values`, one refusal's values), and a browser test reads them there, never a
           substring of its words that other refusals share (*is required*, *must be a date*).

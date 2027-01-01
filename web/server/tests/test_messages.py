@@ -983,3 +983,128 @@ def test_an_errors_words_are_read_one_way_as_a_row_keeps_them_and_as_a_lists_ent
     for e, want in cases:
         assert said.of(e) == want, e
         assert said.entry_of(e) == words.entry(want.code, **want.values), e
+
+
+# ---------- Activity's kinds ----------
+
+
+def _recorded_kinds() -> tuple[set[str], list[str]]:
+    """Each kind the server's code passes to `activity.record`, followed to its constants: a
+    constant, either branch of a conditional, a literal dict's values, a local's values, or a
+    parameter of the function around it (alone or in an f-string), followed in turn at each
+    call of that function (its own module's, else any), its default where a call leaves it
+    out; a host event's kind, each kind a host command queues (`queue_host_event`). And each
+    call it could not follow."""
+    trees = {
+        f.relative_to(SERVER).as_posix(): ast.parse(f.read_text()) for f in SERVER.rglob("*.py")
+    }
+    # Each call with the function around it; each function with its module.
+    calls: dict[tuple[str, str], list[tuple[ast.Call, ast.AST | None]]] = {}
+    home: dict[int, str] = {}
+    records: list[tuple[str, ast.Call, ast.AST | None]] = []
+
+    def visit(rel: str, node: ast.AST, fn: ast.AST | None) -> None:
+        for ch in ast.iter_child_nodes(node):
+            inner = ch if isinstance(ch, (ast.FunctionDef, ast.AsyncFunctionDef)) else fn
+            if inner is ch:
+                home[id(ch)] = rel
+            if isinstance(ch, ast.Call):
+                name = getattr(ch.func, "id", getattr(ch.func, "attr", ""))
+                calls.setdefault((rel, name), []).append((ch, fn))
+                calls.setdefault(("", name), []).append((ch, fn))
+                if name == "record" and ast.unparse(getattr(ch.func, "value", ch.func)) == (
+                    "activity"
+                ):
+                    records.append((rel, ch, fn))
+            visit(rel, ch, inner)
+
+    for rel, tree in trees.items():
+        visit(rel, tree, None)
+
+    def given(fn, param: str) -> list[tuple] | None:
+        """What a name in a function may hold, each with the function it is read in."""
+        a = fn.args
+        positional = [x.arg for x in a.posonlyargs + a.args]
+        if param not in positional and param not in [x.arg for x in a.kwonlyargs]:
+            assigned = [
+                n.value
+                for n in ast.walk(fn)
+                if isinstance(n, ast.Assign)
+                and any(isinstance(t, ast.Name) and t.id == param for t in n.targets)
+            ]
+            return [(v, fn) for v in assigned] or None
+        defaults = dict(
+            zip(positional[len(positional) - len(a.defaults) :], a.defaults, strict=True)
+        )
+        defaults |= {
+            x.arg: d for x, d in zip(a.kwonlyargs, a.kw_defaults, strict=True) if d is not None
+        }
+        at = positional.index(param) if param in positional else None
+        if at is not None and positional[:1] == ["self"]:
+            at -= 1
+        out = []
+        for c, caller in calls.get((home[id(fn)], fn.name)) or calls.get(("", fn.name), []):
+            kw = next((k.value for k in c.keywords if k.arg == param), None)
+            arg = (
+                kw
+                if kw is not None
+                else (c.args[at] if at is not None and at < len(c.args) else None)
+            )
+            if arg is None and param in defaults:
+                out.append((defaults[param], fn))
+            elif arg is None:
+                return None
+            else:
+                out.append((arg, caller))
+        return out or None
+
+    def follow(e, fn, depth: int = 0) -> set[str] | None:
+        if depth > 8:
+            return None
+        if isinstance(e, ast.Constant) and isinstance(e.value, str):
+            return {e.value}
+        parts: list[tuple] = []
+        if isinstance(e, ast.IfExp):
+            parts = [(e.body, fn), (e.orelse, fn)]
+        elif isinstance(e, ast.Subscript) and isinstance(e.value, ast.Dict):
+            parts = [(v, fn) for v in e.value.values]
+        elif isinstance(e, ast.Name) and fn is not None:
+            parts = given(fn, e.id) or []
+        elif isinstance(e, ast.JoinedStr) and len(e.values) == 2:
+            head, part = e.values
+            if isinstance(head, ast.Constant) and isinstance(part, ast.FormattedValue):
+                rest = follow(part.value, fn, depth + 1)
+                return None if rest is None else {head.value + r for r in rest}
+        got = [follow(x, at, depth + 1) for x, at in parts]
+        return set().union(*got) if got and None not in got else None
+
+    queued = set()
+    for c, _ in calls.get(("", "queue_host_event"), []):
+        queued |= follow(c.args[1], None) or set()
+    kinds: set[str] = set()
+    unfollowed: list[str] = []
+    for rel, c, fn in records:
+        if rel.startswith("dev/"):
+            continue
+        kind = c.args[1] if len(c.args) > 1 else None
+        if rel == "runtime.py" and "kind" in ast.unparse(kind or c):
+            kinds |= queued  # a host event's, as its command queued it (S15.6)
+            continue
+        got = follow(kind, fn) if kind is not None else None
+        if got is None:
+            unfollowed.append(f"{rel}:{c.lineno}")
+        else:
+            kinds |= got
+    return kinds, unfollowed
+
+
+def test_every_activity_kind_the_code_records_has_its_words():
+    """F3, S10.8: each kind the code records is one of Activity's kinds, its words an entry of
+    the one file, so `activity.unknown` is reached only by a kind the code no longer records
+    (an old row's); and each of Activity's kinds is one the code records."""
+    kinds, unfollowed = _recorded_kinds()
+    assert not unfollowed, "follow each to its constants, or name the kind outright"
+    assert len(kinds) > 100, "the scan found the record calls"
+    assert not kinds - set(activity.KINDS), sorted(kinds - set(activity.KINDS))
+    assert all(activity.code_of(k) in words.TABLE for k in activity.KINDS)
+    assert not set(activity.KINDS) - kinds, sorted(set(activity.KINDS) - kinds)
