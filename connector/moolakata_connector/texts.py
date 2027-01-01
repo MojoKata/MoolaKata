@@ -29,8 +29,6 @@ def _duration(value: Any, style: str | None) -> str:
     """{d, duration}: a number of seconds in words, the server's way ("60 seconds")."""
     if style is not None:
         raise ValueError(f"no duration style {style!r}")
-    if isinstance(value, bool):
-        raise ValueError(f"a duration is a number of seconds, not {value!r}")
     try:
         s = value if isinstance(value, Decimal) else Decimal(str(value))
     except InvalidOperation:
