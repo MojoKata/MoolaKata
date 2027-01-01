@@ -7,7 +7,7 @@ import os
 
 import pytest
 from calling import Server, b64, seal
-from moolakata_courier import PROTOCOL, keys
+from moolakata_courier import PROTOCOL, keys, texts
 from moolakata_courier.calls import CALLS, Call, register
 from moolakata_courier.core import SEALING_LABEL, Courier
 
@@ -34,9 +34,9 @@ def test_pairing_takes_the_codes_server_and_its_hmac_and_answers_under_it(courie
     courier.pair(server.code)
     assert (courier.data / "pairing.json").stat().st_mode & 0o777 == 0o600
     status, out, _ = stranger.call(courier, "pair", {}, with_code=True)
-    assert (status, out["code"]) == (403, "code-mismatch")
+    assert (status, out["code"]) == (403, "code-server-other")
     status, out, _ = server.call(courier, "pair", {})  # no HMAC
-    assert (status, out["code"]) == (403, "code-mismatch")
+    assert (status, out["code"]) == (403, "code-secret-missing")
     status, out, headers = server.call(courier, "pair", {"version": "0.2.0"}, with_code=True)
     assert status == 200 and out["key"] == keys.b64(courier.pairing.public)
     assert out["certificate"] == courier.pairing.certificate and len(out["certificate"]) == 64
@@ -94,7 +94,7 @@ def test_a_code_the_server_left_in_the_shared_folder_is_taken_once(courier, tmp_
 
 
 def test_pair_refuses_text_that_is_no_code(courier):
-    with pytest.raises(ValueError, match="Must be a pairing code"):
+    with pytest.raises(ValueError, match=r"^code-invalid$"):
         courier.pair("hello")
 
 
@@ -104,7 +104,7 @@ def test_after_the_pairing_only_the_paired_servers_calls_are_taken(courier):
     status, _, body = courier.handle("POST", "/courier/v1/status", json_only, b"{}", "")
     assert (status, json.loads(body)["code"]) == (403, "not-paired")
     server.paired(courier)
-    assert stranger.call(courier, "status")[1]["code"] == "not-paired"
+    assert stranger.call(courier, "status")[1]["code"] == "paired-elsewhere"
     status, out, headers = server.call(courier, "status")
     assert status == 200 and out["locked"] is False and out["storeMade"] is True
     assert "MK-Courier-Signature" in headers
@@ -144,28 +144,28 @@ def test_every_check_of_a_signed_call(courier):
     assert answer(server.headers(courier, path, body), method="GET") == (404, "not-found")
     assert answer({}, p="/elsewhere") == (404, "not-found")
     nope = "/courier/v1/nothing"
-    assert answer(server.headers(courier, nope, body), p=nope) == (404, "not-found")
+    assert answer(server.headers(courier, nope, body), p=nope) == (404, "call-unknown")
     arr = b"[1]"
-    assert answer(server.headers(courier, path, arr), b=arr) == (403, "call-invalid")
+    assert answer(server.headers(courier, path, arr), b=arr) == (403, "call-not-object")
     bad = b"{"
-    assert answer(server.headers(courier, path, bad), b=bad) == (403, "call-invalid")
+    assert answer(server.headers(courier, path, bad), b=bad) == (403, "call-not-object")
     status, _out, _ = server.call(courier, "status", protocol=None)
     assert status == 200
 
 
 def test_the_store_opens_only_with_its_key_and_a_wrong_one_is_said(courier):
     """S19.4.2, S19.4.3: locked at every start; the key made at the confirmation opens the store,
-    and a key that opens none is answered `wrong-key`, Courier staying locked."""
+    and a key that opens none is answered `store-key-wrong`, Courier staying locked."""
     server = Server()
     key = server.paired(courier)
     courier.lock()
     status, out, _ = server.call(courier, "credential", {"setting": "smtpPassword"})
     assert (status, out["code"]) == (423, "locked")
     status, out, _ = server.call(courier, "unlock", {"key": b64(os.urandom(32))})
-    assert (status, out["code"]) == (403, "wrong-key")
+    assert (status, out["code"]) == (403, "store-key-wrong")
     assert server.call(courier, "status")[1]["wrongKey"] is True
     status, out, _ = server.call(courier, "unlock", {"key": "!!"})
-    assert out["code"] == "wrong-key"
+    assert out["code"] == "store-key-wrong"
     status, out, _ = server.call(courier, "unlock", {"key": b64(key)})
     assert status == 200 and out["locked"] is False
     sealing = keys.unb64(out["sealingKey"])
@@ -216,7 +216,7 @@ def test_a_boxs_time_is_the_calls_as_a_moment_whatever_form_each_writes(
         assert status == 200 and out["sealedAt"] == sent, out
         assert courier.store.credential("smtpPassword").sealed_at == sent
     else:
-        assert out["code"] == "credential-invalid"
+        assert out["code"] == "credential-other"
 
 
 def test_credentials_are_filed_bound_to_their_host_and_never_answered(courier):
@@ -225,7 +225,7 @@ def test_credentials_are_filed_bound_to_their_host_and_never_answered(courier):
     server = Server()
     server.paired(courier)
     out = server.call(courier, "unlock", {"key": "x"})[1]
-    assert out["code"] == "wrong-key"
+    assert out["code"] == "store-key-wrong"
     sealing = courier.store.sealing().public_key().public_bytes_raw()
     at = "2026-12-27T21:00:00+00:00"
     box = seal(sealing, "smtpPassword", "SMTP.fastmail.com", "hunter22", at)
@@ -262,12 +262,13 @@ def test_credentials_are_filed_bound_to_their_host_and_never_answered(courier):
     out = server.call(
         courier, "credential", {"setting": "smtpPassword", "box": box, "sealedAt": at}
     )[1]
-    assert out["code"] == "credential-invalid"
+    assert out["code"] == "credential-other"
     for bad in ({"setting": "x y"}, {"setting": "smtpPassword", "box": 3, "sealedAt": at},
                 {"setting": "smtpPassword", "box": "abc", "sealedAt": "then"},
                 {"setting": "smtpPassword", "box": "abc", "sealedAt": 1766869200},
                 {"setting": "smtpPassword", "box": "abc"}):  # fmt: skip
-        assert server.call(courier, "credential", bad)[1]["code"] == "credential-invalid"
+        code = "credential-unnamed" if bad["setting"] == "x y" else "credential-unsealed"
+        assert server.call(courier, "credential", bad)[1]["code"] == code
     # A box that opens but holds an empty value is no credential.
     box = seal(sealing, "smtpPassword", "smtp.fastmail.com", "", at)
     out = server.call(
@@ -287,13 +288,13 @@ def test_credentials_are_filed_bound_to_their_host_and_never_answered(courier):
 @pytest.mark.parametrize(
     ("value", "code"),
     [
-        ("k" * 7, "key-invalid"),
+        ("k" * 7, "price-key-invalid"),
         ("k" * 8, None),
         ("k" * 200, None),
-        ("k" * 201, "key-invalid"),
-        ("k-123 456", "key-invalid"),
-        ("k-123\n456", "key-invalid"),
-        ("k-1234\u20035", "key-invalid"),  # an em space
+        ("k" * 201, "price-key-invalid"),
+        ("k-123 456", "price-key-invalid"),
+        ("k-123\n456", "price-key-invalid"),
+        ("k-1234\u20035", "price-key-invalid"),  # an em space
     ],
 )
 def test_a_price_sources_key_is_checked_for_a_keys_shape_when_its_box_is_opened(
@@ -313,9 +314,9 @@ def test_a_price_sources_key_is_checked_for_a_keys_shape_when_its_box_is_opened(
         )
         if code and held_to_it:
             assert (status, out["code"]) == (403, code), out
-            assert out["message"] == (
-                "Must be the key as the source gives it: 8 to 200 characters, with no spaces."
-            )
+            assert (out["code"], out["values"]) == ("price-key-invalid", {})
+            # In the words of the browser's own check of a key (S4.2.3).
+            assert out["message"] == texts.text("price-key-invalid")
             assert courier.store.credential(setting) is None
         else:
             assert status == 200 and courier.store.credential(setting).value == value
@@ -327,7 +328,7 @@ def test_a_jobs_last_call_and_outcome_are_in_the_status(courier):
 
     def run(c, call):
         if call.get("fail") == "refuse":
-            raise Refused("limited", "Not now.")
+            raise Refused("locked")
         if call.get("fail") == "raise":
             raise RuntimeError("secret-ish detail")
         return {"echo": call.get("say")}
@@ -338,10 +339,10 @@ def test_a_jobs_last_call_and_outcome_are_in_the_status(courier):
         server.paired(courier)
         assert server.call(courier, "echo", {"say": "hi"})[1] == {"echo": "hi"}
         assert courier.last["echo"]["outcome"] == "ok"
-        assert server.call(courier, "echo", {"fail": "refuse"})[1]["code"] == "limited"
-        assert server.call(courier, "status")[1]["jobs"]["echo"]["outcome"] == "limited"
+        assert server.call(courier, "echo", {"fail": "refuse"})[1]["code"] == "locked"
+        assert server.call(courier, "status")[1]["jobs"]["echo"]["outcome"] == "locked"
         status, out, _ = server.call(courier, "echo", {"fail": "raise"})
-        assert (status, out["code"]) == (500, "failed") and "secret" not in out["message"]
+        assert (status, out["code"]) == (500, "call-failed") and "secret" not in out["message"]
         assert courier.status()["jobs"]["echo"]["outcome"] == "failed"
         courier.lock()
         assert server.call(courier, "echo", {})[1]["code"] == "locked"

@@ -8,6 +8,7 @@ import socket
 import threading
 from pathlib import Path
 
+from . import texts
 from .core import Courier
 
 
@@ -73,11 +74,16 @@ def ask(path: Path, request: dict) -> dict:
         try:
             c.connect(str(path))
         except OSError:
-            raise SystemExit(
-                f"Courier is not running (no socket at {path}): start it first"
-            ) from None
-        c.sendall(json.dumps(request).encode() + b"\n")
-        return json.loads(_recv(c))
+            raise SystemExit(texts.text("courier-not-running", {"path": str(path)})) from None
+        # A request the service drops (it could not read it, or it went down) closes the
+        # connection with no answer: the asker's write refused, the connection reset, or
+        # nothing read. The command line says so in its own words (S17.3.11), not a traceback.
+        try:
+            c.sendall(json.dumps(request).encode() + b"\n")
+            answer = json.loads(_recv(c))
+        except OSError, ValueError:
+            raise SystemExit(texts.text("courier-answer-missing")) from None
+        return answer
 
 
 def running(path: Path) -> bool:

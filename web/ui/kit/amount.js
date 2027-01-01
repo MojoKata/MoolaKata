@@ -24,34 +24,73 @@ export function Amt({ v, signed = false, cents = true, cls = '', title }) {
   }</span>`;
 }
 
-// A place in words that name amounts: `{0}`, `{1:+}` signed, `{2:0}` whole dollars; a brace of
-// the words' own is doubled.
-const PLACE = /\{\{|\}\}|\{(\d+)(?::([+0]+))?\}/g;
-
 /**
- * Words as the server sends them: text; words made from the message table in pieces (`parts`,
- * S17.3.11), each amount its own; or a closed year's text that names amounts with the amounts
- * beside it. Several problems at one place are a `list` of them, drawn one an item
- * (`problems`); `after` is what follows the list, a field's label where they show away from it.
- * @typedef {string | { text: string, amounts?: (string | number)[], list?: Words[],
- *   after?: string, parts?: import('./words.js').Piece[], values?: { [name: string]: any } }} Words
+ * Words as the server sends them: text, or words made from the message table in pieces
+ * (`parts`, S17.3.11), each amount its own. Several problems at one place are a `list` of them,
+ * drawn one an item (`problems`). A refusal keeps its `code`, which its element carries for
+ * a test to read (S17.3.11).
+ * @typedef {string | { text: string, list?: Words[], code?: string,
+ *   parts?: import('./words.js').Piece[], values?: { [name: string]: any } }} Words
  */
 
 /**
+ * The codes of a refusal's words, as its element carries them (`data-code`): one, or each of a
+ * list's, a space between.
+ * @param {Words | null | undefined} w @returns {string | undefined}
+ */
+export function codeOf(w) {
+  if (w == null || typeof w === 'string') return undefined;
+  if (w.list) return w.list.map(codeOf).filter(Boolean).join(' ') || undefined;
+  return w.code;
+}
+
+/**
+ * A single refusal's values as its element carries them (`data-values`), as JSON; none for a
+ * list or a refusal without values.
+ * @param {Words | null | undefined} w @returns {string | undefined}
+ */
+export function valuesOf(w) {
+  if (w == null || typeof w === 'string' || w.list || !w.code || !w.values) return undefined;
+  return Object.keys(w.values).length ? JSON.stringify(w.values) : undefined;
+}
+
+/**
+ * The codes of an answer's refusals said together (an info bar's, `data-code`), else its own.
+ * @param {{ code?: string }[]} errs @param {{ code?: string }} error
+ */
+export function codesOf(errs, error) {
+  return errs.map((e) => e.code).filter(Boolean).join(' ') || error.code || undefined;
+}
+
+/**
+ * A refusal at its field, or beside what it is about: its words, and the code and values its
+ * element carries for a test to read (`data-code`, `data-values`, S17.3.11).
+ * @param {{ error: Words | null | undefined, id?: string }} p
+ */
+export function Refusal({ error, id }) {
+  if (!error) return null;
+  return html`
+    <div class="err" id=${id} role="alert" data-code=${codeOf(error)}
+      data-values=${valuesOf(error)}>${said(error)}</div>
+  `;
+}
+
+/**
  * The problems at one place, as one Words (R3.11, S12.15.4): one as it is; several drawn as a
- * bullet list, one problem an item, and read as plain text one after another.
+ * bullet list, one problem an item, and read as plain text one after another, a semicolon
+ * between them.
  * @param {Words[]} list
  * @returns {Words}
  */
 export function problems(list) {
   if (list.length === 1) return list[0];
-  return { text: list.map(plainSaid).join(' '), list };
+  return { text: list.map(plainSaid).join('; '), list };
 }
 
 /**
- * Words that name amounts, as the server sends them (S12.3): the text with a place for each
- * amount, the amounts beside it as data. Each is drawn as an Amt, blurred in privacy mode;
- * words with no amounts are shown as they are. Nothing here is read as markup.
+ * Words that name amounts, as the server sends them (S12.3): in the table's pieces, each amount
+ * drawn as an Amt, blurred in privacy mode; text is shown as it is. Nothing here is read as
+ * markup.
  * @param {Words | null | undefined} s
  * @returns {any[]}
  */
@@ -59,33 +98,10 @@ export function said(s) {
   if (s == null) return [];
   if (typeof s === 'string') return [s];
   if (s.list) {
-    return [
-      html`<ul class="problems">${s.list.map((w) => html`<li>${said(w)}</li>`)}</ul>`,
-      ...(s.after ? [s.after] : []),
-    ];
+    return [html`<ul class="problems">${s.list.map((w) => html`<li>${said(w)}</li>`)}</ul>`];
   }
   if (s.parts) return drawn(s.parts, s.values || {});
-  const amounts = s.amounts || [];
-  if (!amounts.length) return [s.text];
-  /** @type {any[]} */
-  const out = [];
-  let at = 0;
-  for (const m of s.text.matchAll(PLACE)) {
-    const i = /** @type {number} */ (m.index);
-    if (i > at) out.push(s.text.slice(at, i));
-    if (m[1] === undefined) {
-      out.push(m[0][0]);
-    } else {
-      const how = m[2] || '';
-      out.push(html`
-        <${Amt} v=${String(amounts[Number(m[1])])} signed=${how.includes('+')}
-          cents=${!how.includes('0')} />
-      `);
-    }
-    at = i + m[0].length;
-  }
-  if (at < s.text.length) out.push(s.text.slice(at));
-  return out;
+  return [s.text];
 }
 
 /**
@@ -98,6 +114,7 @@ function drawn(pieces, values) {
   return pieces.flatMap((p) => {
     if (typeof p === 'string') return [p];
     if ('tag' in p) return drawn(p.parts, values);
+    if (p.type === 'list') return listed(values[p.value] || [], p.style);
     if (p.type !== 'money') return [p.text];
     const style = p.style || '';
     return [
@@ -109,10 +126,30 @@ function drawn(pieces, values) {
   });
 }
 
+/**
+ * A list's entries drawn one by one, each from its own pieces (an amount in it an Amt), with
+ * the words that join them, as `joinedList` joins their text (S12.3).
+ * @param {{ parts: import('./words.js').Piece[], values: { [name: string]: any } }[]} entries
+ * @param {string | undefined} style
+ * @returns {any[]}
+ */
+function listed(entries, style) {
+  /** @type {any[]} */
+  const out = [];
+  entries.forEach((e, i) => {
+    if (i > 0) {
+      out.push(style === 'semicolon' ? '; ' : i === entries.length - 1 ? ' and ' : ', ');
+    }
+    out.push(...drawn(e.parts, e.values));
+  });
+  return out;
+}
+
 /** Whether a piece of the words is an amount. @param {import('./words.js').Piece[]} pieces @returns {boolean} */
 const hasMoney = (pieces) =>
   pieces.some((p) =>
-    typeof p !== 'string' && ('tag' in p ? hasMoney(p.parts) : p.type === 'money')
+    typeof p !== 'string' &&
+    ('tag' in p ? hasMoney(p.parts) : p.type === 'money' || p.type === 'list')
   );
 
 /** The pieces' words as one text. @param {import('./words.js').Piece[]} pieces @returns {string} */
@@ -126,85 +163,70 @@ const joined = (pieces) =>
  */
 export function plainSaid(s) {
   if (s == null || typeof s === 'string') return s ?? '';
-  if (s.list) return [...s.list.map(plainSaid), ...(s.after ? [s.after] : [])].join(' ');
+  if (s.list) return s.list.map(plainSaid).join('; ');
   if (s.parts) return joined(s.parts);
-  const amounts = s.amounts || [];
-  if (!amounts.length) return s.text;
-  return s.text.replace(
-    PLACE,
-    (m, n, how = '') =>
-      n === undefined
-        ? m[0]
-        : money(String(amounts[Number(n)]), { sign: how.includes('+'), cents: !how.includes('0') }),
-  );
+  return s.text;
 }
+
+/** The tag a field's message opens with: the words naming its value (S17.3.11). */
+export const SUBJECT = 'subject';
+
+/** Whether the pieces open with their subject. @param {import('./words.js').Piece[]} pieces */
+const subjectFirst = (pieces) =>
+  pieces.length > 0 && typeof pieces[0] !== 'string' && 'tag' in pieces[0] &&
+  pieces[0].tag === SUBJECT;
 
 /**
  * A refusal's words as the server sent them: in the pieces it made them in from the message
- * table when one is an amount, each amount drawn as one (S17.3.11, S12.3); else its text, as
- * words with no amount are, or a closed year's text with its amounts.
- * @param {{ message: string, values?: { [name: string]: any },
- *   parts?: import('./words.js').Piece[], amounts?: (string | number)[] }} e
+ * table when one is an amount, each amount drawn as one (S17.3.11, S12.3), or when they open
+ * with their subject, which a field's label takes the place of away from it (`awayFrom`); else
+ * its text.
+ * its text. One that names its code keeps it, and its values (`codeOf`).
+ * @param {{ message: string, code?: string, values?: { [name: string]: any },
+ *   parts?: import('./words.js').Piece[] }} e
  * @returns {Words}
  */
 export function refusal(e) {
-  if (e.parts && e.values && hasMoney(e.parts)) {
-    return { text: e.message, parts: e.parts, values: e.values };
+  const code = e.code ? { code: e.code } : {};
+  if (e.parts && e.values && (hasMoney(e.parts) || subjectFirst(e.parts))) {
+    return { text: e.message, parts: e.parts, values: e.values, ...code };
   }
-  return e.amounts?.length ? { text: e.message, amounts: e.amounts } : e.message;
+  return e.code ? { text: e.message, values: e.values, ...code } : e.message;
 }
 
 /**
- * A refusal said away from its field (the info bar, a list in place of figures): its words,
- * then the field's label in brackets when none of the field's own words are in them, since
- * nothing beside it says which field it is (*At most 2,000 characters. [description]*); a
- * refusal whose words name the field already, or one of the record as a whole, as it is
- * (R3.11, S12.15.4). `labels` are the screen's own names of its fields, by field or by the
- * field's last part; one the screen doesn't name is its words ("[to date]").
- * @param {{ field: string | null, message: Words }} e
+ * A refusal said away from its field (the info bar, a list in place of figures): a field's
+ * message says the field's label as its subject, since nothing beside it says which field it
+ * is (*Description must be at most 2,000 characters*); a message of the record as a whole, or
+ * of an action, as it is (S12.15.4). `labels` are the screen's own names of its fields, by
+ * field or by the field's last part; one the screen doesn't name is its words ("To date").
+ * @param {{ field: string | null, message: Words, parts?: import('./words.js').Piece[],
+ *   values?: { [name: string]: any } }} e
  * @param {{ [field: string]: string | undefined }} [labels]
  * @returns {Words}
  */
 export function awayFrom(e, labels = {}) {
-  if (e.field == null) return e.message;
-  const said = new Set((plainSaid(e.message).match(/[A-Za-z]+/g) || []).map(stem));
-  const named = fieldWords(e.field).filter((w) => !FUNCTION_WORDS.has(w));
-  if (named.some((w) => said.has(stem(w)))) return e.message;
+  const m = typeof e.message === 'string' && e.parts ? refusal(/** @type {any} */ (e)) : e.message;
+  if (e.field == null) return m;
   const last = lastPart(e.field);
-  const label = `[${labels[e.field] ?? labels[last] ?? fieldWords(last).join(' ')}]`;
-  const m = e.message;
-  if (typeof m === 'string') return `${m} ${label}`;
-  if (m.parts && !m.list) {
-    return { ...m, text: `${m.text} ${label}`, parts: [...m.parts, ` ${label}`] };
-  }
-  // In words that name amounts, a brace in the label would read as a place for one: doubled,
-  // as the words' own are.
-  const placed = m.amounts?.length && !m.list ? label.replace(/[{}]/g, '$&$&') : label;
-  const text = `${m.text} ${placed}`;
-  return m.list ? { ...m, text, after: label } : { ...m, text };
+  const label = labels[e.field] ?? labels[last] ?? fieldWords(last).join(' ');
+  return detached(m, label.charAt(0).toUpperCase() + label.slice(1));
 }
 
 /**
- * Short words that name no field, left out when a refusal's words are matched to its field's:
- * "Must be on or after the start." names no field "builtOn", though both have "on" (S12.15.4).
- * The server's `away_from` (errors.py) leaves out the same.
+ * Words with the label in place of their subject, each of a list of them.
+ * @param {Words} m @param {string} label @returns {Words}
  */
-const FUNCTION_WORDS = new Set([
-  'on',
-  'to',
-  'at',
-  'of',
-  'in',
-  'by',
-  'for',
-  'from',
-  'the',
-  'a',
-  'an',
-  'is',
-  'and',
-  'or',
-]);
+function detached(m, label) {
+  if (typeof m === 'string' || m == null) return m;
+  if (m.list) {
+    const list = m.list.map((w) => detached(w, label));
+    return { text: list.map(plainSaid).join('; '), list };
+  }
+  if (!m.parts || !subjectFirst(m.parts)) return m;
+  const parts = [{ tag: SUBJECT, parts: [label] }, ...m.parts.slice(1)];
+  return { ...m, text: joined(parts), parts };
+}
 
 /**
  * A field name's words, lowercase: split at a capital, a hyphen, an underscore, a dot and the
@@ -223,14 +245,6 @@ export function fieldWords(name) {
 const lastPart = (
   name,
 ) => /** @type {string} */ (name.split('.').filter((p) => !/^\d+$/.test(p)).pop() ?? name);
-
-/**
- * A word as singular and plural both read it, so "groups" in a field matches "group" in the
- * words and the other way round: "categories" and "category" are "category".
- * @param {string} w
- */
-const stem = (w) =>
-  w.toLowerCase().replace(/ies$/, 'y').replace(/(s|x|z|ch|sh)es$/, '$1').replace(/s$/, '');
 
 /** Words that name amounts, drawn (said). @param {{ s: any }} p */
 export function Said({ s }) {

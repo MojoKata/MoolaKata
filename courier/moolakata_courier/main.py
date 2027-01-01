@@ -4,6 +4,7 @@ of a Courier that is not running. It is paired from the folder it shares with th
 it, or on its page (S19.5.2), never by a command. docs/operations.md lists them."""
 
 import argparse
+import json
 import logging
 import os
 import signal
@@ -12,7 +13,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import VERSION, sock, tlscert
+from . import VERSION, sock, texts, tlscert
 
 RENEW_SECONDS = 86400  # the certificate is looked at daily (S19.3.1)
 LOOK_SECONDS = 2  # the folder shared with the server is looked at this often (S19.5.2)
@@ -55,7 +56,10 @@ def cmd_serve(args) -> int:
     try:
         names = tlscert.names_from()
     except ValueError as e:
-        print(f"refusing to start: {e}", file=sys.stderr)
+        said = texts.text(
+            "start-host-name-invalid", {"variable": tlscert.NAMES_ENV, "name": str(e)}
+        )
+        print(said, file=sys.stderr)
         return 78
     data = data_dir()
     data.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -96,7 +100,7 @@ def cmd_serve(args) -> int:
 
 def _say(answer: dict) -> int:
     if "error" in answer:
-        print(f"refused: {answer['error']}", file=sys.stderr)
+        print(texts.text("command-failed", {"why": answer["error"]}), file=sys.stderr)
         return 1
     return 0
 
@@ -105,17 +109,31 @@ def cmd_status(args) -> int:
     answer = sock.ask(socket_path(), {"command": "status"})
     if _say(answer):
         return 1
-    state = answer["state"]
-    lock = "locked" if answer["locked"] else "unlocked"
-    print(f"Courier {answer['version']} (protocol {answer['protocol']}): {state}, {lock}")
+    # One write, its line breaks in it (print writes its end apart, and unbuffered that is a
+    # write of its own): a reader that stops at the line it wants never breaks the pipe.
+    if args.json:
+        # Its fields as the socket answers them, for a script to read (the release's smoke run):
+        # the words below are the table's and change with it (S17.3.11).
+        sys.stdout.write(json.dumps(answer, sort_keys=True) + "\n")
+        return 0
+    head = {
+        "version": answer["version"],
+        "protocol": answer["protocol"],
+        "state": answer["state"],
+        "locked": "yes" if answer["locked"] else "no",
+    }
+    lines = [texts.text("command.status-line", head)]
     if answer.get("fingerprint"):
-        print(f"  fingerprint: {answer['fingerprint']}")
+        fingerprint = {"fingerprint": answer["fingerprint"]}
+        lines.append("  " + texts.text("command.status-fingerprint", fingerprint))
     if answer.get("server"):
-        print(f"  server:      {answer['server']}")
+        lines.append("  " + texts.text("command.status-server", {"server": answer["server"]}))
     if answer.get("wrongKey"):
-        print("  the server's key opens no store here: unpair, and pair it again")
+        lines.append("  " + texts.text("status-key-wrong"))
     for name, last in sorted(answer.get("jobs", {}).items()):
-        print(f"  {name}: {last['outcome']} at {last['at']}")
+        said = {"job": name, "outcome": last["outcome"], "at": last["at"]}
+        lines.append("  " + texts.text("command.status-job", said))
+    sys.stdout.write("\n".join(lines) + "\n")
     return 0
 
 
@@ -123,7 +141,7 @@ def cmd_lock(args) -> int:
     answer = sock.ask(socket_path(), {"command": "lock"})
     if _say(answer):
         return 1
-    print("Locked: the server unlocks it again at its next status call, within a minute.")
+    print(texts.text("command.locked"))
     return 0
 
 
@@ -131,21 +149,20 @@ def cmd_unpair(args) -> int:
     answer = sock.ask(socket_path(), {"command": "unpair"})
     if _say(answer):
         return 1
-    print("Unpaired: the store, its credentials, the keys and the pairing are deleted."
-          if answer["unpaired"] else "Courier was not paired.")  # fmt: skip
+    print(texts.text("command.unpaired" if answer["unpaired"] else "command-not-paired"))
     return 0
 
 
 def cmd_reset(args) -> int:
     """A Courier that does not start: its volume cleared as Unpair would, while it is stopped."""
     if sock.running(socket_path()):
-        print("refused: Courier is running: use `moolakata-courier unpair`", file=sys.stderr)
+        print(texts.text("reset-busy"), file=sys.stderr)
         return 1
     data = data_dir()
     for name in ("store.db", "store.db-wal", "store.db-shm", "store.db-journal", "pairing.json"):
         (data / name).unlink(missing_ok=True)
     tlscert.forget(data / "tls")
-    print(f"Cleared {data}: start Courier, then in Settings › Courier unpair it and pair it again.")
+    print(texts.text("command.reset", {"data": str(data)}))
     return 0
 
 
@@ -153,15 +170,18 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="moolakata-courier", description="Courier")
     ap.add_argument("--version", action="version", version=VERSION)
     sub = ap.add_subparsers(dest="command", required=True)
-    sub.add_parser("serve", help="run Courier").set_defaults(run=cmd_serve)
-    sub.add_parser("status", help="its state, and each job's last call").set_defaults(
-        run=cmd_status
-    )
-    sub.add_parser("lock", help="lock its store at once").set_defaults(run=cmd_lock)
-    sub.add_parser("unpair", help="delete its store, keys and pairing").set_defaults(run=cmd_unpair)
-    sub.add_parser("reset", help="clear the volume of a Courier that is stopped").set_defaults(
-        run=cmd_reset
-    )
+    runs = {
+        "serve": (cmd_serve, "command.help-serve"),
+        "status": (cmd_status, "command.help-status"),
+        "lock": (cmd_lock, "command.help-lock"),
+        "unpair": (cmd_unpair, "command.help-unpair"),
+        "reset": (cmd_reset, "command.help-reset"),
+    }
+    for name, (run, about) in runs.items():
+        one = sub.add_parser(name, help=texts.text(about))
+        one.set_defaults(run=run)
+        if name == "status":
+            one.add_argument("--json", action="store_true", help=texts.text("command.help-json"))
     args = ap.parse_args(argv)
     return args.run(args)
 

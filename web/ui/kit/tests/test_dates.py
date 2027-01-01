@@ -7,6 +7,8 @@ import re
 from conftest import open_page
 from playwright.sync_api import expect
 
+from moolakata import words as msg
+
 
 def field(page, demo: str):
     return page.locator(f"[data-demo='{demo}'] input")
@@ -47,7 +49,7 @@ def test_what_doesnt_read_as_a_date_is_marked_when_left(page, kit):
     expect(report(page, "date")).to_have_text('"10/45"')
     page.keyboard.press("Tab")
     expect(f).to_have_attribute("aria-invalid", "true")
-    expect(f).to_have_attribute("data-tip", "Must be a date, such as 10/12/2026.")
+    expect(f).to_have_attribute("data-tip", msg.text("date-unread"))
     expect(f).to_have_value("10/45")
 
 
@@ -113,7 +115,7 @@ def test_days_outside_the_bounds_are_off_and_a_typed_one_is_refused(page, kit):
     f.fill("")
     page.keyboard.type("11/1/2026")
     page.keyboard.press("Tab")
-    expect(f).to_have_attribute("data-tip", "Must be on or before Oct 25, 2026.")
+    expect(f).to_have_attribute("data-tip", msg.text("date-after-max", {"max": "2026-10-25"}))
 
 
 def test_a_time_typed_as_people_write_it(page, kit):
@@ -132,7 +134,7 @@ def test_a_time_typed_as_people_write_it(page, kit):
     f.click()
     page.keyboard.type("25:00")
     page.keyboard.press("Tab")
-    expect(f).to_have_attribute("data-tip", "Must be a time, such as 5:30 PM.")
+    expect(f).to_have_attribute("data-tip", msg.text("time-unread"))
 
 
 def test_read(page, kit):

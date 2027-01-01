@@ -9,6 +9,7 @@ from decimal import Decimal
 
 import pytest
 from browser import (
+    FILED_YEAR,
     GRID_ROWS,
     asked_discard,
     choices,
@@ -38,6 +39,9 @@ from edits import (
     sell,
     terms,
 )
+
+from moolakata import giving
+from moolakata import words as msg
 
 pytestmark = pytest.mark.browser
 
@@ -469,12 +473,13 @@ def test_the_retirement_panel_shows_limits_distributions_and_moves(browser, worl
         "Admin's Form 8606 basis: $2,000.00 carried from last year, $7,000.00 not deductible "
         "this year."
     ) in dist
+    # A 2021 book reads 2021's Uniform Lifetime Table, the 2002 one: 23.8 at 74 (S8.6).
     rmds = _text(page, _card("Required Minimum Distributions"))
     for line in (
         "TP IRA Admin, 74: $100,000 at the end of last year ÷",
-        "25.5 $3,921.57",
+        "23.8 $4,201.68",
         "TP 401(k) Admin, 74: $30,000 at the end of last year ÷",
-        "25.5 $1,176.47",
+        "23.8 $1,260.50",
     ):
         assert line in rmds, (line, rmds)
     conv = _text(page, _card("Roth Conversions"))
@@ -524,8 +529,11 @@ def test_the_giving_panel_shows_acknowledgments_and_what_is_apart(browser, world
     page, problems = opened(browser, world, YEAR, "giving", 'h3:text("Not Deducted")')
     notes = page.locator(".notice").all_inner_texts()
     assert notes == [
-        "Goods given this year come to over $500: Form 8283 goes with the return.",
-        "TP painting to St. Mark's Parish is over $5,000: it needs a qualified appraisal.",
+        msg.text("note.goods-8283", {"at": giving.FORM_8283_AT}),
+        msg.text(
+            "note.goods-appraisal",
+            {"what": "TP painting", "name": "St. Mark's Parish", "at": giving.APPRAISAL_AT},
+        ),
     ]
     deductible = page.locator('.card:has(h3:has-text("Deductible"))')
     assert " ".join(deductible.locator("h3").inner_text().split()) == "Deductible $6,800.00"
@@ -884,9 +892,12 @@ def test_no_amendment_needed_settles_an_edit_made_after_filing(browser, world):
 
 def test_new_tax_book_makes_this_years_book(browser, world):
     """S8.14.1: New tax book offers this year and the two before, last year's by default;
-    with no spouse, filing jointly can't be chosen; this year has last year's book to start
-    from; Create makes it and shows it."""
+    with no spouse, filing jointly can't be chosen; last year has the household's book of
+    the year before to start from, this year none; Create makes it and shows it."""
     c, year = world.c, int(months_back(0)[:4])
+    # The household's books: the year before last's alone (browser.tax_book), the module's
+    # own years long past.
+    assert year - 2 == FILED_YEAR
     page, problems = signed_in(browser, world.h, "/ui/taxes/summary", "#f-tax-book")
     made_id = None
     try:
@@ -903,9 +914,10 @@ def test_new_tax_book_makes_this_years_book(browser, world):
             "Add your spouse among your relationships in Profile first"
         )
         start = page.locator(".dialog #f-start-from-last-year")
-        assert start.get_attribute("data-tip") == "No book for the year before"
+        assert start.get_attribute("data-tip") is None
         choose(page, "#f-year", str(year))
-        wait(page, ".dialog #f-start-from-last-year:not([data-tip])", problems)
+        wait(page, '.dialog #f-start-from-last-year[data-tip="No book for the year before"]',
+             problems)  # fmt: skip
         assert picked(page, "#f-bitcoin-fees") == "sale"
         page.click(".dialog footer button.primary")
         wait(page, ".dialog", problems, state="detached")

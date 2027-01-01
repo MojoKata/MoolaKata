@@ -4,11 +4,24 @@ deleted through the save, for tests of what a change does rather than of the sav
 from decimal import Decimal
 
 
+def answering(r) -> list[dict]:
+    """The confirmation that answers each question a 409 asked by its first answer, as the
+    browser sends it (S13.8.11.5)."""
+    return [
+        {"recordId": a["recordId"], "code": a["code"], "answer": a["answers"][0]["code"]}
+        for a in r.json()["confirm"]
+    ]
+
+
+def needs(r) -> bool:
+    """Whether a save answered that it needs its questions answered."""
+    return r.status_code == 409 and r.json()["code"] == "confirmation-needed"
+
+
 def _save(c, op: dict, confirm: bool):
     r = c.post("/ui/api/save", json={"ops": [op]})
-    if confirm and r.status_code == 409 and r.json()["code"] == "confirm-needed":
-        asks = [{"code": a["code"], "id": a["id"]} for a in r.json()["asks"]]
-        r = c.post("/ui/api/save", json={"ops": [op], "confirm": asks})
+    if confirm and needs(r):
+        r = c.post("/ui/api/save", json={"ops": [op], "confirmation": answering(r)})
     return r
 
 
@@ -39,8 +52,8 @@ def saved(r) -> dict:
 
 def asked(r) -> list[str]:
     """The codes of the questions a save asked."""
-    assert r.status_code == 409 and r.json()["code"] == "confirm-needed", r.text
-    return [a["code"] for a in r.json()["asks"]]
+    assert needs(r), r.text
+    return [a["code"] for a in r.json()["confirm"]]
 
 
 def edit(c, entity: str, path: str, confirm: bool = False, **fields):
@@ -458,9 +471,8 @@ def make(c, entity: str, confirm: bool = False, **fields) -> Made:
 
     ops = [*before, _op(entity, fields, first), *after]
     r = c.post("/ui/api/save", json={"ops": ops})
-    if confirm and r.status_code == 409 and r.json()["code"] == "confirm-needed":
-        asks = [{"code": a["code"], "id": a["id"]} for a in r.json()["asks"]]
-        r = c.post("/ui/api/save", json={"ops": ops, "confirm": asks})
+    if confirm and needs(r):
+        r = c.post("/ui/api/save", json={"ops": ops, "confirmation": answering(r)})
     parent = None
     if "bookId" in fields:
         book = fields["bookId"]
@@ -472,14 +484,14 @@ def make(c, entity: str, confirm: bool = False, **fields) -> Made:
 
 
 def plain(words) -> str:
-    """Words that name amounts (S12.3), as an API answer, a model or Said, written out: the
-    amounts in their places, as an export writes them."""
+    """Words that name amounts (S12.3, S17.3.11), as an API answer, a model or Said, written
+    out as an export writes them: the table's words, its text."""
     from moolakata.said import Said
 
     if isinstance(words, str):
         return words
+    if isinstance(words, Said):
+        return words.plain()
     if isinstance(words, dict):
-        words = Said(words["text"], tuple(Decimal(str(a)) for a in words.get("amounts", [])))
-    elif not isinstance(words, Said):
-        words = Said(words.text, tuple(words.amounts))
-    return words.plain()
+        return words.get("text") or words.get("message") or ""
+    return words.text

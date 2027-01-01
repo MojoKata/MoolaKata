@@ -20,6 +20,8 @@ from devapp import (
     wait_guide,
 )
 
+from moolakata import words as msg
+
 pytestmark = pytest.mark.browser
 
 # Parts of about half a minute each on a standard CI runner.
@@ -403,10 +405,15 @@ def test_every_dialog_reached_through_another_has_its_guide(fresh):
     # doesn't send.
     numbered = " ".join(f"{i}. {w}" for i, w in enumerate(["abandon"] * 11 + ["about"], 1))
     wif = "5HueCGU8rMjxEXxiPuD5BDku4MkFqeZyd4dZ1jvhTVqvbTLvyTJ"
-    for secret in ("abandon " * 11 + "about", numbered, f"wpkh({wif})#qwer1234"):
+    for secret, what in (
+        ("abandon " * 11 + "about", "seed-phrase"),
+        (numbered, "seed-phrase"),
+        (f"wpkh({wif})#qwer1234", "private-key-wif"),
+    ):
         page.fill(".dialog #f-wallet-keys", secret)
         assert page.input_value(".dialog #f-wallet-keys") == "", secret
-        assert "never accepts" in page.inner_text(".dialog #f-wallet-keys-err"), secret
+        said = msg.text("wallet-keys-not-public", {"what": what})
+        assert page.inner_text(".dialog #f-wallet-keys-err") == said, secret
     close_dialog(page)
     # An education projection's inputs.
     open_dialog(page, "/ui/projections", "New Projection", "dialog-new-projection")

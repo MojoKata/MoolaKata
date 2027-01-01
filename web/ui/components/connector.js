@@ -19,6 +19,7 @@ import { DraftForm } from './draft-form.js';
 import { useSettingsDraft } from './settings-draft.js';
 import { Attention, Empty, StatePill } from '../kit/state.js';
 import { choicesOf, ListGrid } from './listgrid.js';
+import { plainSaid } from '../kit/amount.js';
 
 export const DRIVERS = /** @type {Record<string, string>} */ ({
   folder: 'Folder',
@@ -40,7 +41,7 @@ export function connectionState(c) {
   const why = c.state === 'ok' && c.lastRunAt
     ? `Last run ${ago(c.lastRunAt)}${c.lastRunAdded != null ? `, ${c.lastRunAdded} new` : ''}.`
     : c.message && c.state !== 'ok'
-    ? c.message
+    ? plainSaid(c.message)
     : said;
   return html`<${StatePill} tone=${tone} why=${why}>${label}</${StatePill}>`;
 }

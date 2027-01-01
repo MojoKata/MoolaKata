@@ -135,7 +135,7 @@ def _use_recovery_code(s: Db, user: User, code: str) -> bool:
 def begin(s: Db, key: bytes, user: User) -> str:
     """A new seed, sealed apart until a code from it is confirmed."""
     if is_on(user):
-        raise refuse(None, "two-step-on", 409)
+        raise refuse(None, "two-step-on-already", 409)
     seed = new_seed()
     secret_repo.put(s, key, "User", user.id, PENDING_SEED, seed, user.id)
     return seed

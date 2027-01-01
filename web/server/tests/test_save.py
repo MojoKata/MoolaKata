@@ -15,6 +15,7 @@ import pytest
 from pydantic import Field, ValidationError, create_model
 
 from moolakata import clock, errors, ids, words
+from moolakata import words as table
 from moolakata.errors import Problem, refuse
 from moolakata.ids import SYSTEM
 from moolakata.store.entities.giving import Donation, Organization
@@ -22,6 +23,9 @@ from moolakata.ui import save
 from moolakata.ui.conventions import IdOf, Model, Money
 
 AFTER: list[str] = []
+# Real questions the test kinds ask (S13.8.11.5).
+ASK = "question.plan-gifts-deleted"
+MORE = "question.reconciled-changed"
 
 
 class OrgIn(Model):
@@ -40,7 +44,7 @@ class DonIn(Model):
 def _mine(ctx, entity, record_id):
     r = ctx.s.get(entity, record_id)
     if r is None or r.deleted or r.ownerId != ctx.caller.id:
-        raise Problem(404, "not-found", {}, said="Not found.")
+        raise Problem(404, "resource-not-found", {}, said="Not found.")
     return r
 
 
@@ -48,11 +52,18 @@ def _org_values(ctx, body: OrgIn) -> dict:
     if not body.name.strip():
         raise refuse("name", "name-required")
     if body.name == "Ask":
-        ctx.ask("test-ask", "Name it Ask?")
+        ctx.ask(ASK, n=1)
+    if body.name == "Ask twice":
+        ctx.verify("test-ask-twice", lambda: ctx.ask(ASK, n=2))
+        ctx.ask(ASK, n=1)
+    if body.name == "Ask then more":
+        # A question its first answer brings: a second round asks only this one.
+        ctx.ask(ASK, n=1)
+        ctx.ask(MORE, account="Checking", statement=dt.date(2026, 10, 31))
     if body.name == "Verify":
         ctx.verify("test-verify", lambda: AFTER.append("verify"))
     if body.name == "Verify and ask":
-        ctx.verify("test-verify-ask", lambda: ctx.ask("test-ask", "Asked across records?"))
+        ctx.verify("test-verify-ask", lambda: ctx.ask(ASK, n=1))
     return {"name": body.name, "notes": body.notes, "causes": json.dumps(body.causes)}
 
 
@@ -160,7 +171,7 @@ def create(entity, record_id, **fields):
 
 
 def post(c, ops, confirm=(), **kw):
-    return c.post("/ui/api/save", json={"ops": ops, "confirm": list(confirm)}, **kw)
+    return c.post("/ui/api/save", json={"ops": ops, "confirmation": list(confirm)}, **kw)
 
 
 def count(server, entity) -> int:
@@ -255,7 +266,7 @@ def test_a_stale_version_refuses_the_whole_save(admin_client, server):
 
 
 def test_after_a_stale_or_refused_op_nothing_is_checked_across_records(admin_client, monkeypatch):
-    """The checks that span records and the closed-year question run once every op has gone
+    """The checks that span records and the filed year's question run once every op has gone
     in cleanly; after a stale version or a refusal they would only add noise (S13.8.11.5)."""
     from moolakata.taxes import closed
 
@@ -274,18 +285,69 @@ def test_after_a_stale_or_refused_op_nothing_is_checked_across_records(admin_cli
     assert [x for x in AFTER if x != "orgs"] == ["verify", "closed"]
 
 
+def _answer(record_id: str, code: str = "", answer: str = "answer.delete-them") -> dict:
+    return {"recordId": record_id, "code": code or ASK, "answer": answer}
+
+
 def test_questions_are_asked_together_and_confirmed_by_name(admin_client):
+    """S13.8.11.5: each question by its record and code, its values and words in pieces, and
+    the answers it offers by code; the server keeps nothing between rounds."""
     a, b = new("Orgzn"), new("Orgzn")
     ops = [create("Orgzn", a, name="Ask"), create("Orgzn", b, name="Ask")]
     r = post(admin_client, ops)
     assert r.status_code == 409, r.text
-    assert r.json()["code"] == "confirm-needed"
-    assert {(x["code"], x["id"]) for x in r.json()["asks"]} == {("test-ask", a), ("test-ask", b)}
+    assert r.json()["code"] == "confirmation-needed"
+    assert {(x["code"], x["recordId"]) for x in r.json()["confirm"]} == {(ASK, a), (ASK, b)}
+    first = r.json()["confirm"][0]
+    assert first["values"] == {"n": 1}
+    assert first["answers"] == [{"code": "answer.delete-them", "text": "Delete Them"}]
+    assert (
+        first["text"]
+        == words.text(ASK, {"n": 1})
+        == "".join(x if isinstance(x, str) else x["text"] for x in first["parts"])
+    )
     # Confirming one leaves the other asked again.
-    r = post(admin_client, ops, confirm=[{"code": "test-ask", "id": a}])
+    r = post(admin_client, ops, confirm=[_answer(a)])
     assert r.status_code == 409
-    assert [x["id"] for x in r.json()["asks"]] == [b]
-    r = post(admin_client, ops, confirm=[{"code": "test-ask", "id": x} for x in (a, b)])
+    assert [x["recordId"] for x in r.json()["confirm"]] == [b]
+    r = post(admin_client, ops, confirm=[_answer(x) for x in (a, b)])
+    assert r.status_code == 200, r.text
+
+
+def test_an_answer_the_question_does_not_offer_leaves_it_asked(admin_client):
+    a = new("Orgzn")
+    ops = [create("Orgzn", a, name="Ask")]
+    for wrong in (
+        _answer(a, answer="answer.change-it"),
+        _answer(a, code=MORE),
+        _answer(new("Orgzn")),
+    ):
+        r = post(admin_client, ops, confirm=[wrong])
+        assert r.status_code == 409, r.text
+        assert [(x["recordId"], x["code"]) for x in r.json()["confirm"]] == [(a, ASK)]
+
+
+def test_a_record_is_asked_each_question_once_in_a_save(admin_client):
+    """One question per code per record per save, however many times its ops raise it."""
+    a = new("Orgzn")
+    r = post(admin_client, [create("Orgzn", a, name="Ask twice")])
+    assert r.status_code == 409, r.text
+    assert [(x["recordId"], x["code"]) for x in r.json()["confirm"]] == [(a, ASK)]
+
+
+def test_a_second_round_asks_only_the_question_the_first_answer_brought(admin_client):
+    a = new("Orgzn")
+    ops = [create("Orgzn", a, name="Ask then more")]
+    r = post(admin_client, ops)
+    assert [x["code"] for x in r.json()["confirm"]] == [ASK]
+    r = post(admin_client, ops, confirm=[_answer(a)])
+    assert r.status_code == 409, r.text
+    (more,) = r.json()["confirm"]
+    assert (more["code"], more["values"]) == (
+        MORE,
+        {"account": "Checking", "statement": "2026-10-31"},
+    )
+    r = post(admin_client, ops, confirm=[_answer(a), _answer(a, MORE, "answer.change-it")])
     assert r.status_code == 200, r.text
 
 
@@ -296,8 +358,8 @@ def test_a_check_across_records_asks_for_the_record_that_asked_for_it(admin_clie
     ops = [create("Orgzn", asker, name="Verify and ask"), create("Orgzn", last, name="Plain")]
     r = post(admin_client, ops)
     assert r.status_code == 409, r.text
-    assert [(x["code"], x["id"]) for x in r.json()["asks"]] == [("test-ask", asker)]
-    r = post(admin_client, ops, confirm=[{"code": "test-ask", "id": asker}])
+    assert [(x["code"], x["recordId"]) for x in r.json()["confirm"]] == [(ASK, asker)]
+    r = post(admin_client, ops, confirm=[_answer(asker)])
     assert r.status_code == 200, r.text
 
 
@@ -307,21 +369,19 @@ def test_ids_made_in_the_browser_are_checked(admin_client):
     def code_of(r):
         return [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
 
-    invalid = [("id", "id-invalid", "Not an id of Orgzn.")]
+    invalid = [("id", "id-invalid", table.text("id-invalid", {"kind": "Orgzn"}))]
     r = post(admin_client, [create("Orgzn", new("Dnatn"), name="Wrong table")])
     assert code_of(r) == invalid
     r = post(admin_client, [create("Orgzn", "Orgzn_not-an-id", name="Bad form")])
     assert code_of(r) == invalid
     off = made_at("Orgzn", clock.now() - dt.timedelta(days=2))
     r = post(admin_client, [create("Orgzn", off, name="Old clock")])
-    assert code_of(r) == [
-        ("id", "id-clock", "Cannot save: this computer's clock is off by more than a day.")
-    ]
+    assert code_of(r) == [("id", "computer-clock-off", table.text("computer-clock-off"))]
     org = new("Orgzn")
     assert post(admin_client, [create("Orgzn", org, name="First")]).is_success
     r = post(admin_client, [create("Orgzn", org, name="Again")])
     assert r.status_code == 409
-    assert code_of(r) == [("id", "id-taken", "This id is already taken.")]
+    assert code_of(r) == [("id", "id-taken", table.text("id-taken"))]
 
 
 def _model_words(model, values) -> dict[str, str]:
@@ -339,8 +399,8 @@ def test_a_field_not_accepted_is_refused_at_its_path_with_words(admin_client):
     assert r.status_code == 422, r.text
     errors = r.json()["errors"]
     assert [(e["id"], e["field"], e["code"]) for e in errors] == [
-        (org, "name", "invalid-string-type"),
-        (org, "causes.1", "invalid-string-type"),
+        (org, "name", "input.value-not-text"),
+        (org, "causes.1", "input.value-not-text"),
     ]
     assert all(isinstance(e["message"], str) and e["message"] for e in errors)
 
@@ -416,7 +476,7 @@ def test_each_kind_of_refusal_has_its_own_words_at_its_field(kind, value, refusa
     values = {} if value is ... else {"value": value}
     with pytest.raises(Problem) as e:
         save._fields(dataclasses.replace(ORG, fields=model), values, "Orgzn_rec")
-    code = "invalid-" + refusal.replace("_", "-")
+    code = errors.REFUSED[refusal]
     assert (e.value.status, e.value.code) == (422, code)
     assert [(x.field, x.code, x.values, x.id) for x in e.value.errors] == [
         ("value", code, BOUND_NAMED.get(refusal, {}), "Orgzn_rec")
@@ -442,13 +502,13 @@ def test_a_field_not_in_the_record_and_any_other_kind_of_refusal_say_their_words
     with pytest.raises(Problem) as e:
         save._fields(kind, {"value": "x", "other": 1}, "Orgzn_rec")
     assert [(x.field, x.code, x.values) for x in e.value.errors] == [
-        ("value", "invalid-value", {}),
-        ("other", "invalid-extra-forbidden", {}),
+        ("value", "input.value-invalid", {}),
+        ("other", "input.field-unknown", {}),
     ]
     with pytest.raises(Problem) as e:
         save._fields(kind, "x", "Orgzn_rec")  # type: ignore[arg-type]
     assert [(x.field, x.code, x.message) for x in e.value.errors] == [
-        (None, "invalid-value", "Not accepted.")
+        (None, "input.value-invalid", table.text("input.value-invalid"))
     ]
 
 
@@ -457,7 +517,7 @@ def test_a_models_refusals_are_each_named_by_their_record():
     with pytest.raises(Problem) as e:
         save._fields(ORG, {"name": None}, "Orgzn_rec")
     assert [(x.field, x.code, x.id) for x in e.value.errors] == [
-        ("name", "invalid-string-type", "Orgzn_rec")
+        ("name", "input.value-not-text", "Orgzn_rec")
     ]
 
 
@@ -532,12 +592,10 @@ def test_one_change_per_record_and_known_kinds_only(admin_client):
     org = new("Orgzn")
     r = post(admin_client, [create("Orgzn", org, name="A"), create("Orgzn", org, name="B")])
     assert r.status_code == 422, r.text
-    assert refusals(r) == [("id", "id-repeated", "At most one change per record.", org)]
+    assert refusals(r) == [("id", "id-repeated", table.text("id-repeated"), org)]
     r = post(admin_client, [create("Xyz", "Xyz_x", name="?")])
     assert r.status_code == 422, r.text
-    assert refusals(r) == [
-        ("entity", "entity-unknown", "Not a kind of record a dialog saves.", "Xyz_x")
-    ]
+    assert refusals(r) == [("entity", "entity-unknown", table.text("entity-unknown"), "Xyz_x")]
 
 
 def test_a_refusal_before_the_ops_checks_leaves_the_ops_after_it_checked(admin_client):
@@ -581,7 +639,7 @@ def test_a_record_only_the_server_makes_is_refused(admin_client, monkeypatch):
     r = post(admin_client, [create("Price", new("Price"), name="A close")])
     assert r.status_code == 403
     assert r.json()["errors"][0]["code"] == "server-only"
-    assert r.json()["errors"][0]["message"] == "Only the server itself makes records of this kind."
+    assert r.json()["errors"][0]["message"] == table.text("server-only")
 
 
 def test_a_record_only_admins_make_is_refused_to_anyone_else(admin_client, server, monkeypatch):
@@ -608,7 +666,7 @@ def test_a_record_only_admins_make_is_refused_to_anyone_else(admin_client, serve
     r = post(john, [create("TaxFg", rec, name="A figure")])
     assert r.status_code == 403, r.text
     got = [(e["field"], e["code"], e["message"], e["id"]) for e in r.json()["errors"]]
-    assert got == [(None, "admins-only", "Only admins can do this.", rec)]
+    assert got == [(None, "admins-only", table.text("admins-only"), rec)]
     r = post(admin_client, [create("TaxFg", new("TaxFg"), name="A figure")])
     assert r.status_code == 200, r.text
 
@@ -647,7 +705,7 @@ def test_an_ops_own_refusals_are_named_by_its_record(server):
             with pytest.raises(Problem) as e:
                 save._apply(ctx, op, ORG)
             assert [(x.field, x.code, x.id) for x in e.value.errors] == [
-                ("name", "invalid-string-type", op.id)
+                ("name", "input.value-not-text", op.id)
             ]
 
 
@@ -660,19 +718,24 @@ def test_a_change_names_its_record_by_its_id_and_version(admin_client):
     r = post(admin_client, [{**upd, "id": new("Dnatn"), "version": 1}])
     assert r.status_code == 422
     (e,) = r.json()["errors"]
-    assert (e["field"], e["code"], e["message"]) == ("id", "id-invalid", "Not an id of Orgzn.")
+    assert (e["field"], e["code"], e["message"]) == (
+        "id",
+        "id-invalid",
+        table.text("id-invalid", {"kind": "Orgzn"}),
+    )
     r = post(admin_client, [{**upd, "id": org}])
     assert r.status_code == 428
     got = [(e["field"], e["code"], e["message"], e["id"]) for e in r.json()["errors"]]
-    assert got == [(None, "version-required", "The record's version is required.", org)]
+    words = table.text("version-required", {"where": "save"})
+    assert got == [(None, "version-required", words, org)]
 
 
 def test_a_save_holds_at_most_a_thousand_changes(admin_client):
     """S13.8.11.1: a save holds at most 1000 ops: a thousand are taken, one more is not."""
     ops = [create("Orgzn", new("Orgzn"), name=f"O{i}") for i in range(save.MAX_OPS + 1)]
     r = post(admin_client, ops)
-    assert r.status_code == 413 and r.json()["code"] == "too-many-ops"
-    assert r.json()["detail"] == "A save holds at most 1000 changes."
+    assert r.status_code == 413 and r.json()["code"] == "save-ops-too-many"
+    assert r.json()["detail"] == table.text("save-ops-too-many", {"most": 1000})
     # Exactly a thousand go in, each refused only for its own kind; changes of a kind no dialog
     # saves stop at their kind, so the thousand cost no records.
     ops = [
@@ -724,4 +787,4 @@ def test_an_id_made_a_day_off_the_servers_clock_is_taken_and_one_further_refused
         r = post(admin_client, [create("Orgzn", made_at("Orgzn", at - day - ms), name="Old")])
     finally:
         clock.fix(None)
-    assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [("id", "id-clock")]
+    assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [("id", "computer-clock-off")]

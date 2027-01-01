@@ -9,8 +9,10 @@ from test_release_bundles import LOGGED
 from test_release_upload import _build, _bundle, _entry, _feed, _link, _other, _set, _upload
 
 from moolakata import alerts
+from moolakata import words as msg
 from moolakata.links import workers
 from moolakata.releases import catalog
+from moolakata.said import Said
 
 
 def _grid(admin) -> list[dict]:
@@ -26,7 +28,7 @@ def _remove(admin, entry, version=None):
     )
 
 
-def _unused(server) -> list[str]:
+def _unused(server) -> list[Said]:
     with server.db.read(unscoped="test") as s:
         return [c.title for c in alerts.releases_unused(s, server)]
 
@@ -68,16 +70,17 @@ def test_an_entry_in_use_is_not_removed_and_one_unused_is_alerted_until_removed(
     assert _unused(server) == [], "drawing its link's copy"
     r = _remove(admin, entry)
     assert (r.status_code, r.json()["code"]) == (409, "release-in-use")
-    assert r.json()["detail"] == "Must be unused: the copy from doe-parents is drawn by it."
+    assert (r.json()["code"], r.json()["values"]["n"]) == ("release-in-use", 1)
+    assert r.json()["detail"] == msg.text("release-in-use", r.json()["values"])
     pool = workers.workers(server)
     pool.by_release[entry.id] = workers.Worker(["true"], {})
     # Its source moves on: the entry stays, unused, and admins are told (S12.11.1).
     _set(server, link_id, peerVersion="1.7.0-dev", peerBuild="c" * 64)
     assert _entry(server, "1.6.0-dev").id == entry.id
-    words = f"Version 1.6.0-dev build {entry.build[:8]} draws no linked copy"
-    assert _unused(server) == [words]
+    said = {"release": "1.6.0-dev", "build": entry.build[:8]}
+    assert _unused(server) == [Said("alert.release-unused-title", said)]
     r = _remove(admin, entry, entry.version + 1)
-    assert (r.status_code, r.json()["code"]) == (412, "stale"), "made against its version"
+    assert (r.status_code, r.json()["code"]) == (412, "release-stale"), "made against its version"
     r = _remove(admin, entry)
     assert r.status_code == 200, r.text
     assert r.json()["deleted"]["id"] == entry.id and r.json()["parent"] is None
@@ -89,7 +92,7 @@ def test_an_entry_in_use_is_not_removed_and_one_unused_is_alerted_until_removed(
     removed += "from the releases"
     assert removed in _feed(admin)
     r = _remove(admin, entry)
-    assert (r.status_code, r.json()["code"]) == (404, "not-found")
+    assert (r.status_code, r.json()["code"]) == (404, "release-not-found")
 
 
 def test_an_entry_stays_when_the_link_it_drew_ends(server, setup, tmp_path):  # noqa: F811
@@ -119,8 +122,9 @@ def test_an_entry_is_named_by_its_version_and_whether_it_is_attested():
     assert catalog.named("1.6.0", True) == "version 1.6.0 (attested)"
     assert catalog.named("1.6.0-dev", False) == "version 1.6.0-dev (not attested)"
     assert catalog.named("1.6.0", False, "ab" * 32) == "version 1.6.0 build abababab (not attested)"
-    assert catalog.in_use(["doe-parents", "doe-kids"]) == (
-        "Must be unused: the copies from doe-parents and doe-kids are drawn by it."
+    values = catalog.in_use(["doe-parents", "doe-kids"])
+    assert msg.text("release-in-use", values) == (
+        "Release not removed: the copies from doe-parents and doe-kids are drawn by it"
     )
 
 
@@ -155,8 +159,8 @@ def test_an_entry_that_never_drew_a_copy_raises_no_alert(
     catalog.drew(server, _entry(server, "1.7.0-dev").id)
     assert _entry(server, "1.7.0-dev").drewAt == first
     catalog.drew(server, "Rels_none")  # gone meanwhile: nothing to mark
-    words = f"Version 1.7.0-dev build {_entry(server, '1.7.0-dev').build[:8]} draws no linked copy"
-    assert _unused(server) == [words]
+    said = {"release": "1.7.0-dev", "build": _entry(server, "1.7.0-dev").build[:8]}
+    assert _unused(server) == [Said("alert.release-unused-title", said)]
 
 
 def test_an_attested_entry_replacing_one_that_drew_a_copy_keeps_that_it_drew(

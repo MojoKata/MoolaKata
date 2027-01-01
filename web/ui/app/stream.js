@@ -76,7 +76,7 @@ export function connect(ended) {
   source.addEventListener('alert', () => {
     api.get('/alerts').then((/** @type {any} */ r) => {
       const a = r?.open?.[0];
-      toast(a ? `New alert: ${a.title}` : 'A new alert');
+      toast(a ? `New alert: ${a.title.text ?? a.title}` : 'A new alert');
     }).catch(() => toast('A new alert'));
   });
   for (const kind of ['alert', 'badges', 'signup']) {

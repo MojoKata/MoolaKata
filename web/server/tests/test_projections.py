@@ -11,7 +11,8 @@ from sqlalchemy import select
 from test_accounts import add, new_account
 
 from moolakata import alerts, clock
-from moolakata.projections import assumptions, engine
+from moolakata import words as msg
+from moolakata.projections import assumptions, engine, pastreturns
 from moolakata.store.entities.projections import ShownProjection
 
 T0 = dt.datetime(2026, 10, 13, 12, 0, tzinfo=dt.UTC)
@@ -46,7 +47,7 @@ def retirement(c, **inputs):
         },
         "inputs": {
             "people": [me(c)],
-            "contribution": {"amount": 30000, "growth": 3},
+            "contribution": {"taxable": 30000, "growth": 3},
             "withdrawal": {"method": "fourPercent"},
             "income": [
                 {
@@ -55,6 +56,7 @@ def retirement(c, **inputs):
                     "fromAge": 67,
                     "monthly": 2900,
                     "inflates": True,
+                    "taxed": 85,
                 }
             ],
             "horizonAge": 95,
@@ -78,7 +80,7 @@ def test_the_same_inputs_give_the_same_figures(jane):
     lo, mid, hi = (res["percentiles"][k][-10] for k in ("10", "50", "90"))
     assert lo <= mid <= hi
     assert 0 <= res["answer"]["chance"] <= 1 and res["answer"]["retireYear"] == 2041
-    assert p["headline"].endswith("chance the money lasts to 95")
+    assert p["headline"]["text"].endswith("chance the money lasts to 95")
 
 
 def test_retiring_later_makes_the_money_more_likely_to_last(jane):
@@ -209,16 +211,21 @@ def test_built_on_several_accounts_is_named_by_their_count(jane):
 
 def test_one_active_plan_per_subject_and_its_baseline(jane):
     a = retirement(jane)
-    b = retirement(jane, contribution={"amount": 40000, "growth": 3})
+    b = retirement(jane, contribution={"taxable": 40000, "growth": 3})
     assert jane.post(f"/ui/api/projections/{a['id']}/activate").json() == {"replaced": []}
     # It asks first, naming the plan it turns off (S6.7.1, S13.8.11.5), and changes nothing.
     r = jane.post(f"/ui/api/projections/{b['id']}/activate")
-    assert r.status_code == 409 and r.json()["code"] == "confirm-needed"
-    ask = {"code": "replaces-active", "id": a["id"],
-           "message": "Retire at 62 is the active plan for the same people."}  # fmt: skip
-    assert r.json()["asks"] == [ask]
+    assert r.status_code == 409 and r.json()["code"] == "confirmation-needed"
+    (ask,) = r.json()["confirm"]
+    assert (ask["recordId"], ask["code"]) == (a["id"], "question.active-replaced")
+    assert ask["values"] == {"name": "Retire at 62", "shared": "no", "accounts": [],
+                             "goal": "retirement"}  # fmt: skip
     assert jane.get(f"/ui/api/projections/{a['id']}").json()["active"]
-    confirm = {"confirm": [{"code": ask["code"], "id": ask["id"]}]}
+    confirm = {
+        "confirmation": [
+            {"recordId": ask["recordId"], "code": ask["code"], "answer": ask["answers"][0]["code"]}
+        ]
+    }
     assert jane.post(f"/ui/api/projections/{b['id']}/activate", json=confirm).json() == {
         "replaced": ["Retire at 62"]
     }
@@ -283,7 +290,9 @@ def test_assumptions_are_each_users_and_checked(jane):
     assert r.status_code == 422 and r.json()["errors"][0]["field"] == "figures.inflation"
     # The default is never deleted (S6.3.2.2).
     r = remove(jane, "Asmpt", mine)
-    assert r.status_code == 409 and r.json()["errors"][0]["code"] == "default-kept-delete", r.text
+    assert r.status_code == 409 and r.json()["errors"][0]["code"] == "default-set-delete-refused", (
+        r.text
+    )
 
 
 def test_a_new_set_made_first_keeps_the_one_started_with_as_the_default(jane):
@@ -339,8 +348,14 @@ def test_a_projection_runs_on_its_set_and_one_deleted_asks_then_follows_the_defa
     named = next(x for x in jane.get("/ui/api/assumptions").json()["sets"] if x["id"] == high["id"])
     assert named["usedBy"] == ["On high"]
     r = remove(jane, "Asmpt", high)
-    assert asked(r) == ["set-in-use"]
-    assert "On high uses it: it will follow your default, My assumptions." in r.text
+    assert asked(r) == ["question.set-deleted"]
+    values = r.json()["confirm"][0]["values"]
+    assert (values["set"], values["n"], values["default"]) == (
+        "High inflation",
+        1,
+        "My assumptions",
+    )
+    assert [x["values"] for x in values["names"]] == [{"name": "On high"}]
     assert remove(jane, "Asmpt", high, confirm=True).status_code == 200
     got = jane.get(f"/ui/api/projections/{p['id']}").json()
     assert "assumptionSetId" not in got["inputs"] and got["assumptionSet"] == "My assumptions"
@@ -353,23 +368,23 @@ US = "classes.usStocks"
 @pytest.mark.parametrize(
     ("path", "value", "words"),
     [
-        (f"{US}.return", None, "Must be between −50% and 100%."),
-        (f"{US}.return", "7", "Must be between −50% and 100%."),
-        (f"{US}.return", True, "Must be between −50% and 100%."),
-        (f"{US}.return", -51, "Must be between −50% and 100%."),
-        (f"{US}.return", 100.5, "Must be between −50% and 100%."),
-        (f"{US}.return", float("nan"), "Must be between −50% and 100%."),
-        (f"{US}.volatility", 201, "Must be between 0% and 200%."),
-        (f"{US}.volatility", False, "Must be between 0% and 200%."),
-        ("inflation", -1, "Must be between 0% and 20%."),
-        ("inflation", True, "Must be between 0% and 20%."),
-        ("inflation", 20.5, "Must be between 0% and 20%."),
-        ("educationInflation", "5", "Must be between 0% and 20%."),
-        ("bitcoinModel", "moon", "Must be a model from the list."),
-        ("classes.gold", {"return": 5, "volatility": 10}, "Must be an asset class's figures."),
-        (f"{US}.growth", 5, "Not a figure."),
-        (US, 5, "Must be an asset class's figures."),
-        ("classes", "x", "Must be a group of figures."),
+        (f"{US}.return", None, msg.text("input-return-invalid")),
+        (f"{US}.return", "7", msg.text("input-return-invalid")),
+        (f"{US}.return", True, msg.text("input-return-invalid")),
+        (f"{US}.return", -51, msg.text("input-return-invalid")),
+        (f"{US}.return", 100.5, msg.text("input-return-invalid")),
+        (f"{US}.return", float("nan"), msg.text("input-return-invalid")),
+        (f"{US}.volatility", 201, msg.text("input-volatility-invalid")),
+        (f"{US}.volatility", False, msg.text("input-volatility-invalid")),
+        ("inflation", -1, msg.text("input-rate-invalid")),
+        ("inflation", True, msg.text("input-rate-invalid")),
+        ("inflation", 20.5, msg.text("input-rate-invalid")),
+        ("educationInflation", "5", msg.text("input-rate-invalid")),
+        ("bitcoinModel", "moon", msg.text("input-model-invalid")),
+        ("classes.gold", {"return": 5, "volatility": 10}, msg.text("class-unknown")),
+        (f"{US}.growth", 5, msg.text("figure-unknown")),
+        (US, 5, msg.text("class-unknown")),
+        ("classes", "x", msg.text("input-not-group")),
     ],
 )
 def test_each_assumption_is_refused_at_its_field(jane, path, value, words):
@@ -387,9 +402,8 @@ def test_each_assumption_is_refused_at_its_field(jane, path, value, words):
     op = _set_op("create", name="My assumptions", isDefault=True, figures=figures)
     r = jane.post("/ui/api/save", json={"ops": [op]})
     assert r.status_code == 422, r.text
-    assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        (f"figures.{path}", "assumption-invalid", words)
-    ]
+    # Each by the projection overrides' own code (S17.3.11): its words are that code's.
+    assert [(e["field"], e["message"]) for e in r.json()["errors"]] == [(f"figures.{path}", words)]
 
 
 def test_ones_own_assumptions_are_made_once_and_only_by_them(server, jane):
@@ -403,13 +417,13 @@ def test_ones_own_assumptions_are_made_once_and_only_by_them(server, jane):
     r = jane.post("/ui/api/save", json={"ops": [again]})
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("name", "name-taken", "Already taken: you have a set by that name.")
+        ("name", "name-taken", msg.text("name-taken"))
     ]
     make_user(server, "john")
     r = change(sign_in(server, "john"), "Asmpt", mine, figures=figures)
     assert r.status_code == 404, r.text
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        (None, "not-found", "Not found")
+        (None, "resource-not-found", msg.text("resource-not-found"))
     ]
     r = change(jane, "Asmpt", {**mine, "id": new_id("Asmpt")}, figures=figures)
     assert r.status_code == 404
@@ -438,11 +452,19 @@ def test_anothers_assumptions_are_not_found_whatever_the_session_shows(server, j
         assert _assumptions_editable(as_me, mine["id"]).id == mine["id"]
         with pytest.raises(Problem) as e:
             _assumptions_editable(as_john, mine["id"])
-        assert (e.value.status, e.value.code, e.value.detail) == (404, "not-found", "Not found")
+        assert (e.value.status, e.value.code, e.value.detail) == (
+            404,
+            "resource-not-found",
+            msg.text("resource-not-found"),
+        )
         s.get(AssumptionSet, mine["id"]).mark_deleted(me)
         with pytest.raises(Problem) as e:
             _assumptions_editable(as_me, mine["id"])
-        assert (e.value.status, e.value.code, e.value.detail) == (404, "not-found", "Not found")
+        assert (e.value.status, e.value.code, e.value.detail) == (
+            404,
+            "resource-not-found",
+            msg.text("resource-not-found"),
+        )
 
 
 def test_assumptions_refused_are_refused_whole_in_their_first_figures_words():
@@ -456,12 +478,12 @@ def test_assumptions_refused_are_refused_whole_in_their_first_figures_words():
         _figures_check(figures)
     assert (e.value.status, e.value.code, e.value.detail) == (
         422,
-        "assumption-invalid",
-        "Must be between 0% and 20%.",
+        "input-rate-invalid",
+        msg.text("input-rate-invalid"),
     )
     assert [(x.field, x.code, x.message) for x in e.value.errors] == [
-        ("figures.inflation", "assumption-invalid", "Must be between 0% and 20%."),
-        ("figures.bitcoinModel", "assumption-invalid", "Must be a model from the list."),
+        ("figures.inflation", "input-rate-invalid", msg.text("input-rate-invalid")),
+        ("figures.bitcoinModel", "input-model-invalid", msg.text("input-model-invalid")),
     ]
 
 
@@ -552,15 +574,15 @@ def _figure_paths(figures: dict) -> list[tuple[str, ...]]:
 
 def test_a_save_writes_every_class_and_every_figure(server, jane):
     """S6.3, R3.11: the save stores every class's return and volatility, both inflations, the
-    two tax rates (S6.5.2) and the bitcoin model, read back as stored; one left out is refused
-    at its field, so no row holds the figures in part."""
+    two tax rates (S6.5.2), the bitcoin model and the draw and its span (S6.4.2.5), read back
+    as stored; one left out is refused at its field, so no row holds the figures in part."""
     import copy
     import json
 
     uid = jane.get("/ui/api/session").json()["user"]["id"]
     shipped = assumptions.defaults()
     paths = _figure_paths(shipped)
-    assert len(paths) == 2 * len(assumptions.CLASS_KEYS) + 5
+    assert len(paths) == 2 * len(assumptions.CLASS_KEYS) + 7
     for path in paths:
         figures = copy.deepcopy(shipped)
         at = figures
@@ -603,7 +625,9 @@ def test_each_assumption_on_its_bounds_is_taken_and_read_back_as_saved(jane):
     classes["usStocks"] = {"return": -50, "volatility": 0}
     classes["intlStocks"] = {"return": 100, "volatility": 200}
     figures = {"classes": classes, "inflation": 0, "educationInflation": 20,
-               "incomeTaxRate": 0, "gainsTaxRate": 60, "bitcoinModel": "powerLaw"}  # fmt: skip
+               "incomeTaxRate": 0, "gainsTaxRate": 60, "bitcoinModel": "powerLaw",
+               "drawReturns": "pastYears",
+               "span": {"from": pastreturns.LAST, "to": pastreturns.LAST}}  # fmt: skip
     _my_assumptions(jane, **figures)
     assert default_set(jane)["figures"] == figures
     # The other bound of each inflation, changed in place.
@@ -651,8 +675,8 @@ def test_a_class_that_isnt_figures_leaves_the_rest_checked(jane):
     r = jane.post("/ui/api/save", json={"ops": [op]})
     assert r.status_code == 422, r.text
     assert [(e["field"], e["message"]) for e in r.json()["errors"]] == [
-        (f"figures.{US}", "Must be an asset class's figures."),
-        ("figures.classes.bonds.return", "Must be between −50% and 100%."),
+        (f"figures.{US}", msg.text("class-unknown")),
+        ("figures.classes.bonds.return", msg.text("input-return-invalid")),
     ]
 
 
@@ -735,7 +759,7 @@ def test_tax_tables_ship_and_can_be_corrected(server, frozen, admin_client):
     # The shipped value is no correction; deleting the correction puts it back.
     correction = {"id": ira["figureId"], "version": ira["version"]}
     r = change(admin_client, "TaxFg", correction, value=7500)
-    assert r.json()["errors"][0]["code"] == "figure-shipped"
+    assert r.json()["errors"][0]["code"] == "figure-shipped-unchanged"
     assert remove(admin_client, "TaxFg", correction).status_code == 200
     t = admin_client.get("/ui/api/settings/tax-tables").json()
     ira = next(x for x in t["rows"] if x["key"] == "iraLimit")
@@ -758,15 +782,15 @@ def test_a_tax_figure_correction_is_one_per_figure_and_year(server, frozen, admi
     """S16.11: a correction is of a year this release ships, one per figure and year, kept
     with them, and changed in its place."""
     _refused(_figure(admin_client, year=1999, key="iraLimit", value=1), 422, "year",
-             "year-unknown", "That year's tables do not ship with this release.")  # fmt: skip
+             "year-unknown", msg.text("year-unknown"))  # fmt: skip
     t = saved(_figure(admin_client, year=2026, key="iraLimit", value=8000))
     _refused(_figure(admin_client, year=2026, key="iraLimit", value=8100), 409, "key",
-             "figure-corrected", "Already corrected: change its correction.")  # fmt: skip
+             "figure-corrected-already", msg.text("figure-corrected-already"))  # fmt: skip
     ira = next(x for x in t["rows"] if x["key"] == "iraLimit")
     correction = {"id": ira["figureId"], "version": ira["version"]}
     _refused(change(admin_client, "TaxFg", correction, year=2026, key="iraCatchUp", value=1),
              422, "key", "figure-fixed",
-             "Cannot move a correction to another figure or year.")  # fmt: skip
+             msg.text("figure-fixed"))  # fmt: skip
     t = saved(change(admin_client, "TaxFg", correction, year=2026, key="iraLimit", value=8200))
     assert next(x for x in t["rows"] if x["key"] == "iraLimit")["value"] == 8200
     r = change(admin_client, "TaxFg", {"id": new_id("TaxFg"), "version": 1}, value=1)
@@ -777,11 +801,11 @@ def test_only_an_admin_corrects_a_tax_figure(server, frozen, admin_client):
     make_user(server, "jane")
     jane = sign_in(server, "jane")
     r = _figure(jane, year=2026, key="iraLimit", value=8000)
-    _refused(r, 403, None, "admins-only", "Only admins can do this.")
+    _refused(r, 403, None, "admins-only", msg.text("admins-only"))
     t = saved(_figure(admin_client, year=2026, key="iraLimit", value=8000))
     ira = next(x for x in t["rows"] if x["key"] == "iraLimit")
     r = change(jane, "TaxFg", {"id": ira["figureId"], "version": ira["version"]}, value=1)
-    _refused(r, 403, None, "admins-only", "Only admins can do this.")
+    _refused(r, 403, None, "admins-only", msg.text("admins-only"))
 
 
 def test_a_correction_is_of_a_figure_its_year_ships_and_never_its_shipped_value(admin_client):
@@ -789,9 +813,9 @@ def test_a_correction_is_of_a_figure_its_year_ships_and_never_its_shipped_value(
     other than the shipped one, refused at the figure's own key (S12.15.4), each in its own
     words."""
     _refused(_figure(admin_client, year=2016, key="collegePublic", value=1), 422, "key",
-             "figure-not-of-year", "That year does not ship it.")  # fmt: skip
+             "figure-not-of-year", msg.text("figure-not-of-year"))  # fmt: skip
     _refused(_figure(admin_client, year=2026, key="iraLimit", value=7500), 422, "iraLimit",
-             "figure-shipped", "Not a correction: that is the figure as shipped.")  # fmt: skip
+             "figure-shipped-unchanged", msg.text("figure-shipped-unchanged"))  # fmt: skip
 
 
 def _row(c, year, key) -> dict:
@@ -903,13 +927,25 @@ def test_a_tax_correction_never_made_or_deleted_is_not_found(server, frozen, adm
     """S16.11: a correction that doesn't stand, never made or deleted, is not found to change
     or delete, in those words."""
     r = change(admin_client, "TaxFg", {"id": new_id("TaxFg"), "version": 1}, value=1)
-    _refused(r, 404, None, "not-found", "Not found")
+    _refused(r, 404, None, "resource-not-found", msg.text("resource-not-found"))
     saved(_figure(admin_client, year=2026, key="iraLimit", value=8000))
     ira = _row(admin_client, 2026, "iraLimit")
     gone = {"id": ira["figureId"], "version": ira["version"]}
     saved(remove(admin_client, "TaxFg", gone))
-    _refused(change(admin_client, "TaxFg", gone, value=8100), 404, None, "not-found", "Not found")
-    _refused(remove(admin_client, "TaxFg", gone), 404, None, "not-found", "Not found")
+    _refused(
+        change(admin_client, "TaxFg", gone, value=8100),
+        404,
+        None,
+        "resource-not-found",
+        msg.text("resource-not-found"),
+    )
+    _refused(
+        remove(admin_client, "TaxFg", gone),
+        404,
+        None,
+        "resource-not-found",
+        msg.text("resource-not-found"),
+    )
 
 
 def test_a_bitcoin_model_with_cases_gives_three_paths(server, jane):
@@ -977,18 +1013,18 @@ def test_the_bitcoin_models_figures_are_kept_once_and_corrected_by_an_admin(admi
     r = admin_client.post("/ui/api/save", json={"ops": [op]})
     assert r.status_code == 422, r.text
     assert r.json()["errors"][0]["message"] == (
-        "ARK, 2030: its bear must be below its base, and its base below its bull."
+        msg.text("scenarios-out-of-order", {"name": "ARK, 2030"})
     )
     fig["value"] = 0
     r = admin_client.post("/ui/api/save", json={"ops": [op]})
-    assert r.json()["errors"][0]["message"] == "Must be an amount above zero."
+    assert r.json()["errors"][0]["code"] == "target-invalid"
     fig["value"] = 1_500_000
     t = saved(admin_client.post("/ui/api/save", json={"ops": [op]}))
     ark = next(x for x in t["rows"] if x["key"] == "arkBase")
     assert (ark["value"], ark["shipped"], ark["corrected"]) == (1_500_000, 1_200_000, True)
     again = {"op": "create", "entity": "MdlFg", "id": new_id("MdlFg"), "fields": fig}
     r = admin_client.post("/ui/api/save", json={"ops": [again]})
-    assert r.status_code == 409 and r.json()["errors"][0]["code"] == "figure-corrected"
+    assert r.status_code == 409 and r.json()["errors"][0]["code"] == "figure-corrected-already"
     assert jane.get("/ui/api/settings/bitcoin-models").status_code == 403
     correction = {"id": ark["figureId"], "version": ark["version"]}
     # A correction changed again stays a correction, of its new value.
@@ -997,7 +1033,7 @@ def test_the_bitcoin_models_figures_are_kept_once_and_corrected_by_an_admin(admi
     assert (ark["value"], ark["corrected"]) == (1_600_000, True)
     correction = {"id": ark["figureId"], "version": ark["version"]}
     r = change(admin_client, "MdlFg", correction, value=1_200_000)
-    assert r.json()["errors"][0]["code"] == "figure-shipped"
+    assert r.json()["errors"][0]["code"] == "figure-shipped-unchanged"
     r = change(admin_client, "MdlFg", correction, key="arkBear", value=1)
     assert r.json()["errors"][0]["code"] == "correction-figure-fixed"
     assert remove(admin_client, "MdlFg", correction).status_code == 200
@@ -1145,8 +1181,8 @@ def test_a_shared_projection_shows_on_a_dashboard_when_its_receiver_asks(server,
     (e,) = r.json()["errors"]
     assert (e["field"], e["code"], e["message"]) == (
         "shownProjectionIds",
-        "owner-sees-it",
-        "Not needed: your own active projections always show.",
+        "projections-is-own",
+        msg.text("projections-is-own"),
     )
     # Hidden again, then shown again: the one row, taken up again; hidden, it is marked
     # deleted as its receiver's doing.
@@ -1165,7 +1201,7 @@ def test_a_shared_projection_shows_on_a_dashboard_when_its_receiver_asks(server,
     assert (e["field"], e["code"], e["message"]) == (
         "shownProjectionIds",
         "projection-unshared",
-        "Must be a projection shared with you.",
+        msg.text("projection-unshared"),
     )
 
 

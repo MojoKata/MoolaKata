@@ -18,6 +18,7 @@ from devapp import (
     wait_guide,
 )
 
+from moolakata import words as msg
 from moolakata.dev.waits import idle, until
 
 # Its tests share one page and its dev server, one after another: one worker runs them all.
@@ -552,7 +553,7 @@ def test_sign_up_through_the_app(page):
     guest.wait_for_selector("text=Choose Another Username")
     guest.fill("#f-username", "john")
     guest.get_by_role("button", name="Send Request").click()
-    guest.wait_for_selector("text=Already taken: choose another username")
+    guest.get_by_text(msg.text("username-taken")).wait_for()
     guest.fill("#f-username", "erin")
     guest.get_by_role("button", name="Send Request").click()
     guest.wait_for_selector("text=Waiting for approval")

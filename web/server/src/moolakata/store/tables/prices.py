@@ -25,7 +25,11 @@ PriceSource = record(
     Column("preference", Text, nullable=False, server_default=text("'{}'")),
     Column("lastRunAt", UtcTimestamp),
     Column("lastOkAt", UtcTimestamp),
-    Column("lastError", Text),
+    # Its last failure, kept as a stored message: its code, its values, and the words made
+    # when it failed, read while the table no longer makes them (S17.3.11).
+    Column("lastErrorCode", Text),
+    Column("lastErrorValues", Text, nullable=False, server_default=text("'{}'")),
+    Column("lastErrorText", Text),
     Column("createdById", Text, ForeignKey("User.id"), nullable=False),
     seen=Seen.admin(),
     sortings={"default": ("createdAt", "id")},

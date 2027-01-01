@@ -10,16 +10,19 @@ import time
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
+from . import texts
 from .keys import b64, unb64
 
 SKEW = 60
 
 
 class Refused(Exception):
-    def __init__(self, code: str, message: str):
-        super().__init__(message)
+    """An answer not taken: its code, its words the connector's table's (S17.3.11)."""
+
+    def __init__(self, code: str, reason: str | None = None):
         self.code = code
-        self.message = message
+        self.message = texts.text(reason or code)
+        super().__init__(self.message)
 
 
 def _lines(*parts) -> bytes:
@@ -60,15 +63,13 @@ def verify_answer(
         t = int(h["mk-conn-time"])
         sig = unb64(h["mk-conn-signature"])
     except KeyError, ValueError:
-        raise Refused("answer-unsigned", "The server's answer was not signed.") from None
+        raise Refused("answer-unsigned", "answer-not-signed") from None
     if abs(time.time() - t) > SKEW:
-        raise Refused("clock-skew", "The server's clock is more than a minute off.")
+        raise Refused("clock-skew")
     try:
         Ed25519PublicKey.from_public_bytes(server_public).verify(
             sig,
             _lines("MK-CONN-1-ANSWER", status, body_hash(body), t, nonce, own_fp, call_hash),
         )
     except InvalidSignature:
-        raise Refused(
-            "bad-signature", "The answer is not signed by the server paired with."
-        ) from None
+        raise Refused("bad-signature") from None

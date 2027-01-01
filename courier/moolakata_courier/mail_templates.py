@@ -6,12 +6,13 @@ Courier's own. Every link must be at the server's address Courier holds (`check`
 that is not itself cannot send a link elsewhere.
 
 Every subject starts with "MoolaKata · ", so the household's mail from it filters and reads at a
-glance; no text or HTML part names the product (S12.11, S16.2).
+glance; no text or HTML part names the product (S12.11, S16.2). Every other word is a code of
+Courier's message table (`texts`, S17.3.11), the template naming its code and values.
 
-The standard library only, and nothing of Courier's imported. What each template takes, its
-kind and its values with their kinds and limits, is `mail_schema.json` beside it, no words in
-it: the server's image carries that file and none of this one, and checks every email it makes
-against it (S19.7.3.4)."""
+The standard library and Courier's words only. What each template takes, its kind and its
+values with their kinds and limits, is `mail_schema.json` beside it, no words in it: the
+server's image carries that file and none of this one, and checks every email it makes against
+it (S19.7.3.4)."""
 
 import datetime as dt
 import html
@@ -20,6 +21,8 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from . import texts
 
 PREFIX = "MoolaKata · "
 # A value is one line: a line break in a subject would make a header of it.
@@ -31,12 +34,14 @@ DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 
 class Invalid(Exception):
-    """Values a template does not take: the refusal's code and words (courier/protocol.md §7)."""
+    """Values a template does not take: the refusal's code (courier/protocol.md §7), one problem
+    each, and its values (S17.3.11). Its words are made by the caller from its message table,
+    which this module, the standard library's only, does not read."""
 
-    def __init__(self, code: str, message: str) -> None:
-        super().__init__(message)
+    def __init__(self, code: str, **values) -> None:
+        super().__init__(code)
         self.code = code
-        self.message = message
+        self.values = values
 
 
 # ---------- the kinds of value ----------
@@ -50,13 +55,11 @@ class Text:
 
     def check(self, key: str, v, address: str | None):
         if not isinstance(v, str) or not v.strip():
-            raise Invalid("mail-value-invalid", f"Must be text: {key} is not.")
+            raise Invalid("mail-value-not-text", key=key)
         if len(v) > self.most:
-            raise Invalid(
-                "mail-value-too-long", f"Too long: {key} is at most {self.most} characters."
-            )
+            raise Invalid("mail-value-too-long", key=key, most=self.most)
         if CONTROL.search(v):
-            raise Invalid("mail-value-invalid", f"Must be one line: {key} holds a line break.")
+            raise Invalid("mail-value-not-one-line", key=key)
         return v
 
     def example(self) -> str:
@@ -73,16 +76,11 @@ class Link:
         if v is None and self.blank:
             return None
         if not isinstance(v, str) or not v:
-            raise Invalid("mail-value-invalid", f"Must be a link: {key} is not.")
+            raise Invalid("mail-value-not-link", key=key)
         if len(v) > LINK_MOST:
-            raise Invalid(
-                "mail-value-too-long", f"Too long: {key} is at most {LINK_MOST} characters."
-            )
+            raise Invalid("mail-value-too-long", key=key, most=LINK_MOST)
         if CONTROL.search(v) or any(c.isspace() for c in v) or not at(v, address):
-            raise Invalid(
-                "mail-link-elsewhere",
-                f"Must be a link at {address or 'the server address'}: {key} is not.",
-            )
+            raise Invalid("mail-link-elsewhere", key=key, at=address or "none")
         return v
 
     def example(self) -> str:
@@ -98,10 +96,7 @@ class Count:
 
     def check(self, key: str, v, address: str | None):
         if isinstance(v, bool) or not isinstance(v, int) or not self.lo <= v <= self.hi:
-            raise Invalid(
-                "mail-value-invalid",
-                f"Must be a whole number from {self.lo} to {self.hi}: {key} is not.",
-            )
+            raise Invalid("mail-value-not-count", key=key, least=self.lo, most=self.hi)
         return v
 
     def example(self) -> int:
@@ -119,9 +114,7 @@ class Day:
                 raise ValueError(v)
             dt.date.fromisoformat(v)
         except ValueError:
-            raise Invalid(
-                "mail-value-invalid", f"Must be a day such as 2026-12-28: {key} is not."
-            ) from None
+            raise Invalid("mail-value-not-day", key=key) from None
         return v
 
     def example(self) -> str:
@@ -137,10 +130,10 @@ class Items:
 
     def check(self, key: str, v, address: str | None):
         if not isinstance(v, list) or not v:
-            raise Invalid("mail-value-invalid", f"Must be a list of entries: {key} is not.")
+            raise Invalid("mail-value-not-list", key=key)
         if len(v) > self.most:
-            raise Invalid("mail-value-too-long", f"Too long: {key} holds at most {self.most}.")
-        return [_values(f"each entry of {key}", self.fields, one, address) for one in v]
+            raise Invalid("mail-list-too-long", key=key, most=self.most)
+        return [_values({"email": "", "entry": key}, self.fields, one, address) for one in v]
 
     def example(self) -> list[dict]:
         return [{k: f.example() for k, f in self.fields.items()}]
@@ -158,25 +151,21 @@ def address_ok(address) -> bool:
     return isinstance(address, str) and len(address) <= 500 and bool(ADDRESS.fullmatch(address))
 
 
-def _values(what: str, kinds: dict, values, address: str | None) -> dict:
-    """`values` checked against `kinds`; `what` names whose they are, as each refusal reads
-    whole: "the invitation email", "each entry of alerts"."""
+def _values(whose: dict, kinds: dict, values, address: str | None) -> dict:
+    """`values` checked against `kinds`; `whose` names whose they are, as each refusal reads
+    whole: the email's (`email`), or each entry of a list (`entry`, its key; "" for none)."""
+    whose = {"email": "", "entry": "none", **whose}
     if not isinstance(values, dict):
-        raise Invalid(
-            "mail-value-invalid", f"Must be values by their keys: the values of {what} are not."
-        )
+        raise Invalid("mail-values-not-keyed", **whose)
     missing = [k for k in kinds if k not in values]
     if missing:
         raise Invalid(
-            "mail-value-missing",
-            f"Must give every value {what} takes: {', '.join(missing)} "
-            f"{'is' if len(missing) == 1 else 'are'} missing.",
-        )
+            "mail-value-missing", keys=", ".join(missing),
+            n=len(missing), **whose,
+        )  # fmt: skip
     extra = sorted(k for k in values if k not in kinds)
     if extra:
-        raise Invalid(
-            "mail-value-extra", f"Cannot take values {what} does not name: {', '.join(extra)}."
-        )
+        raise Invalid("mail-value-extra", keys=", ".join(extra), **whose)
     return {k: kind.check(k, values[k], address) for k, kind in kinds.items()}
 
 
@@ -253,8 +242,8 @@ def check(name, values, address: str | None) -> dict:
     or extra key, a value of another kind or over its limit, or a link not at `address`."""
     t = TEMPLATES.get(name) if isinstance(name, str) else None
     if t is None:
-        raise Invalid("mail-template-unknown", f"No such email: {name!r} is not a template.")
-    return _values(f"the {t.name} email", t.values, values, address)
+        raise Invalid("mail-template-unknown", name=str(name))
+    return _values({"email": t.name}, t.values, values, address)
 
 
 @dataclass(frozen=True)
@@ -316,24 +305,22 @@ def _html(subject: str, blocks: list) -> str:
     )
 
 
-# ---------- the words that recur ----------
+# ---------- the words: Courier's table's, by their codes (S17.3.11) ----------
 
 
-def _hours(n: int) -> str:
-    return "an hour" if n == 1 else "a day" if n == 24 else f"{n} hours"
+def _w(code: str, v: dict | None = None, **values) -> str:
+    """The words of a code of Courier's table, from the email's values its template names, and
+    any others given."""
+    named = {n: v[n] for n in texts.MESSAGES.names(code) if n not in values} if v else {}
+    return texts.text(code, {**named, **values})
 
 
-def _days(n: int) -> str:
-    return "a day" if n == 1 else "a week" if n == 7 else f"{n} days"
-
-
-def _day(iso: str) -> str:
-    d = dt.date.fromisoformat(iso)
-    return f"{d:%b} {d.day}, {d.year}"
+def _p(code: str, v: dict) -> P:
+    return P(_w(code, v))
 
 
 def _hello(v: dict) -> P:
-    return P(f"Hello {v['name']},")
+    return _p("mail.hello", v)
 
 
 # ---------- the templates: one for each email the server sends ----------
@@ -341,220 +328,135 @@ def _hello(v: dict) -> P:
 
 @_template("alert")
 def _alert(v):
-    blocks = [_hello(v), P(f"{v['title']}\n{v['about']}")]
+    blocks = [_hello(v), _p("mail.alert-said", v)]
     if v["link"]:
-        blocks += [P(f"{v['fix']}:"), Go(v["fix"], v["link"])]
-    blocks.append(
-        P(
-            "Alerts resolve by themselves when their cause clears. Choose how they reach you "
-            "in Profile."
-        )
-    )
-    return f"Alert: {v['title']}", blocks
+        blocks += [_p("mail.alert-fix", v), Go(v["fix"], v["link"])]
+    blocks.append(_p("mail.alert-reach", v))
+    return _w("mail.alert-subject", v), blocks
 
 
 @_template("alert-digest")
 def _digest(v):
     n = len(v["alerts"]) + v["more"]
-    lines = tuple(f"{a['title']} ({a['about']})" for a in v["alerts"])
+    lines = tuple(_w("mail.digest-alert", a) for a in v["alerts"])
     if v["more"]:
-        lines += (f"and {v['more']} more",)
-    return f"{n} new alert{'' if n == 1 else 's'}", [
+        lines += (_w("mail.digest-more", v),)
+    return _w("mail.digest-subject", n=n), [
         _hello(v),
-        P("Opened since your last summary:"),
+        _p("mail.digest-opened", v),
         Bullets(lines),
-        P("See them on the Alerts screen. Choose how alerts reach you in Profile."),
-    ]
-
-
-def _two_step(v: dict, what: str, more: str) -> list:
-    return [
-        _hello(v),
-        P(f"Two-step sign-in for {v['username']} on {v['server']} was just {what}. {more}"),
-        P("If you did not do this, tell an admin."),
+        _p("mail.digest-reach", v),
     ]
 
 
 @_template("two-step-on")
 def _two_step_on(v):
-    return "Two-step sign-in was turned on", _two_step(
-        v, "turned on", "Each sign-in now asks for a code from your app."
-    )
+    return _w("mail.two-step-on-subject"), [
+        _hello(v), _p("mail.two-step-on", v), _p("mail.not-you-tell", v)
+    ]  # fmt: skip
 
 
 @_template("two-step-off")
 def _two_step_off(v):
-    return "Two-step sign-in was turned off", _two_step(
-        v, "turned off", "Signing in now needs only your password."
-    )
+    return _w("mail.two-step-off-subject"), [
+        _hello(v), _p("mail.two-step-off", v), _p("mail.not-you-tell", v)
+    ]  # fmt: skip
 
 
 @_template("two-step-off-by-admin")
 def _two_step_off_by_admin(v):
-    return "Two-step sign-in was turned off", _two_step(
-        v,
-        "turned off",
-        f"{v['by']}, an admin, turned it off for you. Sign in with your password, and turn it "
-        "on again in Profile.",
-    )
+    return _w("mail.two-step-off-subject"), [
+        _hello(v), _p("mail.two-step-off-by-admin", v), _p("mail.not-you-tell", v)
+    ]  # fmt: skip
 
 
 @_template("access-token")
 def _access_token(v):
-    return "An access token was made", [
-        _hello(v),
-        P(
-            f'An access token named "{v["token"]}" was just made for {v["username"]} on '
-            f"{v['server']}. It lets an agent read what you can see until {_day(v['until'])}."
-        ),
-        P(
-            "If you did not make it, revoke it in Profile › Access tokens, change your "
-            "password, and tell an admin."
-        ),
-    ]
+    return _w("mail.access-token-subject"), [
+        _hello(v), _p("mail.access-token", v), _p("mail.access-token-not-you", v)
+    ]  # fmt: skip
 
 
 @_template("invitation")
 def _invitation(v):
-    return f"{v['by']} invited you", [
+    return _w("mail.invitation-subject", v), [
         _hello(v),
-        P(
-            f"{v['by']} invited you to {v['household']}'s server, where the household keeps its "
-            "accounts, budgets and plans."
-        ),
-        P(f"Your username is {v['username']}. Choose your password here:"),
-        Go("Choose Your Password", v["link"]),
-        P(f"The link works once, for {_days(v['days'])}."),
+        _p("mail.invitation", v),
+        _p("mail.invitation-username", v),
+        Go(_w("mail.invitation-go"), v["link"]),
+        _p("mail.invitation-works", v),
     ]
 
 
 @_template("reset-password")
 def _reset(v):
-    return "Reset your password", [
+    return _w("mail.reset-subject"), [
         _hello(v),
-        P(
-            f"Someone asked to reset the password for {v['username']}. If it was you, choose "
-            "a new one here:"
-        ),
-        Go("Choose a New Password", v["link"]),
-        P(
-            f"The link works once, for {_hours(v['hours'])}. If it was not you, ignore this "
-            "email: your password stays as it is."
-        ),
+        _p("mail.reset", v),
+        Go(_w("mail.reset-go"), v["link"]),
+        _p("mail.reset-works", v),
     ]
 
 
 @_template("password-changed")
 def _password_changed(v):
-    n = v["revoked"]
-    tokens = (
-        f" and its {n} access tokens revoked"
-        if n > 1
-        else " and its access token revoked"
-        if n == 1
-        else ""
-    )
-    return "Your password was changed", [
-        _hello(v),
-        P(
-            f"The password for {v['username']} was just changed, and every session was signed "
-            f"out{tokens}. If you did not do this, ask an admin to reset your account."
-        ),
-    ]
+    return _w("mail.password-changed-subject"), [_hello(v), _p("mail.password-changed", v)]
 
 
 @_template("email-change-confirm")
 def _email_change_confirm(v):
-    return "Confirm your new email address", [
+    return _w("mail.address-confirm-subject"), [
         _hello(v),
-        P(f"To use this address for {v['username']}, open this link:"),
-        Go("Confirm This Address", v["link"]),
-        P(f"It works once, for {_hours(v['hours'])}. Until then your old address stays in use."),
+        _p("mail.address-confirm", v),
+        Go(_w("mail.confirm-go"), v["link"]),
+        _p("mail.address-confirm-works", v),
     ]
 
 
 @_template("email-changed")
 def _email_changed(v):
-    return "Your email address was changed", [
-        _hello(v),
-        P(
-            f"The email address for {v['username']} is now {v['address']}. This address no "
-            "longer receives its emails."
-        ),
-        P("If you did not make this change, tell an admin at once."),
-    ]
+    return _w("mail.address-changed-subject"), [
+        _hello(v), _p("mail.address-changed", v), _p("mail.address-changed-not-you", v)
+    ]  # fmt: skip
 
 
 @_template("account-active")
 def _account_active(v):
-    return "Your account is active again", [
-        _hello(v),
-        P(f"{v['by']} made your account active again. You can sign in as before."),
-    ]
+    return _w("mail.account-active-subject"), [_hello(v), _p("mail.account-active", v)]
 
 
 @_template("signup-confirm")
 def _signup_confirm(v):
-    return "Confirm your email", [
+    return _w("mail.signup-confirm-subject"), [
         _hello(v),
-        P(f"You asked for an account on {v['household']}'s server. Confirm this address here:"),
-        Go("Confirm This Address", v["link"]),
-        P(
-            f"The link works once, for {_hours(v['hours'])}. An admin then approves or rejects "
-            "the request, and you will get an email either way. If you did not ask, ignore "
-            "this email."
-        ),
+        _p("mail.signup-confirm", v),
+        Go(_w("mail.confirm-go"), v["link"]),
+        _p("mail.signup-confirm-works", v),
     ]
 
 
 @_template("signup-approved")
 def _signup_approved(v):
-    return "Your account is ready", [
-        _hello(v),
-        P(
-            f"{v['by']} approved your request. Sign in as {v['username']} with the password "
-            "you chose:"
-        ),
-        Go("Sign In", v["link"]),
-    ]
+    return _w("mail.signup-approved-subject"), [
+        _hello(v), _p("mail.signup-approved", v), Go(_w("mail.sign-in-go"), v["link"])
+    ]  # fmt: skip
 
 
 @_template("signup-declined")
 def _signup_declined(v):
-    return "Your request", [
-        _hello(v),
-        P(f"Your request for an account on {v['household']}'s server was not approved."),
-    ]
+    return _w("mail.signup-declined-subject"), [_hello(v), _p("mail.signup-declined", v)]
 
 
 @_template("recovery-code-sign-in")
 def _recovery_code(v):
-    left = v["left"]
-    return "A sign-in with a recovery code", [
-        _hello(v),
-        P(
-            f"Someone signed in as {v['username']} with one of your two-step recovery codes; "
-            f"{left} {'is' if left == 1 else 'are'} left. If it was you, make new codes in "
-            "Profile once you have your app again. If it was not, change your password now "
-            "and tell an admin."
-        ),
-    ]
+    return _w("mail.recovery-code-subject"), [_hello(v), _p("mail.recovery-code", v)]
 
 
 @_template("new-address-sign-in")
 def _new_address(v):
-    return "A sign-in from a new address", [
-        _hello(v),
-        P(
-            f"Someone signed in as {v['username']} from {v['address']}, an address not used "
-            f"in the last {v['days']} days. If it was you, there is nothing to do. If it was "
-            "not, change your password now and tell an admin."
-        ),
-    ]
+    return _w("mail.new-address-subject"), [_hello(v), _p("mail.new-address", v)]
 
 
 @_template("test")
 def _test(v):
-    return "Test email", [
-        P(f"This is a test email from {v['server']}. Its emails reach you."),
-    ]
+    return _w("mail.test-subject"), [_p("mail.test", v)]

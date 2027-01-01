@@ -13,7 +13,6 @@ import re
 from decimal import Decimal, InvalidOperation
 from itertools import pairwise
 
-from .. import words
 from .parsed import ParsedFile, ReadError, Row, Security, occ_symbol
 
 DATE_FORMATS = [
@@ -120,13 +119,13 @@ DISTRIBUTIONS = ("div", "cap gain")
 
 def decode(data: bytes) -> str:
     if b"\x00" in data[:4096]:
-        raise ReadError("This is not a text file.")
+        raise ReadError("file-text-missing")
     for enc in ("utf-8-sig", "cp1252"):
         try:
             return data.decode(enc)
         except UnicodeDecodeError:
             continue
-    raise ReadError("The file's text cannot be read.")
+    raise ReadError("file-text-unread")
 
 
 def looks_like_csv(data: bytes) -> bool:
@@ -190,7 +189,7 @@ def propose(data: bytes, trades: bool = False) -> dict:
     history's columns are guessed only for an account that holds instruments (`trades`)."""
     delim, rows, gaps = _table(decode(data))
     if not rows:
-        raise ReadError("The file is empty.")
+        raise ReadError("file-rows-missing")
     h = header_row(rows)
     end = _body_end(gaps, h)
     trailer, rows = len(rows) - end, rows[:end]
@@ -240,7 +239,7 @@ def amount(text: str | None) -> Decimal | None:
         return None
     if t.startswith("(") != t.endswith(")"):
         # A bracket without its pair says no sign: not an amount, never read as one.
-        raise ReadError(f"{text!r} is not an amount")
+        raise ReadError("amount-text-unread", text=text[:80])
     negative = t.startswith("(") or t.endswith("-")
     t = t.strip("()").rstrip("-")
     if re.fullmatch(r"-?\d{1,3}(\.\d{3})+,\d+", t):
@@ -253,7 +252,7 @@ def amount(text: str | None) -> Decimal | None:
     try:
         d = Decimal(t)
     except InvalidOperation:
-        raise ReadError(f"{text!r} is not an amount") from None
+        raise ReadError("amount-text-unread", text=text[:80]) from None
     return -abs(d) if negative else d
 
 
@@ -274,18 +273,18 @@ def check_mapping(mapping: dict) -> list[tuple[str, str]]:
 def read(data: bytes, mapping: dict) -> ParsedFile:
     problems = check_mapping(mapping)
     if problems:
-        raise ReadError(words.text(problems[0][1]))
+        raise ReadError(problems[0][1])
     rows, gaps = _rows(decode(data), mapping.get("delimiter") or ",")
     skip = int(mapping.get("skipRows") or 0)
     rows = rows[: _body_end(gaps, skip)]
     if len(rows) <= skip:
-        raise ReadError("The file has no rows below its header.")
+        raise ReadError("file-rows-under-header-missing")
     headers = [c.strip() for c in rows[skip]]
     index = {h: i for i, h in enumerate(headers)}
     for f in FIELDS:
         col = mapping.get(f)
         if col and col not in index:
-            raise ReadError(f"The file has no column called {col!r}.")
+            raise ReadError("file-column-missing", column=str(col)[:80])
 
     def cell(r: list[str], f: str) -> str | None:
         col = mapping.get(f)
@@ -304,7 +303,7 @@ def read(data: bytes, mapping: dict) -> ParsedFile:
             day = dt.datetime.strptime(raw_date, mapping["dateFormat"]).date()
         except ValueError:
             raise ReadError(
-                f"Row {n}: the date is not written as {mapping['dateFormat']}."
+                "row-date-unread", row=n, format=str(mapping["dateFormat"])[:40]
             ) from None
         try:
             # Which side a $0 row's own column puts it on: money in for a credit alone.
@@ -324,14 +323,14 @@ def read(data: bytes, mapping: dict) -> ParsedFile:
             price = amount(cell(r, "price"))
             fees = amount(cell(r, "fees"))
         except ReadError as e:
-            raise ReadError(f"Row {n}: {e}") from None
+            raise ReadError("row-amount-unread", **e.values, row=n) from None
         symbol = (cell(r, "symbol") or "").upper() or None
         if symbol == "USD":
             symbol = None  # the account's own currency: cash, not an instrument
         if written is None and not symbol:
             # A cash row's kind is its amount's sign, and a blank has none: never read as 0
             # (R3.11). An instrument's row may move shares alone, with no cash.
-            raise ReadError(f"Row {n}: the amount is required for a cash row.")
+            raise ReadError("row-amount-missing", row=n)
         option = occ_symbol(symbol)
         symbol = option or symbol
         # The action column, where the owner named one, says what a row is, with or without a
@@ -346,24 +345,21 @@ def read(data: bytes, mapping: dict) -> ParsedFile:
             # it ended; a plain buy or sell can't say which, so it is refused by name.
             kind = _option_kind(cell(r, "action"))
             if kind is None:
-                raise ReadError(
-                    f"Row {n}: {symbol} is an option, and its action does not say whether it "
-                    "opens or closes (Buy to Open, Sell to Close, Expired, Assigned). Record "
-                    "it on Positions, or fix the file's action."
-                )
+                raise ReadError("row-option-action-unread", row=n, symbol=symbol)
             if quantity is not None and quantity != quantity.to_integral_value():
                 # Contracts are whole (S3.9.1): a part of one is refused, never rounded.
                 raise ReadError(
-                    f"Row {n}: {symbol} is an option, and {abs(quantity)} is not a whole number "
-                    "of contracts. Record it on Positions, or fix the file's quantity."
+                    "row-contracts-partial", row=n, symbol=symbol, quantity=f"{abs(quantity)}"
                 )
         elif symbol and quantity and _action_kind(cell(r, "action")) is None:
             # Only its action says how a row moves shares or coins (S1.3.2): one naming none of
             # the known words isn't read as cash with the shares left out (R3.11).
             raise ReadError(
-                f"Row {n}: {symbol} moves {abs(quantity)}, and its action "
-                f"({cell(r, 'action') or 'blank'}) does not say how (Buy, Sell, Reinvest, "
-                "Transfer, Split). Record it on Positions, or fix the file's action."
+                "row-action-unread",
+                row=n,
+                symbol=symbol,
+                quantity=f"{abs(quantity)}",
+                action=(cell(r, "action") or "")[:40],
             )
         # A trade's cash follows its action, whatever sign the file wrote: an exchange writes
         # a buy's total as a positive number. Shares or coins moved in or out move no cash.

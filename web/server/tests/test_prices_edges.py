@@ -9,6 +9,7 @@ from conftest import make_user, sign_in
 from edits import change, create, make, remove, saved
 
 from moolakata import clock, ids
+from moolakata import words as msg
 from moolakata.errors import Problem
 from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Account, Lot, OptionContract, Transaction
@@ -50,7 +51,7 @@ def test_a_source_is_an_admins_to_add_and_change(server, admin_client):
     src = make(admin_client, "Src", name="cboe").json()
     _turned_away(change(jane, "Src", src, enabled=False), 403, "admins-only")
     assert remove(admin_client, "Src", src).status_code == 200
-    _turned_away(change(admin_client, "Src", src, enabled=False), 404, "not-found")
+    _turned_away(change(admin_client, "Src", src, enabled=False), 404, "resource-not-found")
 
 
 def test_a_sources_key_is_sealed_on_its_own_for_its_host_and_a_source_keeps_its_name(
@@ -64,12 +65,12 @@ def test_a_sources_key_is_sealed_on_its_own_for_its_host_and_a_source_keeps_its_
     make(admin_client, "Src", name="coinbase")
     confirmed(server)
     r = seal_key(admin_client, "coinbase", "api.exchange.coinbase.com")
-    assert (r.status_code, r.json()["code"]) == (404, "not-found")
+    assert (r.status_code, r.json()["code"]) == (404, "resource-not-found")
     assert seal_key(admin_client, "tiingo", "api.tiingo.com").status_code == 200
     tiingo = admin_client.get("/ui/api/price-sources").json()["sources"][0]
     assert tiingo["key"]["waiting"] is True and tiingo["enabled"] is False
     _refused(change(admin_client, "Src", tiingo, name="cboe"), 422, "name", "source-fixed",
-             "Cannot change a source's name: add another.")  # fmt: skip
+             msg.text("source-fixed"))  # fmt: skip
 
 
 def test_a_sources_order_is_for_the_classes_it_serves(admin_client):
@@ -80,7 +81,8 @@ def test_a_sources_order_is_for_the_classes_it_serves(admin_client):
     assert r.status_code == 422, r.text
     [e] = r.json()["errors"]
     assert (e["field"], e["code"], e["message"]) == (
-        "preference.bond", "class-not-served", "Coinbase does not serve bond.")  # fmt: skip
+        "preference.bond", "class-not-served",
+         msg.text("class-not-served", {"label": "Coinbase", "k": "bond"}))  # fmt: skip
     got = saved(change(admin_client, "Src", src, preference={"crypto": 2}))
     assert got["preference"] == {"crypto": 2}
     # The same again changes nothing, and records nothing.
@@ -125,13 +127,13 @@ def test_a_typed_price_is_refused_in_the_future_below_zero_and_on_another_day(se
     today = clock.today()
     tomorrow = (today + dt.timedelta(days=1)).isoformat()
     _refused(create(jane, "TyPrc", instrumentId=inst, date=tomorrow, close="10"), 422, "date",
-             "price-date-in-future", "A price cannot be dated in the future.")  # fmt: skip
+             "price-date-in-future", msg.text("price-date-in-future"))  # fmt: skip
     _refused(create(jane, "TyPrc", instrumentId=inst, date=today.isoformat(), close="-0.01"),
-             422, "close", "price-negative", "A price cannot be negative.")  # fmt: skip
+             422, "close", "price-negative", msg.text("price-negative"))  # fmt: skip
     typed = saved(create(jane, "TyPrc", instrumentId=inst, date=today.isoformat(), close="0"))
     _refused(change(jane, "TyPrc", typed, date=(today - dt.timedelta(days=1)).isoformat()), 422,
-             "date", "price-fixed", "Cannot change a typed price's day: type another.")  # fmt: skip
-    _turned_away(change(john, "TyPrc", typed, close="11"), 404, "not-found")
+             "date", "price-fixed", msg.text("price-fixed"))  # fmt: skip
+    _turned_away(change(john, "TyPrc", typed, close="11"), 404, "resource-not-found")
     week = (today - dt.timedelta(days=7)).isoformat()
     older = saved(create(jane, "TyPrc", instrumentId=inst, date=week, close="9"))
     prices = f"/ui/api/instruments/{inst}/prices"
@@ -144,12 +146,12 @@ def test_a_typed_price_is_refused_in_the_future_below_zero_and_on_another_day(se
     assert remove(jane, "TyPrc", typed).status_code == 200
     assert remove(jane, "TyPrc", older).status_code == 200
     assert jane.get(prices).json()["items"] == []
-    _turned_away(change(jane, "TyPrc", typed, close="11"), 404, "not-found")
+    _turned_away(change(jane, "TyPrc", typed, close="11"), 404, "resource-not-found")
 
 
 def test_an_instruments_closes_are_not_found_for_one_that_isnt(admin_client):
     r = admin_client.get(f"/ui/api/instruments/{ids.new_id('Instr')}/prices")
-    assert (r.status_code, r.json()["code"]) == (404, "not-found")
+    assert (r.status_code, r.json()["code"]) == (404, "resource-not-found")
 
 
 def test_a_typed_price_is_for_what_the_typer_trades_or_an_option_they_trade_rests_on(server):
@@ -186,7 +188,7 @@ def test_a_typed_price_is_for_what_the_typer_trades_or_an_option_they_trade_rest
     saved(create(jane, "TyPrc", instrumentId=inst["AAPL"], date=when, close="200"))
     for wanted in (inst["MSFT"], inst["VTI"], inst["IBM"], ids.new_id("Instr")):
         _refused(create(jane, "TyPrc", instrumentId=wanted, date=when, close="10"), 404,
-                 "instrumentId", "holding-not-own", "Must be one of your holdings.")  # fmt: skip
+                 "instrumentId", "holding-not-own", msg.text("holding-not-own"))  # fmt: skip
 
 
 def _trades(server, user, *symbols) -> dict[str, str]:
@@ -219,8 +221,7 @@ def test_a_typed_price_is_one_a_day_for_each_instrument_and_its_typer(server):
     aapl = saved(create(jane, "TyPrc", instrumentId=inst["AAPL"], date=when, close="200"))
     assert aapl["source"] == "manual"
     _refused(create(jane, "TyPrc", instrumentId=inst["AAPL"], date=when, close="201"), 409,
-             "date", "price-typed", ("Already typed: you typed a price for "
-                 "that day. Change it."))  # fmt: skip
+             "date", "date-price-typed-already", msg.text("date-price-typed-already"))  # fmt: skip
     msft = saved(create(jane, "TyPrc", instrumentId=inst["MSFT"], date=when, close="400"))
     saved(create(john, "TyPrc", instrumentId=inst["AAPL"], date=when, close="199"))
     assert remove(jane, "TyPrc", msft).status_code == 200
@@ -282,5 +283,9 @@ def test_a_typed_price_is_changed_only_by_its_typer_while_it_is_live(server):
         for record_id in (removed.id, johns.id, ids.new_id("TyPrc")):
             with pytest.raises(Problem) as e:
                 ui_prices._typed_editable(ctx, record_id)
-            assert (e.value.status, e.value.code, e.value.detail) == (404, "not-found", "Not found")
+            assert (e.value.status, e.value.code, e.value.detail) == (
+                404,
+                "resource-not-found",
+                msg.text("resource-not-found"),
+            )
         s.rollback()

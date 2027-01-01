@@ -14,11 +14,19 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import ClassVar
 
+from .. import texts
+
 PROVIDERS: dict[str, type[Provider]] = {}
 
 
 class SourceError(Exception):
-    """A provider's failure, worded so Settings can show it: never a key, never an amount."""
+    """A provider's failure, by its code and values, its words Courier's table's (S17.3.11), so
+    Settings can show it: never a key, never an amount."""
+
+    def __init__(self, code: str, **values) -> None:
+        self.code = code
+        self.values = values
+        super().__init__(texts.text(code, values))
 
 
 class NotListed(SourceError):
@@ -137,18 +145,20 @@ class Provider:
         except Limited, OutOfTime:
             raise
         except Exception as e:
-            raise SourceError(f"{self.label} could not be reached ({type(e).__name__})") from None
+            raise SourceError(
+                "source-unreached", source=self.label, kind=type(e).__name__
+            ) from None
         if status in not_listed:
-            raise NotListed(f"{self.label} does not list it")
+            raise NotListed("source-not-listed", source=self.label)
         if status in (401, 403):
-            raise SourceError(f"{self.label} refused the key (HTTP {status})")
+            raise SourceError("source-key-refused", source=self.label, status=status)
         if status == 404:
             return None
         if status == 429:
-            raise SourceError(f"{self.label} says the limit is reached (HTTP 429)")
+            raise SourceError("source-limit-exceeded", source=self.label)
         if status >= 400:
-            raise SourceError(f"{self.label} answered HTTP {status}")
+            raise SourceError("source-http-refused", source=self.label, status=status)
         try:
             return json.loads(body, parse_float=Decimal)
         except ValueError:
-            raise SourceError(f"{self.label} answered with something that is not JSON") from None
+            raise SourceError("source-not-json", source=self.label) from None

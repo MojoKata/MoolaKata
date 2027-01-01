@@ -12,6 +12,7 @@ from alembic.runtime.migration import MigrationContext
 from sqlalchemy import Column, ForeignKey, MetaData, Table, Text, select, text
 
 from moolakata import ids, paths, settings
+from moolakata import words as msg
 from moolakata.config import RefuseStart
 from moolakata.ids import SYSTEM
 from moolakata.keys import master
@@ -343,13 +344,13 @@ def _a_price_source(s):
     from moolakata.store.entities.prices import PriceSource
 
     src = PriceSource(createdById=SYSTEM, id=ids.new_id("Src"), name="counted-test", enabled=True)
-    return src, "lastError", ("refused", "timed out")
+    return src, "lastErrorText", ("refused", "timed out")
 
 
 def _a_link_row(s):
     from moolakata.store.entities.links import Link
 
-    return s.get(Link, _a_link(s)), "lastError", ("unreachable", "refused")
+    return s.get(Link, _a_link(s)), "lastErrorText", ("unreachable", "refused")
 
 
 def _a_connector(s):
@@ -569,7 +570,7 @@ def _persons(s, owner: str, prefix: str):
     if prefix == "Src":
         return PriceSource(
             createdById=SYSTEM, id=ids.new_id("Src"), name="tiingo", enabled=True
-        ), "lastError"
+        ), "lastErrorText"
     if prefix == "Setng":
         return Setting(
             updatedById=SYSTEM, id=ids.new_id("Setng"), key="householdName", value='"Home"'
@@ -584,7 +585,7 @@ def _persons(s, owner: str, prefix: str):
             id=ids.new_id("Conn"), ownerId=owner, connectorId=connector.id, driver="folder",
             label="Bank", state="ok",
         )  # fmt: skip
-        return row, "message"
+        return row, "messageText"
     acct = Account(id=ids.new_id("Acct"), ownerId=owner, name="Checking", type="checking")
     s.add(acct)
     s.flush()
@@ -619,7 +620,7 @@ def test_a_persons_stale_save_of_a_counted_table_is_still_refused(server, admin_
     op = {"op": "update", "entity": prefix, "id": row.id, "version": 1, "fields": {}}
     r = admin_client.post("/ui/api/save", json={"ops": [op]})
     assert r.status_code == 412, r.text
-    assert r.json()["code"] == "stale-version"
+    assert r.json()["code"] == "record-version-stale"
     (current,) = r.json()["current"]
     assert (current["id"], current["version"]) == (row.id, 2)
 
@@ -644,7 +645,7 @@ def test_a_stale_answer_to_a_transfer_match_is_still_refused(server, admin_clien
         headers={"If-Match": '"1"'},
     )  # fmt: skip
     assert r.status_code == 412, r.text
-    assert (r.json()["code"], r.json()["version"]) == ("stale-version", 2)
+    assert (r.json()["code"], r.json()["version"]) == ("record-version-stale", 2)
 
 
 def _a_link(s) -> str:
@@ -2033,7 +2034,7 @@ def test_a_change_the_users_access_doesnt_allow_is_refused_by_name(db):
         assert (e.value.status, e.value.code, e.value.detail) == (
             403,
             "write-refused",
-            f"This change needs {wants} on a Account the user cannot.",
+            msg.text("write-refused", {"wants": wants, "name": "Account"}),
         )
 
 

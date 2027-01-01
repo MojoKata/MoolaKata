@@ -2,7 +2,6 @@
 // the built-in Admins group.
 import { useState } from 'preact/hooks';
 import { html } from '../app/html.js';
-import { said } from '../kit/amount.js';
 import { api } from '../api/client.js';
 import { useList, useSubmit } from '../app/hooks.js';
 import { ago } from '../kit/format.js';
@@ -12,7 +11,7 @@ import { useDialogGuide, useGuide } from '../components/help.js';
 import { Avatar, Chips, Failed, Loading } from '../kit/bits.js';
 import { Icon } from '../kit/icon.js';
 import { Dialog, openDialog } from '../kit/dialog.js';
-import { Field, FormError, Input, Select, Switch } from '../kit/fields.js';
+import { Field, FormError, Input, Refusal, Select, Switch } from '../kit/fields.js';
 import { toast } from '../kit/toast.js';
 import { withReauth } from '../components/reauth.js';
 import { Record } from '../app/draft.js';
@@ -360,7 +359,7 @@ function SignupRequest({ r, groups, done }) {
       <div
         class="grow">${r.displayName} · ${r.email}<div class="small dim">${r
           .username} · sign-up · ${ago(r.confirmedAt)}</div>${decide.error
-          ? html`<div class="err">${said(decide.error.message)}</div>`
+          ? html`<${Refusal} error=${decide.error.message} />`
           : null}</div>
       <${Select} style=${{ maxWidth: '150px' }} aria-label=${'Group for ' + r.displayName}
         data-help="request-group" value=${group} onChange=${setGroup}
@@ -482,7 +481,7 @@ function GroupPicker({ groups, ids, setIds, error }) {
       <span class="grow">${g.name}</span></label>`
     )
   }
-    ${error ? html`<div class="err">${said(error)}</div>` : null}</fieldset>`;
+    ${error ? html`<${Refusal} error=${error} />` : null}</fieldset>`;
 }
 
 /** @param {{ close: (v?: any) => void, users: any[], group?: any }} p */
@@ -521,7 +520,7 @@ function GroupDialog({ close, users, group }) {
                   class="grow">${u.displayName}</span></label>`
             )}
             ${rec.error('memberIds')
-              ? html`<div class="err">${said(rec.error('memberIds'))}</div>`
+              ? html`<${Refusal} error=${rec.error('memberIds')} />`
               : null}</fieldset>
         `
         : null}

@@ -5,15 +5,17 @@ on in chunks as they arrive (S19.7.4); the log names each call and its outcome, 
 carried (S19.7)."""
 
 import http.server
+import json
 import logging
 import socketserver
 import ssl
 import threading
 from pathlib import Path
 
-from . import tlscert
+from . import texts, tlscert
 from .core import MAX_CALL, Courier
 from .page import BODY_LIMIT, Page
+from .signing import Refused
 
 log = logging.getLogger("moolakata.courier")
 
@@ -94,10 +96,11 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             length = -1
         if length < 0 or length > (BODY_LIMIT if page else MAX_CALL):
             if page:
-                self._answer(413, {"Content-Type": "text/plain"}, b"A form is at most 16 KB.")
+                said = texts.text("form-too-large", {"most": BODY_LIMIT // 1024})
+                self._answer(413, {"Content-Type": "text/plain"}, said.encode())
                 return
-            body = b'{"code":"too-large","message":"Too large: a call is at most 2 MB."}'
-            self._answer(413, {}, body)
+            refused = Refused("call-too-large", 413, most=MAX_CALL >> 20)
+            self._answer(413, {}, json.dumps(refused.answer()).encode())
             return
         body = self.rfile.read(length) if length else b""
         peer = self.client_address[0]

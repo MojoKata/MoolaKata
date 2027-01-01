@@ -3,7 +3,7 @@
 import * as msg from '../kit/words.js';
 import { useEffect, useState } from 'preact/hooks';
 import { html } from '../app/html.js';
-import { said } from '../kit/amount.js';
+import { plainSaid, said } from '../kit/amount.js';
 import { dev } from '../app/config.js';
 import { api } from '../api/client.js';
 import { useApi, useSubmit } from '../app/hooks.js';
@@ -24,6 +24,7 @@ import {
   FormError,
   Input,
   KEPT_FIRST,
+  Refusal,
   Select,
   SpinInput,
   Switch,
@@ -55,7 +56,7 @@ import { rowActions } from '../kit/grid/row-actions.js';
 const YEAR_MS = 365 * 24 * 60 * 60 * 1000;
 
 /** The sections in S16's order: as numbered, but Storage follows Backups, Connector follows
- * Linked servers, and Courier follows Connector. */
+ * Linked servers, Courier follows Connector, and Past Returns follows Bitcoin Models. */
 const SECTIONS = /** @type {[string, string][]} */ ([
   ['general', 'General'],
   ['email', 'Email (SMTP)'],
@@ -71,6 +72,7 @@ const SECTIONS = /** @type {[string, string][]} */ ([
   ['documents', 'Documents'],
   ['tax-tables', 'Tax Tables'],
   ['bitcoin-models', 'Bitcoin Models'],
+  ['past-returns', 'Past Returns'],
   ['backups', 'Backups'],
   ['storage', 'Storage'],
   ['keys', 'Key Storage'],
@@ -115,6 +117,8 @@ export default function Settings({ section }) {
         ? html`<${TaxTables} />`
         : current === 'bitcoin-models'
         ? html`<${BitcoinModels} />`
+        : current === 'past-returns'
+        ? html`<${PastReturns} />`
         : html`<${Plain} section=${current} />`}</div>
     </div>
   `;
@@ -255,7 +259,7 @@ function Plain({ section }) {
                   ? html`<button type="button" class="btn sm" onClick=${remove}>Remove</button>`
                   : null}</div>
               ${pickErr || (image && avErr)
-                ? html`<div class="err">${pickErr || avErr}</div>`
+                ? html`<${Refusal} error=${pickErr || avErr} />`
                 : null}</div>
             ${image ? null : html`
               <div class="row">
@@ -325,7 +329,7 @@ function Plain({ section }) {
         <${SwitchRow} label="Sign-up" on=${f.signupEnabled}
           onChange=${(/** @type {boolean} */ x) => setF({ ...f, signupEnabled: x })} />
         ${errAt(e, 'signupEnabled')
-          ? html`<div class="err">${said(errAt(e, 'signupEnabled'))}</div>`
+          ? html`<${Refusal} error=${errAt(e, 'signupEnabled')} />`
           : null}
         <${Field} label="Allowed email domains" id="signup-domains" error=${errAt(
           e,
@@ -583,7 +587,9 @@ const sourceColumns = (rows, fmt, change, remove, reload, courier) => [
     width: 200,
     cell: (/** @type {any} */ src) =>
       html`<span class="small dim">${src.lastRunAt ? ago(src.lastRunAt) : 'not yet'}${
-        src.lastError ? html`<div style=${{ color: 'var(--deny)' }}>${src.lastError}</div>` : null
+        src.lastError
+          ? html`<div style=${{ color: 'var(--deny)' }}>${said(src.lastError)}</div>`
+          : null
       }</span>`,
   },
   {
@@ -824,17 +830,38 @@ function useFigures({ rows, Rec, base, deps }) {
     else if (rec.removed) d.unremove(rec);
     rec.inputAs('value', text, read);
   };
+  /** A yes/no figure, switched: the shipped value again removes its correction. */
+  const toggle = (/** @type {any} */ r, /** @type {boolean} */ on) => {
+    const d = /** @type {any} */ (draft);
+    let rec = recOf(r.key);
+    if (on === r.shipped) {
+      if (rec) d.remove(rec);
+      return;
+    }
+    if (!rec) rec = d.add(Rec, { ...base, key: r.key, value: r.shipped });
+    else if (rec.removed) d.unremove(rec);
+    rec.set('value', on);
+  };
+  /** @param {any} r */
+  const on = (r) => {
+    const rec = recOf(r.key);
+    return rec && !rec.removed ? rec.get('value') === true : r.shipped === true;
+  };
   /** @param {any} r */
   const shown = (r) => {
     const rec = recOf(r.key);
     return rec && !rec.removed ? rec.typed('value') ?? String(rec.get('value')) : String(r.shipped);
   };
-  return { fd, draft, recOf, type, shown };
+  return { fd, draft, recOf, type, shown, toggle, on };
 }
+
+/** Each yes/no figure's own guide heading (S16.11). */
+const YESNO_HELP = /** @type {Record<string, string>} */ ({ rmdWaived: 'rmds-waived' });
 
 /**
  * A table of figures, a row a figure: its label (marked when corrected, the shipped value in
- * its tooltip), its source under it, and its one field: a month picks a month (S16.11).
+ * its tooltip), its source under it, and its one field: a month picks a month, a yes/no is a
+ * switch (S16.11).
  * @param {{ rows: any[], f: any, help: string, label?: (r: any) => string }} p
  */
 function FigureTable({ rows, f, help, label = (r) => r.label }) {
@@ -845,9 +872,16 @@ function FigureTable({ rows, f, help, label = (r) => r.label }) {
         return html`
           <tr>
             <td>${r.label}${r.corrected
-              ? html`${' '}<span class="pill warn" title=${`Shipped: ${r.shipped}`}>corrected</span>`
+              ? html`${' '}<span class="pill warn" title=${`Shipped: ${
+                r.kind === 'yesno' ? (r.shipped ? 'yes' : 'no') : r.shipped
+              }`}>corrected</span>`
               : null}${r.source ? html`<div class="small dim">${r.source}</div>` : null}</td>
-            <td class="num">${r.kind === 'month'
+            <td class="num">${r.kind === 'yesno'
+              ? html`
+                <${Switch} on=${f.on(r)} label=${label(r)} id=${r.key} help=${YESNO_HELP[r.key]}
+                  onChange=${(/** @type {boolean} */ v) => f.toggle(r, v)} />
+              `
+              : r.kind === 'month'
               ? html`
                 <${Select} style=${{ maxWidth: '200px' }} data-help=${help} id=${`f-${r.key}`}
                   aria-label=${label(r)} value=${f.shown(r)}
@@ -858,7 +892,7 @@ function FigureTable({ rows, f, help, label = (r) => r.label }) {
                 <input class="in num" style=${{ maxWidth: '200px' }} data-help=${help}
                   aria-label=${label(r)} value=${f.shown(r)}
                   onInput=${(/** @type {any} */ ev) => f.type(r, ev.currentTarget.value)} />
-              `}${error ? html`<div class="err">${said(error)}</div>` : null}</td>
+              `}${error ? html`<${Refusal} error=${error} />` : null}</td>
           </tr>
         `;
       })}</tbody>
@@ -932,6 +966,64 @@ function BitcoinModels() {
         `
       )}
     </${DraftForm}>
+  `;
+}
+
+/**
+ * Past returns (S16.21): the yearly returns a projection draws whole past years from, read
+ * only: each class with its series and years, the source and when they were taken, the classes
+ * that ship none, and a grid of the returns by year.
+ */
+function PastReturns() {
+  const res = useApi('/settings/past-returns');
+  const v = /** @type {any} */ (res.data);
+  if (res.error) return html`<${Failed} error=${res.error} />`;
+  if (!v) return html`<${Loading} />`;
+  const shipped = v.classes.filter((/** @type {any} */ c) => c.first != null);
+  const none = v.classes.filter((/** @type {any} */ c) => c.first == null);
+  const columns = [
+    {
+      id: 'year',
+      header: 'Year',
+      width: 90,
+      sortable: true,
+      value: (/** @type {any} */ r) => r.year,
+      cell: (/** @type {any} */ r) => String(r.year),
+    },
+    ...shipped.map((/** @type {any} */ c) => ({
+      id: c.assetClass,
+      header: `${c.label} (%)`,
+      width: 130,
+      num: true,
+      sortable: true,
+      value: (/** @type {any} */ r) => asNumber(r.returns[c.assetClass]),
+      cell: (/** @type {any} */ r) => String(r.returns[c.assetClass]),
+    })),
+  ];
+  return html`
+    <div class="card content-narrow">
+      <h3>Past Returns</h3>
+      <div data-help="past-series">${shipped.map((/** @type {any} */ c) =>
+        html`
+          <div class="list-item">
+            <div
+              class="grow">${c.label}<div class="small dim">${c.series} · ${c.first} to ${c
+                .last}</div></div>
+          </div>
+        `
+      )}</div>
+      <p class="small dim">${shipped[0]?.source} · taken ${date(v.taken)}</p>
+      ${none.length
+        ? html`
+          <p class="small dim"
+            data-help="none-shipped">None shipped: ${none.map((
+              /** @type {any} */ c,
+            ) => c.label).join(', ')}</p>
+        `
+        : null}
+      <${ListGrid} label="Past returns by year" name="past-returns" rows=${v.years}
+        rowKey=${(/** @type {any} */ r) => String(r.year)} columns=${columns} />
+    </div>
   `;
 }
 
@@ -1102,7 +1194,7 @@ function EmailSection() {
           <h3 data-help="outbox">Outbox</h3>
           <${ListGrid} label="Outbox" name="outbox" rows=${v.outbox}
             rowKey=${(/** @type {any} */ m) => m.id} empty="Nothing in the outbox"
-            columns=${outboxColumns(fmt, v.courier, openKept)} />
+            columns=${outboxColumns(fmt, plainSaid(v.courier), openKept)} />
         </div>
       `
       : null}
@@ -1137,7 +1229,8 @@ function KeptEmailDialog({ close, m, text }) {
  * @param {(m: any) => Promise<void>} open
  */
 function outboxColumns(fmt, away, open) {
-  const state = (/** @type {any} */ m) => {
+  const state = (/** @type {any} */ row) => {
+    const m = { ...row, error: plainSaid(row.error) };
     if (m.state === 'kept') {
       const why = m.written
         ? 'Kept: no SMTP host is set. Courier wrote it, as it would go; open it to pass its link on.'

@@ -11,7 +11,8 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy import false, select
 from sqlalchemy.orm import Session
 
-from ..said import Said, esc, said
+from .. import words
+from ..said import Said, said
 from ..store.entities.accounts import Account, Transaction
 from ..store.entities.budgets import Budget, BudgetAccount
 from ..store.sortings import ordered
@@ -158,7 +159,11 @@ def monthly_contribution(s: Session, projection_id: str) -> tuple[str, Decimal] 
         return None
     inputs = json.loads(p.inputs)
     if p.goal == "retirement":
-        yearly = Decimal(str((inputs.get("contribution") or {}).get("amount") or 0))
+        # A year's contributions are its three amounts together, a blank none (S6.1.2).
+        from ..projections.buckets import TYPED
+
+        given = inputs.get("contribution") or {}
+        yearly = sum((Decimal(str(given.get(k) or 0)) for k in TYPED), Decimal(0))
         monthly = yearly / 12
     else:
         monthly = Decimal(str(inputs.get("monthly") or 0))
@@ -239,10 +244,9 @@ def estimate(
         spent_in = sum(1 for x in seen if x)
         if spent_in * 2 > months:
             amount, cadence = (total / months), "month"
-            detail = f"spent in {spent_in} of {months} months"
         else:
             amount, cadence = (total * 12 / months), "year"
-            detail = f"spent in {spent_in} of {months} months"
+        detail = said("note.spent-in", n=spent_in, months=months)
         out[cid] = Proposal(cid, _round(amount), cadence, "history", detail)
     # One line per category (S7.1.2): its yearly and quarterly bills summed, plus the average of
     # the rest of its spending, monthly bills included, each bill named (S7.1.5).
@@ -253,12 +257,10 @@ def estimate(
         monthly = max(rest, ZERO) / months
         yearly = sum((abs(x.usual) * (4 if x.every == "quarter" else 1) for x in found), ZERO)
         each = sorted(found, key=lambda x: x.payee.lower())
-        named = ", ".join(f"{esc(x.payee)} {{{i}:0}} a {x.every}" for i, x in enumerate(each))
-        figures_ = [_round(abs(x.usual)) for x in each]
-        besides = ""
-        if _round(monthly):
-            besides = f", and {{{len(figures_)}:0}} a month besides"
-            figures_.append(_round(monthly))
+        bills_ = [
+            words.entry("note.bill", payee=x.payee, amount=_round(abs(x.usual)), every=x.every)
+            for x in each
+        ]
         total = yearly + monthly * 12
         # A reserve is for a cost that comes now and then, never income (S7.10).
         reserve = b.reserves and c.kind in ("expense", "savings")
@@ -267,7 +269,12 @@ def estimate(
             _round(total / 12 if reserve else total),
             "month" if reserve else "year",
             "recurring",
-            said(f"recurring: {named}{besides}", *figures_),
+            said(
+                "note.recurring",
+                bills=bills_,
+                besides="yes" if _round(monthly) else "no",
+                monthly=_round(monthly),
+            ),
             target=_round(yearly) if reserve else None,
         )
     return sorted(

@@ -79,24 +79,19 @@ def _splits(root) -> None:
     for el in root.iter("SECINFO"):
         key = (el.findtext("SECID/UNIQUEID") or "").strip()
         if not key:
-            raise ReadError("A security in the file has no id. Fix the file.")
+            raise ReadError("security-id-missing")
         ticker = (el.findtext("TICKER") or "").strip().upper()
         names[_text(key)] = ticker or (el.findtext("SECNAME") or "").strip()
     for el in root.iter("SPLIT"):
         key = (el.findtext("SECID/UNIQUEID") or "").strip()
         if not key:
-            raise ReadError(
-                "A split in the file names no security. Record it on Positions, or fix the file."
-            )
+            raise ReadError("split-security-missing")
         key = _text(key)
         figures = [(el.findtext(tag) or "").strip() for tag in ("NUMERATOR", "DENOMINATOR")]
         if all(f and not _zero(f) for f in figures):
             continue
         ratio = ":".join(f or "blank" for f in figures)
-        raise ReadError(
-            f"{names.get(key) or key}'s split of {ratio} cannot be applied: fix the file, or "
-            "record the split on Positions."
-        )
+        raise ReadError("split-ratio-invalid", security=(names.get(key) or key)[:80], ratio=ratio)
 
 
 def _zero(figure: str) -> bool:
@@ -156,17 +151,14 @@ def read(data: bytes) -> ParsedFile:
         ofx = tree.convert()
     except ReadError:
         raise
-    except Exception as e:
-        raise ReadError(f"This file cannot be read as OFX or QFX ({type(e).__name__}).") from None
+    except Exception:
+        raise ReadError("file-ofx-unread") from None
     dates = RawDates(tree.getroot())
     statements = list(ofx.statements)
     if not statements:
-        raise ReadError("The file holds no statement.")
+        raise ReadError("file-statement-missing")
     if len(statements) > 1:
-        raise ReadError(
-            "Only one account can be imported at a time, and this file holds statements for "
-            "several: download each account on its own."
-        )
+        raise ReadError("file-accounts-too-many")
     st = statements[0]
     out = ParsedFile(format="ofx")
     try:
@@ -244,10 +236,7 @@ def _securities(ofx, out: ParsedFile, dates: RawDates) -> None:
             # ofxtools requires SHPERCTRCT; a 0 is no count of shares and is refused, never
             # read as the usual 100 (R3.11).
             if not s.shperctrct:
-                raise ReadError(
-                    f"The option {symbol or info.secname} has no shares a contract (its "
-                    "SHPERCTRCT is 0): fix the file, or record the option on Positions."
-                )
+                raise ReadError("option-multiplier-missing", option=(symbol or info.secname)[:80])
             multiplier = int(s.shperctrct)
         out.securities[info.secid.uniqueid] = Security(
             key=info.secid.uniqueid,
@@ -303,8 +292,10 @@ def _whole_contracts(out: ParsedFile) -> None:
             continue
         if r.quantity != r.quantity.to_integral_value():
             raise ReadError(
-                f"{sec.symbol or sec.name} on {r.date:%b %-d, %Y}: {abs(r.quantity)} is not a "
-                "whole number of contracts. Fix the file, or record it on Positions."
+                "option-contracts-partial",
+                option=(sec.symbol or sec.name)[:80],
+                date=r.date,
+                quantity=f"{abs(r.quantity)}",
             )
 
 

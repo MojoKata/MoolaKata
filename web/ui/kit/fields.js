@@ -3,7 +3,17 @@
 import { cloneElement, createContext, isValidElement } from 'preact';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { html } from './html.js';
-import { amountsHidden, Amt, awayFrom, problems, refusal, said } from './amount.js';
+import {
+  amountsHidden,
+  Amt,
+  awayFrom,
+  codesOf,
+  problems,
+  Refusal,
+  refusal,
+  said,
+} from './amount.js';
+export { Refusal };
 import { slug } from './format.js';
 import { Icon } from './icon.js';
 import { Picker, ServerPicker } from './picker.js';
@@ -21,6 +31,7 @@ import {
 import { DateInput, TimeInput } from './date-input.js';
 import { useFormats } from './formats.js';
 import { IdPrefix, told } from './setup.js';
+import * as msg from './words.js';
 
 // The page of the record an id names, or null: a list of references reads as a link to the
 // chosen record's page (S12.18.6.2). The app says how, once, with `linkRecords`, kept in
@@ -51,7 +62,7 @@ export function useReading(own) {
  *   rows?: number, id?: string, style?: any, [k: string]: any }} p
  */
 export function ReadValue({ text, href, external, select, rows, id, style, ...rest }) {
-  const blank = text === '—';
+  const blank = text === '—' || text === 'None';
   const cls = 'in read' + (select ? ' select' : '') + (rows ? ' multi' : '') +
     (blank ? ' blank' : '');
   const named = {
@@ -77,6 +88,9 @@ export function ReadValue({ text, href, external, select, rows, id, style, ...re
       }} ...${named}>${text}</span>
   `;
 }
+
+/** A blank read: *None* where its placeholder says so (S12.18.6.1). @param {string} t @param {string} [p] */
+const readBlank = (t, p) => (t === '—' && p === 'None' ? p : t);
 
 /**
  * A field: its label, the control, a hint and the server's refusal. `tip` is the situational
@@ -108,7 +122,7 @@ export function Field({ label, id, hint, error, help, tip, children }) {
   }</label>
     ${control}
     ${hint ? html`<div class="hint">${hint}</div>` : null}
-    ${error ? html`<div class="err" id=${fid + '-err'} role="alert">${said(error)}</div>` : null}
+    ${error ? html`<${Refusal} error=${error} id=${fid + '-err'} />` : null}
   </div>`;
 }
 
@@ -129,7 +143,11 @@ export function Input(
   if (useReading(readonly)) {
     const v = String(value ?? '');
     return html`
-      <${ReadValue} text=${v === '' ? '—' : type === 'password' || secret ? '••••••••' : v}
+      <${ReadValue} text=${v === ''
+        ? readBlank('—', placeholder)
+        : type === 'password' || secret
+        ? '••••••••'
+        : v}
         ...${rest} />
     `;
   }
@@ -464,7 +482,7 @@ export function TypedInput(
     // Read, the value as its kind shows it; a web address is a link. Its controls go: they
     // fill in what is typed.
     const { id, style, 'aria-label': label, 'aria-describedby': described } = rest;
-    const text = readText(kind, value, rest.format);
+    const text = readBlank(readText(kind, value, rest.format), rest.placeholder);
     return html`
       <${ReadValue} text=${text} id=${id} style=${style} aria-label=${label}
         aria-describedby=${described} data-help=${rest['data-help']}
@@ -604,8 +622,8 @@ export function NumberInput(
     if (t !== text) setText(t);
   }
   const why = valueType === 'number'
-    ? 'At most 15 digits.'
-    : `At most ${(held.minorDigits ?? 0) - (held.show ?? 0)} places.`;
+    ? msg.text('digits-too-many', { n: 15 })
+    : msg.text('places-too-many', { n: (held.minorDigits ?? 0) - (held.show ?? 0) });
   return html`
     <${TypedInput} kind=${kind} value=${text} mark=${mark || rest.mark} onInput=${(
       /** @type {string} */ t,
@@ -921,7 +939,7 @@ export function FormError({ error, shown = [] }) {
     )
     : error.message;
   if (error.errors?.length && !errs.length) return null;
-  return html`<div class="notice bad" role="alert">${text}${
+  return html`<div class="notice bad" role="alert" data-code=${codesOf(errs, error)}>${text}${
     error.errorId ? html`${' '}<span class="small dim">(${error.errorId})</span>` : null
   }</div>`;
 }

@@ -427,7 +427,10 @@ def test_spy_held_by_its_sources_limits_sets_the_source_aside_and_the_shares_dec
 
 @pytest.mark.parametrize(
     "failure, logged",
-    [(SourceError("Quoting answered HTTP 500"), False), (ValueError("unexpected token"), True)],
+    [
+        (SourceError("entry.words", words="Quoting answered HTTP 500"), False),
+        (ValueError("unexpected token"), True),
+    ],
 )
 def test_spy_failing_leaves_the_shares_to_decide_and_logs_only_the_unexpected(
     market, caplog, failure, logged
@@ -556,7 +559,7 @@ class Quoting(TickerSource):
         if ref.symbol in RAISE:
             raise RAISE[ref.symbol]
         if ref.symbol == "FAIL" or ref.symbol in DOWN:
-            raise SourceError("Quoting answered HTTP 500")
+            raise SourceError("entry.words", words="Quoting answered HTTP 500")
         if ref.symbol == "ODD":
             raise ValueError("unexpected token")
         if ref.symbol == "SLOW":
@@ -803,7 +806,10 @@ def test_the_dev_stub_quotes_on_a_dev_server_alone(market, monkeypatch, dev):
 
 @pytest.mark.parametrize(
     "failure, logged",
-    [(SourceError("Quoting answered HTTP 500"), 0), (ValueError("unexpected token"), 1)],
+    [
+        (SourceError("entry.words", words="Quoting answered HTTP 500"), 0),
+        (ValueError("unexpected token"), 1),
+    ],
 )
 def test_a_failed_quote_is_logged_only_when_the_failure_is_unexpected(
     market, caplog, failure, logged

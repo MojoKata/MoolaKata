@@ -10,6 +10,7 @@ from edits import change, giving_plan, make, plain, remove, saved, share
 from test_accounts import add, new_account
 
 from moolakata import clock
+from moolakata import said as kept
 
 T0 = dt.datetime(2026, 10, 13, 12, tzinfo=dt.UTC)
 
@@ -91,7 +92,7 @@ def _due(server) -> list[tuple[str, str]]:
     alerts.evaluate(server)
     with server.db.read(unscoped="test") as s:
         rows = s.query(Alert).filter(Alert.kind == "pledge-due", Alert.resolvedAt.is_(None))
-        return [(a.title, a.about) for a in rows]
+        return [(kept.written(alerts.title_of(a)), kept.written(alerts.about_of(a))) for a in rows]
 
 
 def test_a_missed_month_stays_due_until_made_up_a_late_gift_paying_the_oldest(server, frozen):

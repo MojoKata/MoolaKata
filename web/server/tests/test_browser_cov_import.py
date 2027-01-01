@@ -27,6 +27,7 @@ from playwright.sync_api import expect
 from test_reading import text_pdf
 from test_statements import COMBINED, UMB
 
+from moolakata import words as msg
 from moolakata.dev.waits import until
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_import")]
@@ -117,12 +118,16 @@ def test_a_csvs_columns_are_asked_for_and_the_import_counted(browser, household)
     dialog.get_by_role("button", name="Import").click()
     wait(page, "#f-map-date-format-err", problems)
     assert dialog.locator("#f-map-date-format-err").inner_text() == (
-        "Must choose how the dates are written."
+        msg.text("mapping-no-date-format")
     )
     fmt.fill("%Y-%m-%d")
     dialog.get_by_role("button", name="Import").click()
     wait(page, ".dialog .notice.bad", problems)
-    assert "the date is not written as %Y-%m-%d." in dialog.locator(".notice.bad").inner_text()
+    assert (
+        dialog.locator(".notice.bad")
+        .inner_text()
+        .startswith(msg.text("row-date-unread", {"row": 2, "format": "%Y-%m-%d"}))
+    )
     fmt.fill("%m/%d/%Y")
     dialog.get_by_role("button", name="Import").click()
     to_title(page, problems, "Imported")
@@ -262,7 +267,7 @@ def test_a_statement_kept_without_reading_names_its_period(browser, household):
     dialog.locator("#f-period-end").press("Tab")
     dialog.get_by_role("button", name="Keep", exact=True).click()
     wait(page, "#f-period-end-err", problems)
-    assert dialog.locator("#f-period-end-err").inner_text() == "Must end after it starts."
+    assert dialog.locator("#f-period-end-err").inner_text() == msg.text("period-backwards")
     dialog.locator("#f-period-end").fill("Sep 30, 2026")
     dialog.get_by_role("button", name="Keep", exact=True).click()
     page.locator(SAVED_TOAST, has_text="Statement kept on the account").wait_for()
@@ -302,8 +307,10 @@ def test_a_statement_the_reader_refuses_says_why_and_is_offered_to_be_kept(brows
     wait(page, ".dialog .notice.warn", problems, timeout=60_000)
     said = page.locator(".dialog .notice.warn").inner_text()
     assert said.startswith(
-        "The line “09/22 DUKE ENERGY -188.40 CR” cannot be read: -188.40 CR must have a minus or "
-        "CR, not both. It can be kept as it is."
+        msg.text(
+            "line-amount-signed-twice",
+            {"line": "09/22 DUKE ENERGY -188.40 CR", "text": "-188.40 CR"},
+        )
     )
     page.get_by_role("button", name="Keep It without Reading").click()
     to_title(page, problems, "Keep the Statement")
@@ -321,7 +328,7 @@ def test_a_file_the_reader_cant_open_says_why(browser, household):
     upload(page, "broken.pdf", b"%PDF-1.4\n" + b"\x00" * 64, PDF)
     page.locator(".dialog footer button.primary").click()
     wait(page, ".dialog .notice.bad", problems, timeout=60_000)
-    assert page.locator(".dialog .notice.bad").inner_text().startswith("Could not read it: ")
+    assert page.locator(".dialog .notice.bad").inner_text() == msg.text("file-pdf-unread")
     assert title(page) == "Import Transactions"
     assert problems == []
     page.close()
@@ -612,7 +619,7 @@ def test_a_statements_period_is_refused_at_its_field_and_a_guessed_sign_is_marke
     dialog.locator("#f-period-end").press("Tab")
     dialog.locator("footer button.primary").click()
     wait(page, "#f-period-end-err", problems)
-    assert dialog.locator("#f-period-end-err").inner_text() == "Must end after it starts."
+    assert dialog.locator("#f-period-end-err").inner_text() == msg.text("period-backwards")
     assert dialog.locator(".notice.bad").count() == 0
     escaped(page, page.locator(".dialog"))
     assert [p for p in problems if "/statement" not in p] == []

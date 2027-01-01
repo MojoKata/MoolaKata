@@ -170,7 +170,13 @@ socket = "{tmp / "run" / "sock"}"
             pytest.fail(f"server exited: {(tmp / 'server.log').read_text()}")
         return False
 
-    eventually(up, timeout=60, what=f"the server up at {base}")
+    try:
+        eventually(up, timeout=60, what=f"the server up at {base}")
+    except BaseException:
+        # One that never answered is stopped, not left running after the run.
+        proc.kill()
+        proc.wait(timeout=8)
+        raise
     return base, proc, key
 
 
@@ -312,6 +318,12 @@ def months_back(n: int) -> str:
     return f"{y:04d}-{m + 1:02d}"
 
 
+# The year the shared household's federal return is filed in (tax_book), which closes it
+# (S2.8): the year before last, so no sale a test dates up to a year back moves its gains, in
+# January as in December (the tests' own books take older years, test_browser_taxes).
+FILED_YEAR = int(months_back(0)[:4]) - 2
+
+
 def client(base: str) -> httpx.Client:
     """An API client for the server. The session cookie is Secure, which httpx won't send over
     http, so it is carried by hand."""
@@ -343,7 +355,7 @@ def made(r: httpx.Response) -> dict:
 
 def save(c: httpx.Client, ops: list[dict], confirm: list | None = None) -> httpx.Response:
     """A draft's save (S13.8.11), as a dialog sends it."""
-    return c.post("/ui/api/save", json={"ops": ops, "confirm": confirm or []})
+    return c.post("/ui/api/save", json={"ops": ops, "confirmation": confirm or []})
 
 
 @dataclass
@@ -493,10 +505,10 @@ def accounts(h: Household) -> dict:
 
 
 def tax_book(h: Household) -> dict:
-    """Last year's tax book: the federal return filed, with an estimated payment matched to
-    its transaction and figures carried to this year."""
+    """The year before last's tax book (`FILED_YEAR`): the federal return filed, with an
+    estimated payment matched to its transaction and figures carried to the next year."""
     me = h.c.get("/ui/api/session").json()["user"]["id"]
-    year = int(months_back(0)[:4]) - 1
+    year = FILED_YEAR
     paid = made(
         make(
             h.c,
@@ -610,7 +622,7 @@ def gift_plans(h: Household) -> dict:
         make(
             h.c,
             "Dnatn",
-            date=f"{months_back(1)}-02",
+            date=f"{months_back(0)}-01",  # this year's, as Giving shows it first (S7.9.3)
             kind="cash",
             organizationId=church["id"],
             amount="300",
@@ -715,7 +727,7 @@ def transactions(h: Household) -> dict:
             builtOn={"kind": "portfolio", "id": portfolio["id"]},
             inputs={
                 "people": [{"personId": me, "retireAge": 62}],
-                "contribution": {"amount": 30000, "growth": 3},
+                "contribution": {"taxable": 30000, "growth": 3},
                 "withdrawal": {"method": "fixed", "amount": 60000},
                 "income": [
                     {
@@ -724,6 +736,7 @@ def transactions(h: Household) -> dict:
                         "fromAge": 67,
                         "monthly": 2900,
                         "inflates": True,
+                        "taxed": 85,
                     }
                 ],
                 "fees": 0.2,

@@ -68,21 +68,26 @@ class Plain(Provider):
         ((200, {"a": 1.5}), {"a": D("1.5")}),  # prices as written, never through a float
         ((399, {"a": 1}), {"a": D(1)}),
         ((404, {}), None),
-        ((401, {}), "The plain source refused the key (HTTP 401)"),
-        ((403, {}), "The plain source refused the key (HTTP 403)"),
-        ((429, {}), "The plain source says the limit is reached (HTTP 429)"),
-        ((400, {}), "The plain source answered HTTP 400"),
-        ((502, {}), "The plain source answered HTTP 502"),
-        ((200, b"<html>"), "The plain source answered with something that is not JSON"),
-        (TimeoutError(), "The plain source could not be reached (TimeoutError)"),
+        ((401, {}), ("source-key-refused", {"status": 401})),
+        ((403, {}), ("source-key-refused", {"status": 403})),
+        ((429, {}), ("source-limit-exceeded", {})),
+        ((400, {}), ("source-http-refused", {"status": 400})),
+        ((502, {}), ("source-http-refused", {"status": 502})),
+        ((200, b"<html>"), ("source-not-json", {})),
+        (TimeoutError(), ("source-unreached", {"kind": "TimeoutError"})),
     ],
 )
 def test_an_answer_is_a_figure_or_a_failure_worded_for_settings(answer, outcome):
+    """A failure by its code and values, its words Courier's table's (S17.3.11)."""
     src = Plain(Net(answer), None)
-    if isinstance(outcome, str):
+    if isinstance(outcome, tuple):
         with pytest.raises(SourceError) as e:
             src.get_json("https://x.test/q")
-        assert str(e.value) == outcome
+        reason, values = outcome
+        assert (e.value.code, e.value.values) == (
+            reason,
+            {"source": "The plain source", **values},
+        )
     else:
         assert src.get_json("https://x.test/q") == outcome
 
@@ -150,7 +155,7 @@ def test_tiingo_asks_by_lowercase_symbol_with_its_key_in_a_header_and_reads_past
     for key in (None, ""):
         with pytest.raises(SourceError) as e:
             Tiingo(net, key).closes(Ref("VTI", "etf"), d(2026, 1, 1), d(2026, 1, 2))
-        assert str(e.value) == "Tiingo needs its API key"
+        assert (e.value.code, e.value.values) == ("source-key-needed", {"source": "Tiingo"})
     assert Tiingo(net, "k").quote(Ref("VTI", "etf")) is None and Tiingo.quote_delay is None
 
 
@@ -189,7 +194,10 @@ def test_massive_reads_its_daily_bars_by_their_utc_day_and_needs_its_key(chicago
     assert empty == []
     with pytest.raises(SourceError) as e:
         Massive(net, None).closes(Ref("O:X", "option"), d(2026, 1, 1), d(2026, 1, 2))
-    assert str(e.value) == "Massive needs its API key"
+    assert (e.value.code, e.value.values) == (
+        "source-key-needed",
+        {"source": "Massive (Polygon.io)"},
+    )
 
 
 # ---------- Coinbase ----------
@@ -316,26 +324,19 @@ def test_cboe_names_what_it_cannot_read():
     with pytest.raises(SourceError, match="answered without a date for MSFT"):
         Cboe(Net((404, {})), None).chain("MSFT")
     cases = [
-        (TimeoutError(), SourceError, "CBOE delayed quotes could not be reached (TimeoutError)"),
-        ((404, {}), NotListed, "CBOE delayed quotes does not list VTI"),
-        ((403, {}), NotListed, "CBOE delayed quotes does not list VTI"),
-        ((400, {}), SourceError, "CBOE delayed quotes answered HTTP 400"),
-        ((500, {}), SourceError, "CBOE delayed quotes answered HTTP 500"),
-        (
-            (200, b"nope"),
-            SourceError,
-            "CBOE delayed quotes answered with something that is not JSON",
-        ),
-        (
-            (200, [1, 2]),
-            SourceError,
-            "CBOE delayed quotes answered with something that is not JSON",
-        ),
+        (TimeoutError(), SourceError, "source-unreached", {"kind": "TimeoutError"}),
+        ((404, {}), NotListed, "source-symbol-not-listed", {"symbol": "VTI"}),
+        ((403, {}), NotListed, "source-symbol-not-listed", {"symbol": "VTI"}),
+        ((400, {}), SourceError, "source-http-refused", {"status": 400}),
+        ((500, {}), SourceError, "source-http-refused", {"status": 500}),
+        ((200, b"nope"), SourceError, "source-not-json", {}),
+        ((200, [1, 2]), SourceError, "source-not-json", {}),
     ]
-    for answer, kind, want in cases:
+    for answer, kind, reason, values in cases:
         with pytest.raises(kind) as e:
             Cboe(Net(answer), None).listed("quotes", "VTI")
-        assert str(e.value) == want
+        source = {"source": "CBOE delayed quotes"}
+        assert (e.value.code, e.value.values) == (reason, {**source, **values})
     assert Cboe(Net((399, {"data": 1})), None).listed("quotes", "VTI") == 1
 
 

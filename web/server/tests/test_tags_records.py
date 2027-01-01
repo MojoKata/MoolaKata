@@ -13,6 +13,7 @@ from edits import make
 from test_accounts import new_account
 
 from moolakata import clock, tags
+from moolakata import words as msg
 from moolakata.errors import Problem
 from moolakata.store.entities.accounts import TransactionTag
 
@@ -69,9 +70,9 @@ def test_a_private_tag_isnt_made_while_a_public_one_has_its_name_nor_twice(world
     dining = tags.make(s, john, "dining", public=True)
     assert dining.public and dining.ownerId == john
     for owner, name, public, code in (
-        (jane, "DINING", False, "tag-public"),
-        (john, "dining", True, "tag-public"),
-        (jane, "dining", True, "tag-public"),
+        (jane, "DINING", False, "tag-public-taken"),
+        (john, "dining", True, "tag-public-taken"),
+        (jane, "dining", True, "tag-public-taken"),
     ):
         with pytest.raises(Problem) as e:
             tags.make(s, owner, name, public=public)
@@ -79,7 +80,7 @@ def test_a_private_tag_isnt_made_while_a_public_one_has_its_name_nor_twice(world
     tags.make(s, jane, "work")
     with pytest.raises(Problem) as e:
         tags.make(s, jane, " Work ")
-    assert (e.value.code, e.value.detail) == ("tag-taken", "Already taken: you have a tag work.")
+    assert (e.value.code, e.value.detail) == ("tag-taken", msg.text("tag-taken", {"name": "work"}))
     assert tags.make(s, john, "work").ownerId == john, "John's own private work"
 
 
@@ -119,10 +120,10 @@ def test_tags_named_are_taken_only_as_those_the_user_sees_and_refused_at_tag_ids
         assert (e.value.status, e.value.code, e.value.detail) == (
             422,
             "tag-unknown",
-            "Must be tags of yours or the household's.",
+            msg.text("tag-unknown"),
         )
         assert [(x.field, x.code, x.message) for x in e.value.errors] == [
-            ("tagIds", "tag-unknown", "Must be tags of yours or the household's.")
+            ("tagIds", "tag-unknown", msg.text("tag-unknown"))
         ]
 
 
@@ -289,3 +290,14 @@ def test_a_deleted_tag_is_on_no_item_even_where_its_link_was_left_live(world):
     work.mark_deleted(jane)
     s.flush()
     assert tags.of(s, "transaction", jane, [a]) == {a: [coffee]}
+
+
+def test_a_tag_its_reader_does_not_see_is_not_found(world):
+    """A tag read for a user who sees none by that id answers 404, never another's."""
+    from moolakata.ui import tags as tags_ui
+
+    s, jane, john, *_ = world
+    theirs = tags.make(s, john, "Johns own")
+    with pytest.raises(Problem) as e:
+        tags_ui._one(s, jane, theirs.id)
+    assert e.value.status == 404

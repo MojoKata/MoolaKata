@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
-from moolakata_connector import client, keys, sealed, signing, sock, vault, words
+from moolakata_connector import client, keys, sealed, signing, sock, texts, vault, words
 from moolakata_connector.drivers import registry
 
 from moolakata.dev.waits import idle
@@ -25,9 +25,10 @@ def test_words_round_trip_and_catch_a_wrong_word():
     w = words.to_words(key)
     assert len(w) == 12 and words.from_words(" ".join(w)) == key
     assert words.from_words([x[:4] for x in w]) == key, "the first four letters are enough"
-    with pytest.raises(words.PhraseError, match="not in the word list"):
+    with pytest.raises(words.PhraseError) as e:
         words.from_words([*w[:-1], "zzzz"])
-    with pytest.raises(words.PhraseError, match="check out"):
+    assert str(e.value) == texts.text("phrase-word-unknown", {"n": 12, "word": "zzzz"})
+    with pytest.raises(words.PhraseError, match="must check out"):
         words.from_words([*w[:-1], words.wordlist()[(words.wordlist().index(w[-1]) + 1) % 2048]])
 
 
@@ -105,13 +106,13 @@ def test_credentials_are_bound_to_the_host_they_were_filed_for(tmp_path):
 
 def test_signed_calls_and_checked_answers():
     k = Ed25519PrivateKey.generate()
-    headers, nonce = signing.sign(k, "POST", "/connector/v1/report", b"{}", "a" * 64)
+    headers, nonce = signing.sign(k, "POST", "/connector/v2/report", b"{}", "a" * 64)
     assert set(headers) == {"MK-Conn-Key", "MK-Conn-Time", "MK-Conn-Nonce", "MK-Conn-Signature"}
     msg = "\n".join(
         [
             "MK-CONN-1",
             "POST",
-            "/connector/v1/report",
+            "/connector/v2/report",
             signing.body_hash(b"{}"),
             headers["MK-Conn-Time"],
             nonce,
@@ -271,12 +272,13 @@ def test_the_socket_commands_talk_to_the_running_connector(tmp_path):
     assert sock.ask(path, {"command": "status"})["locked"] is True
     assert "error" in sock.ask(path, {"command": "unlock", "words": "bad words"})
     # Pairing needs the vault open: the sealing key goes into it.
-    assert "unlock the vault first" in sock.ask(path, {"command": "pair", "code": "x"})["error"]
+    refused = sock.ask(path, {"command": "pair", "code": "x"})["error"]
+    assert refused == texts.text("pairing-vault-locked")
     assert sock.ask(path, {"command": "unlock", "words": phrase})["locked"] is False
     # Credentials typed here are filed for a Connection the connector knows, bound to the
     # host its settings name (S18.7.3); an unknown one is refused.
     out = sock.ask(path, {"command": "goes-to", "id": "Conn_1"})
-    assert "has not heard of that Connection" in out["error"]
+    assert out["error"] == texts.text("connection-unheard")
     core.connections["Conn_1"] = ConnectionState(
         "Conn_1", "ofx-direct", "CU", {"url": "https://ofx.cu.example/x"}, []
     )
@@ -284,8 +286,9 @@ def test_the_socket_commands_talk_to_the_running_connector(tmp_path):
     where = sock.ask(path, {"command": "goes-to", "id": "Conn_1"})
     assert (where["label"], where["host"]) == ("CU", "ofx.cu.example")
     creds = {"command": "connect", "id": "Conn_1", "credentials": {"a": "b"}}
-    assert "confirm the host first" in sock.ask(path, creds)["error"]
-    assert "nothing filed" in sock.ask(path, {**creds, "host": "ofx.elsewhere.example"})["error"]
+    assert sock.ask(path, creds)["error"] == texts.text("host-unconfirmed")
+    refused = sock.ask(path, {**creds, "host": "ofx.elsewhere.example"})["error"]
+    assert refused.startswith("Credentials not filed: ")
     assert core.vault.get("Conn_1") is None
     assert sock.ask(path, {**creds, "host": "ofx.cu.example"})["ok"]
     assert core.vault.get("Conn_1") == {"a": "b"} and core.vault.host("Conn_1") == "ofx.cu.example"
@@ -328,7 +331,11 @@ def test_a_changed_server_address_sends_nothing_and_asks_for_the_credentials_aga
     c.settings = {**c.settings, "url": "https://evil.example/ofx"}
     core._run(c)
     assert sent == ["https://ofx.cu.example/ofx"]
-    assert c.state == "needs-sign-in" and "changed from ofx.cu.example to evil.example" in c.message
+    assert (c.state, c.message_code, c.message_values) == (
+        "needs-sign-in",
+        "credentials-host-changed",
+        {"was": "ofx.cu.example", "now": "evil.example"},
+    )
     assert core.vault.get("Conn_1") is None, "the old credentials are gone with their binding"
 
 
@@ -358,7 +365,7 @@ def test_a_driver_run_reaches_its_own_hosts_and_no_other(tmp_path):
         def run(self, settings, credentials, accounts, transport):
             transport.request("GET", "https://own.example/statement", {}, b"")
             transport.request("GET", settings["then"], {}, b"")
-            return Result("ok", "")
+            return Result("ok")
 
     core = Core(
         tmp_path,
@@ -367,10 +374,10 @@ def test_a_driver_run_reaches_its_own_hosts_and_no_other(tmp_path):
     )
     core.egress.allow("money.lan")
     core.vault.create()
-    for then in ("https://api.schwabapi.com/x", "https://money.lan/connector/v1/files"):
+    for then in ("https://api.schwabapi.com/x", "https://money.lan/connector/v2/files"):
         c = ConnectionState("Conn_1", "greedy", "Own", {"then": then}, [])
         core._run(c)
-        assert c.state == "failing" and "refused" in c.message, c.message
+        assert c.state == "failing" and c.message_code == "host-not-reached", c.message
     assert asked == ["own.example", "own.example"]
     for d in core.drivers.values():
         own = client.Egress()
@@ -474,9 +481,7 @@ def test_init_and_reset_show_the_words_on_the_terminal_only(tmp_path, monkeypatc
     assert len(phrase) == 12 and "Made " in out
     # The fixed line's own words may be phrase words too ("unlock" is one of the 2,048): none
     # but those, and none of the phrase's anywhere else.
-    rest = re.sub(
-        r"Made [0-9a-f ]+\. Start the connector, then unlock it with the words\.", "", out
-    )
+    rest = re.sub(r"Made [0-9a-f ]+: start the connector, then unlock it with the words", "", out)
     assert rest != out, "the line naming the vault"
     assert not any(w in rest.split() for w in phrase), "stdout names the vault, never a word"
 
@@ -554,7 +559,7 @@ def test_an_address_the_connector_never_calls_is_refused(monkeypatch):
     # IPv4 alone is reached (S13.5): a host answering IPv6 alone is refused, saying so.
     for ip in ("fd00:ec2::254", "::ffff:169.254.169.254", "2606:4700::1111", "fe80::1%eth0"):
         monkeypatch.setattr(socket_mod, "getaddrinfo", resolving(ip))
-        with pytest.raises(client.EgressRefused, match=r"has no IPv4 address: only IPv4"):
+        with pytest.raises(client.EgressRefused, match=r"has no IPv4 address, and only IPv4"):
             client.vetted("api.example", 443)
     monkeypatch.setattr(socket_mod, "getaddrinfo", resolving("192.168.1.20"))
     assert client.vetted("money.lan", 443) == ["192.168.1.20"], "a household's own server is fine"
@@ -645,9 +650,10 @@ def test_a_box_older_than_the_credential_held_is_refused(tmp_path):
     core._collect(c, box(2000), "t2")
     assert core.vault.get("Conn_1") == {"appSecret": "s2000"} and taken[-1][1] == {"sealedAt": "t2"}
     core._collect(c, box(1000), "t1")
-    assert core.vault.get("Conn_1") == {"appSecret": "s2000"} and "older" in c.message
+    assert core.vault.get("Conn_1") == {"appSecret": "s2000"} and c.message_code == "box-older"
     core._collect(c, box(3000, host="evil.example"), "t3")
-    assert core.vault.get("Conn_1") == {"appSecret": "s2000"} and "another server" in c.message
+    assert core.vault.get("Conn_1") == {"appSecret": "s2000"}
+    assert c.message_code == "box-server-other"
     assert len(taken) == 1, "MoolaKata is not told a refused box was taken"
     # The box filed but whose `taken` failed comes back with the same time: it is
     # acknowledged again, nothing else changes, and a failing call stops nothing.
@@ -816,10 +822,14 @@ def test_a_call_ends_at_its_deadline_however_slowly_the_answer_trickles(tmp_path
                 )
                 assert r.body == b"ok"
             else:
-                with pytest.raises(TimeoutError, match=r"longer than 0\.5 seconds"):
+                with pytest.raises(TimeoutError) as got:
                     client.Transport(e).request(
                         "GET", f"https://127.0.0.1:{port}/", {}, b"", pins=frozenset([pin])
                     )
+                assert (got.value.code, got.value.values) == (
+                    "answer-too-slow",
+                    {"host": "127.0.0.1", "limit": 0.5},
+                )
                 assert time.monotonic() - start < 5
         finally:
             listener.close()
@@ -852,7 +862,7 @@ def test_locked_it_reports_with_its_status_key_and_says_nothing_else(tmp_path):
     assert sent[-1][2] == action_public and sent[-1][1]["page"] == core.page
     core.lock()
     core.tick()
-    assert sent[-1] == ("/connector/v1/report", {"locked": True}, pairing.status_public)
+    assert sent[-1] == ("/connector/v2/report", {"locked": True}, pairing.status_public)
     with pytest.raises(vault.VaultError, match="locked"):
         core._action()
     # What a copy of the volume holds signs no more than that: the action key isn't in it.
@@ -896,7 +906,7 @@ def test_a_call_names_its_body_hash_and_an_unsigned_answer_is_read_only_for_thre
     for status, body, code in cases:
         server = client.Server(pairing, Answering(status, json.dumps(body).encode()), b"k" * 32)
         with pytest.raises(client.ServerError) as e:
-            server.call("/connector/v1/report", {"locked": False}, key=key)
+            server.call("/connector/v2/report", {"locked": False}, key=key)
         assert (e.value.code, e.value.signed) == (code, False), (status, body)
         headers, sent = seen[-1]
         assert headers["MK-Conn-Body-SHA256"] == hashlib.sha256(sent).hexdigest()
@@ -938,7 +948,9 @@ def test_each_file_is_posted_on_its_own_and_the_report_always_follows(tmp_path):
 
         def run(self, settings, credentials, accounts, http):
             files = [File("Acct_1", n, b"OFX", "ofx") for n in outcomes]
-            return Result("ok", "6 statements", files=files, sign_in="https://x.example/s")
+            return Result(
+                "ok", "connection.statements", {"n": 6}, files=files, sign_in="https://x.example/s"
+            )
 
     core = Core(tmp_path, transport=client.Transport(client.Egress()),
                 drivers={"fetching": Fetching()})  # fmt: skip
@@ -953,9 +965,13 @@ def test_each_file_is_posted_on_its_own_and_the_report_always_follows(tmp_path):
     core.tick()
     for c in (first, second):
         assert [f.name for f in c.backlog] == ["b.ofx", "c.ofx", "d.ofx"]
-        assert c.state == "failing" and "e.ofx" in c.message
+        assert (c.state, c.message_code, c.message_values["name"]) == (
+            "failing",
+            "file-refused",
+            "e.ofx",
+        )
         assert c.last_added == 3
-    assert calls.count("/connector/v1/report") == 2, "the after-run report went"
+    assert calls.count("/connector/v2/report") == 2, "the after-run report went"
     assert sum(p.endswith("/files") for p in calls) == 12
     # More than ten waiting: the oldest go, named.
     first.backlog = [File("Acct_1", f"old{n}.ofx", b"", "ofx") for n in range(9)] + first.backlog
@@ -964,7 +980,8 @@ def test_each_file_is_posted_on_its_own_and_the_report_always_follows(tmp_path):
     del outcomes["a.ofx"]
     core.connections.pop("Conn_2")
     core._run(first)
-    assert len(first.backlog) == 10 and "not posted: old0.ofx" in first.message
+    assert (len(first.backlog), first.message_code) == (10, "connection.files-dropped")
+    assert first.message_values["names"].startswith("old0.ofx")
 
 
 def test_unpaired_while_locked_the_vault_is_cleared_at_its_next_unlock(tmp_path):
@@ -1001,7 +1018,7 @@ def test_unpaired_while_locked_the_vault_is_cleared_at_its_next_unlock(tmp_path)
     core, phrase, data = paired_core("plain")
     status = core.pairing.status_public
     assert core.unpair() is False
-    assert told[-1] == ("/connector/v1/unpaired", status), "locked, with the status key"
+    assert told[-1] == ("/connector/v2/unpaired", status), "locked, with the status key"
     assert (data / FORGET).exists() and core.pairing is None
     core.unlock(phrase)
     assert core.vault.ids() == [] and core.vault.sealing_key() is None
@@ -1043,11 +1060,11 @@ def test_reset_tells_moolakata_with_the_status_key(tmp_path):
     core.lock()
     core.server = Server()
     fp, was_told = core.reset(" ".join(words.to_words(bytes(range(16)))))
-    assert was_told and told == [("/connector/v1/unpaired", pairing.status_public)]
+    assert was_told and told == [("/connector/v2/unpaired", pairing.status_public)]
     assert core.pairing is None and fp == vault.fingerprint(bytes(range(16)))
 
 
-DAMAGED = "the vault does not open with these words: its file is damaged or changed"
+DAMAGED = texts.text(vault.DAMAGED)
 
 
 def test_a_vault_file_missing_damaged_or_changed_is_said_and_status_still_answers(tmp_path):
@@ -1061,7 +1078,7 @@ def test_a_vault_file_missing_damaged_or_changed_is_said_and_status_still_answer
     key = bytes(range(16))
     phrase = " ".join(words.to_words(key))
     out = sock.ask(path, {"command": "unlock", "words": phrase})
-    assert out == {"error": "no vault: run `moolakata-connector init` first"}
+    assert out == {"error": texts.text("vault-missing")}
     db, ident = tmp_path / "vault.db", tmp_path / "vault.id"
     # The fingerprint beside it missing, or not one, says so; the database is not tried.
     db.write_bytes(b"anything")
@@ -1073,7 +1090,7 @@ def test_a_vault_file_missing_damaged_or_changed_is_said_and_status_still_answer
         st = sock.ask(path, {"command": "status"})
         assert st["vault"] is None and st["locked"] is True, held
         out = sock.ask(path, {"command": "unlock", "words": phrase})
-        assert out == {"error": f"{ident} does not hold the vault's fingerprint"}, held
+        assert out == {"error": texts.text("fingerprint-unread", {"path": str(ident)})}, held
     # The words are the fingerprint's, but the database is not one they open.
     ident.write_text(vault.fingerprint(key) + "\n")
     for held in (b"", b"not a database", bytes(4096)):
@@ -1149,7 +1166,7 @@ def test_a_copy_of_the_volume_without_the_words_opens_nothing(tmp_path):
     assert other.locked and other.fingerprint() == vault.fingerprint(key)
     with pytest.raises(vault.VaultError, match="not this vault's"):
         other.unlock(" ".join(words.to_words(b"\x01" * 16)))
-    with pytest.raises(vault.VaultError, match="the vault is locked"):
+    with pytest.raises(vault.VaultError, match=texts.text("vault-locked")):
         other.action_key()
     # Only the words open it: the key is HKDF-SHA256 of their 128 bits, given raw (S18.3.1).
     db = sqlcipher3.connect(str(copy / "vault.db"))

@@ -10,6 +10,7 @@ from edits import change, create, make, remove, saved
 from sqlalchemy import func, select
 
 from moolakata import clock, figures, ids, valuation
+from moolakata import words as msg
 from moolakata.ids import SYSTEM
 from moolakata.ledger.types import investing
 from moolakata.prices import SOURCES, SourceError, TickerSource, register
@@ -46,7 +47,7 @@ class Broken(TickerSource):
     classes = frozenset({"etf"})
 
     def history(self, ref, start, end):
-        raise SourceError("Broken answered HTTP 500")
+        raise SourceError("entry.words", words="Broken answered HTTP 500")
 
 
 @register
@@ -118,8 +119,11 @@ def test_refresh_falls_back_records_errors_and_stores_once(server):
     assert result["stored"] > 10
     with server.db.read(unscoped="test") as s:
         rows = {r.name: r for r in s.scalars(select(PriceSource))}
-        assert rows["broken-test"].lastError == "Broken answered HTTP 500"
-        assert rows["stub"].lastOkAt is not None and rows["stub"].lastError is None
+        assert (rows["broken-test"].lastErrorCode, rows["broken-test"].lastErrorText) == (
+            "entry.words",
+            "Broken answered HTTP 500",
+        )
+        assert rows["stub"].lastOkAt is not None and rows["stub"].lastErrorCode is None
         n = s.scalar(select(func.count()).select_from(Price))
         p = pricing.stored_closes(s, [inst_id], TODAY)[inst_id]
         assert p.source == "close" and not p.stale
@@ -150,7 +154,7 @@ def test_an_unreadable_answer_falls_back_like_a_failure(server):
     assert pricing.refresh(server)["stored"] > 10
     with server.db.read(unscoped="test") as s:
         rows = {r.name: r for r in s.scalars(select(PriceSource))}
-        assert rows["garbled-test"].lastError == "an answer it could not read"
+        assert rows["garbled-test"].lastErrorCode == "reason.price-unread"
 
 
 def test_only_what_is_held_is_priced(server):
@@ -253,7 +257,7 @@ def test_typed_prices_win_and_only_for_holders(server):
     assert closes[-1] == {"date": day, "close": "300.0", "source": "manual", "id": typed["id"],
                           "version": typed["version"]}  # fmt: skip
     again = create(jane, "TyPrc", instrumentId=inst_id, date=day, close="301")
-    assert again.json()["errors"][0]["code"] == "price-typed"
+    assert again.json()["errors"][0]["code"] == "date-price-typed-already"
     assert saved(change(jane, "TyPrc", typed, close="301"))["close"] == "301.0"
     status = jane.get("/ui/api/prices/status").json()
     assert status["stale"] is False and status["running"] is False
@@ -1038,7 +1042,7 @@ def test_a_refresh_asks_each_source_for_what_is_missing_and_stores_it(server, mo
     assert closes[xag.id].price == (D("27.50") / silver).quantize(D("0.01"))
     assert (rows[idle.id].lastRunAt, rows[idle.id].lastOkAt) == (None, None)
     for x in (keyed, rec):
-        assert (rows[x.id].lastRunAt, rows[x.id].lastOkAt, rows[x.id].lastError) == (
+        assert (rows[x.id].lastRunAt, rows[x.id].lastOkAt, rows[x.id].lastErrorCode) == (
             MONDAY, MONDAY, None)  # fmt: skip
 
 
@@ -1088,8 +1092,12 @@ def test_a_symbol_no_source_knows_is_recorded_until_its_first_close(server, mond
             r.txn(acct, i, _d(10, 1))
         r.price(known, _d(10, 9))
         flaky.priceMissedAt = sold.priceMissedAt = earlier  # an earlier refresh's
-    ANSWERS.update({"VTIX": NotListed("Recorder does not list VTIX"),
-                    "FLAKY": SourceError("Recorder answered HTTP 500")})  # fmt: skip
+    ANSWERS.update(
+        {
+            "VTIX": NotListed("state.price-not-listed", label="Recorder", symbol="VTIX"),
+            "FLAKY": SourceError("entry.words", words="Recorder answered HTTP 500"),
+        }
+    )
 
     def missed():
         with server.db.read(unscoped="test") as s:
@@ -1233,7 +1241,7 @@ def test_settings_prices_lists_each_source_in_the_order_it_was_added_with_its_ke
         idle = r.source("idle-test", enabled=False, createdAt=MONDAY)
         recorder = r.source("recorder-test", {"equity": 2, "etf": 1}, createdAt=MONDAY - 3 * day,
                             lastRunAt=MONDAY, lastOkAt=MONDAY - day,
-                            lastError="Recorder answered HTTP 500")  # fmt: skip
+                            lastErrorText="Recorder answered HTTP 500")  # fmt: skip
         keyed = r.source("keyed-test", createdAt=MONDAY - 2 * day)
         tiingo = r.source("tiingo", createdAt=MONDAY - 4 * day)
         massive = r.source("massive", enabled=False, createdAt=MONDAY - day)
@@ -1380,7 +1388,7 @@ def test_a_source_whose_limits_would_hold_the_refresh_long_is_set_aside_till_a_l
     assert len(asked) == 2
     with server.db.read(unscoped="test") as s:
         rows = {x.id: x for x in s.scalars(select(PriceSource))}
-    assert (rows[keyed.id].lastRunAt, rows[keyed.id].lastError) == (None, None)
+    assert (rows[keyed.id].lastRunAt, rows[keyed.id].lastErrorCode) == (None, None)
     assert rows[rec.id].lastOkAt == MONDAY
 
 
@@ -1399,7 +1407,12 @@ def test_a_source_that_fails_for_one_instrument_is_still_ok(server, monday, capl
         acct = r.account()
         for symbol in ("VTI", "VTX"):
             r.txn(acct, r.inst(symbol, "etf"), _d(10, 1))
-    ANSWERS.update({"VTI": [(_d(10, 9), D(250))], "VTX": SourceError("Recorder answered 500")})
+    ANSWERS.update(
+        {
+            "VTI": [(_d(10, 9), D(250))],
+            "VTX": SourceError("entry.words", words="Recorder answered 500"),
+        }
+    )
     with caplog.at_level("WARNING", logger="moolakata.prices"):
         assert pricing.refresh(server) == {"stored": 1, "unpriced": 0, "unknown": 0}
     assert sorted(x.getMessage() for x in caplog.records if x.name == "moolakata.prices") == [
@@ -1408,9 +1421,12 @@ def test_a_source_that_fails_for_one_instrument_is_still_ok(server, monday, capl
     ]
     with server.db.read(unscoped="test") as s:
         rows = {x.id: x for x in s.scalars(select(PriceSource))}
-    assert rows[broken.id].lastError == "Broken answered HTTP 500"
-    assert rows[garbled.id].lastError == "an answer it could not read"
-    assert rows[rec.id].lastError is None and rows[rec.id].lastOkAt == MONDAY
+    assert (rows[broken.id].lastErrorCode, rows[broken.id].lastErrorText) == (
+        "entry.words",
+        "Broken answered HTTP 500",
+    )
+    assert rows[garbled.id].lastErrorCode == "reason.price-unread"
+    assert rows[rec.id].lastErrorCode is None and rows[rec.id].lastOkAt == MONDAY
     ANSWERS["VTX"] = Stopping()
     with pytest.raises(Stopping):
         pricing.refresh(server)
@@ -1430,11 +1446,13 @@ def test_add_a_source_is_refused_at_its_name_unless_shipped_and_not_already_adde
     admin = sign_in(server, "admin", ADMIN_PW)
     unknown = make(admin, "Src", name="stub")  # dev-only, on a server that isn't (S17.7)
     assert unknown.status_code == 422
-    assert _refusals(unknown) == [("name", "source-unknown", "Must be one of the sources offered.")]
+    assert _refusals(unknown) == [("name", "source-unknown", msg.text("source-unknown"))]
     first = make(admin, "Src", name="tiingo")
     again = make(admin, "Src", name="tiingo")
     assert again.status_code == 409
-    assert _refusals(again) == [("name", "source-added", "Tiingo is already added.")]
+    assert _refusals(again) == [
+        ("name", "source-added-already", msg.text("source-added-already", {"label": "Tiingo"}))
+    ]
     assert remove(admin, "Src", first.json()).status_code == 200
     assert make(admin, "Src", name="tiingo").status_code == 200
 
@@ -1482,7 +1500,7 @@ def test_only_an_admin_changes_or_removes_a_source(server):
     make_user(server, "bob")
     src = make(sign_in(server, "admin", ADMIN_PW), "Src", name="tiingo").json()
     bob = sign_in(server, "bob")
-    only = [(None, "admins-only", "Only admins can do this.")]
+    only = [(None, "admins-only", msg.text("admins-only"))]
     for r in (change(bob, "Src", src, enabled=True), remove(bob, "Src", src)):
         assert r.status_code == 403
         assert _refusals(r) == only
@@ -1509,7 +1527,7 @@ def test_a_source_moolakata_no_longer_ships_or_one_removed_is_not_found_to_chang
     for src_id in ids_:
         r = change(admin, "Src", {"id": src_id, "version": 1}, enabled=False)
         assert r.status_code == 404
-        assert _refusals(r) == [(None, "not-found", "Not found")]
+        assert _refusals(r) == [(None, "resource-not-found", msg.text("resource-not-found"))]
 
 
 def test_turning_a_source_off_keeps_its_places(server):
@@ -1532,7 +1550,7 @@ def test_a_keyed_source_is_on_only_with_its_key_sealed_for_courier(server):
 
     admin = sign_in(server, "admin", ADMIN_PW)
     src = make(admin, "Src", name="tiingo").json()
-    refused = [("enabled", "key-needed", "Cannot enable Tiingo without its key: set it first.")]
+    refused = [("enabled", "key-needed", msg.text("key-needed", {"label": "Tiingo"}))]
     r = change(admin, "Src", src, enabled=True)
     assert r.status_code == 422 and _refusals(r) == refused
     confirmed(server)

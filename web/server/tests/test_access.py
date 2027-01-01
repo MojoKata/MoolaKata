@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy import select, text
 
 from moolakata import access, clock, ids
+from moolakata import words as msg
 from moolakata.app import Server
 from moolakata.config import Config
 from moolakata.ids import SYSTEM
@@ -755,10 +756,18 @@ def test_a_record_not_read_answers_not_found_never_whether_it_exists(household):
     srv, n = household
     with srv.db.read(user=n["john"]) as s, pytest.raises(Problem) as e:
         access.account(s, n["john"], n["unshared"])
-    assert (e.value.status, e.value.code, e.value.detail) == (404, "not-found", "Not found")
+    assert (e.value.status, e.value.code, e.value.detail) == (
+        404,
+        "resource-not-found",
+        msg.text("resource-not-found"),
+    )
     with srv.db.read(unscoped="test: what john is refused") as s, pytest.raises(Problem) as e:
         access.need(s, Account, n["unshared"], n["john"])
-    assert (e.value.status, e.value.code, e.value.detail) == (404, "not-found", "Not found")
+    assert (e.value.status, e.value.code, e.value.detail) == (
+        404,
+        "resource-not-found",
+        msg.text("resource-not-found"),
+    )
 
 
 def test_a_reader_asking_more_is_told_what_they_may_not_do_naming_the_kind(household):
@@ -786,22 +795,22 @@ def test_a_reader_asking_more_is_told_what_they_may_not_do_naming_the_kind(house
         assert refused(lambda: access.portfolio(s, n["john"], retirement.id, "write")) == (
             403,
             "share-read-only",
-            "You can read this portfolio but not change it.",
+            msg.text("share-read-only", {"what": "portfolio"}),
         )
         assert refused(lambda: access.portfolio(s, n["john"], retirement.id, "shareable")) == (
             403,
-            "owner-only-sharing",
-            "Only the owner changes who this is shared with.",
+            "sharing-owner-only",
+            msg.text("sharing-owner-only"),
         )
         assert refused(lambda: access.budget(s, n["john"], budget.id, "configurable")) == (
             403,
-            "owner-only-record",
-            "Only the budget's owner can do this.",
+            "record-owner-only",
+            msg.text("record-owner-only", {"what": "budget"}),
         )
         assert refused(lambda: access.need(s, Account, checking.id, n["john"], "writable")) == (
             403,
             "share-read-only",
-            "You can read this account but not change it.",
+            msg.text("share-read-only", {"what": "account"}),
         )
 
 

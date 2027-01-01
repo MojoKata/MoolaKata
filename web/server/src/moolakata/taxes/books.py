@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from .. import access
 from ..projections import taxtables
-from ..said import Said, esc, said, words
+from ..said import Said, said
 from ..store import scoping
 from ..store.entities.accounts import Account, Transaction
 from ..store.entities.education import Person
@@ -26,6 +26,9 @@ from ..store.entities.taxes import (
 from ..store.entities.users import User
 from ..store.sortings import ordered, sort_key
 from ..store.tables import people as tp
+
+# A bank's interest from which a 1099-INT comes.
+INTEREST_FORM_AT = Decimal(10)
 
 
 def filers(s: Session, book: TaxBook) -> list[TaxBookFiler]:
@@ -54,7 +57,7 @@ def get(s: Session, user_id: str, book_id: str, need: str = "read") -> tuple[Tax
     p = access.perms(s, TaxBook, book_id, user_id)
     b = s.get(TaxBook, book_id) if p is not None else None
     if b is None:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     want = {"read": None, "write": "writable"}.get(need, need)
     if want is not None and not getattr(p, want):
         if want == "deletable":
@@ -229,12 +232,13 @@ def expected(s: Session, book: TaxBook) -> list[Expected]:
     out: list[Expected] = []
     for a in counted(s, book).accounts:
         inst = a.institution or a.name
+        # Each form and what it is for, by its case of `note.form-from` (S17.3.11).
         forms: list[tuple[str, str]] = []
         if a.type == "brokerage":
-            forms.append(("1099 (composite)", "a taxable brokerage account"))
+            forms.append(("1099 (composite)", "brokerage"))
         elif a.type in ("checking", "savings", "money-market", "cd"):
-            if _interest(s, a, y) >= 10:
-                forms.append(("1099-INT", said("{0:0} or more of interest", Decimal(10))))
+            if _interest(s, a, y) >= INTEREST_FORM_AT:
+                forms.append(("1099-INT", "interest"))
         elif a.type in ("ira", "roth-ira"):
             if _paid_in(s, a, y):
                 forms.append(("5498", "contributions"))
@@ -244,25 +248,20 @@ def expected(s: Session, book: TaxBook) -> list[Expected]:
             if _paid_out(s, a, y):
                 forms.append(("1099-R", "distributions"))
         elif a.type == "hsa":
-            forms.append(("5498-SA", "an HSA"))
+            forms.append(("5498-SA", "hsa"))
             if _paid_out(s, a, y):
                 forms.append(("1099-SA", "distributions"))
         elif a.type == "529":
             if _paid_out(s, a, y):
                 forms.append(("1099-Q", "withdrawals"))
         elif a.type in ("mortgage", "heloc"):
-            forms.append(("1098", "mortgage interest"))
+            forms.append(("1098", "mortgage"))
         elif a.type == "student-loan":
-            forms.append(("1098-E", "student-loan interest"))
+            forms.append(("1098-E", "student-loan"))
         elif a.type == "crypto-exchange":
-            forms.append(("1099-DA", "a crypto exchange"))
+            forms.append(("1099-DA", "crypto"))
         for form, why in forms:
-            w = words(why)
-            told = (
-                Said(f"From {esc(a.name)}: {w.text}", w.amounts)
-                if w.amounts
-                else f"From {a.name}: {w.text}"
-            )
+            told = said("note.form-from", account=a.name, why=why, least=INTEREST_FORM_AT)
             out.append(Expected(form, inst, a.id, told))
     # Last year's received documents are expected again, when the book starts from last year
     # (S8.14.4).

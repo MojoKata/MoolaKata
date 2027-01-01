@@ -58,8 +58,13 @@ packages = ["src/moolakata"]
 [tool.ruff]
 line-length = 100
 target-version = "py314"
-# The message formatter, copied byte for byte from agents/ at its pin (S17.3.11): its own style.
-extend-exclude = ["src/moolakata/messages.py"]
+# The message formatter, copied byte for byte from agents/ at its pin into each program (S17.3.11):
+# its own style.
+extend-exclude = [
+    "src/moolakata/messages.py",
+    "../../courier/moolakata_courier/messages.py",
+    "../../connector/moolakata_connector/messages.py",
+]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]

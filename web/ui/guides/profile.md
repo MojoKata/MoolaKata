@@ -121,10 +121,10 @@ page starts again from the defaults. You stay signed in.
 
 ## Assumptions {#assumption-set}
 
-Each asset class's expected yearly return and volatility, inflation and a bitcoin model, kept as
-named sets so a plan can be seen under more than one outlook. You start with **My assumptions**,
-your default. **New Set…**, at the list's end, starts one as a copy of the set shown; **⋮**
-renames it, makes it the default, or deletes it. Every projection uses the default unless it
+Each asset class's expected yearly return and volatility, inflation, a bitcoin model and how runs
+draw their returns, kept as named sets so a plan can be seen under more than one outlook. You
+start with **My assumptions**, your default. **New Set…**, at the list's end, starts one as a
+copy of the set shown; **⋮** renames it, makes it the default, or deletes it. Every projection uses the default unless it
 names another set, and the payoff planner uses the default. While the card holds changes, save
 or put them back before choosing another set. Long-run figures, not forecasts.
 
@@ -166,3 +166,27 @@ it is refused.
 For the bitcoin in your projections: your crypto assumption, or a published model. **Compare
 models** shows them side by side with their sources and records. Other coins use the crypto row.
 With no bitcoin price on the server yet, no model is used: bitcoin grows by the crypto row.
+
+## Draw Returns {#draw-returns}
+
+How a Monte Carlo run draws each year's returns. **From your assumptions**, the default: each
+class on its own, log-normal at its expected return and volatility above. **From past years**: one
+whole year of the Span of Years for each year of each run, every class what it returned that year,
+so they move together as they did. A class without that year, and international stocks, which
+ship none, draw from your assumptions; crypto always follows its bitcoin model. The past years'
+returns ship with each release, from 1928, with their sources (Settings › Past Returns).
+
+## Span of Years {#span-of-years}
+
+The past years a run draws from, From and To, each year as likely: the whole of them by default.
+A short span draws only the years it holds, its booms or its busts.
+
+## From {#span-from}
+
+The first year drawn, a whole year: no later than To, and no later than the last year shipped.
+Left blank, it is refused.
+
+## To {#span-to}
+
+The last year drawn, a whole year: no earlier than From, and no earlier than 1928, the first year
+shipped. Left blank, it is refused.

@@ -2,6 +2,7 @@
 what they find no record of (requirements S7.1, S7.10.5, S7.11, S13.8.11.4)."""
 
 import datetime as dt
+from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
@@ -13,6 +14,7 @@ from test_moves import move, moves_on
 from test_reserves import landed, put_plan, reserves_on
 
 from moolakata import clock
+from moolakata import words as msg
 from moolakata.errors import FieldError, Problem
 from moolakata.ui.budgets import _make_budget
 
@@ -55,7 +57,7 @@ def test_a_month_that_isnt_one_is_refused(server, frozen):
     c, _, _, b = setup_budget(server)
     for bad in ("2026-13", "October"):
         r = c.get(f"/ui/api/budgets/{b['id']}/month", params={"month": bad})
-        problem(r, 422, "month-invalid", "Must be a month such as 2026-10.")
+        problem(r, 422, "month-invalid", msg.text("month-invalid"))
 
 
 def test_a_month_asked_by_a_day_in_it_is_that_month(server, frozen):
@@ -75,7 +77,7 @@ def test_a_budgets_name_is_up_to_80_characters_made_or_changed(server, frozen):
     """Exactly 80 characters is a name; one more is refused at the name, with its words, on a
     new budget and a changed one."""
     c, acct, _, b = setup_budget(server)
-    words = "At most 80 characters."
+    words = msg.text("name-too-long", {"most": 80})
     refused(make(c, "Bdgt", name="x" * 81, accountIds=[acct["id"]]), "name", "name-too-long", words)
     refused(change(c, "Bdgt", b, name="y" * 81), "name", "name-too-long", words)
     made = make(c, "Bdgt", name="x" * 80, accountIds=[acct["id"]])
@@ -92,7 +94,7 @@ def test_a_budget_is_renamed_but_keeps_its_method(server, frozen):
         change(c, "Bdgt", b, method="envelope"),
         "method",
         "method-fixed",
-        "Cannot change a budget's method: copy it as a scenario.",
+        msg.text("method-fixed"),
     )
     # A method other than the two is the record's own refusal, before any rule of the budget's.
     r = change(c, "Bdgt", b, method="zero")
@@ -104,7 +106,7 @@ def test_an_envelope_budgets_moves_stay_on(server, frozen):
     c, acct, _, _ = setup_budget(server)
     env = make(c, "Bdgt", name="Envelopes", method="envelope", accountIds=[acct["id"]])
     assert env.status_code == 200 and env.json()["moves"] is True, env.text
-    words = "Must have moves: an envelope budget always has them."
+    words = msg.text("moves-needed")
     refused(change(c, "Bdgt", env.json(), moves=False), "moves", "moves-needed", words)
 
 
@@ -115,7 +117,7 @@ def test_a_budget_is_made_only_as_tracking_or_envelope():
     with pytest.raises(Problem) as refusal:
         _make_budget(None, None, SimpleNamespace(method="zero", name="Try"), "Bdgt-try")
     p = refusal.value
-    assert (p.status, p.code, p.detail) == (422, "method-invalid", "Must be tracking or envelope.")
+    assert (p.status, p.code, p.detail) == (422, "method-invalid", msg.text("method-invalid"))
     assert p.errors == [FieldError("method", "method-invalid")]
 
 
@@ -123,11 +125,11 @@ def test_a_budget_is_made_only_as_tracking_or_envelope():
     ("body", "field", "code", "words"),
     [
         ({"name": "Try", "method": "zero"}, "method", "method-invalid",
-         "Must be tracking or envelope."),
+         msg.text("method-invalid")),
         ({"name": "  ", "method": "envelope"}, "name", "name-required",
-         "This field is required."),
+         msg.text("name-required")),
         ({"name": "x" * 81, "method": "envelope"}, "name", "name-too-long",
-         "At most 80 characters."),
+         msg.text("name-too-long", {"most": 80})),
     ],
 )  # fmt: skip
 def test_a_copy_as_scenario_needs_a_method_and_a_name(server, frozen, body, field, code, words):
@@ -151,14 +153,14 @@ def test_a_line_needs_a_category_it_can_count_and_a_projection_of_the_owners(ser
         save(c, _line(b, between["id"])),
         "categoryId",
         "category-unknown",
-        "Must be a category from the list.",
+        msg.text("category-unknown"),
     )
     nowhere = new_id("Prjct")
     refused(
         save(c, _line(b, cat["Savings › Investing"], projectionId=nowhere)),
         "projectionId",
         "projection-unknown",
-        "Must be a projection from the list.",
+        msg.text("projection-unknown"),
     )
     # Monthly or yearly is the record's own refusal, before the line's rules.
     r = save(c, _line(b, cat["Food"], cadence="week"))
@@ -174,7 +176,7 @@ def test_a_line_plans_zero_or_more(server, frozen):
         save(c, _line(b, cat["Food"], amount="-0.01")),
         "amount",
         "amount-negative",
-        "Must be zero or more.",
+        msg.text("amount-negative"),
     )
     assert save(c, _line(b, cat["Food"], amount="0")).status_code == 200
 
@@ -188,7 +190,7 @@ def test_gifts_planned_by_a_gift_plan_are_refused_at_the_lines_category(server, 
         save(c, _line(b, cat["Gifts"])),
         "categoryId",
         "planned-elsewhere",
-        "Not here: your gift or giving plans plan this category.",
+        msg.text("planned-elsewhere"),
     )
 
 
@@ -197,13 +199,15 @@ def test_a_target_is_a_monthly_lines_in_a_budget_with_reserves_aiming_above_zero
     A target without reserves or on a yearly line is not of the line's kind, and one of nothing
     is refused, each at the target (R3.11); a dollar is a target."""
     c, _, cat, b = setup_budget(server)
-    words = "Not a field of the kind chosen."
+    words = msg.text("field-not-of-kind")
     roof = cat["Housing › Maintenance"]
-    refused(save(c, _line(b, roof, target="500")), "target", "not-of-kind", words)
+    refused(save(c, _line(b, roof, target="500")), "target", "field-not-of-kind", words)
     reserves_on(c, b)
-    refused(save(c, _line(b, roof, target="500", cadence="year")), "target", "not-of-kind", words)
     refused(
-        save(c, _line(b, roof, target="0")), "target", "target-invalid", "Must be more than zero."
+        save(c, _line(b, roof, target="500", cadence="year")), "target", "field-not-of-kind", words
+    )
+    refused(
+        save(c, _line(b, roof, target="0")), "target", "target-invalid", msg.text("target-invalid")
     )
     assert save(c, _line(b, roof, target="1.00")).status_code == 200
 
@@ -218,7 +222,7 @@ def test_a_reserve_is_held_in_one_of_the_budgets_accounts(server, frozen):
         save(c, _line(b, cat["Housing › Maintenance"], target="500", heldInId=ally["id"])),
         "heldInId",
         "account-unknown",
-        "Must be one of the budget's accounts.",
+        msg.text("account-unknown"),
     )
 
 
@@ -228,18 +232,17 @@ def test_what_only_a_reserve_or_a_savings_line_has_is_refused_at_it_on_another(s
     dropped."""
     c, _, cat, b = setup_budget(server)
     ally = new_account(c, name="Ally", type="savings", mask="2222")
-    words = "Not a field of the kind chosen."
+    words = msg.text("field-not-of-kind")
     held = _line(b, cat["Housing › Maintenance"], heldInId=ally["id"])
-    refused(save(c, held), "heldInId", "not-of-kind", words)
+    refused(save(c, held), "heldInId", "field-not-of-kind", words)
     followed = _line(b, cat["Food"], projectionId=new_id("Prjct"))
-    refused(save(c, followed), "projectionId", "not-of-kind", words)
+    refused(save(c, followed), "projectionId", "field-not-of-kind", words)
 
 
 def test_a_lines_cadence_is_monthly_or_yearly_and_overspending_carried_or_next():
     """S7.1.2, S7.13.3: a line comes monthly or yearly, and its overspending is carried
     negative or taken from next month's To Budget; any other is refused at its field, with its
     code and words. (The draft's record refuses both first; this states the line's own rule.)"""
-    from decimal import Decimal
 
     from moolakata.ui.budgets import _line_errors
 
@@ -261,10 +264,16 @@ def test_a_line_keeps_its_category_and_one_not_there_is_not_found(server, frozen
         save(c, update("BdgLn", ln, categoryId=cat["Travel"])),
         "categoryId",
         "line-fixed",
-        "Cannot move a line to another budget or category.",
+        msg.text("line-fixed"),
     )
     gone = {**ln, "id": new_id("BdgLn")}
-    refused(save(c, update("BdgLn", gone, amount="1.00")), None, "not-found", "Not found", 404)
+    refused(
+        save(c, update("BdgLn", gone, amount="1.00")),
+        None,
+        "resource-not-found",
+        msg.text("resource-not-found"),
+        404,
+    )
 
 
 def test_a_plan_line_is_checked_only_for_one_who_writes_the_budget(server, frozen):
@@ -284,7 +293,7 @@ def test_a_plan_line_is_checked_only_for_one_who_writes_the_budget(server, froze
     assert (e.value.status, e.value.code, e.value.detail) == (
         403,
         "share-read-only",
-        "You can read this budget but not change it.",
+        msg.text("share-read-only", {"what": "budget"}),
     )
 
 
@@ -305,7 +314,7 @@ def test_a_budgets_settings_are_changed_only_by_one_who_writes_it(server, frozen
     assert (e.value.status, e.value.code, e.value.detail) == (
         403,
         "share-read-only",
-        "You can read this budget but not change it.",
+        msg.text("share-read-only", {"what": "budget"}),
     )
 
 
@@ -321,19 +330,19 @@ def test_a_category_is_planned_once_a_line_changed_from_its_own_month_and_never_
         save(c, _line(b, cat["Food"])),
         "categoryId",
         "category-twice",
-        "Must name each category once.",
+        msg.text("category-twice"),
     )
     refused(
         save(c, update("BdgLn", ln, amount="1.00", fromMonth="2026-09-01")),
         "fromMonth",
-        "month-earlier",
-        "Must hold from its own month on.",
+        "from-month-before-line",
+        msg.text("from-month-before-line"),
     )
     refused(
         remove(c, "BdgLn", ln),
         None,
-        "plan-line-delete",
-        "Cannot take a plan line out this way: set it to nothing from a month on.",
+        "plan-line-delete-refused",
+        msg.text("plan-line-delete-refused"),
     )
 
 
@@ -352,7 +361,7 @@ def test_a_reader_of_a_budget_is_refused_a_change_to_its_lines_before_all_else(s
         save(john, update("BdgLn", ln, categoryId=cat["Travel"])),
         save(john, update("BdgLn", {**ln, "version": ln["version"] + 1}, amount="1.00")),
     ):
-        refused(r, None, "share-read-only", "You can read this budget but not change it.", 403)
+        refused(r, None, "share-read-only", msg.text("share-read-only", {"what": "budget"}), 403)
 
 
 # ---------- a move (S7.11) ----------
@@ -367,20 +376,20 @@ def test_a_move_is_of_more_than_nothing_between_categories_with_a_short_note(ser
         move(c, b, **{**base, "fromCategoryId": between["id"]}, amount="5"),
         "fromCategoryId",
         "category-unknown",
-        "Must be a category from the list.",
+        msg.text("category-unknown"),
     )
     for nothing in ("0", "-5.00"):
         refused(
             move(c, b, **base, amount=nothing),
             "amount",
-            "amount-nothing",
-            "Must be more than nothing.",
+            "amount-not-above-zero",
+            msg.text("amount-not-above-zero"),
         )
     refused(
         move(c, b, **base, amount="5", note="x" * 201),
         "note",
         "note-too-long",
-        "At most 200 characters.",
+        msg.text("note-too-long"),
     )
     made = move(c, b, **base, amount="5", note="x" * 200).json()
     fields = {"budgetId": b["id"], **base, "amount": "6.00"}
@@ -390,10 +399,10 @@ def test_a_move_is_of_more_than_nothing_between_categories_with_a_short_note(ser
         save(c, op),
         None,
         "move-fixed",
-        "A move is not changed: delete it, and move again.",
+        msg.text("move-fixed"),
     )
     saved(remove(c, "BdgMv", made))
-    refused(remove(c, "BdgMv", made), None, "move-not-found", "No such move.", 404)
+    refused(remove(c, "BdgMv", made), None, "move-not-found", msg.text("move-not-found"), 404)
 
 
 def test_a_reader_of_a_budget_is_refused_deleting_its_move(server, frozen):
@@ -407,7 +416,7 @@ def test_a_reader_of_a_budget_is_refused_deleting_its_move(server, frozen):
     john = sign_in(server, "john")
     share(c, "budget", b["id"], users={john.get("/ui/api/session").json()["user"]["id"]: "read"})
     r = remove(john, "BdgMv", made)
-    refused(r, None, "share-read-only", "You can read this budget but not change it.", 403)
+    refused(r, None, "share-read-only", msg.text("share-read-only", {"what": "budget"}), 403)
     moves = c.get(f"/ui/api/budgets/{b['id']}/month", params={"month": "2026-10"}).json()["moves"]
     assert [m["id"] for m in moves] == [made["id"]]
 
@@ -424,10 +433,10 @@ def test_a_move_needs_moves_on_and_one_category_to_another_to_budget_an_envelope
         move(c, b, **base, fromCategoryId=fun, toCategoryId=food),
         "moves",
         "moves-off",
-        "Not on: turn on moves in the budget's settings.",
+        msg.text("moves-off"),
     )
     moves_on(c, b)
-    words = "From one category to another; To Budget only in an envelope budget."
+    words = msg.text("move-invalid")
     for sides in (
         {"fromCategoryId": food, "toCategoryId": food},
         {"toCategoryId": food},
@@ -458,7 +467,7 @@ def test_a_move_to_a_cards_line_is_an_envelope_budgets_to_a_card_it_counts_that_
         budget_accounts(c, env, [chk["id"], visa["id"], amex["id"]], "2026-11").status_code == 200
     )
     base = {"month": "2026-10-01", "amount": "5"}
-    words = "Must be one of an envelope budget's cards."
+    words = msg.text("card-unknown")
     refused(move(c, tracking, **base, cardId=visa["id"]), "cardId", "card-unknown", words)
     for wrong in (
         {"cardId": amex["id"]},
@@ -490,33 +499,33 @@ def test_landed_money_is_given_only_from_where_it_landed_to_a_reserve_held_there
         landed(c, b, fee, {roof: "2.00"}),
         "transactionId",
         "landing-not-found",
-        "No such money landed.",
+        msg.text("landing-not-found"),
     )
     gone = {**interest, "id": new_id("Txn")}
     refused(
         landed(c, b, gone, {roof: "1.00"}),
         "transactionId",
         "landing-not-found",
-        "No such money landed.",
+        msg.text("landing-not-found"),
     )
     refused(
         landed(c, b, interest, {cat["Food"]: "4.00"}),
         "toCategoryId",
         "reserve-unknown",
-        "Must be one of the reserves held there.",
+        msg.text("reserve-unknown"),
     )
     refused(
         landed(c, b, interest, {roof: "4.00"}, month_="2026-09-01"),
         "month",
         "move-month-invalid",
-        "Must be the month it landed, or one after.",
+        msg.text("move-month-invalid"),
     )
     for amount in ("0", "4.01"):
         refused(
             landed(c, b, interest, {roof: amount}),
             "amount",
             "amount-over-unassigned",
-            "No more than is unassigned of it.",
+            msg.text("amount-over-unassigned"),
         )
     fields = {"budgetId": b["id"], "month": "2026-10-01", "fromCategoryId": cat["Food"],
               "toCategoryId": roof, "amount": "1.00", "transactionId": interest["id"]}  # fmt: skip
@@ -525,14 +534,18 @@ def test_landed_money_is_given_only_from_where_it_landed_to_a_reserve_held_there
         save(c, op),
         "fromCategoryId",
         "move-source-invalid",
-        "Must come from where the money landed.",
+        msg.text("move-source-invalid"),
     )
     assert landed(c, b, interest, {roof: "4.00"}).status_code == 200
 
 
-NO_MONEY_LANDED = ("transactionId", "landing-not-found", "No such money landed.")
-NOT_UNASSIGNED = ("amount", "amount-over-unassigned", "No more than is unassigned of it.")
-NO_RESERVE_HELD = ("transactionId", "no-reserve-held", "No reserve is held where it landed.")
+NO_MONEY_LANDED = ("transactionId", "landing-not-found", msg.text("landing-not-found"))
+NOT_UNASSIGNED = ("amount", "amount-over-unassigned", msg.text("amount-over-unassigned"))
+NO_RESERVE_HELD = (
+    "transactionId",
+    "transaction-reserve-not-held",
+    msg.text("transaction-reserve-not-held"),
+)
 
 
 def _held_in_ally(c, acct, cat, b):
@@ -614,7 +627,7 @@ def test_landed_money_is_what_the_giver_counts_as_landed(server, frozen):
 def test_the_budgets_of_a_transaction_not_there_are_not_found(server, frozen):
     c, *_ = setup_budget(server)
     r = c.get(f"/ui/api/transactions/{new_id('Txn')}/budgets")
-    problem(r, 404, "transaction-not-found", "No such transaction.")
+    problem(r, 404, "transaction-not-found", msg.text("transaction-not-found"))
 
 
 # ---------- a budget's accounts over months (S7.1.7) ----------
@@ -636,42 +649,46 @@ def test_a_budgets_accounts_are_the_owners_to_choose_in_whole_months(server, fro
         save(c, _ba(b, theirs["id"])),
         "accountId",
         "account-unshared",
-        "Must be accounts you own or that are shared with you.",
+        msg.text("account-unshared"),
     )
     refused(
         save(c, _ba(b, savings["id"], fromMonth="2026-10-15")),
         "fromMonth",
         "month-not-first-day",
-        "Must be a month: its first day.",
+        msg.text("month-not-first-day"),
     )
     refused(
         save(c, _ba(b, savings["id"], untilMonth="2026-10-02")),
         "untilMonth",
         "month-not-first-day",
-        "Must be a month: its first day.",
+        msg.text("month-not-first-day"),
     )
     refused(
         save(c, _ba(b, savings["id"], fromMonth="2026-10-01", untilMonth="2026-09-01")),
         "untilMonth",
-        "months-order",
-        "Must be after the first month.",
+        "months-out-of-order",
+        msg.text("months-out-of-order"),
     )
     refused(
         save(c, _ba(b, card["id"], paidFromId=savings["id"])),
         "paidFromId",
         "account-unknown",
-        "Must be one of the budget's accounts.",
+        msg.text("account-unknown"),
     )
     (counted,) = c.get(f"/ui/api/budgets/{b['id']}/accounts").json()["items"]
     refused(
         save(c, update("BdgAc", counted, accountId=savings["id"])),
         "accountId",
         "account-fixed",
-        "Cannot change a budget account's account.",
+        msg.text("account-fixed"),
     )
     gone = {**counted, "id": new_id("BdgAc")}
     refused(
-        save(c, update("BdgAc", gone, untilMonth="2026-10-01")), None, "not-found", "Not found", 404
+        save(c, update("BdgAc", gone, untilMonth="2026-10-01")),
+        None,
+        "resource-not-found",
+        msg.text("resource-not-found"),
+        404,
     )
     # One who writes the budget changes its plan, never its accounts (S7.1.1).
     bob_id = bob.get("/ui/api/session").json()["user"]["id"]
@@ -680,15 +697,15 @@ def test_a_budgets_accounts_are_the_owners_to_choose_in_whole_months(server, fro
     refused(
         save(bob, _ba(b, theirs["id"])),
         "budgetId",
-        "owner-only-record",
-        "Only the budget's owner can do this.",
+        "record-owner-only",
+        msg.text("record-owner-only", {"what": "budget"}),
         403,
     )
     refused(
         save(bob, update("BdgAc", counted, untilMonth="2026-10-01")),
         None,
         "owner-only",
-        "Only the owner chooses the accounts.",
+        msg.text("owner-only"),
         403,
     )
     assert [
@@ -713,7 +730,7 @@ def test_an_accounts_records_in_a_budget_never_hold_the_same_month(server, froze
         save(c, _ba(b, savings, fromMonth="2026-03-01", untilMonth="2026-05-01")),
         "fromMonth",
         "months-overlap",
-        "The budget counts this account then already.",
+        msg.text("months-overlap"),
     )
     saved(save(c, _ba(b, savings, fromMonth="2026-04-01", untilMonth="2026-05-01")))
     listed = c.get(f"/ui/api/budgets/{b['id']}/accounts").json()["items"]
@@ -743,7 +760,7 @@ def test_a_budgets_accounts_are_checked_only_for_one_who_writes_it(server, froze
     assert (e.value.status, e.value.code, e.value.detail) == (
         403,
         "share-read-only",
-        "You can read this budget but not change it.",
+        msg.text("share-read-only", {"what": "budget"}),
     )
 
 
@@ -762,7 +779,7 @@ def test_a_reader_of_a_budget_is_refused_a_change_to_its_accounts_before_all_els
         save(john, update("BdgAc", counted, accountId=savings)),
         save(john, update("BdgAc", {**counted, "version": counted["version"] + 1})),
     ):
-        refused(r, None, "share-read-only", "You can read this budget but not change it.", 403)
+        refused(r, None, "share-read-only", msg.text("share-read-only", {"what": "budget"}), 403)
     assert c.get(f"/ui/api/budgets/{b['id']}/accounts").json()["items"] == [counted]
 
 
@@ -780,9 +797,7 @@ def test_only_its_owner_takes_an_account_out_of_a_budget_and_the_row_says_she_di
     share(c, "budget", b["id"], users={john.get("/ui/api/session").json()["user"]["id"]: "write"})
     savings = new_account(c, name="Ally", type="savings", mask="2222")["id"]
     ally = saved(save(c, _ba(b, savings, fromMonth="2026-10-01")))
-    refused(
-        remove(john, "BdgAc", ally), None, "owner-only", "Only the owner chooses the accounts.", 403
-    )
+    refused(remove(john, "BdgAc", ally), None, "owner-only", msg.text("owner-only"), 403)
     listed = c.get(f"/ui/api/budgets/{b['id']}/accounts").json()["items"]
     assert [x["accountId"] for x in listed] == [acct["id"], savings]
     assert remove(c, "BdgAc", ally).status_code == 200
@@ -810,5 +825,5 @@ def test_a_budgets_account_is_taken_out_only_by_one_who_writes_it(server, frozen
     assert (e.value.status, e.value.code, e.value.detail) == (
         403,
         "share-read-only",
-        "You can read this budget but not change it.",
+        msg.text("share-read-only", {"what": "budget"}),
     )

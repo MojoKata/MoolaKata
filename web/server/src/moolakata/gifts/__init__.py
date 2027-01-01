@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from .. import access, people
 from ..projections import taxtables
+from ..said import Said, said
 from ..store import scoping
 from ..store.entities.education import (
     Gift,
@@ -162,7 +163,7 @@ def plan_by_id(
     perms = access.perms(s, GiftPlan, plan_id, user_id)
     gp = s.get(GiftPlan, plan_id) if perms is not None else None
     if gp is None or (need == "write" and not perms.writable):
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     return _plans(s, [(gp, perms)])[0]
 
 
@@ -432,10 +433,9 @@ def what_is_missing(u: Upcoming) -> str:
     return " · ".join(f"{r.person.name}: {r.missing}" for r in u.receivers)
 
 
-def title(u: Upcoming) -> str:
-    """'Lisa's birthday in 9 days', 'Christmas: Emma and Jack tomorrow'."""
-    when = "today" if u.days == 0 else "tomorrow" if u.days == 1 else f"in {u.days} days"
-    return f"{u.name} {when}"
+def title(u: Upcoming) -> Said:
+    """'Lisa's birthday in 9 days', 'Christmas: Emma and Jack tomorrow' (S17.3.11)."""
+    return said("headline.gift-title", name=u.name, days=u.days)
 
 
 def upcoming(s: Session, user_id: str, today: dt.date, days: int = UPCOMING_DAYS) -> list[Upcoming]:

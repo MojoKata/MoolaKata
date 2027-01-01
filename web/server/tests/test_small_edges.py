@@ -11,6 +11,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from moolakata import errors, exactjson, figures, ids, money, ratelimit, tokens
+from moolakata import words as msg
 from moolakata.app import Server
 from moolakata.errors import Problem
 
@@ -40,9 +41,7 @@ def test_an_error_no_route_expected_is_a_500_named_by_its_logged_id(caplog):
     r = TestClient(app, raise_server_exceptions=False).get("/boom")
     body = r.json()
     assert (r.status_code, body["code"]) == (500, "server-error")
-    assert body["detail"] == (
-        "Something went wrong. An admin can find it in the log by its error id."
-    )
+    assert body["detail"] == msg.text("server-error")
     assert "Shaw" not in r.text and "/data" not in r.text
     assert f"unhandled error {body['errorId']} on GET /boom" in caplog.text
 
@@ -139,7 +138,7 @@ def test_a_kind_that_isnt_shared_is_not_found(unscoped, kind):
     for find in (lambda: sharing.share_entity(kind), lambda: sharing.item(s, kind, "x")):
         with pytest.raises(Problem) as e:
             find()
-        assert (e.value.status, e.value.code) == (404, "not-found")
+        assert (e.value.status, e.value.code) == (404, "resource-not-found")
 
 
 def test_a_shared_item_gone_or_never_made_is_not_found(unscoped):
@@ -148,4 +147,4 @@ def test_a_shared_item_gone_or_never_made_is_not_found(unscoped):
     s, _ = unscoped
     with pytest.raises(Problem) as e:
         sharing.item(s, "budget", "Bdgt_never")
-    assert (e.value.status, e.value.code) == (404, "not-found")
+    assert (e.value.status, e.value.code) == (404, "resource-not-found")

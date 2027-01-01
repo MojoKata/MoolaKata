@@ -13,10 +13,12 @@ from edits import edit, make
 from playwright.sync_api import expect
 from test_browser_cov_items import opened
 
+from moolakata import words as msg
+
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("info_bar")]
 
 BAR = ".dialog .info-bar"
-READ_ONLY = "You can read this account but not change it."
+READ_ONLY = msg.text("share-read-only", {"what": "account"})
 TWO_LINES = (
     "You can read this account but not change it: its owner shared it with you to read only. "
     "Ask them to share it to write, and save again."
@@ -114,13 +116,16 @@ def test_the_bar_stays_while_fields_change_and_goes_with_its_x_or_the_next_save(
 def test_a_refusal_at_a_field_the_dialog_does_not_draw_is_in_the_bar(browser, household):
     page, problems, it = item_dialog(browser, household, "Bar watches", "Daytona")
     page.fill("#f-name", "Daytona 1969")
-    refusing(page, lambda ops: [{"field": "description", "code": "too-long",
-                                 "message": "At most 2,000 characters.",
+    said = {"most": 2000}
+    refusing(page, lambda ops: [{"field": "description", "code": "note-link-too-long",
+                                 "message": msg.text("note-link-too-long", said),
+                                 "parts": msg.parts("note-link-too-long", said), "values": said,
                                  "id": it["id"]}], status=422, code="invalid")  # fmt: skip
     save(page)
     wait(page, BAR, problems)
-    # Its field, which the dialog does not draw and its words do not name, after them (S12.15.4).
-    expect(page.locator(BAR)).to_have_text("At most 2,000 characters. [description]")
+    # Its field, which the dialog does not draw, as its subject (S12.15.4).
+    words = "Description" + msg.joined(msg.parts("note-link-too-long", said)[1:])
+    expect(page.locator(BAR)).to_have_text(words)
     assert above_buttons(page) == 0
     assert [p for p in problems if not p.startswith("422 for")] == []
     page.unroute_all(behavior="ignoreErrors")
@@ -132,9 +137,7 @@ def test_fields_marked_first_are_said_in_the_bar(browser, household):
     page.fill("#f-cost-basis", "1.2.3")
     save(page)
     wait(page, BAR, problems)
-    expect(page.locator(BAR)).to_have_text(
-        "Cannot save while fields are marked: correct them first."
-    )
+    expect(page.locator(BAR)).to_have_text(msg.text("draft-fields-invalid"))
     assert above_buttons(page) == 0
     assert problems == []
     page.close()

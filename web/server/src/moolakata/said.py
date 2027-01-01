@@ -1,58 +1,129 @@
-"""Words that name amounts (requirements S12.3): the words as text, each amount in them a
-placeholder, and the amounts beside them as data, so the browser draws each one as an amount
-(blurred in privacy mode, in the person's formats) and nothing builds markup from the words.
+"""Words a screen shows that name amounts (requirements S12.3, S17.3.11): a code of the message
+table and its values, so the words are the table's, and the screen draws each amount from the
+words' pieces as an amount (blurred in privacy mode, in the person's formats); nothing builds
+words or markup at the call site. A list of entries, each its own code and values, is a value of
+the table's `list` type (`words.entry`)."""
 
-A placeholder is `{n}`, the n-th amount; `{n:+}` shows its sign, and `{n:0}` whole dollars.
-Words with amounts double a brace of their own (`esc`), as a name someone typed may hold one;
-words with none are as they are."""
+import json
+from dataclasses import dataclass, field
+from typing import Any
 
-import re
-from dataclasses import dataclass
-from decimal import ROUND_HALF_UP, Decimal
-
-from . import money
-
-PLACE = re.compile(r"\{\{|\}\}|\{(\d+)(?::([+0]+))?\}")
+from . import words
 
 
 @dataclass(frozen=True)
 class Said:
-    text: str
-    amounts: tuple[Decimal, ...] = ()
+    code: str
+    values: dict[str, Any] = field(default_factory=dict)
 
     def plain(self) -> str:
         """The words with their amounts written in, for what is no screen: a log, an email,
         an export."""
-        if not self.amounts:
-            return self.text
+        return words.text(self.code, self.values)
 
-        def one(m: re.Match) -> str:
-            if m[1] is None:
-                return m[0][0]  # a brace of the words' own
-            v, how = self.amounts[int(m[1])], m[2] or ""
-            if "0" in how:
-                v = v.quantize(Decimal(1), ROUND_HALF_UP)
-                shown = f"${abs(v):,.0f}"
-            else:
-                shown = f"${money.grouped(abs(v))}"
-            sign = "−" if v < 0 else ("+" if "+" in how and v > 0 else "")
-            return sign + shown
-
-        return PLACE.sub(one, self.text)
+    @property
+    def text(self) -> str:
+        return self.plain()
 
 
-def said(text: str, *amounts: Decimal) -> Said:
-    """Words with their amounts: `said("Giving is {0:0} behind pace", behind)`."""
-    places = {int(m[1]) for m in PLACE.finditer(text) if m[1] is not None}
-    assert places == set(range(len(amounts))), (text, amounts)
-    return Said(text, tuple(Decimal(a) for a in amounts))
+def said(code: str, **values: Any) -> Said:
+    """Words of the table by their code and values: `said("headline.giving-behind", behind=x)`."""
+    assert words.known(code), code
+    return Said(code, values)
 
 
-def esc(text: str) -> str:
-    """Someone's words (a name, a payee) put into a Said's text: its braces doubled."""
-    return text.replace("{", "{{").replace("}", "}}")
+# Words from outside the table (a linked server's, Courier's, the Connector's, a library's):
+# one value, kept verbatim (S17.3.11).
+GIVEN = "entry.words"
 
 
-def words(x: Said | str) -> Said:
-    """Words that may name no amount, as Said."""
-    return x if isinstance(x, Said) else Said(x)
+def given(text: str) -> Said:
+    """Words made outside the table, said as they came."""
+    return Said(GIVEN, {"words": text})
+
+
+def of(e: Exception) -> Said:
+    """An error's words as a row keeps them: the table's by its own code (`reason`, else its
+    code) and values, or the words it came with, from outside the table, as they came: its own
+    (`said`), else its `message`, else its text. A code that is no string (an HTTP status, a
+    library's number) is never the table's."""
+    if getattr(e, "said", None) is not None:
+        return given(e.said)
+    code = getattr(e, "reason", None) or getattr(e, "code", None)
+    if isinstance(code, str) and words.known(code):
+        return Said(code, dict(getattr(e, "values", None) or {}))
+    return given(str(getattr(e, "message", None) or e))
+
+
+class Reason(Exception):
+    """A failure whose reason another message gives (why a release could not be fetched, why
+    a host is refused): its code of the table and its values, its words the table's, and as an
+    entry, the value a message names its reason by (`{why, list}`, S17.3.11)."""
+
+    def __init__(self, code: str, /, **values: Any) -> None:
+        assert words.known(code), code
+        self.code, self.values = code, values
+        super().__init__(words.text(code, values))
+
+    @property
+    def entry(self) -> dict[str, Any]:
+        return words.entry(self.code, **self.values)
+
+
+def entry_of(e: Exception) -> dict[str, Any]:
+    """An error's words as an entry of a list value, as `of` reads them (S17.3.11)."""
+    x = of(e)
+    return words.entry(x.code, **x.values)
+
+
+def text_of(x: Said | None) -> str | None:
+    """Words as one text, or None when there are none."""
+    return None if x is None else x.plain()
+
+
+def kept(x: Said | None) -> tuple[str | None, str, str | None]:
+    """Words as a row keeps them (docs/schema.md §11): their code, their values as JSON, a
+    value no JSON holds (a date, an amount) as its text, as the formatter takes it, and the
+    words made now, read when the table no longer makes them (S17.3.11)."""
+    if x is None:
+        return None, "{}", None
+    return (
+        x.code,
+        json.dumps(x.values, default=str, sort_keys=True, ensure_ascii=False),
+        x.plain(),
+    )
+
+
+def stored(code: str | None, values: str, text: str | None) -> Said | str | None:
+    """Words a row keeps, read back: made again while the table has the code and the values
+    fit its template, else the words made when they were stored."""
+    given = json.loads(values) if code else {}
+    if words.fits(code, given):
+        return Said(code, given)
+    return text
+
+
+def keep(row: Any, name: str, x: Said | None) -> None:
+    """Words kept on a row as its three columns `<name>Code`, `<name>Values` and `<name>Text`
+    (docs/schema.md §11); None clears them."""
+    code, values, text = kept(x)
+    setattr(row, f"{name}Code", code)
+    setattr(row, f"{name}Values", values)
+    setattr(row, f"{name}Text", text)
+
+
+def read(row: Any, name: str) -> Said | str | None:
+    """Words a row keeps as its three columns, read back (`stored`)."""
+    return stored(
+        getattr(row, f"{name}Code"), getattr(row, f"{name}Values"), getattr(row, f"{name}Text")
+    )
+
+
+def written(x: Said | str | None) -> str | None:
+    """Words read back as one text: for a log, an email, another message's value."""
+    return x.plain() if isinstance(x, Said) else x
+
+
+def read_text(row: Any, name: str) -> str | None:
+    """Words a row keeps as one text (`read`, `written`)."""
+    return written(read(row, name))

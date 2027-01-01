@@ -40,6 +40,7 @@ SETTINGS_SECTIONS = (
     "documents",
     "tax-tables",
     "bitcoin-models",
+    "past-returns",
     "backups",
     "keys",
     "network",

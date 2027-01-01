@@ -9,6 +9,7 @@ from test_budgets import setup_budget
 from test_save import made_at
 
 from moolakata import clock
+from moolakata import words as msg
 
 T0 = dt.datetime(2026, 10, 24, 15, 0, tzinfo=dt.UTC)
 
@@ -25,7 +26,7 @@ def new(prefix: str) -> str:
 
 
 def save(c, ops, confirm=()):
-    return c.post("/ui/api/save", json={"ops": ops, "confirm": list(confirm)})
+    return c.post("/ui/api/save", json={"ops": ops, "confirmation": list(confirm)})
 
 
 def made(c, acct, cat, parts):
@@ -51,7 +52,7 @@ def test_a_new_transaction_and_its_parts_in_one_save(server, frozen):
     assert {x["memo"] for x in t["splits"]} == {None, "minibar"}
 
 
-UNBALANCED = ("splits", "splits-unbalanced", "The parts must add up to the transaction's amount.")
+UNBALANCED = ("splits", "splits-unbalanced", msg.text("splits-unbalanced"))
 
 
 def test_parts_that_dont_add_up_save_nothing(server, frozen):
@@ -129,8 +130,8 @@ def test_deleting_a_transaction_in_a_reconciled_period_asks_first(server, frozen
     saved(change(c, "Recon", rec, finished=True))
     t = c.get(f"/ui/api/transactions/{txn}").json()
     r = remove(c, "Txn", t)
-    assert asked(r) == ["reconciled-period"]
-    assert "statement of Oct 31, 2026" in r.json()["asks"][0]["message"]
+    assert asked(r) == ["question.reconciled-changed"]
+    assert "statement of Oct 31, 2026" in r.json()["confirm"][0]["text"]
     assert remove(c, "Txn", t, confirm=True).status_code == 200
     assert c.get(f"/ui/api/transactions/{txn}").status_code == 404
 
@@ -155,7 +156,7 @@ def test_left_out_of_a_budget_from_the_transactions_draft(server, frozen):
     assert row["leftOut"]
     other = make(c, "Bdgt", name="Other", accountIds=[]).json()
     r = change(c, "Txn", t, leftOutOf={"add": [other["id"]], "remove": []})
-    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "not-in-budget"
+    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "budget-not-counting"
     # Counted again, then left out once more: the same leave-out comes back.
     t = saved(change(c, "Txn", t, leftOutOf={"add": [], "remove": [b["id"]]}))
     assert t["leftOutOf"] == []
@@ -236,7 +237,7 @@ def test_left_out_by_one_who_writes_the_budget_and_counted_again(server, frozen)
     saved(share(jane, "budget", b["id"], users={u["john"].id: "write"}))
     saved(share(jane, "budget", seen["id"], users={u["john"].id: "read"}))
     t = john.get(f"/ui/api/transactions/{t['id']}").json()
-    unknown = ("leftOutOf", "budget-unknown", "Not a budget you can change.")
+    unknown = ("leftOutOf", "budget-unknown", msg.text("budget-unknown"))
     r = change(john, "Txn", t, leftOutOf={"add": [seen["id"]], "remove": []})
     assert _errors(r) == [unknown]
     r = change(john, "Txn", t, leftOutOf={"add": [new_id("Bdgt"), new_id("Bdgt")], "remove": []})
@@ -244,8 +245,8 @@ def test_left_out_by_one_who_writes_the_budget_and_counted_again(server, frozen)
     others = [make(john, "Bdgt", name=n, accountIds=[]).json()["id"] for n in ("Other", "Third")]
     r = change(john, "Txn", t, leftOutOf={"add": others, "remove": []})
     assert sorted(_errors(r)) == [
-        ("leftOutOf", "not-in-budget", "Other does not count it."),
-        ("leftOutOf", "not-in-budget", "Third does not count it."),
+        ("leftOutOf", "budget-not-counting", msg.text("budget-not-counting", {"name": "Other"})),
+        ("leftOutOf", "budget-not-counting", msg.text("budget-not-counting", {"name": "Third"})),
     ]
     t = saved(change(john, "Txn", t, leftOutOf={"add": [b["id"]], "remove": []}))
     t = saved(change(john, "Txn", t, leftOutOf={"add": [], "remove": [b["id"]]}))
@@ -270,8 +271,11 @@ def test_a_part_added_in_a_reconciled_period_asks_first_and_one_deleted_says_by_
     part = {"transactionId": txn, "amount": "-100.00", "categoryId": cat["Travel"]}
     ops = [{"op": "create", "entity": "Split", "id": new("Split"), "fields": part}]
     r = save(c, ops)
-    assert asked(r) == ["reconciled-period"]
-    asks = [{"code": x["code"], "id": x["id"]} for x in r.json()["asks"]]
+    assert asked(r) == ["question.reconciled-changed"]
+    asks = [
+        {"recordId": x["recordId"], "code": x["code"], "answer": x["answers"][0]["code"]}
+        for x in r.json()["confirm"]
+    ]
     assert save(c, ops, asks).status_code == 200
     # A part taken away is marked by who took it (schema.md §4.1).
     _, txn = made(c, acct, cat, [("-60.00", {}), ("-40.00", {})])
@@ -309,8 +313,8 @@ def test_a_transfer_matched_by_hand_names_a_live_half_of_another_account_moving_
     bought = add(c, brk["id"], "-50.00", "2026-10-20", kind="buy", symbol="VTI", quantity="1",
                  price="50", fees="0")  # fmt: skip
     short = add(c, sav["id"], "-49.00", "2026-10-20")
-    unknown = ("transferWithId", "transaction-unknown", "No such transaction.")
-    apart = ("transferWithId", "not-a-transfer", "Must be between two accounts.")
+    unknown = ("transferWithId", "transaction-unknown", msg.text("transaction-unknown"))
+    apart = ("transferWithId", "transaction-not-transfer", msg.text("transaction-not-transfer"))
     for other, refusal in (
         (new("Txn"), unknown),
         (gone["id"], unknown),
@@ -319,7 +323,7 @@ def test_a_transfer_matched_by_hand_names_a_live_half_of_another_account_moving_
         (bought["id"], apart),  # a holding's
         (
             short["id"],
-            ("amount", "halves-differ", "Must have amounts that match: the two halves differ."),
+            ("amount", "halves-differ", msg.text("halves-differ")),
         ),
     ):
         path = f"/ui/api/transactions/{into['id']}"
@@ -345,7 +349,7 @@ def test_a_half_matched_elsewhere_is_taken_unless_this_save_made_it(server, froz
     assert _paired(c, paid["id"]) == out["id"]
     moved = add(c, sav["id"], "-500.00", "2026-10-01")
     r = edit(c, "Txn", f"/ui/api/transactions/{moved['id']}", transferWithId=paid["id"])
-    assert _errors(r) == [("transferWithId", "transfer-taken", "That transaction is not free.")]
+    assert _errors(r) == [("transferWithId", "transfer-taken", msg.text("transfer-taken"))]
     assert (_paired(c, paid["id"]), _paired(c, moved["id"])) == (out["id"], None)
     # Made in one save: the card's half matches the checking on its own, then is named.
     early = add(c, chk["id"], "-700.00", "2026-10-01")
@@ -379,7 +383,7 @@ def test_a_half_named_is_of_an_account_the_caller_writes(server, frozen):
     r = save(john, [{"op": "create", "entity": "Txn", "id": new("Txn"), "fields": fields}])
     assert r.status_code == 403, r.text
     assert [(e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("share-read-only", "You can read this account but not change it.")
+        ("share-read-only", msg.text("share-read-only", {"what": "account"}))
     ]
     saved(share(jane, "account", theirs["id"], users={u["john"].id: "write"}))
     t = new("Txn")
@@ -432,9 +436,7 @@ def test_a_transaction_keeps_its_account_holding_and_contract_each_refused_on_it
         ("multiplier", 10),
     ):
         r = edit(c, "Txn", path, **{field: value})
-        assert _errors(r) == [
-            (field, "transaction-fixed", "Cannot change a transaction's account or holding.")
-        ], field
+        assert _errors(r) == [(field, "transaction-fixed", msg.text("transaction-fixed"))], field
     assert c.get(path).json()["version"] == buy["version"]
 
 
@@ -483,7 +485,7 @@ def test_one_who_reads_an_account_changes_and_unpairs_none_of_its_transactions(s
         r = edit(john, "Txn", path, **fields)
         assert r.status_code == 403, r.text
         assert [(e["code"], e["message"]) for e in r.json()["errors"]] == [
-            ("share-read-only", "You can read this account but not change it.")
+            ("share-read-only", msg.text("share-read-only", {"what": "account"}))
         ]
     assert jane.get(path).json()["memo"] is None
     assert _paired(jane, paid["id"]) == out["id"]
@@ -503,19 +505,19 @@ def test_a_transfer_paired_or_unpaired_in_a_reconciled_period_asks_first(server,
     sav = new_account(c, name="Savings", type="savings", mask="2222")
     half = add(c, sav["id"], "100.00", "2026-10-25", kind="deposit")
     assert _paired(c, txn) is None
-    assert asked(edit(c, "Txn", path, transferWithId=half["id"])) == ["reconciled-period"]
+    assert asked(edit(c, "Txn", path, transferWithId=half["id"])) == ["question.reconciled-changed"]
     assert _paired(c, txn) is None
     saved(edit(c, "Txn", path, confirm=True, transferWithId=half["id"]))
     assert _paired(c, txn) == half["id"]
-    assert asked(edit(c, "Txn", path, transferWithId=None)) == ["reconciled-period"]
+    assert asked(edit(c, "Txn", path, transferWithId=None)) == ["question.reconciled-changed"]
     saved(edit(c, "Txn", path, confirm=True, transferWithId=None))
     assert (_paired(c, txn), _paired(c, half["id"])) == (None, None)
     # From the other side: the half named is in the reconciled period, so pairing it asks.
     other = f"/ui/api/transactions/{half['id']}"
-    assert asked(edit(c, "Txn", other, transferWithId=txn)) == ["reconciled-period"]
+    assert asked(edit(c, "Txn", other, transferWithId=txn)) == ["question.reconciled-changed"]
     saved(edit(c, "Txn", other, confirm=True, transferWithId=txn))
     # And letting it go asks too: the half it was paired with is the reconciled one.
-    assert asked(edit(c, "Txn", other, transferWithId=None)) == ["reconciled-period"]
+    assert asked(edit(c, "Txn", other, transferWithId=None)) == ["question.reconciled-changed"]
 
 
 def test_tags_changed_on_a_transaction_are_the_savers_own_and_one_taken_off_says_by_whom(
@@ -606,7 +608,7 @@ def test_a_transaction_or_part_deleted_or_never_made_is_not_found(server, frozen
         for r in (change(c, entity, record, memo="again"), remove(c, entity, record)):
             assert r.status_code == 404, r.text
             assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-                (None, "not-found", "Not found")
+                (None, "resource-not-found", msg.text("resource-not-found"))
             ], record["id"]
 
 
@@ -623,9 +625,7 @@ def test_a_part_keeps_its_transaction_and_who_owes_it_is_kept_without_spaces(ser
         ("-80.00", None),
     ]
     r = change(c, "Split", parts[0], transactionId=other)
-    assert _errors(r) == [
-        ("transactionId", "split-fixed", "Cannot move a part to another transaction.")
-    ]
+    assert _errors(r) == [("transactionId", "split-fixed", msg.text("split-fixed"))]
 
 
 def test_a_part_changed_in_a_reconciled_period_asks_first(server, frozen):
@@ -636,7 +636,7 @@ def test_a_part_changed_in_a_reconciled_period_asks_first(server, frozen):
     saved(change(c, "Txn", c.get(path).json(), cleared=True))
     saved(change(c, "Recon", reconcile(c, acct["id"], "2026-10-31", "-100.00"), finished=True))
     part = c.get(path).json()["splits"][0]
-    assert asked(change(c, "Split", part, memo="breakfast")) == ["reconciled-period"]
+    assert asked(change(c, "Split", part, memo="breakfast")) == ["question.reconciled-changed"]
     saved(change(c, "Split", part, confirm=True, memo="breakfast"))
 
 
@@ -658,7 +658,7 @@ def test_one_who_reads_an_account_changes_and_deletes_none_of_its_parts(server, 
     for r in (change(john, "Split", part, memo="mine"), remove(john, "Split", part)):
         assert r.status_code == 403, r.text
         assert [(e["code"], e["message"]) for e in r.json()["errors"]] == [
-            ("share-read-only", "You can read this account but not change it.")
+            ("share-read-only", msg.text("share-read-only", {"what": "account"}))
         ]
     assert jane.get(f"/ui/api/transactions/{txn}").json()["splits"] == [part]
 
@@ -853,9 +853,12 @@ def test_a_part_taken_away_in_a_reconciled_period_asks_first(server, frozen):
            {"op": "update", "entity": "Split", "id": first["id"], "version": first["version"],
             "fields": {"amount": "-100.00"}}]  # fmt: skip
     r = save(c, ops)
-    assert asked(r) == ["reconciled-period", "reconciled-period"]
-    assert {x["id"] for x in r.json()["asks"]} == {first["id"], gone["id"]}
-    asks = [{"code": x["code"], "id": x["id"]} for x in r.json()["asks"]]
+    assert asked(r) == ["question.reconciled-changed", "question.reconciled-changed"]
+    assert {x["recordId"] for x in r.json()["confirm"]} == {first["id"], gone["id"]}
+    asks = [
+        {"recordId": x["recordId"], "code": x["code"], "answer": x["answers"][0]["code"]}
+        for x in r.json()["confirm"]
+    ]
     assert save(c, ops, asks).status_code == 200
     assert [p["amount"] for p in c.get(path).json()["splits"]] == ["-100.00"]
 
@@ -872,7 +875,10 @@ def test_a_save_that_asks_is_judged_whole_once_answered_never_on_what_is_left(se
                        "categoryId": cat["Travel"]}}]  # fmt: skip
     r = save(c, ops)
     assert r.status_code == 409, r.text
-    asks = [{"code": x["code"], "id": x["id"]} for x in r.json()["asks"]]
+    asks = [
+        {"recordId": x["recordId"], "code": x["code"], "answer": x["answers"][0]["code"]}
+        for x in r.json()["confirm"]
+    ]
     r = save(c, ops, asks)
     assert r.status_code == 200, r.text
     assert sorted(str(p["amount"]) for p in c.get(path).json()["splits"]) == ["-40.00", "-60.00"]
@@ -882,8 +888,11 @@ def test_a_save_that_asks_is_judged_whole_once_answered_never_on_what_is_left(se
     ops = [{"op": "update", "entity": "Split", "id": first["id"], "version": first["version"],
             "fields": {"amount": "-1.00"}}]  # fmt: skip
     r = save(c, ops)
-    assert asked(r) == ["reconciled-period"]
-    asks = [{"code": x["code"], "id": x["id"]} for x in r.json()["asks"]]
+    assert asked(r) == ["question.reconciled-changed"]
+    asks = [
+        {"recordId": x["recordId"], "code": x["code"], "answer": x["answers"][0]["code"]}
+        for x in r.json()["confirm"]
+    ]
     assert _errors(save(c, ops, asks))[0][1] == "splits-unbalanced"
 
 
@@ -897,24 +906,27 @@ def test_a_trades_quantity_is_more_than_none_made_or_changed(server, frozen):
     make_user(server, "jane")
     c = sign_in(server, "jane")
     brk = new_account(c, name="Brokerage", type="brokerage")["id"]
-    words = "This field is required for a trade."
+    words = msg.text("quantity-required")
     for kind in ("buy", "sell"):
         t = add(c, brk, "-100.00", "2026-10-02", kind=kind, symbol="VTI", quantity="5",
                 price="20", fees="0")  # fmt: skip
         path = f"/ui/api/transactions/{t['id']}"
         none = ("quantity", "quantity-required", words)
-        less = ("quantity", "quantity-not-positive", "Must be more than none.")
+        less = ("quantity", "quantity-not-positive", msg.text("quantity-not-positive"))
         # A blank is missing; a 0 is given, and wrong (R3.11).
         for value, want in (("0", less), (None, none), ("-5", less)):
             assert _errors(edit(c, "Txn", path, quantity=value)) == [want], (kind, value)
         r = make(c, "Txn", accountId=brk, date="2026-10-02", amount="-100.00", kind=kind,
                  symbol="VTI", quantity="-5", price="20", fees="0")  # fmt: skip
-        assert _errors(r) == [("quantity", "quantity-not-positive", "Must be more than none.")], (
-            kind
-        )
+        assert _errors(r) == [
+            ("quantity", "quantity-not-positive", msg.text("quantity-not-positive"))
+        ], kind
     cash = add(c, brk, "500.00", "2026-10-02", kind="deposit")
     r = edit(c, "Txn", f"/ui/api/transactions/{cash['id']}", kind="buy", fees="0")
-    assert _errors(r) == [("symbol", "trade-symbol-required", words), none]
+    assert _errors(r) == [
+        ("symbol", "trade-symbol-required", msg.text("trade-symbol-required")),
+        none,
+    ]
 
 
 def test_only_a_split_has_a_ratio_and_a_split_is_a_corporate_action(server, frozen):
@@ -929,12 +941,12 @@ def test_only_a_split_has_a_ratio_and_a_split_is_a_corporate_action(server, froz
     trade = {"accountId": brk, "date": "2026-10-02", "amount": "-100.00", "symbol": "VTI",
              "quantity": "5", "price": "20", "fees": "0"}  # fmt: skip
     r = make(c, "Txn", **trade, kind="buy", splitRatio="2")
-    assert _errors(r) == [("splitRatio", "not-of-kind", "Not a field of the kind chosen.")]
+    assert _errors(r) == [("splitRatio", "field-not-of-kind", msg.text("field-not-of-kind"))]
     r = make(c, "Txn", **{**trade, "amount": "0.00"}, kind="split", splitRatio="2")
     assert _errors(r)[0] == (
         "kind",
-        "corporate-kind",
-        "Not here: record it as a corporate action on Positions.",
+        "kind-corporate-elsewhere",
+        msg.text("kind-corporate-elsewhere"),
     )
 
 
@@ -1000,7 +1012,7 @@ def test_shares_moved_in_have_their_lots_basis_together(server, frozen):
     saved(edit(c, "Txn", path, transferLots=[typed[0], {**typed[1], "costBasis": None}]))
     assert c.get(path).json()["costBasis"] is None
     assert _errors(edit(c, "Txn", path, costBasis="900.00")) == [
-        ("costBasis", "basis-on-lots", "Must have the basis typed on each lot.")
+        ("costBasis", "basis-not-on-lots", msg.text("basis-not-on-lots"))
     ]
     assert _lots_made(server, t["id"]) == [
         ("2020-01-02", 2, 100, False, False),
@@ -1031,10 +1043,7 @@ def test_a_picked_lot_that_goes_or_holds_less_asks_and_its_picks_go(server, froz
                 picks=[{"lotId": lot, "quantity": "3"}])  # fmt: skip
     assert sale.status_code == 200, sale.text
     sale_path = f"/ui/api/transactions/{sale.json()['id']}"
-    told = (
-        "The sale of 3 KO on Mar 2, 2026 picks lots of this trade: its picks go, and it takes"
-        " its lots first in, first out."
-    )
+    told = {"quantity": "3", "symbol": "KO", "date": "2026-03-02", "method": "fifo"}
     # A basis fixed keeps the lot, and the pick with it.
     saved(edit(c, "Txn", path, transferLots=[typed[0], {**typed[1], "costBasis": "330"}]))
     assert [p["lotId"] for p in c.get(sale_path).json()["picks"]] == [lot]
@@ -1044,10 +1053,10 @@ def test_a_picked_lot_that_goes_or_holds_less_asks_and_its_picks_go(server, froz
                     {"transferLots": [{**typed[0], "quantity": "5"}]},
                     {"kind": "transfer-out", "costBasis": None, "transferLots": None}):  # fmt: skip
         r = edit(c, "Txn", path, **change_)
-        assert asked(r) == ["picks-dropped"], change_
-        assert r.json()["asks"][0]["message"] == told
+        assert asked(r) == ["question.picks-dropped"], change_
+        assert r.json()["confirm"][0]["values"] == told
     r = drop(c, "Txn", path)
-    assert asked(r) == ["picks-dropped"]
+    assert asked(r) == ["question.picks-dropped"]
     (pick,) = c.get(sale_path).json()["picks"]
     saved(edit(c, "Txn", path, confirm=True, transferLots=[{**typed[0], "quantity": "5"}]))
     assert c.get(sale_path).json()["picks"] == []
@@ -1108,7 +1117,7 @@ def test_a_kind_changed_is_checked_where_it_may_be(server, frozen):
     t = add(c, chk, "10.00", "2026-09-01", kind="deposit")
     path = f"/ui/api/transactions/{t['id']}"
     for kind, code in (("capital-gain", "capital-gain-needs-investing"),
-                       ("split", "corporate-kind"),
+                       ("split", "kind-corporate-elsewhere"),
                        ("reinvest", "kind-needs-investing-trades")):  # fmt: skip
         r = edit(c, "Txn", path, kind=kind)
         assert [(e["field"], e["code"]) for e in r.json()["errors"]][:1] == [("kind", code)], kind
@@ -1192,7 +1201,7 @@ def test_one_lot_typed_takes_its_basis_on_the_lot_and_a_note_leaves_the_lots(ser
     saved(edit(c, "Txn", path, transferLots=[
         {"acquiredOn": "2020-01-02", "quantity": "5", "costBasis": "100"}]))  # fmt: skip
     assert _errors(edit(c, "Txn", path, costBasis="200.00")) == [
-        ("costBasis", "basis-on-lots", "Must have the basis typed on each lot.")
+        ("costBasis", "basis-not-on-lots", msg.text("basis-not-on-lots"))
     ]
     two = [{"acquiredOn": "2020-01-02", "quantity": "2", "costBasis": "100"},
            {"acquiredOn": "2021-01-04", "quantity": "3", "costBasis": "300"}]  # fmt: skip

@@ -854,6 +854,21 @@
     gap: 8px;
     margin-top: 14px;
   }
+  /* A question after an earlier one: Back at the left, the rest at the right (S12.15.4). */
+  .dialog-ask-buttons .spacer {
+    flex: 1;
+  }
+  .dialog-ask-box.question .answers {
+    display: grid;
+    gap: 6px;
+    margin-top: 10px;
+  }
+  /* An answer: its radio, then its words, on one line. */
+  .dialog-ask-box.question .answer {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
   /* One mask, the top one's: a dialog under another, and any dialog under the question, lets
      the mask above it do the darkening, so stacked masks never darken more. */
   .dialog-layer:has(~ .dialog-layer) .scrim,
@@ -1138,6 +1153,49 @@
     to {
       background-position: -200% 0;
     }
+  }
+  /* The loading skeleton (S17.3.4): at the part's size at once, transparent, and faded in by
+     this animation after 300 ms, so a part that comes sooner is never seen to load. Its shape
+     is its kind's. */
+  .skeleton-part {
+    opacity: 0;
+    animation: skeleton-in 0.2s ease-out 0.3s forwards;
+  }
+  .skeleton-bars {
+    display: grid;
+    gap: 10px;
+  }
+  .skeleton-part .dialog .skeleton-bars {
+    padding: 18px 22px;
+  }
+  @keyframes skeleton-in {
+    to {
+      opacity: 1;
+    }
+  }
+  .skeleton-part .skeleton.title,
+  .skeleton-part .skeleton.head {
+    width: 40%;
+    min-height: 22px;
+  }
+  .skeleton-part .skeleton.head {
+    width: 100%;
+    min-height: 32px;
+  }
+  .skeleton-part .skeleton.row {
+    min-height: 28px;
+  }
+  .skeleton-part .skeleton.field {
+    min-height: 38px;
+  }
+  .skeleton-bars.grid {
+    min-height: 220px;
+  }
+  .skeleton-bars.card {
+    min-height: 120px;
+  }
+  .skeleton-bars.dialog {
+    min-height: 200px;
   }
   .avatar.sm {
     display: inline-grid;

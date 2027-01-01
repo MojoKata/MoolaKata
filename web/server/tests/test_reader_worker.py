@@ -99,7 +99,7 @@ def test_the_text_job_gives_a_pdfs_text_layer_or_none():
     }
     assert worker.handle({"op": "text"}, scanned_pdf()) == {"lines": None}
     assert worker.handle({"op": "text"}, b"%PDF-1.4 broken") == {
-        "error": "the PDF cannot be opened"
+        "error": {"code": "file-pdf-unread", "values": {}}
     }
 
 
@@ -117,7 +117,7 @@ def test_an_image_past_the_pixel_cap_is_refused_in_words_safe_to_show():
     """S9.8.4.3: its head is read, never its pixels."""
     with pytest.warns(Image.DecompressionBombWarning):
         got = worker.handle({"op": "jpeg"}, huge_png(10_000, 5_000))
-    assert got == {"error": "Too large: the image must be at most 40 million pixels."}
+    assert got == {"error": {"code": "image-too-large", "values": {}}}
 
 
 @pytest.mark.filterwarnings("ignore:Encountered private extension tag")
@@ -126,21 +126,23 @@ def test_an_import_is_parsed_in_the_worker_and_answered_as_json():
     parsed = worker.handle({"op": "ofx"}, qfx)["parsed"]
     assert (parsed["format"], parsed["institution"], len(parsed["rows"])) == ("ofx", "UMB", 8)
     got = worker.handle({"op": "ofx"}, b"not an ofx")
-    assert got == {"error": "This file cannot be read as OFX or QFX (OFXHeaderError)."}
+    assert got == {"error": {"code": "file-ofx-unread", "values": {}}}
     data = (FIXTURES / "chase-card.csv").read_bytes()
     proposal = worker.handle({"op": "csv-propose"}, data)["proposal"]
     assert proposal["headers"][0] == "Transaction Date"
     assert worker.handle({"op": "csv-propose", "trades": True}, data)["proposal"]["headers"]
     parsed = worker.handle({"op": "csv", "mapping": proposal["mapping"]}, data)["parsed"]
     assert (parsed["format"], len(parsed["rows"])) == ("csv", 6)
-    assert worker.handle({"op": "csv"}, data) == {"error": "Must choose the date column."}
+    assert worker.handle({"op": "csv"}, data) == {
+        "error": {"code": "mapping-no-date", "values": {}}
+    }
 
 
 @pytest.mark.parametrize(
     ("raised", "said"),
     [
-        (MemoryError, "it needed more memory than the reader may use"),
-        (KeyError("x"), "the reader failed (KeyError)"),
+        (MemoryError, "reader-memory-exceeded"),
+        (KeyError("x"), "reader-failed"),
     ],
 )
 def test_a_job_that_breaks_answers_why_never_a_trace(monkeypatch, raised, said):
@@ -148,12 +150,14 @@ def test_a_job_that_breaks_answers_why_never_a_trace(monkeypatch, raised, said):
         raise raised
 
     monkeypatch.setattr(ocr, "read", read)
-    assert worker.handle({"op": "read"}, b"") == {"error": said}
+    assert worker.handle({"op": "read"}, b"") == {"error": {"code": said, "values": {}}}
 
 
 def test_an_unknown_job_is_answered_so():
-    assert worker.handle({"op": "format-disk"}, b"") == {"error": "no such job: 'format-disk'"}
-    assert worker.handle({}, b"") == {"error": "no such job: None"}
+    assert worker.handle({"op": "format-disk"}, b"") == {
+        "error": {"code": "reader-job-unknown", "values": {}}
+    }
+    assert worker.handle({}, b"") == {"error": {"code": "reader-job-unknown", "values": {}}}
 
 
 def test_the_self_test_reports_what_its_process_may_do(tmp_path):
@@ -256,7 +260,7 @@ def test_the_loop_answers_ready_then_each_job_until_its_input_ends(monkeypatch, 
         monkeypatch, frame(job) + frame(b"") + frame(job) + frame(b""), ["worker", str(tmp_path)]
     )
     assert code == 0 and locked == [tmp_path]
-    none = {"error": "the PDF cannot be opened"}
+    none = {"error": {"code": "file-pdf-unread", "values": {}}}
     assert got == [{"ready": True, "seccomp": True}, none, none]
 
 

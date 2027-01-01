@@ -8,7 +8,7 @@ import time
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from moolakata_connector import client
+from moolakata_connector import client, texts
 from moolakata_connector.drivers import Account, registry
 from moolakata_connector.drivers.ofx_direct import OfxDirect, request
 from moolakata_connector.drivers.schwab import Schwab, to_ofx
@@ -73,7 +73,11 @@ def test_the_ofx_request_escapes_what_it_carries_and_alters_nothing():
     assert "<ORG>A&amp;B &lt;CU&gt;<FID>" in text
     sent = Fake(lambda *a: (200, OFX_OK))
     out = OfxDirect().run(settings, {"username": "al", "password": "zażółć"}, [], sent)
-    assert out.state == "failing" and "password holds a character" in out.message
+    assert (out.state, out.code, out.values) == (
+        "failing",
+        "ofx-value-unsendable",
+        {"what": "password"},
+    )
     assert sent.calls == [], "nothing is sent when a value cannot be carried as typed"
 
 
@@ -206,7 +210,7 @@ def test_schwab_signs_in_from_the_landed_address_keeps_the_refresh_token_and_pos
         [],
         Fake(schwab_answers()),
     )
-    assert forged.state == "needs-sign-in" and "is not from the sign-in" in forged.message
+    assert (forged.state, forged.code) == ("needs-sign-in", "schwab-sign-in-other")
     http = Fake(schwab_answers())
     http.egress.allow(*d.hosts)
     accounts = [
@@ -219,7 +223,7 @@ def test_schwab_signs_in_from_the_landed_address_keeps_the_refresh_token_and_pos
         accounts,
         http,
     )
-    assert r.state == "ok", r.message
+    assert r.state == "ok", (r.code, r.values)
     assert r.credentials["refreshToken"] == "rt-1" and r.credentials["appSecret"] == "SECRET"
     assert r.credentials["refreshUntil"] > time.time() + 6 * 86400
     assert r.found == [{"name": "Margin", "last4": "4417"}]
@@ -299,7 +303,8 @@ def test_a_schwab_run_names_what_it_left_out(monkeypatch):
     creds = {"appSecret": "S", "accessToken": "at-1", "accessUntil": time.time() + 600}
     r = d.run({"appKey": "KEY"}, creds, [Account("Acct_1", "Individual ••4417", ["ofx"])], http)
     assert r.state == "ok" and len(r.files) == 1
-    assert "1 transaction left out: ••4417 20260922 TRADE: BUY E-MINI S&P 500" in r.message
+    assert (r.code, r.values["left"]) == ("connection.statements-left-out", 1)
+    assert r.values["names"] == "••4417 20260922 TRADE: BUY E-MINI S&P 500"
 
 
 def test_ofx_direct_names_what_the_server_answered():
@@ -309,19 +314,18 @@ def test_ofx_direct_names_what_the_server_answered():
     d, creds = OfxDirect(), {"username": "jane", "password": "pw"}
     refused = OFX_OK.replace(b"<SONRS><STATUS><CODE>0", b"<SONRS><STATUS><CODE>2000")
     for status, body, said in (
-        (500, OFX_OK, "the OFX server answered 500"),
-        (200, b"<html>maintenance</html>", "the OFX server answered 200"),
-        (200, refused, "the OFX server refused (code 2000)"),
+        (500, OFX_OK, ("ofx-http-refused", {"status": 500})),
+        (200, b"<html>maintenance</html>", ("ofx-http-refused", {"status": 200})),
+        (200, refused, ("ofx-refused", {"code": "2000"})),
     ):
         http = Fake(lambda *a, s=status, b=body: (s, b))
         http.egress.allow("ofx.cu.example")
         r = d.run(settings, creds, [], http)
-        assert (r.state, r.message) == ("failing", said)
+        assert (r.state, (r.code, r.values)) == ("failing", said)
     sent = Fake(lambda *a: (200, OFX_OK))
     for field, value in (("username", "jane\r\n<USERPASS>x"), ("password", "p\nw")):
         r = d.run(settings, {**creds, field: value}, [], sent)
-        said = f"the {field} holds a line break: nothing was sent"
-        assert (r.state, r.message) == ("failing", said)
+        assert (r.state, r.code, r.values) == ("failing", "ofx-value-not-one-line", {"what": field})
     assert sent.calls == []
 
 
@@ -348,15 +352,19 @@ def test_schwab_refusing_or_failing_is_said_and_a_sign_in_needs_the_app_key():
         return lambda m, u, h, b: (status, {"message": "no"})
 
     r = schwab_run([], answers=refusing(401))
-    assert (r.state, r.message) == ("needs-sign-in", "Schwab refused the token")
+    assert (r.state, r.code) == ("needs-sign-in", "schwab-token-refused")
     assert r.sign_in.startswith("https://api.schwabapi.com/v1/oauth/authorize?client_id=KEY")
-    with pytest.raises(OSError, match="Schwab answered 503 for /accounts/accountNumbers"):
+    with pytest.raises(texts.Coded) as e:
         schwab_run([], answers=refusing(503))
+    assert (e.value.code, e.value.values) == (
+        "schwab-http-refused",
+        {"status": 503, "path": "/accounts/accountNumbers"},
+    )
     d = Schwab()
     assert d.sign_in({}) is None and d.sign_in({"appKey": ""}) is None
     landed = {"appSecret": "S", "landed": "https://127.0.0.1/?state=x"}
     r = d.run({}, landed, [], Fake(refusing(500)))
-    assert (r.state, r.message) == ("needs-sign-in", "the address pasted carries no sign-in code")
+    assert (r.state, r.code) == ("needs-sign-in", "schwab-no-code")
     assert r.sign_in is None
 
 
@@ -436,11 +444,14 @@ def test_schwab_writes_what_it_can_whole_and_names_the_rest():
     ]
     r = schwab_run(txns, positions)
     assert r.state == "ok"
-    assert r.message == (
-        "1 statement; 2 transactions and 1 position left out: ••4417 20260903 "
-        "RECEIVE_AND_DELIVER: SHARES TRANSFERRED IN; ••4417 20260905 SMA_ADJUSTMENT: SMA ADJ; "
-        "••4417 position /ESZ26 (FUTURE)"
-    )
+    assert (r.code, r.values) == (
+        "connection.statements-left-out",
+        {"n": 1, "left": 2, "held": 1, "both": "yes",
+         "names": "••4417 20260903 RECEIVE_AND_DELIVER: SHARES TRANSFERRED IN; ••4417 20260905 "
+                  "SMA_ADJUSTMENT: SMA ADJ; ••4417 position /ESZ26 (FUTURE)"},
+    )  # fmt: skip
+    # The words, where they are the point: the counts first, then what was left out.
+    assert texts.text(r.code, r.values).startswith("1 statement; 2 transactions and 1 position")
     text = r.files[0].data.decode("cp1252")
     assert re_mod.findall(r"<FITID>([^<]+)", text) == ["3", "5"], "nothing pending or cancelled"
     assert "<OPTBUYTYPE>BUYTOOPEN<SHPERCTRCT>100" in text and "<COMMISSION>0.65" in text
@@ -481,11 +492,12 @@ def test_an_option_whose_terms_schwab_doesnt_give_is_left_out_and_named():
     ]
     r = schwab_run(txns, positions)
     assert r.state == "ok"
-    assert r.message == (
-        "1 statement; 2 transactions and 1 position left out: ••4417 20260901 TRADE: BUY TO "
-        "OPEN; ••4417 20260902 RECEIVE_AND_DELIVER: OPTION EXPIRATION; ••4417 position AAPL "
-        "WEEKLY (OPTION)"
-    )
+    assert (r.code, r.values) == (
+        "connection.statements-left-out",
+        {"n": 1, "left": 2, "held": 1, "both": "yes",
+         "names": "••4417 20260901 TRADE: BUY TO OPEN; ••4417 20260902 RECEIVE_AND_DELIVER: "
+                  "OPTION EXPIRATION; ••4417 position AAPL WEEKLY (OPTION)"},
+    )  # fmt: skip
     text = r.files[0].data.decode("cp1252")
     assert "AAPL WEEKLY<" not in text and "19700101" not in text, "nothing made up"
     assert text.count("<OPTINFO>") == 1

@@ -25,6 +25,7 @@ from playwright.sync_api import expect
 from test_browser_cov_documents import uploaded  # noqa: F401 (a fixture)
 from test_documents import png
 
+from moolakata import words as msg
 from moolakata.dev.waits import until
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_edu")]
@@ -242,7 +243,7 @@ def test_an_expenses_year_is_saved_and_one_too_far_refused_at_its_field(browser,
     year.fill(str(y + 2))
     form.locator("button.primary").click()
     expect(form.locator("#f-year-err")).to_contain_text(
-        f"Must be within a year of the year paid: {y - 1} to {y + 1}."
+        msg.text("year-too-far", {"first": y - 1, "last": y + 1})
     )
     url = f"/ui/api/accounts/{a['id']}/withdrawals"
     assert h.c.get(url).json()["expenses"] == []

@@ -23,8 +23,9 @@ from pydantic import (
 )
 
 from .. import exactjson, ids, money
+from .. import words as text_words
 from ..errors import Problem, refuse
-from ..said import Said, words
+from ..said import Said
 
 
 class Sent(Decimal):
@@ -198,21 +199,42 @@ class Model(BaseModel):
 
 
 class SaidOut(Model):
-    """Words that name amounts (S12.3): `{0}`, `{1:+}`, `{2:0}` mark where each amount goes,
-    signed or in whole dollars; the browser draws each as an amount."""
+    """Words of the message table that name amounts (S12.3, S17.3.11): their code and values,
+    the words as one text, and in pieces, each amount its own, which the browser draws as an
+    amount; an amount is sent as its digits, never a float."""
 
     text: str
-    amounts: list[Money]
+    code: str
+    values: dict[str, Any]
+    parts: list[Any]
 
     def plain(self) -> str:
         """Its words with the amounts written in, for a printed export."""
-        return Said(self.text, tuple(self.amounts)).plain()
+        return self.text
+
+
+def _exact(v: Any) -> Any:
+    """A value as JSON carries it exactly: an amount as its digits (S14.3)."""
+    if isinstance(v, Decimal):
+        return str(v)
+    if isinstance(v, dict):
+        return {k: _exact(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_exact(x) for x in v]
+    return v
 
 
 def said_out(x: Said | str) -> str | SaidOut:
-    """Words as sent: text when they name no amount, else the words and their amounts."""
-    w = words(x)
-    return SaidOut(text=w.text, amounts=list(w.amounts)) if w.amounts else w.text
+    """Words as sent: the table's by their code, values and pieces; text a route made itself
+    as it is."""
+    if isinstance(x, str):
+        return x
+    return SaidOut(
+        text=x.plain(),
+        code=x.code,
+        values=_exact(text_words.wire(x.code, x.values)),
+        parts=_exact(text_words.wire_parts(x.code, x.values)),
+    )
 
 
 def plain(x: str | SaidOut) -> str:
@@ -456,7 +478,7 @@ def stale(current: Any, version: int | None = None) -> Problem:
     if version is None and isinstance(body, dict):
         version = body.get("version")
     extra = {"current": body} if version is None else {"current": body, "version": version}
-    return Problem(412, "stale-version", extra=extra)
+    return Problem(412, "record-version-stale", extra=extra)
 
 
 class Gone(BaseModel):

@@ -11,8 +11,9 @@ from test_options import opt as option
 from test_strategies import _book_of_legs, _legs, _spread
 
 from moolakata import clock
+from moolakata import words as msg
 
-READ_ONLY = ("share-read-only", "You can read this account but not change it.")
+READ_ONLY = ("share-read-only", msg.text("share-read-only", {"what": "account"}))
 
 
 @pytest.fixture(autouse=True)
@@ -91,9 +92,12 @@ def test_a_strategy_turned_down_gone_or_unknown_is_not_found_by_its_roll_or_a_ch
     for x in (no, st, {"id": "Strat_01m4tj4gg0f02s596bvjcn26rw", "version": 1}):
         r = jane.post(f"/ui/api/strategies/{x['id']}/roll", json={})
         assert (r.status_code, r.json()["code"], r.json()["detail"]) == (
-            404, "not-found", "Not found")  # fmt: skip
+            404, "resource-not-found", msg.text("resource-not-found"))  # fmt: skip
         r = change(jane, "Strat", x, accountId=a, name="Mine")
-        assert (r.status_code, _errors(r)) == (404, [(None, "not-found", "Not found")])
+        assert (r.status_code, _errors(r)) == (
+            404,
+            [(None, "resource-not-found", msg.text("resource-not-found"))],
+        )
 
 
 def test_a_reader_is_told_the_account_is_read_only_by_a_strategys_roll_change_or_undo(server):

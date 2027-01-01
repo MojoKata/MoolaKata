@@ -17,6 +17,7 @@ from edits import plain
 from sqlalchemy import select
 
 from moolakata import ids
+from moolakata import words as msg
 from moolakata.config import Config
 from moolakata.ids import SYSTEM
 from moolakata.keys import master
@@ -1009,10 +1010,14 @@ def test_a_book_is_got_by_who_holds_it_for_what_they_may_do(st):
         with pytest.raises(Problem) as e:
             books.get(st.s, st.u["bart"], b.id, need)
         assert (e.value.status, e.value.code) == (403, "tax-book-read-only")
-        assert e.value.detail == "Cannot change this tax book: it is shared with you to read only."
+        assert e.value.detail == msg.text("tax-book-read-only")
     with pytest.raises(Problem) as e:
         books.get(st.s, st.u["john"], b.id)  # named, not accepted: not shown
-    assert (e.value.status, e.value.code, e.value.detail) == (404, "not-found", "Not found")
+    assert (e.value.status, e.value.code, e.value.detail) == (
+        404,
+        "resource-not-found",
+        msg.text("resource-not-found"),
+    )
     with pytest.raises(Problem) as e:
         books.get(st.s, st.u["jane"], "TaxBk_none")
     assert e.value.status == 404

@@ -190,7 +190,7 @@ takes back only a plain answer it checks.
       the server unlocks it again at its next call. While the server is locked, Courier is
       not called, and keeps what it holds as it was.
    3. **A store that does not open**: a key that opens no store (a volume replaced, a store
-      damaged) is answered `wrong-key`, and Courier stays locked; admins are alerted (S19.8)
+      damaged) is answered `store-key-wrong`, and Courier stays locked; admins are alerted (S19.8)
       and pair it again (S19.5).
 5. **Pairing with the server**, once, as the Connector is paired (S18.4): with no one handling a
    code when Courier is installed beside the server, and on Courier's page when it runs on its
@@ -280,10 +280,10 @@ takes back only a plain answer it checks.
          cached or framed, and its content policy allows its own stylesheet and nothing else.
       4. **How it is built**: forms Courier renders itself, with no JavaScript, from the
          standard library's HTTP server and `ssl`; its stylesheet uses the app's color and type
-         tokens, light and dark as the browser prefers, held equal to them by a test. Its words,
-         and Courier's refusals that reach Settings › Courier, keep the app's rules: no
-         contraction, a refusal that names the problem and the action, US English, and no
-         product name as a proper noun.
+         tokens, light and dark as the browser prefers, held equal to them by a test. Its
+         messages (a refusal, a notice, what its commands print) and Courier's refusals that
+         reach Settings › Courier come from Courier's own message table by code (S17.3.11): a
+         refusal in its form (R3.11), no contraction, US English, no product name as a noun.
 6. **Credentials**: the secrets Courier's jobs need, and none the server keeps.
    1. **Which**: a price source's key (S4.2.3), the SMTP password (S16.2) and a Bitcoin node's
       RPC password (S1.6.2.2). Each is a setting of the server's, kept by Courier.
@@ -308,7 +308,7 @@ takes back only a plain answer it checks.
       says so (*Waiting for Courier*).
    3. **Bound to one host.** Courier sends a credential to the host it was filed for, and
       nowhere else. A job that names another host for that setting gets no credential: Courier
-      answers `needs-credential` naming both hosts, and the section shows *set for
+      refuses it as set elsewhere, naming both hosts, and the section shows *set for
       smtp.old.example: enter it again for smtp.new.example*. Changing a host in Settings
       clears its credential and asks for it again for the new host (S16.2, S16.7), and
       removing a price source takes its key with it (S4.2.3): either way Courier is told to
@@ -427,7 +427,7 @@ takes back only a plain answer it checks.
    4. **A release's files** (S11.10.2): while **Download the releases linked servers need** is
       on (S11.10.2.1), the server asks `release` with the version a copy's source runs and
       this server's architecture, which is all GitHub learns. Courier asks GitHub for
-      the release by its tag (none is answered `not-published`), downloads the bundle and its
+      the release by its tag (none is answered `release-not-published`), downloads the bundle and its
       attestation from the release's files (S17.10.2), and streams them to the server in its
       answer, the attestation first and then the bundle, each with its length, keeping
       neither. The server writes them to a folder of its own and checks them exactly as

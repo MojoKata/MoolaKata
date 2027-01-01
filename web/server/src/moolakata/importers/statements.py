@@ -114,7 +114,7 @@ def parse_amount(text: str) -> Decimal | None:
     debit = t.upper().endswith("DR")
     if negative and credit:
         # Signed both ways, it is neither: refused, never one sign read over the other.
-        raise ReadError(f"{t} must have a minus or CR, not both.")
+        raise ReadError("amount-signed-twice", text=t[:40])
     digits = re.sub(r"[^\d.]", "", t)
     try:
         value = Decimal(digits).quantize(CENT)
@@ -205,7 +205,7 @@ def _amounts(texts: list[str], line: str) -> list[Decimal | None]:
     try:
         return [parse_amount(a) for a in texts]
     except ReadError as e:
-        raise ReadError(f"The line “{line.strip()[:80]}” cannot be read: {e}") from None
+        raise ReadError("line-amount-signed-twice", **e.values, line=line.strip()[:80]) from None
 
 
 def _balance(lines: list[str], label: re.Pattern) -> Decimal | None:

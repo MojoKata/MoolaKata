@@ -160,7 +160,7 @@ def join_person(person_id: str, body: JoinIn, request: Request, c: Caller = Depe
         p = people.get(s, c.id, person_id, change=True)
         remote = s.get(User, body.userId)
         if remote is None or remote.linkId is None:
-            raise Problem(404, "not-found")
+            raise Problem(404, "resource-not-found")
         people.join(s, c.id, p, remote)
         activity.record(s, "person.joined", actor=c.id, owner=c.id)
         s.flush()
@@ -181,7 +181,7 @@ def ask_to_share(person_id: str, request: Request, c: Caller = Depends(caller)):
             )
         ).first()
         if p is None:
-            raise Problem(404, "not-found")
+            raise Problem(404, "resource-not-found")
         if access.perms(s, Person, p.id, c.id) is not None:
             return Asked(asked=False)
         activity.record(
@@ -326,7 +326,7 @@ def _apply(s, c: Caller, r: Relationship, body: RelationshipIn, kept=()) -> None
         *people.unchoosable(s, "person2Id", [body.person2Id], kept),
     ])  # fmt: skip
     if not people.may_relate(s, c.id, body.person1Id, body.person2Id):
-        raise Problem(403, "not-in-it")
+        raise Problem(403, "relationship-not-yours")
     if body.relation != "family":
         # Only family has a label (S10.10.4): another relation sent one refuses it (R3.11).
         refuse_all(not_of_kind({"label": body.label}))
@@ -381,11 +381,11 @@ def _relate(s, c: Caller, body, rel_id: str) -> Relationship:
 def _editable(s, c: Caller, rel_id: str) -> Relationship:
     r = s.get(Relationship, rel_id)
     if r is None or r.deleted:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     for i in (r.person1Id, r.person2Id):
         people.get(s, c.id, i)
     if not people.may_relate(s, c.id, r.person1Id, r.person2Id):
-        raise Problem(403, "not-in-it-change")
+        raise Problem(403, "relationship-change-not-yours")
     return r
 
 
@@ -396,13 +396,13 @@ def confirm_relationship(rel_id: str, request: Request, c: Caller = Depends(call
     with server(request).db.tx(user=c.id) as s:
         r = s.get(Relationship, rel_id)
         if r is None or r.deleted:
-            raise Problem(404, "not-found")
+            raise Problem(404, "resource-not-found")
         for i in (r.person1Id, r.person2Id):
             people.get(s, c.id, i)
         if r.relation != "spouse":
-            raise Problem(409, "not-a-marriage")
+            raise Problem(409, "relationship-not-marriage")
         if not people.confirm(s, c.id, r):
-            raise Problem(403, "not-yours-to-confirm")
+            raise Problem(403, "relationship-confirm-not-yours")
         s.flush()
         _rewash(s, (r.relation, r.person1Id, r.person2Id))
         activity.record(s, "relationship.confirmed", actor=c.id, owner=c.id)
@@ -472,7 +472,7 @@ def _person_create(ctx, record_id: str, body: PersonRecord) -> None:
     if not body.differentPerson:
         refuse_clash(s, values["name"], values["birthYear"])
     elif people.clash(s, values["name"], values["birthYear"]) is not None:
-        raise refuse("birthYear", "not-told-apart")
+        raise refuse("birthYear", "birth-year-not-distinct")
     s.add(Person(id=record_id, ownerId=c.id, private=body.private, **values))
 
 
@@ -505,7 +505,7 @@ def _person_update(ctx, p: Person, body: PersonRecord) -> None:
         # Every user is a person the household sees (S10.10.1), whoever added them first.
         raise refuse("private", "person-is-user")
     if body.private != p.private and p.ownerId != c.id:
-        raise refuse("private", "not-creator")
+        raise refuse("private", "private-not-creator")
     died = p.diedOn != body.diedOn
     values["private"] = body.private
     people.change(s, p, {k: v for k, v in values.items() if getattr(p, k) != v})

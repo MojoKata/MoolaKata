@@ -12,6 +12,7 @@ from sqlalchemy import select
 from starlette.requests import Request
 
 from moolakata import clock, settings
+from moolakata import words as msg
 from moolakata.auth import sessions
 from moolakata.auth import users as accounts
 from moolakata.errors import Problem
@@ -126,9 +127,7 @@ def test_an_ended_session_is_refused_saying_so(server, at):
     with server.db.read(unscoped="test") as s:
         idle = s.scalars(select(Session)).one().lastSeenAt + settings.span(s, "sessionIdleMinutes")
     at(idle)
-    problem(
-        c.get("/ui/api/session"), 401, "session-expired", "Your session has expired: sign in again."
-    )
+    problem(c.get("/ui/api/session"), 401, "session-expired", msg.text("session-expired"))
     assert _sessions(server) == 0
 
 
@@ -145,7 +144,7 @@ def test_a_deleted_user_is_disabled_though_still_active(server):
         c.get("/ui/api/session"),
         401,
         "account-disabled",
-        "This account is disabled: ask an admin to enable it.",
+        msg.text("account-disabled"),
     )
     assert _sessions(server) == 0
 
@@ -187,7 +186,7 @@ def test_the_api_limit_counts_each_sessions_requests_alone(server):
         assert server.api_limit.hit(janes) == 0
     assert jane.get("/ui/api/session").status_code == 200
     r = jane.get("/ui/api/session")
-    problem(r, 429, "rate-limited", "Too many requests. Try again in a moment.")
+    problem(r, 429, "rate-limited", msg.text("rate-limited", {"what": "requests"}))
     assert int(r.headers["retry-after"]) >= 1
     assert john.get("/ui/api/session").status_code == 200
 
@@ -195,7 +194,7 @@ def test_the_api_limit_counts_each_sessions_requests_alone(server):
 def test_an_admins_route_refuses_anyone_else(server):
     make_user(server, "jane")
     c = sign_in(server, "jane")
-    problem(c.get("/ui/api/settings/links"), 403, "admins-only", "Only admins can do this.")
+    problem(c.get("/ui/api/settings/links"), 403, "admins-only", msg.text("admins-only"))
 
 
 def test_the_password_is_asked_again_once_more_than_ten_minutes_have_passed(server, at):
@@ -213,5 +212,5 @@ def test_the_password_is_asked_again_once_more_than_ten_minutes_have_passed(serv
     assert (e.value.status, e.value.code, e.value.detail) == (
         403,
         "reauth-required",
-        "Your password is required again to do this.",
+        msg.text("reauth-required"),
     )

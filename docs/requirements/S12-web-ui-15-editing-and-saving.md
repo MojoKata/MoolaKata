@@ -23,34 +23,41 @@
        where a screen lets them arrange the order.
     4. **One save, all or nothing.** **Save** sends the whole draft in one request (S13.8.11),
        applied in one database transaction or not at all. A refusal changes nothing; each
-       reason, in a refusal's words (R3.11: what is wrong and what is needed, *Must be a whole
-       number.*, *This field is required.*), is shown at its field, or on its row for a record
-       the dialog shows as a row. Every problem found is said, across fields and at each: a
-       field with several shows them as a bullet list at the field, one problem an item. One
-       that no field of the form shows (a refusal of the whole record, one at a field the form
-       does not draw, one that belongs to no field) is said in the form's **info bar**. A
-       refusal said away from its field (in the bar, or a projection's *Not worked out* list,
-       S6.1.1) is followed by the field's label in brackets when none of the words of the
-       field's name are in it, since nothing beside it says which field it is (*At most 2,000
-       characters. [description]*); the words of a name are split at a capital, a hyphen, an
-       underscore, a dot and the digits, and matched in either case, singular or plural, *id*
-       and *ids* left out, as are the short words that name no field (*on, to, at, of, in, by,
-       for, from, the, a, an, is, and, or*: *Must be on or after the start. [built on]*). A
-       refusal names its real field, never a generic one such as *value*: a setting's names
-       the setting. The label is the one the screen uses for the field (*[Built on]*), or
-       else the name's words (*[to date]*); several problems show as their list, then the one
-       label. Beside its field, a refusal never carries the label. The info bar is, in a
-       dialog, a bar under its title, above its body, which the dialog grows by while it shows;
-       on a screen's form (a Settings section, Profile), a bar at the top of the form, under
-       its heading. The bar is reddish, with an error icon at its start, and announced to
+       reason, in a refusal's words (R3.11: the value and what a correct one is, *Value must
+       be a whole number*, *Value is required*), is shown at its field, or on its row for a
+       record the dialog shows as a row. Every problem found is said, across fields and at
+       each: a field with several shows them as a bullet list at the field, one problem an
+       item. One that no field of the form shows (a refusal of the whole record, one at a field
+       the form does not draw, one that belongs to no field) is said in the form's **info
+       bar**. A refusal said away from its field (in the bar, a toast, or a projection's *Not
+       worked out* list, S6.1.1) says the field's label in place of its subject, since nothing
+       beside it says which field it is (*Description must be at most 2,000 characters*); the
+       label is the one the screen uses for the field (*Built on is required*), or else the
+       words of the field's name, split at a capital, a hyphen, an underscore, a dot and the
+       digits, *id* and *ids* left out (*To date must be after the start*). A setting's
+       refusal names the setting. Several problems away from their field are its list, each
+       with the label as its subject. A refusal of an action, which names no field, is said as
+       it is. The info bar is, in a dialog, a bar under its title, above its body, which the
+       dialog grows by while it shows; on a screen's form (a Settings section, Profile), a bar
+       at the top of the form, under its heading. The bar is reddish, with an error icon at its start, and announced to
        screen readers. Its text is at most three lines high and scrolls past them; **✕** at
        its top right closes it, and **Copy** below it, there once the text takes two lines,
        copies the text. It stays while fields are edited, until its ✕ or the next **Save**,
        which clears it or says what that save came to. A save that asks first (a transaction in
        a reconciled period, an edit to a year whose return is filed, a reserve that stops being
-       kept while it holds money) lists every question together, and the dialog's button that
-       goes ahead (**Save anyway**, **Change it anyway**) confirms exactly those; a question
-       that arises after them is asked again.
+       kept while it holds money, S13.8.11.5) asks its questions in a series of small boxes over
+       the form, one question each, in the words *<what will change>? <what it means>*
+       (*Change a transaction in a reconciled period of Checking (statement of Oct 31, 2026)?
+       The account may no longer match that statement*), its amounts drawn as amounts (S12.3).
+       A question that offers several answers lists them, one to be chosen; one with a single
+       answer is answered by going on. The first of several boxes has **Cancel** and **Next**
+       at its right; one between has **Back** at its left and **Cancel** and **Next** at its
+       right; the last has **Confirm** in place of **Next**, with **Back** at its left after an
+       earlier one; a single question has **Cancel** and **Confirm**. **Back** shows the box
+       before with its answer kept. **Confirm** saves again with every answer; **Cancel**, or
+       Escape, answers nothing, and the form stays as it was, unsaved. A save the answers bring
+       a new question to asks only that one, the earlier answers kept with it; a change to the
+       form drops every answer, so its next save asks again.
     5. **Changed meanwhile.** When a record changed since the form read it (S13.8.6), nothing
        is saved: the form says so in its info bar (S12.15.4), with **Reload**, which opens it
        again from the records as they stand and loses the changes made in it, and, in a

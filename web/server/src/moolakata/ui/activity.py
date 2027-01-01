@@ -4,14 +4,14 @@ with, and admins for users, groups and Settings. Amounts are never named (R3.8).
 
 import datetime as dt
 import json
-import string
+import re
 from types import SimpleNamespace
 
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import and_, exists, false, func, or_, select
 from sqlalchemy.sql.elements import ColumnElement
 
-from .. import ids, user_zones
+from .. import ids, messages, user_zones, words
 from ..releases.catalog import named
 from ..store import access_views, scoping
 from ..store.entities.accounts import Account
@@ -25,203 +25,192 @@ from .deps import Caller, caller, server
 
 router = APIRouter(prefix="/ui/api", route_class=ExactRoute, tags=["activity"])
 
-TEXT = {
-    "signin": "{actor} signed in",
-    "signout": "{actor} signed out",
-    "signin.failed": "A sign-in as {subject} failed",
-    "signin.locked": "{subject} was locked after too many failed sign-ins",
-    "signin.recovery-code": "{actor} signed in with a two-step recovery code",
-    "user.created-first-admin": "{actor} set up the first admin account",
-    "user.invited": "{actor} invited {subject}",
-    "user.invitation-resent": "{actor} sent {subject} a new invitation",
-    "user.joined": "{actor} joined",
-    "user.updated": "{actor} changed {fields} of {subject}",
-    "user.deactivated": "{actor} made {subject} inactive",
-    "user.reactivated": "{actor} made {subject} active again",
-    "user.reactivation-asked": "{actor} asked to be made active again",
-    "user.password-changed": "{actor} changed their password",
-    "user.password-reset": "{actor} reset their password",
-    "user.email-changed": "{actor} changed their email address",
-    "signup.requested": "{name} asked for an account",
-    "signup.approved": "{actor} approved {subject}'s request for an account",
-    "signup.rejected": "{actor} turned down {name}'s request for an account",
-    "user.two-step-on": "{actor} turned on two-step sign-in",
-    "user.two-step-off": "{actor} turned off two-step sign-in",
-    "user.two-step-reset": "{actor} turned off two-step sign-in for {subject}",
-    "user.recovery-codes": "{actor} made new two-step recovery codes",
-    "profile.updated": "{actor} changed {fields} in their profile",
-    "group.created": "{actor} made the group {subject}",
-    "group.updated": "{actor} changed {fields} of the group {subject}",
-    "group.members": "{actor} changed the members of {subject}",
-    "settings.changed": "{actor} changed {fields} in Settings",
-    "prices.source-added": "{actor} added the price source {source}",
-    "prices.source-changed": "{actor} changed {fields} of the price source {source}",
-    "prices.source-removed": "{actor} removed the price source {source}",
-    "key.made-welcome": "The welcome made the master key ({fingerprint})",
-    "key.fingerprint-shown": "The master key's fingerprint was read on the host",
-    "key.unlocked": "The server was unlocked with the recovery phrase ({fingerprint})",
-    "key.unlock-refused": "An unlock from the host was refused",
-    "key.verified": "The master key's recovery phrase was confirmed on the host ({fingerprint})",
-    "key.verify-failed": "A recovery phrase typed on the host did not match ({fingerprint})",
-    "key.checked": "{actor} confirmed the recovery phrase with Verify key ({fingerprint})",
-    "key.check-failed": "{actor} typed a phrase into Verify key that is not this server's key",
-    "key.rotated": "The master key was rotated on the host ({from} → {to})",
-    "keys.tested": "{actor} tested key storage",
-    "keys.reencrypt-scheduled": "{actor} scheduled a re-encryption for the next restart",
-    "keys.reencrypted": "The data key was replaced: the database and secrets are re-encrypted",
-    "keys.copy-removed": "{actor} removed the copy {name}",
-    "keys.previous-forgotten": "{actor} forgot the previous key {key}",
-    "db.shell": "The database was opened for maintenance on the host",
-    "db.backup": "A backup was made on the host ({name})",
-    "db.verify-backup": "A backup was checked on the host ({name})",
-    "db.restore": "A backup was restored on the host ({name})",
-    "db.restore-checked": "After the restore: {documents} and {secrets} do not open",
-    "connector.confirmed": "{actor} confirmed the connector's pairing",
-    "connector.address-changed": "The connector reports from a new address ({from} → {to})",
-    "connector.address-accepted": "{actor} accepted the connector's new address ({to})",
-    "courier.pairing": "{actor} made a pairing code for Courier",
-    "courier.paired": "Courier answered the pairing code ({fingerprint})",
-    "courier.confirmed": "{actor} confirmed Courier's pairing",
-    "courier.unpaired": "{actor} unpaired Courier",
-    "courier.replaced": "Courier's pairing was replaced by another",
-    "courier.credential-sealed": "{actor} sealed a credential for Courier",
-    "signin.new-address": "{actor} signed in from an address not used in the last 30 days",
-    "files.orphans-removed": "{actor} removed {files} files no record names",
-    "backups.started": "{actor} started a backup",
-    "files.pruned": "{actor} pruned {files} files",
-    "account.created": "{actor} made the account {subject}",
-    "account.updated": "{actor} changed {fields} of {subject}",
-    "account.closed": "{actor} closed {subject}",
-    "account.reopened": "{actor} reopened {subject}",
-    "account.deleted": "{actor} deleted {subject}",
-    "account.imported": "{actor} imported {added_txns} into {subject}",
-    "account.balance-typed": "{actor} typed a balance for {subject}",
-    "account.balance-adjusted": "{actor} adjusted the balance of {subject}: {note}",
-    "account.reconciled": "{actor} reconciled {subject} with a statement",
-    "transaction.updated": "{actor} changed {fields} of a transaction in {subject}",
-    "transaction.deleted": "{actor} deleted a transaction in {subject}",
-    "transaction.categorized": "{actor} changed the category of {count_txns} in {subject}",
-    "account.corporate-action": "{actor} recorded a {name} in {subject}",
-    "rule.created": "{actor} added a categorization rule",
-    "tag.renamed": "{actor} renamed a tag",
-    "rule.updated": "{actor} changed a categorization rule",
-    "rule.moved": "{actor} reordered their categorization rules",
-    "rule.deleted": "{actor} deleted a categorization rule",
-    "rules.applied": "{actor}'s rules set {count_txns}",
-    "portfolio.created": "{actor} made the portfolio {subject}",
-    "portfolio.updated": "{actor} changed {fields} of the portfolio {subject}",
-    "portfolio.deleted": "{actor} deleted the portfolio {subject}",
-    "documents.reread": "{actor} asked for every document to be read again",
-    "document.uploaded": "{actor} uploaded a document",
-    "document.attached": "{actor} attached a document to a transaction in {subject}",
-    "documents.attached": "{actor} attached {documents} to {count_txns} in {subject}",
-    "document.deleted": "{actor} deleted a document",
-    "loan.plan-saved": "{actor} saved a payoff plan for {subject}",
-    "gift-plan.made": "{actor} made the gift plan {subject}",
-    "gift-plan.changed": "{actor} changed {changes} of the gift plan {subject}",
-    "gift-plan.deleted": "{actor} deleted the gift plan {subject}",
-    "gift-plan.budget": "{actor} set {budget} of the gift plan {subject}",
-    "gift.made": "{actor} added the gift “{gift}”{within}",
-    "gift.changed": "{actor} changed {changes} of the gift “{gift}”{within}",
-    "gift.put-in": "{actor} put the gift “{gift}” into {subject}",
-    "gift.taken-out": "{actor} took the gift “{gift}” out of {subject}",
-    "gift.deleted": "{actor} deleted the gift “{gift}”{within}",
-    "gift.purchase-linked": "{actor} linked a purchase in {subject} to a gift",
-    "person.share-asked": "{actor} asked for a private person to be shared",
-    "person.joined": "{actor} joined a linked server's user to a person here",
-    "relationship.saved": "{actor} saved a relationship",
-    "relationship.confirmed": "{actor} confirmed a marriage",
-    "option.traded": "{actor} recorded a trade in {subject}",
-    "strategy.grouped": "{actor} grouped legs as a strategy in {subject}",
-    "option.adjusted": "{actor} adjusted options in {subject} after a corporate action",
-    "token.created": "{actor} made an access token, {name}",
-    "token.revoked": "{actor} revoked the access token {name}",
-    "email.opened": "{actor} opened a kept email to {to}: {email_kind}",
-    "link.invited": "{actor} made an invitation for another server",
-    "link.requested": "{actor} asked to link with {subject}",
-    "link.request-received": "Another server asked to link with this one",
-    "link.approved": "{actor} approved the link with {subject}",
-    "link.paused": "{actor} paused the link with {subject}",
-    "link.resumed": "{actor} resumed the link with {subject}",
-    "link.ended": "{actor} ended the link with {subject}",
-    "link.ended-by-peer": "The link with {subject} was ended on its side",
-    "link.pulled": "{subject} sent {count} changed items{shares}",
-    "link.served": "This server sent {subject} {count} changed items{shares}",
-    "link.pull-asked": "{actor} asked {subject} for its changes now",
-    "link.copy-key-made": "{actor} created the access key of the linked copy from {subject}",
-    "release.uploaded": "{actor} uploaded {release} into the releases",
-    "link.release-picked": "{actor} chose {release} for the linked copy from {subject}",
-    "release.removed": "{actor} removed {release} from the releases",
-    "link.copy-unlocked": "{actor} unlocked the linked copy from {subject}",
-    "link.viewed": "{actor} viewed what {subject} shares",
-    "link.copy-unlock-failed": "{actor} gave wrong words for the linked copy from {subject}",
-    "link.copy-locked": "{actor} locked the linked copy from {subject} ({why})",
-    "link.copy-reset": "{actor} reset the linked copy from {subject}",
-    "link.certificate-accepted": "{actor} accepted the new certificate of {subject}",
-    "mcp.called": "{actor}'s access token {name} read {tool}",
-    "wallet.changed": "{actor} changed the keys and addresses {subject} watches",
-    "option.settled": "{actor} recorded an option's expiry, assignment or exercise in {subject}",
-    "donation.recorded": "{actor} recorded a donation",
-    "tax-book.created": "{actor} made a tax book",
-    "529.contribution": "{actor} recorded a contribution to {subject}",
-    "item.added": "{actor} added an item to {subject}",
-    "item.changed": "{actor} changed an item in {subject}",
-    "item.deleted": "{actor} deleted an item from {subject}",
-    "item.sold": "{actor} recorded the sale of an item in {subject}",
-    "projection.created": "{actor} made the projection {subject}",
-    "projection.updated": "{actor} changed {fields} of the projection {subject}",
-    "projection.activated": "{actor} made {subject} the active plan",
-    "projection.deleted": "{actor} deleted the projection {subject}",
-    "profile.assumptions": "{actor} changed their assumptions for projections",
-    "settings.tax-tables": "{actor} corrected {fields} in the tax tables",
-    "settings.bitcoin-models": "{actor} corrected {fields} in the bitcoin models",
-    "budget.created": "{actor} made the budget {subject}",
-    "budget.updated": "{actor} changed {fields} of the budget {subject}",
-    "budget.planned": "{actor} changed the plan of the budget {subject}",
-    "budget.deleted": "{actor} deleted the budget {subject}",
-    "budget.reviewed": "{actor} marked a month of the budget {subject} reviewed",
-    "budget.activated": "{actor} made {subject} the budget they follow",
-    "budget.moved": "{actor} moved money between categories in the budget {subject}",
-    "budget.move-deleted": "{actor} deleted a move in the budget {subject}",
-    "budget.left-out": "{actor} left a transaction out of the budget {subject}",
-    "budget.counted-again": "{actor} counted a transaction in the budget {subject} again",
-    "budget.landed": "{actor} said where money landed in the budget {subject}'s savings goes",
-    "reimbursement.paired": "{actor} paired a payback with reimbursable spending in {subject}",
-    "reimbursement.unpaired": "{actor} unpaired a payback in {subject}",
-    "share.given": "{actor} shared {subject} with {grantee} ({allow})",
-    "share.changed": "{actor} changed {grantee}'s access to {subject} ({allow})",
-    "share.removed": "{actor} stopped sharing {subject} with {grantee}",
-    "category.added": "{actor} added the category {name}",
-    "category.renamed": "{actor} renamed the category {from} to {to}",
-    "category.moved": "{actor} moved the category {name} from {from} to {to}",
-    "category.kind": "{actor} made {name} a {to} category (it was {from})",
-    "category.tax-tag": "{actor} changed {name}'s tax tag from {from} to {to}",
-    "category.retention": (
-        "{actor} set how long {name}'s documents are kept to {to} (it was {from})"
-    ),
-    "category.deleted": "{actor} deleted the category {name}",
-    "category.merged": "{actor} merged the category {name} into {to}{children}",
-}
-FIELD_NAMES = {
-    "displayName": "the name",
-    "reimbursable": "what is to be paid back",
-    "owedBy": "who pays it back",
-    "categoryId": "the category",
-    "category": "the category",
-    "amount": "the amount",
-    "date": "the date",
-    "payee": "the payee",
-    "memo": "the memo",
-    "timeZone": "the time zone",
-    "lotMethod": "the lot method",
-    "keptBy": "how it is kept current",
-    "apiKey": "the key",
-    "enabled": "on or off",
-    "preference": "the order",
-    "name": "the name",
-    "active": "the active switch",
-    "closedOn": "the closed date",
-}
+# Each kind of entry and the code of its words in the message table (S17.3.11): the
+# activity- code of its kind, its dots dashes.
+KINDS = (
+    "signin",
+    "signout",
+    "signin.failed",
+    "signin.locked",
+    "signin.recovery-code",
+    "user.created-first-admin",
+    "user.invited",
+    "user.invitation-resent",
+    "user.joined",
+    "user.updated",
+    "user.deactivated",
+    "user.reactivated",
+    "user.reactivation-asked",
+    "user.password-changed",
+    "user.password-reset",
+    "user.email-changed",
+    "signup.requested",
+    "signup.approved",
+    "signup.rejected",
+    "user.two-step-on",
+    "user.two-step-off",
+    "user.two-step-reset",
+    "user.recovery-codes",
+    "profile.updated",
+    "group.created",
+    "group.updated",
+    "group.members",
+    "settings.changed",
+    "prices.source-added",
+    "prices.source-changed",
+    "prices.source-removed",
+    "key.made-welcome",
+    "key.fingerprint-shown",
+    "key.unlocked",
+    "key.unlock-refused",
+    "key.verified",
+    "key.verify-failed",
+    "key.checked",
+    "key.check-failed",
+    "key.rotated",
+    "keys.tested",
+    "keys.reencrypt-scheduled",
+    "keys.reencrypted",
+    "keys.copy-removed",
+    "keys.previous-forgotten",
+    "db.shell",
+    "db.backup",
+    "db.verify-backup",
+    "db.restore",
+    "db.restore-checked",
+    "connector.confirmed",
+    "connector.address-changed",
+    "connector.address-accepted",
+    "courier.pairing",
+    "courier.paired",
+    "courier.confirmed",
+    "courier.unpaired",
+    "courier.replaced",
+    "courier.credential-sealed",
+    "signin.new-address",
+    "files.orphans-removed",
+    "backups.started",
+    "files.pruned",
+    "account.created",
+    "account.updated",
+    "account.closed",
+    "account.reopened",
+    "account.deleted",
+    "account.imported",
+    "account.balance-typed",
+    "account.balance-adjusted",
+    "account.reconciled",
+    "transaction.updated",
+    "transaction.deleted",
+    "transaction.categorized",
+    "account.corporate-action",
+    "rule.created",
+    "tag.renamed",
+    "rule.updated",
+    "rule.moved",
+    "rule.deleted",
+    "rules.applied",
+    "portfolio.created",
+    "portfolio.updated",
+    "portfolio.deleted",
+    "documents.reread",
+    "document.uploaded",
+    "document.attached",
+    "documents.attached",
+    "document.deleted",
+    "loan.plan-saved",
+    "gift-plan.made",
+    "gift-plan.changed",
+    "gift-plan.deleted",
+    "gift-plan.budget",
+    "gift.made",
+    "gift.changed",
+    "gift.put-in",
+    "gift.taken-out",
+    "gift.deleted",
+    "gift.purchase-linked",
+    "person.share-asked",
+    "person.joined",
+    "relationship.saved",
+    "relationship.confirmed",
+    "option.traded",
+    "strategy.grouped",
+    "option.adjusted",
+    "token.created",
+    "token.revoked",
+    "email.opened",
+    "link.invited",
+    "link.requested",
+    "link.request-received",
+    "link.approved",
+    "link.paused",
+    "link.resumed",
+    "link.ended",
+    "link.ended-by-peer",
+    "link.pulled",
+    "link.served",
+    "link.pull-asked",
+    "link.copy-key-made",
+    "release.uploaded",
+    "link.release-picked",
+    "release.removed",
+    "link.copy-unlocked",
+    "link.viewed",
+    "link.copy-unlock-failed",
+    "link.copy-locked",
+    "link.copy-reset",
+    "link.certificate-accepted",
+    "mcp.called",
+    "wallet.changed",
+    "option.settled",
+    "donation.recorded",
+    "tax-book.created",
+    "529.contribution",
+    "item.added",
+    "item.changed",
+    "item.deleted",
+    "item.sold",
+    "projection.created",
+    "projection.updated",
+    "projection.activated",
+    "projection.deleted",
+    "profile.assumptions",
+    "settings.tax-tables",
+    "settings.bitcoin-models",
+    "budget.created",
+    "budget.updated",
+    "budget.planned",
+    "budget.deleted",
+    "budget.reviewed",
+    "budget.activated",
+    "budget.moved",
+    "budget.move-deleted",
+    "budget.left-out",
+    "budget.counted-again",
+    "budget.landed",
+    "reimbursement.paired",
+    "reimbursement.unpaired",
+    "share.given",
+    "share.changed",
+    "share.removed",
+    "category.added",
+    "category.renamed",
+    "category.moved",
+    "category.kind",
+    "category.tax-tag",
+    "category.retention",
+    "category.deleted",
+    "category.merged",
+)
+
+
+def code_of(kind: str) -> str:
+    """The code of a kind's words."""
+    return "activity." + re.sub(r"[^a-z0-9]+", "-", kind.lower())
+
+
+# Each kind's template, as the table holds it.
+TEXT = {kind: words.TABLE[code_of(kind)] for kind in KINDS}
 
 
 class ActivityItem(Model):
@@ -243,57 +232,98 @@ class ActivityItem(Model):
     text: str
 
 
-def _fields(detail: dict) -> str:
-    names = [FIELD_NAMES.get(f, f) for f in detail.get("fields", [])]
-    if not names:
-        return "details"
-    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+def _fields(detail: dict) -> list[dict]:
+    """The fields a change names, each an entry of the table's (`entry.field`)."""
+    names = detail.get("fields") or ["details"]
+    return [words.entry("entry.field", field=f) for f in names]
 
 
-def _count(n: int, noun: str) -> str:
-    """A count and its noun, one of it said singular."""
-    return f"{n} {noun}" + ("" if n == 1 else "s")
-
-
-def _txns(n: int, adjective: str = "") -> str:
-    return _count(n, f"{adjective}transaction")
-
-
-def _children(rows: list[dict]) -> str:
+def _children(rows: list[dict]) -> list[dict]:
     """A merged category's own categories: each merged into one of the target's, or moved."""
-    if not rows:
-        return ""
-    said = [
-        f"{r['name']} into {r['into']}" if r.get("into") else f"{r['name']} moved" for r in rows
+    return [
+        words.entry("entry.category-into", name=r["name"], into=r["into"])
+        if r.get("into")
+        else words.entry("entry.category-moved", name=r["name"])
+        for r in rows
     ]
-    return " (" + "; ".join(said) + ")"
 
 
 def render(a: Activity, names: dict[tuple[str, str], str]) -> str:
-    """An entry's words: its kind's template, each value it names worked out from the entry.
-    Only the values the template names are worked out, each from what every writer of a kind
-    that names it records, so none needs a default."""
+    """An entry's words: made from its kind's template while the table has it and the entry
+    gives every value it names, so the words follow the table as it is now; else the words
+    made when it was recorded, so a kind retired from the table still reads as it did
+    (S10.8, S17.3.11, docs/schema.md §11)."""
+    made = _made(a, names)
+    return a.text if made is None else made
+
+
+def sentence(a: Activity, names: dict[tuple[str, str], str]) -> str:
+    """An entry's words as it is recorded, in the server's language, kept as its `text`: a kind
+    the table has no words for says who and what (`activity.unknown`)."""
+    made = _made(a, names)
+    if made is not None:
+        return made
+    return words.text("activity.unknown", {"actor": _actor(a, names), "kind": a.kind})
+
+
+def recorded(s, a: Activity) -> str:
+    """The words an entry keeps as it is recorded: its sentence, naming what it names as it is
+    named now."""
+    return sentence(a, _names(s, [a]))
+
+
+def _actor(a: Activity, names: dict[tuple[str, str], str]) -> str:
+    return names[("user", a.actorId)]
+
+
+def _made(a: Activity, names: dict[tuple[str, str], str]) -> str | None:
+    """An entry's words from its kind's template, each value it names worked out from the
+    entry, or None when the table no longer has the kind or the entry lacks a value it names
+    (`words.fits`). Only the values the template names are worked out, each from what every
+    writer of a kind that names it records, so none needs a default."""
+    if a.kind not in TEXT:
+        return None
+    code = code_of(a.kind)
+    values = _values(a, names)
+    worked = {}
+    for k in words.MESSAGES.names(code):
+        try:
+            worked[k] = values[k]()
+        except KeyError:  # a value the entry does not record
+            continue
+    return words.text(code, worked) if words.fits(code, worked) else None
+
+
+def _values(a: Activity, names: dict[tuple[str, str], str]) -> dict:
+    """How each value a kind's template may name is worked out from an entry."""
     detail = json.loads(a.detail)
-    values = {
-        "actor": lambda: names[("user", a.actorId)],
+    return {
+        "actor": lambda: _actor(a, names),
         # A gift plan's entries name it as it was named then (S7.8.8).
         "subject": lambda: names.get(
-            (a.subjectKind or "", a.subjectId or ""), detail.get("plan") or "something"
+            (a.subjectKind or "", a.subjectId or ""),
+            detail.get("plan") or words.text("entry.something"),
         ),
         "gift": lambda: detail["gift"],
         "budget": lambda: detail["budget"],
-        "within": lambda: f" in {detail['plan']}" if detail.get("plan") else "",
+        "inPlan": lambda: "yes" if detail.get("plan") else "no",
+        "plan": lambda: detail.get("plan") or "",
         "changes": lambda: _changes(detail.get("changes") or []),
-        "grantee": lambda: names.get((detail["granteeKind"], detail["granteeId"]), "someone"),
+        "grantee": lambda: names.get(
+            (detail["granteeKind"], detail["granteeId"]), words.text("entry.someone")
+        ),
         "fields": lambda: _fields(detail),
         "count": lambda: detail["count"],
         "allow": lambda: detail["allow"],
-        "count_txns": lambda: _txns(detail["count"]),
-        "added_txns": lambda: _txns(detail["added"], "new "),
+        "count_txns": lambda: detail["count"],
+        "added_txns": lambda: detail["added"],
         "source": lambda: detail["source"],
         "fingerprint": lambda: detail["fingerprint"],
         "from": lambda: detail["from"],
         "to": lambda: detail["to"],
+        # How long a category keeps its documents, entries of the table's (S17.3.11).
+        "keptFrom": lambda: detail["keptFrom"],
+        "keptTo": lambda: detail["keptTo"],
         "email_kind": lambda: detail["emailKind"],
         "name": lambda: detail["name"],
         "tool": lambda: detail["tool"].replace("_", " "),
@@ -303,32 +333,34 @@ def render(a: Activity, names: dict[tuple[str, str], str]) -> str:
             detail["version"], bool(detail.get("attested")), detail.get("build")
         ),
         "note": lambda: detail["note"],
-        "files": lambda: f"{detail['files']:,}",
+        "files": lambda: detail["files"],
         "key": lambda: detail["key"],
-        "documents": lambda: _count(detail["documents"], "document"),
-        "secrets": lambda: _count(detail["secrets"], "secret"),
-        "shares": lambda: (": " + "; ".join(detail["shares"])) if detail.get("shares") else "",
+        "documents": lambda: detail["documents"],
+        "secrets": lambda: detail["secrets"],
+        "shared": lambda: "yes" if detail.get("shares") else "no",
+        "shares": lambda: [words.entry("entry.words", words=x) for x in detail.get("shares") or []],
+        "merged": lambda: "yes" if detail.get("children") else "no",
         "children": lambda: _children(detail.get("children") or []),
     }
-    template = TEXT.get(a.kind, "{actor}: " + a.kind)
-    return template.format(**{k: values[k]() for k in _named(template)})
 
 
-def _changes(said: list) -> str:
+def _changes(said: list) -> list[dict]:
     """What a change made of each field (S7.8.8): its label, and what it was and became unless
-    it is an amount (R3.8)."""
-    parts = [
-        label if was is None and now is None else f"{label} from {was or 'none'} to {now or 'none'}"
+    it is an amount (R3.8), each an entry of the table's."""
+    out = [
+        words.entry("entry.change", label=label)
+        if was is None and now is None
+        else words.entry(
+            "entry.change-from-to",
+            label=label,
+            wasSet="yes" if was else "no",
+            was=was or "",
+            nowSet="yes" if now else "no",
+            now=now or "",
+        )
         for label, was, now in said
     ]
-    if not parts:
-        return "nothing"
-    return parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} and {parts[-1]}"
-
-
-def _named(template: str) -> set[str]:
-    """The values a template names."""
-    return {name for _, name, _, _ in string.Formatter().parse(template) if name}
+    return out or [words.entry("entry.nothing")]
 
 
 def _visible(s, c: Caller):
@@ -456,14 +488,17 @@ def _names(s, rows: list[Activity], every: bool = False) -> dict[tuple[str, str]
     for i, h, p in read(Link.id, Link.householdName, Link.peerName, where=among(Link, "link")):
         # A link is named as its server, unique among them, as Settings › Linked Servers
         # lists it (S11.8); before its first directory, "another server".
-        names[("link", i)] = p or h or "another server"
+        names[("link", i)] = p or h or words.text("entry.another-server")
     # The other kinds that are shared (S10.3), named as the Share dialog names them; one
     # deleted since is "something". A gift plan's entry names it itself (`detail.plan`).
     for kind, e in (("giving-plan", GivingPlan), ("tax-book", TaxBook)):
         live = e.deletedAt.is_(None)
         which = among(e, kind)
         for i, year in read(e.id, e.year, where=live if which is None else and_(which, live)):
-            names[(kind, i)] = f"the {kind.replace('-', ' ')} for {year}"
+            names[(kind, i)] = words.text(
+                "entry.plan-of-year",
+                {"kind": "givingPlan" if kind == "giving-plan" else "taxBook", "year": year},
+            )
     return names
 
 
@@ -472,7 +507,7 @@ def _names(s, rows: list[Activity], every: bool = False) -> dict[tuple[str, str]
 
 def _fixed_words(template: str) -> str:
     """A template's own words, without the values it names: `{actor} signed in` is `signed in`."""
-    said = "".join(literal for literal, *_ in string.Formatter().parse(template))
+    said = "".join(n if isinstance(n, str) else " " for n in messages.parse(template))
     return " ".join(said.split()).strip(" :")
 
 
@@ -483,7 +518,8 @@ WORDS = {kind: _fixed_words(t) for kind, t in TEXT.items()}
 def _columns(s, c: Caller, q, text: str | None):
     """The list's column filters (S12.2.13): When by the day in the reader's time zone,
     Affected by what an entry is about (a kind, or one of a kind), and Action by its kind's own
-    words or the name of what it is about."""
+    words or the name of what it is about, or, for a kind retired from the table, by the words
+    it was recorded with."""
     if not text:
         return q
 
@@ -508,6 +544,12 @@ def _columns(s, c: Caller, q, text: str | None):
         plan = func.json_extract(Activity.detail, "$.plan")  # a gift plan as named then
         return or_(
             Activity.kind.in_(kinds),
+            # A kind retired from the table has no words of its own left: its entry reads as
+            # recorded (`render`), so Action matches those words (S12.2.13, S17.3.11).
+            and_(
+                Activity.kind.not_in(sorted(WORDS)),
+                listfilter.text_sql(Activity.text, op, words, exact),
+            ),
             *(
                 and_(Activity.subjectKind == k, Activity.subjectId.in_(v))
                 for k, v in sorted(named.items())

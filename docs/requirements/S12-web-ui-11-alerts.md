@@ -77,4 +77,7 @@
        choice is shown but nothing is sent. Alert emails are Courier's *alert* and *daily summary*
        templates (S19.7.3), *MoolaKata · Alert: Backup failed* and *MoolaKata · 3 new alerts*,
        the alert's title and about line its values. They name the kind and the thing it is
-       about, never amounts.
+       about, never amounts. An alert keeps its title, about line and resolution as their codes,
+       values and the words made when it was raised (S17.3.11), and their words are made where
+       it is read: the Alerts screen, the badge and each email say it in the table's words of the
+       time, or in the words kept once the table no longer makes them.

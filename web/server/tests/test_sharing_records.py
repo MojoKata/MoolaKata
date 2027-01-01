@@ -39,7 +39,7 @@ def not_found(call):
     return (e.value.status, e.value.code, e.value.detail)
 
 
-GONE = (404, "not-found", "Not found")
+GONE = (404, "resource-not-found", "Not found")
 
 
 def test_an_unknown_kind_or_a_missing_or_deleted_item_is_not_found(server):

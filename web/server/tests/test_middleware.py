@@ -1,6 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from moolakata import words as msg
 from moolakata.app import Server, create_app
 from moolakata.config import Config
 
@@ -28,7 +29,7 @@ def test_changes_need_the_apps_own_origin(bare_client):
         r = bare_client.post("/ui/api/anything", json={}, headers=headers)
         assert r.status_code == 403, headers
         assert r.json()["code"] == "page-origin-refused"
-        assert r.json()["detail"] == "This request did not come from this server's own page."
+        assert r.json()["detail"] == msg.text("page-origin-refused")
     r = bare_client.post("/ui/api/anything", json={}, headers={"Origin": "http://mk.test"})
     assert r.status_code == 404
 
@@ -132,7 +133,7 @@ def test_every_problem_is_logged_by_its_id_status_and_code(bare_client, caplog):
     with caplog.at_level("INFO", logger="moolakata.errors"):
         r = bare_client.get("/ui/api/no-such-thing")
     assert r.status_code == 404
-    line = f"problem {r.json()['errorId']} 404 not-found"
+    line = f"problem {r.json()['errorId']} 404 resource-not-found"
     assert any(rec.getMessage() == line for rec in caplog.records), caplog.text
 
 
@@ -206,7 +207,7 @@ def test_the_connectors_uploads_count_as_read_and_everyones_have_a_ceiling(monke
 
     # Declared lengths on /connector reserve nothing: each is answered by the route.
     for key in ("a", "b", "c"):
-        assert call("/connector/v1/accounts/x/files", 900, key) == 403
+        assert call("/connector/v2/accounts/x/files", 900, key) == 403
     # Elsewhere, a declared length is held; past everyone's ceiling, refused at once.
     mw.in_flight = {"user:u2": 900}
     assert call("/ui/api/documents", 700) == 503  # everyone's ceiling
@@ -271,10 +272,10 @@ def test_an_upload_is_counted_in_flight_whatever_its_size_limit(monkeypatch, mb)
     mw.in_flight = {"user:u1": 900}
     assert call("/ui/api/documents", 200) == 429, "the user's own 100 MB"
     mw.in_flight = {}
-    assert call("/connector/v1/accounts/x/files", 600) == 200
+    assert call("/connector/v2/accounts/x/files", 600) == 200
     assert held[-1] == {"connector": 600}, "the connector's, counted as read"
     mw.in_flight = {"connector": 900}
-    assert call("/connector/v1/accounts/x/files", 200) == 429
+    assert call("/connector/v2/accounts/x/files", 200) == 429
     # A linked server's JSON is no upload: never counted.
     mw.in_flight = {}
     assert mw.limit_for("/link/v1/exchange", "application/json") == (middleware.LINK_LIMIT, False)
@@ -337,8 +338,8 @@ def test_a_file_of_the_largest_size_fits_in_flight_and_one_past_it_is_refused_fo
     assert call("/ui/api/imports", largest) == 200
     assert call("/ui/api/imports", past) == 413
     assert call("/ui/api/imports", past, declare=False) == 413
-    assert call("/connector/v1/accounts/x/files", largest) == 200
-    assert call("/connector/v1/accounts/x/files", past) == 413
+    assert call("/connector/v2/accounts/x/files", largest) == 200
+    assert call("/connector/v2/accounts/x/files", past) == 413
     assert mw.in_flight == {}
 
 
@@ -482,30 +483,38 @@ def test_each_refusal_of_a_body_says_its_status_code_and_words(monkeypatch):
     status, code, detail, _ = _refusal(
         *_asgi(mw, headers=[("content-type", "application/json"), ("content-length", "1048577")])
     )
-    assert (status, code, detail) == (413, "too-large", "The request is larger than 1 MB.")
+    assert (status, code, detail) == (
+        413,
+        "too-large",
+        msg.text("too-large", {"what": "request", "megabytes": 1}),
+    )
     status, code, detail, _ = _refusal(
         *_asgi(mw, headers=[UPLOAD, signed_in, ("content-length", str(2 * 1024 * 1024 + 1))])
     )
-    assert (status, code, detail) == (413, "too-large", "The request is larger than 2 MB.")
+    assert (status, code, detail) == (
+        413,
+        "too-large",
+        msg.text("too-large", {"what": "request", "megabytes": 2}),
+    )
     status, code, detail, _ = _refusal(*_asgi(mw, headers=[UPLOAD, ("content-length", "10")]))
     assert (status, code, detail) == (
         401,
-        "not-signed-in",
-        "You are not signed in: sign in to continue.",
+        "request-not-signed-in",
+        msg.text("request-not-signed-in"),
     )
     mw.in_flight = {"user:u1": 2 * 1024 * 1024}
     status, code, detail, headers = _refusal(
         *_asgi(mw, headers=[UPLOAD, signed_in, ("content-length", str(1024 * 1024 + 1))])
     )
     assert (status, code) == (429, "uploads-in-flight")
-    assert detail == "More than 100 MB of uploads are arriving at once. Wait for them to finish."
+    assert detail == msg.text("uploads-in-flight")
     assert headers[b"retry-after"] == b"10"
     mw.in_flight = {"user:u2": 3 * 1024 * 1024}
     status, code, detail, headers = _refusal(
         *_asgi(mw, headers=[UPLOAD, signed_in, ("content-length", str(1024 * 1024 + 1))])
     )
     assert (status, code) == (503, "uploads-busy")
-    assert detail == "The server is taking in as many uploads as it can. Try again in a moment."
+    assert detail == msg.text("uploads-busy")
     assert headers[b"retry-after"] == b"30"
 
 
@@ -705,9 +714,9 @@ def test_a_requests_confirmations_are_the_codes_its_header_lists():
         asyncio.run(Confirmations(app)(scope, None, None))
         return seen[-1]
 
-    listed = (commit_checks.HEADER, "closed-year, other-check,, ")
-    assert confirmed(listed) == frozenset({"closed-year", "other-check"})
-    assert confirmed(("x-other", "closed-year")) == frozenset()
+    listed = (commit_checks.HEADER, "question.filed-gains-changed, other-check,, ")
+    assert confirmed(listed) == frozenset({"question.filed-gains-changed", "other-check"})
+    assert confirmed(("x-other", "question.filed-gains-changed")) == frozenset()
     assert confirmed() == frozenset()
 
 
@@ -722,7 +731,7 @@ def test_an_address_that_isnt_one_is_outside_every_range():
 
     mw = AddressRanges(app, lambda: {"app": ["10.0.0.0/8"]})
     status, code, detail, _ = _refusal(*_asgi(mw, "/ui/api/x", client=("testclient", 1)))
-    assert (status, code, detail) == (404, "not-found", "Not found")
+    assert (status, code, detail) == (404, "resource-not-found", msg.text("resource-not-found"))
     starts, _ = _asgi(mw, "/healthz", client=("testclient", 1))
     assert starts[0]["status"] == 200
 
@@ -741,19 +750,19 @@ def test_a_connection_with_no_client_address_is_outside_every_range():
     starts, _ = _asgi(mw, "/healthz", client=None)
     assert starts[0]["status"] == 200
     status, code, detail, _ = _refusal(*_asgi(mw, "/ui/api/x", client=None))
-    assert (status, code, detail) == (404, "not-found", "Not found")
+    assert (status, code, detail) == (404, "resource-not-found", msg.text("resource-not-found"))
 
 
 @pytest.mark.parametrize(
-    ("state", "detail", "retry"),
+    ("state", "code", "detail", "retry"),
     [
-        ("locked", "This server is locked: an admin enters the recovery phrase to open it.", b"30"),
-        ("starting", "This server is starting: ask again in a moment.", b"5"),
+        ("locked", "locked", msg.text("locked", {"at": "gate"}), b"30"),
+        ("starting", "server-not-started", msg.text("server-not-started"), b"5"),
     ],
 )
-def test_a_locked_or_starting_server_answers_its_state_with_its_words(state, detail, retry):
-    """S13.6: what isn't open while the server is locked or starting answers 503 with the state
-    as its code, its words, when to ask again and never kept; what is open passes."""
+def test_a_locked_or_starting_server_answers_its_state_with_its_words(state, code, detail, retry):
+    """S13.6: what isn't open while the server is locked or starting answers 503 with its
+    state's code, its words, when to ask again and never kept; what is open passes."""
     from moolakata.middleware import Locked
 
     async def app(scope, receive, send):
@@ -761,9 +770,9 @@ def test_a_locked_or_starting_server_answers_its_state_with_its_words(state, det
         await send({"type": "http.response.body", "body": b""})
 
     mw = Locked(app, lambda: state)
-    for path in ("/ui/api/accounts", "/link/v1/hello", "/connector/v1/hello", "/mcp"):
-        status, code, words, headers = _refusal(*_asgi(mw, path))
-        assert (status, code, words) == (503, state, detail), path
+    for path in ("/ui/api/accounts", "/link/v1/hello", "/connector/v2/hello", "/mcp"):
+        status, got, words, headers = _refusal(*_asgi(mw, path))
+        assert (status, got, words) == (503, code, detail), path
         assert headers[b"retry-after"] == retry and headers[b"cache-control"] == b"no-store"
     for path in ("/ui/api/unlock", "/ui/app.js", "/healthz", "/demo"):
         assert _asgi(mw, path)[0][0]["status"] == 200, path
@@ -867,7 +876,7 @@ def test_a_statement_sent_by_the_connector_is_held_to_the_imports_size_and_other
 
     mw = BodyLimit(None, upload_limit=lambda: 10_000, import_limit=lambda: 30_000)
     multipart = "multipart/form-data; boundary=x"
-    assert mw.limit_for("/connector/v1/accounts/x/files", multipart) == (30_000, True)
+    assert mw.limit_for("/connector/v2/accounts/x/files", multipart) == (30_000, True)
     assert mw.limit_for("/ui/api/documents", multipart) == (10_000, True)
 
 
@@ -884,7 +893,7 @@ def test_an_upload_without_a_session_cookie_is_no_ones_whatever_the_lookup_says(
 
     mw = middleware.BodyLimit(_reading_app(), upload_limit=lambda: 10_000, session_user=anyone)
     status, code, _, _ = _refusal(*_asgi(mw, headers=(UPLOAD, ("content-length", "10"))))
-    assert (status, code, asked) == (401, "not-signed-in", [])
+    assert (status, code, asked) == (401, "request-not-signed-in", [])
 
 
 def test_a_body_exactly_at_its_limit_is_taken_declared_or_counted():
@@ -915,7 +924,7 @@ def test_a_body_past_64_kb_to_the_api_needs_a_session_and_one_of_64_kb_doesnt():
     assert [s["status"] for s in starts] == [200]
     for length in (str(64 * 1024 + 1), "12x"):
         status, code, _, _ = _refusal(*_asgi(mw, "/ui/api/x", [json, ("content-length", length)]))
-        assert (status, code) == (401, "not-signed-in"), length
+        assert (status, code) == (401, "request-not-signed-in"), length
 
 
 def test_an_upload_holds_its_declared_length_at_once_unless_it_is_counted_as_it_arrives():
@@ -941,7 +950,7 @@ def test_an_upload_holds_its_declared_length_at_once_unless_it_is_counted_as_it_
     cases = [
         ("/ui/api/documents", [UPLOAD, signed_in, ("content-length", "600")], "user:u1", 600),
         ("/ui/api/documents", [UPLOAD, signed_in, ("transfer-encoding", "chunked")], "user:u1", 0),
-        ("/connector/v1/accounts/x/files", [UPLOAD, ("content-length", "600")], "connector", 0),
+        ("/connector/v2/accounts/x/files", [UPLOAD, ("content-length", "600")], "connector", 0),
         ("/link/v1/documents", [sealed, ("content-length", "600"), ("mk-link-key", "k1")],
          "key:k1", 0),
         ("/link/v1/documents", [sealed, ("content-length", "600")], "address:10.0.0.5", 600),
@@ -1008,7 +1017,7 @@ def test_an_upload_past_its_users_share_as_it_arrives_is_told_to_wait():
     headers = [UPLOAD, ("cookie", "mk_session=s"), ("transfer-encoding", "chunked")]
     status, code, detail, sent = _refusal(*_asgi(mw, headers=headers, body=[b"x" * 501]))
     assert (status, code) == (429, "uploads-in-flight")
-    assert detail == "More than 100 MB of uploads are arriving at once. Wait for them to finish."
+    assert detail == msg.text("uploads-in-flight")
     assert {k.lower(): v for k, v in sent.items()}[b"retry-after"] == b"10"
     assert mw.in_flight == {"user:u1": middleware.IN_FLIGHT - 500}
 

@@ -233,7 +233,7 @@ class Candidate(Model):
 def _account(s, c: Caller, account_id: str, need: str = "read") -> tuple[Account, Perms]:
     a, held = access.account(s, c.id, account_id, need)
     if not loans.is_loan(a.type):
-        raise Problem(409, "not-a-loan")
+        raise Problem(409, "account-not-loan")
     return a, held
 
 
@@ -554,7 +554,7 @@ def suggest_split(
         a, _ = _account(s, c, account_id)
         row = loans.loan_of(s, a)
         if row is None:
-            raise Problem(409, "no-terms")
+            raise Problem(409, "loan-terms-unset")
         if date < row.startDate:
             # Refused as the save refuses it, so no split is offered for it (S1.9.3).
             raise refuse("date", "date-before-loan", what="payment", start=row.startDate)
@@ -861,7 +861,7 @@ def _outcome_out(o: payoff.Outcome, base: payoff.Outcome) -> OutcomeOut:
 def _compute(s, c: Caller, a: Account, plan: payoff.Plan) -> payoff.Result:
     row = loans.loan_of(s, a)
     if row is None:
-        raise Problem(409, "no-terms")
+        raise Problem(409, "loan-terms-unset")
     figures = assumptions.load(s, c.id)
     rate = float(figures["classes"][plan.investClass]["return"])
     payments, draws = loans.history(s, a)
@@ -928,8 +928,10 @@ def _saved(s, c: Caller, a: Account, p: PayoffPlan) -> SavedPlan:
         # The plan shortened: only shortening moves the payoff month (S6.10.5).
         shortened = r.plan
         saved = r.schedule.interest - shortened.interest
-        when = f"{shortened.payoffDate:%b %Y}" if shortened.payoffDate else "—"
-        headline = said(f"Paid off {when} · {{0:0}} interest saved", saved)
+        when = shortened.payoffDate
+        headline = said(
+            "headline.loan-headline", paid="yes" if when else "no", when=when or "", saved=saved
+        )
     return SavedPlan(
         id=p.id,
         name=p.name,
@@ -1056,7 +1058,7 @@ def _loan_create(ctx, record_id: str, body: LoanRecord) -> None:
 def _loan_editable(ctx, record_id: str) -> Loan:
     row = ctx.s.get(Loan, record_id)
     if row is None or row.deleted:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     _loan_account(ctx, row.accountId)
     return row
 
@@ -1081,7 +1083,7 @@ def _loan_update(ctx, row: Loan, body: LoanRecord) -> None:
 
 
 def _loan_delete(ctx, row: Loan) -> None:
-    raise refuse(None, "loan-delete")
+    raise refuse(None, "loan-terms-delete-refused")
 
 
 def _loan_read(ctx, record_id: str) -> LoanView:

@@ -13,7 +13,19 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import Field
 from sqlalchemy import false, select
 
-from .. import access, activity, documents, exactjson, ids, parsing, settings, tags, user_zones
+from .. import (
+    access,
+    activity,
+    documents,
+    exactjson,
+    ids,
+    parsing,
+    said,
+    settings,
+    tags,
+    user_zones,
+    words,
+)
 from ..access import Perms
 from ..documents import lines as document_lines
 from ..documents import reading, retention
@@ -37,6 +49,7 @@ from .conventions import (
     OutOfDate,
     Page,
     Paging,
+    SaidText,
     listed_out_of_date,
 )
 from .deps import Caller, caller, server
@@ -95,7 +108,7 @@ class DocumentRow(Model):
     alsoKeptWith: int
     hasThumbnail: bool
     readStatus: str
-    readError: str | None
+    readError: SaidText | None
     filled: list[str]
     keep: bool  # kept for ever, whatever its retention (S14.10.1.3)
     filePrunedAt: dt.datetime | None  # its file removed by file pruning (S14.10.5)
@@ -174,7 +187,9 @@ def _links(s, r: Document, user_id: str) -> list[LinkOut]:
                         date=None,
                         amount=None,
                         payee=name,
-                        label=f"{name} in {a.name}",
+                        label=words.text(
+                            "label.item-in-account", {"name": name, "account": a.name}
+                        ),
                     )
                 )
             continue
@@ -273,7 +288,7 @@ def _links(s, r: Document, user_id: str) -> list[LinkOut]:
                 date=None,
                 amount=None,
                 payee=doc.issuer,
-                label=f"{doc.form} in the {book.year} tax book",
+                label=words.text("label.form-in-book", {"form": doc.form, "year": book.year}),
             )
         )
     return out
@@ -314,7 +329,7 @@ def row(s, r: Document, held: Perms, user_id: str) -> DocumentRow:
         ),
         hasThumbnail=r.thumbnail is not None,
         readStatus=r.readStatus,
-        readError=r.readError,
+        readError=said.stored(r.readErrorCode, r.readErrorValues, r.readErrorText),
         filled=json.loads(r.filled),
         keep=r.keep,
         filePrunedAt=r.filePrunedAt,
@@ -354,7 +369,9 @@ def detail(s, user_id: str, r: Document, held: Perms) -> DocumentDetail:
         readMethod=r.readMethod,
         readEngine=r.readEngine,
         readAt=r.readAt,
-        kept=rt.label if rt.state != "pruned" else f"File pruned {r.filePrunedAt:%b %-d, %Y}",
+        kept=rt.label
+        if rt.state != "pruned"
+        else words.text("note.file-pruned-on", {"on": r.filePrunedAt.isoformat()}),
         keptState=rt.state,
         keptUntil=rt.until,
         keptSoon=rt.soon,
@@ -369,28 +386,22 @@ def detail(s, user_id: str, r: Document, held: Perms) -> DocumentDetail:
     )
 
 
-def _years(n: int) -> str:
-    return f"{n} year{'s' if n != 1 else ''}"
-
-
 def kept_why(rt: retention.Retention, named: bool) -> str | None:
     """Keep's tooltip (S14.10.3): how long the file is kept without Keep, and what sets it;
     only that it is kept, when what sets it isn't shared with the reader (S9.7)."""
     if rt.state == "pruned":
         return None
     if rt.years and not named:
-        return "Kept for something not shared with you"
+        return words.text("note.kept-unshared")
     if rt.state == "open" and rt.document and rt.years:
-        return f"{rt.label}, then Statements' {_years(rt.years)}"
+        return words.text("note.kept-open-then", {**rt.open_values(), "years": rt.years})
     if rt.state not in ("until", "expired"):
         return rt.label
-    head = f"Kept until {rt.until:%b %Y}" if rt.state == "until" else f"Expired {rt.until:%b %Y}"
+    head = {"state": rt.state, "until": rt.until.isoformat(), "years": rt.years}
     if rt.document:
-        return (
-            f"{head}: Statements keeps a loan's documents {_years(rt.years)} after it is paid off"
-        )
+        return words.text("note.kept-loan", head)
     what = "statements" if rt.category == "Statements" else "documents"
-    return f"{head}: {rt.category} keeps {what} {_years(rt.years)}"
+    return words.text("note.kept-category", {**head, "category": rt.category, "what": what})
 
 
 def _listed(
@@ -589,7 +600,7 @@ DOCUMENT_FIELDS = ("date", "amount", "tax", "payee", "notes")
 
 
 def _document_create(ctx, record_id: str, body: DocumentRecord) -> None:
-    raise refuse(None, "document-uploaded")
+    raise refuse(None, "document-upload-needed")
 
 
 def _document_current(ctx, r: Document) -> dict:
@@ -756,7 +767,7 @@ def _link(ctx, record_id: str) -> DocumentLink:
     """A live link, of a document the caller can see."""
     ln = ctx.s.get(DocumentLink, record_id)
     if ln is None or ln.deleted:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     documents.get(ctx.s, ctx.caller.id, ln.documentId)
     return ln
 
@@ -834,23 +845,30 @@ def _used_by(s, user_id: str, use: document_lines.Use) -> str | None:
     """Remove's tooltip (S9.8.9.2): the split or gift that uses the line, named only to one who
     reads it."""
     part = _part_of(s, user_id, use)
-    return part[0].upper() + part[1:] if part else None
+    return words.sentence(part) if part else None
 
 
 def _part_of(s, user_id: str, use: document_lines.Use) -> str | None:
     """What uses the line, as words that follow "it is": "part of the split of Whole Foods,
-    Mar 3"; None when nothing does."""
+    Mar 3", the table's (S17.3.11); None when nothing does."""
     from ..store.entities.education import Gift
 
     if use.split is not None:
         t = s.get(Transaction, use.split.transactionId)  # the reader's session: None if unseen
         if t is None:
-            return "part of a split not shared with you"
-        return f"part of the split of {t.payee or 'a transaction'}, {t.date:%b} {t.date.day}"
+            return words.text("entry.part-of-split-unshared")
+        return words.text(
+            "entry.part-of-split",
+            {
+                "named": "yes" if t.payee else "no",
+                "payee": t.payee or "",
+                "date": t.date.isoformat(),
+            },
+        )
     for g, _ in use.gifts:
         if access.perms(s, Gift, g.id, user_id) is not None:
-            return f"part of the gift {g.description}"
-    return "part of a gift not shared with you" if use.gifts else None
+            return words.text("entry.part-of-gift", {"gift": g.description})
+    return words.text("entry.part-of-gift-unshared") if use.gifts else None
 
 
 def line_rows(s, user_id: str, r: Document, held: Perms) -> list[DocumentLineOut]:
@@ -941,7 +959,7 @@ def _line(ctx, record_id: str) -> DocumentLine:
     """A live line, of a document the caller writes."""
     ln = ctx.s.get(DocumentLine, record_id)
     if ln is None or ln.deleted:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     documents.get(ctx.s, ctx.caller.id, ln.documentId, "write")
     return ln
 
@@ -1030,7 +1048,7 @@ def document_file(document_id: str, request: Request, c: Caller = Depends(caller
         stream = documents.read_file(srv, r)
         first = next(stream)
     except parsing.ReadError as e:
-        raise Problem(415, "document-unshowable", {"why": e}) from None
+        raise Problem(415, e.code, e.values) from None
     except (FileError, OSError) as e:
         # The reason, which may name a path on the host, goes to the log only (S13.7.8).
         error_id = new_error_id()
@@ -1052,7 +1070,7 @@ def document_thumbnail(document_id: str, request: Request, c: Caller = Depends(c
         r, _ = documents.get(s, c.id, document_id)
         thumb = r.thumbnail
     if thumb is None:
-        raise Problem(404, "no-thumbnail")
+        raise Problem(404, "thumbnail-missing")
     return Response(
         thumb,
         media_type="image/webp",
@@ -1093,7 +1111,7 @@ def transaction_documents(transaction_id: str, request: Request, c: Caller = Dep
     with server(request).db.read(user=c.id) as s:
         t = s.get(Transaction, transaction_id)
         if t is None or t.deleted:
-            raise Problem(404, "not-found")
+            raise Problem(404, "resource-not-found")
         access.account(s, c.id, t.accountId)
         ids = documents.documents_of(s, [t.id]).get(t.id, [])
         out = []
@@ -1108,7 +1126,7 @@ def person_documents(person_id: str, request: Request, c: Caller = Depends(calle
     """The documents kept on a person (S9.3), oldest kept first: seen as the person is (S9.6)."""
     with server(request).db.read(user=c.id) as s:
         if access.perms(s, Person, person_id, c.id) is None:
-            raise Problem(404, "not-found")
+            raise Problem(404, "resource-not-found")
         out = []
         for r in documents.of_item(s, person_id, "person"):
             out.append(row(s, r, documents.perms_for(s, c.id, r) or access.READ, c.id))

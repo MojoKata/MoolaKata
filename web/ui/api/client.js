@@ -44,8 +44,9 @@ export function whenSignedOut(fn) {
 }
 
 /**
- * Asked when a request would move a filed year's realized gains (S2.8, a 409 `closed-year`
- * from a route outside the save): true makes it anyway, the request sent again saying so.
+ * Asked when a request would move a filed year's realized gains (S2.8, a 409
+ * `confirmation-needed` from a route outside the save, its question
+ * `question.filed-gains-changed`): true makes it, the request sent again answering it.
  * @type {(problem: any) => Promise<boolean>}
  */
 let onClosedYear = (/** @type {any} */ _problem) => Promise.resolve(false);
@@ -55,6 +56,8 @@ export function whenClosedYear(fn) {
 }
 /** The header a request confirms a question by (`commit_checks.HEADER` on the server). */
 export const CONFIRM_HEADER = 'X-MoolaKata-Confirm';
+/** The question a route outside the save asks, answered by that header (S2.8.2). */
+export const FILED_GAINS = 'question.filed-gains-changed';
 
 /** The requests sent and not yet answered. */
 const sent = new Set();
@@ -97,8 +100,10 @@ export async function call(method, path, opts = {}) {
 /**
  * @param {string} method
  * @param {string} path
+ * `ownQuestions`: the caller asks the questions a refusal lists and answers them in its body (the
+ * save, S13.8.11.5), so none is asked here.
  * @param {{ body?: any, version?: number, params?: Record<string, any>, idempotent?: boolean | string,
- *   form?: FormData | Blob, confirmed?: boolean, blob?: boolean }} opts
+ *   form?: FormData | Blob, confirmed?: boolean, blob?: boolean, ownQuestions?: boolean }} opts
  */
 async function send(method, path, opts) {
   // A placeholder base: only the path and query are sent, so this works without an origin.
@@ -121,7 +126,7 @@ async function send(method, path, opts) {
     url.search = '?' + new URLSearchParams({ path: inner });
   }
   if (opts.version !== undefined) headers['If-Match'] = `"${opts.version}"`;
-  if (opts.confirmed) headers[CONFIRM_HEADER] = 'closed-year';
+  if (opts.confirmed) headers[CONFIRM_HEADER] = FILED_GAINS;
   if (opts.idempotent) {
     // A key of the caller's (a draft's retry keeps its own, S13.8.8), or a new one.
     headers['Idempotency-Key'] = typeof opts.idempotent === 'string'
@@ -144,7 +149,11 @@ async function send(method, path, opts) {
     const err = new ApiError(r.status, data);
     if (r.status === 401 && !path.startsWith('/session')) onSignedOut(err.code);
     // A filed year moved: asked once, and sent again confirmed if the person says so.
-    if (r.status === 409 && err.code === 'closed-year' && !opts.confirmed) {
+    if (
+      r.status === 409 && err.code === 'confirmation-needed' && !opts.confirmed &&
+      !opts.ownQuestions &&
+      (data?.confirm || []).some((/** @type {any} */ q) => q.code === FILED_GAINS)
+    ) {
       // Sent again as part of this request: a hold's drain waits for both.
       if (await onClosedYear(data)) return send(method, path, { ...opts, confirmed: true });
     }
@@ -158,7 +167,7 @@ export const api = {
   get: (path, params) => call('GET', path, { params }),
   /** @param {string} path a file's, its answer a Blob */
   blob: (path) => call('GET', path, { blob: true }),
-  /** @param {string} path @param {any} [body] @param {{ idempotent?: boolean | string, version?: number, params?: Record<string, any>, swap?: boolean }} [o] */
+  /** @param {string} path @param {any} [body] @param {{ idempotent?: boolean | string, version?: number, params?: Record<string, any>, swap?: boolean, ownQuestions?: boolean }} [o] */
   post: (path, body, o = {}) => call('POST', path, { body, ...o }),
   /** @param {string} path @param {any} body @param {number} [version] @param {Record<string, any>} [params] */
   put: (path, body, version, params) => call('PUT', path, { body, version, params }),

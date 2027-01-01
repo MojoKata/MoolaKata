@@ -13,6 +13,8 @@ from test_accounts import add, new_account
 from test_education import T0, plan
 
 from moolakata import clock
+from moolakata import words as msg
+from moolakata import words as table
 
 # An education goal's school as the form sends it: from 18, four years, at the public average.
 SCHOOLING = {"startAge": 18, "schoolYears": 4, "costBasis": "public"}
@@ -63,16 +65,20 @@ def test_a_529s_plan_is_changed_through_its_save_and_stays_with_its_account(serv
     second = {"op": "create", "entity": "EdPln", "id": new_id("EdPln"),
               "fields": {"accountId": acct["id"]}}  # fmt: skip
     refused(_save(jane, second, False), "accountId", "plan-exists",
-            "Already set: this 529 has its plan. Change it.", 409)  # fmt: skip
+            msg.text("plan-exists"), 409)  # fmt: skip
     other = new_account(jane, name="Max's 529", type="529", institution="my529")
     refused(change(jane, "EdPln", p, accountId=other["id"]), "accountId", "plan-fixed",
-            "Cannot move a plan to another account.")  # fmt: skip
-    refused(remove(jane, "EdPln", p), None, "plan-delete",
-            "Cannot change a 529's plan: delete the account instead.")  # fmt: skip
+            msg.text("plan-fixed"))  # fmt: skip
+    refused(remove(jane, "EdPln", p), None, "plan-delete-refused",
+            msg.text("plan-delete-refused"))  # fmt: skip
     refused(change(jane, "EdPln", p, stateDeduction="-1"), "stateDeduction", "amount-invalid",
-            "Must be zero or more.")  # fmt: skip
-    refused(change(jane, "EdPln", p, openedOn="2026-10-14"), "openedOn", "date-ahead",
-            "Not after today.")  # fmt: skip
+            msg.text("amount-invalid"))  # fmt: skip
+    refused(
+        change(jane, "EdPln", p, openedOn="2026-10-14"),
+        "openedOn",
+        "date-today-or-earlier-required",
+        msg.text("date-today-or-earlier-required"),
+    )
     assert saved(change(jane, "EdPln", p, openedOn="2026-10-13"))["openedOn"] == "2026-10-13"
 
 
@@ -82,7 +88,7 @@ def test_a_529s_beneficiary_is_one_of_the_household_the_owner_sees(server, jane)
     john, _ = _john(server)
     hidden = _private_person(john)
     refused(change(jane, "EdPln", p, beneficiaryId=hidden["id"]), "beneficiaryId",
-            "beneficiary-invalid", "Must be one of the household's people.")  # fmt: skip
+            "beneficiary-invalid", msg.text("beneficiary-invalid"))  # fmt: skip
     cleared = saved(change(jane, "EdPln", p, beneficiaryId=None))
     assert cleared["beneficiary"] is None and cleared["beneficiaryId"] is None
     assert jane.get(f"/ui/api/accounts/{acct['id']}/goal").json() == {
@@ -94,8 +100,8 @@ def test_a_529s_beneficiary_is_one_of_the_household_the_owner_sees(server, jane)
     r = jane.post(f"/ui/api/accounts/{acct['id']}/goal")
     assert (r.status_code, r.json()["code"], r.json()["detail"]) == (
         409,
-        "no-beneficiary",
-        "This 529 has no beneficiary: choose one in Settings first.",
+        "projection-beneficiary-unset",
+        msg.text("projection-beneficiary-unset"),
     )
 
 
@@ -123,12 +129,12 @@ def test_only_a_529_has_a_plan(jane):
     r = jane.get(f"/ui/api/accounts/{bank['id']}/plan529")
     assert (r.status_code, r.json()["code"], r.json()["detail"]) == (
         409,
-        "not-a-529",
-        "This account is not a 529 plan.",
+        "account-not-529",
+        msg.text("account-not-529"),
     )
     op = {"op": "create", "entity": "EdPln", "id": new_id("EdPln"),
           "fields": {"accountId": bank["id"]}}  # fmt: skip
-    refused(_save(jane, op, False), None, "not-a-529", "This account is not a 529 plan.", 409)
+    refused(_save(jane, op, False), None, "account-not-529", msg.text("account-not-529"), 409)
 
 
 def test_a_contribution_names_the_owner_a_person_or_a_users_person(server, jane):
@@ -147,9 +153,9 @@ def test_a_contribution_names_the_owner_a_person_or_a_users_person(server, jane)
     for who in (f"person:{hidden['id']}", "user:Usr_nobody", "pet:Rex", "Lisa"):
         refused(make(jane, "Cntrb", accountId=acct["id"], date="2026-02-03", amount="1",
                      contributor=who), "contributor", "contributor-invalid",
-                "Must be the owner or a person.")  # fmt: skip
+                msg.text("contributor-invalid"))  # fmt: skip
     refused(change(jane, "Cntrb", by_person, contributor="pet:Rex"), "contributor",
-            "contributor-invalid", "Must be the owner or a person.")  # fmt: skip
+            "contributor-invalid", msg.text("contributor-invalid"))  # fmt: skip
 
 
 def test_a_contribution_is_a_deposit_in_its_529_tagged_once(jane):
@@ -158,25 +164,31 @@ def test_a_contribution_is_a_deposit_in_its_529_tagged_once(jane):
     acct, _, _ = plan(jane)
     base = {"accountId": acct["id"], "date": "2026-02-01"}
     refused(make(jane, "Cntrb", **base, amount="0"), "amount", "amount-not-positive",
-            "Must be more than zero.")  # fmt: skip
-    refused(make(jane, "Cntrb", **base), "amount", "amount-required", "This field is required.")
+            msg.text("amount-not-positive"))  # fmt: skip
+    refused(make(jane, "Cntrb", **base), "amount", "amount-required", table.text("amount-required"))
     refused(make(jane, "Cntrb", accountId=acct["id"], amount="5"), "date", "date-missing",
-            "This field is required.")  # fmt: skip
+            table.text("date-missing"))  # fmt: skip
     bank = new_account(jane, name="Checking")
     out = add(jane, acct["id"], "-50.00", "2026-03-01")
     elsewhere = add(jane, bank["id"], "50.00", "2026-03-01")
     for t in (out, elsewhere):
         refused(make(jane, "Cntrb", accountId=acct["id"], transactionId=t["id"]),
-                "transactionId", "contribution-not-found", "No such contribution.")  # fmt: skip
+                "transactionId", "contribution-not-found",
+                 msg.text("contribution-not-found"))  # fmt: skip
     gone = add(jane, acct["id"], "70.00", "2026-03-01")
     assert remove(jane, "Txn", gone).status_code == 200
     for missing in (gone["id"], new_id("Txn")):
         refused(make(jane, "Cntrb", accountId=acct["id"], transactionId=missing), None,
-                "not-found", "Not found", 404)  # fmt: skip
+                "resource-not-found", msg.text("resource-not-found"), 404)  # fmt: skip
     dep = add(jane, acct["id"], "80.00", "2026-03-02")
     made(make(jane, "Cntrb", accountId=acct["id"], transactionId=dep["id"]))
-    refused(make(jane, "Cntrb", accountId=acct["id"], transactionId=dep["id"]),
-            "transactionId", "tagged", "Already tagged: change its tag.", 409)  # fmt: skip
+    refused(
+        make(jane, "Cntrb", accountId=acct["id"], transactionId=dep["id"]),
+        "transactionId",
+        "transaction-tagged-already",
+        msg.text("transaction-tagged-already"),
+        409,
+    )
 
 
 def test_a_qualified_expense_counts_in_the_year_paid_unless_another_is_given(jane):
@@ -209,11 +221,11 @@ def test_a_qualified_expenses_year_is_one_either_side_of_the_year_paid(jane):
 
     for year in (2028, 2024):
         refused(expense(year), "year", "year-too-far",
-                "Must be within a year of the year paid: 2025 to 2027.")  # fmt: skip
+                msg.text("year-too-far", {"first": 2025, "last": 2027}))  # fmt: skip
     before, after = made(expense(2025)), made(expense(2027))
     assert (before["year"], after["year"]) == (2025, 2027)
     refused(change(jane, "QExpn", after, date="2025-08-15"), "year", "year-too-far",
-            "Must be within a year of the year paid: 2024 to 2026.")  # fmt: skip
+            msg.text("year-too-far", {"first": 2024, "last": 2026}))  # fmt: skip
     listed = jane.get(f"/ui/api/accounts/{acct['id']}/withdrawals").json()["expenses"]
     kept = next(x for x in listed if x["id"] == after["id"])
     assert (kept["date"], kept["year"], kept["version"]) == ("2026-12-28", 2027, after["version"])
@@ -235,18 +247,22 @@ def test_a_qualified_expense_is_changed_and_stays_with_its_529(jane):
     assert [(x["id"], x["amount"]) for x in listed] == [(e["id"], "4200.00")]
     other = new_account(jane, name="Max's 529", type="529", institution="my529")
     refused(change(jane, "QExpn", e, accountId=other["id"]), "accountId", "expense-fixed",
-            "Cannot move an expense to another 529.")  # fmt: skip
+            msg.text("expense-fixed"))  # fmt: skip
     refused(change(jane, "QExpn", e, kind="car"), "kind", "expense-kind-invalid",
-            "Must be one of the qualified expenses.")  # fmt: skip
+            msg.text("expense-kind-invalid"))  # fmt: skip
     refused(
         change(jane, "QExpn", e, amount="0"),
         "amount",
         "amount-not-positive",
-        "Must be more than zero.",
+        msg.text("amount-not-positive"),
     )
     assert remove(jane, "QExpn", e).status_code == 200
     refused(
-        change(jane, "QExpn", e, amount="1"), None, "expense-not-found", "No such expense.", 404
+        change(jane, "QExpn", e, amount="1"),
+        None,
+        "expense-not-found",
+        msg.text("expense-not-found"),
+        404,
     )
 
 
@@ -319,11 +335,13 @@ def test_a_writer_who_cant_see_the_beneficiary_starts_their_projection_from_the_
     )
     zoe = {"kind": "person", "id": _private_person(john, "Zoe Smith")["id"]}
     refused(change(jane, "Prjct", more, inputs={**more["inputs"], "beneficiary": zoe}),
-            "inputs.beneficiary", "beneficiary-required", "Must say who it is for.")  # fmt: skip
+            "inputs.beneficiary", "beneficiary-required",
+             msg.text("beneficiary-required"))  # fmt: skip
     typed = {"kind": "typed", "amount": 1000}
     refused(make(jane, "Prjct", name="Zoe's", goal="education", builtOn=typed,
                  inputs={"beneficiary": zoe, **SCHOOLING, "monthly": 0, "fees": 0.1}),
-            "inputs.beneficiary", "beneficiary-required", "Must say who it is for.")  # fmt: skip
+            "inputs.beneficiary", "beneficiary-required",
+             msg.text("beneficiary-required"))  # fmt: skip
 
 
 def test_a_writer_changes_a_529_keeping_whom_it_names_though_they_cant_see_them(server, jane):
@@ -339,9 +357,9 @@ def test_a_writer_changes_a_529_keeping_whom_it_names_though_they_cant_see_them(
     assert (tagged["fiveYear"], tagged["contributor"]) == (True, f"person:{hidden['id']}")
     zoe = _private_person(john, "Zoe Smith")
     refused(change(jane, "EdPln", changed, beneficiaryId=zoe["id"]), "beneficiaryId",
-            "beneficiary-invalid", "Must be one of the household's people.")  # fmt: skip
+            "beneficiary-invalid", msg.text("beneficiary-invalid"))  # fmt: skip
     refused(change(jane, "Cntrb", tagged, contributor=f"person:{zoe['id']}"), "contributor",
-            "contributor-invalid", "Must be the owner or a person.")  # fmt: skip
+            "contributor-invalid", msg.text("contributor-invalid"))  # fmt: skip
 
 
 def test_the_goal_tab_finds_the_projection_for_its_beneficiary(server, jane):
@@ -371,7 +389,7 @@ def test_the_goal_tab_finds_the_projection_for_its_beneficiary(server, jane):
                         "retireAge": 65,
                     }
                 ],
-                "contribution": {"amount": 0, "growth": 0},
+                "contribution": {"taxable": 0, "growth": 0},
                 "horizonAge": 95,
                 "fees": 0.1,
             }
@@ -389,9 +407,15 @@ def test_a_plan_or_contribution_no_longer_there_is_not_found(jane):
     c = made(make(jane, "Cntrb", accountId=acct["id"], date="2026-02-01", amount="100"))
     assert remove(jane, "Cntrb", c).status_code == 200
     refused(change(jane, "Cntrb", c, fiveYear=True), None, "contribution-not-found",
-            "No such contribution.", 404)  # fmt: skip
+            msg.text("contribution-not-found"), 404)  # fmt: skip
     ghost = {**p, "id": new_id("EdPln")}
-    refused(change(jane, "EdPln", ghost, planName="x"), None, "not-found", "Not found", 404)
+    refused(
+        change(jane, "EdPln", ghost, planName="x"),
+        None,
+        "resource-not-found",
+        msg.text("resource-not-found"),
+        404,
+    )
 
 
 # ---- what a 529's lists count, and in what order (S1.8.2, S1.8.3) ----
@@ -863,7 +887,8 @@ def test_a_deposit_of_a_dollar_is_tagged_and_one_of_nothing_is_not(jane):
     assert made(make(jane, "Cntrb", accountId=acct["id"], transactionId=dollar["id"]))["id"]
     nothing = add(jane, acct["id"], "0.00", "2026-03-02")
     refused(make(jane, "Cntrb", accountId=acct["id"], transactionId=nothing["id"]),
-            "transactionId", "contribution-not-found", "No such contribution.")  # fmt: skip
+            "transactionId", "contribution-not-found",
+             msg.text("contribution-not-found"))  # fmt: skip
 
 
 def test_an_owners_tag_changed_to_no_one_is_refused(jane):
@@ -875,7 +900,7 @@ def test_an_owners_tag_changed_to_no_one_is_refused(jane):
     assert tag["contributor"] == "owner"
     for who in ("person:None", "OWNER"):
         refused(change(jane, "Cntrb", tag, contributor=who), "contributor",
-                "contributor-invalid", "Must be the owner or a person.")  # fmt: skip
+                "contributor-invalid", msg.text("contributor-invalid"))  # fmt: skip
     again = saved(change(jane, "Cntrb", tag, contributor="owner", fiveYear=True))
     assert (again["contributor"], again["fiveYear"]) == ("owner", True)
 
@@ -898,7 +923,7 @@ def test_a_deleted_or_missing_deposit_is_no_contribution_read_as_the_server(serv
         assert (err.field, err.code, err.message) == (
             "transactionId",
             "contribution-not-found",
-            "No such contribution.",
+            msg.text("contribution-not-found"),
         )
 
 
@@ -913,8 +938,7 @@ def test_a_tags_deposit_is_changed_on_the_transactions_tab_each_refused_at_its_f
     other = add(jane, acct["id"], "80.00", "2026-03-02")
     for field, value in (("transactionId", other["id"]), ("date", "2026-02-02"), ("amount", "5")):
         refused(change(jane, "Cntrb", tag_, **{field: value}), field, "contribution-fixed",
-                "Cannot change this contribution's deposit here: change it on the "
-                "Transactions tab.")  # fmt: skip
+                msg.text("contribution-fixed"))  # fmt: skip
 
 
 def test_an_owners_tag_is_changed_to_a_person_or_a_user_the_writer_sees(server, jane):
@@ -1003,7 +1027,7 @@ def test_the_goal_is_the_active_education_projection_for_the_beneficiary_else_th
     made(make(jane, "Prjct", name="A retirement", goal="retirement",
               builtOn={"kind": "typed", "taxable": 1000},
               inputs={"people": [{"personId": sam["id"], "retireAge": 65}],
-                      "contribution": {"amount": 0, "growth": 0}, "horizonAge": 95,
+                      "contribution": {"taxable": 0, "growth": 0}, "horizonAge": 95,
                       "fees": 0.1}))  # fmt: skip
     school = {
         "goal": "education",

@@ -59,9 +59,13 @@
   body.privacy .amt {
     filter: blur(7px);
   }
+  /* Reduced motion turns every transition and animation off (S12.8) but the loading
+     skeleton's fade, without which it would stay transparent (kit.css, S17.3.4). */
   @media (prefers-reduced-motion: reduce) {
     * {
       transition: none !important;
+    }
+    *:not(.skeleton-part) {
       animation: none !important;
     }
   }

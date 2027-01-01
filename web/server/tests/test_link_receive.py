@@ -4,13 +4,16 @@ S11.4, S11.9)."""
 import datetime as dt
 import hashlib
 
+import kept_words as stored
 import pytest
 from conftest import make_user
 from sqlalchemy import select
 
 from moolakata import clock, ids
+from moolakata import words as msg
 from moolakata.ids import SYSTEM
 from moolakata.links import changes, client, copy, keys, receive, sealed, signing
+from moolakata.said import Said
 from moolakata.store.entities.links import Link, LinkedItem, LinkFile
 from moolakata.store.entities.users import User
 
@@ -139,7 +142,11 @@ def _waiting(srv, link_id: str) -> dict[str, tuple]:
     """The link's documents not yet arrived: each id with its tries, why, and since when."""
     with srv.db.read(unscoped="test") as s:
         return {
-            f.fileId: (f.tries, f.error, f.missedAt and f.missedAt.replace(tzinfo=None))
+            f.fileId: (
+                f.tries,
+                stored.text_of(f, "error"),
+                f.missedAt and f.missedAt.replace(tzinfo=None),
+            )
             for f in s.scalars(select(LinkFile).where(LinkFile.linkId == link_id))
         }
 
@@ -362,10 +369,18 @@ def test_a_file_taken_stops_waiting_and_one_that_cant_be_fetched_waits_once_more
     with server.db.tx(unscoped="test") as s:
         for link_id in (a, b):
             s.add(LinkFile(linkId=link_id, fileId="Docmt_1", missedAt=EARLIER, tries=1))
-            s.add(LinkFile(linkId=link_id, fileId="Docmt_2", missedAt=EARLIER, tries=2, error="x"))
+            s.add(
+                LinkFile(
+                    linkId=link_id,
+                    fileId="Docmt_2",
+                    missedAt=EARLIER,
+                    tries=2,
+                    **stored.columns("error", "x"),
+                )
+            )
 
     def iter_file(srv, address, peer_key, file_id, digest_out, pins=None):
-        raise client.LinkError("unreachable", "peer.test did not answer.")
+        raise client.LinkError("unreachable", said="peer.test did not answer.")
 
     monkeypatch.setattr(client, "iter_file", iter_file)
     kept = receive.keep_delivered(server, a, [_sealed("Docmt_1")])
@@ -652,7 +667,7 @@ def _files(srv, link_id: str) -> dict[str, tuple]:
             f.fileId: (
                 sealed.staged_name(f.fileId) if f.missedAt is None else None,
                 f.tries,
-                f.error,
+                stored.text_of(f, "error"),
             )
             for f in s.scalars(select(LinkFile).where(LinkFile.linkId == link_id))
         }
@@ -669,7 +684,7 @@ def test_files_are_fetched_over_the_pinned_certificate_checked_and_moved_in_whol
     sealed length and hash, and moved whole into the hand-off under the name its id gives; one that
     fails leaves nothing behind, and stops none of the others."""
     link_id, src = _link(server, peerCert="pin-a", peerCertNext="pin-b", **KEYED)
-    cut = client.LinkError("unreachable", "peer.test did not answer.")
+    cut = client.LinkError("unreachable", said="peer.test did not answer.")
     calls = _peer_files(monkeypatch, {"Docmt_cut": cut, "Docmt_bare": OSError()})
     entries = [_entry(f) for f in ("Docmt_cut", "Docmt_ok", "Docmt_bare")]
     failed = receive.take(server, link_id, src.change(1, fetch=entries))
@@ -684,7 +699,7 @@ def test_files_are_fetched_over_the_pinned_certificate_checked_and_moved_in_whol
         _sealed("Docmt_ok")
     )
     assert got["Docmt_cut"] == (None, 1, "peer.test did not answer.")
-    assert got["Docmt_bare"] == (None, 1, "File Docmt_bare.pdf could not be kept (OSError).")
+    assert got["Docmt_bare"] == (None, 1, msg.text("file-unkept", {"name": "Docmt_bare.pdf"}))
     fetching = copy.server_folder(server.config.data_dir, link_id, "fetching")
     assert list(fetching.iterdir()) == [], "nothing half fetched is left"
 
@@ -704,15 +719,13 @@ def test_a_file_that_does_not_match_its_registry_is_fetched_again_by_its_name(
     _peer_files(monkeypatch, {"Docmt_1": answer})
     receive.take(server, link_id, src.change(1, fetch=[_entry("Docmt_1")]))
     blob, tries, why = _files(server, link_id)["Docmt_1"]
-    said = (
-        "File Docmt_1.pdf came with no signature."
-        if answer == "unsigned"
-        else "File Docmt_1.pdf came damaged, not as its registry names it: it is fetched again."
+    said = msg.text(
+        "file-unsigned" if answer == "unsigned" else "file-damaged", {"name": "Docmt_1.pdf"}
     )
     assert (blob, tries, why) == (None, 1, said)
     assert _staged(server, link_id) == []
     if answer != "unsigned":
-        assert _row(server, link_id).refusal == said
+        assert stored.text_of(_row(server, link_id), "refusal") == said
     _peer_files(monkeypatch, {})
     assert receive.fetch_missing(server, link_id) == 1
     assert _files(server, link_id)["Docmt_1"][1:] == (0, None)
@@ -838,7 +851,7 @@ def test_files_not_yet_arrived_are_asked_again_the_longest_waiting_first_a_few_a
             sealedSha256=e["sealedSha256"],
             missedAt=at(minute),
             tries=1,
-            error="x",
+            **stored.columns("error", "x"),
             **more,
         )
 
@@ -853,7 +866,7 @@ def test_files_not_yet_arrived_are_asked_again_the_longest_waiting_first_a_few_a
         s.add(row(b, "Docmt_old", -1))
     staged = copy.private(server.config.data_dir, a, "handoff", "files")
     (staged / sealed.staged_name("Docmt_kept")).write_bytes(b"x")
-    cut = client.LinkError("unreachable", "peer.test did not answer.")
+    cut = client.LinkError("unreachable", said="peer.test did not answer.")
     calls = _peer_files(monkeypatch, {"Docmt_a": cut})
     assert receive.fetch_missing(server, a, tried={"Docmt_tried"}) == 2
     assert [f for f, _ in calls] == ["Docmt_a", "Docmt_c", "Docmt_b"]
@@ -906,7 +919,9 @@ def test_files_staged_wait_while_no_worker_can_run_and_a_bad_one_named_by_no_rec
     monkeypatch.setattr(server.copies, "get", lambda lid, for_person=True: object())
 
     def cannot(srv, link):
-        raise workers.WindowError(409, "cant-show", "downloading it")
+        raise workers.WindowError(
+            409, "cant-show", Said("notice.release-downloading", {"peer": [], "version": "1"})
+        )
 
     monkeypatch.setattr(workers, "opened", cannot)
     receive.place_arrived(server, link_id)

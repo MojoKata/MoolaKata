@@ -3,6 +3,7 @@ and realized gain; and an option trade's steps through buys, sales, contracts mo
 and adjustments, with what it notes of them."""
 
 import datetime as dt
+from decimal import Decimal
 
 import pytest
 from conftest import make_user, sign_in
@@ -12,6 +13,7 @@ from test_adjusted import _split_msft
 from test_positions import T0, _option, trade
 
 from moolakata import clock
+from moolakata import words as msg
 
 
 @pytest.fixture
@@ -159,12 +161,12 @@ def _refused(r):
         (
             "sell-to-open",
             "buy-to-open",
-            "Not this way: this account is short 2 of these. Record Buy to Close.",
+            msg.text("side-held-other", {"side": "short", "count": 2, "close": "Buy to Close"}),
         ),
         (
             "buy-to-open",
             "sell-to-open",
-            "Not this way: this account is long 2 of these. Record Sell to Close.",
+            msg.text("side-held-other", {"side": "long", "count": 2, "close": "Sell to Close"}),
         ),
     ],
 )
@@ -178,7 +180,7 @@ def test_a_trade_to_open_against_the_contract_held_the_other_way_is_refused(
     _option(jane, brk, opened, "2026-09-01", "1.00", contracts="2")
     r = option_trade(jane, brk, "2026-09-02", kind, "msft", "put", "480", "2026-11-20", "1",
                      "1.00", "0")  # fmt: skip
-    assert _refused(r) == [("kind", "held-other-way", words)]
+    assert _refused(r) == [("kind", "side-held-other", words)]
     close = "buy-to-close" if opened == "sell-to-open" else "sell-to-close"
     # Each typed after the one before, as the lots take a day's trades.
     clock.fix(T0 + dt.timedelta(hours=1))
@@ -202,10 +204,13 @@ def test_a_trade_recorded_late_that_leaves_a_later_open_against_it_is_refused(ja
     _option(jane, brk, "sell-to-close", "2026-09-06", "2.00")
     r = option_trade(jane, brk, "2026-09-01", "sell-to-open", "msft", "put", "480",
                      "2026-11-20", "2", "3.00", "0")  # fmt: skip
-    assert _refused(r) == [("kind", "held-not-enough",
-                            "Not enough held: this would leave the account short when it buys "
-                            "these to open on "
-                            "Sep 5, 2026.")]  # fmt: skip
+    assert _refused(r) == [
+        (
+            "kind",
+            "held-not-enough",
+            msg.text("held-not-enough", {"side": "short", "verb": "buys", "when": "Sep 5, 2026"}),
+        )
+    ]
     _option(jane, brk, "sell-to-open", "2026-09-07", "3.00")
     assert [x[1:6] for x in _trades(jane)] == [
         ("long", "1.0", "2026-09-05", "2026-09-06", "sold"),
@@ -221,10 +226,13 @@ def test_a_move_in_that_leaves_a_later_open_against_it_is_refused(jane):
     put = _held(jane)["MSFT 20NOV26 480 P"]
     r = make(jane, "Txn", accountId=brk, date="2026-09-02", amount="0.00", kind="transfer-in",
              instrumentId=put, quantity="1", fees="0")  # fmt: skip
-    assert _refused(r) == [("quantity", "held-not-enough",
-                            "Not enough held: this would leave the account long when it sells "
-                            "these to open on "
-                            "Sep 5, 2026.")]  # fmt: skip
+    assert _refused(r) == [
+        (
+            "quantity",
+            "held-not-enough",
+            msg.text("held-not-enough", {"side": "long", "verb": "sells", "when": "Sep 5, 2026"}),
+        )
+    ]
 
 
 def test_a_delete_that_leaves_a_later_open_against_the_contract_is_refused(jane):
@@ -238,10 +246,13 @@ def test_a_delete_that_leaves_a_later_open_against_the_contract_is_refused(jane)
     later = saved(option_trade(jane, brk, "2026-09-03", "sell-to-open", "msft", "put", "480",
                                "2026-11-20", "1", "3.00", "0"))  # fmt: skip
     r = remove(jane, "Txn", close)
-    assert _refused(r) == [(None, "held-not-enough",
-                            "Not enough held: this would leave the account long when it sells "
-                            "these to open on "
-                            "Sep 3, 2026.")]  # fmt: skip
+    assert _refused(r) == [
+        (
+            None,
+            "held-not-enough",
+            msg.text("held-not-enough", {"side": "long", "verb": "sells", "when": "Sep 3, 2026"}),
+        )
+    ]
     assert remove(jane, "Txn", later).status_code == 200
     close = jane.get(f"/ui/api/transactions/{close['id']}").json()
     assert remove(jane, "Txn", close).status_code == 200
@@ -324,9 +335,13 @@ def test_a_trade_on_the_old_contract_the_day_it_is_adjusted_comes_before_the_adj
     clock.fix(T0 + dt.timedelta(hours=3))
     r = option_trade(jane, other, "2026-10-05", "buy-to-open", "msft", "put", "480",
                      "2026-11-20", "2", "1.00", "0")  # fmt: skip
-    assert _refused(r) == [("kind", "held-other-way",
-                            "Not this way: this account is short 1 of these. Record Buy to "
-                            "Close.")]  # fmt: skip
+    assert _refused(r) == [
+        (
+            "kind",
+            "side-held-other",
+            msg.text("side-held-other", {"side": "short", "count": 1, "close": "Buy to Close"}),
+        )
+    ]
 
 
 def test_a_contract_adjusted_twice_is_one_trade_through_both(jane):
@@ -405,7 +420,7 @@ def test_a_close_dated_before_its_open_is_refused(jane):
     r = option_trade(jane, brk, "2026-09-04", "buy-to-close", "msft", "put", "480",
                      "2026-11-20", "1", "1.00", "0")  # fmt: skip
     assert r.status_code == 422, r.text
-    assert r.json()["errors"][0]["code"] == "nothing-to-close"
+    assert r.json()["errors"][0]["code"] == "close-contracts-not-held"
     r = option_trade(jane, brk, "2026-09-05", "buy-to-close", "msft", "put", "480",
                      "2026-11-20", "1", "1.00", "0")  # fmt: skip
     assert r.status_code == 200, r.text
@@ -432,7 +447,6 @@ def test_a_kind_grouping_or_year_not_offered_is_refused(jane, path, params):
 
 def _trade_op(acct, day, kind, strike="480", contracts="1"):
     """An option trade as one op of a save, as its dialog's draft records it (S3.2)."""
-    from decimal import Decimal
 
     from edits import _op
 
@@ -459,8 +473,8 @@ def test_each_trade_of_a_save_is_held_one_way_not_only_the_first(jane):
     assert _refused(r) == [
         (
             "kind",
-            "held-other-way",
-            "Not this way: this account is short 1 of these. Record Buy to Close.",
+            "side-held-other",
+            msg.text("side-held-other", {"side": "short", "count": 1, "close": "Buy to Close"}),
         )
     ]
     assert r.json()["errors"][0]["id"] == second["id"]
@@ -503,7 +517,11 @@ def test_each_move_out_of_a_save_is_held_to_what_the_account_holds(jane):
 
     r = _save(jane, out("MSFT 20NOV26 500 P", "1"), out("MSFT 20NOV26 480 P", "2"))
     assert _refused(r) == [
-        ("quantity", "more-than-held", "Too many: the account holds 1 long contracts of it.")
+        (
+            "quantity",
+            "contracts-above-held",
+            msg.text("contracts-above-held", {"held": 1, "side": "long"}),
+        )
     ]
 
 
@@ -523,10 +541,13 @@ def test_deletes_in_two_accounts_are_each_kept_one_way(jane):
     ops = [{"op": "delete", "entity": "Txn", "id": x["id"], "version": x["version"]}
            for x in (harmless, close)]  # fmt: skip
     r = _save(jane, *ops)
-    assert _refused(r) == [(None, "held-not-enough",
-                            "Not enough held: this would leave the account long when it sells "
-                            "these to open on "
-                            "Sep 3, 2026.")]  # fmt: skip
+    assert _refused(r) == [
+        (
+            None,
+            "held-not-enough",
+            msg.text("held-not-enough", {"side": "long", "verb": "sells", "when": "Sep 3, 2026"}),
+        )
+    ]
 
 
 def test_an_adjusted_contract_takes_the_side_every_kind_of_step_left_its_old_one(jane):

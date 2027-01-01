@@ -221,7 +221,7 @@ def sign_in(body: SignIn, request: Request):
                     admin, token = _signed_in(s, user, address=address, svc=srv.services)
     if failed:
         # Committed above: failures and lockouts stay in Activity.
-        raise Problem(401, "bad-credentials")
+        raise Problem(401, "sign-in-credentials-wrong")
     if two_step:
         return JSONResponse(TwoStepNeeded(twoStepToken=two_step).model_dump(), status_code=202)
     set_cookie(request, token)
@@ -598,7 +598,7 @@ def events(request: Request, c: Caller = Depends(caller_quiet)):
 
     hello = {"version": srv.version, "badges": srv.badges(c)}
     return StreamingResponse(
-        stream(srv.events, sub, hello, ended, seconds=srv.stream_seconds),
+        stream(srv.events, sub, hello, ended, seconds=srv.stream_seconds, receive=request.receive),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
     )

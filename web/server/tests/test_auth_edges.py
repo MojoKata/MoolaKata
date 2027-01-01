@@ -71,7 +71,7 @@ def _group_row(admin_client, group_id: str) -> dict:
     )
 
 
-LINK_GONE = "This link has expired or was already used."
+LINK_GONE = table.text("link-not-valid")
 
 
 # ---------- one-time links (S10.1.3, S10.1.5) ----------
@@ -106,7 +106,13 @@ def test_a_reset_checks_the_new_password_and_mails_only_an_address(client, serve
     u = make_user(server, "rae")
     token = _token(server, u.id, "reset")
     r = client.post("/ui/api/password-reset/confirm", json={"token": token, "password": "short"})
-    refused(r, 422, "password", "password-too-short", "Must be at least 12 characters.")
+    refused(
+        r,
+        422,
+        "password",
+        "password-too-short",
+        table.text("password-too-short", {"min_length": 12}),
+    )
     _set(server, u.id, email=None)
     sent = len(mails(server))
     r = client.post("/ui/api/password-reset/confirm", json={"token": token, "password": NEW_PW})
@@ -124,7 +130,7 @@ def test_a_change_of_password_refuses_a_poor_new_one_at_its_field(server):
         422,
         "newPassword",
         "password-too-common",
-        "Too common: this password is on the list of the most common ones. Choose another.",
+        table.text("password-too-common"),
     )
     assert sign_in(server, "pat")  # the password stands
 
@@ -139,7 +145,7 @@ def test_a_new_password_past_1024_characters_is_refused(server):
         422,
         "newPassword",
         "password-too-long",
-        "Must be at most 1,024 characters.",
+        table.text("password-too-long"),
     )
     body["newPassword"] = "x" * 1024
     assert c.post("/ui/api/profile/password", json=body).status_code == 204
@@ -166,7 +172,7 @@ def test_a_blank_login_matches_nobody(client, server):
     with server.db.read(unscoped="test") as s:
         assert accounts.by_login(s, "   ") is None
     r = client.post("/ui/api/session", json={"login": "  ", "password": PW})
-    refused(r, 422, "login", "login-missing", "This field is required.")
+    refused(r, 422, "login", "login-missing", table.text("login-missing"))
 
 
 def test_too_many_password_asks_from_an_address_are_slowed_to_a_stop(client, server):
@@ -186,7 +192,7 @@ def test_password_asks_count_against_the_address_they_come_from_with_the_words_s
     for _ in range(asks.limit):
         asks.hit("127.0.0.1")
     r = client.post("/ui/api/password-reset/confirm", json={"token": "x", "password": NEW_PW})
-    problem(r, 429, "rate-limited", "Too many attempts. Try again in a moment.")
+    problem(r, 429, "rate-limited", table.text("rate-limited", {"what": "attempts"}))
     assert asks.seconds - 10 < int(r.headers["retry-after"]) <= asks.seconds
     assert asks.count("127.0.0.1") == asks.limit, "a refused ask is not counted"
 
@@ -333,7 +339,7 @@ def test_a_code_for_someone_made_inactive_meanwhile_is_refused(server):
     with server.db.tx(unscoped="test") as s:
         s.scalars(select(User).where(User.username == "oda")).one().active = False
     r = b.post("/ui/api/session/two-step", json={"token": token, "code": code(seed)})
-    problem(r, 403, "account-disabled", "This account is disabled: ask an admin to enable it.")
+    problem(r, 403, "account-disabled", table.text("account-disabled"))
     b.__exit__(None, None, None)
 
 
@@ -375,14 +381,14 @@ def test_two_step_refuses_steps_out_of_order(server):
         409,
         None,
         "two-step-off",
-        "Cannot make new codes: two-step sign-in is off.",
+        table.text("two-step-off"),
     )
     refused(
         c.post("/ui/api/profile/two-step/confirm", json={"code": "123456"}),
         409,
         None,
         "two-step-not-started",
-        "Cannot confirm yet: start setting up two-step sign-in first.",
+        table.text("two-step-not-started"),
     )
     _set(server, u.id, email=None)
     sent = len(mails(server))
@@ -392,8 +398,8 @@ def test_two_step_refuses_steps_out_of_order(server):
         c.post("/ui/api/profile/two-step"),
         409,
         None,
-        "two-step-on",
-        "Two-step sign-in is already on.",
+        "two-step-on-already",
+        table.text("two-step-on-already"),
     )
 
 
@@ -449,8 +455,7 @@ def test_a_username_is_its_shape_and_stays(admin_client, server):
         422,
         "username",
         "username-invalid",
-        "Must be 2 to 32 lowercase letters, digits, dots, dashes or underscores, starting with "
-        "a letter or digit.",
+        table.text("username-invalid"),
     )
     u = make_user(server, "uma")
     refused(
@@ -458,7 +463,7 @@ def test_a_username_is_its_shape_and_stays(admin_client, server):
         422,
         "username",
         "username-fixed",
-        "Cannot change a user's username.",
+        table.text("username-fixed"),
     )
 
 
@@ -468,20 +473,19 @@ def test_a_joined_users_email_is_theirs_to_change(admin_client, server):
         change(admin_client, "User", _row(admin_client, u.id), email="val@else.lan"),
         409,
         "email",
-        "email-change-by-user",
-        "Cannot change this user's email address here: once a user has joined, only they "
-        "change it.",
+        "email-joined-user-only",
+        table.text("email-joined-user-only"),
     )
 
 
 def test_a_user_and_a_group_stay_made_inactive_not_deleted(admin_client, server):
     u = make_user(server, "wes")
     r = remove(admin_client, "User", _row(admin_client, u.id))
-    refused(r, 422, None, "user-delete", "Cannot delete a user: make them inactive.")
+    refused(r, 422, None, "user-delete-refused", table.text("user-delete-refused"))
     g = make(admin_client, "Group", name="Lodgers", memberIds=[], active=False).json()
     assert g["active"] is False, "made inactive at once"
     r = remove(admin_client, "Group", g)
-    refused(r, 422, None, "group-delete", "Cannot delete a group: make it inactive.")
+    refused(r, 422, None, "group-delete-refused", table.text("group-delete-refused"))
 
 
 def test_an_admin_sets_a_users_groups_from_their_row(admin_client, server):
@@ -530,12 +534,12 @@ def test_a_users_groups_are_groups_here(admin_client, server):
     u = make_user(server, "cal")
     r = change(admin_client, "User", _row(admin_client, u.id),
                groupIds={"add": ["Group_00000000000000000000000001"], "remove": []})  # fmt: skip
-    save_refused(r, 422, "groupIds", "group-unknown", "Must be existing groups.")
+    save_refused(r, 422, "groupIds", "group-unknown", table.text("group-unknown"))
 
 
 def test_a_group_of_someone_unknown_is_refused(admin_client):
     r = make(admin_client, "Group", name="Ghosts", memberIds=["User_00000000000000000000000000"])
-    refused(r, 422, "memberIds", "user-unknown", "Must be existing users.")
+    refused(r, 422, "memberIds", "user-unknown", table.text("user-unknown"))
 
 
 def test_reactivation_tells_the_user_by_email(admin_client, server):
@@ -563,10 +567,15 @@ def test_reactivation_tells_the_user_by_email(admin_client, server):
 
 def test_a_user_or_group_that_isnt_here_is_not_found(admin_client):
     nobody = "User_00000000000000000000000000"
-    problem(admin_client.post(f"/ui/api/users/{nobody}/invitation"), 404, "not-found", "Not found")
+    problem(
+        admin_client.post(f"/ui/api/users/{nobody}/invitation"),
+        404,
+        "resource-not-found",
+        table.text("resource-not-found"),
+    )
     r = change(admin_client, "Group", {"id": "Group_00000000000000000000000001", "version": 1},
                name="Gone")  # fmt: skip
-    assert r.status_code == 404 and r.json()["errors"][0]["code"] == "not-found"
+    assert r.status_code == 404 and r.json()["errors"][0]["code"] == "resource-not-found"
 
 
 # ---------- sign-up's approval (S10.1.4) ----------
@@ -597,10 +606,10 @@ def _waiting(server, username: str, email: str) -> str:
 def test_an_approval_after_the_address_joined_otherwise_is_refused(admin_client, server):
     rid = _waiting(server, "erin", "erin@shaw.family")
     r = admin_client.post(f"/ui/api/signup-requests/{rid}/approve", json={"groupIds": ["Group_0"]})
-    refused(r, 422, "groupIds", "group-unknown", "Must be existing groups.")
+    refused(r, 422, "groupIds", "group-unknown", table.text("group-unknown"))
     make_user(server, "erin2", email="erin@shaw.family")
     r = admin_client.post(f"/ui/api/signup-requests/{rid}/approve", json={"groupIds": []})
-    refused(r, 409, None, "email-taken", "erin@shaw.family already has an account.")
+    refused(r, 409, None, "email-taken", table.text("email-taken", {"email": "erin@shaw.family"}))
 
 
 def test_a_request_approved_into_the_admins_gets_each_alert_by_email(admin_client, server):
@@ -653,16 +662,14 @@ def test_a_tokens_scope_is_one_of_two_and_a_token_is_never_changed(server):
     make_user(server, "tia")
     c = sign_in(server, "tia")
     r = make(c, "Token", name="Claude", scope="some", days=30)
-    save_refused(
-        r, 422, "scope", "scope-invalid", "Must be everything you can see, or chosen items."
-    )
+    save_refused(r, 422, "scope", "scope-invalid", table.text("scope-invalid"))
     t = make(c, "Token", name="Claude", scope="all", days=30).json()
     save_refused(
         change(c, "Token", t, name="Other"),
         422,
         None,
         "token-fixed",
-        "A token is not changed: revoke it and make another.",
+        table.text("token-fixed"),
     )
 
 
@@ -673,23 +680,24 @@ def test_a_tokens_scope_is_one_of_two_and_a_token_is_never_changed(server):
     ("fields", "field", "code", "message"),
     [
         ({"displayName": "x" * 81}, "displayName", "name-too-long",
-         "At most 80 characters."),
-        ({"sex": "other"}, "sex", "sex-invalid", "Must be female or male."),
+         table.text("name-too-long", {"most": 80})),
+        ({"sex": "other"}, "sex", "sex-invalid", table.text("sex-invalid")),
         ({"birthMonth": 4, "birthDay": None}, "birthDay", "birthday-no-day",
-         "Must have a day."),
+         table.text("birthday-no-day")),
         ({"birthMonth": None, "birthDay": 4}, "birthMonth", "birthday-no-month",
-         "Must have a month."),
+         table.text("birthday-no-month")),
         ({"birthMonth": 13, "birthDay": 1}, "birthMonth", "birthday-month-invalid",
-         "Must be a month, 1 to 12."),
+         table.text("birthday-month-invalid")),
         ({"birthMonth": 2, "birthDay": 0}, "birthDay", "birthday-not-in-month",
-         "Must be a day that month has."),
+         table.text("birthday-not-in-month")),
         ({"birthMonth": 2, "birthDay": 30}, "birthDay", "birthday-not-in-month",
-         "Must be a day that month has."),
+         table.text("birthday-not-in-month")),
         ({"alertEmails": "hourly"}, "alertEmails", "choice-invalid",
-         "Must be each alert, a daily summary or none."),
-        ({"bitcoinUnit": "mbtc"}, "bitcoinUnit", "sats-choice-invalid", "Must be BTC or sats."),
+         table.text("choice-invalid")),
+        ({"bitcoinUnit": "mbtc"}, "bitcoinUnit", "sats-choice-invalid",
+         table.text("sats-choice-invalid")),
         ({"avatar": "data:image/png;base64," + "A" * 300_000}, "avatar", "avatar-invalid",
-         "Must be a PNG, JPEG or WebP image of up to 192 KB."),
+         table.text("avatar-invalid")),
     ],
 )  # fmt: skip
 def test_profile_refuses_each_field_at_its_own(server, fields, field, code, message):
@@ -723,14 +731,14 @@ def test_a_session_that_outlives_its_users_access_is_refused_and_ended(server):
         c.get("/ui/api/profile"),
         401,
         "account-disabled",
-        "This account is disabled: ask an admin to enable it.",
+        table.text("account-disabled"),
     )
     for x in (c, other):
         problem(
             x.get("/ui/api/profile"),
             401,
-            "not-signed-in",
-            "You are not signed in: sign in to continue.",
+            "request-not-signed-in",
+            table.text("request-not-signed-in"),
         )
 
 
@@ -846,7 +854,7 @@ def test_a_sign_up_while_it_is_closed_is_refused_and_dev_mode_needs_no_mail(serv
         assert (closed.value.status, closed.value.code, closed.value.detail) == (
             403,
             "signup-off",
-            "Sign-up is not open on this server.",
+            table.text("signup-off"),
         )
         settings.put(s, "signupEnabled", True, SYSTEM)
         assert signup.must_be_open(s, dev=True) == ["shaw.family"]
@@ -914,10 +922,7 @@ def _sign_up(s, svc, **fields) -> None:
     signup.request(s, svc, **form)
 
 
-USERNAME_SHAPE = (
-    "Must be 2 to 32 lowercase letters, digits, dots, dashes or underscores, starting with a "
-    "letter or digit."
-)
+USERNAME_SHAPE = table.text("username-invalid")
 
 
 @pytest.mark.parametrize(
@@ -925,7 +930,7 @@ USERNAME_SHAPE = (
     [
         (
             {"email": "erin.shaw.family"},
-            [("email", "email-invalid", "Must be an email address.")],
+            [("email", "email-invalid", table.text("email-invalid"))],
         ),
         (
             {"username": "", "email": "erin@elsewhere.lan", "sex": "other"},
@@ -933,10 +938,10 @@ USERNAME_SHAPE = (
                 ("username", "username-invalid", USERNAME_SHAPE),
                 (
                     "email",
-                    "email-domain",
-                    "Must be an address at shaw.family, home.lan: sign-up is open to those only.",
+                    "email-domain-other",
+                    table.text("email-domain-other", {"domains": "shaw.family, home.lan"}),
                 ),
-                ("sex", "sex-invalid", "Must be female or male."),
+                ("sex", "sex-invalid", table.text("sex-invalid")),
             ],
         ),
     ],
@@ -1080,7 +1085,7 @@ def test_a_taken_username_is_refused_at_its_field_with_the_words_shown(server, f
             signup.confirm(s, token)
         assert taken.value.status == 422
         assert [(e.field, e.code, e.message) for e in taken.value.errors] == [
-            ("username", "username-taken", "Already taken: choose another username.")
+            ("username", "username-taken", table.text("username-taken"))
         ]
         assert (req.status, req.confirmTokenHash) == ("confirming", digest(token))
 
@@ -1126,7 +1131,7 @@ def test_a_request_not_waiting_for_a_decision_is_not_found_with_the_words_shown(
         assert (missing.value.status, missing.value.code, missing.value.detail) == (
             404,
             "request-not-waiting",
-            "That request is not waiting for a decision.",
+            table.text("request-not-waiting"),
         )
 
 
@@ -1170,17 +1175,14 @@ def test_a_username_taken_since_the_request_is_refused_with_the_words_shown(serv
         req = _request(s, "erin@shaw.family", "waiting", T0)
         with pytest.raises(Problem) as taken:
             signup.approve(s, dev_services(server), _deciding(s), req.id, [])
-        words = (
-            "Already taken: the username erin was taken since the request was made. Reject it, "
-            "and ask them to choose another."
-        )
+        words = table.text("request-username-taken", {"username": "erin"})
         assert (taken.value.status, taken.value.code, taken.value.detail) == (
             409,
-            "username-taken-since",
+            "request-username-taken",
             words,
         )
         assert [(e.field, e.code, e.message) for e in taken.value.errors] == [
-            (None, "username-taken-since", words)
+            (None, "request-username-taken", words)
         ]
         assert req.status == "waiting"
     assert mails(server) == []
@@ -1395,13 +1397,15 @@ def test_a_profile_takes_each_value_on_its_bounds(server, values):
     ("values", "field", "code", "message"),
     [
         ({"displayName": "Vic\tB"}, "displayName", "name-not-one-line",
-         "Must be a name on one line, without tabs or control characters."),
+         table.text("name-not-one-line")),
         ({"birthMonth": 1, "birthDay": 32}, "birthDay", "birthday-not-in-month",
-         "Must be a day that month has."),
-        ({"birthYear": 1899}, "birthYear", "profile-year-invalid", "Must be a year, such as 1979."),
-        ({"birthYear": 2101}, "birthYear", "profile-year-invalid", "Must be a year, such as 1979."),
+         table.text("birthday-not-in-month")),
+        ({"birthYear": 1899}, "birthYear", "profile-year-invalid",
+         table.text("profile-year-invalid")),
+        ({"birthYear": 2101}, "birthYear", "profile-year-invalid",
+         table.text("profile-year-invalid")),
         ({"activeBudgetId": None}, "activeBudgetId", "budget-required",
-         "This field is required."),
+         table.text("budget-required")),
     ],
 )  # fmt: skip
 def test_a_profile_refuses_a_value_past_its_bounds_at_its_field_with_the_words_shown(

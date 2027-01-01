@@ -13,12 +13,12 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import false, select
 from sqlalchemy.orm import Session
 
-from .. import access, activity, budgets, clock, ids
+from .. import access, activity, budgets, clock, ids, words
 from ..access import Perms
 from ..budgets import plan, recurring
 from ..budgets.totals import Source
 from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all, text_problems
-from ..money import grouped, to_cent
+from ..money import to_cent
 from ..store import scoping
 from ..store.entities.accounts import Account, Category, Transaction
 from ..store.entities.budgets import Budget, BudgetAccount, BudgetLine, BudgetMove
@@ -965,7 +965,7 @@ def _line_create(ctx, record_id: str, body: LineIn) -> None:
 def _line_editable(ctx, record_id: str) -> BudgetLine:
     ln = ctx.s.get(BudgetLine, record_id)
     if ln is None or ln.deleted:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     access.budget(ctx.s, ctx.caller.id, ln.budgetId, "write")
     return ln
 
@@ -989,7 +989,7 @@ def _line_update(ctx, ln: BudgetLine, body: LineIn) -> None:
         raise refuse("categoryId", "line-fixed")
     b, month = _line_checked(ctx, body)
     if month < ln.fromMonth:
-        raise refuse("fromMonth", "month-earlier")
+        raise refuse("fromMonth", "from-month-before-line")
     values = _values(body)
     stops = (values["out"] and not ln.out) or (ln.target is not None and values["target"] is None)
     if stops:
@@ -999,8 +999,7 @@ def _line_update(ctx, ln: BudgetLine, body: LineIn) -> None:
             # An envelope's balance is money set aside: with only its target off, it stays in
             # the envelope, now an ordinary line (S7.10.3, S7.13.3).
             kept = b.method == "envelope" and not values["out"]
-            then = "it stays in the envelope" if kept else "it stops being kept"
-            ctx.ask("balance-dropped", f"{label} holds {grouped(held)}: {then}.")
+            ctx.ask("question.reserve-ended", label=label, held=held, kept="yes" if kept else "no")
     if month == ln.fromMonth:
         for f, v in values.items():
             setattr(ln, f, v)
@@ -1031,7 +1030,7 @@ def _line_update(ctx, ln: BudgetLine, body: LineIn) -> None:
 
 
 def _line_delete(ctx, ln: BudgetLine) -> None:
-    raise refuse(None, "plan-line-delete")
+    raise refuse(None, "plan-line-delete-refused")
 
 
 def _line_read(ctx, record_id: str) -> LineOut:
@@ -1138,7 +1137,7 @@ def _move(s, c: Caller, b: Budget, body: MoveIn, move_id: str) -> BudgetMove:
     ):
         raise refuse("toCategoryId", "move-invalid")
     if body.amount <= 0:
-        raise refuse("amount", "amount-nothing")
+        raise refuse("amount", "amount-not-above-zero")
     if body.note is not None and len(body.note) > 200:
         raise refuse("note", "note-too-long")
     mv = BudgetMove(
@@ -1375,7 +1374,7 @@ def _give_landed(s, c: Caller, b: Budget, body, move_id: str) -> BudgetMove:
     h = {x.accountId: x for x in found}.get(t.accountId)
     if h is None:
         # Money is landed only where reserves are held (S7.10.5).
-        raise refuse("transactionId", "no-reserve-held")
+        raise refuse("transactionId", "transaction-reserve-not-held")
     own = body.toCategoryId is None
     free = next((x.free for x in h.unassigned if x.transactionId == t.id), None)
     if free is None and own:
@@ -1996,14 +1995,12 @@ def _targets_off(ctx, b: Budget) -> None:
             for ln in reserves]  # fmt: skip
     held = sorted((label, amount) for label, amount in held if amount)
     if held:
-        names = ", ".join(f"{label} holds {grouped(amount)}" for label, amount in held)
-        then = (
-            "the balances stay in their envelopes"
-            if b.method == "envelope"
-            else "the balances stop being kept"
+        ctx.ask(
+            "question.reserves-ended",
+            month=month,
+            envelope="yes" if b.method == "envelope" else "no",
+            balances=[words.entry("note.reserve-holds", label=x, held=v) for x, v in held],
         )
-        when = f"{month:%B %Y}"
-        ctx.ask("balance-dropped", f"Every target comes off from {when}: {names}; {then}.")
     for ln in [*reserves, *later]:
         if ln.fromMonth >= month:
             ln.target, ln.heldInId = None, None
@@ -2135,7 +2132,7 @@ def _ba_checked(ctx, body: BudgetAccountRecord, record_id: str) -> Budget:
         if v is not None and v.day != 1:
             raise refuse(f, "month-not-first-day")
     if body.fromMonth and body.untilMonth and body.untilMonth < body.fromMonth:
-        raise refuse("untilMonth", "months-order")
+        raise refuse("untilMonth", "months-out-of-order")
     mine = budgets.Span(body.accountId, body.fromMonth, body.untilMonth)
     for other in _ba_rows(ctx.s, b):
         if other.id == record_id or other.accountId != body.accountId:
@@ -2173,7 +2170,7 @@ def _ba_create(ctx, record_id: str, body: BudgetAccountRecord) -> None:
 def _ba_editable(ctx, record_id: str) -> BudgetAccount:
     m = ctx.s.get(BudgetAccount, record_id)
     if m is None or m.deleted:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     access.budget(ctx.s, ctx.caller.id, m.budgetId, "write")
     return m
 

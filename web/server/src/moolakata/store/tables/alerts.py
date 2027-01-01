@@ -5,7 +5,7 @@ out of the list after 90 days (schema.md §4.4)."""
 from sqlalchemy import Column, ForeignKey, Index, Text, UniqueConstraint, text
 
 from ..types import UtcTimestamp
-from ._base import Seen, exception
+from ._base import Seen, exception, said
 
 Alert = exception(
     "Alert",
@@ -15,8 +15,10 @@ Alert = exception(
     Column("causeKey", Text, nullable=False),
     # Who it is for: one user, or every admin when null.
     Column("userId", Text, ForeignKey("User.id")),
-    Column("title", Text, nullable=False),
-    Column("about", Text, nullable=False, server_default=text("''")),
+    # Its words by their code and values (JSON), made where it is read, and as they were made
+    # when it was raised (S17.3.11).
+    *said("title", required=True),
+    *said("about"),
     Column("link", Text),
     Column("fix", Text),
     Column("icon", Text, nullable=False, server_default=text("'alert'")),
@@ -24,7 +26,7 @@ Alert = exception(
     Column("seenSince", UtcTimestamp, nullable=False),
     Column("openedAt", UtcTimestamp),
     Column("resolvedAt", UtcTimestamp),
-    Column("resolution", Text),
+    *said("resolution"),  # how it was resolved
     Index("ix_Alert_causeKey", "causeKey", "resolvedAt"),
     Index("ix_Alert_userId", "userId", "openedAt"),
     prefix="Alert",

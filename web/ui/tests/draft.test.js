@@ -14,8 +14,9 @@ import {
   whyNotAdd,
   whyRead,
 } from '../app/draft.js';
-import { awayFrom, fieldWords, plainSaid } from '../kit/amount.js';
+import { awayFrom, fieldWords, plainSaid, refusal } from '../kit/amount.js';
 import { Dec } from '../kit/dec.js';
+import * as msg from '../kit/words.js';
 import { equal, truthy } from '../kit/tests/assert.js';
 
 const NOW = Date.UTC(2026, 9, 28, 14, 5);
@@ -200,22 +201,74 @@ Deno.test('a checkpoint puts back what a dialog opened from a dialog changed', (
   equal(d.records.length, 1);
 });
 
-Deno.test('questions are confirmed by name, and a retry keeps its key', async () => {
-  const asked = Object.assign(new Error('Cannot save this without your confirmation.'), {
+const TXN = 'Txn_01k8nfgq4g0000000000000000';
+/** A 409 asking the questions given, each by its record and code (S13.8.11.5). @param {string[]} codes */
+function asking(...codes) {
+  return Object.assign(new Error('Save not made: it needs your confirmation'), {
     status: 409,
-    code: 'confirm-needed',
-    body: { asks: [{ code: 'closed-year', id: 'Txn_01k8nfgq4g0000000000000000', message: '…' }] },
+    code: 'confirmation-needed',
+    body: {
+      confirm: codes.map((code) => ({
+        recordId: TXN,
+        code,
+        text: '…? …',
+        answers: [{ code: 'answer.change-it', text: 'Change It' }],
+      })),
+    },
     errors: [],
   });
-  const { d, sent } = draft(asked);
+}
+/** @param {string} code */
+const answered = (code) => ({ recordId: TXN, code, answer: 'answer.change-it' });
+
+Deno.test('questions are answered by record and code, and a retry keeps its key', async () => {
+  const { d, sent } = draft(asking('question.filed-gains-changed'));
   d.load(Txn, read()).set('payee', 'New');
-  equal((await d.save()).status, 'asks');
+  const o = await d.save();
+  equal(o.status, 'asks');
+  equal(o.status === 'asks' && o.asks.map((/** @type {any} */ a) => a.code), [
+    'question.filed-gains-changed',
+  ]);
   equal((await d.save()).status, 'asks');
   equal(sent[0].key, sent[1].key, 'the same ops keep their key');
+  equal(sent[0].body.confirmation, [], 'nothing answered yet');
+  d.answer([answered('question.filed-gains-changed')]);
   d.post = (body, key) => (sent.push({ body, key }), Promise.resolve({ saved: [{ id: 'x' }] }));
-  equal((await d.save({ confirmAsks: true })).status, 'saved');
-  equal(sent[2].body.confirm, [{ code: 'closed-year', id: 'Txn_01k8nfgq4g0000000000000000' }]);
+  equal((await d.save()).status, 'saved');
+  equal(sent[2].body.confirmation, [answered('question.filed-gains-changed')]);
   truthy(sent[2].key !== sent[1].key, 'other ops, another key');
+});
+
+Deno.test('a second round sends the first answers with its own', async () => {
+  const { d, sent } = draft(asking('question.reconciled-changed'));
+  d.load(Txn, read()).set('payee', 'New');
+  await d.save();
+  d.answer([answered('question.reconciled-changed')]);
+  d.post = (
+    body,
+    key,
+  ) => (sent.push({ body, key }), Promise.reject(asking('question.picks-dropped')));
+  const o = await d.save();
+  equal(o.status === 'asks' && o.asks.map((/** @type {any} */ a) => a.code), [
+    'question.picks-dropped',
+  ], 'only the new question');
+  d.answer([answered('question.picks-dropped')]);
+  equal(d.answers(), [answered('question.reconciled-changed'), answered('question.picks-dropped')]);
+});
+
+Deno.test('the answers are dropped when the draft changes', async () => {
+  const { d, sent } = draft(asking('question.reconciled-changed'));
+  const t = d.load(Txn, read());
+  t.set('payee', 'New');
+  await d.save();
+  d.answer([answered('question.reconciled-changed')]);
+  t.set('payee', 'Newer');
+  equal(d.answers(), [], 'asked of other changes');
+  await d.save();
+  equal(sent.at(-1)?.body.confirmation, []);
+  // Saved since with other changes, they are gone: set back, they are answered again.
+  t.set('payee', 'New');
+  equal(d.answers(), []);
 });
 
 Deno.test('a refusal lands on its record and field; a stale version saves nothing', async () => {
@@ -328,7 +381,7 @@ Deno.test('text that does not read yet is a change, and is never sent', async ()
   equal(d.changed, true, 'asked about before it is discarded');
   equal(d.ops(), []);
   equal((await d.save()).status, 'refused');
-  equal(d.formError, 'Cannot save while fields are marked: correct them first.', 'said in the bar');
+  equal(d.formError, msg.text('draft-fields-invalid'), 'said in the bar');
   truthy(t.error('amount'), 'and refused at the field');
   equal(sent.length, 0);
   t.revert('amount');
@@ -474,62 +527,48 @@ Deno.test("a refusal at a field nothing drew is the form's to show (S12.15.4)", 
   equal(u.unshown(), [], 'what draws them all shows them');
 });
 
-Deno.test('a refusal away from its field names it after its words, unless they name it (S12.15.4)', () => {
-  equal(
-    awayFrom({ field: 'description', message: 'At most 2,000 characters.' }),
-    'At most 2,000 characters. [description]',
-  );
-  equal(
-    awayFrom({ field: 'toDate', message: 'Must be after the start.' }),
-    'Must be after the start. [to date]',
-    'the field words, where the screen names it no other way',
-  );
-  equal(
-    awayFrom({ field: 'builtOn', message: 'This field is required.' }, { builtOn: 'Built on' }),
-    'This field is required. [Built on]',
-    'the label the screen uses',
-  );
-  equal(
-    awayFrom({ field: 'builtOn', message: 'Must be on or after the start.' }),
-    'Must be on or after the start. [built on]',
-    'a short function word names no field',
-  );
-  equal(
-    ['on', 'to', 'at', 'of', 'in', 'by', 'for', 'from', 'the', 'a', 'an', 'is', 'and', 'or'].map(
-      (w) => awayFrom({ field: `${w}Field`, message: `Must be ${w} the list.` }),
-    ),
-    ['on', 'to', 'at', 'of', 'in', 'by', 'for', 'from', 'the', 'a', 'an', 'is', 'and', 'or'].map(
-      (w) => `Must be ${w} the list. [${w} field]`,
-    ),
-    'each function word is left out of the match',
-  );
-  equal(
-    awayFrom({ field: 'amount', message: { text: 'At least {0}.', amounts: [500] } }),
-    { text: 'At least {0}. [amount]', amounts: [500] },
-    'words that name an amount keep it',
-  );
+/**
+ * A refusal as the server sends one, made from the browser's own table: its words, pieces and
+ * values (S17.3.11).
+ * @param {string} code @param {{ [name: string]: any }} [values] @param {string | null} [field]
+ */
+const refusalOf = (code, values = {}, field = null) => ({
+  field,
+  code,
+  message: msg.text(code, values),
+  parts: msg.parts(code, values),
+  values,
+});
+
+/** The pieces' subject, as a message away from its field says it. @param {any} w */
+const subjectOf = (w) => (typeof w === 'string' ? null : w.parts?.[0]?.parts?.[0] ?? null);
+
+Deno.test('a refusal away from its field says its field as its subject (S12.15.4)', () => {
+  const at = (/** @type {string} */ field, labels = {}) =>
+    subjectOf(awayFrom(refusalOf('whole-unread', {}, field), labels));
+  equal(at('description'), 'Description', "the field's words, its first letter a capital");
+  equal(at('toDate'), 'To date', 'the field words, where the screen names it no other way');
+  equal(at('builtOn', { builtOn: 'Built on' }), 'Built on', 'the label the screen uses');
+  equal(at('inputs.people.0.personId', { personId: 'Person' }), 'Person', 'by its last part');
+  const away = /** @type {any} */ (awayFrom(refusalOf('whole-unread', {}, 'groupIds')));
+  equal(away.parts.slice(1), msg.parts('whole-unread').slice(1), 'the rest as it is');
+  equal(plainSaid(away).startsWith('Group'), true, 'its text made from its pieces');
+  const least = {
+    text: 'At least $500.00.',
+    parts: ['At least ', { value: 'a', text: '$500.00', type: 'money' }, '.'],
+    values: { a: 500 },
+  };
+  const amount = /** @type {any} */ (awayFrom({ field: 'amount', message: least }));
+  equal(amount, least, 'words with no subject as they are');
   equal(
     awayFrom({ field: 'username', message: 'Only an admin changes a username.' }),
     'Only an admin changes a username.',
-    'words that name the field already',
+    'a refusal of an action, with no subject, as it is',
   );
   equal(
-    awayFrom({ field: 'groupIds', message: 'Must be a group from the list.' }),
-    'Must be a group from the list.',
-    'a plural field and a singular word match, an id left out',
-  );
-  equal(
-    awayFrom({ field: 'category', message: 'No such categories.' }),
-    'No such categories.',
-    'a singular field and a plural word match',
-  );
-  equal(
-    awayFrom({ field: 'inputs.people.0.personId', message: 'Person is required.' }),
-    'Person is required.',
-  );
-  equal(
-    awayFrom({ field: null, message: 'Shared with you to read only.' }),
-    'Shared with you to read only.',
+    awayFrom({ field: null, message: refusal(refusalOf('whole-unread')) }),
+    refusal(refusalOf('whole-unread')),
+    'one of no field as it is',
   );
   equal(
     ['inputs.people.0.personId', 'tagIds', 'pay-day', 'snake_case', 'lumps.2.date'].map(fieldWords),
@@ -539,15 +578,17 @@ Deno.test('a refusal away from its field names it after its words, unless they n
 
 Deno.test('several problems at a field are said together, one an item (S12.15.4)', async () => {
   const id = 'Txn_01k8nfgq4g0000000000000000';
-  const refused = Object.assign(new Error('Nothing was saved: not every change is accepted.'), {
+  const tooLong = refusalOf('places-too-many', { n: 2 }, 'payee');
+  const spaces = refusalOf('chars-no-spaces', {}, 'payee');
+  const refused = Object.assign(new Error('Save not made: some changes are not accepted'), {
     status: 422,
     code: 'save-refused',
     errors: [
-      { id, field: 'payee', message: 'At most 200 characters.' },
-      { id, field: 'payee', message: 'Must not have a tab.' },
+      { id, ...tooLong },
+      { id, ...spaces },
       { id, field: 'amount', message: 'Must be more than zero.' },
       { field: null, message: 'Not now.' },
-      { field: 'when', message: 'Must be a date.' },
+      refusalOf('draft-date-unread', {}, 'when'),
     ],
   });
   const { d } = draft(refused);
@@ -555,19 +596,14 @@ Deno.test('several problems at a field are said together, one an item (S12.15.4)
   t.set('amount', Dec.parse('9.00'));
   equal((await d.save()).status, 'refused');
   const payee = /** @type {any} */ (t.error('payee'));
-  equal(payee.list, ['At most 200 characters.', 'Must not have a tab.'], 'both, as found');
-  equal(plainSaid(payee), 'At most 200 characters. Must not have a tab.');
+  equal(payee.list, [refusal(tooLong), refusal(spaces)], 'both, as found');
+  equal(plainSaid(payee), `${tooLong.message}; ${spaces.message}`, 'read one after the other');
   equal(t.error('amount'), 'Must be more than zero.', 'one alone as it is');
-  equal(
-    /** @type {any} */ (d.formError).list,
-    ['Not now.', 'Must be a date. [when]'],
-    'those of no record in the bar, each named by its field where its words do not',
-  );
-  equal(
-    plainSaid(awayFrom({ field: 'payee', message: payee })),
-    'At most 200 characters. Must not have a tab. [payee]',
-    'a list away from its field: the one label after it',
-  );
+  const bar = /** @type {any} */ (d.formError).list;
+  equal(bar[0], 'Not now.', 'those of no record in the bar');
+  equal(subjectOf(bar[1]), 'When', 'each with its field as its subject');
+  const away = /** @type {any} */ (awayFrom({ field: 'payee', message: payee }));
+  equal(away.list.map(subjectOf), ['Payee', 'Payee'], 'a list away from its field: each item');
 });
 
 Deno.test('an Add off says why canAdd refuses it', () => {
@@ -602,8 +638,9 @@ Deno.test('a setting refused at its key is its value, named by its screen label 
   equal(r.error('value'), 'Only with dev mode’s stubs (--stubs).', 'shown at its value');
   equal(r.labels().value, 'Explorer or node', 'the label its screen shows, never [value]');
   equal(
-    awayFrom({ field: 'value', message: 'Must be a whole number.' }, r.labels()),
-    'Must be a whole number. [Explorer or node]',
+    subjectOf(awayFrom(refusalOf('whole-unread', {}, 'value'), r.labels())),
+    'Explorer or node',
+    'its label, as the subject',
   );
   const other = at('smtpPort', 'Setng_01k8nfgq4g0000000000000001');
   equal(other.labels().value, 'smtp port', 'a key with no label of its own: its words');

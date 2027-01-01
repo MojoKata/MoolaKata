@@ -41,9 +41,20 @@ class UploadError(Exception):
 
     # Every code an upload is refused with: the routes answer them, so the OpenAPI document
     # lists them (S13.8.3).
-    CODES = ("own-release", "release-attested", "release-not-published", "attestation-missing",
-             "attestation-invalid", "upload-under-way", "release-upload-gone", "bundle-too-large",
-             "bundle-invalid", "bundle-arch", "attestation-refused", "bundle-unusable")  # fmt: skip
+    CODES = (
+        "bundle-is-own-release",
+        "release-attested-already",
+        "release-not-published",
+        "attestation-missing",
+        "attestation-invalid",
+        "upload-started-already",
+        "release-upload-gone",
+        "bundle-too-large",
+        "bundle-invalid",
+        "bundle-arch-other",
+        "attestation-refused",
+        "bundle-unusable",
+    )
 
     status: int
     code: str
@@ -123,7 +134,7 @@ def waiting(srv, upload_id: str, by: str) -> dict:
         raise gone
     with _LOCK:
         if upload_id in _ARRIVING:
-            raise _one(None, "upload-under-way", {}, 409)
+            raise _one(None, "upload-started-already", {}, 409)
         _ARRIVING.add(upload_id)
     return record
 
@@ -148,10 +159,10 @@ def _problems(srv, manifest: dict, unattested: bool) -> list[FieldError]:
     version, build, arch = manifest.get("version"), manifest["build"], machine_arch()
     problems = []
     if manifest.get("arch") != arch:
-        problems.append(FieldError("bundle", "bundle-arch", {"arch": arch}))
+        problems.append(FieldError("bundle", "bundle-arch-other", {"arch": arch}))
     if version == srv.version and build == getattr(srv, "build", None):
         # Its own code draws a source on it, with nothing to install (S11.10.2.4).
-        problems.append(FieldError("bundle", "own-release"))
+        problems.append(FieldError("bundle", "bundle-is-own-release"))
     if not unattested and not published_kind(str(version)):
         problems.append(FieldError("unattested", "release-not-published", {"version": version}))
     return problems
@@ -180,11 +191,11 @@ def finish(srv, upload_id: str, record: dict, trust: attest.Trust | None = None)
             published = catalog.checked(srv, version, arch, path, proof, trust)
         entry_id = catalog.store(srv, path, version, arch, published=published, by=record["by"])
     except attest.AttestError as e:
-        raise _one("attestation", "attestation-refused", {"why": e}) from None
+        raise _one("attestation", "attestation-refused", {"why": [e.entry]}) from None
     except bundle.BundleError as e:
-        raise _one("bundle", "bundle-unusable", {"why": e}) from None
+        raise _one("bundle", "bundle-unusable", {"why": [e.entry]}) from None
     except catalog.Refused as e:
-        raise UploadError(422, e.code, [FieldError("unattested", e.code, said=e.message)]) from None
+        raise UploadError(422, e.code, [FieldError("unattested", e.code, e.values)]) from None
     with srv.db.tx(unscoped="releases.upload: recorded") as s:
         activity.record(
             s,

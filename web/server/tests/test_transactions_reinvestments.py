@@ -7,6 +7,7 @@ from test_accounts import _reinvesting, _rows, add
 from test_loans_routes import _refused_at
 
 from moolakata import ids
+from moolakata import words as msg
 from moolakata.store.entities.accounts import Instrument, Transaction
 
 
@@ -50,7 +51,7 @@ def test_a_reinvestment_changed_in_its_notes_leaves_its_income_row_alone(server)
     t = _reinvested(c, a)
     saved(change(c, "Txn", _income(c, a), cleared=True))
     saved(change(c, "Recon", reconcile(c, a, "2026-09-30", "50.00"), finished=True))
-    assert asked(change(c, "Txn", _income(c, a), memo="Sep")) == ["reconciled-period"]
+    assert asked(change(c, "Txn", _income(c, a), memo="Sep")) == ["question.reconciled-changed"]
     t = c.get(f"/ui/api/transactions/{t['id']}").json()
     assert saved(change(c, "Txn", t, memo="Sep"))["memo"] == "Sep"
 
@@ -90,8 +91,14 @@ def test_a_sweeps_reinvested_income_is_interest(server):
     # Its figures are the reinvestment's, refused in the words of the row it is (R3.11).
     r = change(c, "Txn", _income(c, a), amount="4.00")
     assert [e["message"] for e in r.json()["errors"]] == [
-        "Cannot change this interest payment's figures: it came with the reinvestment of SWEEP "
-        "on Sep 30, 2026. Change the reinvestment, and this interest payment changes with it."
+        msg.text(
+            "row-from-reinvestment-fixed",
+            {
+                "row": "interest",
+                "what": "figures",
+                "with": "the reinvestment of SWEEP on Sep 30, 2026",
+            },
+        )
     ]
 
 
@@ -101,8 +108,8 @@ def test_a_reinvestment_is_refused_from_a_cent_in_and_kept_at_none(server):
     c, a = _reinvesting(server)
     r = make(c, "Txn", accountId=a, date="2026-09-04", amount="0.01", kind="reinvest",
              symbol="VXUS", quantity="1", price="50", fees="0")  # fmt: skip
-    words = "Must be negative: a reinvestment is money out."
-    assert _refused_at(r) == (422, [("amount", "reinvestment-sign", words)])
+    words = msg.text("reinvestment-amount-not-negative")
+    assert _refused_at(r) == (422, [("amount", "reinvestment-amount-not-negative", words)])
     add(c, a, "0.00", "2026-09-04", kind="reinvest", symbol="VXUS", quantity="1", price="0",
         fees="0")  # fmt: skip
     assert [r[1:4] for r in _rows(c, a) if r[1] != "deposit"] == [
@@ -121,8 +128,8 @@ def test_a_reinvestment_changed_or_retyped_asks_first_about_its_income_rows_reco
     t = _reinvested(c, a)
     saved(change(c, "Txn", _income(c, a), cleared=True))
     saved(change(c, "Recon", reconcile(c, a, "2026-09-30", "50.00"), finished=True))
-    assert asked(change(c, "Txn", t, amount="-60.00")) == ["reconciled-period"]
-    assert asked(change(c, "Txn", t, kind="buy")) == ["reconciled-period"]
+    assert asked(change(c, "Txn", t, amount="-60.00")) == ["question.reconciled-changed"]
+    assert asked(change(c, "Txn", t, kind="buy")) == ["question.reconciled-changed"]
     income = _income(c, a)
     saved(change(c, "Txn", t, confirm=True, kind="buy"))
     assert [r[1] for r in _rows(c, a)] == ["deposit", "buy"]

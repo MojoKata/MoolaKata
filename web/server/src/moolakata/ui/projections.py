@@ -12,7 +12,7 @@ from fastapi.responses import Response
 from pydantic import Field
 from sqlalchemy import false, select
 
-from .. import access, activity, clock, exactjson, gifts, ids, projections
+from .. import access, activity, clock, exactjson, ids, projections, questions, words
 from ..access import Perms
 from ..errors import (
     FieldError,
@@ -22,7 +22,15 @@ from ..errors import (
     refuse_all,
     text_problems,
 )
-from ..projections import assumptions, bitcoin, buckets, modelfigures, taxtables
+from ..projections import (
+    assumptions,
+    bitcoin,
+    buckets,
+    glide,
+    modelfigures,
+    pastreturns,
+    taxtables,
+)
 from ..store import scoping
 from ..store.entities.projections import (
     AssumptionSet,
@@ -70,6 +78,12 @@ class ProjectionDetail(ProjectionRow):
     inputs: dict
     assumptionSet: str  # the name of the set it runs on (S6.3.2.3)
     result: dict
+    # The notes under its chart, made from the table: the holdings counted as all gain
+    # (S6.5.2), the accounts counted with the first person's RMDs (S6.5.1), and the classes not
+    # drawn from past years in every year of the span (S6.4.2.5).
+    basisNote: SaidText | None
+    rmdNote: SaidText | None
+    drawnNote: SaidText | None
     tracking: dict | None
     baselineAt: dt.datetime | None
 
@@ -86,29 +100,23 @@ class Activated(Model):
 
 
 class Confirm(Model):
-    """The questions a step asks first, answered (S13.8.11.5): each `{code, id}`."""
+    """The questions a step asks first, answered (S13.8.11.5): each `{recordId, code, answer}`."""
 
-    confirm: list[save.Confirmed] = Field(default_factory=list)
-
-
-REPLACES = "replaces-active"
+    confirmation: list[save.Confirmation] = Field(default_factory=list)
 
 
-def _replacing(other: Projection, shared: list[str], goal: str) -> str:
+REPLACES = "question.active-replaced"
+
+
+def _replacing(other: Projection, shared: list[str], goal: str) -> dict:
     """What making another active asks about one it turns off (S6.7.1): the accounts a savings
     target shares with it, or that it is the plan for the same people or beneficiary."""
-    if shared:
-        # Listed as the dialog lists them (Intl.ListFormat's English): A, B, and C.
-        names = (
-            shared[0]
-            if len(shared) == 1
-            else " and ".join(shared)
-            if len(shared) == 2
-            else ", ".join(shared[:-1]) + ", and " + shared[-1]
-        )
-        return f"{other.name} is active on {names}."
-    who = "beneficiary" if goal == "education" else "people"
-    return f"{other.name} is the active plan for the same {who}."
+    return {
+        "name": other.name,
+        "shared": "yes" if shared else "no",
+        "accounts": [words.entry("entry.name", name=x) for x in shared],
+        "goal": goal,
+    }
 
 
 class Replaced(Model):
@@ -158,6 +166,9 @@ def detail(s, c_id: str, p: Projection, held: Perms) -> ProjectionDetail:
         inputs=inputs,
         assumptionSet=named,
         result=exactjson.marked(result),
+        basisNote=projections.basis_note(result),
+        rmdNote=projections.rmd_note(result),
+        drawnNote=projections.drawn_note(result, p.ownerId == c_id, base.ownerName),
         tracking=exactjson.marked(projections.tracking(s, p, c_id)),
         baselineAt=p.baselineAt,
     )
@@ -169,7 +180,7 @@ def _get(s, user_id: str, pid: str, need: str = "read") -> tuple[Projection, Per
     perms = access.perms(s, Projection, pid, user_id)
     p = s.get(Projection, pid) if perms is not None else None
     if p is None:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     want = {"read": None, "write": "writable"}.get(need, need)
     if want is not None and not getattr(perms, want):
         raise Problem(403, "projection-owner-only")
@@ -178,14 +189,34 @@ def _get(s, user_id: str, pid: str, need: str = "read") -> tuple[Projection, Per
 
 # What each kind of base reads (S6.1.1).
 BUILT_ON = {"accounts": {"ids"}, "portfolio": {"id"}, "typed": {"amount", "allocation"}}
-# A retirement's typed amount is three, one per bucket, in place of one (S6.5).
-TYPED_BUCKETS = set(buckets.TYPED)
+# A retirement's typed amount is three, one per bucket, in place of one, and whose its
+# tax-deferred money is (S6.5).
+TYPED_BUCKETS = {*buckets.TYPED, "whose"}
 
 
 def _built_reads(kind, goal) -> set[str]:
     if kind == "typed" and goal == "retirement":
         return TYPED_BUCKETS | {"allocation"}
     return BUILT_ON.get(kind, set())
+
+
+def _whose(built, inputs: dict) -> list[FieldError]:
+    """Whose a retirement's typed tax-deferred money is (S6.5.1): one of its people, by their
+    place, the first when none is given."""
+    if not isinstance(built, dict) or built.get("kind") != "typed":
+        return []
+    return _person_at(built, "whose", inputs.get("people"), "builtOn.whose")
+
+
+def _person_at(given: dict, key: str, people, field: str) -> list[FieldError]:
+    """A Whose (S6.5.1): one of a retirement's people by their place, when it is given."""
+    if key not in given:
+        return []
+    who = given[key]
+    count = len(people) if isinstance(people, list) else 0
+    if isinstance(who, bool) or not isinstance(who, int) or not 0 <= who < max(1, count):
+        return [FieldError(field, "person-not-of-projection")]
+    return []
 
 
 def _typed_buckets(built: dict) -> list[FieldError]:
@@ -199,20 +230,20 @@ def _typed_buckets(built: dict) -> list[FieldError]:
 
 
 def _roth_problems(s, owner_id: str, spec, inputs: dict, errors: list, kept=()) -> list[FieldError]:
-    """A Roth part is a 401(k)'s it is built on (S6.5), as its owner's accounts read: one
-    saving it who isn't shared every account sends back the parts they don't see. Read once
-    what it is built on is itself accepted."""
+    """A Roth part is an employer plan's it is built on (S6.5), as its owner's accounts read:
+    one saving it who isn't shared every account sends back the parts they don't see. Read
+    once what it is built on is itself accepted."""
     if not isinstance(inputs.get("rothPart"), dict) or any(
         (x.field or "").startswith("builtOn") for x in errors
     ):
         return []
-    k401s: set[str] = set()
+    plans: set[str] = set()
     if isinstance(spec, dict) and spec.get("kind") in ("accounts", "portfolio"):
-        why = "the 401(k)s a projection is built on, for their Roth parts"  # pragma: no mutate
+        why = "a projection's employer plans, for their Roth parts"  # pragma: no mutate
         with scoping.as_server(s, why, expire=False) as srv:
             accounts, _ = projections.accounts_of(srv, owner_id, spec)
-        k401s = {a.id for a in accounts if a.type == buckets.ROTH_PART}
-    return buckets.roth_problems(inputs, k401s, kept)
+        plans = {a.id for a in accounts if a.type in buckets.ROTH_PLANS}
+    return buckets.roth_problems(inputs, plans, kept)
 
 
 def _extra(field: str, others: Collection[str] = ()) -> FieldError:
@@ -221,7 +252,7 @@ def _extra(field: str, others: Collection[str] = ()) -> FieldError:
     refuses one its model doesn't know."""
     if field.rsplit(".", 1)[-1] in others:
         return not_of_kind({field: True})[0]
-    return FieldError(field, "invalid-extra-forbidden")
+    return FieldError(field, "input.field-unknown")
 
 
 def _check_set(s, owner_id: str, set_id) -> list[FieldError]:
@@ -236,6 +267,16 @@ def _check_set(s, owner_id: str, set_id) -> list[FieldError]:
     if not isinstance(set_id, str) or set_id not in mine:
         return [FieldError("inputs.assumptionSetId", "set-unknown")]
     return []
+
+
+def _check_span(s, owner_id: str, inputs: dict) -> list[FieldError]:
+    """Its own From or To, each a year, against the other its owner's set gives (S6.4.2.5.6),
+    read as the server as `_check_set` reads the set."""
+    why = "a projection's owner's span of years"  # pragma: no mutate
+    with scoping.as_server(s, why, expire=False) as srv:
+        figures = assumptions.load(srv, owner_id, inputs.get("assumptionSetId"))
+    return [FieldError(f"inputs.overrides.span.{k}", code, values)
+            for k, code, values in projections.span_problems(figures, inputs)]  # fmt: skip
 
 
 def _check(
@@ -261,7 +302,7 @@ def _check(
             errors.append(FieldError("builtOn", "built-on-invalid"))
         elif kind == "typed":
             if goal == "retirement":
-                errors += _typed_buckets(built)
+                errors += _typed_buckets(built) + _whose(built, inputs)
             elif not _amount(built.get("amount")):
                 errors.append(FieldError("builtOn.amount", "amount-not-amount"))
             if "allocation" in built and not _mix(built["allocation"]):
@@ -269,7 +310,7 @@ def _check(
         elif kind == "portfolio":
             try:
                 if not isinstance(built.get("id"), str):
-                    raise Problem(404, "not-found")
+                    raise Problem(404, "resource-not-found")
                 access.portfolio(s, user_id, built["id"])
             except Problem:
                 # A portfolio gone is none named: the field is blank again (R3.11).
@@ -303,7 +344,28 @@ def _check(
         errors += _check_school_until(s, inputs)
     if goal == "savings" and not errors:
         errors += _check_saving_until(s, user_id, inputs, kept_people)
+    if not errors:
+        errors += _check_mix(s, inputs, goal)
+    if not errors:
+        errors += _check_span(s, user_id, inputs)
     return errors
+
+
+def _check_mix(s, inputs: dict, goal) -> list[FieldError]:
+    """Where its Mix over Time's points fall, once the rest is accepted (S6.4.3.3): an age is
+    of one of its people, a retirement's people or an education goal's beneficiary, read live
+    with their birth years, as the model reads them; a savings target's points are dates."""
+    rows = glide.rows_of(inputs)
+    if not rows:
+        return []
+    found = []
+    if goal == "retirement":
+        found = [projections.person_row(s, p["personId"]) for p in inputs["people"]]
+    elif goal == "education":
+        found = [projections.beneficiary(s, inputs)]
+    births = [r.birthYear for r in found]
+    unset = {i: projections.no_birth_year(r) for i, r in enumerate(found) if r.birthYear is None}
+    return glide.order_problems(rows, clock.today(), births, unset)
 
 
 def _check_people(s, user_id: str, inputs: dict, kept_people=()) -> list[FieldError]:
@@ -367,10 +429,12 @@ def _check_saving_until(s, user_id: str, inputs: dict, kept_people=()) -> list[F
         return gone
     if p.birthYear is None:
         # An age is reached in a year only a birth year gives; nothing stands in (R3.11).
-        return [FieldError("inputs.until.personId", "birth-year-unset-or-date", {"name": p.name})]
+        return [
+            FieldError("inputs.until.personId", "date-or-birth-year-required", {"name": p.name})
+        ]
     # The target date is a date by now: the inputs' check refuses one that isn't.
     if p.birthYear + until["age"] > dt.date.fromisoformat(inputs["date"]).year:
-        return [FieldError("inputs.until.age", "until-past-target")]
+        return [FieldError("inputs.until.age", "until-after-target")]
     return []
 
 
@@ -387,12 +451,14 @@ def _check_school_until(s, inputs: dict) -> list[FieldError]:
         if school["birthYear"] is None:
             # An age is reached in a year only a birth year gives; nothing stands in (R3.11).
             return [
-                FieldError("inputs.until.age", "birth-year-unset-date", {"name": school["name"]})
+                FieldError(
+                    "inputs.until.age", "date-required-without-birth-year", {"name": school["name"]}
+                )
             ]
         if until["age"] >= int(inputs["startAge"]):
-            return [FieldError("inputs.until.age", "until-past-school")]
+            return [FieldError("inputs.until.age", "until-after-school")]
     elif dt.date.fromisoformat(until["date"]) >= dt.date(school["firstYear"], 9, 1):
-        return [FieldError("inputs.until.date", "until-past-school")]
+        return [FieldError("inputs.until.date", "until-after-school")]
     return []
 
 
@@ -442,7 +508,7 @@ def _mix(mix) -> bool:
 # The figures each goal's model reads with nothing standing in for them: a blank, missing or
 # null, is refused at its field, never read as 0 or a default (R3.11).
 READS = {
-    "retirement": ("contribution.amount", "contribution.growth", "horizonAge", "fees"),
+    "retirement": ("contribution.growth", "horizonAge", "fees"),
     "savings": ("target", "monthly", "fees"),
     "education": ("monthly", "fees"),
 }
@@ -506,6 +572,19 @@ def _check_overrides(overrides: dict, e: list) -> None:
         if k == "inflation":
             if not _number(v, 0, 20):
                 e.append(FieldError(at, "input-rate-invalid"))
+        elif k == "drawReturns":
+            # A blank follows the set: sent as none at all (S6.3).
+            if v not in assumptions.DRAW_KEYS:
+                e.append(FieldError(at, "draw-returns-invalid"))
+        elif k == "span":
+            if not isinstance(v, dict):
+                e.append(FieldError(at, "span-invalid"))
+                continue
+            e += [FieldError(f"{at}.{name}", "figure-unknown")
+                  for name in sorted(v.keys() - set(assumptions.SPAN_KEYS))]  # fmt: skip
+            e += [FieldError(f"{at}.{name}", "span-year-invalid", {"first": pastreturns.FIRST})
+                  for name in assumptions.SPAN_KEYS
+                  if name in v and not assumptions.whole_year(v[name])]  # fmt: skip
         elif k != "classes":
             e.append(FieldError(at, "input-unknown"))
         elif not isinstance(v, dict):
@@ -570,14 +649,14 @@ def _check_until(inputs: dict, goal, people: list, e: list) -> None:
         e.append(FieldError(f"{at}.date", "date-invalid"))
         return
     if when <= clock.today():
-        e.append(FieldError(f"{at}.date", "date-past"))
+        e.append(FieldError(f"{at}.date", "date-in-past"))
     elif goal == "savings" and isinstance(inputs.get("date"), str):
         try:
             target = dt.date.fromisoformat(inputs["date"])
         except ValueError:
             return
         if when >= target:
-            e.append(FieldError(f"{at}.date", "until-past-target"))
+            e.append(FieldError(f"{at}.date", "until-after-target"))
     if when.year > year + 100:
         e.append(FieldError(f"{at}.date", "date-too-far"))
 
@@ -587,7 +666,7 @@ WITHDRAWALS = {"fourPercent": set(), "fixed": {"amount"}, "percent": {"percent"}
 
 # What each goal type reads of its inputs (S6.1, S6.2, S6.3): any other key is refused, as the
 # API's models refuse a field they don't know, never kept unread.
-COMMON = {"fees", "bitcoinModel", "overrides", "runs", "until", "assumptionSetId"}
+COMMON = {"fees", "bitcoinModel", "overrides", "runs", "until", "assumptionSetId", "mixOverTime"}
 KEYS = {
     "retirement": COMMON | {"people", "contribution", "withdrawal", "income", "horizonAge",
                             "drawFrom", "rothPart"},
@@ -606,8 +685,16 @@ def _check_inputs(inputs: dict, goal=None) -> list[FieldError]:
     if not _shape(inputs, e):
         return extra + e
     reads = READS.get(goal, ())
+    # A retirement's contributions are three amounts, a blank none, the one growth they share
+    # (S6.1.2) and whose the tax-deferred one is (S6.5.1); no other figure is read.
+    contribution = inputs.get("contribution")
+    if isinstance(contribution, dict):
+        given = contribution.keys() - {*buckets.TYPED, "growth", "whose"}
+        e += [_extra(f"inputs.contribution.{k}") for k in sorted(given)]
+        e += _person_at(contribution, "whose", inputs.get("people"), "inputs.contribution.whose")
+    for k in buckets.TYPED:
+        _num(inputs, f"contribution.{k}", 0, 10_000_000, e, "input-negative")
     for path, lo, hi, code in (
-        ("contribution.amount", 0, 10_000_000, "input-negative"),
         ("contribution.growth", -20, 50, "input-growth-invalid"),
         ("monthly", 0, 1_000_000, "input-negative"),
         ("horizonAge", 60, 120, "input-horizon-invalid"),
@@ -650,7 +737,7 @@ def _check_inputs(inputs: dict, goal=None) -> list[FieldError]:
                 raise ValueError
             when = dt.date.fromisoformat(inputs["date"])
             if when <= clock.today():
-                e.append(FieldError("inputs.date", "date-past"))
+                e.append(FieldError("inputs.date", "date-in-past"))
             elif when.year > clock.today().year + 100:
                 e.append(FieldError("inputs.date", "date-too-far"))
         except ValueError:
@@ -689,6 +776,8 @@ def _check_inputs(inputs: dict, goal=None) -> list[FieldError]:
             _num(inputs, f"{at}.person", 0, whose - 1, e, "input-person-invalid", asked=True)
             _num(inputs, f"{at}.fromAge", 0, 120, e, "input-age-invalid", asked=True)
             _num(inputs, f"{at}.monthly", 0, 1_000_000, e, "input-negative", asked=True)
+            # The share of it taxed at the income rate (S6.5.2), given: never read as all of it.
+            _num(inputs, f"{at}.taxed", 0, 100, e, "input-percent-invalid", asked=True)
             if item.get("inflates") is None:
                 e.append(FieldError(f"inputs.{at}.inflates", "input-required"))
             elif not isinstance(item["inflates"], bool):
@@ -713,6 +802,7 @@ def _check_inputs(inputs: dict, goal=None) -> list[FieldError]:
             _num(inputs, "withdrawal.percent", 0, 100, e, "input-percent-invalid", asked=True)
     _check_overrides(inputs.get("overrides") or {}, e)
     e += buckets.problems(inputs, goal)
+    e += glide.problems(inputs, goal, clock.today())
     _check_until(inputs, goal, people, e)
     if inputs.get("bitcoinModel") not in (None, "", *(m for m, _ in assumptions.BITCOIN_MODELS)):
         e.append(FieldError("inputs.bitcoinModel", "input-model-invalid"))
@@ -753,17 +843,17 @@ def activate(
     """At most one active per subject (S6.7.1): those it replaces go back to being scenarios,
     each asked about first as a question (S13.8.11.5) and turned off only once confirmed. Its
     median path and 10th–90th band as of today become its baseline (S6.7.2)."""
-    confirmed = {(a.code, a.id) for a in (body.confirm if body else [])}
+    given = save.answered(body.confirmation if body else [])
     with server(request).db.tx(user=c.id) as s:
         p, _ = _get(s, c.id, projection_id, "configurable")
         others = projections.replaces(s, c.id, p)
         asks = [
-            {"code": REPLACES, "id": o.id, "message": _replacing(o, shared, p.goal)}
+            questions.asked(o.id, REPLACES, _replacing(o, shared, p.goal))
             for o, shared in others
-            if (REPLACES, o.id) not in confirmed
+            if questions.answer(given, o.id, REPLACES) is None
         ]
         if asks:
-            raise Problem(409, "confirm-needed", {"of": "projection"}, extra={"asks": asks})
+            raise Problem(409, "confirmation-needed", {"of": "projection"}, extra={"confirm": asks})
         replaced = []
         for other, _shared in others:
             other.active, other.baseline, other.baselineAt = False, None, None
@@ -973,6 +1063,10 @@ class AssumptionsView(Model):
     sets: list[SetView]  # by name, the default among them
     classes: list[tuple[str, str]]
     bitcoinModels: list[tuple[str, str]]
+    # How a run draws its returns, and the years of past returns shipped (S6.4.2.5).
+    draws: list[tuple[str, str]]
+    pastFirst: int
+    pastLast: int
 
 
 def _naming(s, user_id: str) -> dict[str, list[str]]:
@@ -1005,6 +1099,9 @@ def assumptions_view(s, user_id: str) -> AssumptionsView:
         sets=sets,
         classes=[(k, label) for k, label, _, _ in assumptions.CLASSES],
         bitcoinModels=assumptions.BITCOIN_MODELS,
+        draws=assumptions.DRAWS,
+        pastFirst=pastreturns.FIRST,
+        pastLast=pastreturns.LAST,
     )
 
 
@@ -1025,9 +1122,12 @@ class AssumptionsRecord(Model):
 
 def _figures_check(figures: dict) -> None:
     """Every figure of a set, checked together, refused at the first (S6.3, R3.11)."""
-    problems = assumptions.check(figures)
+    problems = [FieldError(f"figures.{f}", code) for f, code in assumptions.check(figures)]
+    # Its Draw Returns and Span of Years, each by its code (S6.4.2.5.6).
+    problems += [FieldError(f"figures.{f}", code, values)
+                 for f, code, values in assumptions.draw_problems(figures)]  # fmt: skip
     if problems:
-        refuse_all([FieldError(f"figures.{f}", "assumption-invalid", said=m) for f, m in problems])
+        refuse_all(problems)
 
 
 def _assumptions_check(s, user_id: str, body: AssumptionsRecord, record_id: str) -> None:
@@ -1082,7 +1182,7 @@ def _assumptions_create(ctx, record_id: str, body: AssumptionsRecord) -> None:
 def _assumptions_editable(ctx, record_id: str) -> AssumptionSet:
     row = ctx.s.get(AssumptionSet, record_id)
     if row is None or row.deleted or row.ownerId != ctx.caller.id:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     return row
 
 
@@ -1103,7 +1203,7 @@ def _assumptions_delete(ctx, row: AssumptionSet) -> None:
     default (S6.3.2.3)."""
     s, c = ctx.s, ctx.caller
     if row.isDefault:
-        raise refuse(None, "default-kept-delete", 409)
+        raise refuse(None, "default-set-delete-refused", 409)
     q = select(Projection).where(Projection.ownerId == c.id, Projection.deleted == false())
     using = [
         p
@@ -1111,11 +1211,13 @@ def _assumptions_delete(ctx, row: AssumptionSet) -> None:
         if json.loads(p.inputs).get("assumptionSetId") == row.id
     ]
     if using:
-        names = gifts._and(sorted(p.name for p in using))
-        them = "they will" if len(using) > 1 else "it will"
-        default = assumptions.name_of(s, c.id)
-        ctx.ask("set-in-use", f"{names} {'use' if len(using) > 1 else 'uses'} it: "
-                f"{them} follow your default, {default}.")  # fmt: skip
+        ctx.ask(
+            "question.set-deleted",
+            set=row.name,
+            n=len(using),
+            names=[words.entry("entry.name", name=x) for x in sorted(p.name for p in using)],
+            default=assumptions.name_of(s, c.id),
+        )
         for p in using:
             inputs = json.loads(p.inputs)
             inputs.pop("assumptionSetId")
@@ -1256,9 +1358,9 @@ def _figure_check(body: FigureRecord):
     try:
         value = taxtables.check(body.key, body.value)
     except taxtables.Invalid as e:
-        raise refuse(body.key, "figure-invalid", why=e) from None
+        raise refuse(body.key, e.code) from None
     if value == taxtables.SHIPPED[body.year].get(body.key):
-        raise refuse(body.key, "figure-shipped")
+        raise refuse(body.key, "figure-shipped-unchanged")
     return value
 
 
@@ -1270,8 +1372,8 @@ def _figure_noted(ctx, row: TaxFigure) -> None:
     year = row.year
 
     def fit() -> None:
-        for key, why in taxtables.clashes(taxtables.figures(ctx.s, year)).items():
-            raise refuse(key, "figures-clash", label=taxtables.BY_KEY[key].label, why=why)
+        for key, code in taxtables.clashes(taxtables.figures(ctx.s, year)).items():
+            raise refuse(key, code, label=taxtables.BY_KEY[key].label)
 
     ctx.verify(f"tax-tables-{year}", fit)
 
@@ -1297,7 +1399,7 @@ def _figure_create(ctx, record_id: str, body: FigureRecord) -> None:
     _figure_admin(ctx)
     value = _figure_check(body)
     if body.key in taxtables.corrected(ctx.s, body.year):
-        raise refuse("key", "figure-corrected", 409)
+        raise refuse("key", "figure-corrected-already", 409)
     row = TaxFigure(
         id=record_id,
         year=body.year,
@@ -1313,7 +1415,7 @@ def _figure_editable(ctx, record_id: str) -> TaxFigure:
     _figure_admin(ctx)
     row = ctx.s.get(TaxFigure, record_id)
     if row is None or row.deleted:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     return row
 
 
@@ -1411,6 +1513,60 @@ def get_bitcoin_models(request: Request, c: Caller = Depends(admin)):
         return _model_tables(s)
 
 
+class PastSeries(Model):
+    """One asset class's past returns as shipped (S16.21): its series, source and first and
+    last year; all none for a class that ships none, drawn from its assumptions."""
+
+    assetClass: str
+    label: str
+    series: str | None = None
+    source: str | None = None
+    first: int | None = None
+    last: int | None = None
+
+
+class PastYear(Model):
+    year: int
+    returns: dict[str, Decimal]  # by class, in percent, exact as shipped
+
+
+class PastReturns(Model):
+    taken: dt.date  # the date the figures were taken
+    classes: list[PastSeries]  # every class, in the assumptions' order
+    years: list[PastYear]  # the oldest first
+
+
+@router.get("/settings/past-returns", response_model=PastReturns)
+def get_past_returns(c: Caller = Depends(admin)):
+    """The yearly returns a projection draws whole past years from, read only (S16.21)."""
+    by = {x.asset_class: x for x in pastreturns.SERIES}
+    classes = []
+    for key, label, _, _ in assumptions.CLASSES:
+        x, years = by.get(key), pastreturns.first_last(key)
+        classes.append(
+            PastSeries(assetClass=key, label=label)
+            if x is None or years is None
+            else PastSeries(
+                assetClass=key,
+                label=label,
+                series=x.series,
+                source=x.source,
+                first=years[0],
+                last=years[1],
+            )
+        )
+    rows = [
+        PastYear(
+            year=y,
+            returns={
+                k: Decimal(f"{v[y] * 100:.2f}") for k, v in pastreturns.RETURNS.items() if y in v
+            },
+        )
+        for y in range(pastreturns.FIRST, pastreturns.LAST + 1)
+    ]
+    return PastReturns(taken=dt.date.fromisoformat(pastreturns.TAKEN), classes=classes, years=rows)
+
+
 class ModelFigureRecord(Model):
     """An admin's correction of one bitcoin model's shipped figure (S16.19), as the section's
     draft saves it; the shipped value again deletes it."""
@@ -1423,9 +1579,9 @@ def _model_figure_check(body: ModelFigureRecord) -> float:
     try:
         value = modelfigures.check(body.key, body.value)
     except modelfigures.Invalid as e:
-        raise refuse(body.key, "figure-invalid", why=e) from None
+        raise refuse(body.key, e.code) from None
     if value == modelfigures.SHIPPED[body.key]:
-        raise refuse(body.key, "figure-shipped")
+        raise refuse(body.key, "figure-shipped-unchanged")
     return value
 
 
@@ -1456,7 +1612,7 @@ def _model_figure_create(ctx, record_id: str, body: ModelFigureRecord) -> None:
     _figure_admin(ctx)
     value = _model_figure_check(body)
     if body.key in modelfigures.corrected(ctx.s):
-        raise refuse("key", "figure-corrected", 409)
+        raise refuse("key", "figure-corrected-already", 409)
     row = ModelFigure(
         id=record_id, key=body.key, value=exactjson.dumps(value), changedById=ctx.caller.id
     )
@@ -1468,7 +1624,7 @@ def _model_figure_editable(ctx, record_id: str) -> ModelFigure:
     _figure_admin(ctx)
     row = ctx.s.get(ModelFigure, record_id)
     if row is None or row.deleted:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     return row
 
 

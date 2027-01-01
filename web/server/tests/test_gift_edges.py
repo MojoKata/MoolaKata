@@ -4,11 +4,12 @@ plan's linked readers (S7.8.5, S11.5)."""
 
 import pytest
 from conftest import make_user, sign_in
-from edits import change, make, remove, saved
+from edits import change, make, plain, remove, saved
 from sqlalchemy import select
 from test_gift_plan_save import doe, frozen, gift, person, plan, read, refused
 
 from moolakata import alerts, ids
+from moolakata import said as kept
 from moolakata.ids import SYSTEM
 from moolakata.store.entities.users import User
 
@@ -27,7 +28,9 @@ def occasions(server) -> dict[str, list[str]]:
     with server.db.read(unscoped="test: the alerts") as s:
         for a in s.scalars(select(Alert).where(Alert.kind == "occasion")):
             if a.resolvedAt is None:
-                out.setdefault(a.userId, []).append(f"{a.title}: {a.about}")
+                out.setdefault(a.userId, []).append(
+                    f"{kept.written(alerts.title_of(a))}: {kept.written(alerts.about_of(a))}"
+                )
     return out
 
 
@@ -80,7 +83,7 @@ def test_a_plans_lead_time_alerts_each_giver_and_shows_on_their_dashboard(doe, s
         dash = [
             a for a in c.get("/ui/api/dashboard").json()["attention"] if a["kind"] == "occasion"
         ]
-        assert [(a["text"], a["link"]) for a in dash] == [
+        assert [(plain(a["text"]), a["link"]) for a in dash] == [
             ("Lisa Doe's birthday in 9 days, no gift yet", f"/ui/gifts/plans/{p['id']}")
         ]
         assert c.get("/ui/api/badges").json().get("gifts") == 1
@@ -252,12 +255,12 @@ def test_a_plan_never_goes_to_a_server_one_of_its_receivers_is_a_user_of(doe):
     with doe.server.db.tx(unscoped="test: Lisa is their user") as s:
         s.get(User, there["lisa"]).personId = doe.lisa
     r = make(doe.jane, "GfPln", occasion="birthday", receivers=[doe.lisa], readers=[there["ann"]])
-    assert refused(r) == [("readers", "reader-receives")]
+    assert refused(r) == [("readers", "reader-is-receiver")]
     p = plan(doe.jane, [doe.bart], readers=[there["ann"]])
     assert p["id"] in _sent(doe.server, there["link"])[0]
     r = change(doe.jane, "GfPln", p, receivers={"add": [doe.lisa], "remove": []},
                occasion="holiday", holiday="christmas")  # fmt: skip
-    assert refused(r) == [("readers", "reader-receives")]
+    assert refused(r) == [("readers", "reader-is-receiver")]
     with doe.server.db.tx(unscoped="test: Bart joins as their user") as s:
         s.get(User, there["bart"]).personId = doe.bart
     assert p["id"] not in _sent(doe.server, there["link"])[0]

@@ -86,6 +86,18 @@ def journal(config: Config) -> dict | None:
         raise RefuseStart(f"{_path(config)} cannot be read: set it aside and start again") from None
 
 
+class PendingUnder(RefuseStart):
+    """A re-encryption pending under another key: unlocked only with that key's phrase, whose
+    fingerprint it names (S15.7.2)."""
+
+    def __init__(self, fingerprint: str):
+        super().__init__(
+            f"a re-encryption is pending under {fingerprint}: unlock with that phrase so it can "
+            "finish"
+        )
+        self.fingerprint = fingerprint
+
+
 def pending(config: Config) -> bool:
     """A re-encryption scheduled or interrupted: the next unlock runs it before serving."""
     return _path(config).exists() or next_keyring(config).exists()
@@ -228,10 +240,7 @@ def check_phrase(config: Config, master_key: bytes) -> None:
     if nxt.exists() and _path(config).exists():
         ring = master.read_keyring(nxt)
         if ring.master_id != master.key_id(master_key):
-            raise RefuseStart(
-                f"a re-encryption is pending under {master.fingerprint(ring.master_id)}: unlock "
-                "with that phrase so it can finish"
-            )
+            raise PendingUnder(master.fingerprint(ring.master_id))
 
 
 def run(config: Config, master_key: bytes, progress: Progress | None = None) -> dict | None:
@@ -278,10 +287,7 @@ def run(config: Config, master_key: bytes, progress: Progress | None = None) -> 
     except ValueError:
         raise master.WrongPhrase("those words are not this server's key") from None
     if new_ring is not None and new_ring.master_id != master.key_id(master_key):
-        raise RefuseStart(
-            f"a re-encryption is pending under {master.fingerprint(new_ring.master_id)}: unlock "
-            "with that phrase so it can finish"
-        )
+        raise PendingUnder(master.fingerprint(new_ring.master_id))
     old_keys = master.DataKeys.derive(old)
     if not config.db_path.exists():  # a new server: no database yet, only the key to change
         steps.setdefault("backup", None)

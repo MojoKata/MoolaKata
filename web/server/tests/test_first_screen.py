@@ -97,6 +97,12 @@ ACCOUNT_TABS = {
     "AccountPositions": "Open",  # Positions, its open positions' table
     "EducationGoal": "EducationAnswer",  # a 529's Goal, its funded answer
     "Settings": "SyncCard",  # Settings, its sync using the connector
+    "Holdings": "HoldingsGrid",  # Holdings, what is held with its lots
+    "Transactions": "TxGrid",  # Transactions, the account's on the grid
+    "AccountDocuments": "DocumentsList",  # Documents, those kept with the account
+    "Reconcile": "Reconcile",  # Reconcile, whose cards are its own module's
+    "Sharing": "Sharing",  # Sharing, whose card is its own module's
+    "Payoff": "Payoff",  # a loan's Payoff, whose cards are its own module's
 }
 
 
@@ -105,7 +111,7 @@ def test_an_account_tab_loaded_on_first_use_brings_its_cards(tab, card):
     """S17.3.4: a tab the account's page loads when it is opened loads whole: its module is
     left out of the page's first paint, and the card it draws is in its static graph."""
     page = fs.UI / "screens/account.js"
-    [spec] = re.findall(rf"later\(\(\) => import\('([^']+)'\), '{tab}'\)", page.read_text())
+    [spec] = re.findall(rf"later\(\(\) => import\('([^']+)'\), '{tab}'[,)]", page.read_text())
     module = fs.resolve(spec, page)
     assert module not in fs.first_paint("screens/account.js"), f"{fs.name(module)} is static"
     graph = fs.walk([module])

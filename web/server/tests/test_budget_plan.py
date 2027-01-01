@@ -219,7 +219,7 @@ def test_an_estimate_adds_up_what_recurs_in_a_category(server, frozen):
     got = proposed()["Housing › Insurance"]
     assert (got["amount"], got["cadence"], got["target"]) == ("7140.00", "year", None)
     assert plain(got["detail"]) == (
-        "recurring: Allstate $2,400 a year, Geico $1,140 a year, and $300 a month besides"
+        "recurring: Allstate $2,400 a year and Geico $1,140 a year, and $300 a month besides"
     )
     change(c, b, reserves=True)
     got = proposed()
@@ -441,8 +441,9 @@ def test_a_percentage_giving_plan_of_a_typed_income_plans_giving_from_that_incom
 
 def test_a_savings_lines_projection_assumes_its_monthly_contribution_in_whole_dollars(unscoped):
     """S7.2.1: an active projection shows what it assumes is put in a month, in whole dollars
-    rounded half up: a retirement plan's yearly contribution a twelfth a month, another goal's
-    monthly; nothing put in is 0. A projection deleted, even while active, or not active shows
+    rounded half up: a retirement plan's yearly contributions, its three amounts together (a
+    blank none, S6.1.2), a twelfth a month, rounded once, another goal's monthly; nothing put
+    in is 0. A projection deleted, even while active, or not active shows
     none."""
     s, owner = unscoped
 
@@ -461,8 +462,12 @@ def test_a_savings_lines_projection_assumes_its_monthly_contribution_in_whole_do
     def assumed(pid):
         return money_plan.monthly_contribution(s, pid)
 
-    retire = projection("retirement", {"contribution": {"amount": 30}})
+    # $6, $6 and $18 a year: each a twelfth rounded would be $1, $1 and $2; together, $2.50.
+    three = {"taxable": 6, "deferred": 6, "free": 18, "growth": 0}
+    retire = projection("retirement", {"contribution": three})
     assert assumed(retire) == ("Retirement", Decimal(3)), "2.50 a month, rounded half up"
+    blank = projection("retirement", {"contribution": {"deferred": 30, "free": None}})
+    assert assumed(blank) == ("Retirement", Decimal(3))
     assert assumed(projection("savings", {"monthly": 250})) == ("Savings", Decimal(250))
     assert assumed(projection("education", {"monthly": 0})) == ("Education", Decimal(0))
     assert assumed(projection("savings", {"monthly": 250}, gone=True)) is None
@@ -602,7 +607,7 @@ def test_an_estimate_with_reserves_proposes_each_bills_category_as_one_line(unsc
          None),
         ("Home loan", 800, "month", "recurring", "recurring: Allstate $2,400 a quarter", 9600),
         ("Life cover", 150, "month", "recurring",
-         "recurring: Ace_Life $600 a year, AceHome Ins $1,200 a year", 1800),
+         "recurring: Ace_Life $600 a year and AceHome Ins $1,200 a year", 1800),
         ("Retirement fund", 550, "month", "recurring",
          "recurring: Vanguard IRA $6,000 a year, and $50 a month besides", 6000),
     ]  # fmt: skip
@@ -623,7 +628,7 @@ def test_an_estimate_takes_each_bill_payment_out_of_its_category_from_the_first_
         w.txn(chk, dt.date(y, 9, 30), "-600", cover, payee="Geico")  # September 30: the last
     assert _estimate(w, [chk]) == [
         ("Home cover", 2100, "year", "recurring",
-         "recurring: Allstate $1,200 a year, Chubb $300 a year, Geico $600 a year", None),
+         "recurring: Allstate $1,200 a year, Chubb $300 a year and Geico $600 a year", None),
     ]  # fmt: skip
 
 

@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 from moolakata import exactjson, net
 from moolakata.dev.waits import eventually_async, turn
-from moolakata.events import Broker
+from moolakata.events import Broker, Event
 from moolakata.jobs import Jobs
 from moolakata.ratelimit import SignInGuard, Window
 from moolakata.tasks import (
@@ -338,6 +338,42 @@ def test_stream_ends_when_the_session_does():
 
     out = asyncio.run(scenario())
     assert out[-1] == 'event: session\ndata: {"state": "signed-out"}\n\n'
+
+
+@pytest.mark.parametrize("full", [False, True])
+def test_a_stream_ends_as_soon_as_its_browser_closes_it(full):
+    """S12.6: a browser's cancel ends its stream at once, never at its next keepalive (an ASGI
+    2.4 server tells only the app's receive of it); one whose queue is full ends too. Its
+    keepalive is far past the wait, so only the disconnect can end it in time."""
+
+    async def ok():
+        return None
+
+    async def scenario():
+        broker = Broker()
+        broker.bind(asyncio.get_running_loop())
+        sub = broker.subscribe("User_a", "h1")
+        inbox: asyncio.Queue = asyncio.Queue()
+        inbox.put_nowait({"type": "http.request", "body": b"", "more_body": False})
+        out = []
+
+        async def read():
+            async for chunk in stream(broker, sub, {}, ok, seconds=600, keepalive=600,
+                                      receive=inbox.get):  # fmt: skip
+                out.append(chunk.decode())
+
+        reader = asyncio.create_task(read())
+        await eventually_async(lambda: len(out) == 2, what="the stream's hello")
+        if full:
+            while not sub.queue.full():
+                sub.queue.put_nowait(Event("prices"))
+        inbox.put_nowait({"type": "http.disconnect"})
+        await eventually_async(reader.done, what="the stream's end after its disconnect")
+        return out, broker.count()
+
+    out, left = asyncio.run(scenario())
+    assert left == 0  # unsubscribed
+    assert not any("keepalive" in c for c in out)
 
 
 def test_a_stream_ends_on_its_sessions_end_and_one_begun_while_stopping_says_hello_only():

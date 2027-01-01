@@ -12,6 +12,8 @@ from browser import SAVED_TOAST, signed_in, wait
 from edits import create, remove, save_settings, saved
 from playwright.sync_api import expect
 
+from moolakata import words as msg
+
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("watchlist")]
 
 # The Watchlist's rows, on the grid (#932).
@@ -63,10 +65,10 @@ def test_a_symbol_is_added_refused_at_its_field_and_removed(browser, emptied):
     expect(page.locator(".empty")).to_have_text("Nothing on your Watchlist yet")
     add = page.get_by_role("button", name="Add", exact=True)
     add.click()
-    expect(page.locator("#f-symbol-err")).to_have_text("This field is required.")
+    expect(page.locator("#f-symbol-err")).to_have_text(msg.text("symbol-required"))
     page.fill("#f-symbol", "aapl!")
     add.click()
-    expect(page.locator("#f-symbol-err")).to_have_text("Must be letters, such as AAPL or BRK.B.")
+    expect(page.locator("#f-symbol-err")).to_have_text(msg.text("symbol-letters-invalid"))
     page.fill("#f-symbol", "aapl")
     add.click()
     expect(page.locator(f"{ROWS} b")).to_have_text(["AAPL"])
@@ -74,7 +76,9 @@ def test_a_symbol_is_added_refused_at_its_field_and_removed(browser, emptied):
     expect(page.locator("#f-symbol-err")).to_have_count(0)
     page.fill("#f-symbol", "AAPL")
     add.click()
-    expect(page.locator("#f-symbol-err")).to_have_text("Already on your Watchlist: AAPL.")
+    expect(page.locator("#f-symbol-err")).to_have_text(
+        msg.text("symbol-watched-already", {"symbol": "AAPL"})
+    )
     # A coin's ticker: the switch says so, and the same letters as a share are a coin.
     page.fill("#f-symbol", "aapl")
     page.get_by_role("switch", name="Coin").click()
@@ -199,7 +203,7 @@ def test_the_quote_interval_is_saved_and_refused_between_its_steps(browser, hous
         field.fill("50m")
         save.click()
         expect(page.locator("#f-watchlist-quotes-every-err")).to_have_text(
-            "Must be in steps of 15m."
+            msg.text("setting-duration-not-in-steps", {"each": 900})
         )
         field.fill("45m")
         save.click()

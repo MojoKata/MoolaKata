@@ -148,6 +148,8 @@ class RetirementOut(Model):
     contributions: list[ContributionOut]
     distributions: list[Amount]
     rmds: list[RmdOut]
+    # A year whose RMDs the law waived says so where one would be due (S8.6).
+    rmdWaived: SaidText | None = None
     bases: list[BasisOut]
     conversions: list[MovementOut]
     rollovers: list[MovementOut]
@@ -383,6 +385,7 @@ def _build(s, b) -> Panels:
             ],
             distributions=[Amount(label=k, amount=v) for k, v in ret.distributions],
             rmds=[RmdOut(**r.__dict__) for r in ret.rmds],
+            rmdWaived=ret.rmdWaived,
             bases=[
                 BasisOut(
                     owner=b.owner,
@@ -563,6 +566,7 @@ def export_pdf(book_id: str, request: Request, c: Caller = Depends(caller)):
                         for x in p.retirement.distributions
                     ),
                     *(f"RMD due from {x.account}: {grouped(x.due)}" for x in p.retirement.rmds),
+                    *([plain(p.retirement.rmdWaived)] if p.retirement.rmdWaived else []),
                 ]
                 or ["Nothing this year."],
             ),

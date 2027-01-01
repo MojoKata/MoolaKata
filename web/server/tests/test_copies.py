@@ -11,8 +11,10 @@ from sqlalchemy import select
 from test_accounts import wait_job
 
 from moolakata import clock, ids
+from moolakata import words as msg
 from moolakata.ids import SYSTEM
 from moolakata.links import copy as lcopy
+from moolakata.said import Said
 from moolakata.store.entities.links import Link, LinkedItem
 
 
@@ -81,7 +83,7 @@ def test_an_admin_makes_the_words_and_a_named_person_unlocks_with_them(server, s
     # Open already, it still takes only its own words (S11.9.4).
     other = " ".join(lcopy.phrase.to_words(bytes(16)))
     r = jane.post(f"/ui/api/linked/{link_id}/unlock", json={"words": other})
-    assert r.status_code == 422 and r.json()["code"] == "words-wrong"
+    assert r.status_code == 422 and r.json()["code"] == "copy-words-wrong"
     assert (
         john.post(f"/ui/api/linked/{link_id}/unlock", json={"words": " ".join(words)}).status_code
         == 404
@@ -119,13 +121,13 @@ def test_wrong_words_are_limited(server, setup):
     other = lcopy.phrase.to_words(bytes(16))
     for _ in range(4):
         r = jane.post(f"/ui/api/linked/{link_id}/unlock", json={"words": " ".join(other)})
-        assert r.status_code == 422 and r.json()["code"] == "words-wrong"
+        assert r.status_code == 422 and r.json()["code"] == "copy-words-wrong"
     assert (
         jane.post(f"/ui/api/linked/{link_id}/unlock", json={"words": "not words"}).status_code
         == 422
     )
     r = jane.post(f"/ui/api/linked/{link_id}/unlock", json={"words": " ".join(words)})
-    assert r.status_code == 429 and r.json()["code"] == "too-many-wrong"
+    assert r.status_code == 429 and r.json()["code"] == "copy-tries-too-many"
     assert int(r.headers["retry-after"]) > 800
 
 
@@ -150,7 +152,7 @@ def test_an_unused_copy_locks_and_reset_starts_again(server, setup):
     assert out["linkedCopy"]["keyMadeAt"] is None
     assert not lcopy.folder(server.config.data_dir, link_id).exists()
     r = jane.post(f"/ui/api/linked/{link_id}/unlock", json={"words": " ".join(words)})
-    assert r.status_code == 422 and r.json()["code"] == "no-key"
+    assert r.status_code == 422 and r.json()["code"] == "copy-key-missing"
 
 
 def test_files_no_row_names_are_swept_once_old_enough(server, setup):
@@ -217,20 +219,23 @@ def test_a_copys_key_lock_and_unlock_are_refused_for_a_link_or_person_it_isnt_fo
     def refused(fn, *args) -> tuple[str, str]:
         with pytest.raises(lcopy.CopyError) as e:
             fn(server, *args)
-        return e.value.code, e.value.message
+        return e.value.code, e.value.values
 
-    assert refused(copies.make_key, "Link_none", jane_id) == ("not-found", "No such link.")
+    assert refused(copies.make_key, "Link_none", jane_id) == (
+        "link-not-found",
+        {},
+    )
     assert refused(copies.unlock, link_id, jane_id, "words") == (
-        "no-key",
-        "An admin has not created this copy's access key yet.",
+        "copy-key-missing",
+        {},
     )
     with server.db.tx(unscoped="test") as s:
         s.get(Link, link_id).state = "pending"
     assert refused(copies.make_key, link_id, jane_id) == (
-        "link-not-active",
-        "Only an active or paused link's copy has an access key.",
+        "copy-link-inactive",
+        {},
     )
-    not_named = ("not-named", "This household has not shared anything with you.")
+    not_named = ("copy-unshared", {})
     assert refused(copies.unlock, link_id, john_id, "words") == not_named
     assert refused(copies.lock, link_id, john_id, False) == not_named
     copies.lock(server, link_id, john_id, True)  # an admin locks whomever it names
@@ -251,9 +256,9 @@ def test_a_paused_links_copy_gets_its_access_key_once_and_then_only_by_reset(ser
     assert len(copies.make_key(server, link_id, jane_id)) == 12
     with pytest.raises(lcopy.CopyError) as e:
         copies.make_key(server, link_id, jane_id)
-    assert (e.value.code, e.value.message) == (
-        "key-exists",
-        "This copy has its access key. Reset copy makes a new one.",
+    assert (e.value.code, e.value.values) == (
+        "copy-key-exists",
+        {},
     )
 
 
@@ -300,12 +305,12 @@ def test_a_copys_unlocks_are_limited_to_twenty_an_hour_and_an_open_one_is_shared
     for n in range(lcopy.PER_HOUR):
         with pytest.raises(lcopy.CopyError) as e:
             c.unlock(tmp_path, "Link_x", public, wrong, f"u{n}", at)
-        assert e.value.code == "words-wrong"
+        assert e.value.code == "copy-words-wrong"
     with pytest.raises(lcopy.CopyError) as e:
         c.unlock(tmp_path, "Link_x", public, " ".join(words), "u0", at)
-    assert (e.value.code, e.value.message) == (
-        "too-many-tries",
-        "This copy has had 20 tries in the last hour: try again later.",
+    assert (e.value.code, e.value.values) == (
+        "copy-tries-above-maximum",
+        {"most": 20},
     )
     now[0] += 3600
     first = c.unlock(tmp_path, "Link_x", public, " ".join(words), "u0", at)
@@ -314,7 +319,7 @@ def test_a_copys_unlocks_are_limited_to_twenty_an_hour_and_an_open_one_is_shared
     assert again is first and again.used == now[0] and again.by == "u0"
     with pytest.raises(lcopy.CopyError) as e:
         c.unlock(tmp_path, "Link_x", public, wrong, "u2", at)
-    assert e.value.code == "words-wrong", "checked even while it is open"
+    assert e.value.code == "copy-words-wrong", "checked even while it is open"
     c.release("Link_x")
 
 
@@ -332,14 +337,14 @@ def test_a_households_color_is_one_of_the_palette_one_per_person_and_stays_with_
         return r.status_code, e["code"], e["field"], e["message"]
 
     r = create(jane, "LkCol", linkId=link_id, color="c13")
-    assert refusal(r) == (422, "color-invalid", "color", "Must be one of the palette's colors.")
+    assert refusal(r) == (422, "color-invalid", "color", msg.text("color-invalid"))
     assert saved(create(jane, "LkCol", linkId=link_id, color="c3"))
     r = create(jane, "LkCol", linkId=link_id, color="c12")
     assert refusal(r) == (
         409,
-        "color-chosen",
+        "color-chosen-already",
         "linkId",
-        "Already set: a color is chosen. Change it.",
+        msg.text("color-chosen-already"),
     )
     with server.db.read(unscoped="test") as s:
         row = s.query(LinkColor).one()
@@ -349,10 +354,12 @@ def test_a_households_color_is_one_of_the_palette_one_per_person_and_stays_with_
         422,
         "color-fixed",
         "linkId",
-        "Cannot move this color to another household.",
+        msg.text("color-fixed"),
     )
     r = change(john, "LkCol", record, linkId=link_id, color="c12")
-    assert r.status_code == 404 and r.json()["errors"][0]["code"] == "not-found", "not theirs"
+    assert r.status_code == 404 and r.json()["errors"][0]["code"] == "resource-not-found", (
+        "not theirs"
+    )
     assert saved(change(jane, "LkCol", record, linkId=link_id, color="c12"))
     homes = jane.get("/ui/api/linked").json()["items"]
     assert homes[0]["color"] == "c12"
@@ -608,15 +615,19 @@ def test_a_linked_users_card_its_worker_refuses_is_this_servers_refusal(server, 
     path = f"/ui/api/persons/{candace}/linked-documents"
 
     def broken(*a, **k):
-        raise workers.WindowError(503, "worker", "Its window could not be drawn")
+        raise workers.WindowError(
+            503, "window-answer-unread", Said("window-undrawn", {"error": "gone"})
+        )
 
     monkeypatch.setattr(workers, "forward", broken)
     r = jane.get(path)
-    assert (r.status_code, r.json()["code"]) == (503, "worker")
-    body = json.dumps({"code": "not-found", "detail": "Not found"}).encode()
+    assert (r.status_code, r.json()["code"]) == (503, "window-answer-unread")
+    body = json.dumps(
+        {"code": "resource-not-found", "detail": msg.text("resource-not-found")}
+    ).encode()
     monkeypatch.setattr(workers, "forward", lambda *a, **k: (404, [], iter([body])))
     r = jane.get(path)
-    assert (r.status_code, r.json()["code"]) == (404, "not-found")
+    assert (r.status_code, r.json()["code"]) == (404, "resource-not-found")
 
 
 def test_a_copy_is_shown_unlocked_at_the_time_its_words_opened_it(server, setup):
@@ -894,7 +905,7 @@ def _made(tmp_path, link_id, now):
 def _refused(c, tmp_path, link_id, public, words, user_id):
     with pytest.raises(lcopy.CopyError) as e:
         c.unlock(tmp_path, link_id, public, words, user_id, clock.now())
-    return e.value.code, e.value.message, e.value.wait
+    return e.value.code, e.value.values, e.value.wait
 
 
 def test_five_wrong_words_in_a_row_make_that_person_wait_15_minutes_and_then_count_afresh(
@@ -905,28 +916,28 @@ def test_five_wrong_words_in_a_row_make_that_person_wait_15_minutes_and_then_cou
     now = [0.0]  # a monotonic clock's start is arbitrary: no wait before any wrong try
     c, public, words = _made(tmp_path, "Link_w", now)
     wrong = " ".join(lcopy.phrase.to_words(bytes(16)))
-    wrong_words = ("words-wrong", "Those are not this copy's words.", 0)
+    wrong_words = ("copy-words-wrong", {}, 0)
     assert _refused(c, tmp_path, "Link_w", public, wrong, "u1") == wrong_words
     for _ in range(3):
-        assert _refused(c, tmp_path, "Link_w", public, wrong, "u1")[0] == "words-wrong"
+        assert _refused(c, tmp_path, "Link_w", public, wrong, "u1")[0] == "copy-words-wrong"
     c.unlock(tmp_path, "Link_w", public, words, "u1", clock.now())
     c.release("Link_w")
     for _ in range(4):
-        assert _refused(c, tmp_path, "Link_w", public, wrong, "u1")[0] == "words-wrong"
+        assert _refused(c, tmp_path, "Link_w", public, wrong, "u1")[0] == "copy-words-wrong"
     assert c.unlock(tmp_path, "Link_w", public, words, "u1", clock.now()), "four in a row only"
     c.release("Link_w")
     for _ in range(5):
-        assert _refused(c, tmp_path, "Link_w", public, wrong, "u1")[0] == "words-wrong"
+        assert _refused(c, tmp_path, "Link_w", public, wrong, "u1")[0] == "copy-words-wrong"
     until = now[0] + lcopy.WAIT_SECONDS
     now[0] += 10
     assert _refused(c, tmp_path, "Link_w", public, words, "u1") == (
-        "too-many-wrong",
-        "Five wrong tries in a row: wait 15 minutes before trying again.",
+        "copy-tries-too-many",
+        {"n": 5, "pause": 900},
         lcopy.WAIT_SECONDS - 10,
     )
     now[0] = until
     for _ in range(4):
-        assert _refused(c, tmp_path, "Link_w", public, wrong, "u1")[0] == "words-wrong"
+        assert _refused(c, tmp_path, "Link_w", public, wrong, "u1")[0] == "copy-words-wrong"
     assert c.unlock(tmp_path, "Link_w", public, words, "u1", clock.now()), "a fresh run of four"
     c.release("Link_w")
 
@@ -943,8 +954,8 @@ def test_a_copys_twenty_tries_an_hour_wait_until_the_oldest_is_an_hour_old(tmp_p
         _refused(c, tmp_path, "Link_t", public, wrong, f"u{n}")
     now[0] += 300
     assert _refused(c, tmp_path, "Link_t", public, words, "u0") == (
-        "too-many-tries",
-        "This copy has had 20 tries in the last hour: try again later.",
+        "copy-tries-above-maximum",
+        {"most": 20},
         2700.0,
     )
     now[0] = 10_000.0 + 3600

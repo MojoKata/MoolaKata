@@ -172,7 +172,7 @@
             kept, as a file's are (S1.3.2), once per day: the same statement again adds
             nothing, and a figure corrected replaces the one kept. A position is kept by its
             name: one saved without it is refused, naming the position by its symbol or CUSIP
-            (*A name is required for each position (VTI).*). A cost basis on the
+            (*Positions must each have a name (VTI)*). A cost basis on the
             statement is shown beside the lots' and never written over them. A difference
             that the statement's own trade lines account for is pointed at (*the Sep 24
             reinvestment of 5.1120 is not entered yet*). The cash or sweep line is checked

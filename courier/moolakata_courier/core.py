@@ -46,7 +46,6 @@ SETTING = re.compile(r"[A-Za-z][A-Za-z0-9.:_-]{0,99}")
 # characters, none of them a space. Checked again here, where the box is opened (S19.6.2).
 PRICE_KEY = "priceKey:"
 KEY_SHAPE = re.compile(r"\S{8,200}")
-KEY_INVALID = "Must be the key as the source gives it: 8 to 200 characters, with no spaces."
 
 # A call's answer: its status, headers and body, whole, or a job's files as they arrive.
 Answer = tuple[int, dict[str, str], bytes | Iterator[bytes]]
@@ -124,7 +123,7 @@ class Courier:
         admin to compare. Raises ValueError for text that is no code."""
         code = keys.decode_code(code_text)
         if code is None:
-            raise ValueError("Must be a pairing code: copy it whole from Settings › Courier.")
+            raise ValueError("code-invalid")
         with self._lock:
             self._forget()
             self.data.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -206,27 +205,22 @@ class Courier:
         caller_fp = ""
         try:
             if not path.startswith(PREFIX):
-                raise Refused("not-found", "No such call.", 404)
+                raise Refused("not-found", 404)
             version, _, name = path[len(PREFIX) :].partition("/")
             spoken = headers.get(h("protocol"), version)
             if version not in {str(v) for v in SUPPORTED} or spoken != version:
                 raise Refused(
                     "protocol-unsupported",
-                    "Unsupported protocol: Courier speaks protocol "
-                    f"{', '.join(map(str, SUPPORTED))}.",
                     426,
-                    protocols=list(SUPPORTED),
+                    extra={"protocols": list(SUPPORTED)},
+                    protocols=", ".join(map(str, SUPPORTED)),
                 )
             if method != "POST":
-                raise Refused("not-found", "No such call.", 404)
+                raise Refused("not-found", 404)
             if headers.get("content-type", "").split(";")[0].strip() != "application/json":
-                raise Refused(
-                    "type-unsupported", "Unsupported type: a call must be application/json.", 415
-                )
+                raise Refused("type-unsupported", 415)
             if p is None:
-                raise Refused(
-                    "not-paired", "Courier is not paired: pair it from Settings › Courier."
-                )
+                raise Refused("not-paired")
             public, nonce = verify_call(
                 headers, method, path, body, p.fingerprint, self.nonces, self.clock()
             )
@@ -234,24 +228,24 @@ class Courier:
             try:
                 call = json.loads(body or b"{}")
             except ValueError:
-                raise Refused("call-invalid", "A call's body must be a JSON object.") from None
+                raise Refused("call-not-object") from None
             if not isinstance(call, dict):
-                raise Refused("call-invalid", "A call's body must be a JSON object.")
+                raise Refused("call-not-object")
             if name == "pair":
                 return self._pair(p, public, nonce, headers, method, path, body)
             if p.server is None or public != p.server:
-                raise Refused("not-paired", "Courier is not paired with this server.")
+                raise Refused("paired-elsewhere")
             # The server's own address is never one a job reaches (S19.3.4).
             self.guard.never(peer)
             entry = CALLS.get(name)
             if entry is None:
-                raise Refused("not-found", f"Courier has no call {name}: update it.", 404)
+                raise Refused("call-unknown", 404, call=name)
             if not entry.when_locked and not self.store.open:
-                raise Refused("locked", "Courier is locked: the server unlocks it.", 423)
+                raise Refused("locked", 423)
             answer, after = self._run(entry, call)
         except Refused as e:
             log.info("refused %s: %s", path, e.code)
-            out = _json({"code": e.code, "message": e.message, **e.extra})
+            out = _json(e.answer())
             return e.status, self._signed(e.status, out, nonce, caller_fp, body), out
         if isinstance(answer, Streamed):
             return self._streamed(entry, answer, nonce, caller_fp, body)
@@ -317,8 +311,7 @@ class Courier:
             log.exception("the call %s failed", entry.name)
             if entry.job:
                 self.last[entry.name] = {"at": at, "outcome": "failed"}
-            why = f"Courier could not answer the call: {type(e).__name__}."
-            raise Refused("failed", why, 500) from None
+            raise Refused("call-failed", 500, kind=type(e).__name__) from None
         if isinstance(out, Streamed):
             return out, None
         outcome = out.pop("_outcome", "ok") if isinstance(out, dict) else "ok"
@@ -334,21 +327,19 @@ class Courier:
         Courier key, carries an HMAC too, so the server knows this Courier holds the code. A
         server asking again before the first unlock is answered again: an answer it lost."""
         if p.code is None:
-            raise Refused("code-used", "No pairing code waits here: give Courier a new one.")
+            raise Refused("code-used")
         if keys.fingerprint(public) != p.code.server_fp or (
             p.server is not None and p.server != public
         ):
-            raise Refused("code-mismatch", "This server is not the one the pairing code names.")
+            raise Refused("code-server-other")
         text = call_text(method, path, body_hash(body), headers[h("time")], nonce, p.fingerprint)
         if not same(headers.get(h("code"), ""), code_mac(p.code.hmac_key, text)):
-            raise Refused("code-mismatch", "The call is not made with the pairing code's secret.")
+            raise Refused("code-secret-missing")
         # The server's address, signed with the call and under the code's HMAC: what every
         # link an email carries must be at, until a new pairing names another (S19.3.5.1).
         address = json.loads(body or b"{}").get("address")
         if address is not None and not mail_templates.address_ok(address):
-            raise Refused(
-                "call-invalid", "A pairing's address must be the server's, such as https://…."
-            )
+            raise Refused("pairing-address-invalid")
         with self._lock:
             p.server, p.address = public, address
             keys.save(self.data / "pairing.json", p)
@@ -415,11 +406,10 @@ def _unlock(c: Courier, call: dict) -> dict:
         public = c.store.unlock(key, make=make)
     except WrongKey:
         c.wrong_key = True
-        why = "The store does not open with this key: pair Courier again."
-        raise Refused("wrong-key", why) from None
+        raise Refused("store-key-wrong") from None
     except Missing:
         c.wrong_key = True
-        raise Refused("store-missing", "Courier has no store: pair it again.") from None
+        raise Refused("store-missing") from None
     c.wrong_key = False
     if not p.store_made or p.code is not None:
         p.store_made, p.code = True, None
@@ -438,36 +428,30 @@ def _credential(c: Courier, call: dict) -> dict:
     deleted (its host changed, S19.6.3). Answers which box it took, by its time."""
     setting = call.get("setting")
     if not isinstance(setting, str) or not SETTING.fullmatch(setting):
-        raise Refused("credential-invalid", "A credential must name its setting.")
+        raise Refused("credential-unnamed")
     if call.get("forget") is True:
         return {"setting": setting, "forgotten": c.store.forget(setting)}
     box, sealed_at = call.get("box"), call.get("sealedAt")
     if not isinstance(box, str) or _when(sealed_at) is None:
-        raise Refused(
-            "credential-invalid", "A credential must be a sealed box and when it was sealed."
-        )
+        raise Refused("credential-unsealed")
     try:
         plain = open_box(box, c.store.sealing(), setting)
     except ValueError:
-        raise Refused(
-            "box-unopened", "The box does not open: it was sealed for another Courier."
-        ) from None
+        raise Refused("box-unopened") from None
     host = plain["host"].strip().lower()
     # The same moment, however each side wrote it (`Z` or `+00:00`, another offset, its
     # fractions of a second): the browser seals the time and the server sends it back as it
     # keeps it (S19.6.2).
     same_time = _when(plain["sealedAt"]) == _when(sealed_at)
     if plain["setting"] != setting or not same_time or not HOST.fullmatch(host):
-        raise Refused("credential-invalid", "The box does not hold the credential it is sent as.")
+        raise Refused("credential-other")
     if setting.startswith(PRICE_KEY) and not KEY_SHAPE.fullmatch(plain["value"]):
-        raise Refused("key-invalid", KEY_INVALID)
+        raise Refused("price-key-invalid")
     held = c.store.credential(setting)
     if held is not None and (_when(held.sealed_at) or dt.datetime.min.replace(tzinfo=dt.UTC)) > (
         _when(sealed_at) or dt.datetime.min.replace(tzinfo=dt.UTC)
     ):
-        raise Refused(
-            "credential-older", "Courier already holds a newer credential for this setting."
-        )
+        raise Refused("credential-older")
     by = call.get("by") if isinstance(call.get("by"), str) else None
     c.store.file(setting, host, plain["value"], sealed_at, by)
     log.info("filed the credential %s, bound to %s", setting, host)

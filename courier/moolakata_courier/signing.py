@@ -14,6 +14,7 @@ from collections import OrderedDict
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
+from . import texts
 from .keys import b64, fingerprint, unb64
 
 LABEL = "MK-COURIER-1"
@@ -23,15 +24,33 @@ NONCE_LEAST, NONCE_MOST = 8, 64
 
 
 class Refused(Exception):
-    """A call Courier does not take: its code and words, and the HTTP status it is answered
-    with (courier/protocol.md §7)."""
+    """A call Courier does not take: its code (courier/protocol.md §7), the one problem it is,
+    the HTTP status it is answered with, and its values; its words are made from Courier's table
+    by the code (S17.3.11). `extra` holds the answer's other fields (a certificate, the
+    protocols)."""
 
-    def __init__(self, code: str, message: str, status: int = 403, **extra):
-        super().__init__(message)
+    def __init__(self, code: str, status: int = 403, /, *, extra: dict | None = None,
+                 **values):  # fmt: skip
         self.code = code
-        self.message = message
+        self.values = values
         self.status = status
-        self.extra = extra
+        self.extra = extra or {}
+        super().__init__(self.message)
+
+    @property
+    def message(self) -> str:
+        return texts.text(self.code, self.values)
+
+    def answer(self) -> dict:
+        """The refusal as its answer carries it: the code, the words, the values and the words
+        in pieces, so the server says them as they came."""
+        return {
+            "code": self.code,
+            "message": self.message,
+            "values": texts.wire(self.values),
+            "parts": texts.parts(self.code, self.values),
+            **self.extra,
+        }
 
 
 def _lines(*parts) -> bytes:
@@ -84,21 +103,19 @@ def verify_call(headers: dict, method: str, path: str, body: bytes, own_fp: str,
         nonce = headers[h("nonce")]
         sig = unb64(headers[h("signature")])
     except KeyError, ValueError:
-        raise Refused("unsigned", "A call to Courier must be signed.") from None
+        raise Refused("unsigned") from None
     if len(public) != 32 or not NONCE_LEAST <= len(nonce) <= NONCE_MOST:
-        raise Refused("unsigned", "A call to Courier must be signed.")
+        raise Refused("unsigned")
     if abs((now if now is not None else time.time()) - t) > SKEW:
-        raise Refused(
-            "clock-skew", "Too far off: the call's time is more than a minute from Courier's."
-        )
+        raise Refused("clock-skew")
     try:
         Ed25519PublicKey.from_public_bytes(public).verify(
             sig, call_text(method, path, body_hash(body), t, nonce, own_fp)
         )
     except InvalidSignature, ValueError:
-        raise Refused("bad-signature", "The call's signature does not match its key.") from None
+        raise Refused("bad-signature") from None
     if not nonces.first(fingerprint(public), nonce):
-        raise Refused("replayed", "This call was already made.")
+        raise Refused("replayed")
     return public, nonce
 
 

@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from ..store.entities.projections import AssumptionSet
 from ..store.sortings import ordered
+from . import pastreturns
 
 # (key, label, expected return %, volatility %): long-run figures a household might use, not
 # a forecast; each user sets their own.
@@ -47,13 +48,67 @@ def defaults() -> dict:
         "incomeTaxRate": 22.0,
         "gainsTaxRate": 15.0,
         "bitcoinModel": "assumption",
+        # How a Monte Carlo run draws its returns, and the span of past years it draws from
+        # (S6.4.2.5): the shipped years, whole, until the user saves their own.
+        "drawReturns": "assumptions",
+        "span": {"from": pastreturns.FIRST, "to": pastreturns.LAST},
     }
+
+
+# How a Monte Carlo run draws its returns (S6.3, S6.4.2.5).
+DRAWS = [("assumptions", "From your assumptions"), ("pastYears", "From past years")]
+DRAW_KEYS = [k for k, _ in DRAWS]
+SPAN_KEYS = ("from", "to")
+
+
+def whole_year(v) -> bool:
+    """A year, as From and To are typed: a whole number of four digits (R3.11)."""
+    return _figure(v, 1000, 9999) and float(v).is_integer()
+
+
+def span_problems(start, end, own=SPAN_KEYS) -> list[tuple[str, str, dict]]:
+    """A span's problems as (`from` or `to`, code, values), each at a field of `own`, the ones
+    the caller may refuse at (a projection's own, S6.4.2.5.6): a year not a whole one, a To
+    before its From, and a span holding no year shipped. The other end's figure is the set's."""
+    years = {"from": start, "to": end}
+    bad = [(k, "span-year-invalid", {"first": pastreturns.FIRST})
+           for k in SPAN_KEYS if k in own and not whole_year(years[k])]  # fmt: skip
+    if bad or not (whole_year(start) and whole_year(end)):
+        return bad
+
+    def at(k: str) -> str:
+        return k if k in own else next(x for x in SPAN_KEYS if x in own)
+
+    if end < start:
+        if "to" in own:
+            return [("to", "span-to-before-from", {"from": int(start)})]
+        return [("from", "span-from-after-to", {"to": int(end)})]
+    if end < pastreturns.FIRST:
+        return [(at("to"), "span-to-before-shipped", {"first": pastreturns.FIRST})]
+    if start > pastreturns.LAST:
+        return [(at("from"), "span-from-after-shipped", {"last": pastreturns.LAST})]
+    return []
+
+
+def draw_problems(figures: dict) -> list[tuple[str, str, dict]]:
+    """A set's Draw Returns and Span of Years (S6.3, S6.4.2.5.6), each refused at its field by
+    its code: the draw one of the list, the span its From and To, each given."""
+    out: list[tuple[str, str, dict]] = []
+    if figures.get("drawReturns") not in DRAW_KEYS:
+        out.append(("drawReturns", "draw-returns-invalid", {}))
+    span = figures.get("span")
+    if not isinstance(span, dict):
+        return [*out, ("span", "span-invalid", {})]
+    out += [(f"span.{k}", "figure-unknown", {}) for k in sorted(span.keys() - set(SPAN_KEYS))]
+    missing = [k for k in SPAN_KEYS if span.get(k) is None]
+    if missing:
+        return out + [(f"span.{k}", "span-required", {}) for k in missing]
+    return out + [(f"span.{k}", c, v) for k, c, v in span_problems(span["from"], span["to"])]
 
 
 # The tax rates' bounds, in percent (S6.5): a rate of 100% would leave nothing to spend.
 RATES = ("incomeTaxRate", "gainsTaxRate")
 RATE_MOST = 60
-RATE_WORDS = "Must be between 0% and 60%."
 
 
 # The set a user starts with, the shipped figures, before they save one (S6.3.2).
@@ -96,38 +151,38 @@ def _figure(v, lo: float, hi: float) -> bool:
 
 
 def check(figures: dict) -> list[tuple[str, str]]:
-    """Problems as (field, message): returns from −50% to 100%, volatility 0 to 200%,
-    inflation 0 to 20%."""
+    """Problems as (field, code), the codes a projection's overrides refuse with: returns from
+    −50% to 100%, volatility 0 to 200%, inflation 0 to 20%."""
     problems = []
     # Each class a group of its figures, never read as none: refused at its field, as a
     # projection's overrides refuse one (S6.3, R3.11).
     classes = figures.get("classes", {})
     if not isinstance(classes, dict):
-        problems.append(("classes", "Must be a group of figures."))
+        problems.append(("classes", "input-not-group"))
         classes = {k: {"return": 0, "volatility": 0} for k in CLASS_KEYS}
     for k in CLASS_KEYS:
         c = classes.get(k, {})
         if not isinstance(c, dict):
-            problems.append((f"classes.{k}", "Must be an asset class's figures."))
+            problems.append((f"classes.{k}", "class-unknown"))
             continue
         r, v = c.get("return"), c.get("volatility")
         if not _figure(r, -50, 100):
-            problems.append((f"classes.{k}.return", "Must be between −50% and 100%."))
+            problems.append((f"classes.{k}.return", "input-return-invalid"))
         if not _figure(v, 0, 200):
-            problems.append((f"classes.{k}.volatility", "Must be between 0% and 200%."))
+            problems.append((f"classes.{k}.volatility", "input-volatility-invalid"))
         # A figure a class has none of is refused, as a projection's overrides refuse one.
         for name in c.keys() - {"return", "volatility"}:
-            problems.append((f"classes.{k}.{name}", "Not a figure."))
+            problems.append((f"classes.{k}.{name}", "figure-unknown"))
     # So is a class MoolaKata has none of (S6.3).
     for k in classes.keys() - set(CLASS_KEYS):
-        problems.append((f"classes.{k}", "Must be an asset class's figures."))
+        problems.append((f"classes.{k}", "class-unknown"))
     for k in ("inflation", "educationInflation"):
         v = figures.get(k)
         if not _figure(v, 0, 20):
-            problems.append((k, "Must be between 0% and 20%."))
+            problems.append((k, "input-rate-invalid"))
     for k in RATES:
         if not _figure(figures.get(k), 0, RATE_MOST):
-            problems.append((k, RATE_WORDS))
+            problems.append((k, "input-tax-rate-invalid"))
     if figures.get("bitcoinModel") not in [m for m, _ in BITCOIN_MODELS]:
-        problems.append(("bitcoinModel", "Must be a model from the list."))
+        problems.append(("bitcoinModel", "input-model-invalid"))
     return problems

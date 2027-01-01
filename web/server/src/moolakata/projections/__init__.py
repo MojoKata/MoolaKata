@@ -4,8 +4,10 @@ for a person, a savings target), and tracking an active one against its baseline
 """
 
 import datetime as dt
+import itertools
 import json
 import math
+import operator
 import re
 from dataclasses import dataclass, field
 from decimal import Context, Decimal
@@ -23,7 +25,16 @@ from ..store.entities.accounts import Account, Instrument
 from ..store.entities.projections import Projection
 from ..store.entities.sharing import Portfolio
 from ..store.repos import ledger as repo
-from . import assumptions, bitcoin, buckets, engine, modelfigures, taxtables
+from . import (
+    assumptions,
+    bitcoin,
+    buckets,
+    engine,
+    glide,
+    modelfigures,
+    pastreturns,
+    taxtables,
+)
 
 INTL = re.compile(
     r"\b(international|intl|ex-?us|emerging|developed|world ex|foreign|global ex)\b|"
@@ -81,9 +92,16 @@ class BuiltOn:
     # it waits for them to choose again, never worked out on what is left (docs/schema.md).
     unchosen: bool = False
     # For a retirement's buckets (S6.5): each account's id, type, owner, the value grown and
-    # that value's cost basis; or a typed amount's three amounts.
+    # that value's cost basis; or a typed amount's three amounts, and whose its tax-deferred
+    # money is (an index into its people).
     held: list[tuple[str, str, str, Decimal, Decimal]] = field(default_factory=list)
     typed: dict[str, Decimal] | None = None
+    whose: int = 0
+    # The holdings of taxable accounts whose basis is not known, counted as all gain (S6.5.2):
+    # (account id, the holding's name, its ticker or None).
+    unknown_basis: list[tuple[str, str, str | None]] = field(default_factory=list)
+    # A typed amount for a what-if, whose crypto is all bitcoin (S6.3.1).
+    what_if: bool = False
 
     @property
     def bitcoin_share(self) -> float:
@@ -176,6 +194,9 @@ def built_on(s: Session, user_id: str, spec: dict) -> BuiltOn:
             "an amount typed",
             (amount * crypto).quantize(Decimal("0.01")),
             typed=typed,
+            # Built on a typed amount, its tax-deferred money is the person chosen's (S6.5.1).
+            whose=int(spec.get("whose") or 0),
+            what_if=True,
         )
     accounts, label = _accounts(s, user_id, spec)
     if label is None:
@@ -187,9 +208,11 @@ def built_on(s: Session, user_id: str, spec: dict) -> BuiltOn:
     left: dict[tuple[str, str], Decimal] = {}
     options: dict[str, int] = {}
     held = []
+    unknown = []
     for a in accounts:
         ledger = repo.load(s, a)
         grown = cost = Decimal(0)
+        taxed = buckets.bucket_of(a.type) == "taxable"
         for part in valuation.parts(s, ledger, atypes.investing(a.type)):
             cls = grows_as(s, part)
             if cls is None:
@@ -203,7 +226,13 @@ def built_on(s: Session, user_id: str, spec: dict) -> BuiltOn:
                 continue
             by_class[cls] = by_class.get(cls, Decimal(0)) + part.value
             grown += part.value
-            cost += _basis(part)
+            basis = _basis(part)
+            if basis is None:
+                # Its whole value is gain (S6.5.2), named where the gains tax reads it.
+                if taxed:
+                    unknown.append((a.id, *holding_named(s, part)))
+                basis = Decimal(0)
+            cost += basis
             if cls == "crypto" and part.position is not None:
                 inst = s.get(Instrument, part.position.instrumentId)
                 if inst and BTC.match(inst.symbol or ""):
@@ -219,17 +248,31 @@ def built_on(s: Session, user_id: str, spec: dict) -> BuiltOn:
             n = options[aid]
             name = f"{n} option position{'s' if n != 1 else ''}"
         left_out.append((aid, name, v))
-    return BuiltOn(value, weights, accounts, label, btc, left_out, held=held)
+    return BuiltOn(value, weights, accounts, label, btc, left_out, held=held, unknown_basis=unknown)
 
 
-def _basis(part) -> Decimal:
-    """The cost basis of a part a projection grows, for a taxable bucket's gain (S6.5): a
-    holding's lots' basis (S3); cash, a metal, or a holding whose basis is not known yet,
-    its value, so no gain is counted that its lots do not show, as the Positions screen leaves
-    such a holding out of the unrealized gain (S3.9)."""
-    if part.kind == "security" and part.position.costBasis is not None:
+def _basis(part) -> Decimal | None:
+    """The cost basis of a part a projection grows, for a taxable bucket's gain (S6.5.2): a
+    holding's lots' basis (S3), a metals fund's among them; a metals item's own (S1.10); cash
+    its value, so none of it is gain. None for a holding whose basis is not known, which then
+    counts its whole value as gain."""
+    if part.kind == "security":
         return part.position.costBasis
+    if part.kind == "item":
+        return part.item.costBasis
     return part.value
+
+
+def holding_named(s: Session, part) -> tuple[str, str | None]:
+    """A holding as a note under the chart names it: a security's ticker, its name after it
+    when one is recorded (*VTSAX (Vanguard Total Stock Market)*), else its ticker alone; an
+    item by its name (S6.5.2)."""
+    if part.kind == "security":
+        inst = s.get(Instrument, part.position.instrumentId)
+        if inst.name and inst.symbol:
+            return inst.name, inst.symbol
+        return inst.name or inst.symbol or part.name, None
+    return part.name, None
 
 
 def _seen(s: Session, viewer: str) -> set[str]:
@@ -339,7 +382,43 @@ def unready(field: str, code: str, values: dict | None = None) -> dict:
     """One reason it cannot be worked out, as the result carries it: its field, code and
     values, and its words (S17.3.11)."""
     values = values or {}
-    return {"field": field, "code": code, "values": values, "message": words.text(code, values)}
+    return {
+        "field": field,
+        "code": code,
+        "values": values,
+        "message": words.text(code, values),
+        "parts": words.wire_parts(code, values),
+    }
+
+
+def span_problems(figures: dict, inputs: dict) -> list[tuple[str, str, dict]]:
+    """A projection's own From or To against the other its set (`figures`, before its own are
+    put in) gives, each refused at its own field (S6.4.2.5.6); none when it has none of its
+    own, as its set's span is checked at the set's save."""
+    own = (inputs.get("overrides") or {}).get("span") or {}
+    keys = tuple(k for k in assumptions.SPAN_KEYS if k in own)
+    if not keys:
+        return []
+    span = {**figures["span"], **own}
+    return assumptions.span_problems(span["from"], span["to"], own=keys)
+
+
+def drawn_otherwise(prep: Prepared, mix: list[dict[str, float]]) -> list[dict]:
+    """Drawing from past years, each class it holds that is not drawn from them in every year
+    of its span, in the order the assumptions list them (S6.4.2.5.1, S6.4.2.5.2): crypto by its
+    bitcoin model, or any class from the assumptions, `before` its first year and `after` its
+    last, each the year or None, both None for every year."""
+    span = prep.figures["span"]
+    held = {c for m in mix for c, w in m.items() if w > 0}
+    out = []
+    for c in assumptions.CLASS_KEYS:
+        if c not in held:
+            continue
+        if c == "crypto" and prep.plan.crypto_path is not None:
+            out.append({"assetClass": c, "by": "model", "before": None, "after": None})
+        elif (gap := pastreturns.missing(c, span["from"], span["to"])) is not None:
+            out.append({"assetClass": c, "by": "assumptions", **gap})
+    return out
 
 
 def person_row(s: Session, ident) -> Any:
@@ -429,10 +508,17 @@ class Prepared:
     btc_now: float | None = None
     # A retirement's first RMD: its year, whose and at what age (S6.5); None when none is.
     rmd: dict | None = None
+    # The accounts whose tax-deferred money counts with the first person's RMDs (S6.5.1).
+    elsewhere: list[str] = field(default_factory=list)
+    # A typed amount holding no crypto today that a point of its Mix over Time brings (S6.4.3).
+    crypto_later: bool = False
+    # Its Mix over Time's points as the charts mark them (S6.4.3.4).
+    marks: list[dict] = field(default_factory=list)
 
     @property
     def follows_model(self) -> bool:
-        return self.model not in ("assumption", None) and self.base.bitcoin > 0
+        held = self.base.bitcoin > 0 or self.crypto_later
+        return self.model not in ("assumption", None) and held
 
     @property
     def no_btc_price(self) -> bool:
@@ -487,14 +573,23 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
     # Only the classes the assumptions hold: a save refuses any other (S6.3).
     for k, v in (inputs.get("overrides") or {}).get("classes", {}).items():
         figures["classes"][k].update(v)
-    for k in ("inflation", *assumptions.RATES):
+    for k in ("inflation", *assumptions.RATES, "drawReturns"):
         if (inputs.get("overrides") or {}).get(k) is not None:
             figures[k] = inputs["overrides"][k]
+    # Its own From or To, each with the other its set gives: checked as it draws from them,
+    # since the set may have changed since its save (S6.4.2.5.6).
+    clashes = span_problems(figures, inputs) if figures["drawReturns"] == "pastYears" else []
+    span = {**figures["span"], **((inputs.get("overrides") or {}).get("span") or {})}
+    # Whole years, a save checked: 1928.0 sent is 1928 (R3.11).
+    figures["span"] = {k: int(v) for k, v in span.items()}
     model = inputs.get("bitcoinModel") or figures["bitcoinModel"]
     base = base_of(s, p, viewer)
     if base.unchosen:
         # Its owner chooses again what it is built on, as a save of it asks (R3.11).
         raise Unready([unready("builtOn", "portfolio-required")])
+    if clashes:
+        raise Unready([unready(f"inputs.overrides.span.{k}", code, values)
+                       for k, code, values in clashes])  # fmt: skip
     today = clock.today()
     year = today.year
     retire_index = target_index = None
@@ -506,7 +601,8 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
     if p.goal == "retirement":
         last_part = 1.0
         people = people_of(s, inputs)
-        contribution = float(inputs["contribution"]["amount"])
+        # Its three amounts, a blank none, sharing the one growth and end (S6.1.2).
+        contribution = sum(float(inputs["contribution"].get(k) or 0) for k in buckets.TYPED)
         growth = float(inputs["contribution"]["growth"]) / 100
         horizon = int(inputs["horizonAge"])
         youngest = max(x["birthYear"] for x in people)
@@ -521,12 +617,13 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
         born = people[until["person"]]["birthYear"] if aged else None
         contribute_years, contribute_part = _until(until, retire_index - 1, 1.0, today, born)
         income = []
-        # Whose each income is, the age it starts at, its amount and whether it rises with
-        # inflation are given (S6.2.1, R3.11).
+        # Whose each income is, the age it starts at, its amount before tax, whether it rises
+        # with inflation and the share of it taxed are given (S6.2.1, S6.5.2, R3.11).
         for item in inputs.get("income") or []:
             who = people[item["person"]]
             start = max(1, who["birthYear"] + int(item["fromAge"]) - year)
-            income.append((start, float(item["monthly"]) * 12, item["inflates"]))
+            taxed = float(item["taxed"]) / 100
+            income.append((start, float(item["monthly"]) * 12, item["inflates"], taxed))
         withdrawal = inputs.get("withdrawal") or {"method": "fourPercent"}
     elif p.goal == "education":
         school = education_school(s, inputs, year)
@@ -569,11 +666,14 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
         if contribute_years == target_index:
             contribute_part /= last_part
         income, withdrawal = [], {}
+    points, marks = _glide(s, p.goal, inputs, people, today, year, years)
+    # A typed amount's crypto is bitcoin (S6.3.1), though it holds none until a point brings it.
+    later = base.what_if and base.bitcoin == 0 and any(m.get("crypto") for _, m in points)
     price = btc_price(s)
     btc_now = float(price) if price is not None else None
     crypto_path = None
     # With no price, the crypto assumption grows the bitcoin as it does other coins.
-    if model not in ("assumption", None) and base.bitcoin > 0 and btc_now is not None:
+    if model not in ("assumption", None) and (base.bitcoin > 0 or later) and btc_now is not None:
         # A model other than "your assumption", which a save checks is one, has a path.
         prices = bitcoin.median_path(
             model, modelfigures.figures(s), btc_now, list(range(year, year + years))
@@ -598,44 +698,98 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
         withdrawal=withdrawal,
         income=income,
         crypto_path=crypto_path,
-        bitcoin_share=base.bitcoin_share,
+        bitcoin_share=1.0 if later else base.bitcoin_share,
         runs=int(inputs.get("runs", engine.RUNS)),
         seed=engine.seed_of(p.id, inputs, str(base.value)),
+        glide=points,
+        # Whole past years, each class's over its span (S6.4.2.5); None draws log-normal.
+        past=pastreturns.span_returns(figures["span"]["from"], figures["span"]["to"])
+        if figures["drawReturns"] == "pastYears"
+        else None,
     )
     rmd = None
+    elsewhere: list[str] = []
     if p.goal == "retirement":
-        plan.buckets, rmd = _buckets(s, base, people, inputs, figures, year, years)
+        plan.buckets, rmd, elsewhere = _buckets(s, base, people, inputs, figures, year, years)
     return Prepared(
-        plan, base, figures, retire_index, target_index, people, model, start_part, btc_now, rmd
+        plan,
+        base,
+        figures,
+        retire_index,
+        target_index,
+        people,
+        model,
+        start_part,
+        btc_now,
+        rmd,
+        elsewhere,
+        later,
+        marks,
     )
+
+
+def _glide(s: Session, goal: str, inputs: dict, people: list[dict], today: dt.date, year: int,
+           years: int) -> tuple[list[tuple[float, dict[str, float]]], list[dict]]:  # fmt: skip
+    """Its Mix over Time's points as the model reads them, and as the charts mark them
+    (S6.4.3): an age is one of a retirement's people's, read now, or an education goal's
+    beneficiary's, whose birth year it needs, never stood in for (R3.11)."""
+    rows = glide.rows_of(inputs)
+    births: list[int | None] = [x["birthYear"] for x in people]
+    names = [x["name"] for x in people]
+    if goal == "education" and rows:
+        who = beneficiary(s, inputs)
+        births, names = [who.birthYear], [who.name]
+        aged = [i for i, r in enumerate(rows) if "age" in r]
+        if who.birthYear is None and aged:
+            why = no_birth_year(who)
+            raise Unready([unready(f"inputs.mixOverTime.{i}.age", *why) for i in aged])
+    span = list(range(year, year + years))
+    return glide.points(rows, today, births), glide.marks(rows, today, births, names, span)
 
 
 def _buckets(s: Session, base: BuiltOn, people: list[dict], inputs: dict, figures: dict,
-             year: int, years: int) -> tuple[engine.Buckets, dict | None]:  # fmt: skip
-    """A retirement's money in its three buckets today (S6.5), and its first RMD: a typed
-    amount's three amounts, its tax-deferred money the first person's; or what its accounts
-    hold, by type, a 401(k)'s Roth part tax-free, each tax-deferred account its owner's."""
+             year: int, years: int) -> tuple[engine.Buckets, dict | None, list[str]]:  # fmt: skip
+    """A retirement's money in its three buckets today (S6.5), its first RMD, and the accounts
+    whose tax-deferred money counts with the first person's: a typed amount's three amounts,
+    its tax-deferred money the person chosen's; or what its accounts hold, by type, an
+    employer plan's Roth part tax-free, each tax-deferred account its owner's."""
     from ..store.entities.users import User
 
     ids = [x["personId"] for x in people]
     if base.typed is not None:
         t = base.typed
-        taxable, basis, free = t["taxable"], t["taxable"], t["free"]
-        deferred = [t["deferred"] if i == 0 else Decimal(0) for i in range(len(ids))]
+        # A save checks the person chosen is one of its people (ui/projections `_check`).
+        got = buckets.Split(t["taxable"], t["taxable"], [Decimal(0) for _ in ids], t["free"])
+        got.deferred[base.whose] = t["deferred"]
     else:
         owners = {h[2] for h in base.held}
         q = select(User.id, User.personId).where(User.id.in_(owners))
         person = dict(s.execute(scoping.unscoped(q, "the owners of a projection's accounts")).all())
         held = [(i, kind, person.get(o), v, c) for i, kind, o, v, c in base.held]
-        taxable, basis, deferred, free = buckets.split(held, ids, inputs.get("rothPart") or {})
+        got = buckets.split(held, ids, inputs.get("rothPart") or {})
     # What is owed in a bucket (a margin balance) leaves nothing to draw on there.
-    money = [max(float(x), 0.0) for x in (taxable, basis, *deferred, free)]
+    money = [max(float(x), 0.0) for x in (got.taxable, got.basis, *got.deferred, got.free)]
     births = [x["birthYear"] for x in people]
+    # The RMD rules of the tax tables, this year's: a projection runs past any year they ship.
+    tables = taxtables.figures(s, year)
+    # A year whose tables waive its RMDs takes none (S6.5.3).
+    waived = frozenset(taxtables.waived(s))
     plan = buckets.plan_buckets(
-        money[0], money[1], money[2:-1], money[-1], births, inputs, figures, year, years
+        money[0],
+        money[1],
+        money[2:-1],
+        money[-1],
+        births,
+        inputs,
+        figures,
+        tables,
+        year,
+        years,
+        waived,
     )
     names = [x["name"] for x in people]
-    return plan, buckets.first_rmd(names, births, plan.deferred, year, years)
+    first = buckets.first_rmd(tables, names, births, plan.deferred, year, years, waived)
+    return plan, first, got.elsewhere
 
 
 def compute(s: Session, p: Projection, viewer: str) -> dict:
@@ -666,7 +820,16 @@ def compute(s: Session, p: Projection, viewer: str) -> dict:
         "assumptions": prep.figures,
         "bitcoinModel": prep.model,
         # Bitcoin's part of the crypto is of their mix too: sent only with it (S6.1).
-        "bitcoinShare": prep.base.bitcoin_share if prep.base.whole else None,
+        "bitcoinShare": plan.bitcoin_share if prep.base.whole else None,
+        # Its Mix over Time's points, marked on the charts (S6.4.3.4): of its inputs, which
+        # every reader sees.
+        "mixPoints": prep.marks,
+        # Drawing whole past years, its span, of its inputs, which every reader sees; and the
+        # classes it holds drawn otherwise, of its mix, so only with it (S6.4.2.5.5).
+        "pastYears": dict(prep.figures["span"]) if plan.past is not None else None,
+        "drawnOtherwise": drawn_otherwise(prep, result.mix)
+        if plan.past is not None and prep.base.whole
+        else [],
         # That a model would follow its bitcoin is of their mix too (S6.3.1.5).
         "noBitcoinPrice": prep.no_btc_price and prep.base.whole,
         "runs": plan.runs,
@@ -680,6 +843,10 @@ def compute(s: Session, p: Projection, viewer: str) -> dict:
         out["scenarios"] = engine.scenario_paths(
             plan, prep.model, modelfigures.figures(s), prep.btc_now
         )
+    # The mix by year, its first year the one it starts from, for a projection with points: of
+    # what the accounts hold, so only for one shared them all, as the mix is (S6.4.3.4).
+    if plan.glide and prep.base.whole:
+        out["mixByYear"] = shares_by_year(result.mix)
     for k in ("percentiles", "real", "scenarios"):
         out[k] = {name: _cents(path) for name, path in out[k].items()}
     out["expected"] = _cents(out["expected"])
@@ -692,8 +859,8 @@ def compute(s: Session, p: Projection, viewer: str) -> dict:
             "atRetirement": _cents(result.percentiles[50][min(prep.retire_index, plan.years - 1)]),
             "retireYear": plan.first_year + prep.retire_index,
             "people": prep.people,
-            # The taxes its runs pay over the years, the median of them, and its first RMD
-            # (S6.5).
+            # The median run's taxes on its withdrawals and RMDs, in today's dollars, and its
+            # first RMD (S6.5.5).
             "taxes": _cents(result.median_taxes),
             "rmd": prep.rmd,
         }
@@ -701,13 +868,27 @@ def compute(s: Session, p: Projection, viewer: str) -> dict:
         # mix is, only to one shared every account it is built on (S6.1).
         if prep.base.whole:
             out["buckets"] = {k: _cents(v) for k, v in result.by_bucket.items()}
-        # The 401(k)s it is built on, each with its Roth part typed in its inputs (S6.5): those
-        # the reader sees.
+        # The employer plans it is built on, each with its Roth part typed in its inputs
+        # (S6.5): those the reader sees.
         seen = None if viewer == p.ownerId else _seen(s, viewer)
         out["rothAccounts"] = [
             {"id": a.id, "name": a.name}
             for a in prep.base.accounts
-            if a.type == buckets.ROTH_PART and (seen is None or a.id in seen)
+            if a.type in buckets.ROTH_PLANS and (seen is None or a.id in seen)
+        ]
+        # Named under its chart, each only where the reader sees the account (S6.5.1, S6.5.2):
+        # an account of none of its people counted with the first person's RMDs, and a holding
+        # whose basis is not known counted as all gain.
+        names = {a.id: a.name for a in prep.base.accounts}
+        out["rmdElsewhere"] = [
+            {"account": names[i], "person": prep.people[0]["name"]}
+            for i in prep.elsewhere
+            if seen is None or i in seen
+        ]
+        out["basisUnknown"] = [
+            {"holding": h, "ticker": t, "account": names[i]}
+            for i, h, t in prep.base.unknown_basis
+            if seen is None or i in seen
         ]
     elif p.goal == "education":
         out["answer"] = _education_answer(s, prep, result, inputs)
@@ -731,6 +912,13 @@ def compute(s: Session, p: Projection, viewer: str) -> dict:
     return out
 
 
+def shares_by_year(mix: list[dict[str, float]]) -> dict[str, list[float]]:
+    """Each asset class's share of the balance by year, as fractions to six places, in the
+    order the assumptions list them (S6.3): a class held in no year left out."""
+    held = [c for c in assumptions.CLASS_KEYS if any(m.get(c) for m in mix)]
+    return {c: [round(m.get(c, 0.0), 6) for m in mix] for c in held}
+
+
 # Room for every whole dollar a float holds: a path may run past Decimal's usual 28 places.
 _WIDE = Context(prec=400)
 
@@ -745,21 +933,27 @@ def _cents(x):
     return Decimal(repr(float(x))).quantize(CENTS, context=_WIDE)
 
 
-def education_school(s: Session, inputs: dict, year: int) -> dict:
-    """The beneficiary and their years of school: from their birth year and the age school
-    starts, the years of it, and the cost of a year in today's dollars (typed, or a shipped
-    average)."""
+def beneficiary(s: Session, inputs: dict) -> Any:
+    """The person an education goal is for, a save checked, seen by the reader or not: their
+    name shown, their birth year used for when school starts and for an age of theirs in its
+    Mix over Time (R3.14, S6.4.3), and whether they are a user here. A person is only ever
+    soft-deleted."""
     from ..store.entities.education import Person
     from ..store.entities.users import User
 
-    # The person it names, a save checked, seen by the reader or not: their name shown, their
-    # birth year used for when school starts (R3.14). A person is only ever soft-deleted.
     q = (
         select(Person.name, Person.birthYear, User.id.label("userId"))
         .outerjoin(User, User.personId == Person.id)
         .where(Person.id == inputs["beneficiary"]["id"])
     )
-    row = s.execute(scoping.unscoped(q, "an education projection's beneficiary")).one()
+    return s.execute(scoping.unscoped(q, "an education projection's beneficiary")).one()
+
+
+def education_school(s: Session, inputs: dict, year: int) -> dict:
+    """The beneficiary and their years of school: from their birth year and the age school
+    starts, the years of it, and the cost of a year in today's dollars (typed, or a shipped
+    average)."""
+    row = beneficiary(s, inputs)
     # Each is given, a save refusing one left out (S6.2.2, R3.11); the first year of school
     # is given, or their birth year gives it, never a stand-in for it.
     if inputs.get("firstYear") is not None:
@@ -791,10 +985,15 @@ def _education_answer(s: Session, prep: Prepared, result, inputs: dict) -> dict:
     school = education_school(s, inputs, plan.first_year)
     start = prep.target_index
     growth = plan.withdrawal["growth"]
-    rate = sum(w * plan.returns[c] for c, w in plan.weights.items()) - plan.fees
     costs = [school["cost"] * (1 + growth) ** t for t in range(start, start + school["years"])]
-    # What the years of school are worth at the start, the balance going on growing.
-    needed = sum(c / (1 + rate) ** (k + 1) for k, c in enumerate(costs))
+    # What the years of school are worth at the start, the balance going on growing at each
+    # year's expected return by its mix (S6.4.3.2), the last year's past the run's end.
+    rates = engine.expected_rates(plan)
+    grown = itertools.accumulate(
+        (1 + rates[min(start + k + 1, plan.years - 1)] for k in range(len(costs))),
+        operator.mul,
+    )
+    needed = sum(c / g for c, g in zip(costs, grown, strict=True))
     # The balance on the day school starts: the years before, and the part of its first year
     # before Sep 1, saved and grown; no cost paid yet.
     before = engine.Plan(**{**plan.__dict__, "withdraw_from": None, "years": start + 1,
@@ -826,24 +1025,92 @@ def _education_answer(s: Session, prep: Prepared, result, inputs: dict) -> dict:
     }
 
 
-def headline(result: dict) -> Said:
+def basis_note(result: dict) -> Said | None:
+    """The note under a retirement's chart naming each holding whose basis is not known, counted
+    as all gain (S6.5.2); None when there is none."""
+    unknown = result.get("basisUnknown") or []
+    if not unknown:
+        return None
+    return said(
+        "note.basis-unknown",
+        holdings=[
+            words.entry("entry.ticker-in", holding=u["holding"], ticker=u["ticker"],
+                        account=u["account"])
+            if u.get("ticker")
+            else words.entry("entry.holding-in", holding=u["holding"], account=u["account"])
+            for u in unknown
+        ],
+    )  # fmt: skip
+
+
+def rmd_note(result: dict) -> Said | None:
+    """The note under a retirement's chart naming each account of none of its people, counted
+    with the first person's RMDs (S6.5.1); None when there is none."""
+    elsewhere = result.get("rmdElsewhere") or []
+    if not elsewhere:
+        return None
+    return said(
+        "entry.notes",
+        notes=[
+            words.entry("note.rmd-counted", account=x["account"], person=x["person"])
+            for x in elsewhere
+        ],
+    )
+
+
+def drawn_note(result: dict, mine: bool, owner: str) -> Said | None:
+    """The note under the chart naming each class not drawn from whole past years in every year
+    of its span, and what it is drawn from then (S6.4.2.5.1, S6.4.2.5.2): its bitcoin model, or
+    its owner's assumptions, before the span's first year it has, after its last, or in every
+    year; None when there is none."""
+    drawn = result.get("drawnOtherwise") or []
+    if not drawn:
+        return None
+
+    def when(x) -> str:
+        if x.get("before") and x.get("after"):
+            return "both"
+        return "before" if x.get("before") else "after" if x.get("after") else "every"
+
+    return said(
+        "entry.notes",
+        notes=[
+            words.entry(
+                "note.drawn-from",
+                assetClass=x["assetClass"],
+                by=x["by"],
+                mine="yes" if mine else "no",
+                owner=owner,
+                when=when(x),
+                before=x.get("before") or "",
+                after=x.get("after") or "",
+            )
+            for x in drawn
+        ],
+    )
+
+
+def headline(result: dict) -> Said | str:
     answer = result.get("answer")
     if answer is None:
         # Why it cannot be worked out names no amount: its words, and the field's label when
         # they do not name it, as the screen says them away from it (S12.15.4).
         first = result["unready"][0]
-        return Said(away_from(first["field"], first["message"], UNREADY_LABELS))
+        return away_from(first["field"], first["code"], first["values"], UNREADY_LABELS)
     if answer["kind"] == "education":
         return said(
-            f"{answer['funded']:.0f}% funded for {answer['name']}'s {answer['years']} years"
+            "headline.education-funded",
+            funded=answer["funded"] / 100,
+            name=answer["name"],
+            years=answer["years"],
         )
     if answer["kind"] == "retirement":
-        return said(
-            f"{answer['chance'] * 100:.0f}% chance the money lasts to {answer['horizonAge']}"
-        )
+        return said("headline.retirement-chance", chance=answer["chance"], age=answer["horizonAge"])
     return said(
-        f"{answer['chance'] * 100:.0f}% chance of {{0:0}} by {answer['date']}",
-        Decimal(str(answer["target"])),
+        "headline.savings-chance",
+        chance=answer["chance"],
+        target=Decimal(str(answer["target"])),
+        date=answer["date"],
     )
 
 

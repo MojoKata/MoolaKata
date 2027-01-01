@@ -22,15 +22,20 @@ from .manage import VIA
 
 
 class Refused(Exception):
-    def __init__(self, code: str, message: str):
-        super().__init__(message)
+    """A file not taken: its code, and its words' own code and values (S17.3.11), or a file's
+    reader's words said as they came (`said`)."""
+
+    def __init__(self, code: str, reason: str | None = None, said: str | None = None, **values):
+        super().__init__(reason or code)
         self.code = code
-        self.message = message
+        self.reason = reason or code
+        self.said = said
+        self.values = values
 
 
 class Limit(Refused):
     def __init__(self, wait: float):
-        super().__init__("limit", "The owner's upload limit for this hour is reached.")
+        super().__init__("limit", "upload-limit-exceeded")
         self.retry_after = str(max(1, math.ceil(wait)))
 
 
@@ -38,7 +43,7 @@ def parts(request: Request, body: bytes) -> tuple[bytes, dict]:
     """The `file` and `meta` parts of the multipart body, read whole (it was signed whole)."""
     ctype = request.headers.get("content-type", "")
     if not ctype.startswith("multipart/"):
-        raise ValueError("A file post is multipart, with a file part and a meta part.")
+        raise ValueError("file-post-not-multipart")  # the code of its words
     message = BytesParser(policy=HTTP).parsebytes(
         b"Content-Type: " + ctype.encode("latin-1") + b"\r\n\r\n" + body
     )
@@ -51,9 +56,9 @@ def parts(request: Request, body: bytes) -> tuple[bytes, dict]:
             try:
                 meta = json.loads(part.get_payload(decode=True) or b"{}")
             except ValueError:
-                raise ValueError("The meta part is not JSON.") from None
+                raise ValueError("file-meta-not-json") from None
     if not data or not isinstance(meta, dict):
-        raise ValueError("A file post carries a file part and a meta part.")
+        raise ValueError("file-post-parts-missing")
     return data, meta
 
 
@@ -67,13 +72,13 @@ def post(srv, c: Connection, a: Account, data: bytes, meta: dict) -> dict:
         limit = settings.get(s, "importMaxMb") * 1024 * 1024
     if len(data) > limit:
         # Settings › Imports' size, the one statements are held to (S16.8, protocol §7).
-        raise Refused("too-large", f"Too large: files must be at most {limit // (1024 * 1024)} MB.")
+        raise Refused("too-large", "file-too-large", most=limit // (1024 * 1024))
     # Cut where it is stored: an import's name by the import (`apply_import`), a document's by
     # the document.
     name = str(meta.get("fileName") or "file")
     want = meta.get("sha256")
     if isinstance(want, str) and want != hashlib.sha256(data).hexdigest():
-        raise Refused("file-refused", "The file's hash is not the one its meta names.")
+        raise Refused("file-refused", "file-hash-other")
     media = documents.sniff(data[:16])
     if media is not None:
         return _keep(srv, c, a, data, name, media)
@@ -81,7 +86,7 @@ def post(srv, c: Connection, a: Account, data: bytes, meta: dict) -> dict:
         parsed = _read(srv, a, data)
     except ReadError as e:
         # A file the reader can't make out is refused, signed, with its words (S18.8).
-        raise Refused("file-refused", str(e)) from None
+        raise Refused("file-refused", e.code, **e.values) from None
     # Unscoped, the write is the server's: a move of a closed year is kept and recorded, never
     # refused (S2.8), as an upload read in the background is.
     try:
@@ -95,7 +100,7 @@ def post(srv, c: Connection, a: Account, data: bytes, meta: dict) -> dict:
     except ReadError as e:
         # Rows the account can't take as they are (a contract opened against itself, S3.2),
         # refused with their words, nothing kept.
-        raise Refused("file-refused", str(e)) from None
+        raise Refused("file-refused", e.code, **e.values) from None
     srv.events.publish("import", {"accountId": a.id}, users=[c.ownerId])
     return {
         "imported": {
@@ -125,12 +130,9 @@ def _read(srv, a: Account, data: bytes):
                 )
             ).first()
         if saved is None:
-            raise Refused(
-                "mapping-missing",
-                "The account has no saved CSV mapping: import one file by hand first.",
-            )
+            raise Refused("mapping-missing")
         return parsing.read_csv(data, json.loads(saved.columns), user=a.ownerId)
-    raise Refused("file-refused", "Unsupported file: import OFX, QFX, CSV or a statement.")
+    raise Refused("file-refused", "file-kind-unsupported")
 
 
 def _keep(srv, c: Connection, a: Account, data: bytes, name: str, media: str) -> dict:

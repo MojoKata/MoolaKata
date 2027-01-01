@@ -12,6 +12,7 @@ from conftest import make_user, sign_in
 from edits import change, make, plan529, saved
 
 from moolakata import clock
+from moolakata import words as msg
 from moolakata.store.entities.users import User
 
 T0 = dt.datetime(2026, 10, 13, 12, tzinfo=dt.UTC)
@@ -64,7 +65,7 @@ def inactive_at(r, field: str) -> None:
     errors = [(e["field"], e["code"]) for e in r.json()["errors"]]
     assert (field, "person-inactive") in errors, errors
     [words] = [e["message"] for e in r.json()["errors"] if e["code"] == "person-inactive"]
-    assert words == "Ruth must be an active user to be chosen."
+    assert words == msg.text("person-inactive", {"named": "Ruth"})
 
 
 def unknown(r) -> None:
@@ -117,7 +118,7 @@ def test_a_529s_beneficiary_and_a_contributions_from(doe):
 def _retire(c, *people):
     inputs = {
         "people": [{"personId": p, "retireAge": 65} for p in people],
-        "contribution": {"amount": 1000, "growth": 3},
+        "contribution": {"taxable": 1000, "growth": 3},
         "horizonAge": 95,
         "fees": 0.1,
     }

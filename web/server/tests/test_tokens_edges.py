@@ -10,6 +10,7 @@ from edits import make, new_id, remove
 from sqlalchemy import select
 from test_accounts import new_account
 
+from moolakata import words as msg
 from moolakata.errors import Problem
 from moolakata.store.entities.core import Activity
 from moolakata.store.entities.users import AccessToken, Session, User
@@ -17,10 +18,10 @@ from moolakata.ui import tokens as ui_tokens
 from moolakata.ui.deps import Caller
 from moolakata.ui.save import Ctx
 
-NAME = ("name", "name-invalid", "Must be a name to tell it apart, of up to 60 letters.")
-DAYS = ("days", "days-invalid", "Must be 30 days, 90 days or a year.")
-ITEMS = ("items", "items-missing", "Choose at least one account or portfolio.")
-UNSEEN = ("items", "token-scope-unseen", "Only accounts and portfolios you can see.")
+NAME = ("name", "name-invalid", msg.text("name-invalid"))
+DAYS = ("days", "days-invalid", msg.text("days-invalid"))
+ITEMS = ("items", "items-missing", msg.text("items-missing"))
+UNSEEN = ("items", "token-scope-unseen", msg.text("token-scope-unseen"))
 
 
 @pytest.fixture
@@ -61,7 +62,7 @@ def test_a_token_for_everything_sent_with_items_is_refused_at_them(server, jane)
     them, never made with them dropped (R3.11), and nothing is kept."""
     mine = new_account(jane, name="Brokerage", type="brokerage")
     r = make(jane, "Token", name="All", scope="all", items=[{"kind": "account", "id": mine["id"]}])
-    assert _refusals(r) == [("items", "not-of-kind", "Not a field of the kind chosen.")]
+    assert _refusals(r) == [("items", "field-not-of-kind", msg.text("field-not-of-kind"))]
     with server.db.read(unscoped="test") as s:
         assert s.scalars(select(AccessToken)).all() == []
     # With none sent it is made, and keeps none.
@@ -112,7 +113,7 @@ def test_a_token_not_there_is_refused_as_not_found_in_its_words(server, jane):
     r = remove(jane, "Token", gone)
     assert r.status_code == 404, r.text
     assert [(e["field"], e["code"], e["message"], e["id"]) for e in r.json()["errors"]] == [
-        (None, "token-not-found", "No such token.", gone["id"])
+        (None, "token-not-found", msg.text("token-not-found"), gone["id"])
     ]
 
 

@@ -34,7 +34,8 @@
        1. **Its kind decides how it reads**: an amount as `$1,234.50`, a quantity or count
           grouped, a percent with its `%`, a date as `Oct 12, 2026`, a choice as the chosen
           option's words, a yes or no as a check or a dash in the switch's place, a long text
-          with its lines; a blank as `—`.
+          with its lines; a blank as `—`, or as *None* where a blank means none (an amount
+          whose placeholder, *None*, says so to one who edits it: a projection's contribution).
        2. **A link where it leads somewhere**: a web address opens in a new tab, and a
           reference to a record with a page of its own (an account, a budget, a portfolio, a
           projection) links to that page when the person can see the record. One they can't
@@ -64,7 +65,7 @@
        2. **A quantity, and bitcoin, are typed as written**: a `.` starts the fraction, and
           leaving the field pads the fraction to the places its kind has, where it has a fixed
           number. A field with fixed places takes no digit past them as it is typed: the key is
-          refused and the field marked (*At most 2 places.*).
+          refused and the field marked (*Value must have at most 2 places*).
        3. A paste is read as a whole value (S12.18.2), whichever way the field is typed:
           `$1,234.5` pasted into an amount is `1,234.50`. A `-` changes the sign where the field
           takes a negative.
@@ -76,7 +77,7 @@
         `10/12/2026`, `10/12/26`, `10/12` (this year), `oct 12`, `Oct 12, 2026`, `today`,
         `tomorrow` or `yesterday`;
         leaving the field shows it as `Oct 12, 2026` again, and anything else is marked
-        (S12.18.3, *Must be a date, such as 10/12/2026.*).
+        (S12.18.3, *Date must be a date, such as 10/12/2026*).
         1. **The calendar**: a button at the field's right end, or ↓ (with Alt or without),
            opens a month of days below it, on the field's date or today. In it, the arrows
            move a day or a week, Page Up and Page Down a month, Home and End to the week's
@@ -84,7 +85,7 @@
            way the focus goes back to the field. The grid is always six weeks, so it keeps
            its size from month to month.
         2. **Bounds**: a day before or after the field's bounds is shown off in the calendar,
-           and a typed one is refused in the bound's words (*Must be on or after Jan 1, 2020.*).
+           and a typed one is refused in the bound's words (*Date must be on or after Jan 1, 2020*).
     11. **Times of day**: at rest a time reads `5:30 PM`. It can be typed as `5:30 pm`,
         `5:30p`, `530p`, `5p`, `17:30`, `noon` or `midnight`; without am or pm a time is read
         on the 24-hour clock (`5:30` is morning). Anything else is marked (*Type a time, such

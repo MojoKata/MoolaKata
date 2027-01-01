@@ -52,7 +52,7 @@ def test_a_new_projection_opens_within_the_app(browser, household):
         assert page.evaluate("() => window.cov_stayed === true"), "the page was loaded afresh"
         assert projection(h, pid)["inputs"]["income"] == [
             {"label": "Social Security", "person": 0, "fromAge": 67, "monthly": 2500,
-             "inflates": True}
+             "inflates": True, "taxed": 85}
         ]  # fmt: skip
     finally:
         made(remove(h.c, "Prjct", projection(h, pid), confirm=True))
@@ -85,6 +85,28 @@ def test_stop_following_makes_an_active_plan_a_scenario_again(browser, household
     finally:
         made(h.c.post(f"/ui/api/projections/{retire['id']}/activate"))
     assert problems == []
+    page.close()
+
+
+def test_make_active_refused_for_another_reason_says_why_and_stays_open(browser, household):
+    """S6.7.1: Make Active refused for a reason other than a plan made active meanwhile (the
+    scenario deleted elsewhere while its dialog was open): the dialog says the server's
+    words and stays open, and nothing is made active."""
+    h = household
+    on = {"kind": "accounts", "ids": [h.extra["savings"]["id"]]}
+    goal = {"target": 50000, "date": "2030-01-01", "monthly": 0, "fees": 0.1}
+    p = made(make(h.c, "Prjct", name="Cov gone meanwhile", goal="savings", builtOn=on,
+                  inputs=goal))  # fmt: skip
+    page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#f-fees")
+    page.click('.toolbar button:has-text("Make Active")')
+    wait(page, ".dialog footer button.primary:enabled", problems)
+    made(remove(h.c, "Prjct", projection(h, p["id"]), confirm=True))
+    refused = h.c.post(f"/ui/api/projections/{p['id']}/activate")
+    assert refused.status_code == 404, refused.text
+    page.click('.dialog footer button:has-text("Make Active")')
+    wait(page, f'.dialog:has-text("{refused.json()["detail"]}")', problems)
+    expect(page.locator(".dialog")).to_have_count(1)
+    assert [x for x in problems if "404" not in x] == []
     page.close()
 
 
@@ -282,7 +304,7 @@ def test_a_mix_and_its_returns_list_the_classes_in_their_stated_order(browser, h
     h = household
     inputs = {
         "people": [{"personId": h.c.get("/ui/api/profile").json()["personId"], "retireAge": 62}],
-        "contribution": {"amount": 20000, "growth": 0},
+        "contribution": {"taxable": 20000, "growth": 0},
         "horizonAge": 95,
         "fees": 0.1,
     }

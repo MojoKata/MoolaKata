@@ -49,8 +49,16 @@ produces worksheets and exports. It never files, and says so (R1.16).
    exchange's file brings them as its *Staking Income* and *Rewards Income* lines.
 6. **Retirement**: contributions per account against the year's limits (with catch-up by
    age), Roth eligibility by MAGI as the user enters it, backdoor-Roth steps (non-deductible
-   contribution, conversion, Form 8606 figures), distributions, and RMDs due. The MAGI is the
-   tax book's, typed from its return; each Roth IRA contribution is read against the year's
+   contribution, conversion, Form 8606 figures), distributions, and RMDs due, by the rules
+   the law had in the book's own year, from its tax tables (S16.11): from the year the owner
+   reaches the age their birth date sets (70½ through 2019; from 2020, 72 for those born
+   July 1, 1949 or later; from 2023, 73 born 1951 to 1959 and 75 born 1960 or later), at the
+   Uniform Lifetime Table's period for their age that year (the 2002 table through 2021, the
+   2022 one from then on). A half-year age is reached six months after that birthday, so one
+   born July to December reaches 70½ the year after turning 70; a birth month not recorded
+   reads as the year's first half, the earlier RMD. In a year whose RMDs the law waived
+   (the tax tables' **RMDs waived**: 2020's, by the CARES Act §2203), none is due, and the
+   panel says so where one would be (*No RMD for 2020: waived*). The MAGI is the tax book's, typed from its return; each Roth IRA contribution is read against the year's
    phase-out for the federal return's filing status (a joint book's is joint; S16.11):
    eligible, partly, with the most it allows (the limit cut in proportion, raised to the next
    $10, and to $200 when less, never past the limit), or not, and flagged past it. It waits, saying for what, while
@@ -173,7 +181,9 @@ produces worksheets and exports. It never files, and says so (R1.16).
        (federal from Settings › Tax Tables, moved past a Saturday, a Sunday or a legal
        holiday, federal or the District of Columbia's Emancipation Day as observed, IRC
        §7503; others typed), an **extension** (date filed, new due date), the date filed,
-       and the confirmation or submission number;
+       and the confirmation or submission number. A return or an extension is never filed
+       on a day not come: a date filed after the filer's today (in their time zone, S14.9.5)
+       is refused (R3.11);
     4. the **result**: the refund or the amount owed, matched to the transaction that paid or
        received it (nothing due, or not known yet, has neither), and any overpayment applied
        to the next year;

@@ -4,4 +4,5 @@ MoolaKata's import. Python with the standard library and `cryptography`; nothing
 MoolaKata is imported (S18.1.2). docs/connector/protocol.md states the wire."""
 
 VERSION = "0.2.0"
-PROTOCOL = 1
+# The protocol it speaks, the release's (protocol §5).
+PROTOCOL = 2

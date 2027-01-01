@@ -23,6 +23,8 @@ from collections.abc import Callable, Iterable
 import httpcore
 import httpx
 
+from . import texts
+
 CONNECT_SECONDS = 10.0
 READ_SECONDS = 20.0
 TIMEOUT = httpx.Timeout(READ_SECONDS, connect=CONNECT_SECONDS)
@@ -38,16 +40,31 @@ Address = ipaddress.IPv4Address | ipaddress.IPv6Address
 Resolver = Callable[[str], list[str]]
 
 
-class Refused(httpx.TransportError):
+class Coded(httpx.TransportError):
+    """A call the guard stops: its code and values, its words Courier's table's (S17.3.11)."""
+
+    def __init__(self, code: str, **values) -> None:
+        self.code = code
+        self.values = values
+        super().__init__(texts.text(code, values))
+
+
+class Refused(Coded):
     """A host or an address the guard does not let a job reach."""
 
 
-class TooLarge(httpx.TransportError):
-    pass
+class TooLarge(Coded):
+    """An answer past its limit."""
 
 
-class EncodingRefused(httpx.TransportError):
-    pass
+class EncodingRefused(Coded):
+    """An answer in an encoding Courier does not read."""
+
+
+# Every code the guard stops a call with, one problem each: a job that passes one on refuses
+# with it (courier/protocol.md §7), and a test holds the list to the guard's refusals.
+CODES = frozenset({"host-not-the-jobs", "host-is-ipv6", "host-no-ipv4", "host-refused",
+                   "scheme-refused", "encoding-refused", "answer-too-large"})  # fmt: skip
 
 
 def system_resolver(host: str) -> list[str]:
@@ -73,16 +90,18 @@ def _plain(a: str) -> Address:
 
 
 def why_refused(addr: Address, private_ok: bool) -> str | None:
+    """The kind of address a job never reaches, `addr`'s, as `host-refused` names it; None for
+    one it reaches."""
     if addr in METADATA:
-        return "a cloud metadata address"
+        return "metadata"
     if addr.is_loopback:
-        return "a loopback address"
+        return "loopback"
     if addr.is_link_local:
-        return "a link-local address"
+        return "link-local"
     if addr.is_unspecified or addr.is_multicast or addr.is_reserved:
-        return "not a host address"
+        return "not-host"
     if not addr.is_global and not private_ok:
-        return "a private address, which only a host an admin typed may be"
+        return "private"
     return None
 
 
@@ -112,7 +131,7 @@ class Guard:
         never reached (S13.5); `typed` are the hosts an admin typed, which may be private."""
         host = host.lower().rstrip(".")
         if host not in hosts:
-            raise Refused(f"{host} is not a host this job reaches")
+            raise Refused("host-not-the-jobs", host=host)
         try:
             literal = ipaddress.ip_address(host.strip("[]").split("%")[0])
         except ValueError:
@@ -122,7 +141,7 @@ class Guard:
                 raise httpx.ConnectError(f"cannot resolve {host}: {e}") from None
         else:
             if literal.version != 4:
-                raise Refused(f"{host} is an IPv6 address: only IPv4 addresses are reached")
+                raise Refused("host-is-ipv6", host=host)
             answers = [str(literal)]
         if not answers:
             raise httpx.ConnectError(f"cannot resolve {host}")
@@ -135,15 +154,15 @@ class Guard:
             if addr.version == 4:
                 addrs.append(addr)
         if not addrs:
-            raise Refused(f"{host} has no IPv4 address: only IPv4 addresses are reached")
+            raise Refused("host-no-ipv4", host=host)
         with self._lock:
             never = set(self._never)
         for addr in addrs:
             if addr in never:
-                raise Refused(f"{host} resolves to the server's or Courier's own address")
+                raise Refused("host-refused", host=host, kind="own")
             why = why_refused(addr, host in typed)
             if why:
-                raise Refused(f"{host} resolves to {why}")
+                raise Refused("host-refused", host=host, kind=why)
         return [str(a) for a in addrs]
 
 
@@ -191,7 +210,7 @@ class _Decoded(httpx.SyncByteStream):
         }.get(coding, lambda: None)()
 
     def _too_large(self) -> TooLarge:
-        return TooLarge(f"the answer from {self._host} is larger than allowed")
+        return TooLarge("answer-too-large", host=self._host, most=self._max)
 
     def __iter__(self):
         size, first = 0, True
@@ -248,16 +267,16 @@ class _Transport(httpx.BaseTransport):
         # Esplora on the household's network (S19.3.4).
         plain_ok = url.scheme == "http" and url.host.lower().rstrip(".") in self._plain
         if url.scheme != "https" and not plain_ok:
-            raise Refused(f"{url.scheme} is not allowed: Courier calls over https only")
+            raise Refused("scheme-refused", scheme=url.scheme)
         response = self._inner.handle_request(request)
         coding = response.headers.get("content-encoding", "identity").strip().lower() or "identity"
         if coding not in CODINGS:
             response.close()
-            raise EncodingRefused(f"{url.host} answered in {coding}, which Courier does not read")
+            raise EncodingRefused("encoding-refused", host=url.host, coding=coding)
         length = response.headers.get("content-length")
         if coding == "identity" and length and length.isdigit() and int(length) > self._max:
             response.close()
-            raise TooLarge(f"the answer from {url.host} is larger than allowed")
+            raise TooLarge("answer-too-large", host=url.host, most=self._max)
         response.stream = _Decoded(response.stream, coding, self._max, url.host)
         if coding != "identity":
             del response.headers["content-encoding"]

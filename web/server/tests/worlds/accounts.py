@@ -26,7 +26,7 @@ CENT = D("0.01")
 
 BANK = ("checking", "savings")
 INVESTING = ("brokerage", "options", "crypto")
-LOANS = ("mortgage", "heloc-draw", "heloc-repay", "car-daily", "arm", "recast", "no-terms",
+LOANS = ("mortgage", "heloc-draw", "heloc-repay", "car-daily", "arm", "recast", "loan-terms-unset",
          "paid-off")  # fmt: skip
 ITEMS = ("metals", "real-estate", "vehicle")
 KINDS = BANK + INVESTING + LOANS + ITEMS
@@ -50,7 +50,7 @@ SEEDS = range(24)
 TYPE = {"checking": "checking", "savings": "savings", "brokerage": "brokerage",
         "options": "brokerage", "crypto": "crypto-exchange", "mortgage": "mortgage",
         "heloc-draw": "heloc", "heloc-repay": "heloc", "car-daily": "auto-loan", "arm": "mortgage",
-        "recast": "mortgage", "no-terms": "personal-loan", "paid-off": "personal-loan",
+        "recast": "mortgage", "loan-terms-unset": "personal-loan", "paid-off": "personal-loan",
         "metals": "precious-metals", "real-estate": "real-estate",
         "vehicle": "vehicle"}  # fmt: skip
 
@@ -69,7 +69,7 @@ def _impossible(kind: str, a: tuple[str, str], b: tuple[str, str]) -> bool:
     loan = get("kind") in LOANS
     # A loan's move is a HELOC's draw (in) or a payment beyond the schedule (out); a loan
     # with no terms or paid off has none.
-    if get("kind") in ("no-terms", "paid-off") and get("move") not in (None, "none"):
+    if get("kind") in ("loan-terms-unset", "paid-off") and get("move") not in (None, "none"):
         return True
     if loan and get("kind") not in ("heloc-draw", "heloc-repay") and get("move") == "in":
         return True
@@ -194,7 +194,7 @@ def _fit(axes: dict, viewer: str) -> dict:
     if viewer == "owner":
         axes["seen"] = "seen"
     kind = axes["kind"]
-    if kind in ("no-terms", "paid-off"):
+    if kind in ("loan-terms-unset", "paid-off"):
         axes["move"] = "none"
     elif kind in LOANS and kind not in ("heloc-draw", "heloc-repay") and axes["move"] == "in":
         axes["move"] = "out"
@@ -308,7 +308,7 @@ def _loan(a: Account, rnd, start: dt.date, move: str, last_month: dt.date) -> No
         loan.resets = [(dt.date(2026, 3, 1), rate + D("1.25"))]
     if kind == "recast":
         loan.recasts = [(dt.date(2025, 6, 1), D(250))]
-    a.loan = None if kind == "no-terms" else loan
+    a.loan = None if kind == "loan-terms-unset" else loan
     if kind in ("heloc-draw", "heloc-repay"):
         a.txns.append(Txn(loan.start + dt.timedelta(days=20), -D(rnd.randint(20, 60)) * 1000,
                           "withdrawal"))  # fmt: skip

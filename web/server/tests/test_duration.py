@@ -4,7 +4,7 @@ import datetime as dt
 
 import pytest
 
-from moolakata import duration
+from moolakata import duration, words
 
 
 @pytest.mark.parametrize(
@@ -23,48 +23,47 @@ def test_durations_read_as_typed(text, want):
     assert duration.parse(text) == want
 
 
+# The longest a duration is (S12.13), in seconds, as a refusal names it.
+MOST = {"most": 52 * 7 * 86400}
+
+
 @pytest.mark.parametrize(
-    "text, why",
+    "text, code, values",
     [
-        ("", "This field is required"),
-        ("3", "is not a number and a unit"),
-        ("2x", "is not a unit"),
-        ("1d 2d", "must be given once"),
-        ("4h 2d", "largest first"),
-        ("0d", "at least a minute"),
-        ("1 day", "is not a unit"),
+        ("", "duration-required", {}),
+        ("3", "duration-unread", {"part": "3"}),
+        ("2x", "duration-unit-unknown", {"unit": "x"}),
+        ("1d 2d", "duration-unit-twice", {"unit": "d"}),
+        ("4h 2d", "duration-units-out-of-order", {}),
+        ("0d", "duration-too-short", {"least": 60}),
+        ("0d 0m", "duration-too-short", {"least": 60}),
+        ("1 day", "duration-unit-unknown", {"unit": "day"}),
         # At most 52 weeks (S12.13), however far past: never an overflow.
-        ("52w 1m", "at most 52w"),
-        ("1000000w", "at most 52w"),
-        ("999999999w", "at most 52w"),
-        ("99999999999999999999m", "at most 52w"),
-        pytest.param("9" * 5000 + "m", "at most 52w", id="5000 digits"),
+        ("52w 1m", "duration-too-long", MOST),
+        ("1000000w", "duration-too-long", MOST),
+        ("999999999w", "duration-too-long", MOST),
+        ("99999999999999999999m", "duration-too-long", MOST),
+        pytest.param("9" * 5000 + "m", "duration-too-long", MOST, id="5000 digits"),
     ],
 )
-def test_other_text_is_refused_with_why(text, why):
-    with pytest.raises(duration.DurationError, match=why):
+def test_other_text_is_refused_with_why(text, code, values):
+    """Each by the browser's own code for the same check, with its values (S12.13, S17.3.11)."""
+    with pytest.raises(duration.DurationError) as refused:
         duration.parse(text)
+    assert (refused.value.code, refused.value.values) == (code, values)
+    assert words.known(code) and words.MESSAGES.names(code) == set(values)
+
+
+def test_a_bound_is_said_as_it_is_typed():
+    """The words are the point here: the bounds S12.13 sets, in the units a duration is typed in."""
+    assert words.text("duration-too-short", {"least": 60}) == "Duration must be at least 1m"
+    assert words.text("duration-too-long", MOST) == "Duration must be at most 52w"
 
 
 def test_a_duration_shows_as_it_would_be_typed():
     assert duration.format(dt.timedelta(weeks=2, days=3, hours=4)) == "2w 3d 4h"
     assert duration.format(dt.timedelta(minutes=90)) == "1h 30m"
     assert duration.format(duration.parse("2w3d")) == "2w 3d"
-
-
-@pytest.mark.parametrize(
-    "text, words",
-    [
-        ("", "This field is required."),
-        ("4h 2d", "Must give the units largest first: w, then d, then h, then m."),
-        ("0d 0m", "A duration is at least a minute."),
-    ],
-)
-def test_a_refusal_is_worded_whole_for_its_field(text, words):
-    """The words a refused duration is shown at its field with (S12.13, R3.7), as a whole."""
-    with pytest.raises(duration.DurationError) as refused:
-        duration.parse(text)
-    assert str(refused.value) == words
 
 
 def test_less_than_a_minute_shows_as_0m():

@@ -84,14 +84,14 @@ def group_row(s, g: Group) -> GroupRow:
 def _user(s, user_id: str) -> User:
     u = s.get(User, user_id)
     if u is None or u.deleted or u.linkId is not None:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     return u
 
 
 def _group(s, group_id: str) -> Group:
     g = s.get(Group, group_id)
     if g is None or g.deleted:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     return g
 
 
@@ -273,7 +273,7 @@ def _user_update(ctx, u: User, body: UserRecord) -> None:
     theirs = sent & (set(profile.PROFILE_FIELDS) - {"displayName"})
     if theirs:
         # Refused at the first field sent that only its user changes (their name an admin may).
-        raise refuse(min(theirs), "own-profile", 403)
+        raise refuse(min(theirs), "profile-user-only", 403)
     c, s = _admin_ctx(ctx), ctx.s
     srv = server(ctx.request)
     # Each callee finds what changed itself: the same name, address or groups change nothing.
@@ -297,7 +297,7 @@ def _user_read(ctx, record_id: str):
 
 
 def _user_delete(ctx, u: User) -> None:
-    raise refuse(None, "user-delete")
+    raise refuse(None, "user-delete-refused")
 
 
 def _group_create(ctx, record_id: str, body: GroupRecord) -> None:
@@ -336,7 +336,7 @@ def _group_update(ctx, g: Group, body: GroupRecord) -> None:
 
 
 def _group_delete(ctx, g: Group) -> None:
-    raise refuse(None, "group-delete")
+    raise refuse(None, "group-delete-refused")
 
 
 save.register(

@@ -10,6 +10,7 @@ import random
 import pytest
 from conftest import make_user, sign_in
 from edits import budget_accounts, drop, edit, loan_payment, share, terms
+from kept_words import told
 from test_accounts import add, new_account
 from test_budgets import month, setup_budget
 
@@ -170,10 +171,10 @@ def test_an_account_no_longer_shared_with_the_owner_leaves_the_budget(server, fr
     add(bob, theirs["id"], "-4000.00", "2026-12-05", payee="Car repair")
 
     def cash_short():
-        return [x.title for x in alerts.evaluate(server) if x.kind == "cash-short"]
+        return [told(alerts.title_of(x)) for x in alerts.evaluate(server) if x.kind == "cash-short"]
 
     assert month(c, b, "2026-10")["spent"] == "42.00"
-    assert cash_short() == ["Bob Checking dips below zero on the 25th"]
+    assert cash_short() == [("alert.cash-short-title", {"account": "Bob Checking", "day": 25})]
     share(bob, "account", theirs["id"], users={jane_id: "none"})
     assert month(c, b, "2026-10")["spent"] == "0.00"
     assert c.get(f"/ui/api/budgets/{b['id']}/recurring").json()["items"] == []

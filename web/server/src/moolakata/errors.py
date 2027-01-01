@@ -49,8 +49,9 @@ class FieldError:
     values: dict[str, Any] = field(default_factory=dict)
     id: str | None = None  # the record, in a save's refusals (S13.8.11.4)
     # Words another program made (a linked server, Courier, the connector), said as they came:
-    # its code may be none of the table's.
+    # its code may be none of the table's; its values and pieces, when it sent them, passed on.
     said: str | None = None
+    parts: list | None = None
 
     @property
     def message(self) -> str:
@@ -78,10 +79,21 @@ class Problem(Exception):
     extra: dict = field(default_factory=dict)
     error_id: str | None = None  # one already in the log with the detail behind it
     said: str | None = None  # as a FieldError's: words another program made
+    parts: list | None = None  # and their pieces, as that program sent them
 
     @property
     def detail(self) -> str:
+        """The words of the problem's code, as at its field."""
         return _words(self.code, self.values, self.said)
+
+    @property
+    def away(self) -> str:
+        """The problem's words standing alone, as its answer's `detail` (S12.15.4): a refusal at
+        a field says the field's label as its subject."""
+        e = self.errors[0] if self.errors else None
+        if e is not None and e.field and e.code == self.code and self.said is None:
+            return away_from(e.field, self.code, self.values)
+        return self.detail
 
 
 def refuse(field_name: str | None, code: str, status: int = 422, /, **values: Any) -> Problem:
@@ -91,56 +103,95 @@ def refuse(field_name: str | None, code: str, status: int = 422, /, **values: An
     return Problem(status, code, values, [FieldError(field_name, code, values)])
 
 
-def relay(field_name: str | None, code: str, said: str, status: int = 422) -> Problem:
+def relay(
+    field_name: str | None,
+    code: str,
+    said: str,
+    status: int = 422,
+    values: dict[str, Any] | None = None,
+    parts: list | None = None,
+) -> Problem:
     """A refusal another program made (a linked server, Courier, the connector), its code and
-    its words as they came."""
-    return Problem(status, code, {}, [FieldError(field_name, code, said=said)], said=said)
+    its words as they came, with the values and the words in pieces when it sent them, made
+    from its own table (S17.3.11)."""
+    values = values or {}
+    e = FieldError(field_name, code, values, said=said, parts=parts)
+    return Problem(status, code, values, [e], said=said, parts=parts)
 
 
-# The kinds of refusal of the request model with words of their own (R3.7), each a code
-# `invalid-<kind>`: the same for every field, a save's or any other route's, MoolaKata's own and
-# never the checking library's; any other kind is `invalid-value`. A bound the model declares is
-# named, as a form names it (R3.11, S12.18).
-REFUSED = frozenset(
-    {
-        "missing",
-        "extra_forbidden",
-        "string_type",
-        "string_too_short",
-        "string_too_long",
-        "string_pattern_mismatch",
-        "int_type",
-        "int_parsing",
-        "int_from_float",
-        "bool_type",
-        "bool_parsing",
-        "literal_error",
-        "enum",
-        "date_type",
-        "date_from_datetime_parsing",
-        "date_from_datetime_inexact",
-        "datetime_type",
-        "datetime_parsing",
-        "datetime_from_date_parsing",
-        "decimal_type",
-        "decimal_parsing",
-        "greater_than",
-        "greater_than_equal",
-        "less_than",
-        "less_than_equal",
-        "list_type",
-        "too_short",
-        "too_long",
-        "json_invalid",
-    }
-)
+def reasoned(status: int, code: str, reason: str, values: dict[str, Any] | None = None) -> Problem:
+    """An answer by its route's own code, which an interface names (S13.8.3), whose words are
+    a reason's: the table's, by the reason's code and values, sent with them and in pieces
+    (S17.3.11)."""
+    values = values or {}
+    return Problem(
+        status,
+        code,
+        words.wire(reason, values),
+        said=words.text(reason, values),
+        parts=words.wire_parts(reason, values),
+    )
+
+
+def passed_on(field_name: str | None, e: Exception, status: int = 422) -> Problem:
+    """An error of a part that speaks to another program (this server's Courier and link
+    clients, the connector's routes) answered with its code, which an interface names: its words
+    the table's, by their own code (`reason`) and values, or another program's, said as they
+    came with the values and pieces it sent (S17.3.11)."""
+    code = e.code  # type: ignore[attr-defined]
+    said, parts = getattr(e, "said", None), getattr(e, "parts", None)
+    reason, values = getattr(e, "reason", None), dict(getattr(e, "values", None) or {})
+    if said is None and reason is not None and words.known(reason):
+        said, parts = words.text(reason, values), words.wire_parts(reason, values)
+        values = words.wire(reason, values)
+    elif said is None:
+        said = getattr(e, "message", "") or ""
+    return relay(field_name, code, said, status, values, parts)
+
+
+# The kinds of refusal of the request model with words of their own (R3.7), each the code of the
+# `input.` family its problem is said by: the same for every field, a save's or any other route's,
+# MoolaKata's own and never the checking library's, and one code for kinds that are one problem
+# to the reader (a whole number typed as text or as a fraction); any other kind is
+# `input.value-invalid`. A bound the model declares is named, as a form names it (R3.11, S12.18).
+REFUSED = {
+    "missing": "input.value-required",
+    "extra_forbidden": "input.field-unknown",
+    "string_type": "input.value-not-text",
+    "string_too_short": "input.value-too-short",
+    "string_too_long": "input.value-too-long",
+    "string_pattern_mismatch": "input.value-pattern-mismatch",
+    "int_type": "input.value-not-whole",
+    "int_parsing": "input.value-not-whole",
+    "int_from_float": "input.value-not-whole",
+    "bool_type": "input.value-not-bool",
+    "bool_parsing": "input.value-not-bool",
+    "literal_error": "input.value-not-offered",
+    "enum": "input.value-not-offered",
+    "date_type": "input.value-not-date",
+    "date_from_datetime_parsing": "input.value-not-date",
+    "date_from_datetime_inexact": "input.value-not-date",
+    "datetime_type": "input.value-not-datetime",
+    "datetime_parsing": "input.value-not-datetime",
+    "datetime_from_date_parsing": "input.value-not-datetime",
+    "decimal_type": "input.value-not-number",
+    "decimal_parsing": "input.value-not-number",
+    "greater_than": "input.value-not-above",
+    "greater_than_equal": "input.value-below-minimum",
+    "less_than": "input.value-not-below",
+    "less_than_equal": "input.value-above-maximum",
+    "list_type": "input.value-not-list",
+    "too_short": "input.list-too-short",
+    "too_long": "input.list-too-long",
+    "json_invalid": "input.body-not-json",
+}
 # The bounds a kind of refusal names, each from the checking library's `ctx`.
 BOUNDS = ("min_length", "max_length", "gt", "ge", "lt", "le")
 
 
 def refused_code(kind: str) -> str:
     """The code a kind of the request model's refusal is answered with."""
-    return "invalid-" + (kind if kind in REFUSED else "value").replace("_", "-")
+    return REFUSED.get(kind, "input.value-invalid")
 
 
 def model_refusal(
@@ -157,9 +208,9 @@ def model_refusal(
         elif isinstance(v, (int, float)) and not isinstance(v, bool):
             values[k] = v
         elif v is not None:  # a bound that is no number: said as any other refusal
-            return FieldError(field_name, "invalid-value", id=record_id)
+            return FieldError(field_name, "input.value-invalid", id=record_id)
     if not words.MESSAGES.names(code) <= values.keys():  # a bound its words name, not given
-        return FieldError(field_name, "invalid-value", id=record_id)
+        return FieldError(field_name, "input.value-invalid", id=record_id)
     return FieldError(field_name, code, values, id=record_id)
 
 
@@ -169,7 +220,7 @@ def not_of_kind(sent: dict[str, Any], has: Collection[str] = ()) -> list[FieldEr
     A field left out, null, "" or an empty list isn't sent: an update's draft holds another
     kind's fields so."""
     return [
-        FieldError(f, "not-of-kind")
+        FieldError(f, "field-not-of-kind")
         for f, v in sent.items()
         if f not in has and v is not None and v != "" and v != []
     ]
@@ -204,14 +255,6 @@ def text_problems(
     return e
 
 
-# Short words that name no field, left out when a refusal's words are matched to its field's:
-# "Must be on or after the start." names no field "builtOn", though both have "on" (S12.15.4).
-# The browser's `awayFrom` (kit/amount.js) leaves out the same.
-FUNCTION_WORDS = frozenset(
-    ("on", "to", "at", "of", "in", "by", "for", "from", "the", "a", "an", "is", "and", "or")
-)
-
-
 def field_words(name: str) -> list[str]:
     """A field name's words, lowercase: split at a capital, a hyphen, an underscore, a dot and
     the digits, an id's "id" or "ids" left out ("inputs.people.0.personId" is inputs, people,
@@ -222,33 +265,36 @@ def field_words(name: str) -> list[str]:
     ]
 
 
-def _stem(w: str) -> str:
-    """A word without its plural ending, so "categories" matches "category"."""
-    w = re.sub(r"ies$", "y", w.lower())
-    return re.sub(r"s$", "", re.sub(r"(s|x|z|ch|sh)es$", r"\1", w))
-
-
-def away_from(field_name: str | None, message: str, labels: dict[str, str] | None = None) -> str:
-    """A refusal said away from its field (a projection's headline): its words, then the
-    field's label in brackets when none of the field's own words are in them, as the browser
-    says it (S12.15.4). `labels` are the screen's own names, by field or its last part."""
-    if field_name is None:
-        return message
-    said = {_stem(w) for w in re.findall(r"[A-Za-z]+", message)}
-    named = [w for w in field_words(field_name) if w not in FUNCTION_WORDS]
-    if any(_stem(w) in said for w in named):
-        return message
-    last = [p for p in field_name.split(".") if not p.isdigit()][-1]
+def label_of(field_name: str, labels: dict[str, str] | None = None) -> str:
+    """A field's label as a message away from it says it: the screen's own name, by field or
+    its last part, else the last part's words ("toDate" is "To date"), as the browser's."""
+    parts = [p for p in field_name.split(".") if not p.isdigit()] or [field_name]
+    last = parts[-1]
     labels = labels or {}
-    label = labels.get(field_name) or labels.get(last) or " ".join(field_words(last))
-    return f"{message} [{label}]"
+    named = labels.get(field_name) or labels.get(last) or " ".join(field_words(last))
+    return words.sentence(named or last)
+
+
+def away_from(
+    field_name: str | None,
+    code: str,
+    values: dict[str, Any] | None = None,
+    labels: dict[str, str] | None = None,
+) -> str:
+    """A refusal said away from its field (a projection's headline, a problem's detail): a
+    field's message with the field's label as its subject, as the browser says it (S12.15.4);
+    any other as it is."""
+    if field_name is None or not words.known(code):
+        return _words(code, values or {}, None)
+    return words.detached(code, values, label_of(field_name, labels))
 
 
 def refuse_all(errors: list[FieldError]) -> None:
     """Every refusal found at once, each at its field (R3.7); none, nothing raised. The
     problem's own code and words are the first refusal's, for a caller that reads them."""
     if errors:
-        raise Problem(422, errors[0].code, errors[0].values, errors, said=errors[0].said)
+        first = errors[0]
+        raise Problem(422, first.code, first.values, errors, said=first.said, parts=first.parts)
 
 
 def new_error_id() -> str:
@@ -272,6 +318,7 @@ def problem_body(
     extra=None,
     error_id: str | None = None,
     said: str | None = None,
+    parts: list | None = None,
 ) -> dict:
     """A problem document, its id in the log: the one way every problem is made, a route's
     or the middleware's (S13.8.3), and the one place its words are made (S17.3.11)."""
@@ -285,11 +332,18 @@ def problem_body(
         status,
         code,
     )
+    # The problem's words stand alone, away from any field: a refusal at one says its field's
+    # label as its subject (S12.15.4).
+    errors = list(errors)
+    at = errors[0].field if errors and errors[0].code == code and said is None else None
+    label = label_of(at) if at else None
     body = {
         "type": f"https://moolakata.invalid/problems/{code}",
         "title": TITLES.get(status, "Error"),
         "status": status,
-        "detail": _words(code, values or {}, said),
+        "detail": away_from(at, code, values)
+        if at and words.known(code)
+        else _words(code, values or {}, said),
         "code": code,
         "errorId": error_id,
         "errors": [_field_error(e) for e in errors],
@@ -298,7 +352,13 @@ def problem_body(
     # its own way (S12.3); none when the words came from elsewhere, said as they came.
     if said is None and words.known(code):
         body["values"] = words.wire(code, values)
-        body["parts"] = words.wire_parts(code, values)
+        body["parts"] = (
+            words.detached_parts(code, values, label) if label else words.wire_parts(code, values)
+        )
+    elif said is not None and parts is not None:
+        # Another program's words, with the values and pieces it made them from its own table.
+        body["values"] = dict(values or {})
+        body["parts"] = parts
     if extra:
         body.update(extra)
     return body
@@ -313,8 +373,9 @@ def problem_response(
     extra=None,
     error_id: str | None = None,
     said: str | None = None,
+    parts: list | None = None,
 ) -> JSONResponse:
-    body = problem_body(status, code, values, errors, extra, error_id, said)
+    body = problem_body(status, code, values, errors, extra, error_id, said, parts)
     return ProblemResponse(body, status_code=status, headers=headers or {}, media_type=PROBLEM)
 
 
@@ -325,6 +386,9 @@ def _field_error(e: FieldError) -> dict:
     if e.said is None and words.known(e.code):
         out["values"] = words.wire(e.code, e.values)
         out["parts"] = words.wire_parts(e.code, e.values)
+    elif e.said is not None and e.parts is not None:
+        out["values"] = dict(e.values)
+        out["parts"] = e.parts
     return out
 
 
@@ -340,6 +404,7 @@ def install(app: FastAPI) -> None:
             exc.extra,
             exc.error_id,
             exc.said,
+            exc.parts,
         )
 
     @app.exception_handler(RequestValidationError)
@@ -350,17 +415,19 @@ def install(app: FastAPI) -> None:
             errors.append(
                 model_refusal(".".join(loc) or None, str(e.get("type", "")), e.get("ctx"))
             )
-        malformed = any(e.code == "invalid-json-invalid" for e in errors)
+        malformed = any(e.code == "input.body-not-json" for e in errors)
         status = 400 if malformed else 422
-        return problem_response(status, "invalid-request", {}, errors)
+        return problem_response(status, "input.request-invalid", {}, errors)
 
     @app.exception_handler(StarletteHTTPException)
     async def on_http(request: Request, exc: StarletteHTTPException):
-        code = {404: "not-found", 405: "method-not-allowed"}.get(exc.status_code, "http-error")
+        code = {404: "resource-not-found", 405: "method-not-allowed"}.get(
+            exc.status_code, "request-http-failed"
+        )
         return problem_response(
             exc.status_code,
             code,
-            {"status": exc.status_code} if code == "http-error" else {},
+            {"status": exc.status_code} if code == "request-http-failed" else {},
             headers=getattr(exc, "headers", None),
         )
 

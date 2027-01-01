@@ -327,7 +327,7 @@ def doc_keys(srv, link_id: str, items: dict[str, Item]) -> dict[tuple[str, str, 
             except Problem:
                 lists[key] = {}
         if it.id not in lists[key]:
-            raise Problem(404, "not-in-list")
+            raise Problem(404, "person-not-listed")
         return lists[key][it.id]
 
     def doc(it: Item, viewer: str, fn):
@@ -734,9 +734,9 @@ def sealed_document(srv, link_id: str, document_id: str):
     with srv.db.read(unscoped="links.serve: sealed document") as s:
         r = s.get(Document, document_id)
     if copy_key is None:
-        raise changes.ChangeError("No file is sent yet: the other server's copy has no access key.")
+        raise changes.ChangeError("file-copy-key-missing")
     if r is None:
-        raise changes.ChangeError("No such file is kept on this server.")
+        raise changes.ChangeError("file-not-kept")
     out = srv.config.data_dir / "links-out"
     path = out / sealed.random_name(".mkr")
     sealed.write(path, _sealed_of(srv, r, copy_key, way, secret))

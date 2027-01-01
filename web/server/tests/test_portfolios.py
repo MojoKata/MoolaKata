@@ -14,6 +14,7 @@ from sqlalchemy import select
 from test_accounts import add, new_account
 
 from moolakata import clock, valuation
+from moolakata import words as msg
 from moolakata.errors import Problem
 from moolakata.ledger.types import LABELS
 from moolakata.store.entities.accounts import Account
@@ -83,7 +84,7 @@ def test_a_portfolios_accounts_are_taken_out_and_put_back_by_its_owner_alone(ser
     r = change(johns, "Portf", his, accountIds=[one["id"]])
     assert r.status_code == 403, r.text
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("accountIds", "owner-only", "Only the owner chooses the accounts.")
+        ("accountIds", "owner-only", msg.text("owner-only"))
     ]
     his = saved(change(johns, "Portf", his, name="Ours"))
     assert his["name"] == "Ours"
@@ -246,9 +247,9 @@ def test_a_portfolios_name_benchmark_and_accounts_are_checked_saying_why(server)
     assert made(make(jane, "Portf", name="x" * 80, accountIds=[]))["name"] == "x" * 80
     r = make(jane, "Portf", name="x" * 81, benchmark="QQQ", accountIds=[his["id"]])
     assert errors(r) == [
-        ("name", "name-too-long", "At most 80 characters."),
-        ("benchmark", "benchmark-invalid", "Must be a benchmark such as VT, SPY or a 60/40 mix."),
-        ("accountIds", "account-unshared", "Must be accounts you own or that are shared with you."),
+        ("name", "name-too-long", msg.text("name-too-long", {"most": 80})),
+        ("benchmark", "benchmark-invalid", msg.text("benchmark-invalid")),
+        ("accountIds", "account-unshared", msg.text("account-unshared")),
     ]
 
 
@@ -303,7 +304,7 @@ def test_a_portfolios_reader_is_refused_a_change_or_a_delete_as_a_reader(server)
     p = made(make(janes, "Portf", name="Ours", accountIds=[]))
     shared(janes, "portfolio", p["id"], users={john.id: "read"})
     his = johns.get(f"/ui/api/portfolios/{p['id']}").json()
-    read_only = [(None, "share-read-only", "You can read this portfolio but not change it.")]
+    read_only = [(None, "share-read-only", msg.text("share-read-only", {"what": "portfolio"}))]
     for r in (remove(johns, "Portf", his), change(johns, "Portf", {**his, "version": 0}, name="X")):
         assert r.status_code == 403, r.text
         assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == read_only
@@ -377,7 +378,7 @@ def test_a_portfolios_change_is_refused_to_its_reader_by_the_change_itself(serve
         ctx = SimpleNamespace(s=s, caller=SimpleNamespace(id=john.id))
         portfolios._portfolio_update(ctx, s.get(Portfolio, p["id"]), body)
     assert (e.value.status, e.value.code, e.value.detail) == (
-        403, "share-read-only", "You can read this portfolio but not change it.")  # fmt: skip
+        403, "share-read-only", msg.text("share-read-only", {"what": "portfolio"}))  # fmt: skip
     assert janes.get(f"/ui/api/portfolios/{p['id']}").json()["name"] == "Ours"
 
 
@@ -392,7 +393,7 @@ def test_a_portfolio_is_deleted_by_its_owner_alone_and_recorded_as_theirs(server
     r = remove(johns, "Portf", johns.get(f"/ui/api/portfolios/{p['id']}").json())
     assert r.status_code == 403, r.text
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        (None, "owner-only-record", "Only the portfolio's owner can do this.")
+        (None, "record-owner-only", msg.text("record-owner-only", {"what": "portfolio"}))
     ]
     assert (
         remove(janes, "Portf", janes.get(f"/ui/api/portfolios/{p['id']}").json()).status_code == 200

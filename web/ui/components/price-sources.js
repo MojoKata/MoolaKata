@@ -18,6 +18,7 @@ import { toast } from '../kit/toast.js';
 import { saveNow } from './draft-form.js';
 import { useDialogGuide } from './help.js';
 import { withReauth } from './reauth.js';
+import { text } from '../kit/words.js';
 
 export class SrcRec extends Record {
   /** @override */
@@ -75,10 +76,8 @@ export function KeyCell({ src, courier, fmt, setKey }) {
 /** The key as a source gives it (R3.11): what a paste carries around it is trimmed. */
 export function keyProblem(/** @type {string} */ key) {
   const k = key.trim();
-  if (!k) return 'This field is required.';
-  if (k.length < 8 || k.length > 200 || /\s/.test(k)) {
-    return 'Must be the key as the source gives it: 8 to 200 characters, with no spaces.';
-  }
+  if (!k) return text('price-key-required');
+  if (k.length < 8 || k.length > 200 || /\s/.test(k)) return text('price-key-invalid');
   return null;
 }
 
@@ -99,7 +98,7 @@ export function SetKey({ close, src }) {
     const problem = keyProblem(key);
     if (problem) {
       throw Object.assign(new Error(problem), {
-        errors: [{ field: 'apiKey', code: 'key-invalid', message: problem }],
+        errors: [{ field: 'apiKey', code: 'price-key-invalid', message: problem }],
       });
     }
     const body = await sealForCourier(

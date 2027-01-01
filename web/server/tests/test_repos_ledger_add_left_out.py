@@ -13,6 +13,7 @@ from sqlalchemy import select
 from test_accounts import add, new_account
 
 from moolakata import clock, ids
+from moolakata import words as msg
 from moolakata.importers.parsed import Row
 from moolakata.store.entities.accounts import Import, ImportLeftOut, Transaction
 from moolakata.store.entities.core import Activity
@@ -64,7 +65,7 @@ def test_rows_added_from_those_left_out_are_the_files_rows_by_who_added_them(ser
     got = [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
     assert (r.status_code, got) == (
         422,
-        [("rows.1", "row-unknown", "Must be one of the 2 rows left out.")],
+        [("rows.1", "row-unknown", msg.text("row-unknown", {"kept_count": 2}))],
     )
     # The start moved to the payment's own day: both fit now.
     saved(terms(c, loan["id"], startDate="2025-12-15"))

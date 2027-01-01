@@ -302,10 +302,10 @@ AROUND_VALUES = {
     ("screens/import.js", "read from its text layer"),  # a statement's state: how it was read
     ("screens/import.js", "do not add up to the summary's"),  # a check worked out, before Save
     ("screens/gift-dialogs.js", "Is this the same person?"),  # a question, Yes and No
-    ("screens/linked.js", "locks after"),  # a state: who unlocked it, when it locks
     ("screens/linked.js", "as of their last sync"),  # a count's state
     ("screens/linked.js", "by a newer release"),  # a state: items this one cannot show
     ("screens/projections.js", "when school starts in"),  # an education answer worked out
+    ("screens/projections.js", "Taxes on withdrawals and RMDs"),  # a result worked out (S6.5.5)
     ("screens/settings.js", "Do you have the recovery phrase?"),  # a question, Yes and No
     ("screens/settings.js", "the database ("),  # what the key encrypts, counted
     ("screens/signin.js", "has an account here"),  # the answer to Send
@@ -365,8 +365,14 @@ KEPT = {
     ("components/tokens.js", "It is shown once"): "a warning: closing loses the token",
     ("components/txtable.js", "transfer · an account"): "where it is paired: unseen",
     ("components/wallet.js", "… addresses watched"): "counts, and when they were checked",
-    ("screens/account.js", "The file's running balance"): "a mismatch's state, where it starts",
-    ("screens/account.js", "Up to …; no earlier balance"): "an anchor's state: none before it",
+    (
+        "screens/account-reconcile.js",
+        "The file's running balance",
+    ): "a mismatch's state, where it starts",
+    (
+        "screens/account-reconcile.js",
+        "Up to …; no earlier balance",
+    ): "an anchor's state: none before it",
     ("screens/budgets.js", "more is assigned than"): "To Budget's label, a warning below 0",
     ("screens/budgets.js", "Moved in from the"): "a figure's label",
     ("screens/budgets.js", "Spent or refunded from"): "a figure's label",

@@ -6,15 +6,18 @@ a change has it set aside after its third stop. The files staged are typed and c
 worker, which this server never opens."""
 
 import hashlib
+import json
 
+import kept_words as kept
 import pytest
 from copyview import copy_engine
 from sqlalchemy import select
-from test_changes_apply import FOLLOW, ITEM, _applied, _items, _link, locked  # noqa: F401
+from test_changes_apply import ITEM, _applied, _items, _link, locked  # noqa: F401
 from test_copies import setup  # noqa: F401
 from test_sealed import signed_change
 
-from moolakata import clock, settings
+from moolakata import alerts, clock, settings
+from moolakata import words as msg
 from moolakata.ids import SYSTEM
 from moolakata.links import changes, copies, copydb, keys, manage, receive, sealed, workers
 from moolakata.links import copy as lcopy
@@ -25,7 +28,7 @@ def _set(server, link_id, **values) -> None:
     with server.db.tx(unscoped="test") as s:
         row = s.get(Link, link_id)
         for k, v in values.items():
-            setattr(row, k, v)
+            kept.assign(row, k, v)
 
 
 def _files(server, link_id) -> dict[str, LinkFile]:
@@ -64,7 +67,7 @@ def test_without_a_worker_the_inbox_waits_and_is_applied_once_one_can_run(server
     changes.enqueue(server, link_id, signed_change(peer, 2, server, link_id, items=[two]))
     assert len(changes.waiting(server.config.data_dir, link_id)) == 2
     assert changes.apply_waiting(server, link_id) == 0
-    assert _link(server, link_id).refusal is None, "waiting is no failure"
+    assert _link(server, link_id).refusalCode is None, "waiting is no failure"
     _set(server, link_id, peerVersion=server.version, peerBuild=server.build)
     assert changes.apply_waiting(server, link_id) == 2
     assert _items(server, link_id) == ["Acct_1", "Acct_2"]
@@ -90,7 +93,7 @@ def test_a_worker_that_cant_start_or_open_the_copy_leaves_the_inbox_waiting(
     assert changes.apply(server, link_id) == 0
     assert len(changes.waiting(server.config.data_dir, link_id)) == 1
     link = _link(server, link_id)
-    assert link.refusal is None and link.applyDeaths == 0
+    assert link.refusalCode is None and link.applyDeaths == 0
     answers.clear()
     assert changes.apply(server, link_id) == 1
 
@@ -130,7 +133,9 @@ def test_a_change_refused_is_set_aside_with_those_after_it_and_everything_asked_
     with pytest.raises(changes.ChangeError):
         changes.apply(server, link_id)
     link = _link(server, link_id)
-    assert link.refusal == f"Change 3 does not follow the last one applied (0): {FOLLOW}"
+    assert kept.text_of(link, "refusal") == msg.text(
+        "change-order-invalid", {"seq": "3", "done": "0"}
+    )
     assert link.needsFull and link.refusedRelease == server.version
     assert not link.refusedStuck and not link.refusedTold
     aside = lcopy.server_folder(server.config.data_dir, link_id, "aside")
@@ -158,7 +163,7 @@ def test_what_comes_of_the_ask_refused_too_asks_nothing_more(server, locked):  #
     )
     link = _link(server, link_id)
     assert link.refusedStuck and not link.needsFull
-    assert link.refusal == "Change 4 is not in the shape of a change."
+    assert kept.text_of(link, "refusal") == msg.text("change-shape-invalid", {"seq": "4"})
     assert _items(server, link_id) == []
 
 
@@ -217,7 +222,7 @@ def test_a_change_applied_ends_the_refusal(server, locked):  # noqa: F811
         server, link_id, signed_change(peer, 5, server, link_id, items=[ITEM], full=True)
     )
     link = _link(server, link_id)
-    assert link.refusal is None and link.refusedRelease is None
+    assert link.refusalCode is None and link.refusedRelease is None
     assert not link.refusedStuck and not link.refusedTold
     assert _items(server, link_id) == ["Acct_1"]
 
@@ -248,16 +253,15 @@ def test_a_worker_that_dies_on_a_change_three_times_has_it_set_aside(server, loc
         assert changes.apply(server, link_id) == 0
         link = _link(server, link_id)
         assert (link.applyDying, link.applyDeaths) == ("0000000001.mkc", n)
-        assert link.refusal is None
+        assert link.refusalCode is None
         assert len(changes.waiting(server.config.data_dir, link_id)) == 1
     with pytest.raises(changes.ChangeError) as e:
         changes.apply(server, link_id)
-    assert str(e.value) == (
-        "The change waiting next cannot be applied: it stopped its worker 3 times, so it is set "
-        "aside."
-    )
+    assert (e.value.code, e.value.values) == ("change-worker-stopped", {"deaths": 3})
     link = _link(server, link_id)
-    assert link.refusal == str(e.value) and link.needsFull and link.applyDeaths == 0
+    assert (
+        kept.text_of(link, "refusal") == str(e.value) and link.needsFull and link.applyDeaths == 0
+    )
     assert changes.waiting(server.config.data_dir, link_id) == []
 
 
@@ -287,7 +291,7 @@ def test_a_worker_answer_in_no_shape_leaves_the_inbox_waiting(server, locked, mo
         _jobs(monkeypatch, lambda op, p, a=answer: a if op == "apply" else None)
         assert changes.apply(server, link_id) == 0
         assert len(changes.waiting(server.config.data_dir, link_id)) == 1
-        assert _link(server, link_id).refusal is None
+        assert _link(server, link_id).refusalCode is None
 
 
 # --- telling the source -------------------------------------------------------------------------
@@ -311,7 +315,9 @@ def test_a_refusal_is_told_at_the_next_exchange_this_side_makes(server, locked, 
     manage._exchange(server, link_id)
     assert sent[-1] == ("/link/v1/deliver", {"refused": {"message": "Change 3 does not follow."}})
     link = _link(server, link_id)
-    assert link.refusedTold and link.refusal == "Change 3 does not follow.", "it stands"
+    assert link.refusedTold and kept.text_of(link, "refusal") == "Change 3 does not follow.", (
+        "it stands"
+    )
 
 
 def test_a_refusal_is_told_in_the_answer_to_the_sources_exchange(server, locked):  # noqa: F811
@@ -341,12 +347,13 @@ def test_a_worker_refusal_stands_through_an_exchange_that_takes_everything(serve
     # stands until a change is applied.
     with server.db.tx(unscoped="test") as s:
         link = s.get(Link, locked[0])
-        link.refusal, link.refusedRelease = "worker", "1.6.0"
+        kept.put(link, "refusal", "worker")
+        link.refusedRelease = "1.6.0"
         manage.unrefused(link)
-        assert link.refusal == "worker"
+        assert kept.text_of(link, "refusal") == "worker"
         link.refusedRelease = None
         manage.unrefused(link)
-        assert link.refusal is None
+        assert link.refusalCode is None
 
 
 # --- the inbox at its cap ------------------------------------------------------------------------
@@ -403,7 +410,7 @@ def test_an_unlocked_inbox_full_with_its_release_ready_says_its_worker_couldnt_a
     open_copy()
     with server.db.read(unscoped="test") as s:
         why = workers.blocked(server, s.get(Link, link_id))
-    assert why == "inbox full: its worker could not apply it"
+    assert why.plain() == "inbox full: its worker could not apply it"
 
 
 def test_a_full_inbox_without_a_worker_asks_for_the_registry_alone(server, setup, monkeypatch):  # noqa: F811
@@ -415,7 +422,7 @@ def test_a_full_inbox_without_a_worker_asks_for_the_registry_alone(server, setup
 
     def call(srv, lid, path, body, **kw):
         sent[path] = body
-        raise manage.LinkError("unreachable", "no answer")
+        raise manage.LinkError("unreachable", said="no answer")
 
     monkeypatch.setattr(manage, "call", call)
     _full(server, link_id)
@@ -524,7 +531,7 @@ def test_a_file_staged_after_its_change_is_placed_and_a_bad_one_fetched_again(se
     assert _copy_files(server, link_id)["F2"][0] == ""
     row = _files(server, link_id)["F2"]
     assert row.tries == 1 and row.missedAt is not None
-    assert row.error == "File F2 is not the file its change signed."
+    assert kept.text_of(row, "error") == "File F2 is not the file its change signed."
     assert not (lcopy.handoff(server.config.data_dir, link_id, "files") / bad).exists()
 
 
@@ -589,7 +596,7 @@ def test_resetting_the_copy_forgets_its_files_and_its_refusal(server, locked):  
     copies.reset(server, link_id, by)
     assert _files(server, link_id) == {}
     link = _link(server, link_id)
-    assert (link.refusal, link.refusedRelease, link.refusedStuck, link.refusedTold) == (
+    assert (link.refusalCode, link.refusedRelease, link.refusedStuck, link.refusedTold) == (
         None, None, False, False,
     )  # fmt: skip
     assert (link.applyDying, link.applyDeaths) == (None, 0)
@@ -608,7 +615,9 @@ def test_what_waits_applied_reports_a_change_refused_and_applies_nothing(
     _set(server, link_id, peerVersion=server.version, peerBuild=server.build)
     open_copy()
     assert changes.apply_waiting(server, link_id) == 0
-    assert _link(server, link_id).refusal.startswith("Change 0 does not follow")
+    assert kept.text_of(_link(server, link_id), "refusal") == msg.text(
+        "change-order-invalid", {"seq": "0", "done": "0"}
+    )
     assert _items(server, link_id) == [] and _applied(server, link_id) == []
 
 
@@ -637,7 +646,6 @@ def test_a_copy_started_over_loses_its_workers_folder_and_waiting_changes_alone(
 def test_a_workers_folder_past_its_size_is_alerted_to_admins(server, locked, monkeypatch):  # noqa: F811
     # S11.7.3: this server measures each copy's worker folder, never reading it, and alerts
     # admins once it passes WORKER_ALERT_BYTES.
-    from moolakata import alerts
 
     link_id, _, _ = locked
     own = lcopy.private(server.config.data_dir, link_id, "worker")
@@ -647,4 +655,9 @@ def test_a_workers_folder_past_its_size_is_alerted_to_admins(server, locked, mon
     assert "link-worker-large" not in kinds
     monkeypatch.setattr(workers, "WORKER_ALERT_BYTES", 10)
     got = [a for a in alerts.evaluate(server) if a.kind == "link-worker-large"]
-    assert [a.title for a in got] == ["doe-parents's copy takes 0.0 GB on this server"]
+    assert [(a.titleCode, json.loads(a.titleValues)) for a in got] == [
+        (
+            "alert.link-worker-title",
+            {"name": [msg.entry("entry.name", name="doe-parents")], "gb": 10 / 1024**3},
+        )
+    ]

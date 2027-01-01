@@ -5,6 +5,7 @@ starts; forms come only from the page itself, at most 16 KB, five refused a minu
 address; its words name no product and its stylesheet keeps the app's tokens. Driven over
 HTTPS against its own listener."""
 
+import html
 import http.client
 import re
 import ssl
@@ -13,7 +14,7 @@ from urllib.parse import urlencode
 
 import pytest
 from calling import Server, b64
-from moolakata_courier import keys, page
+from moolakata_courier import keys, page, texts
 
 
 def call(listening, method, path, form=None, origin="same", headers=None, raw=None):
@@ -67,7 +68,7 @@ def test_its_page_shows_its_state_and_pairs_from_a_code(courier, listening):
 
 def test_a_code_that_is_no_code_is_refused_on_its_form(courier, listening):
     status, _, text = call(listening, "POST", "/pair", {"code": "mkp1.something"})
-    assert status == 422 and "Must be a pairing code" in text
+    assert status == 422 and html.escape(texts.text("code-invalid")) in text
     assert courier.state() == "unpaired"
 
 
@@ -75,7 +76,7 @@ def test_unpair_takes_unpair_typed_and_deletes_the_pairing(courier, listening):
     server = Server()
     server.paired(courier)
     status, _, text = call(listening, "POST", "/unpair", {"confirm": "unpair"})
-    assert status == 422 and "Must be UNPAIR" in text and courier.state() == "paired"
+    assert status == 422 and texts.text("unpair-not-typed") in text and courier.state() == "paired"
     status, headers, _ = call(listening, "POST", "/unpair", {"confirm": "UNPAIR"})
     assert (status, headers["location"]) == (303, "/")
     assert courier.state() == "unpaired" and not courier.store.path.exists()
@@ -116,7 +117,7 @@ def test_the_page_itself_refuses_a_form_past_16_kb(courier):
     assert p.handle("POST", "/pair", same, big, "10.0.0.8") == (
         413,
         {**page.HEADERS, "Content-Type": page.TEXT},
-        b"A form here is at most 16 KB.",
+        texts.text("form-too-large", {"most": 16}).encode(),
     )
     assert courier.state() == "unpaired" and p.refused == {}
     assert p.handle("POST", "/pair", same, form, "10.0.0.8")[0] == 200
@@ -127,7 +128,7 @@ def test_its_actions_close_15_minutes_after_it_starts(courier, listening, monkey
     listening.page.clock = lambda: now[0]
     listening.page.opened = 1000.0
     _, _, text = call(listening, "GET", "/")
-    assert "Open for 15 more minutes." in text
+    assert texts.text("page.open-for", {"minutes": 15}) in text
     now[0] += page.WINDOW_SECONDS
     status, _, text = call(listening, "GET", "/")
     assert 'action="/pair"' not in text and "restart it on its host" in text
@@ -200,3 +201,10 @@ def test_each_state_reads_as_a_title(courier, listening, state):
     title = re.search(r"<h2>([^<]+)</h2>", text)[1]
     assert title in {"Courier is not paired", "Courier waits for its server", "Courier"}
     assert "paired · locked" in text if state == "paired" else True
+
+
+def test_words_drawn_as_markup_escape_each_value_and_bold_an_action():
+    """S17.3.11: the page draws the table's pieces, a value escaped as text, an action in bold."""
+    said = {"version": "<b>1</b>", "protocol": 1}
+    assert page.shown_html("page.version-is", said) == "&lt;b&gt;1&lt;/b&gt; · protocol 1"
+    assert "<b>Confirm</b>" in page.shown_html("page.took-next")

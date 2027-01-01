@@ -8,6 +8,7 @@ import pytest
 from conftest import make_user
 
 from moolakata import palette, settings
+from moolakata import words as msg
 from moolakata.errors import Problem
 from moolakata.ids import SYSTEM
 
@@ -17,91 +18,103 @@ AT_MOST = PREFIX + "A" * (settings.AVATAR_MAX - len(PREFIX))  # an image avatar 
 
 
 @pytest.mark.parametrize(
-    ("key", "value", "words"),
+    ("key", "value", "refused"),
     [
         # A whole number: never a bool, a float or text.
-        ("smtpPort", True, "a whole number"),
-        ("smtpPort", 25.0, "a whole number"),
-        ("smtpPort", "25", "a whole number"),
+        ("smtpPort", True, ("setting-not-whole", {})),
+        ("smtpPort", 25.0, ("setting-not-whole", {})),
+        ("smtpPort", "25", ("setting-not-whole", {})),
         # A blank is refused, never read as the default (R3.11).
-        ("smtpPort", None, "cannot be empty"),
-        ("mailDailyMost", "", "cannot be empty"),
-        ("keepStatementsYears", "ten", "a whole number"),
-        ("signupEnabled", 1, "on or off"),
-        ("signupEnabled", None, "on or off"),
-        ("serverName", 7, "text"),
-        ("serverName", "   ", "cannot be empty"),
-        ("serverName", LONG, "at most 60 characters"),
-        ("smtpUsername", "u" * 201, "at most 200 characters"),
-        ("smtpUsername", 5, "text"),
-        ("priceRefreshTime", "24:00", "a time of day as HH:MM"),
-        ("priceRefreshTime", "6:00", "a time of day as HH:MM"),
-        ("backupTime", 230, "a time of day as HH:MM"),
-        ("priceRefreshZone", "Mars/Olympus", "a time zone name, such as America/New_York"),
-        ("priceRefreshZone", "", "a time zone name, such as America/New_York"),
-        ("priceRefreshZone", 5, "a time zone name, such as America/New_York"),
-        ("priceRefreshZone", "../etc/passwd", "a time zone name, such as America/New_York"),
+        ("smtpPort", None, ("setting-required", {})),
+        ("mailDailyMost", "", ("setting-required", {})),
+        ("keepStatementsYears", "ten", ("setting-not-whole", {})),
+        ("signupEnabled", 1, ("setting-on-off", {})),
+        ("signupEnabled", None, ("setting-on-off", {})),
+        ("serverName", 7, ("setting-text-invalid", {})),
+        ("serverName", "   ", ("setting-required", {})),
+        ("serverName", LONG, ("setting-too-long", {"most": 60})),
+        ("smtpUsername", "u" * 201, ("setting-too-long", {"most": 200})),
+        ("smtpUsername", 5, ("setting-text-invalid", {})),
+        ("priceRefreshTime", "24:00", ("setting-time-invalid", {})),
+        ("priceRefreshTime", "6:00", ("setting-time-invalid", {})),
+        ("backupTime", 230, ("setting-time-invalid", {})),
+        ("priceRefreshZone", "Mars/Olympus", ("setting-time-zone-invalid", {})),
+        ("priceRefreshZone", "", ("setting-time-zone-invalid", {})),
+        ("priceRefreshZone", 5, ("setting-time-zone-invalid", {})),
+        ("priceRefreshZone", "../etc/passwd", ("setting-time-zone-invalid", {})),
         (
             "linkAddress",
             "http://money.example.lan",
-            "an https address with no query, such as https://money.example.lan",
+            ("setting-link-url-invalid", {}),
         ),
         (
             "connectorAddress",
             "https://money.example.lan/?a=1",
-            "an https address with no query, such as https://money.example.lan",
+            ("setting-link-url-invalid", {}),
         ),
         (
             "linkAddress",
             "https://money.example.lan/#top",
-            "an https address with no query, such as https://money.example.lan",
+            ("setting-link-url-invalid", {}),
         ),
-        ("publicUrl", "ftp://money.example.lan", "an address such as https://money.example.lan"),
-        ("publicUrl", "https://money example", "an address such as https://money.example.lan"),
-        ("signupDomains", "example.com", "a list of email domains"),
-        ("signupDomains", ["example.com", 3], "a list of email domains"),
-        ("signupDomains", ["localhost"], "'localhost' is not an email domain"),
-        ("signupDomains", [" "], "'' is not an email domain"),
-        ("networkAppRanges", "10.0.0.0/8", "a list of address ranges"),
-        ("networkAppRanges", [None], "a list of address ranges"),
+        ("publicUrl", "ftp://money.example.lan", ("setting-url-invalid", {})),
+        ("publicUrl", "https://money example", ("setting-url-invalid", {})),
+        ("signupDomains", "example.com", ("setting-domains-invalid", {})),
+        ("signupDomains", ["example.com", 3], ("setting-domains-invalid", {})),
+        ("signupDomains", ["localhost"], ("setting-domain-invalid", {"domain": "localhost"})),
+        ("signupDomains", [" "], ("setting-domain-invalid", {"domain": ""})),
+        ("networkAppRanges", "10.0.0.0/8", ("setting-ranges-invalid", {})),
+        ("networkAppRanges", [None], ("setting-ranges-invalid", {})),
         (
             "networkLinkRanges",
             ["10.0.0.0/33"],
-            "'10.0.0.0/33' is not an address or a range such as 192.168.1.0/24",
+            ("setting-range-invalid", {"range": "10.0.0.0/33"}),
         ),
-        ("smtpHost", "smtp example.com", "a host name or address, such as smtp.example.com"),
-        ("bitcoinNodeHost", 7, "a host name or address, such as smtp.example.com"),
+        ("smtpHost", "smtp example.com", ("setting-host-invalid", {})),
+        ("bitcoinNodeHost", 7, ("setting-host-invalid", {})),
         # S13.5: only IPv4 is reached, so a host typed as an IPv6 address is refused at Save.
-        ("smtpHost", "2001:db8::25", "a host name or an IPv4 address"),
-        ("bitcoinNodeHost", "[fe80::1]", "a host name or an IPv4 address"),
+        ("smtpHost", "2001:db8::25", ("setting-no-ipv6", {})),
+        ("bitcoinNodeHost", "[fe80::1]", ("setting-no-ipv6", {})),
         (
             "courierAddress",
             "https://[fd00::3]:37376",
-            "an address with a host name or an IPv4 address",
+            ("setting-no-ipv6", {}),
         ),
-        ("publicUrl", "https://u@[::1]/", "an address with a host name or an IPv4 address"),
-        ("smtpSecurity", "ssl", "one of starttls, tls, none"),
-        ("smtpSecurity", None, "one of starttls, tls, none"),
+        ("publicUrl", "https://u@[::1]/", ("setting-no-ipv6", {})),
+        ("smtpSecurity", "ssl", ("setting-choice-invalid", {"options": "starttls, tls, none"})),
+        ("smtpSecurity", None, ("setting-choice-invalid", {"options": "starttls, tls, none"})),
         (
             "smtpFrom",
             "money@example",
-            "an email address, such as Doe Household <money@example.com>",
+            ("setting-email-invalid", {}),
         ),
-        ("smtpFrom", 5, "an email address, such as Doe Household <money@example.com>"),
-        ("householdAvatar", "MK", "initials or an image"),
-        ("householdAvatar", {"kind": "emoji"}, "initials or an image"),
-        ("householdAvatar", {"kind": "initials", "initials": " "}, "one to three letters"),
-        ("householdAvatar", {"kind": "initials", "initials": "ABCD"}, "one to three letters"),
+        ("smtpFrom", 5, ("setting-email-invalid", {})),
+        ("householdAvatar", "MK", ("setting-avatar-kind-invalid", {})),
+        ("householdAvatar", {"kind": "emoji"}, ("setting-avatar-kind-invalid", {})),
+        (
+            "householdAvatar",
+            {"kind": "initials", "initials": " "},
+            ("setting-initials-invalid", {}),
+        ),
+        (
+            "householdAvatar",
+            {"kind": "initials", "initials": "ABCD"},
+            ("setting-initials-invalid", {}),
+        ),
         (
             "householdAvatar",
             {"kind": "initials", "initials": "MK", "color": "green"},
-            "one of the palette's colors",
+            ("setting-color-invalid", {}),
         ),
-        ("householdAvatar", {"kind": "initials", "initials": ["MK"]}, "one to three letters"),
+        (
+            "householdAvatar",
+            {"kind": "initials", "initials": ["MK"]},
+            ("setting-initials-invalid", {}),
+        ),
         (
             "householdAvatar",
             {"kind": "initials", "initials": "MK", "color": 3881815},
-            "one of the palette's colors",
+            ("setting-color-invalid", {}),
         ),
         # S16.1.1, S12.8.1.2: a color that is none of the palette's own keys is refused, a
         # color's value or a key past the palette alike, and before the letters, so both wrong
@@ -109,50 +122,34 @@ AT_MOST = PREFIX + "A" * (settings.AVATAR_MAX - len(PREFIX))  # an image avatar 
         (
             "householdAvatar",
             {"kind": "initials", "initials": "MK", "color": "#3b7a57"},
-            "one of the palette's colors",
+            ("setting-color-invalid", {}),
         ),
         (
             "householdAvatar",
             {"kind": "initials", "initials": "MK", "color": "c13"},
-            "one of the palette's colors",
+            ("setting-color-invalid", {}),
         ),
         (
             "householdAvatar",
             {"kind": "initials", "initials": "MK", "color": "C5"},
-            "one of the palette's colors",
+            ("setting-color-invalid", {}),
         ),
         (
             "householdAvatar",
             {"kind": "initials", "initials": "ABCD", "color": "c0"},
-            "one of the palette's colors",
+            ("setting-color-invalid", {}),
         ),
     ],
 )
-def test_a_value_out_of_its_setting_is_refused_at_its_key(key, value, words):
+def test_a_value_out_of_its_setting_is_refused_at_its_key(key, value, refused):
+    """Each problem its own code and values (S13.8.3, S17.3.11), at the setting's key."""
+    code, values = refused
     with pytest.raises(Problem) as e:
         settings.coerce(key, value)
     p = e.value
-    # Each problem its own code (S13.8.3): a blank, a length, or a value of another kind.
-    code = (
-        "setting-required"
-        if words == "cannot be empty"
-        else "setting-too-long"
-        if words.endswith(" characters")
-        else "invalid-setting"
-    )
-    assert (p.status, p.code, p.detail) == (422, code, f"{key}: {words}")
+    assert (p.status, p.code, p.values) == (422, code, values)
     [error] = p.errors
-    said = {
-        "cannot be empty": "This field is required.",
-        "'localhost' is not an email domain": "Must be email domains: 'localhost' is not one.",
-        "'' is not an email domain": "Must be email domains: '' is not one.",
-        "'10.0.0.0/33' is not an address or a range such as 192.168.1.0/24": (
-            "Must be addresses or ranges such as 192.168.1.0/24: '10.0.0.0/33' is not one."
-        ),
-        "a host name or an IPv4 address": settings.NO_IPV6,
-        "an address with a host name or an IPv4 address": settings.NO_IPV6,
-    }.get(words, f"Must be {words}.")
-    assert (error.field, error.code, error.message) == (key, code, said)
+    assert (error.field, error.code, error.values) == (key, code, values)
 
 
 @pytest.mark.parametrize(
@@ -165,32 +162,32 @@ def test_an_image_avatar_refused_names_the_image_a_person_may_pick(image):
     with pytest.raises(Problem) as e:
         settings.coerce("householdAvatar", {"kind": "image", "image": image})
     p = e.value
-    assert p.detail == "householdAvatar: a PNG, JPEG or WebP image of up to 192 KB"
+    assert p.code == "setting-avatar-image-invalid"
     [error] = p.errors
-    assert error.message == "Must be a PNG, JPEG or WebP image of up to 192 KB."
+    assert (error.field, error.code) == ("householdAvatar", "setting-avatar-image-invalid")
     assert settings.coerce("householdAvatar", {"kind": "image", "image": AT_MOST})["image"] == (
         AT_MOST
     )
 
 
 @pytest.mark.parametrize(
-    ("key", "value", "lo", "hi", "words"),
+    ("key", "value", "code", "values"),
     [
-        ("smtpPort", 0, 1, 65535, "At least 1."),
-        ("smtpPort", 65536, 1, 65535, "At most 65535."),
-        ("backupCopies", 2, 3, 365, "At least 3."),
-        ("lockoutFailures", 101, 3, 100, "At most 100."),
-        ("keepStatementsYears", 0, 1, 100, "At least 1."),
+        ("smtpPort", 0, "setting-too-small", {"least": 1}),
+        ("smtpPort", 65536, "setting-too-large", {"most": 65535}),
+        ("backupCopies", 2, "setting-too-small", {"least": 3}),
+        ("lockoutFailures", 101, "setting-too-large", {"most": 100}),
+        ("keepStatementsYears", 0, "setting-too-small", {"least": 1}),
     ],
 )
-def test_a_number_out_of_its_range_is_worded_as_its_field_marks_it(key, value, lo, hi, words):
+def test_a_number_out_of_its_range_names_the_end_it_passed(key, value, code, values):
+    """As its field marks it while typed (R3.11): the end passed, never the range."""
     with pytest.raises(Problem) as e:
         settings.coerce(key, value)
     p = e.value
-    assert p.detail == f"{key}: between {lo} and {hi}"
+    assert (p.code, p.values) == (code, values)
     [error] = p.errors
-    code = "setting-too-small" if words.startswith("At least") else "setting-too-large"
-    assert (error.field, error.code, error.message) == (key, code, words)
+    assert (error.field, error.code, error.values) == (key, code, values)
 
 
 def test_a_key_that_is_no_setting_is_refused_at_itself():
@@ -199,14 +196,14 @@ def test_a_key_that_is_no_setting_is_refused_at_itself():
     p = e.value
     assert (p.status, p.code, p.detail) == (
         422,
-        "unknown-setting",
-        "There is no setting 'smtpPassword2'.",
+        "setting-key-unknown",
+        msg.text("setting-key-unknown", {"key": "'smtpPassword2'"}),
     )
     [error] = p.errors
     assert (error.field, error.code, error.message) == (
         "smtpPassword2",
         "setting-not-found",
-        "There is no such setting.",
+        msg.text("setting-not-found"),
     )
 
 
@@ -263,7 +260,6 @@ TIMINGS = [
     ("linkReleaseMinutes", 60, 5, 1440, "5m", "1d"),
     ("alertSourceMinutes", 2880, 60, 20160, "1h", "2w"),
 ]
-NOT_A_DURATION = "a duration in whole minutes"
 
 
 @pytest.mark.parametrize(("key", "default", "lo", "hi", "least", "most"), TIMINGS)
@@ -271,20 +267,23 @@ def test_a_timing_is_minutes_in_its_range(key, default, lo, hi, least, most):
     assert settings.DEFINITIONS[key].default == default
     assert settings.coerce(key, lo) == lo
     assert settings.coerce(key, hi) == hi
-    for value, code, detail, words in [
-        (lo - 1, "setting-too-small", f"at least {least}", f"At least {least}."),
-        (hi + 1, "setting-too-large", f"at most {most}", f"At most {most}."),
-        ("8h", "invalid-setting", NOT_A_DURATION, f"Must be {NOT_A_DURATION}."),
-        (90.0, "invalid-setting", NOT_A_DURATION, f"Must be {NOT_A_DURATION}."),
-        (True, "invalid-setting", NOT_A_DURATION, f"Must be {NOT_A_DURATION}."),
-        (None, "invalid-setting", NOT_A_DURATION, f"Must be {NOT_A_DURATION}."),
+    for value, code, values in [
+        (lo - 1, "setting-duration-too-small", {"least": lo * 60}),
+        (hi + 1, "setting-duration-too-large", {"most": hi * 60}),
+        ("8h", "setting-duration-invalid", {}),
+        (90.0, "setting-duration-invalid", {}),
+        (True, "setting-duration-invalid", {}),
+        (None, "setting-duration-invalid", {}),
     ]:
         with pytest.raises(Problem) as e:
             settings.coerce(key, value)
         p = e.value
-        assert (p.status, p.code, p.detail) == (422, code, f"{key}: {detail}")
+        assert (p.status, p.code, p.values) == (422, code, values)
         [error] = p.errors
-        assert (error.field, error.code, error.message) == (key, code, words)
+        assert (error.field, error.code, error.values) == (key, code, values)
+    # Its ends said as a duration is typed (S12.13)
+    assert msg.text("setting-duration-too-small", {"least": lo * 60}).endswith(least)
+    assert msg.text("setting-duration-too-large", {"most": hi * 60}).endswith(most)
 
 
 def test_the_timings_in_hours_and_days_are_gone():
@@ -296,32 +295,32 @@ def test_the_timings_in_hours_and_days_are_gone():
 # before it began; these build their own, to state each kind of check's rule on its own.
 
 
-def refusal(check, value) -> tuple[str, str]:
-    """What `check` refuses `value` with: its detail and the words at its field."""
+def refusal(check, value) -> tuple[str, dict]:
+    """What `check` refuses `value` with: its code and values (S17.3.11)."""
     with pytest.raises(settings.Invalid) as e:
         check(value)
-    return str(e.value), e.value.words
+    return e.value.code, e.value.values
 
 
 def test_a_whole_number_takes_both_ends_of_its_range_and_names_the_end_it_passed():
     check = settings._int(3, 100)
     assert [check(v) for v in (3, 4, 99, 100)] == [3, 4, 99, 100]
-    assert refusal(check, 2) == ("between 3 and 100", "At least 3.")
-    assert refusal(check, 101) == ("between 3 and 100", "At most 100.")
+    assert refusal(check, 2) == ("setting-too-small", {"least": 3})
+    assert refusal(check, 101) == ("setting-too-large", {"most": 100})
 
 
 def test_a_timing_takes_both_ends_and_its_steps_and_names_what_it_missed_as_durations():
     # S16.6: Watchlist quotes every 15 minutes to a day, in steps of 15 minutes (S12.13).
     check = settings._minutes(15, settings.DAY, 15)
     assert [check(v) for v in (15, 30, 1425, 1440)] == [15, 30, 1425, 1440]
-    assert refusal(check, 14) == ("at least 15m", "At least 15m.")
-    assert refusal(check, 1441) == ("at most 1d", "At most 1d.")
-    assert refusal(check, 20) == ("in steps of 15m", "Must be in steps of 15m.")
+    assert refusal(check, 14) == ("setting-duration-too-small", {"least": 900})
+    assert refusal(check, 1441) == ("setting-duration-too-large", {"most": 86400})
+    assert refusal(check, 20) == ("setting-duration-not-in-steps", {"each": 900})
+    assert msg.text("setting-duration-not-in-steps", {"each": 900}) == (
+        "Value must be in steps of 15m"
+    )
     for value in (True, False, 30.0, "30m", None):
-        assert refusal(check, value) == (
-            "a duration in whole minutes",
-            "Must be a duration in whole minutes.",
-        ), value
+        assert refusal(check, value) == ("setting-duration-invalid", {}), value
 
 
 def test_a_timing_with_no_step_takes_any_whole_minute():
@@ -334,25 +333,25 @@ def test_a_text_is_kept_trimmed_up_to_its_length_and_never_blank():
     check = settings._text(5)
     assert [check(v) for v in ("a", " abcde ")] == ["a", "abcde"]
     for blank in ("", "   "):
-        assert refusal(check, blank) == ("cannot be empty", "This field is required.")
-    assert refusal(check, "abcdef") == ("at most 5 characters", "Must be at most 5 characters.")
-    assert refusal(check, None) == ("text", "Must be text.")
+        assert refusal(check, blank) == ("setting-required", {})
+    assert refusal(check, "abcdef") == ("setting-too-long", {"most": 5})
+    assert refusal(check, None) == ("setting-text-invalid", {})
 
 
 def test_an_optional_text_left_blank_is_none_and_otherwise_a_text():
     check = settings._optional_text(5)
     assert [check(v) for v in (None, "", " ab ", "abcde")] == [None, None, "ab", "abcde"]
-    assert refusal(check, "abcdef") == ("at most 5 characters", "Must be at most 5 characters.")
-    assert refusal(check, 5) == ("text", "Must be text.")
+    assert refusal(check, "abcdef") == ("setting-too-long", {"most": 5})
+    assert refusal(check, 5) == ("setting-text-invalid", {})
 
 
 def test_an_optional_whole_number_is_none_or_a_whole_number_in_its_range():
     # S16.17: keepStatementsYears is none (kept for ever) or 1 to 100 years.
     check = settings._optional_int(1, 100)
     assert [check(v) for v in (None, 1, 100)] == [None, 1, 100]
-    assert refusal(check, 0) == ("between 1 and 100", "At least 1.")
-    assert refusal(check, 101) == ("between 1 and 100", "At most 100.")
-    assert refusal(check, "") == ("a whole number", "Must be a whole number.")
+    assert refusal(check, 0) == ("setting-too-small", {"least": 1})
+    assert refusal(check, 101) == ("setting-too-large", {"most": 100})
+    assert refusal(check, "") == ("setting-not-whole", {})
 
 
 def test_a_choice_takes_each_of_its_options_and_names_them_all_when_refused():
@@ -360,8 +359,8 @@ def test_a_choice_takes_each_of_its_options_and_names_them_all_when_refused():
     assert [check(v) for v in ("starttls", "tls", "none")] == ["starttls", "tls", "none"]
     for value in ("ssl", "", None, "TLS"):
         assert refusal(check, value) == (
-            "one of starttls, tls, none",
-            "Must be one of starttls, tls, none.",
+            "setting-choice-invalid",
+            {"options": "starttls, tls, none"},
         ), value
 
 

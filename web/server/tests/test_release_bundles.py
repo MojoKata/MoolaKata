@@ -19,6 +19,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 
 from moolakata import clock
+from moolakata import words as msg
 from moolakata.releases import (
     attest,
     bundle,
@@ -193,14 +194,16 @@ def test_a_bundle_its_release_workflow_attested_checks(signer):
 
 def test_a_tampered_bundle_fails_its_attestation(signer):
     other = hashlib.sha256(b"a bundle, changed").hexdigest()
-    with pytest.raises(attest.AttestError, match="another file"):
+    with pytest.raises(attest.AttestError) as e:
         attest.verify(signer.attest(NAME, DIGEST), other, NAME, VERSION, signer.trust)
+    assert e.value.code == "reason.attest-other-file"
 
 
 def test_another_architectures_bundle_fails_under_this_ones_name(signer):
     theirs = bundle_name(VERSION, "arm64" if ARCH == "amd64" else "amd64")
-    with pytest.raises(attest.AttestError, match="another file"):
+    with pytest.raises(attest.AttestError) as e:
         attest.verify(signer.attest(theirs, DIGEST), DIGEST, NAME, VERSION, signer.trust)
+    assert e.value.code == "reason.attest-other-file"
 
 
 @pytest.mark.parametrize("missing", [None, {}, [], "x"])
@@ -214,8 +217,9 @@ def test_a_statement_altered_after_signing_fails_its_signature(signer):
     statement = json.loads(base64.b64decode(b["dsseEnvelope"]["payload"]))
     statement["predicate"] = {"changed": True}
     b["dsseEnvelope"]["payload"] = base64.b64encode(json.dumps(statement).encode()).decode()
-    with pytest.raises(attest.AttestError, match="signature"):
+    with pytest.raises(attest.AttestError) as e:
         attest.verify(b, DIGEST, NAME, VERSION, signer.trust)
+    assert e.value.code == "reason.attest-signature"
 
 
 @pytest.mark.parametrize(
@@ -233,28 +237,33 @@ def test_a_statement_altered_after_signing_fails_its_signature(signer):
 def test_an_attestation_not_made_by_the_release_workflow_for_the_release_is_refused(field, value):
     s = Signer()
     s.identity = {**s.identity, field: value}
-    with pytest.raises(attest.AttestError, match="release workflow"):
+    with pytest.raises(attest.AttestError) as e:
         attest.verify(s.attest(NAME, DIGEST), DIGEST, NAME, VERSION, s.trust)
+    assert e.value.code == "reason.attest-workflow"
 
 
 def test_an_attestation_from_another_authority_or_log_is_refused(signer):
     stranger = Signer()
-    with pytest.raises(attest.AttestError, match="transparency log this server"):
+    with pytest.raises(attest.AttestError) as e:
         attest.verify(stranger.attest(NAME, DIGEST), DIGEST, NAME, VERSION, signer.trust)
+    assert e.value.code == "reason.attest-log-untrusted"
     # The log trusted, the certificate not: issued by another authority.
     mixed = attest.Trust(signer.trust.authorities, {**stranger.trust.logs})
-    with pytest.raises(attest.AttestError, match="issued by Sigstore"):
+    with pytest.raises(attest.AttestError) as e:
         attest.verify(stranger.attest(NAME, DIGEST), DIGEST, NAME, VERSION, mixed)
+    assert e.value.code == "reason.attest-issuer"
 
 
 def test_a_log_entry_outside_the_certificates_time_or_altered_is_refused(signer):
     late = signer.attest(NAME, DIGEST, logged=LOGGED + dt.timedelta(hours=1))
-    with pytest.raises(attest.AttestError, match="outside"):
+    with pytest.raises(attest.AttestError) as e:
         attest.verify(late, DIGEST, NAME, VERSION, signer.trust)
+    assert e.value.code == "reason.attest-time"
     b = signer.attest(NAME, DIGEST)
     b["verificationMaterial"]["tlogEntries"][0]["logIndex"] = "8"
-    with pytest.raises(attest.AttestError, match="does not check"):
+    with pytest.raises(attest.AttestError) as e:
         attest.verify(b, DIGEST, NAME, VERSION, signer.trust)
+    assert e.value.code == "reason.attest-entry-unchecked"
 
 
 def test_sigstores_own_trust_root_ships_with_the_server():
@@ -313,8 +322,9 @@ def test_a_bundle_needs_moolakatas_own_wheel(tmp_path):
     wheels, lock, ui = _inputs(tmp_path)
     for p in wheels.glob("moolakata-*"):
         p.unlink()
-    with pytest.raises(bundle.BundleError, match="own wheel"):
+    with pytest.raises(bundle.BundleError) as e:
         bundle.make(tmp_path / "out", VERSION, ARCH, wheels, lock, ui)
+    assert e.value.code == "reason.bundle-own-wheel"
 
 
 def _retar(src: Path, dst: Path, change) -> Path:
@@ -406,8 +416,9 @@ def test_a_bundle_larger_than_one_can_be_installs_nothing(tmp_path, monkeypatch,
     path = bundle.make(tmp_path / "out", VERSION, ARCH, wheels, lock, ui)
     monkeypatch.setattr(bundle, limit, 1)
     dest = tmp_path / "rel" / f"{VERSION}-{ARCH}"
-    with pytest.raises(bundle.BundleError, match="larger than a release bundle can be"):
+    with pytest.raises(bundle.BundleError) as e:
         bundle.install(path, dest, VERSION, ARCH)
+    assert e.value.code == "reason.bundle-too-large"
     assert not dest.exists()
 
 
@@ -471,7 +482,7 @@ class Courier:
     def ask(self, srv, version, arch, work: Path):
         self.asked.append((version, arch))
         if self.refused is not None:
-            if self.refused == "it is not a published release":
+            if self.refused == "reason.fetch-unpublished":
                 catalog._keep_date(srv.config.data_dir, version, None)
             raise catalog.FetchError(self.refused)
         (work / "bundle").write_bytes(self.data)
@@ -546,7 +557,7 @@ def test_a_fetch_for_another_build_than_the_published_one_keeps_nothing_and_asks
 @pytest.mark.parametrize(
     "setup,why",
     [
-        (lambda c: setattr(c, "refused", "it is not a published release"), "not a published"),
+        (lambda c: setattr(c, "refused", "reason.fetch-unpublished"), "not a published"),
         (lambda c: setattr(c, "proof", False), "missing"),
         (lambda c: setattr(c, "data", c.data + b"tampered"), "another file"),
     ],
@@ -569,28 +580,32 @@ def test_a_release_however_old_is_fetched_and_installed(server, courier):
 
 
 def test_a_version_courier_says_is_not_published_is_asked_again_a_day_later(server, courier):
-    courier.refused = "it is not a published release"
+    courier.refused = "reason.fetch-unpublished"
     for _ in range(2):
-        with pytest.raises(catalog.FetchError, match="not a published release"):
+        with pytest.raises(catalog.FetchError) as e:
             catalog.fetch(server, VERSION)
+        assert e.value.code == "reason.fetch-unpublished"
     assert len(courier.asked) == 1, "a day before asking again"
     clock.fix(dt.datetime(2026, 12, 24, 10, 0, tzinfo=dt.UTC))
     with pytest.raises(catalog.FetchError):
         catalog.fetch(server, VERSION)
     assert len(courier.asked) == 2
-    with pytest.raises(catalog.FetchError, match="not a published release"):
+    with pytest.raises(catalog.FetchError) as e:
         catalog.fetch(server, "0.2.0-dev")
+    assert e.value.code == "reason.fetch-unpublished"
     assert len(courier.asked) == 2, "a dev build is never asked for"
 
 
 def test_a_background_fetch_runs_once_and_keeps_why_it_failed(server, courier):
     import threading
 
-    courier.refused = "it is not a published release"
+    courier.refused = "reason.fetch-unpublished"
     done = threading.Event()
     assert catalog.fetch_soon(server, VERSION, done.set)
     assert done.wait(30)
-    assert "published" in catalog.fetches(server.config.data_dir).failed[VERSION]
+    assert catalog.fetches(server.config.data_dir).failed[VERSION] == msg.entry(
+        "reason.fetch-unpublished"
+    )
 
 
 def test_the_build_id_is_the_releases_inputs_the_same_on_every_architecture(tmp_path, capsys):
@@ -625,8 +640,9 @@ def test_the_build_id_is_the_releases_inputs_the_same_on_every_architecture(tmp_
         bundle.build_id(commit, lock.read_bytes(), {**pages, "extra.txt": "0" * 64}),
     }
     assert same not in others and len(others) == 3, "another commit, lock or page: another build"
-    with pytest.raises(bundle.BundleError, match="commit"):
+    with pytest.raises(bundle.BundleError) as e:
         bundle.build_id("not a commit", b"", {})
+    assert e.value.code == "reason.bundle-commit"
 
 
 def test_a_bundle_whose_manifest_claims_another_build_is_not_installed(tmp_path):
@@ -646,8 +662,9 @@ def test_a_bundle_whose_manifest_claims_another_build_is_not_installed(tmp_path)
                 m.size = len(data)
             tar.addfile(m, io.BytesIO(data))
     assert bundle.build_of(bad) == "f" * 64, "what it claims"
-    with pytest.raises(bundle.BundleError, match="build id"):
+    with pytest.raises(bundle.BundleError) as e:
         bundle.install(bad, tmp_path / "dest", VERSION, ARCH)
+    assert e.value.code == "reason.bundle-build-id"
     assert not (tmp_path / "dest").exists()
     manifest["build"] = "not a build"
     with tarfile.open(tmp_path / "worse.tar", "w") as tar:
@@ -655,5 +672,6 @@ def test_a_bundle_whose_manifest_claims_another_build_is_not_installed(tmp_path)
         info = tarfile.TarInfo(bundle.MANIFEST)
         info.size = len(data)
         tar.addfile(info, io.BytesIO(data))
-    with pytest.raises(bundle.BundleError, match="not a release bundle"):
+    with pytest.raises(bundle.BundleError) as e:
         bundle.manifest_of(tmp_path / "worse.tar")
+    assert e.value.code == "reason.bundle-not-bundle"

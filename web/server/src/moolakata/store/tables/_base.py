@@ -176,6 +176,33 @@ def versioned(counter: str | None) -> dict:
     return {"versioned": counter}
 
 
+# A stored message's three columns (schema.md §11) carry its name in their `info`.
+SAID = "said"
+
+
+def said(name: str, *, required: bool = False, info: dict | None = None) -> tuple[Column, ...]:
+    """A message a row keeps (schema.md §11): its code of the message table, its values as
+    JSON, and the words made when it was stored, read once the table no longer makes them
+    (S17.3.11). `required`: a row always has one."""
+    tag = {SAID: name, **(info or {})}
+    return (
+        Column(f"{name}Code", Text, nullable=not required, info=tag),
+        Column(f"{name}Values", Text, nullable=False, server_default=text("'{}'"), info=tag),
+        Column(f"{name}Text", Text, nullable=not required, info=tag),
+    )
+
+
+# The words of a message whose code and values are other columns of its row carry their names.
+SAID_BY = "said by"
+
+
+def said_by(code: str, values: str, *, required: bool = False, name: str = "text") -> Column:
+    """The words of a message a row keeps whose code and values are columns of their own
+    (schema.md §11): an Activity entry's kind and detail. The words made when it was stored,
+    read once the table no longer makes them from those (S17.3.11). `required`: as the code."""
+    return Column(name, Text, nullable=not required, info={SAID_BY: (code, values)})
+
+
 def counter_of(column: Column) -> str | None:
     """The counter a write of this field moves (schema.md §2): its declaration, else the row's
     `version`. A counter governs and is never governed; a table without one has none."""

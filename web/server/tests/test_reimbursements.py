@@ -12,6 +12,7 @@ from test_accounts import add, new_account
 from test_budgets import month, setup_budget
 
 from moolakata import clock, ids
+from moolakata import words as msg
 from moolakata.errors import Problem
 from moolakata.store.entities.accounts import Reimbursement
 from moolakata.store.entities.core import Activity
@@ -196,18 +197,18 @@ def test_a_pairing_names_live_spending_its_own_part_and_a_live_deposit(server, f
     r = make(c, "Rmbrs", spendingId=gone["id"], paybackId=deposit["id"], amount="1.00")
     e = r.json()["errors"][0]
     assert (r.status_code, e["field"], e["code"]) == (404, "spendingId", "transaction-not-found")
-    assert e["message"] == "No such transaction."
+    assert e["message"] == msg.text("transaction-not-found")
     r = make(c, "Rmbrs", spendingId=lunch["id"], splitId=bill["splits"][0]["id"],
              paybackId=deposit["id"], amount="1.00")  # fmt: skip
     e = r.json()["errors"][0]
     assert (r.status_code, e["field"], e["code"]) == (422, "splitId", "transaction-part-not-found")
-    assert e["message"] == "No such part of the transaction."
+    assert e["message"] == msg.text("transaction-part-not-found")
     spent = add(c, acct["id"], "8.00", "2026-10-06")
     assert remove(c, "Txn", spent).status_code == 200
     r = make(c, "Rmbrs", spendingId=lunch["id"], paybackId=spent["id"], amount="1.00")
     e = r.json()["errors"][0]
     assert (r.status_code, e["field"], e["code"]) == (404, "paybackId", "deposit-not-found")
-    assert e["message"] == "No such deposit."
+    assert e["message"] == msg.text("deposit-not-found")
     # Another's, which the caller can't read, is answered as one gone, never said to exist.
     make_user(server, "john")
     john = sign_in(server, "john")
@@ -216,14 +217,22 @@ def test_a_pairing_names_live_spending_its_own_part_and_a_live_deposit(server, f
     his_pay = add(john, his["id"], "9.00", "2026-10-05")
     r = make(c, "Rmbrs", spendingId=his_lunch["id"], paybackId=deposit["id"], amount="1.00")
     e = r.json()["errors"][0]
-    assert (r.status_code, e["field"], e["message"]) == (404, "spendingId", "No such transaction.")
+    assert (r.status_code, e["field"], e["message"]) == (
+        404,
+        "spendingId",
+        msg.text("transaction-not-found"),
+    )
     r = make(c, "Rmbrs", spendingId=lunch["id"], paybackId=his_pay["id"], amount="1.00")
     e = r.json()["errors"][0]
-    assert (r.status_code, e["field"], e["message"]) == (404, "paybackId", "No such deposit.")
+    assert (r.status_code, e["field"], e["message"]) == (
+        404,
+        "paybackId",
+        msg.text("deposit-not-found"),
+    )
     # An id of no transaction at all is the record's own check's to refuse, at its field.
     for key, other, words in (
-        ("spendingId", {"paybackId": deposit["id"]}, "No such transaction."),
-        ("paybackId", {"spendingId": lunch["id"]}, "No such deposit."),
+        ("spendingId", {"paybackId": deposit["id"]}, msg.text("transaction-not-found")),
+        ("paybackId", {"spendingId": lunch["id"]}, msg.text("deposit-not-found")),
     ):
         r = make(c, "Rmbrs", **{key: "nope"}, **other, amount="1.00")
         e = r.json()["errors"][0]
@@ -232,14 +241,14 @@ def test_a_pairing_names_live_spending_its_own_part_and_a_live_deposit(server, f
     r = change(c, "Rmbrs", pair, amount="6.00")
     e = r.json()["errors"][0]
     assert (r.status_code, e["code"]) == (422, "pairing-fixed")
-    assert e["message"] == "A pairing is not changed: unpair it, and pair again."
+    assert e["message"] == msg.text("pairing-fixed")
     assert remove(c, "Rmbrs", pair).status_code == 200
     r = remove(c, "Rmbrs", {**pair, "version": pair["version"] + 1})
     e = r.json()["errors"][0]
     assert (r.status_code, e["code"], e["message"]) == (
         404,
         "pairing-not-found",
-        "No such pairing.",
+        msg.text("pairing-not-found"),
     )
 
 
@@ -257,11 +266,11 @@ def test_marks_and_pairings_are_checked(server, frozen):
     plain = add(c, acct["id"], "-30.00", "2026-10-03")
     deposit = add(c, acct["id"], "15.00", "2026-10-04")
     r = make(c, "Rmbrs", spendingId=plain["id"], paybackId=deposit["id"], amount="10.00")
-    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "not-reimbursable"
+    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "spending-not-reimbursable"
     r = make(c, "Rmbrs", spendingId=lunch["id"], paybackId=deposit["id"], amount="16.00")
     assert r.status_code == 422 and r.json()["errors"][0]["field"] == "amount"
     r = make(c, "Rmbrs", spendingId=lunch["id"], paybackId=plain["id"], amount="10.00")
-    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "not-a-deposit"
+    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "transaction-not-deposit"
     # Someone else can't pair with the account's spending.
     make_user(server, "john")
     john = sign_in(server, "john")
@@ -282,8 +291,8 @@ def paired(r) -> dict:
 
 
 AMOUNT_INVALID = (422, "amount", "amount-over-awaited",
-                  "No more than is awaited, nor than is left of the deposit.")  # fmt: skip
-NOT_A_DEPOSIT = (422, "paybackId", "not-a-deposit", "Must be money that came in.")
+                  msg.text("amount-over-awaited"))  # fmt: skip
+NOT_A_DEPOSIT = (422, "paybackId", "transaction-not-deposit", msg.text("transaction-not-deposit"))
 
 
 def test_a_pairing_is_refused_at_its_field_saying_why(server, frozen):
@@ -306,22 +315,25 @@ def test_a_pairing_is_refused_at_its_field_saying_why(server, frozen):
                                    "amount": "10.00", **kw})  # fmt: skip
 
     assert refusal(pair(spendingId=plain["id"])) == (
-        422, "spendingId", "not-reimbursable", ("Not reimbursable: mark it "
-            "reimbursable first."))  # fmt: skip
+        422,
+        "spendingId",
+        "spending-not-reimbursable",
+        msg.text("spending-not-reimbursable"),
+    )
     for back in (plain, nothing, moved_in):
         assert refusal(pair(paybackId=back["id"])) == NOT_A_DEPOSIT, back
     for amount in ("0.00", "-1.00"):
         assert refusal(pair(amount=amount)) == AMOUNT_INVALID, amount
     assert refusal(pair(splitId="nope")) == (
         422, "splitId", "transaction-part-not-found",
-        "No such part of the transaction.")  # fmt: skip
+        msg.text("transaction-part-not-found"))  # fmt: skip
     assert refusal(pair(spendingId="nope")) == (
-        404, "spendingId", "transaction-not-found", "No such transaction.")  # fmt: skip
+        404, "spendingId", "transaction-not-found", msg.text("transaction-not-found"))  # fmt: skip
     assert refusal(pair(paybackId="nope")) == (
         404,
         "paybackId",
         "deposit-not-found",
-        "No such deposit.",
+        msg.text("deposit-not-found"),
     )
     assert pair().status_code == 200
 
@@ -422,7 +434,7 @@ def test_a_pairing_asks_to_change_both_accounts_of_its_own(server, frozen):
         with pytest.raises(Problem) as e, server.db.tx(user=john.id) as s:
             reimbursements._pair(s, SimpleNamespace(id=john.id), body, ids.new_id("Rmbrs"))
         assert (e.value.status, e.value.code, e.value.detail) == (
-            403, "share-read-only", "You can read this account but not change it.")  # fmt: skip
+            403, "share-read-only", msg.text("share-read-only", {"what": "account"}))  # fmt: skip
 
 
 def test_a_pairing_unpaired_counts_for_nothing_read_unscoped(server, frozen):
@@ -478,6 +490,6 @@ def test_an_unpairing_asks_to_change_the_spendings_account(server, frozen):
     r = remove(johns, "Rmbrs", p)
     e = r.json()["errors"][0]
     assert (r.status_code, e["code"], e["message"]) == (
-        403, "share-read-only", "You can read this account but not change it.")  # fmt: skip
+        403, "share-read-only", msg.text("share-read-only", {"what": "account"}))  # fmt: skip
     with server.db.read(unscoped="test: a pairing a reader tried to unpair") as s:
         assert not s.get(Reimbursement, p["id"]).deleted

@@ -35,6 +35,7 @@ import { AVATAR_COLOR, PageBody, PageHead } from '../components/frame.js';
 import { Grid } from '../kit/grid/grid.js';
 import { asNumber, choicesOf, ListGrid } from '../components/listgrid.js';
 import { heldRows } from '../kit/grid/source.js';
+import * as msg from '../kit/words.js';
 
 /** Which kinds make which screens, in the navigation's order (S12.10.3.4). */
 const SCREENS = /** @type {[string, string, string, string[]][]} */ ([
@@ -193,9 +194,10 @@ function Frame({ id, st, reload, sub, subId, tab }) {
             }: uploaded by ${st.devBuild.by} on ${fmt.day(st.devBuild.at)}`}
               >dev</${StatePill}></span>`
             : null}<span class="dim">synced ${ago(h.syncedAt)}</span> <span class="dim"
-          >unlocked by ${st.unlockedBy} · locks after ${Math.round(
-            (st.locksInSeconds || 0) / 60,
-          )} min unused</span><span class="spacer"></span><button type="button" class="btn sm"
+          >${msg.text('label.linked-unlocked', {
+            by: st.unlockedBy,
+            locks: st.locksInSeconds || 0,
+          })}</span><span class="spacer"></span><button type="button" class="btn sm"
             disabled=${lock.busy} onClick=${() => lock.run().catch(() => {})}><${Icon}
               name="lock" /> Lock Now</button></div>
         ${st.releaseNotice
@@ -203,7 +205,7 @@ function Frame({ id, st, reload, sub, subId, tab }) {
           : null}
         ${gaveUp
           ? html`<${Failed} error=${{
-            message: `Version ${st.release} could not draw this window: reload the page.`,
+            message: msg.text('linked-window-failed', { release: st.release }),
           }} />`
           : foreign
           ? html`<${Loading} lines=${6} />`

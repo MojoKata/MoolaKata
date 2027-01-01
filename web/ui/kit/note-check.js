@@ -4,6 +4,7 @@
 // knows the editor; the same rules are the server's.
 import SPEC from './note-spec.json' with { type: 'json' };
 import { isHref, isPage } from './note-links.js';
+import { text } from './words.js';
 
 export { SPEC };
 
@@ -80,37 +81,52 @@ export function checkNote(doc) {
   const marks = /** @type {Record<string, any>} */ (SPEC.marks);
   /** @param {any} n @param {string} at @param {string} allowed @param {number} depth */
   const walk = (n, at, allowed, depth) => {
-    if (!n || typeof n !== 'object' || Array.isArray(n)) return problems.push(`${at}: not a node`);
+    if (!n || typeof n !== 'object' || Array.isArray(n)) {
+      return problems.push(text('note-structure-invalid', { at, why: 'not-node' }));
+    }
     const extra = Object.keys(n).filter((k) => !KEYS.has(k));
-    if (extra.length) problems.push(`${at}: ${extra.join(', ')} not known`);
+    if (extra.length) {
+      problems.push(text('note-structure-invalid', { at, why: 'unknown', keys: extra.join(', ') }));
+    }
     const spec = nodes[n.type];
     if (!spec || n.type === 'doc') {
-      return problems.push(`${at}: “${n.type}” is not a kind a note holds`);
+      return problems.push(
+        text('note-structure-invalid', { at, why: 'kind', type: String(n.type) }),
+      );
     }
     const here = `${at}.${n.type}`;
     checkAttrs(n, spec, here, problems);
     if (n.type === 'text') {
-      if (typeof n.text !== 'string' || !n.text) problems.push(`${here}: no text`);
-      else chars += [...n.text].length;
-    } else if (n.text !== undefined) problems.push(`${here}: no text belongs here`);
+      if (typeof n.text !== 'string' || !n.text) {
+        problems.push(text('note-structure-invalid', { at: here, why: 'no-text' }));
+      } else chars += [...n.text].length;
+    } else if (n.text !== undefined) {
+      problems.push(text('note-structure-invalid', { at: here, why: 'text-here' }));
+    }
     if (n.marks !== undefined) checkMarks(n.marks, allowed, here, marks, problems);
     const list = n.type === 'bullets' || n.type === 'numbers';
     const deep = depth + (list ? 1 : 0);
     if (list && deep > SPEC.limits.listDepth) {
-      problems.push(`Lists go ${SPEC.limits.listDepth} deep at most.`);
+      problems.push(text('note-lists-too-deep', { most: SPEC.limits.listDepth }));
     }
     if (spec.content) children(n, here, spec, deep);
-    else if (n.content !== undefined) problems.push(`${here}: no content belongs here`);
+    else if (n.content !== undefined) {
+      problems.push(text('note-structure-invalid', { at: here, why: 'content-here' }));
+    }
   };
   /** @param {any} n @param {string} at @param {any} spec @param {number} depth */
   const children = (n, at, spec, depth) => {
     const content = n.content ?? [];
-    if (!Array.isArray(content)) return problems.push(`${at}: its content is not a list`);
+    if (!Array.isArray(content)) {
+      return problems.push(text('note-structure-invalid', { at, why: 'content-list' }));
+    }
     const rule = /** @type {Term[]} */ (RULES.get(n.type));
     const seen = content.map((/** @type {any} */ c) => c?.type);
     if (!follows(seen, rule)) {
       problems.push(
-        seen.length ? `${at}: cannot hold ${seen.join(', ')}` : `${at}: must hold something`,
+        seen.length
+          ? text('note-structure-invalid', { at, why: 'cannot-hold', kinds: seen.join(', ') })
+          : text('note-structure-invalid', { at, why: 'empty' }),
       );
     }
     content.forEach((/** @type {any} */ c, /** @type {number} */ i) =>
@@ -118,21 +134,23 @@ export function checkNote(doc) {
     );
   };
   if (!doc || typeof doc !== 'object' || /** @type {any} */ (doc).type !== 'doc') {
-    return { chars, problems: ['Not a note.'] };
+    return { chars, problems: [text('note-not-a-note')] };
   }
   const d = /** @type {any} */ (doc);
   const extra = Object.keys(d).filter((k) => k !== 'type' && k !== 'content');
-  if (extra.length) problems.push(`doc: ${extra.join(', ')} not known`);
-  children(d, 'doc', nodes.doc, 0);
-  if (chars > SPEC.limits.chars) {
-    problems.unshift(
-      `At most ${SPEC.limits.chars.toLocaleString('en-US')} characters (this has ${
-        chars.toLocaleString('en-US')
-      }).`,
+  if (extra.length) {
+    problems.push(
+      text('note-structure-invalid', { at: 'doc', why: 'unknown', keys: extra.join(', ') }),
     );
   }
+  children(d, 'doc', nodes.doc, 0);
+  if (chars > SPEC.limits.chars) {
+    problems.unshift(text('note-doc-too-long', { most: SPEC.limits.chars }));
+  }
   const bytes = new TextEncoder().encode(JSON.stringify(doc)).length;
-  if (bytes > SPEC.limits.bytes) problems.push('Too much formatting for its length.');
+  if (bytes > SPEC.limits.bytes) {
+    problems.push(text('note-formatting-too-long', { most: SPEC.limits.bytes }));
+  }
   return { chars, problems };
 }
 
@@ -142,17 +160,34 @@ export function checkNote(doc) {
  */
 function checkAttrs(n, spec, at, problems) {
   if (n.attrs === undefined) {
-    if (spec.attrs) problems.push(`${at}: no ${Object.keys(spec.attrs).join(', ')}`);
+    if (spec.attrs) {
+      problems.push(
+        text('note-structure-invalid', {
+          at,
+          why: 'attrs-missing',
+          keys: Object.keys(spec.attrs).join(', '),
+        }),
+      );
+    }
     return;
   }
   if (!n.attrs || typeof n.attrs !== 'object' || !spec.attrs) {
-    return problems.push(`${at}: no attributes belong here`);
+    return problems.push(text('note-structure-invalid', { at, why: 'attrs-here' }));
   }
   for (const [k, v] of Object.entries(n.attrs)) {
-    if (!(k in spec.attrs)) problems.push(`${at}: ${k} not known`);
-    else if (!spec.attrs[k].includes(v)) problems.push(`${at}: ${k} ${JSON.stringify(v)}`);
+    if (!(k in spec.attrs)) {
+      problems.push(text('note-structure-invalid', { at, why: 'unknown', keys: k }));
+    } else if (!spec.attrs[k].includes(v)) {
+      problems.push(
+        text('note-structure-invalid', { at, why: 'attr-value', key: k, value: JSON.stringify(v) }),
+      );
+    }
   }
-  for (const k of Object.keys(spec.attrs)) if (!(k in n.attrs)) problems.push(`${at}: no ${k}`);
+  for (const k of Object.keys(spec.attrs)) {
+    if (!(k in n.attrs)) {
+      problems.push(text('note-structure-invalid', { at, why: 'attrs-missing', keys: k }));
+    }
+  }
 }
 
 /**
@@ -162,30 +197,42 @@ function checkAttrs(n, spec, at, problems) {
  * @param {string} at @param {Record<string, any>} marks @param {string[]} problems
  */
 function checkMarks(list, allowed, at, marks, problems) {
-  if (!Array.isArray(list)) return problems.push(`${at}: its marks are not a list`);
-  if (list.length && allowed !== '_') return problems.push(`${at}: no marks here`);
+  if (!Array.isArray(list)) {
+    return problems.push(text('note-structure-invalid', { at, why: 'marks-list' }));
+  }
+  if (list.length && allowed !== '_') {
+    return problems.push(text('note-structure-invalid', { at, why: 'marks-here' }));
+  }
   const seen = new Set();
   for (const m of list) {
     if (!m || typeof m !== 'object' || !marks[m.type]) {
-      problems.push(`${at}: mark “${m?.type}” not known`);
+      problems.push(
+        text('note-structure-invalid', { at, why: 'mark-unknown', type: String(m?.type) }),
+      );
       continue;
     }
-    if (seen.has(m.type)) problems.push(`${at}: ${m.type} must be given once`);
+    if (seen.has(m.type)) {
+      problems.push(text('note-structure-invalid', { at, why: 'mark-twice', type: m.type }));
+    }
     seen.add(m.type);
     const extra = Object.keys(m).filter((k) => k !== 'type' && k !== 'attrs');
-    if (extra.length) problems.push(`${at}: ${extra.join(', ')} not known`);
+    if (extra.length) {
+      problems.push(text('note-structure-invalid', { at, why: 'unknown', keys: extra.join(', ') }));
+    }
     if (m.type !== 'link') {
-      if (m.attrs !== undefined) problems.push(`${at}: ${m.type} takes no attributes`);
+      if (m.attrs !== undefined) {
+        problems.push(text('note-structure-invalid', { at, why: 'mark-attrs', type: m.type }));
+      }
       continue;
     }
     const a = m.attrs ?? {};
     const keys = Object.keys(a);
     const one = keys.length === 1 && (keys[0] === 'href' || keys[0] === 'page');
-    if (!one) problems.push(`${at}: a link must go to an address or a page`);
+    if (!one) problems.push(text('note-structure-invalid', { at, why: 'link-target' }));
     else if (keys[0] === 'href' && !isHref(a.href)) {
-      problems.push(`${at}: not an http or https address`);
+      problems.push(text('note-structure-invalid', { at, why: 'link-href' }));
     } else if (keys[0] === 'page' && !isPage(a.page)) {
-      problems.push(`${at}: not a page of this server`);
+      problems.push(text('note-structure-invalid', { at, why: 'link-page' }));
     }
   }
 }

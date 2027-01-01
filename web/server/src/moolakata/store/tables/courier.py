@@ -5,7 +5,7 @@ its own, S14.4) and the boxes waiting to be handed over, never a credential (S19
 from sqlalchemy import Boolean, CheckConstraint, Column, ForeignKey, Integer, Text, text
 
 from ..types import UtcTimestamp
-from ._base import Seen, done_by, record, unique_live
+from ._base import Seen, done_by, record, said, unique_live
 
 # The paired Courier (S19.5). One is paired at a time: pairing another replaces it, as Unpair
 # does, and the replaced one ends (endedAt). While a pairing code is out, the row holds the
@@ -50,11 +50,11 @@ Courier = record(
     # (S19.4.3): either raises the alert of S19.8.1.
     Column("keyHandedAt", UtcTimestamp),
     Column("wrongKey", Boolean, nullable=False, server_default=text("0")),
-    # Why the last call failed, when it did: Courier out of reach, an answer that is not its own,
-    # or its refusal's code; and for a refusal, Courier's own words, which Settings › Courier's
-    # refused pill shows (S19.9).
-    Column("lastError", Text),
-    Column("lastErrorText", Text),
+    # How the last call failed, when it did, by the protocol's code: Courier out of reach, an
+    # answer that is not its own, or its refusal's code; and why, its words, for a refusal
+    # Courier's own, which Settings › Courier's refused pill shows (S19.9, S17.3.11).
+    Column("lastFailure", Text),
+    *said("lastError"),
     # When its status said mail's daily send cap was reached, until it says it is not: the
     # alert of S19.8.3, once each day it is reached.
     Column("capReachedAt", UtcTimestamp),

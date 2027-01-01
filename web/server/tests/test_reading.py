@@ -13,6 +13,7 @@ from edits import change, remove, save_settings
 from PIL import Image
 from test_documents import png, upload
 
+from moolakata import words as msg
 from moolakata.dev.seed_documents import draw
 from moolakata.documents import ocr, parser
 from moolakata.documents.reading import Reader, Worker
@@ -271,20 +272,20 @@ def test_the_shipped_models_are_the_pinned_ones():
 def test_a_model_missing_or_not_the_pinned_one_is_refused(monkeypatch, tmp_path):
     """S9.8.2.3: the models are checked against their SHA-256 before they are loaded."""
     monkeypatch.setattr(ocr, "models_dir", lambda: tmp_path)
-    with pytest.raises(
-        ocr.ReadError, match=r"^the OCR model PP-OCRv6_det_small\.onnx is not installed$"
-    ):
+    with pytest.raises(ocr.ReadError) as e:
         ocr.check_models()
+    assert (e.value.code, e.value.values) == (
+        "ocr-model-missing",
+        {"name": "PP-OCRv6_det_small.onnx"},
+    )
     for name, _ in ocr.MODELS.values():
         (tmp_path / name).write_bytes(b"not a model")
-    with pytest.raises(
-        ocr.ReadError,
-        match=(
-            r"^the OCR model PP-OCRv6_det_small\.onnx does not match the one this release was "
-            r"built with$"
-        ),
-    ):
+    with pytest.raises(ocr.ReadError) as e:
         ocr.check_models()
+    assert (e.value.code, e.value.values) == (
+        "ocr-model-mismatch",
+        {"name": "PP-OCRv6_det_small.onnx"},
+    )
 
 
 def test_what_the_reader_cant_open_is_refused_in_words_safe_to_show():
@@ -292,19 +293,15 @@ def test_what_the_reader_cant_open_is_refused_in_words_safe_to_show():
     from test_reader_worker import huge_png
 
     for data, media, why in (
-        (b"%PDF-1.4 broken", "application/pdf", "the PDF cannot be opened"),
-        (
-            b"\x89PNG\r\n\x1a\nbroken",
-            "image/png",
-            "the image cannot be opened (UnidentifiedImageError)",
-        ),
+        (b"%PDF-1.4 broken", "application/pdf", "file-pdf-unread"),
+        (b"\x89PNG\r\n\x1a\nbroken", "image/png", "image-unread"),
     ):
         with pytest.raises(ocr.ReadError) as e:
             ocr.read(data, media)
-        assert str(e.value) == why
+        assert e.value.code == why
     with pytest.warns(Image.DecompressionBombWarning), pytest.raises(ocr.ReadError) as e:
         ocr.read(huge_png(10_000, 5_000), "image/png")
-    assert str(e.value) == "the image is too large (over 40 million pixels)"
+    assert (e.value.code, e.value.values) == ("image-pixels-above-maximum", {"most": 40})
 
 
 def test_a_blank_image_reads_no_lines():
@@ -322,10 +319,10 @@ def test_an_image_of_40_million_pixels_is_opened_and_one_more_is_refused():
 
     with pytest.raises(ocr.ReadError) as e:
         ocr.read(huge_png(8_000, 5_000), "image/png")
-    assert str(e.value) == "the image cannot be opened (OSError)"
+    assert e.value.code == "image-unread"
     with pytest.warns(Image.DecompressionBombWarning), pytest.raises(ocr.ReadError) as e:
         ocr.read(huge_png(40_000_001, 1), "image/png")
-    assert str(e.value) == "the image is too large (over 40 million pixels)"
+    assert (e.value.code, e.value.values) == ("image-pixels-above-maximum", {"most": 40})
 
 
 def test_the_engine_switches_onnxruntime_telemetry_off(monkeypatch):
@@ -726,7 +723,11 @@ def test_the_reading_queue_reads_each_document_as_its_owners_file(server, monkey
     seen = []
     w = Worker()
     monkeypatch.setattr(
-        w, "read", lambda data, media, *a, user, **k: seen.append(user) or ("error", "x")
+        w,
+        "read",
+        lambda data, media, *a, user, **k: (
+            seen.append(user) or ("error", {"code": "reader-failed", "values": {}})
+        ),
     )
     for rid in ids:
         Reader(server, workers=1).read_one(rid, w)
@@ -741,7 +742,7 @@ def test_a_broken_file_fails_with_a_reason_and_the_worker_lives_on(caplog):
         assert caplog.messages == [], "a worker that starts logs nothing of its start"
         assert w._err is None, "its error output let go once it is ready"
         status = w.read(b"%PDF-1.4 nothing", "application/pdf", user="User_a")
-        assert status == ("error", "the PDF cannot be opened")
+        assert status == ("error", {"code": "file-pdf-unread", "values": {}})
     finally:
         w.stop()
 
@@ -769,7 +770,9 @@ def test_a_worker_that_cant_start_logs_why_and_the_person_is_told_it_couldnt(
         monkeypatch, tmp_path, "head -c 5000 /dev/zero | tr '\\0' x >&2\necho ' gone' >&2\nexit 3\n"
     )
     with caplog.at_level("WARNING", logger="moolakata.documents"):
-        assert w.call("text", b"x", user="User_a") == {"error": "the reader could not start"}
+        assert w.call("text", b"x", user="User_a") == {
+            "error": {"code": "reader-unstarted", "values": {}}
+        }
     [said] = caplog.messages
     head, tail = said.split("\n", 1)
     assert head.startswith("the reader could not start: EOFError(), exit code 3, after ")
@@ -784,7 +787,9 @@ def test_a_worker_that_never_says_it_is_ready_is_stopped_and_logged(monkeypatch,
     monkeypatch.setattr(reading, "START_LIMIT", 0.5)
     w = _a_worker_that(monkeypatch, tmp_path, "echo 'still loading' >&2\nexec sleep 60\n")
     with caplog.at_level("WARNING", logger="moolakata.documents"):
-        assert w.call("text", b"x", user="User_a") == {"error": "the reader could not start"}
+        assert w.call("text", b"x", user="User_a") == {
+            "error": {"code": "reader-unstarted", "values": {}}
+        }
     [said] = caplog.messages
     found = re.fullmatch(
         r"the reader could not start: TimeoutError\(\), exit code -9, after ([\d.]+) s; "
@@ -828,7 +833,7 @@ def test_a_worker_past_its_time_is_stopped():
         out = w.read(
             _png(draw(["X" * 30] * 60, width=1600)), "image/png", limit=0.01, user="User_a"
         )
-        assert out == ("error", "it took longer than 0 seconds")
+        assert out == ("error", {"code": "reader-time-exceeded", "values": {"seconds": 0}})
         assert w.proc is None
         assert w.read(_png(draw(["TOTAL 1.00"])), "image/png", user="User_a")[0] == "ok", (
             "a new one starts"
@@ -881,7 +886,7 @@ def test_a_worker_that_stops_reading_its_job_is_stopped_at_the_jobs_deadline(mon
         job.start()
         job.join(30)
         assert not job.is_alive(), "the caller waits on the worker for good"
-        assert out == [{"error": "it took longer than 0 seconds"}]
+        assert out == [{"error": {"code": "reader-time-exceeded", "values": {"seconds": 0}}}]
         assert w.proc is None, "the worker is stopped"
     finally:
         for fd in pipes:  # a caller still stuck in its write is let go
@@ -946,7 +951,7 @@ def test_text_and_scan_disagreeing_flag_the_total_until_someone_confirms_it(serv
     rid = upload(c, text_pdf(lines), name="r.pdf").json()["id"]
     answer = ("ok", lines, "text", "pypdfium2 text layer", None)
     w = Worker()
-    once = ("totalChecked", "total-check-fixed", "Only a total waiting to be checked is confirmed.")
+    once = ("totalChecked", "total-check-fixed", msg.text("total-check-fixed"))
 
     def read_with(check):
         w.read = lambda data, media, *a, user, check=False: (*answer[:4], found if check else None)
@@ -994,7 +999,7 @@ def test_text_and_scan_disagreeing_flag_the_total_until_someone_confirms_it(serv
     blank = (
         "amount",
         "total-check-blank",
-        "This field is required to confirm the receipt's total.",
+        msg.text("total-check-blank"),
     )
     refused(change(c, "Docmt", got, amount=None, totalChecked=True), *blank)
     assert change(c, "Docmt", got, amount=None).status_code == 200
@@ -1028,7 +1033,7 @@ def test_a_document_whose_file_was_pruned_is_never_left_reading(server, admin_cl
         )
     r = c.post(f"/ui/api/documents/{rid}/read")
     assert (r.status_code, r.json()["code"]) == (409, "file-pruned")
-    assert r.json()["detail"] == "Cannot read this document: its file was pruned on Oct 1, 2026."
+    assert r.json()["detail"] == msg.text("file-pruned", {"filePrunedAt": "2026-10-01"})
     assert save_settings(admin_client, {"readReceipts": False}).status_code == 200
     assert c.post(f"/ui/api/documents/{rid}/read").json()["code"] == "file-pruned"
     assert save_settings(admin_client, {"readReceipts": True}).status_code == 200
@@ -1039,7 +1044,7 @@ def test_a_document_whose_file_was_pruned_is_never_left_reading(server, admin_cl
     finally:
         clock.fix(None)
     got = c.get(f"/ui/api/documents/{rid}").json()
-    assert (got["readStatus"], got["readError"]) == ("failed", "its file was pruned")
+    assert (got["readStatus"], got["readError"]["code"]) == ("failed", "document-file-pruned")
 
 
 class _Queue:
@@ -1215,7 +1220,7 @@ def test_an_answer_out_of_shape_is_refused(monkeypatch):
     )
     assert w.read(b"", "image/png", user="User_a") == (
         "error",
-        "the reader's answer is not in the form expected",
+        {"code": "reader-answer-invalid", "values": {}},
     )
     good = {"text": "72.34", "scan": None, "agrees": False}
     for check in (
@@ -1432,7 +1437,7 @@ def test_the_quick_worker_answering_an_error_or_nothing_is_told_as_the_reader_te
     def answering(answer):
         monkeypatch.setattr(parsing, "_call", lambda op, data, **k: answer)
 
-    answering({"error": "the file is damaged"})
+    answering({"error": {"code": "file-pdf-unread", "values": {}}})
     assert parsing.sandbox() is None
     assert parsing.thumbnail(b"", "image/png", user="User_a") is None
     for read in (
@@ -1441,8 +1446,9 @@ def test_the_quick_worker_answering_an_error_or_nothing_is_told_as_the_reader_te
         lambda: parsing.propose_csv(b"", False, user="User_a"),
         lambda: parsing.read_csv(b"", {}, user="User_a"),
     ):
-        with pytest.raises(parsed.ReadError, match="the file is damaged"):
+        with pytest.raises(parsed.ReadError) as e:
             read()
+        assert e.value.code == "file-pdf-unread"
     for webp in (7, "A" * (3 * 1024 * 1024)):  # not text, or past the largest a thumbnail is
         answering({"webp": webp})
         assert parsing.thumbnail(b"", "image/png", user="User_a") is None
@@ -1451,15 +1457,15 @@ def test_the_quick_worker_answering_an_error_or_nothing_is_told_as_the_reader_te
     assert parsing.as_jpeg(b"", user="User_a") == jpeg
     answering({})
     assert parsing.thumbnail(b"", "image/png", user="User_a") is None, "none drawn"
-    with pytest.raises(parsed.ReadError, match="the photo cannot be shown"):
+    with pytest.raises(parsed.ReadError) as e:
         parsing.as_jpeg(b"", user="User_a")
+    assert e.value.code == "photo-unread"
     assert parsing.text_layer(b"", user="User_a") is None, "no text layer worth reading"
     for lines in ("one line", ["x" * 2001], [None]):
         answering({"lines": lines})
-        with pytest.raises(
-            parsed.ReadError, match="the reader's answer is not in the form expected"
-        ):
+        with pytest.raises(parsed.ReadError) as e:
             parsing.text_layer(b"", user="User_a")
+        assert e.value.code == "reader-answer-invalid"
 
 
 def test_a_new_data_directory_stops_the_quick_worker_kept_out_of_the_old(

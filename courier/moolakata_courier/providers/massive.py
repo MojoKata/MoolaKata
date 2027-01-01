@@ -22,7 +22,7 @@ class Massive(Provider):
 
     def closes(self, ref: Ref, start: dt.date, end: dt.date) -> list[tuple[dt.date, Decimal]]:
         if not self.key:
-            raise SourceError("Massive needs its API key")
+            raise SourceError("source-key-needed", source=self.label)
         url = (
             f"{API}/v2/aggs/ticker/{quote(ref.symbol)}/range/1/day/{start.isoformat()}/"
             f"{end.isoformat()}?adjusted=true&sort=asc&limit=5000&apiKey={quote(self.key)}"

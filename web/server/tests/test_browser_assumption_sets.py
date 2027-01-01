@@ -10,6 +10,8 @@ from edits import make
 from joined import join, signed_in_as, their_client
 from playwright.sync_api import expect
 
+from moolakata import words as msg
+
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("assumption_sets")]
 
 FORM = "form.card:has(#f-assumption-set)"
@@ -54,7 +56,7 @@ def test_a_set_is_added_renamed_made_the_default_and_deleted(browser, household)
     choose(page, "#f-assumption-set", "new")
     page.locator(".dialog #f-name").fill("Careful")
     page.locator(".dialog").get_by_role("button", name="Save", exact=True).click()
-    expect(page.locator(".dialog")).to_contain_text("Already taken: you have a set by that name.")
+    expect(page.locator(".dialog")).to_contain_text(msg.text("name-taken"))
     page.keyboard.press("Escape")
     # Rename… is kept in the card's draft, saved with Save; while changed, the picker is off.
     _named(page, "Rename…").click()
@@ -82,10 +84,20 @@ def test_a_set_is_added_renamed_made_the_default_and_deleted(browser, household)
     wait(page, "#f-assumption-set", problems)
     choose(page, "#f-assumption-set", mine["id"])
     _named(page, "Delete…").click()
-    ask = page.get_by_role("alertdialog")
-    expect(ask).to_contain_text("Delete My assumptions?")
-    expect(ask).to_contain_text("On mine uses it: it will follow your default, Cautious.")
-    ask.get_by_role("button", name="Yes").click()
+    box = '.dialog-ask-box.question[data-code="question.set-deleted"]'
+    wait(page, box, problems)
+    ask = page.locator(box)
+    # The words are the point: the question names the set it deletes (S6.3.2.3).
+    on_mine = [{"code": "entry.name", "values": {"name": "On mine"}}]
+    said = msg.text(
+        "question.set-deleted",
+        {"set": "My assumptions", "n": 1, "names": on_mine, "default": "Cautious"},
+    )
+    change, _, means = said.partition("? ")
+    assert change == "Delete My assumptions"
+    expect(ask.locator("#question-title")).to_have_text(change + "?")
+    expect(ask.locator("#question-detail")).to_have_text(means)
+    ask.get_by_role("button", name="Confirm").click()
     wait(page, '.toast:has-text("My assumptions deleted")', problems)
     assert [x["name"] for x in _sets(h, "sela")] == ["Cautious"]
     # The name taken was refused (422) and the delete asked (409), as meant.
@@ -134,14 +146,14 @@ def test_a_sets_name_and_delete_are_refused_where_they_should_be(browser, househ
     # A blank name, in New Set…
     choose(page, "#f-assumption-set", "new")
     page.locator(".dialog").get_by_role("button", name="Save", exact=True).click()
-    expect(page.locator(".dialog")).to_contain_text("This field is required.")
+    expect(page.locator(".dialog")).to_contain_text(msg.text("set-name-required"))
     page.keyboard.press("Escape")
     expect(page.locator(".dialog")).to_have_count(0)
     # A name another set has, in Rename…
     _named(page, "Rename…").click()
     page.locator(".dialog #f-name").fill("My assumptions")
     page.locator(".dialog").get_by_role("button", name="Done", exact=True).click()
-    expect(page.locator(".dialog")).to_contain_text("Already taken: you have a set by that name.")
+    expect(page.locator(".dialog")).to_contain_text(msg.text("name-taken"))
     page.keyboard.press("Escape")
     # Delete… answered No keeps it.
     _named(page, "Delete…").click()
@@ -184,4 +196,52 @@ def test_a_projection_set_back_to_the_default_names_none(browser, household):
     c.close()
     assert "assumptionSetId" not in got["inputs"] and got["assumptionSet"] == "My assumptions"
     assert problems == []
+    page.close()
+
+
+def test_a_set_draws_from_past_years_and_a_projection_names_them(browser, household):
+    """S6.4.2.5: Draw Returns from past years shows the Span of Years, its To before its From
+    refused at To in the field form; saved, a projection's chart names the span, and the class
+    it holds that ships none (international stocks, S6.4.2.5.1); its own Draw Returns is
+    in its Assumptions."""
+    h = household
+    join(h, "pasa", "Pasa Past")
+    c = their_client(h, "pasa")
+    p = made(make(c, "Prjct", name="Abroad", goal="savings",
+                  builtOn={"kind": "typed", "amount": 1000,
+                           "allocation": {"usStocks": 50, "intlStocks": 50}},
+                  inputs=SAVE))  # fmt: skip
+    c.close()
+    page, problems = signed_in_as(browser, h, "pasa", "/ui/profile", "#f-assumption-set")
+    # From your assumptions, the shipped draw, reads no span.
+    expect(page.locator("#f-span-from")).to_have_count(0)
+    choose(page, "#f-draw-returns", "pastYears")
+    page.locator("#f-span-from").fill("1950")
+    page.locator("#f-span-to").fill("1940")
+    page.click(f"{FORM} button.primary")
+    expect(page.locator("#f-span-to-err")).to_have_text(
+        msg.text("span-to-before-from", {"from": 1950})
+    )
+    page.locator("#f-span-to").fill("2000")
+    page.click(f"{FORM} button.primary")
+    wait(page, '.toast:has-text("Saved")', problems)
+    [mine] = _sets(h, "pasa")
+    assert mine["figures"]["drawReturns"] == "pastYears"
+    assert mine["figures"]["span"] == {"from": 1950, "to": 2000}
+    page.goto(h.base + f"/ui/projections/{p['id']}")
+    wait(page, '[data-help="past-years"]', problems)
+    expect(page.locator('[data-help="past-years"]')).to_have_text(
+        "Returns: whole past years, 1950 to 2000"
+    )
+    expect(page.locator('[data-help="drawn-otherwise"]')).to_have_text(
+        "International stocks: drawn from your assumptions"
+    )
+    # Its own Draw Returns, a blank following the set: its span then shows the set's years.
+    page.locator('summary[data-help="assumptions"]').click()
+    assert picked(page, "#f-override-draw-returns") == ""
+    expect(page.locator("#f-override-span-from")).to_have_attribute("placeholder", "1950")
+    choose(page, "#f-override-draw-returns", "assumptions")
+    expect(page.locator("#f-override-span-from")).to_have_count(0)
+    # The span out of order was refused (422), as meant.
+    assert [p for p in problems if not p.startswith("422 for")] == []
     page.close()

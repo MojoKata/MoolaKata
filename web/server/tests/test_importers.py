@@ -7,6 +7,12 @@ import pytest
 from moolakata.importers import csvfile, ofx
 from moolakata.importers.parsed import Position, ReadError, Row, Security
 
+
+def said(refused) -> tuple:
+    """A file refused, by its code and values (S17.3.11)."""
+    return refused.value.code, refused.value.values
+
+
 FIX = Path(__file__).parent / "fixtures"
 
 
@@ -80,10 +86,9 @@ def test_csv_option_rows_are_contracts():
     plain = data.replace(b"Sell to Open", b"Sell")
     with pytest.raises(ReadError) as refused:
         csvfile.read(plain, csvfile.propose(plain, trades=True)["mapping"])
-    assert str(refused.value) == (
-        "Row 2: AAPL260918P00150000 is an option, and its action does not say whether it opens "
-        "or closes (Buy to Open, Sell to Close, Expired, Assigned). Record it on Positions, or "
-        "fix the file's action."
+    assert said(refused) == (
+        "row-option-action-unread",
+        {"row": 2, "symbol": "AAPL260918P00150000"},
     )
 
 
@@ -98,9 +103,9 @@ def test_an_option_row_of_part_of_a_contract_refuses_the_file_naming_the_row():
         data = head + b"08/01/2026,Buy,VTI,1.25,100.00,,-125.00\n" + row
         with pytest.raises(ReadError) as refused:
             csvfile.read(data, csvfile.propose(data, trades=True)["mapping"])
-        assert str(refused.value) == (
-            f"Row 3: AAPL260918P00150000 is an option, and {n} is not a whole number of "
-            "contracts. Record it on Positions, or fix the file's quantity."
+        assert said(refused) == (
+            "row-contracts-partial",
+            {"row": 3, "symbol": "AAPL260918P00150000", "quantity": n},
         )
     data = head + b"08/03/2026,Sell to Open,AAPL 09/18/2026 150.00 P,-2,3.00,,600.00\n"
     p = csvfile.read(data, csvfile.propose(data, trades=True)["mapping"])
@@ -110,8 +115,8 @@ def test_an_option_row_of_part_of_a_contract_refuses_the_file_naming_the_row():
 @pytest.mark.parametrize(
     ("written", "becomes", "day", "n"),
     [
-        (b"<UNITS>-2<UNITPRICE>3.00", b"<UNITS>-1.5<UNITPRICE>3.00", "Aug 3, 2026", "1.5"),
-        (b"<OPTACTION>ASSIGN<UNITS>2", b"<OPTACTION>ASSIGN<UNITS>2.5", "Sep 18, 2026", "2.5"),
+        (b"<UNITS>-2<UNITPRICE>3.00", b"<UNITS>-1.5<UNITPRICE>3.00", "2026-08-03", "1.5"),
+        (b"<OPTACTION>ASSIGN<UNITS>2", b"<OPTACTION>ASSIGN<UNITS>2.5", "2026-09-18", "2.5"),
     ],
 )
 def test_an_ofx_option_row_of_part_of_a_contract_refuses_the_file(written, becomes, day, n):
@@ -121,9 +126,9 @@ def test_an_ofx_option_row_of_part_of_a_contract_refuses_the_file(written, becom
     assert data.count(written) == 1
     with pytest.raises(ReadError) as refused:
         ofx.read(data.replace(written, becomes))
-    assert str(refused.value) == (
-        f"AAPL260918P00150000 on {day}: {n} is not a whole number of contracts. Fix the file, "
-        "or record it on Positions."
+    assert said(refused) == (
+        "option-contracts-partial",
+        {"option": "AAPL260918P00150000", "date": day, "quantity": n},
     )
 
 
@@ -162,7 +167,10 @@ def test_an_option_rows_action_that_names_no_side_is_refused():
     )
     with pytest.raises(ReadError) as refused:
         csvfile.read(data, csvfile.propose(data, trades=True)["mapping"])
-    assert str(refused.value).startswith("Row 2: AAPL260918P00150000 is an option, and its ")
+    assert said(refused) == (
+        "row-option-action-unread",
+        {"row": 2, "symbol": "AAPL260918P00150000"},
+    )
 
 
 def test_not_ofx_is_refused():
@@ -320,8 +328,9 @@ def test_amounts_as_banks_write_them(text, value):
 
 
 def test_an_amount_with_anything_but_its_figure_left_is_refused():
-    with pytest.raises(ReadError, match=r"^'4\.50X' is not an amount$"):
+    with pytest.raises(ReadError) as refused:
         csvfile.amount("4.50X")
+    assert said(refused) == ("amount-text-unread", {"text": "4.50X"})
 
 
 @pytest.mark.parametrize("text", ["(12.00", "12.00)", " (12.00 "])
@@ -329,7 +338,7 @@ def test_an_amounts_bracket_without_its_pair_is_refused(text):
     """A bracket says a negative amount only with its pair: one alone is not an amount."""
     with pytest.raises(ReadError) as refused:
         csvfile.amount(text)
-    assert str(refused.value) == f"{text!r} is not an amount"
+    assert said(refused) == ("amount-text-unread", {"text": text})
 
 
 def test_card_exports_with_positive_spending():
@@ -357,32 +366,41 @@ def test_bad_rows_name_their_row():
     data = b"Date,Description,Amount\n2026-09-02,Coffee,4.50\nyesterday,Tea,3.00\n"
     m = csvfile.propose(data)["mapping"]
     m["dateFormat"] = "%Y-%m-%d"
-    with pytest.raises(ReadError, match="Row 3"):
+    with pytest.raises(ReadError) as refused:
         csvfile.read(data, m)
+    assert said(refused) == ("row-date-unread", {"row": 3, "format": "%Y-%m-%d"})
 
 
 def test_a_csv_that_cant_be_read_says_why():
     """S1.3.2: a file that isn't text, text in no encoding read here, an empty file, a file with
     nothing below its header, a column the mapping names that isn't there, and an amount that
     isn't one, named by its row."""
-    with pytest.raises(ReadError, match=r"^This is not a text file\.$"):
-        csvfile.decode(b"Date\x00,Amount\n")
-    with pytest.raises(ReadError, match=r"^The file's text cannot be read\.$"):
-        csvfile.decode(b"Date,Payee\n\x81\x8d\x8f\xff\n")
+    for data, code in [
+        (b"Date\x00,Amount\n", "file-text-missing"),
+        (b"Date,Payee\n\x81\x8d\x8f\xff\n", "file-text-unread"),
+    ]:
+        with pytest.raises(ReadError) as refused:
+            csvfile.decode(data)
+        assert said(refused) == (code, {})
     assert csvfile.decode("Date,Payee\nCafé\n".encode("cp1252")) == "Date,Payee\nCafé\n"
-    with pytest.raises(ReadError, match=r"^The file is empty\.$"):
+    with pytest.raises(ReadError) as refused:
         csvfile.propose(b"")
+    assert said(refused) == ("file-rows-missing", {})
     data = b"Date,Description,Amount\n2026-09-02,Coffee,4.50\n"
     m = csvfile.propose(data)["mapping"]
-    with pytest.raises(ReadError, match=r"^The file has no rows below its header\.$"):
+    with pytest.raises(ReadError) as refused:
         csvfile.read(b"Account 4821\n", {**m, "skipRows": 1})
+    assert said(refused) == ("file-rows-under-header-missing", {})
     assert csvfile.read(b"Date,Description,Amount\n", m).rows == [], "a header alone adds nothing"
-    with pytest.raises(ReadError, match="no column called 'Amount'"):
+    with pytest.raises(ReadError) as refused:
         csvfile.read(b"Date,Description,Total\n2026-09-02,Coffee,4.50\n", m)
-    with pytest.raises(ReadError, match=r"Row 2: 'four fifty' is not an amount"):
+    assert said(refused) == ("file-column-missing", {"column": "Amount"})
+    with pytest.raises(ReadError) as refused:
         csvfile.read(b"Date,Description,Amount\n2026-09-02,Coffee,four fifty\n", m)
-    with pytest.raises(ReadError, match="Must choose the date column"):
+    assert said(refused) == ("row-amount-unread", {"row": 2, "text": "four fifty"})
+    with pytest.raises(ReadError) as refused:
         csvfile.read(data, {**m, "date": None})
+    assert said(refused) == ("mapping-no-date", {})
 
 
 def test_a_mapping_names_each_column_it_lacks_at_its_field():
@@ -889,10 +907,9 @@ def test_a_row_moving_shares_whose_action_names_no_kind_is_refused_naming_it(row
     with pytest.raises(ReadError) as refused:
         csvfile.read(data, m)
     _, action, symbol, quantity, _ = row.decode().split(",")
-    assert str(refused.value) == (
-        f"Row 2: {symbol} moves {quantity}, and its action ({action or 'blank'}) does not say "
-        "how (Buy, Sell, Reinvest, Transfer, Split). Record it on Positions, or fix the file's "
-        "action."
+    assert said(refused) == (
+        "row-action-unread",
+        {"row": 2, "symbol": symbol, "quantity": quantity, "action": action},
     )
 
 
@@ -929,7 +946,7 @@ def test_a_bank_row_without_an_amount_is_refused_naming_it(data):
     does. A written 0.00 stays a $0 transaction (#725)."""
     with pytest.raises(ReadError) as refused:
         csvfile.read(data, csvfile.propose(data)["mapping"])
-    assert str(refused.value) == "Row 3: the amount is required for a cash row."
+    assert said(refused) == ("row-amount-missing", {"row": 3})
 
 
 def test_a_comma_that_cant_group_thousands_is_the_decimal_point():
@@ -999,15 +1016,12 @@ def test_an_ofx_file_of_no_statement_or_of_several_is_refused():
     start, end = bank.index(b"<BANKMSGSRSV1>"), bank.index(b"</OFX>")
     with pytest.raises(ReadError) as refused:
         ofx.read(bank[:start] + bank[end:])
-    assert str(refused.value) == "The file holds no statement."
+    assert said(refused) == ("file-statement-missing", {})
     block = bank[start + len(b"<BANKMSGSRSV1>") : bank.index(b"</BANKMSGSRSV1>")]
     twice = bank.replace(block, block + block.replace(b"<TRNUID>1", b"<TRNUID>2"))
     with pytest.raises(ReadError) as refused:
         ofx.read(twice)
-    assert str(refused.value) == (
-        "Only one account can be imported at a time, and this file holds statements for "
-        "several: download each account on its own."
-    )
+    assert said(refused) == ("file-accounts-too-many", {})
 
 
 def test_a_file_is_ofx_by_its_header_or_its_ofx_tag_in_its_first_2048_bytes():
@@ -1425,9 +1439,7 @@ def test_an_ofx_split_whose_ratio_has_a_0_or_a_blank_is_refused_naming_its_secur
     ratio, as an option of 0 shares a contract is (#736)."""
     with pytest.raises(ReadError) as refused:
         _split(figures)
-    assert str(refused.value) == (
-        f"VTI's split of {ratio} cannot be applied: fix the file, or record the split on Positions."
-    )
+    assert said(refused) == ("split-ratio-invalid", {"security": "VTI", "ratio": ratio})
 
 
 @pytest.mark.parametrize(
@@ -1445,7 +1457,7 @@ def test_a_refused_splits_security_is_named_by_its_ticker_else_its_name_else_its
 ):
     with pytest.raises(ReadError) as refused:
         _split(b"<NUMERATOR>2<DENOMINATOR>0", key, ticker, name)
-    assert str(refused.value).startswith(f"{named}'s split of 2:0 cannot be applied")
+    assert said(refused) == ("split-ratio-invalid", {"security": named, "ratio": "2:0"})
 
 
 def _splits_read(splits: list[tuple[bytes, bytes]], seclist: bytes) -> None:
@@ -1484,9 +1496,7 @@ def test_a_files_splits_are_each_checked_and_its_first_refused_one_named():
     good = b"<NUMERATOR>3<DENOMINATOR>2"
     with pytest.raises(ReadError) as refused:
         _splits_read([(b"922908769", good), (b"111111111", b"<NUMERATOR>0<DENOMINATOR>1")], seclist)
-    assert str(refused.value) == (
-        "XYZ's split of 0:1 cannot be applied: fix the file, or record the split on Positions."
-    )
+    assert said(refused) == ("split-ratio-invalid", {"security": "XYZ", "ratio": "0:1"})
 
 
 def test_a_split_naming_no_security_refuses_the_file_in_its_own_words():
@@ -1494,9 +1504,7 @@ def test_a_split_naming_no_security_refuses_the_file_in_its_own_words():
     shares could be recorded on."""
     with pytest.raises(ReadError) as refused:
         _split(b"<NUMERATOR>2<DENOMINATOR>1", b"")
-    assert str(refused.value) == (
-        "A split in the file names no security. Record it on Positions, or fix the file."
-    )
+    assert said(refused) == ("split-security-missing", {})
 
 
 def test_a_security_with_no_id_refuses_the_file_in_its_own_words():
@@ -1504,13 +1512,13 @@ def test_a_security_with_no_id_refuses_the_file_in_its_own_words():
     seclist = b"<STOCKINFO>" + _secinfo(b"", b"CUSIP", b"Example Co", b"XYZ") + b"</STOCKINFO>\n"
     with pytest.raises(ReadError) as refused:
         _splits_read([], seclist)
-    assert str(refused.value) == "A security in the file has no id. Fix the file."
+    assert said(refused) == ("security-id-missing", {})
 
 
 def test_an_ofx_splits_ratio_that_isnt_a_number_is_refused_as_ofxtools_refuses_it():
     with pytest.raises(ReadError) as refused:
         _split(b"<NUMERATOR>two<DENOMINATOR>1")
-    assert "cannot be read as OFX or QFX" in str(refused.value)
+    assert said(refused) == ("file-ofx-unread", {})
 
 
 def test_a_reinvestments_income_row_is_its_dividend_on_its_day_security_and_memo():
@@ -1728,10 +1736,7 @@ def test_an_ofx_contract_of_0_shares_is_refused_naming_its_security():
             + _secinfo(b"O1", b"OTHER", b"A contract", b"AAPL260918P00150000")
             + b"<OPTTYPE>PUT<STRIKEPRICE>150<DTEXPIRE>20260918<SHPERCTRCT>0</OPTINFO>\n"
         )
-    assert str(refused.value) == (
-        "The option AAPL260918P00150000 has no shares a contract (its SHPERCTRCT is 0): fix "
-        "the file, or record the option on Positions."
-    )
+    assert said(refused) == ("option-multiplier-missing", {"option": "AAPL260918P00150000"})
 
 
 def test_an_ofx_brokers_period_balance_and_positions_are_on_the_days_written():
@@ -2048,8 +2053,9 @@ def test_a_parsed_file_that_isnt_one_is_refused():
 def test_a_file_with_a_nul_in_its_first_4096_bytes_is_not_text():
     """S1.3.2: a NUL byte near the start marks a binary file; only the first 4096 bytes are
     looked at."""
-    with pytest.raises(ReadError, match="not a text file"):
+    with pytest.raises(ReadError) as refused:
         csvfile.decode(b"a" * 4095 + b"\x00")
+    assert said(refused) == ("file-text-missing", {})
     assert csvfile.decode(b"a" * 4096 + b"\x00") == "a" * 4096 + "\x00"
 
 

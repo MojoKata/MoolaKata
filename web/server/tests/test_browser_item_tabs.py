@@ -10,10 +10,12 @@ from edits import make
 from playwright.sync_api import expect
 from test_browser_cov_items import opened, tab
 
+from moolakata import words as msg
+
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("item_tabs")]
 
-TOO_LONG = "At most 20,000 characters."
-NAME = "This field is required."  # the name cleared: missing, one problem (S12.15.4)
+TOO_LONG = msg.text("notes-too-long")
+NAME = msg.text("name-required")  # the name cleared: missing, one problem (S12.15.4)
 
 
 def item_dialog(browser, h, account: str, name: str):

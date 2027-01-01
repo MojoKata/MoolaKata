@@ -1,12 +1,15 @@
 """The MCP endpoint (requirements S10.9): read-only tools through a user's access token, limited
 to the token's chosen items, rate limited, and recorded in Activity."""
 
+from decimal import Decimal
+
 import pytest
 from conftest import make_user, new_client, sign_in
 from edits import giving_plan, make, remove, saved
 from test_accounts import add, new_account
 
 from moolakata import mcp
+from moolakata import words as msg
 from moolakata.ui.accounts import AccountRow
 
 
@@ -160,7 +163,7 @@ def test_calls_are_limited_to_60_a_minute_per_token(server, jane, agent, monkeyp
     # The assistant is told why, in the words it can pass on.
     assert (r.json()["code"], r.json()["detail"]) == (
         "rate-limited",
-        "Too many calls. Try again in a moment.",
+        msg.text("rate-limited", {"what": "calls"}),
     )
     assert rpc(agent, token(jane, name="Another"), "ping").status_code == 200
 
@@ -265,7 +268,7 @@ def test_a_chosen_items_token_reads_only_its_portfolios_and_positions(server, ja
     assert [x["id"] for x in listed] == [mine["id"]], "never every account's together"
     refused = call(agent, secret, "get_portfolio", portfolio_id=other["id"])
     assert refused["isError"]
-    assert refused["content"][0]["text"] == "This token does not read that portfolio."
+    assert refused["content"][0]["text"] == msg.text("token-portfolio-unread")
     assert not call(agent, secret, "get_portfolio", portfolio_id=mine["id"])["isError"]
 
 
@@ -330,7 +333,7 @@ def test_a_date_not_of_its_form_is_refused_where_a_tool_reads_it():
     assert (e.value.status, e.value.code, e.value.detail) == (
         422,
         "date-unreadable",
-        "'14/10/2026' is not a date such as 2026-10-14.",
+        msg.text("date-unreadable", {"v": "'14/10/2026'"}),
     )
 
 
@@ -442,7 +445,7 @@ def test_an_account_outside_a_chosen_items_token_is_refused_saying_so(server, ja
     a = new_account(jane, name="Chosen", type="brokerage")
     b = new_account(jane, name="Other", type="brokerage")
     secret = token(jane, scope="chosen", items=[{"kind": "account", "id": a["id"]}])
-    said = {"content": [{"type": "text", "text": "This token does not read that account."}]}
+    said = {"content": [{"type": "text", "text": msg.text("token-account-unread")}]}
     for name, args in (
         ("get_account_holdings", {"account_id": b["id"]}),
         ("list_transactions", {"account_id": b["id"]}),
@@ -453,7 +456,7 @@ def test_an_account_outside_a_chosen_items_token_is_refused_saying_so(server, ja
 
 def test_an_item_outside_a_chosen_items_token_is_not_found_as_the_screens_answer_one(server, jane):
     """An account or portfolio a chosen-items token doesn't read is not found to it, as the
-    screens answer one the user doesn't read (404, `not-found`): it isn't told the item is
+    screens answer one the user doesn't read (404, `resource-not-found`): it isn't told the item is
     there. Everything else it reads, and a token for everything reads all."""
     from moolakata.errors import Problem
 
@@ -465,7 +468,7 @@ def test_an_item_outside_a_chosen_items_token_is_not_found_as_the_screens_answer
         jane.get(f"/ui/api/accounts/{acct['id']}/holdings"),
         jane.get(f"/ui/api/portfolios/{port['id']}"),
     ]
-    assert [(r.status_code, r.json()["code"]) for r in screens] == [(404, "not-found")] * 2
+    assert [(r.status_code, r.json()["code"]) for r in screens] == [(404, "resource-not-found")] * 2
 
     w = mcp.Who(token=None, caller=None, chosen={"account": {"Acct_a"}, "portfolio": {"Portf_a"}})
     with pytest.raises(Problem) as account:
@@ -473,8 +476,8 @@ def test_an_item_outside_a_chosen_items_token_is_not_found_as_the_screens_answer
     with pytest.raises(Problem) as portfolio:
         mcp._portfolio_ok(w, "Portf_b")
     assert [(e.value.status, e.value.code, e.value.detail) for e in (account, portfolio)] == [
-        (404, "token-account-unread", "This token does not read that account."),
-        (404, "token-portfolio-unread", "This token does not read that portfolio."),
+        (404, "token-account-unread", msg.text("token-account-unread")),
+        (404, "token-portfolio-unread", msg.text("token-portfolio-unread")),
     ]
     mcp._account_ok(w, "Acct_a")
     mcp._portfolio_ok(w, "Portf_a")
@@ -520,7 +523,7 @@ def test_without_a_bearer_token_a_call_is_refused_saying_what_is_needed(server, 
         assert r.headers["www-authenticate"] == 'Bearer realm="MoolaKata MCP"'
         assert (r.json()["code"], r.json()["detail"]) == (
             "token-refused",
-            "An access token is required, as a bearer token: make one in Profile › Access tokens.",
+            msg.text("token-refused"),
         )
     assert rpc(agent, secret, "ping").status_code == 200
 
@@ -570,7 +573,6 @@ def test_a_tools_answer_is_its_result_as_exact_json_text_and_not_an_error(jane, 
     """MCP's tools/call result: the answer as JSON text, for a client that reads only text,
     its numbers exact (S13.8.2: a balance is `0.00`, never a float), beside the structured
     content and `isError` false."""
-    from decimal import Decimal
 
     from moolakata import exactjson
 

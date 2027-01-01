@@ -13,6 +13,7 @@ from test_accounts import _reinvesting, add, new_account
 from test_budgets import setup_budget
 
 from moolakata import clock
+from moolakata import words as msg
 from moolakata.errors import Problem
 from moolakata.store.entities.accounts import Transaction
 from moolakata.store.entities.budgets import BudgetLeaveOut
@@ -125,11 +126,10 @@ def test_a_sale_is_named_by_the_method_it_was_made_with(server, frozen):
             update(Transaction).where(Transaction.id == sale.json()["id"]).values(lotMethod=None)
         )
     r = edit(c, "Txn", path, transferLots=[{**typed[0], "quantity": "5"}])
-    assert asked(r) == ["picks-dropped"]
-    assert r.json()["asks"][0]["message"] == (
-        "The sale of 3 KO on Mar 2, 2026 picks lots of this trade: its picks go, and it takes"
-        " its lots first in, first out."
-    )
+    assert asked(r) == ["question.picks-dropped"]
+    values = r.json()["confirm"][0]["values"]
+    assert (values["quantity"], values["symbol"], values["date"]) == ("3", "KO", "2026-03-02")
+    assert values["method"] in (None, "fifo")
 
 
 def test_a_reinvestments_other_half_is_none_once_gone_and_none_for_any_other_kind(server):
@@ -189,7 +189,7 @@ def test_a_pick_of_a_lot_not_there_is_refused_at_the_lot(server):
         with pytest.raises(Problem) as e:
             T._pick_checked(ctx, body)
     assert [(x.field, x.code, x.message) for x in e.value.errors] == [
-        ("lotId", "lot-not-of-holding", "Must be a lot of this holding.")
+        ("lotId", "lot-not-of-holding", msg.text("lot-not-of-holding"))
     ]
 
 
@@ -237,5 +237,5 @@ def test_each_given_transaction_of_a_save_stays_money_in(given):
     r = c.post("/ui/api/save", json={"ops": [op(one, "2.00"), op(other, "-4.20")]})
     assert r.status_code == 422, r.text
     assert [(e["id"], e["field"], e["code"]) for e in r.json()["errors"]] == [
-        (other["id"], "amount", "amount-given")
+        (other["id"], "amount", "amount-given-in-budget")
     ]

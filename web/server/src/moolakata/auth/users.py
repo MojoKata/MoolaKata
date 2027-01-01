@@ -240,7 +240,7 @@ def _email_problems(s: Db, email: str | None, user_id: str | None) -> list[Field
         )
     ).first()
     if other is not None and other.id != user_id:
-        return [FieldError("email", "email-taken-user")]
+        return [FieldError("email", "user-email-taken")]
     return []
 
 
@@ -407,7 +407,7 @@ def _send_invitation(s: Db, svc: Services, by: User, u: User) -> None:
 
 def resend_invitation(s: Db, svc: Services, by: User, user: User) -> None:
     if user.passwordHash is not None:
-        raise refuse(None, "already-joined", 409, displayName=user.displayName)
+        raise refuse(None, "invitation-joined-already", 409, displayName=user.displayName)
     _send_invitation(s, svc, by, user)
     _resent(s, by, user)
 
@@ -600,7 +600,7 @@ def confirm_email_change(s: Db, token: str, svc: Services) -> User:
 
 def _last_admin_guard(s: Db, user_id: str) -> None:
     if is_admin(s, user_id) and len(admin_ids(s)) <= 1:
-        raise refuse("active", "last-admin", 409)
+        raise refuse("active", "admin-is-last", 409)
 
 
 def set_active(s: Db, svc: Services, by: User, user: User, active: bool) -> list[str]:
@@ -698,7 +698,7 @@ def update_user(
         fields.append("displayName")
     if email is not None and email.strip().lower() != user.email:
         if user.passwordHash is not None:
-            raise refuse("email", "email-change-by-user", 409)
+            raise refuse("email", "email-joined-user-only", 409)
         refuse_all(_email_problems(s, email, user.id))
         _set_email(s, user, email.strip().lower())
         fields.append("email")
@@ -833,7 +833,7 @@ def set_members(s: Db, by: User, g: Group, member_ids: list[str], record: bool =
         remaining = [a for a in admin_ids(s) if a not in removed]
         added_active = [u for u in added if users[u].active]
         if not remaining and not added_active:
-            raise refuse("memberIds", "last-admin-group", 409)
+            raise refuse("memberIds", "admins-group-admin-needed", 409)
     for u in added:
         if u in current:
             current[u].restore()

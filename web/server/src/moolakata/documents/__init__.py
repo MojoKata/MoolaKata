@@ -408,7 +408,7 @@ def get(
     p = access.perms(s, Document, document_id, user_id)
     r = s.get(Document, document_id) if p is not None else None
     if r is None:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     want = {"read": None, "write": "writable"}.get(need, need)
     if want is not None and not getattr(p, want):
         raise Problem(403, "document-owner-only")
@@ -480,7 +480,7 @@ def link(s: Session, user_id: str, r: Document, kind: str, item_id: str, link_id
     )
     have = by_key(s, DocumentLink, documentId=r.id, kind=kind, itemId=item_id)
     if have is not None and not have.deleted:
-        raise refuse("itemId", "already-attached", 409)
+        raise refuse("itemId", "document-attached-already", 409)
     s.add(ln)
     s.flush()
     return ln
@@ -583,7 +583,7 @@ def keep_set(s: Session, user_id: str, kind: str, item_id: str, was, now) -> Non
 
 def delete(s: Session, user_id: str, r: Document) -> None:
     if links(s, r.id) or on_tax_documents(s, r.id):
-        raise refuse(None, "document-linked", 409)
+        raise refuse(None, "document-in-use", 409)
     r.mark_deleted(user_id)
 
 

@@ -7,6 +7,8 @@ from conftest import make_user, sign_in
 from edits import change, make, new_id, remove, saved, share, tag
 from test_accounts import add, new_account
 
+from moolakata import words as msg
+
 
 def uses(c) -> dict[str, int]:
     return {t["name"]: t["uses"] for t in c.get("/ui/api/tags").json()["items"]}
@@ -67,25 +69,18 @@ def test_a_tag_deleted_comes_off_everything_that_carried_it(server):
     assert uses(jane) == {"work": 0}
 
 
-# Each problem its own code (S13.8.3).
-TAG_CODES = {
-    "This field is required.": "tag-required",
-    "At most 40 characters.": "tag-too-long",
-    "Must not have a comma.": "tag-has-comma",
-}
-
-
 @pytest.mark.parametrize(
-    ("name", "words"),
+    ("name", "code", "values"),
     [
-        ("", "This field is required."),
-        ("   ", "This field is required."),
-        ("x" * 41, "At most 40 characters."),
-        ("work, play", "Must not have a comma."),
+        ("", "tag-required", {}),
+        ("   ", "tag-required", {}),
+        ("x" * 41, "tag-too-long", {"most": 40}),
+        ("work, play", "tag-has-comma", {}),
     ],
 )
-def test_a_tag_blank_too_long_or_with_a_comma_is_refused_at_its_name(server, name, words):
-    """S2.6, R3.11: a tag of up to 40 characters, without a comma; never blank."""
+def test_a_tag_blank_too_long_or_with_a_comma_is_refused_at_its_name(server, name, code, values):
+    """S2.6, R3.11: a tag of up to 40 characters, without a comma; never blank. Each problem
+    its own code (S13.8.3)."""
     from edits import new_id
 
     make_user(server, "jane")
@@ -94,7 +89,7 @@ def test_a_tag_blank_too_long_or_with_a_comma_is_refused_at_its_name(server, nam
     r = jane.post("/ui/api/save", json={"ops": [op]})
     assert r.status_code == 422
     [error] = r.json()["errors"]
-    assert (error["field"], error["code"], error["message"]) == ("name", TAG_CODES[words], words)
+    assert (error["field"], error["code"], error["values"]) == ("name", code, values)
 
 
 def test_a_tag_made_twice_is_refused_and_only_those_the_user_sees_are_taken(unscoped):
@@ -114,7 +109,7 @@ def test_a_tag_made_twice_is_refused_and_only_those_the_user_sees_are_taken(unsc
     assert (error.field, error.code, error.message) == (
         "tags",
         "tag-unknown",
-        "Must be tags of yours or the household's.",
+        msg.text("tag-unknown"),
     )
 
 
@@ -165,7 +160,7 @@ def test_a_tag_name_is_its_owners_once_and_only_its_owner_changes_it(server):
     tag(jane, "work")
     tag(jane, "coffee")
     op = {"op": "create", "entity": "Tag", "id": new_id("Tag"), "fields": {"name": " Work "}}
-    taken = [("name", "tag-taken", "Already taken: you have a tag work.")]
+    taken = [("name", "tag-taken", msg.text("tag-taken", {"name": "work"}))]
     assert _refused(jane.post("/ui/api/save", json={"ops": [op]})) == taken
     have = _mine(jane)
     assert _refused(change(jane, "Tag", have["coffee"], name="WORK")) == taken
@@ -177,7 +172,7 @@ def test_a_tag_name_is_its_owners_once_and_only_its_owner_changes_it(server):
     for r in (change(john, "Tag", have["work"], name="mine"), remove(john, "Tag", have["work"])):
         assert r.status_code == 404, r.text
         assert [(e["code"], e["message"]) for e in r.json()["errors"]] == [
-            ("not-found", "Not found")
+            ("resource-not-found", msg.text("resource-not-found"))
         ]
     assert set(_mine(jane)) == {"coffee", "work"}
     # Renamed, it is kept as typed in lower case, and the change recorded.
@@ -250,7 +245,7 @@ def test_only_its_owner_changes_a_live_tag_even_read_as_the_server(server):
             with pytest.raises(Problem) as refused:
                 tag_routes._editable(ctx, tag_id)
             assert (refused.value.status, refused.value.code, refused.value.detail) == (
-                404, "not-found", "Not found")  # fmt: skip
+                404, "resource-not-found", msg.text("resource-not-found"))  # fmt: skip
 
 
 def test_a_renamed_tags_save_answer_counts_what_carries_it(server):

@@ -22,6 +22,7 @@ from sqlalchemy import select
 from test_accounts import add, new_account
 
 from moolakata import clock, ids
+from moolakata import words as msg
 from moolakata.budgets import (
     Members,
     OtherHalf,
@@ -103,9 +104,12 @@ def save_plan(c, budget, start, lines, confirm=False):
             ops.append({"op": "update", "entity": "BdgLn", "id": old["id"],
                         "version": old["version"], "fields": fields})  # fmt: skip
     r = c.post("/ui/api/save", json={"ops": ops})
-    if confirm and r.status_code == 409 and r.json()["code"] == "confirm-needed":
-        asks = [{"code": a["code"], "id": a["id"]} for a in r.json()["asks"]]
-        r = c.post("/ui/api/save", json={"ops": ops, "confirm": asks})
+    if confirm and r.status_code == 409 and r.json()["code"] == "confirmation-needed":
+        asks = [
+            {"recordId": a["recordId"], "code": a["code"], "answer": a["answers"][0]["code"]}
+            for a in r.json()["confirm"]
+        ]
+        r = c.post("/ui/api/save", json={"ops": ops, "confirmation": asks})
     return r
 
 
@@ -355,8 +359,8 @@ def test_only_its_owner_deletes_a_budget_which_she_then_no_longer_follows_and_ac
     assert r.status_code == 403, r.text
     e = r.json()["errors"][0]
     assert (e["code"], e["message"]) == (
-        "owner-only-record",
-        "Only the budget's owner can do this.",
+        "record-owner-only",
+        msg.text("record-owner-only", {"what": "budget"}),
     )
     r = drop(c, "Bdgt", path)
     assert r.status_code == 200, r.text
@@ -1029,10 +1033,11 @@ def test_a_line_taken_out_asks_about_the_balance_its_taker_sees(server, frozen):
               "fields": {"out": True, "fromMonth": "2026-10-01"}}  # fmt: skip
         r = client.post("/ui/api/save", json={"ops": [op]})
         assert r.status_code == 409, r.text
-        return [a["message"] for a in r.json()["asks"]]
+        return [(a["code"], a["values"]) for a in r.json()["confirm"]]
 
-    assert asked(john) == ["Food › Dining out holds 300.00: it stops being kept."]
-    assert asked(c) == ["Food › Dining out holds 200.00: it stops being kept."]
+    ended = "question.reserve-ended"
+    assert asked(john) == [(ended, {"label": "Food › Dining out", "held": "300.00", "kept": "no"})]
+    assert asked(c) == [(ended, {"label": "Food › Dining out", "held": "200.00", "kept": "no"})]
 
 
 def test_an_account_taken_out_and_closed_later_counts_to_the_month_it_was_taken_out(server, frozen):

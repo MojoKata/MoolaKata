@@ -104,22 +104,25 @@ def _cases():
 
 
 def _outcome(check, name, values, address=ADDRESS):
+    """What a check makes of the values: their email, or the code it refuses them with; the
+    words of each refusal are its own table's (S17.3.11)."""
     try:
         return "ok", check(name, values, address)
     except (mailcheck.Invalid, T.Invalid) as e:
-        return e.code, e.message
+        return e.code, None
 
 
 def test_the_servers_check_and_couriers_agree_on_every_value():
     """S19.7.3.4: the server refuses where the code makes an email exactly what Courier would
-    refuse when handed it, with the same code and words; what one takes, the other takes."""
+    refuse when handed it, with the same code; what one takes, the other takes."""
     seen = set()
     for name, values in _cases():
         ours, theirs = _outcome(mailcheck.check, name, values), _outcome(T.check, name, values)
         assert ours == theirs, (name, values)
         seen.add(ours[0])
     assert seen >= {"ok", "mail-template-unknown", "mail-value-missing", "mail-value-extra",
-                    "mail-value-invalid", "mail-value-too-long", "mail-link-elsewhere"}  # fmt: skip
+                    "mail-value-not-text", "mail-value-not-count", "mail-value-too-long",
+                    "mail-link-elsewhere"}  # fmt: skip
 
 
 @pytest.mark.parametrize("address", [None, ""])
@@ -135,7 +138,6 @@ def test_with_no_server_address_every_link_is_refused_alike(address):
         if any(isinstance(k, T.Link) for k in T.TEMPLATES[name].values.values()):
             linked += 1
             assert ours[0] == "mail-link-elsewhere", name
-            assert ours[1].startswith("Must be a link at the server address: "), name
         else:
             assert ours[0] == "ok", name
     assert linked, "a template with a link"

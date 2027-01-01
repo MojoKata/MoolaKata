@@ -9,6 +9,7 @@ import json
 
 import pytest
 from browser import pass_on, signed_in, wait
+from playwright.sync_api import expect
 
 from moolakata.dev.waits import until
 
@@ -62,15 +63,22 @@ def test_an_account_switched_off_meanwhile_shows_it_is_disabled(browser, househo
     page.close()
 
 
+def _closed_year(move: str) -> dict:
+    """A closed year's refusal as the server answers it (S2.8.2): its words, values and pieces,
+    each year's move an entry of a list (S17.3.11)."""
+    from moolakata import questions
+    from moolakata import words as msg
+
+    values = {"moves": [msg.entry("entry.year-move", year=2025, move=move)], "n": 1,
+              "deleted": "no"}  # fmt: skip
+    return {"confirm": [questions.asked("", "question.filed-gains-changed", values)]}
+
+
 @pytest.mark.parametrize(
-    ("amounts", "detail"),
-    [
-        (["1234.50"], "This moves {0} of the gains of 2025."),
-        ([], "This changes the realized gains of 2025."),
-        ([], None),
-    ],
+    ("amounts", "said"),
+    [(["1234.50"], _closed_year("1234.50")), ([], _closed_year("0"))],
 )
-def test_a_route_that_moves_a_filed_year_asks_first(browser, household, amounts, detail):
+def test_a_route_that_moves_a_filed_year_asks_first(browser, household, amounts, said):
     h = household
 
     def some(route):
@@ -81,20 +89,21 @@ def test_a_route_that_moves_a_filed_year_asks_first(browser, household, amounts,
 
     def closed(route):
         sent.append(route.request.headers.get("x-confirm"))
-        body = {"status": 409, "code": "closed-year", "detail": detail, "years": [2025],
-                "amounts": amounts}  # fmt: skip
-        route.fulfill(status=409, content_type="application/problem+json", body=json.dumps(body))
+        body = {"status": 409, "code": "confirmation-needed", "years": [2025], **said}
+        route.fulfill(
+            status=409, content_type="application/problem+json", body=json.dumps(body, default=str)
+        )
 
     page, problems = signed_in(browser, h, "/ui/accounts", "main")
     page.route("**/ui/api/rules", some)
     page.route("**/ui/api/rules/apply", closed)
     page.goto(h.base + "/ui/transactions/rules")
     page.click('button:has-text("Apply to 2 Uncategorized")')
-    ask = page.get_by_role("alertdialog", name="Change a Filed Year?")
+    ask = page.locator('.dialog-ask-box.question[data-code="question.filed-gains-changed"]')
     ask.wait_for()
-    said = " ".join(ask.inner_text().split())
-    assert ("$1,234.50" in said) == bool(amounts), said
-    ask.get_by_role("button", name="No").click()
+    shown = " ".join(ask.inner_text().split())
+    assert ("$1,234.50" in shown) == bool(amounts), shown
+    ask.get_by_role("button", name="Cancel").click()
     wait(page, ".dialog-ask-box", problems, state="detached")
     assert len(sent) == 1
     assert [p for p in problems if "409 for" not in p] == []
@@ -116,4 +125,73 @@ def test_a_theme_that_follows_the_system_changes_with_it(browser, household):
     page.emulate_media(color_scheme="dark")
     until(page, f"{theme} === 'dark'")
     assert problems == []
+    page.close()
+
+
+def _cut_once(page, pattern: str) -> list:
+    """The module at `pattern` cut off on its first fetch, as a dropped connection does
+    (net::ERR_NETWORK_CHANGED), then served: each fetch of it, in order."""
+    fetched = []
+
+    def answer(route):
+        fetched.append(route.request.url)
+        if len(fetched) == 1:
+            return route.abort("internetdisconnected")
+        return route.continue_()
+
+    page.route(pattern, answer)
+    return fetched
+
+
+def test_a_screen_whose_module_did_not_load_says_so_and_reload_loads_it(browser, household):
+    """S17.3.4: the browser keeps a failed import() for the page's life, so a screen whose
+    module was cut off says so in its place, and Reload loads the page, and the screen, again."""
+    h = household
+    page, problems = signed_in(browser, h, "/ui/", "main")
+    fetched = _cut_once(page, "**/screens/alerts.js")
+    page.locator(".side").get_by_role("link", name="Alerts").click()
+    said = page.locator("main [data-not-loaded]")
+    expect(said).to_contain_text(
+        "Screen not loaded: the connection to the server dropped while it came (reload the page)"
+    )
+    said.get_by_role("button", name="Reload").click()
+    wait(page, 'main .card h3:text-is("Open")', problems)
+    assert len(fetched) == 2
+    assert problems == []
+    page.unroute_all(behavior="ignoreErrors")
+    page.close()
+
+
+def test_overlays_whose_modules_did_not_load_say_so_where_the_toasts_are(browser, household):
+    """S17.3.4: the kit's dialogs, menus and pickers, loaded at the first quiet moment, cut
+    off: none can open until a reload, said where the toasts are, with Reload."""
+    h = household
+    page, problems = signed_in(browser, h, "/ui/", "main")
+    _cut_once(page, "**/kit/menu.js")
+    page.reload()
+    said = page.locator(".toasts [data-not-loaded]")
+    expect(said).to_contain_text("Part of the page not loaded: the connection to the server")
+    said.get_by_role("button", name="Reload").click()
+    expect(said).to_have_count(0)
+    wait(page, "main", problems)
+    assert problems == []
+    page.unroute_all(behavior="ignoreErrors")
+    page.close()
+
+
+def test_a_tab_whose_module_did_not_load_says_so_in_its_place(browser, household):
+    """S17.3.4: a part loaded after the first paint (an account's Reconcile tab) whose module
+    was cut off says so in its place; the rest of the screen stays as it is."""
+    h = household
+    acct = h.checking["id"]
+    page, problems = signed_in(browser, h, "/ui/", "main")
+    _cut_once(page, "**/screens/account-reconcile.js")
+    page.goto(f"{h.base}/ui/accounts/{acct}/reconcile")
+    said = page.locator("main [data-not-loaded]")
+    expect(said).to_contain_text("Part of the page not loaded: the connection to the server")
+    expect(page.locator("main .tabs")).to_be_visible()
+    said.get_by_role("button", name="Reload").click()
+    wait(page, 'main h3:has-text("Balance Checks")', problems)
+    assert problems == []
+    page.unroute_all(behavior="ignoreErrors")
     page.close()

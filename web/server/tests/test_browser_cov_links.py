@@ -12,12 +12,14 @@ from devapp import toast, visit
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import expect
 
+from moolakata import words as msg
+
 # Its tests share one page and its dev server, one after another.
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_links")]
 
 PASSWORD = "moolakata-dev"
 COPIES = '.card:has(h3:text-is("Linked Copies"))'
-AGAIN = {"code": "reauth-required", "detail": "Your password is required again to do this."}
+AGAIN = {"code": "reauth-required", "detail": msg.text("reauth-required")}
 
 
 def copy_row(page):
@@ -252,7 +254,7 @@ def test_an_unlocked_copy_is_locked_now(page):
     unlocked = {"unlocked": True, "unlockedBy": "Jane", "locksInSeconds": 1790}
     listed(page, copy=unlocked | {"sizeBytes": 5_000_000, "documents": 1, "waiting": 0, "items": 1})
     r = copy_row(page)
-    expect(r).to_contain_text("by Jane · locks in 30 min")
+    expect(r).to_contain_text(msg.text("label.link-locks-in", {"by": "Jane", "locks": 1790}))
     expect(r).to_contain_text("4.8 MB · 1 file")
     expect(r).to_contain_text("1 item shared")
     expect(r).to_contain_text("none")
@@ -441,7 +443,7 @@ def test_a_pause_refuses_a_blank_then_runs_its_time_and_resumes(page):
     dialog = page.locator(".dialog")
     expect(dialog.get_by_role("heading")).to_have_text("Pause the Link with doe-parents")
     dialog.get_by_role("button", name="Pause").click()
-    expect(page.locator("#f-pause-for-err")).to_have_text("This field is required.")
+    expect(page.locator("#f-pause-for-err")).to_have_text(msg.text("duration-required"))
     page.fill("#f-pause-for", "2h")
     expect(dialog).to_contain_text("Resumes on its own")
     dialog.get_by_role("button", name="Pause").click()
@@ -491,9 +493,7 @@ def test_a_link_code_is_refused_at_its_field_or_asks_to_link(page):
     expect(connect).to_be_disabled()
     page.fill("#f-link-code", "mkl1.damaged")
     connect.click()
-    expect(page.locator("#f-link-code-err")).to_have_text(
-        "The link code is damaged: copy it again whole."
-    )
+    expect(page.locator("#f-link-code-err")).to_have_text(msg.text("link-code-damaged"))
     joined = link(state="pending", peerName="ortiz-cpa")
     page.route("**/ui/api/settings/links/join", lambda route: route.fulfill(json=joined))
     connect.click()
@@ -515,7 +515,9 @@ def test_an_invitation_that_cant_be_made_says_why(page):
     why = "This server cannot read its own certificate at its link address."
     page.route(
         "**/ui/api/settings/links/invitations",
-        lambda route: route.fulfill(status=409, json={"code": "no-certificate", "detail": why}),
+        lambda route: route.fulfill(
+            status=409, json={"code": "certificate-not-waiting", "detail": why}
+        ),
     )
     visit(page, "/ui/settings/links")
     page.get_by_role("button", name="Invite Server").click()

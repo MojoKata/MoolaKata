@@ -10,9 +10,10 @@ import logging
 from fastapi import APIRouter, Request
 
 from ..config import RefuseStart
-from ..errors import Problem
+from ..errors import Problem, refuse
 from ..keys import cli as keys_cli
 from ..keys import master, phrase
+from ..store import reencrypt
 from .conventions import ExactRoute, Model
 from .deps import server
 
@@ -89,7 +90,7 @@ async def try_unlock(srv, words: str, address: str) -> LockState:
     guard = srv.sign_in
     wait = guard.locked(address)
     if wait:
-        raise Problem(429, "locked-out", headers={"Retry-After": str(int(wait) + 1)})
+        raise Problem(429, "phrase-tries-too-many", headers={"Retry-After": str(int(wait) + 1)})
     # Phrases sent at once count toward the lockout while they are judged (S13.7.5.1).
     with guard.attempt(address):
         delay = guard.delay(LOGIN)
@@ -104,22 +105,22 @@ async def try_unlock(srv, words: str, address: str) -> LockState:
         try:
             await runtime.unlock(srv, key, wait=False)
         except runtime.Reencrypting:
-            raise Problem(409, "re-encrypting") from None
+            raise Problem(409, "server-re-encrypting-busy") from None
         except master.WrongPhrase:
             guard.failed(LOGIN, address)
             log.warning(
                 "unlock refused from %s: wrong phrase (%s)", address, master.fingerprint(key)
             )
-            raise Problem(403, "phrase-words-wrong") from None
+            raise refuse("phrase", "phrase-wrong", 403) from None
         except runtime.AlreadyUnlocked:
             raise Problem(409, "unlocked-already") from None
         except RefuseStart as e:
             log.error("refusing to unlock: %s", e)
-            if "pending under" in str(e):  # names the phrase that finishes it (S15.7.2)
-                why = str(e)
+            # One pending under another key names the phrase that finishes it (S15.7.2).
+            if isinstance(e, reencrypt.PendingUnder):
                 raise Problem(
-                    409, "reencrypt-pending", said=why[:1].upper() + why[1:] + "."
+                    409, "reencrypt-key-pending", {"fingerprint": e.fingerprint}
                 ) from None
-            raise Problem(503, "cannot-unlock") from None
+            raise Problem(503, "server-cannot-unlock") from None
     log.info("unlocked from %s", address)
     return state(srv)

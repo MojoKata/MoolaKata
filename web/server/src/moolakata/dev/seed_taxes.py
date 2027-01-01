@@ -1,8 +1,8 @@
 """Dev mode's tax books (requirements S17.7): Jane and John's joint book for last year, its
-federal and state returns accepted with their documents and the figures they carry forward,
-and this year's book started from it; and a loss sale this year bought back in the Roth IRA
-within 30 days, a wash sale for the Capital gains panel. Their daughters are the books'
-dependents."""
+federal and state returns accepted with their documents and the figures they carry forward
+(in progress until their filing day, Mar 2, has come), and this year's book started from it;
+and a loss sale this year bought back in the Roth IRA within 30 days, a wash sale for the
+Capital gains panel. Their daughters are the books' dependents."""
 
 import datetime as dt
 import json
@@ -51,6 +51,20 @@ def seed_taxes(s, people: dict) -> None:
                     student=student,
                 )
             )
+    # Last year's returns are filed on Mar 2, and accepted, only once that day has come: a
+    # return is never filed on a day not come (S8.15.3), and before it, last year stays open
+    # (S2.8.3) for a dev server run in January or February.
+    filed_on = dt.date(year, 3, 2)
+    filed = filed_on <= clock.today()
+
+    def sent(**after) -> dict:
+        """A return's progress, and what its filing brings, as of today."""
+        return (
+            {"progress": "accepted", "filedOn": filed_on, **after}
+            if filed
+            else {"progress": "in progress"}
+        )
+
     federal = Filing(
         id=ids.new_id("Filng"),
         bookId=last.id,
@@ -59,12 +73,8 @@ def seed_taxes(s, people: dict) -> None:
         filingStatus="Married filing jointly",
         preparedBy="Jane, with tax software",
         sentBy="e-file",
-        progress="accepted",
         dueDate=dt.date(year, 4, 15),
-        filedOn=dt.date(year, 3, 2),
-        confirmation="Submission ID 00412-7731",
-        resultKind="refund",
-        resultAmount=1240,
+        **sent(confirmation="Submission ID 00412-7731", resultKind="refund", resultAmount=1240),
         carried=json.dumps(
             {
                 "agi": "214380",
@@ -84,11 +94,8 @@ def seed_taxes(s, people: dict) -> None:
         form="IL-1040",
         filingStatus="Married filing jointly",
         sentBy="e-file",
-        progress="accepted",
         dueDate=dt.date(year, 4, 15),
-        filedOn=dt.date(year, 3, 2),
-        resultKind="owed",
-        resultAmount=310,
+        **sent(resultKind="owed", resultAmount=310),
     )
     s.add_all([federal, state])
     s.flush()
@@ -111,15 +118,16 @@ def seed_taxes(s, people: dict) -> None:
     doc(last, "W-2", "Northwind")
     doc(last, "1099 (composite)", "Example Brokerage", "Taxable brokerage")
     doc(last, "1098", "Example Home Loans", "Mortgage")
-    doc(last, "Return as filed", "IRS", direction="filed", filing=federal)
-    doc(
-        last,
-        "E-file acknowledgment",
-        "IRS",
-        direction="filed",
-        filing=federal,
-        notes="Accepted the next day.",
-    )
+    if filed:
+        doc(last, "Return as filed", "IRS", direction="filed", filing=federal)
+        doc(
+            last,
+            "E-file acknowledgment",
+            "IRS",
+            direction="filed",
+            filing=federal,
+            notes="Accepted the next day.",
+        )
     doc(this, "W-2", "Acme Corp")
     s.add(
         Filing(

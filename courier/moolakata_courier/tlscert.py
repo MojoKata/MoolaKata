@@ -45,7 +45,7 @@ def names_from(env=os.environ) -> tuple[str, ...]:
     names = tuple(n for n in names if n)
     for n in names:
         if not usable(n):
-            raise ValueError(f"{NAMES_ENV} names {n!r}: not a host name or an IP address")
+            raise ValueError(n)  # its words are the command's (main.py)
     return names
 
 

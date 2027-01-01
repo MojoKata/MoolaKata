@@ -67,8 +67,8 @@ class Side:
         return {
             ("link", "json"): "/link/v1/ping",
             ("link", "file"): "/link/v1/deliver?file=" + DOCUMENT,
-            ("connector", "json"): "/connector/v1/report",
-            ("connector", "multipart"): "/connector/v1/accounts/Acct_x/files",
+            ("connector", "json"): "/connector/v2/report",
+            ("connector", "multipart"): "/connector/v2/accounts/Acct_x/files",
         }[(self.protocol, body_kind)]
 
     def content_type(self, body_kind: str) -> str:
@@ -91,7 +91,7 @@ class Side:
         h = {
             **signed.headers,
             self.scheme.h("Body-SHA256"): digest or signed.body_hash,
-            self.scheme.h("Protocol"): "1",
+            self.scheme.h("Protocol"): str(self.kind.protocol),
             "Content-Type": self.content_type(body_kind),
         }
         if named is not None:
@@ -351,7 +351,7 @@ def test_a_routes_work_never_holds_the_event_loop(protocol, request, monkeypatch
         path = "/link/v1/exchange"
     else:
         monkeypatch.setattr(connector_manage, "apply_report", held)
-        path = "/connector/v1/report"
+        path = "/connector/v2/report"
     body = b"{}"
     h = side.headers(path, body)
 
@@ -409,14 +409,14 @@ def test_an_address_past_its_limit_is_refused_unsigned_and_a_key_past_its_own_si
     r = link_side.client.post(path, content=body, headers=link_side.headers(path, body))
     assert r.status_code == 429 and _signed(r, link_side)
     assert r.json()["code"] == "limit"
-    assert r.json()["message"] == "Too many calls: try again in a moment."
+    assert (r.json()["reason"], r.json()["values"]) == ("calls-too-many", {"seconds": 60})
     assert r.headers["retry-after"] == "60"
     srv.link_unknown = ratelimit.Window(1, 60, clock=lambda: 0.0)
     srv.link_unknown.hit(ratelimit.address_key("127.0.0.1"))
     r = link_side.client.post(path, content=body, headers=link_side.headers(path, body))
     assert r.status_code == 429 and not _signed(r, link_side)
     assert r.json()["code"] == "limit"
-    assert r.json()["message"] == "Too many calls from this address: try again later."
+    assert (r.json()["reason"], r.json()["values"]) == ("address-calls-too-many", {"seconds": 60})
     assert r.headers["retry-after"] == "60"
 
 
@@ -447,16 +447,16 @@ def test_a_body_past_a_routes_cap_is_refused_by_its_length_or_as_it_is_read(link
     from moolakata.links.routes import JOIN_BODY
 
     path, body = "/link/v1/join", b'{"x":"' + b"x" * JOIN_BODY + b'"}'
-    words = f"This call's body is at most {JOIN_BODY} bytes."
+    refused = signing.Refused("too-large", reason="call-body-too-large", most=JOIN_BODY).answer()
     stranger = Ed25519PrivateKey.generate()
     h = link_side.headers(path, body, key=stranger)
     r = link_side.client.post(path, content=body, headers=h)
-    assert r.status_code == 413 and r.json() == {"code": "too-large", "message": words}
+    assert r.status_code == 413 and r.json() == refused
     assert reads == [], "refused on its length, before a byte was read"
     h = link_side.headers(path, body, key=stranger)
     r = _streamed(link_side, path, [body[:100], body[100:]], h)
     assert len(body[100:]) < JOIN_BODY, "each piece alone under the cap"
-    assert r.status_code == 413 and r.json() == {"code": "too-large", "message": words}
+    assert r.status_code == 413 and r.json() == refused
     assert "content-length" not in {k.lower() for k in r.request.headers}
 
 
@@ -556,7 +556,9 @@ def test_a_refusal_only_for_now_says_when_to_ask_again_in_whole_seconds(wait, re
     from moolakata.links.gate import Unsigned
 
     request = Request({"type": "http", "method": "POST", "path": "/link/v1/ping", "headers": []})
-    r = link_routes.gate.refusal(request, Unsigned("limit", "Too many calls.", wait))
+    r = link_routes.gate.refusal(
+        request, Unsigned("limit", wait, reason="calls-too-many", seconds=1)
+    )
     assert r.status_code == 429
     assert r.headers.get("retry-after") == retry
 
@@ -591,15 +593,15 @@ def test_a_connectors_calls_record_the_protocol_they_spoke(connector_side):
 
     from moolakata.store.entities.connector import Connector
 
-    srv, path, body = connector_side.srv, "/connector/v1/report", b"{}"
+    srv, path, body = connector_side.srv, "/connector/v2/report", b"{}"
     with srv.db.read(unscoped="test") as s:
-        assert s.scalars(select(Connector.protocol)).one() == 1, "as paired"
+        assert s.scalars(select(Connector.protocol)).one() == 2, "as paired"
     with srv.db.tx(unscoped="test") as s:
         s.scalars(select(Connector)).one().protocol = None
     r = connector_side.client.post(path, content=body, headers=connector_side.headers(path, body))
     assert r.status_code == 200, r.text
     with srv.db.read(unscoped="test") as s:
-        assert s.scalars(select(Connector.protocol)).one() == 1, "as reported"
+        assert s.scalars(select(Connector.protocol)).one() == 2, "as reported"
 
 
 def test_a_delivery_not_sent_as_sealed_bytes_is_read_as_a_change_never_kept_as_a_file(link_side):
@@ -773,7 +775,7 @@ def test_a_route_through_the_gate_answers_its_refusals_and_its_faults_signed(lin
     gate, find = link_routes.gate, link_routes.link_in("ping")
 
     def refuses(call):
-        raise signing.Refused("file-refused", "The file is not named.")
+        raise signing.Refused("file-refused", reason="link-file-unnamed")
 
     def fails(call):
         raise RuntimeError("a fault in the route's work")
@@ -814,7 +816,7 @@ def test_a_call_naming_no_protocol_is_refused_never_read_as_this_servers_own(sid
     assert (r.status_code, r.json()["code"], r.json()["protocols"]) == (
         426,
         "protocol-unsupported",
-        [1],
+        [side.kind.protocol],
     )
     assert side.client.post(path, content=body, headers=side.headers(path, body)).status_code == 200
 
@@ -827,9 +829,10 @@ def test_a_call_naming_no_protocol_is_told_the_header_that_names_it(side):
     h = side.headers(path, body)
     del h[side.scheme.h("Protocol")]
     r = side.client.post(path, content=body, headers=h)
-    assert (r.json()["code"], r.json()["message"]) == (
+    assert (r.json()["code"], r.json()["reason"], r.json()["values"]) == (
         "unsigned",
-        f"Must name the protocol it speaks ({side.scheme.h('Protocol')}).",
+        "call-protocol-unnamed",
+        {"header": side.scheme.h("Protocol")},
     )
 
 
@@ -849,10 +852,10 @@ def test_a_call_of_a_type_its_route_doesnt_take_is_told_every_type_it_takes(side
     h = side.headers(path, body, body_kind=kind)
     h["Content-Type"] = "text/csv"
     r = side.client.post(path, content=body, headers=h)
-    assert (r.status_code, r.json()["code"], r.json()["message"]) == (
+    assert (r.status_code, r.json()["code"], r.json()["values"]) == (
         415,
         "type-unsupported",
-        f"Unsupported body: this call's body must be {TAKES[kind]}.",
+        {"types": TAKES[kind]},
     )
 
 
@@ -887,8 +890,8 @@ def test_a_route_made_to_take_a_type_takes_it_and_refuses_any_other_naming_it(li
         assert c.post("/form", content=body, headers=h).json() == {"ok": True}
         h = link_side.headers("/form", body)
         r = c.post("/form", content=body, headers=h)
-    assert (r.status_code, r.json()["code"], r.json()["message"]) == (
+    assert (r.status_code, r.json()["code"], r.json()["values"]) == (
         415,
         "type-unsupported",
-        "Unsupported body: this call's body must be multipart/form-data.",
+        {"types": "multipart/form-data"},
     )

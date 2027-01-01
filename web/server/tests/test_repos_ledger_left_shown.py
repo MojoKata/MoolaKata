@@ -7,6 +7,7 @@ from decimal import Decimal as D
 from test_repos_ledger_apply_import import _account, _apply
 from test_repos_ledger_loan_start import _terms
 
+from moolakata import words as msg
 from moolakata.importers.parsed import Row
 from moolakata.store.repos import ledger
 
@@ -23,5 +24,5 @@ def test_an_import_names_each_row_it_left_out_whole(unscoped):
         "kind": "deposit",
         "amount": "1500.50",
         "payee": "PAYMENT",
-        "reason": "A loan's payment cannot be dated before it starts (Oct 1, 2026).",
+        "reason": msg.text("date-before-loan", {"what": "payment", "start": "2026-10-01"}),
     }]  # fmt: skip

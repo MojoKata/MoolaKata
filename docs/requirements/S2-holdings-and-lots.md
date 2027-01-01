@@ -129,7 +129,7 @@
             its key, and given when the tag is made: the one it is made with, or, made without
             one, the next in turn: the count of tags its maker sees then (their private tags and the household's public ones), modulo the palette's
             size, so tags made one after another differ. A color that is none of the palette's
-            keys is refused, at the color (*Must be one of the palette's colors.*).
+            keys is refused, at the color (*Color must be one of the palette's colors*).
          2. **Changed on the Tags page** (S12.2.3.3), with the tag's color picker button
             (S17.3.10.9), by whoever may rename the tag (above): a
             public tag's by its maker or an admin, so everyone sees the color they chose; a
@@ -177,10 +177,11 @@
       or a spouse's that makes or ends a wash sale (S3.8), an account deleted, an account added
       to or left out of the tax book, a marriage recorded, a statement or a file imported. Once
       its changes are in, the closed books of the households it touched are worked out as they
-      were and as they would be. When it moves a closed year's realized gains, it is refused
-      with the years named (*This changes the realized gains of 2025, a year whose return is
-      filed*), and the dialog offers to make it anyway, saying the return may need amending (a
-      statement's review: **Import anyway**). A change that moves no closed year's gains (a
+      were and as they would be. When it moves a closed year's realized gains, it asks first,
+      naming each year's move (*Change the realized gains of 2025 by +$60.00, a year whose
+      return is filed? The return may need amending, and the tax book lists the change*), as
+      a save's question (S12.15.4, S13.8.11.5), whose answer makes it (a statement's review:
+      **Import It**). A change that moves no closed year's gains (a
       memo, a category) asks nothing. A write no one is there to answer (a file read in the
       background, a Connection's file, an option expiring on its own) is kept, and recorded as
       below.

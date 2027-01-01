@@ -4,9 +4,8 @@
 import * as msg from '../kit/words.js';
 import { useState } from 'preact/hooks';
 import { html } from '../app/html.js';
-import { said } from '../kit/amount.js';
 import { api } from '../api/client.js';
-import { andWords, date, today } from '../kit/format.js';
+import { date, today } from '../kit/format.js';
 import { useApi, useSubmit } from '../app/hooks.js';
 import { useTitle } from '../components/frame.js';
 import { Avatar, Failed, Loading } from '../kit/bits.js';
@@ -17,6 +16,7 @@ import {
   FormError,
   Input,
   KEPT_FIRST,
+  Refusal,
   Select,
   TypedInput,
 } from '../kit/fields.js';
@@ -30,7 +30,7 @@ import { NOT_AN_IMAGE, squareAvatar } from '../components/avatar-pick.js';
 import { copied, num } from '../kit/dec.js';
 import { Draft, Record as Rec } from '../app/draft.js';
 import { Icon } from '../kit/icon.js';
-import { DraftForm, RecField, saveNow, useDraft } from '../components/draft-form.js';
+import { DraftForm, RecField, saveAsking, saveNow, useDraft } from '../components/draft-form.js';
 import { asFields, birthdayError, DAY } from './gift-parts.js';
 import { MODEL_NAMES } from '../app/models.js';
 import { FIELDS } from '../api/fields.js';
@@ -146,7 +146,7 @@ export default function Profile() {
               ? html`<button type="button" class="btn sm" onClick=${() =>
                 rec.set('avatar', null)}>Remove</button>`
               : null}</div>
-          ${rec.error('avatar') ? html`<div class="err">${said(rec.error('avatar'))}</div>` : null}
+          ${rec.error('avatar') ? html`<${Refusal} error=${rec.error('avatar')} />` : null}
           <${RecField} rec=${rec} name="displayName" label="Display name" />
           <${RecField} rec=${zrec} name="timeZone" label="Time zone"
             options=${[
@@ -813,22 +813,13 @@ function Assumptions() {
       (e) => toast(e.message),
     );
   const remove = async () => {
+    // One the projections name is asked about by the save's own question, naming them
+    // (S6.3.2.3); any other asks before it is deleted (S12.16).
     const using = /** @type {string[]} */ (shown.usedBy || []);
-    const first = sets.find((x) => x.isDefault)?.name;
-    const sure = await confirmAction({
-      title: `Delete ${shown.name}?`,
-      detail: using.length
-        ? `${andWords(using)} ${
-          using.length > 1 ? 'use it: they will' : 'uses it: it will'
-        } follow your default, ${first}.`
-        : undefined,
-    });
-    if (!sure) return;
+    if (!using.length && !(await confirmAction({ title: `Delete ${shown.name}?` }))) return;
     const d = new Draft();
     d.remove(d.load(AsmRec, shown));
-    let o = await d.save();
-    // The question the server asks for projections that name it was the one just answered.
-    if (o.status === 'asks') o = await d.save({ confirmAsks: true });
+    const o = await saveAsking(d);
     if (o.status !== 'saved') return toast('Nothing was deleted.');
     toast(`${shown.name} deleted`);
     reread(FIRST);
@@ -900,7 +891,7 @@ function Assumptions() {
                             setClass(k, 'return')(ev.currentTarget.value)} />${err(
                               `classes.${k}.return`,
                             )
-                            ? html`<div class="err">${said(err(`classes.${k}.return`))}</div>`
+                            ? html`<${Refusal} error=${err(`classes.${k}.return`)} />`
                             : null}</td>
               <td class="num"><input class="in num" style=${{
                 maxWidth: '90px',
@@ -910,7 +901,7 @@ function Assumptions() {
                             setClass(k, 'volatility')(ev.currentTarget.value)} />${err(
                               `classes.${k}.volatility`,
                             )
-                            ? html`<div class="err">${said(err(`classes.${k}.volatility`))}</div>`
+                            ? html`<${Refusal} error=${err(`classes.${k}.volatility`)} />`
                             : null}</td>
             </tr>
           `
@@ -949,7 +940,43 @@ function Assumptions() {
               </${Field}>
               <div style=${{ margin: '-6px 0 12px' }}><button type="button" class="linklike"
                 onClick=${() => openDialog(BitcoinModels, {})}>Compare models</button></div>
-              </${DraftForm}>
+              <${Field} label="Draw Returns" id="draw-returns" error=${err('drawReturns')}>
+                <${Select} value=${f.drawReturns} onChange=${(/** @type {string} */ x) =>
+                  setF({ ...f, drawReturns: x })} options=${v.draws} />
+                </${Field}>
+                ${f.drawReturns === 'pastYears'
+                  ? html`
+                    <${SpanOfYears} span=${f.span || {}} err=${err} first=${v.pastFirst}
+                      last=${v.pastLast} onChange=${(/** @type {any} */ span) =>
+                        setF({ ...f, span })} />
+                  `
+                  : null}
+                </${DraftForm}>
+  `;
+}
+
+/**
+ * A set's Span of Years (S6.4.2.5): the first and last past year its runs draw from, each a
+ * whole year, a blank refused at Save (R3.11); the years shipped are their placeholders.
+ * @param {{ span: any, err: (k: string) => any, first: number, last: number,
+ *   onChange: (span: any) => void }} p
+ */
+function SpanOfYears({ span, err, first, last, onChange }) {
+  const put = (/** @type {string} */ k) => (/** @type {string} */ x) =>
+    onChange({ ...span, [k]: x === '' ? null : Number(x) });
+  return html`
+    <h4 style=${{ margin: '8px 0' }} data-help="span-of-years">Span of Years</h4>
+    ${err('span') ? html`<${Refusal} error=${err('span')} />` : null}
+    <div class="row">
+      <${Field} label="From" id="span-from" error=${err('span.from')}>
+        <${TypedInput} kind="count" value=${span.from ?? ''} placeholder=${String(first)}
+          onInput=${put('from')} />
+        </${Field}>
+        <${Field} label="To" id="span-to" error=${err('span.to')}>
+          <${TypedInput} kind="count" value=${span.to ?? ''} placeholder=${String(last)}
+            onInput=${put('to')} />
+          </${Field}>
+          </div>
   `;
 }
 

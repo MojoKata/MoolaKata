@@ -13,6 +13,7 @@ from test_accounts import add, new_account
 from test_budgets import cats
 
 from moolakata import clock, reimbursements
+from moolakata import words as msg
 from moolakata.reimbursements import Awaiting
 
 T0 = dt.datetime(2026, 10, 24, 15, 0, tzinfo=dt.UTC)
@@ -186,7 +187,7 @@ def test_a_transaction_is_paid_back_whole_or_by_its_parts_never_both(server, fro
         (
             "reimbursable",
             "reimbursable-twice",
-            "Must be paid back whole or by its parts, never both.",
+            msg.text("reimbursable-twice"),
         )
     ]
     t = split_txn(c, a, "2026-10-04", "-50.00", parts)

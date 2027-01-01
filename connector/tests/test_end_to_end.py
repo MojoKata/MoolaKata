@@ -11,7 +11,7 @@ from moolakata_connector import client
 from moolakata_connector.core import Core
 from server_conftest import make_user, sign_in
 
-from moolakata import ids
+from moolakata import ids, words
 
 BANK = "ofx.cu.example"
 BANK2 = "ofx2.cu.example"  # where the credit union moved its server
@@ -233,9 +233,7 @@ def test_keys_moolakata_cant_read_are_refused_in_its_words_and_nothing_is_kept(
     with pytest.raises(client.ServerError) as e:
         core.pair(code)
     assert e.value.code == "keys-invalid"
-    assert e.value.message == (
-        "The connector's keys cannot be read; update the connector and pair again."
-    )
+    assert e.value.message == words.text("keys-invalid")
     assert core.pairing is None and not (tmp_path / "data" / "pairing.json").exists()
     assert admin.get("/ui/api/settings/connector").json()["state"] == "pairing"
     monkeypatch.setattr(core_mod.keys, "new_sealing_key", made)

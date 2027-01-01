@@ -9,6 +9,7 @@ import socket
 import threading
 from pathlib import Path
 
+from . import texts
 from .client import ServerError
 from .vault import VaultError
 
@@ -69,7 +70,7 @@ def handle(core, request: dict) -> dict:
             return {"ok": True, **core.goes_to(request["id"])}
         if what == "connect":
             if "host" not in request:
-                return {"error": "confirm the host first: moolakata-connector connect <id>"}
+                return {"error": texts.text("host-unconfirmed")}
             core.connect(request["id"], request.get("credentials") or {}, request["host"])
             return {"ok": True}
         if what == "reset":
@@ -86,8 +87,13 @@ def ask(path: Path, request: dict) -> dict:
         try:
             c.connect(str(path))
         except OSError:
-            raise SystemExit(
-                f"the connector is not running (no socket at {path}); start it first"
-            ) from None
-        c.sendall(json.dumps(request).encode() + b"\n")
-        return json.loads(_recv(c))
+            raise SystemExit(texts.text("connector-not-running", {"path": str(path)})) from None
+        # A request the service drops (it could not read it, or it went down) closes the
+        # connection with no answer: the asker's write refused, the connection reset, or
+        # nothing read. The command line says so in its own words (S17.3.11), not a traceback.
+        try:
+            c.sendall(json.dumps(request).encode() + b"\n")
+            answer = json.loads(_recv(c))
+        except OSError, ValueError:
+            raise SystemExit(texts.text("connector-answer-missing")) from None
+        return answer

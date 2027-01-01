@@ -8,6 +8,7 @@ import datetime as dt
 
 import pytest
 
+from moolakata import words
 from moolakata.bitcoin import sources
 from moolakata.courier.client import CourierError
 
@@ -45,65 +46,78 @@ def test_a_well_formed_answer_is_taken_whole():
 @pytest.mark.parametrize(
     "bad, why",
     [
-        ([1], "it is not an object"),
-        (answer(height=True), "the chain's height is not a number"),
-        (answer(height=10**9), "the chain's height is not a number"),
-        (answer(addresses=[]), "it does not list addresses and transactions"),
-        (answer(transactions=None), "it does not list addresses and transactions"),
-        (answer(transactions={"A" * 64: tx()}), "a txid is not 64 hex digits"),
-        (answer(transactions={"a" * 64: []}), "a txid is not 64 hex digits"),
-        (answer(transactions={"a" * 64: tx(height=900_010)}), "a block is past the chain's height"),
-        (answer(transactions={"a" * 64: tx(height="1")}), "a block is past the chain's height"),
-        (answer(transactions={"a" * 64: tx(time=5)}), "a block's time is not one of the chain's"),
+        ([1], ("reason.bitcoin-not-object", {})),
+        (answer(height=True), ("reason.bitcoin-height", {})),
+        (answer(height=10**9), ("reason.bitcoin-height", {})),
+        (answer(addresses=[]), ("reason.bitcoin-unlisted", {})),
+        (answer(transactions=None), ("reason.bitcoin-unlisted", {})),
+        (answer(transactions={"A" * 64: tx()}), ("reason.bitcoin-txid", {})),
+        (answer(transactions={"a" * 64: []}), ("reason.bitcoin-txid", {})),
+        (answer(transactions={"a" * 64: tx(height=900_010)}), ("reason.bitcoin-block-past", {})),
+        (answer(transactions={"a" * 64: tx(height="1")}), ("reason.bitcoin-block-past", {})),
+        (answer(transactions={"a" * 64: tx(time=5)}), ("reason.bitcoin-block-time", {})),
         (
             answer(transactions={"a" * 64: tx(time=2**40)}),
-            "a block's time is not one of the chain's",
+            ("reason.bitcoin-block-time", {}),
         ),
-        (answer(transactions={"a" * 64: tx(fee=-1)}), "a fee is not whole sats"),
-        (answer(transactions={"a" * 64: tx(inputs={})}), "a transaction's inputs are not a list"),
+        (answer(transactions={"a" * 64: tx(fee=-1)}), ("reason.bitcoin-fee", {})),
+        (
+            answer(transactions={"a" * 64: tx(inputs={})}),
+            ("reason.bitcoin-side-not-list", {"side": "inputs"}),
+        ),
         (
             answer(transactions={"a" * 64: tx(outputs=[3])}),
-            "a transaction's outputs are not a list",
+            ("reason.bitcoin-side-not-list", {"side": "outputs"}),
         ),
-        (answer(transactions={"a" * 64: tx(outputs=[{"address": FIRST}])}), "an amount is missing"),
-        (answer(transactions={"a" * 64: tx(inputs=[{"address": FIRST}])}), "an amount is missing"),
+        (
+            answer(transactions={"a" * 64: tx(outputs=[{"address": FIRST}])}),
+            ("reason.bitcoin-amount-missing", {}),
+        ),
+        (
+            answer(transactions={"a" * 64: tx(inputs=[{"address": FIRST}])}),
+            ("reason.bitcoin-amount-missing", {}),
+        ),
         (
             answer(transactions={"a" * 64: tx(outputs=[{"address": 3, "sats": 1}])}),
-            "an address is not text",
+            ("reason.bitcoin-address-not-text", {}),
         ),
         (
             answer(transactions={"a" * 64: tx(outputs=[{"address": "x" * 101, "sats": 1}])}),
-            "an address is not text",
+            ("reason.bitcoin-address-not-text", {}),
         ),
         (
             answer(
                 transactions={"a" * 64: tx(outputs=[{"address": FIRST, "sats": 21 * 10**14 + 1}])}
             ),
-            "an amount is not whole sats of at most 21 million bitcoin",
+            ("reason.bitcoin-amount", {}),
         ),
         (
             answer(transactions={"a" * 64: tx(outputs=[{"address": FIRST, "sats": 1.0}])}),
-            "an amount is not whole sats of at most 21 million bitcoin",
+            ("reason.bitcoin-amount", {}),
         ),
-        (answer(addresses={CHANGE: ["a" * 64]}), "it names an address that was not asked about"),
-        (answer(addresses={FIRST: "a"}), "an address's transactions are not a list"),
+        (answer(addresses={CHANGE: ["a" * 64]}), ("reason.bitcoin-address-unasked", {})),
+        (answer(addresses={FIRST: "a"}), ("reason.bitcoin-address-txs", {})),
         (
             answer(addresses={FIRST: ["b" * 64]}),
-            "an address is listed with a transaction that does not touch it",
+            ("reason.bitcoin-tx-untouched", {}),
         ),
-        (answer(addresses={}), "a transaction is listed under none of the addresses asked about"),
+        (answer(addresses={}), ("reason.bitcoin-tx-unlisted", {})),
     ],
 )
 def test_an_answer_that_is_not_courier_s_plain_shape_is_refused_whole(bad, why):
     with pytest.raises(sources.SourceError) as e:
         sources.check(bad, [FIRST])
-    assert str(e.value) == f"Courier's answer could not be used: {why}."
+    code, values = why
+    assert e.value.code == "state.bitcoin-answer-unusable"
+    assert e.value.values == {"why": [words.entry(code, **values)]}
 
 
 def test_an_answer_listing_an_address_with_a_transaction_of_another_is_refused():
     other = answer(addresses={FIRST: ["a" * 64], CHANGE: ["a" * 64]})
-    with pytest.raises(sources.SourceError, match="does not touch it"):
+    with pytest.raises(sources.SourceError) as e:
         sources.check(other, [FIRST, CHANGE])
+    assert e.value.code == "state.bitcoin-answer-unusable"
+    assert e.value.values == {"why": [words.entry("reason.bitcoin-tx-untouched")]}
 
 
 def test_a_transaction_read_twice_keeps_what_either_knew_and_refuses_what_they_disagree_on():
@@ -118,8 +132,10 @@ def test_a_transaction_read_twice_keeps_what_either_knew_and_refuses_what_they_d
         sources.Read(1, NOW, [(OTHER, 7), (CHANGE, 5)], [(CHANGE, 3)], None),
         sources.Read(1, NOW, [(OTHER, 7), (FIRST, 6)], [(CHANGE, 3)], None),
     ):
-        with pytest.raises(sources.SourceError, match="read twice is not the same"):
+        with pytest.raises(sources.SourceError) as e:
             later.merged(clash)
+        assert e.value.code == "state.bitcoin-answer-unusable"
+        assert e.value.values == {"why": [words.entry("reason.bitcoin-read-twice")]}
 
 
 def test_a_fee_is_worked_out_when_courier_does_not_say_it_and_every_input_is_known():
@@ -198,50 +214,73 @@ def test_each_address_is_sent_once_in_batches_and_every_answer_is_the_history(mo
 
 
 def _error(code: str, message: str = "", **detail) -> CourierError:
-    return CourierError(code, message, 403, {"code": code, **detail})
+    return CourierError(code, 403, {"code": code, **detail}, said=message)
 
 
 @pytest.mark.parametrize(
     "error, kind, words",
     [
         (
-            _error("source-failed", "mempool.space answered 503."),
+            _error("bitcoin-source-http-refused", "mempool.space answered 503."),
             sources.SourceError,
-            "mempool.space answered 503.",
+            ("entry.words", {"words": "mempool.space answered 503."}),
         ),
-        (_error("source-failed"), sources.SourceError, "The explorer or node did not answer."),
+        (_error("source-silent"), sources.SourceError, ("state.bitcoin-no-answer", {})),
         (
-            _error("needs-credential", "set for old.lan", host="node.lan", bound="old.lan"),
+            _error("node-password-elsewhere", "set for old.lan", host="node.lan", bound="old.lan"),
             sources.SourceError,
-            "The Bitcoin node's password is not set for its host: enter it in Settings › Bitcoin.",
+            ("state.bitcoin-password-unset", {}),
         ),
         (
             _error("locked", "Courier is locked."),
             sources.SourceError,
-            "Courier is locked: it is unlocked at the server's next check.",
+            ("state.bitcoin-courier-locked", {}),
         ),
         (
-            CourierError("unreachable", "Courier cannot be reached at https://courier:37376."),
+            CourierError("unreachable", said="Courier cannot be reached at https://courier:37376."),
             sources.SourceError,
-            "Courier could not be reached: Courier cannot be reached at https://courier:37376.",
+            (
+                "state.bitcoin-courier-unreached",
+                {
+                    "why": [
+                        {
+                            "code": "entry.words",
+                            "values": {
+                                "words": "Courier cannot be reached at https://courier:37376."
+                            },
+                        }
+                    ]
+                },
+            ),
         ),
         (
-            _error("bitcoin-invalid", "A bitcoin call names its source."),
+            _error("bitcoin-source-missing", "A bitcoin call names its source."),
             sources.SourceError,
-            "Courier refused the read (bitcoin-invalid): A bitcoin call names its source.",
+            (
+                "state.bitcoin-courier-refused",
+                {
+                    "code": "bitcoin-source-missing",
+                    "why": [
+                        {
+                            "code": "entry.words",
+                            "values": {"words": "A bitcoin call names its source."},
+                        }
+                    ],
+                },
+            ),
         ),
     ],
 )
 def test_a_refusal_of_courier_s_is_the_wallets_failure_in_its_own_words(error, kind, words):
     got = sources._refused(error)
-    assert type(got) is kind and str(got) == words
+    assert type(got) is kind and (got.code, got.values) == words
 
 
 def test_a_changed_certificate_is_kept_only_as_a_fingerprint():
-    got = sources._refused(_error("certificate-changed", "changed", certificate="ab" * 32))
+    got = sources._refused(_error("certificate-untrusted", "changed", certificate="ab" * 32))
     assert isinstance(got, sources.CertificateChanged) and got.sha256 == "ab" * 32
-    hostile = sources._refused(_error("certificate-changed", "", certificate="<b>x</b>"))
-    assert hostile.sha256 == "" and str(hostile) == "The Electrum server's certificate changed."
+    hostile = sources._refused(_error("certificate-unconfirmed", "", certificate="<b>x</b>"))
+    assert hostile.sha256 == "" and hostile.code == "state.bitcoin-certificate-changed"
 
 
 @pytest.mark.parametrize(
@@ -286,22 +325,23 @@ def test_test_says_the_chains_height_and_an_electrum_servers_certificate(
 ):
     calls = Calls(lambda body: said)
     monkeypatch.setattr(sources.CourierSource, "_call", lambda src, body, *a: calls(body))
-    assert sources.CourierSource(None, cfg).test() == words
+    assert sources.CourierSource(None, cfg).test().plain() == words
     assert calls.bodies[0]["test"] is True
 
 
 def test_a_test_answer_that_is_no_height_is_refused(monkeypatch):
     for said in ([], {"height": -1}):
         monkeypatch.setattr(sources.CourierSource, "_call", lambda src, body, *a, s=said: s)
-        with pytest.raises(sources.SourceError, match="could not be used"):
+        with pytest.raises(sources.SourceError) as e:
             sources.CourierSource(None, sources.Config()).test()
+        assert e.value.code == "state.bitcoin-answer-unusable"
 
 
 def test_with_no_courier_confirmed_nothing_is_asked(server):
     src = sources.CourierSource(server, sources.Config())
     with pytest.raises(sources.WaitsForCourier) as e:
         src.history([FIRST])
-    assert str(e.value) == "Courier is not paired: pair it in Settings › Courier."
+    assert e.value.code == "state.bitcoin-courier-unpaired"
 
 
 def test_the_stubs_source_carries_the_servers_moment(monkeypatch):

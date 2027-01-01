@@ -29,6 +29,7 @@ import { NONE, tickedCount } from '../kit/grid/selection.js';
 import { Txn } from './txn-record.js';
 import { rowActions } from '../kit/grid/row-actions.js';
 import { later } from '../app/later.js';
+import * as msg from '../kit/words.js';
 
 // Drawn or opened only after the first paint: loaded by import() (S17.3.4).
 const TransactionDialog = later(
@@ -217,7 +218,7 @@ async function attachTo(t, done) {
   }
   const saved = await draft.save();
   if (saved.status === 'saved') done();
-  else toast(saved.status === 'refused' ? saved.message : 'The document was not attached');
+  else toast(saved.status === 'refused' ? saved.message : msg.text('document-not-attached'));
 }
 
 /**

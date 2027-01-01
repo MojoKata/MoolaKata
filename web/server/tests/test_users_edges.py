@@ -7,6 +7,7 @@ from edits import change, edit, make, new_id, saved
 from sqlalchemy import select
 
 from moolakata import ids, people
+from moolakata import words as msg
 from moolakata.auth import users as accounts
 from moolakata.ids import SYSTEM
 from moolakata.store.entities.links import Link
@@ -66,7 +67,7 @@ def test_a_linked_servers_user_is_not_one_an_admin_manages(server, admin_client)
         ann_id = ann.id
     for path in (f"/ui/api/users/{ann_id}/invitation", f"/ui/api/users/{ann_id}/two-step/reset"):
         r = admin_client.post(path)
-        assert (r.status_code, r.json()["code"]) == (404, "not-found"), path
+        assert (r.status_code, r.json()["code"]) == (404, "resource-not-found"), path
 
 
 def test_a_group_not_there_is_refused_as_not_found_in_its_words(admin_client):
@@ -74,7 +75,7 @@ def test_a_group_not_there_is_refused_as_not_found_in_its_words(admin_client):
     r = change(admin_client, "Group", gone, name="Family")
     assert r.status_code == 404, r.text
     assert [(e["field"], e["code"], e["message"], e["id"]) for e in r.json()["errors"]] == [
-        (None, "not-found", "Not found", gone["id"])
+        (None, "resource-not-found", msg.text("resource-not-found"), gone["id"])
     ]
 
 
@@ -111,7 +112,7 @@ def test_only_an_admin_puts_a_user_in_a_group_their_own_profile_included(server,
     p = amy.get("/ui/api/profile").json()
     r = change(amy, "User", p, groupIds={"add": [admins], "remove": []})
     assert r.status_code == 403, r.text
-    assert _errors(r) == [(None, "admins-only", "Only admins can do this.")]
+    assert _errors(r) == [(None, "admins-only", msg.text("admins-only"))]
     assert _row(admin_client, "amy")["groupIds"] == []
 
 
@@ -132,9 +133,7 @@ def test_an_admin_is_refused_another_users_profile_at_the_first_field_they_may_n
     make_user(server, "amy")
     r = change(admin_client, "User", _row(admin_client, "amy"), **fields)
     assert r.status_code == 403, r.text
-    assert _errors(r) == [
-        (at, "own-profile", "Cannot change this user's profile: it is theirs to change.")
-    ]
+    assert _errors(r) == [(at, "profile-user-only", msg.text("profile-user-only"))]
 
 
 def test_each_user_switched_off_in_one_save_has_their_pages_told(server, admin_client, monkeypatch):
@@ -176,7 +175,7 @@ def test_the_admins_keep_their_name_and_stay_active_whatever_the_password(server
     an admin, so it is refused as such, not asked the password again (S13.7.2)."""
     admins = _group_row(admin_client, "Admins")
     stale(server)
-    words = "Cannot rename the Admins group or make it inactive: it is built in."
+    words = msg.text("admins-group-built-in")
     for fields, at in (({"name": "Bosses"}, "name"), ({"active": False}, "active")):
         r = change(admin_client, "Group", admins, **fields)
         assert r.status_code == 422, r.text

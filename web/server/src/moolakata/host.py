@@ -158,7 +158,14 @@ def client(config: Config, timeout: float = 30):
 
 
 def detail(r) -> str:
+    """A refusal's words for the command line: one of the phrase it asked for said as at its
+    field (*Recovery phrase must be this server's key*, S15.4), any other as the server said
+    it."""
     try:
-        return r.json().get("detail") or r.text
+        body = r.json()
     except ValueError:
         return r.text
+    errors = body.get("errors") or [] if isinstance(body, dict) else []
+    if errors and all(e.get("field") == "phrase" and e.get("message") for e in errors):
+        return "; ".join(e["message"] for e in errors)
+    return (body.get("detail") if isinstance(body, dict) else None) or r.text

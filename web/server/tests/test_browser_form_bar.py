@@ -10,6 +10,8 @@ import pytest
 from browser import signed_in, wait
 from playwright.sync_api import expect
 
+from moolakata import words as msg
+
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("form_bar")]
 
 EMAIL = "form.card:has(h3:text-is('Email (SMTP)'))"
@@ -30,7 +32,7 @@ def answering(page, status: int, body_of) -> None:
 def refused(
     errors,
     code: str = "save-refused",
-    detail: str = "Nothing was saved: not every change is accepted.",
+    detail: str = msg.text("save-refused"),
 ):
     return lambda ops: {"status": 422, "code": code, "detail": detail, "errors": errors(ops)}
 
@@ -69,8 +71,8 @@ def test_a_settings_save_refused_whole_is_in_the_bar_until_its_x_or_the_next_sav
          "message": "A setting this form does not hold."}]))  # fmt: skip
     page.click(f"{EMAIL} button.primary")
     wait(page, f"{EMAIL} .info-bar", problems)
-    # Away from its field, followed by the field its words do not name (S12.15.4).
-    bar_under_heading(page, EMAIL, "A setting this form does not hold. [value]")
+    # Words of no subject (none of the table's, here) as they are, never a label after them.
+    bar_under_heading(page, EMAIL, "A setting this form does not hold.")
     assert [p for p in problems if not p.startswith(("403 for", "422 for"))] == []
     page.unroute_all(behavior="ignoreErrors")
     page.close()
@@ -102,7 +104,7 @@ def test_a_profile_refused_whole_or_at_a_field_it_doesnt_draw_is_in_the_bar(brow
     page.fill("#f-display-name", name + " B")
     answering(page, 403, lambda ops: {
         "status": 403, "code": "read-only",
-        "detail": "Nothing was saved: not every change is accepted.",
+        "detail": msg.text("save-refused"),
         "errors": [{"id": ops[0]["id"], "field": None, "code": "read-only",
                     "message": "This profile is read only."}]})  # fmt: skip
     page.click(f"{PROFILE} button.primary")

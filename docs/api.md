@@ -8,7 +8,7 @@ the conventions, S10.9 agents); this page says how to use them.
 | `/ui/api`   | the browser app                         | the session cookie (S13.7.1)         |
 | `/mcp`      | an AI assistant, read only (S10.9)      | an access token made in Profile      |
 
-`/link` is the protocol between linked servers (`docs/link-protocol.md`), and `/connector/v1`
+`/link` is the protocol between linked servers (`docs/link-protocol.md`), and `/connector/v2`
 the one between the paired MoolaKata Connector and this server (`docs/connector/protocol.md`);
 each is signed, and neither takes a session or a token.
 
@@ -39,8 +39,8 @@ The browser app's API. It changes with the app and carries no version of its own
   `delete`), and applies them all in one transaction or none (S13.8.11). A create names its id,
   made by the caller (`schema.md` §2). A refusal lists every error with the record's `id` and
   `field`; a stale version answers 412 for the whole save; a save that asks first answers 409
-  `confirm-needed` with the questions, and goes ahead when sent again with each `{code, id}` in
-  `confirm`.
+  `confirmation-needed` with its questions in `confirm`, and goes ahead when sent again with
+  each answered, `{recordId, code, answer}`, in `confirmation` (S13.8.11.5).
 - **The rest of the conventions** (resources, errors as `application/problem+json`, status
   codes, jobs for long work, `Idempotency-Key`, visibility) are in S13.8.
 

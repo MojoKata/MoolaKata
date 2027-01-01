@@ -38,7 +38,7 @@ STATUS = {
     "type-unsupported": 415,
     "limit": 429,
     "busy": 429,
-    "not-found": 404,
+    "resource-not-found": 404,
     "too-large": 413,
     "server-error": 500,
 }
@@ -144,7 +144,7 @@ class Gate:
         """Signed when the call carried a nonce, so the caller can tell a refusal from a
         forgery; unsigned only for one refused before its headers could be read as a call."""
         status = STATUS.get(e.code, 403)
-        body = {"code": e.code, "message": e.message}
+        body = e.answer()
         if e.code == "protocol-unsupported":
             body["protocols"] = sorted(self.kind.supported)  # those it speaks, for the caller
         headers = {"Retry-After": str(max(1, math.ceil(e.retry_after)))} if e.retry_after else None
@@ -161,15 +161,15 @@ class Gate:
             # A call without its headers is refused (link-protocol.md §3.2), its protocol among
             # them: never read as speaking this server's own.
             raise signing.Refused(
-                "unsigned",
-                f"Must name the protocol it speaks ({self.kind.scheme.h('Protocol')}).",
+                "unsigned", reason="call-protocol-unnamed", header=self.kind.scheme.h("Protocol")
             )
         if not spoken.isdigit() or int(spoken) not in self.kind.supported:
             raise signing.Refused(
                 "protocol-unsupported",
-                f"Unsupported protocol: this server speaks {self.kind.name} "
-                f"{', '.join(map(str, self.kind.supported))}; yours sent {spoken}. The older "
-                "side needs updating.",
+                reason="call-protocol-unsupported",
+                name=self.kind.name,
+                protocols=", ".join(map(str, self.kind.supported)),
+                spoken=spoken[:20],
             )
         return int(spoken)
 
@@ -187,13 +187,13 @@ class Gate:
         address = ratelimit.address_key(request.client.host if request.client else None)
         wait = unknown.wait(address)
         if wait:
-            raise Unsigned("limit", "Too many calls from this address: try again later.", wait)
+            raise Unsigned("limit", wait, reason="address-calls-too-many", seconds=math.ceil(wait))
         try:
             protocol = self._protocol(request)
             digest = request.headers.get(kind.digest, "")
             if len(digest) != 64 or digest.strip("0123456789abcdef"):
                 raise signing.Refused(
-                    "unsigned", f"Must name its body's SHA-256 ({kind.scheme.h('Body-SHA256')})."
+                    "unsigned", reason="call-digest-unnamed", header=kind.scheme.h("Body-SHA256")
                 )
             path = request.url.path + (f"?{request.url.query}" if request.url.query else "")
             caller = signing.verify_request(
@@ -211,7 +211,8 @@ class Gate:
             if media(request.headers) not in takes:
                 raise signing.Refused(
                     "type-unsupported",
-                    f"Unsupported body: this call's body must be {' or '.join(takes)}.",
+                    reason="call-body-type-unsupported",
+                    types=" or ".join(takes),
                 )
         except signing.Refused:
             unknown.hit(address)  # never against the key the call names
@@ -221,13 +222,14 @@ class Gate:
         else:
             wait = kind.limit(srv).hit(counted)
             if wait:
-                raise signing.Refused("limit", "Too many calls: try again in a moment.", wait)
+                seconds = math.ceil(wait)
+                raise signing.Refused("limit", wait, reason="calls-too-many", seconds=seconds)
         try:
             length = int(request.headers.get("content-length") or 0)
         except ValueError:
             length = 0
         if max_body is not None and length > max_body:
-            raise signing.Refused("too-large", f"This call's body is at most {max_body} bytes.")
+            raise signing.Refused("too-large", reason="call-body-too-large", most=max_body)
         asked = signing.Asked(caller.nonce, signing.fingerprint(caller.public), digest)
         call = Call(srv, request, caller, found, b"", protocol, asked)
         h = hashlib.sha256()
@@ -238,16 +240,14 @@ class Gate:
             async for chunk in request.stream():
                 size += len(chunk)
                 if max_body is not None and size > max_body:
-                    raise signing.Refused(
-                        "too-large", f"This call's body is at most {max_body} bytes."
-                    )
+                    raise signing.Refused("too-large", reason="call-body-too-large", most=max_body)
                 h.update(chunk)
                 chunks.append(chunk)
             call.body = b"".join(chunks)
         if h.hexdigest() != digest:
             if call.file is not None:
                 call.file.unlink(missing_ok=True)
-            raise signing.Refused("bad-signature", "The body is not the one the call signed.")
+            raise signing.Refused("bad-signature", reason="call-body-forged")
         return call
 
     def route(
@@ -280,10 +280,7 @@ class Gate:
                     log.exception("a signed call failed: %s", request.url.path)
                     return self.refusal(
                         request,
-                        signing.Refused(
-                            "server-error",
-                            "Cannot answer: this call failed here, and it is logged.",
-                        ),
+                        signing.Refused("server-error", reason="call-failed"),
                     )
                 finally:
                     if call.file is not None:

@@ -2,11 +2,12 @@
 // (S7.9.3): shared by the transaction dialog and the trade dialog, which record buys and sales
 // alike.
 import { useEffect } from 'preact/hooks';
+import { Refusal } from '../kit/fields.js';
 import { html } from '../app/html.js';
 import { useList } from '../app/hooks.js';
 import { Record } from '../app/draft.js';
 import { FIELDS } from '../api/fields.js';
-import { Amt, said } from '../kit/amount.js';
+import { Amt } from '../kit/amount.js';
 import { Dec } from '../kit/dec.js';
 import { quantity } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
@@ -186,7 +187,7 @@ export function LotPicks({ t, draft, saleId }) {
             },
           ]} />
       `}
-      ${refused ? html`<div class="err">${said(refused)}</div>` : null}
+      ${refused ? html`<${Refusal} error=${refused} />` : null}
       <div class=${'small ' + (over ? 'err' : 'dim')} role="status">${state}</div>
     </fieldset>
   `;

@@ -36,7 +36,9 @@ class Connection(Record):
     driver: str
     label: str
     state: str
-    message: str | None = None
+    messageCode: str | None = None
+    messageValues: str = "{}"
+    messageText: str | None = None
     lastRunAt: dt.datetime | None = None
     lastRunAdded: int | None = None
     institutionAccounts: str = "[]"

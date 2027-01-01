@@ -10,6 +10,8 @@ from browser import SAVED_TOAST, made, signed_in, wait
 from edits import change, create, make
 from playwright.sync_api import expect
 
+from moolakata import words as msg
+
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("gift-cost-lines")]
 
 DIALOG = ".dialog"
@@ -119,9 +121,9 @@ def test_a_quantity_of_none_or_more_than_is_left_is_refused_and_done_waits(brows
     # Ticked, its Qty is all that is left (as its Left, 3); refused, the cell is marked.
     qty = markers.locator("[role=gridcell]", has_text="3").last
     for typed, why in (
-        ("", "This field is required."),
-        ("0", "Must be more than none."),
-        ("5", "At most 3: the rest is another gift's."),
+        ("", msg.text("gift-quantity-required")),
+        ("0", msg.text("gift-quantity-not-positive")),
+        ("5", msg.text("gift-quantity-over", {"most": "3"})),
     ):
         qty.dblclick()
         field = top.get_by_role("textbox", name="How many of MARKERS")

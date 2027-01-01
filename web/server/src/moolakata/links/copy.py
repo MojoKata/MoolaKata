@@ -43,21 +43,19 @@ class CopyError(Exception):
     # Every code it is made with: the routes answer them, so the OpenAPI document lists them
     # (S13.8.3).
     CODES = (
-        "key-exists",
-        "link-not-active",
-        "no-key",
-        "not-found",
-        "not-named",
-        "too-many-tries",
-        "too-many-wrong",
-        "words-wrong",
+        "copy-key-exists",
+        "copy-key-missing",
+        "copy-link-inactive",
+        "copy-tries-above-maximum",
+        "copy-tries-too-many",
+        "copy-unshared",
+        "copy-words-wrong",
+        "link-not-found",
     )
 
-    def __init__(self, code: str, message: str, wait: float = 0):
-        super().__init__(message)
-        self.code = code
-        self.message = message
-        self.wait = wait
+    def __init__(self, code: str, wait: float = 0, **values) -> None:
+        super().__init__(code)
+        self.code, self.wait, self.values = code, wait, values
 
 
 def _derive(copy_key: bytes, label: bytes) -> bytes:
@@ -192,19 +190,13 @@ class Copies:
         until = self.waiting.get((link_id, user_id), 0)
         if until > now:
             raise CopyError(
-                "too-many-wrong",
-                "Five wrong tries in a row: wait 15 minutes before trying again.",
-                until - now,
+                "copy-tries-too-many", until - now, n=WRONG_IN_A_ROW, pause=WAIT_SECONDS
             )
         q = self.tries[link_id]
         while q and now - q[0] >= 3600:
             q.popleft()
         if len(q) >= PER_HOUR:
-            raise CopyError(
-                "too-many-tries",
-                "This copy has had 20 tries in the last hour: try again later.",
-                3600 - (now - q[0]),
-            )
+            raise CopyError("copy-tries-above-maximum", 3600 - (now - q[0]), most=PER_HOUR)
         q.append(now)
 
     def unlock(
@@ -223,7 +215,7 @@ class Copies:
                 if n >= WRONG_IN_A_ROW:
                     self.waiting[(link_id, user_id)] = self.clock() + WAIT_SECONDS
                     self.wrong[(link_id, user_id)] = 0
-                raise CopyError("words-wrong", "Those are not this copy's words.")
+                raise CopyError("copy-words-wrong")
             self.wrong.pop((link_id, user_id), None)
             if link_id in self.open:
                 self.open[link_id].used = self.clock()

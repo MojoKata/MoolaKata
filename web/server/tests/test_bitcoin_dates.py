@@ -18,6 +18,7 @@ from sqlalchemy import select
 from test_bitcoin_sync import deep
 
 from moolakata import clock, ids, timezones, user_zones
+from moolakata import words as msg
 from moolakata.bitcoin import sync
 from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Lot, Transaction
@@ -236,8 +237,10 @@ def test_a_correction_dates_again_and_asks_first_at_a_filed_year(server, jane):
     assert (rows["sell"].price, rows["sell"].amount) == (D("60000"), D("7.20"))
     book = _close_2026(jane)
     r = _since(jane, "America/New_York", "2026-12-01")
-    assert r.status_code == 409 and [a["code"] for a in r.json()["asks"]] == ["closed-year"]
-    assert "2026" in r.json()["asks"][0]["message"]
+    assert r.status_code == 409 and [a["code"] for a in r.json()["confirm"]] == [
+        "question.filed-gains-changed"
+    ]
+    assert "2026" in r.json()["confirm"][0]["text"]
     assert _dates(server, w)["transfer-out"] == DEC31, "nothing changed until confirmed"
     with server.db.read(unscoped="test") as s:
         assert s.get(User, _me(jane)).timeZone == "America/Los_Angeles"
@@ -336,7 +339,7 @@ def test_since_when_is_refused_blank_or_in_the_future(server, jane):
     a day ahead is not."""
     for zone, since, field, code in (
         ("America/New_York", None, "since", "since-required"),
-        ("America/New_York", "2027-03-02", "since", "since-future"),
+        ("America/New_York", "2027-03-02", "since", "since-in-future"),
         ("America/New_York", "1899-12-31", "since", "since-invalid"),
         ("Mars/Olympus", "2027-03-01", "timeZone", "zone-invalid"),
     ):
@@ -345,13 +348,13 @@ def test_since_when_is_refused_blank_or_in_the_future(server, jane):
         (e,) = r.json()["errors"]
         assert (e["field"], e["code"]) == (field, code)
     words = {e["code"]: e["message"] for e in _since(jane, "UTC", None).json()["errors"]}
-    assert words == {"since-required": "This field is required."}
+    assert words == {"since-required": msg.text("since-required")}
     r = _since(jane, "UTC", "1899-12-31")
-    assert r.json()["errors"][0]["message"] == "Must be a date from 1900 on."
+    assert r.json()["errors"][0]["message"] == msg.text("since-invalid")
     r = _since(jane, "America/New_York", "2027-03-02")
-    assert r.json()["errors"][0]["message"] == "Must be today or earlier."
+    assert r.json()["errors"][0]["message"] == msg.text("since-in-future")
     r = _since(jane, "Mars/Olympus", "2027-03-01")
-    assert r.json()["errors"][0]["message"] == "Must be a time zone from the list."
+    assert r.json()["errors"][0]["message"] == msg.text("zone-invalid")
     # Kiritimati is UTC+14: it is already Mar 2 there.
     saved(_since(jane, "Pacific/Kiritimati", "2027-03-02"))
 
@@ -366,7 +369,7 @@ def test_a_time_zone_from_a_date_is_replaced_never_changed_and_its_users_alone(s
         assert (e["field"], e["code"], e["message"]) == (
             None,
             "time-zone-kept",
-            "Cannot change this time zone: choose another one, from a date, to replace it.",
+            msg.text("time-zone-kept"),
         )
     make_user(server, "john")
     john = sign_in(server, "john")
@@ -399,7 +402,7 @@ def test_a_blank_time_zone_is_refused_at_its_field_never_read_as_auto(server, ja
     assert (e["field"], e["code"], e["message"]) == (
         "timeZone",
         "zone-invalid",
-        "Must be a time zone from the list.",
+        msg.text("zone-invalid"),
     )
 
 
@@ -424,7 +427,7 @@ def test_a_time_zone_entry_is_editable_only_live_and_by_its_own_user(server, jan
                 profile._zone_editable(ctx(s), record_id)
             assert (e.value.status, e.value.code, e.value.detail, e.value.errors) == (
                 404,
-                "not-found",
-                "Not found",
+                "resource-not-found",
+                msg.text("resource-not-found"),
                 [],
             ), record_id

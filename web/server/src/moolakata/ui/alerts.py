@@ -9,7 +9,7 @@ from fastapi.responses import Response
 from .. import alerts
 from ..errors import Problem
 from ..store.entities.users import User
-from .conventions import ExactRoute, Model
+from .conventions import ExactRoute, Model, SaidText
 from .deps import Caller, caller, server
 
 router = APIRouter(prefix="/ui/api", route_class=ExactRoute, tags=["alerts"])
@@ -18,8 +18,10 @@ router = APIRouter(prefix="/ui/api", route_class=ExactRoute, tags=["alerts"])
 class AlertRow(Model):
     id: str
     kind: str
-    title: str
-    about: str
+    # Its words, made from their code and values while the table makes them, else as they
+    # were made when it was raised (S17.3.11).
+    title: SaidText
+    about: SaidText | None
     link: str | None
     fix: str | None
     # A fix made from the alert itself, beside its link: its label, and the path it deletes.
@@ -28,7 +30,7 @@ class AlertRow(Model):
     icon: str
     openedAt: dt.datetime
     resolvedAt: dt.datetime | None
-    resolution: str | None
+    resolution: SaidText | None
     forAdmins: bool
 
 
@@ -47,8 +49,8 @@ def list_alerts(request: Request, c: Caller = Depends(caller)):
             AlertRow(
                 id=a.id,
                 kind=a.kind,
-                title=a.title,
-                about=a.about,
+                title=alerts.title_of(a),
+                about=alerts.about_of(a),
                 link=a.link,
                 fix=a.fix,
                 act=alerts.act(a)[0],
@@ -56,7 +58,7 @@ def list_alerts(request: Request, c: Caller = Depends(caller)):
                 icon=a.icon,
                 openedAt=a.openedAt,
                 resolvedAt=a.resolvedAt,
-                resolution=a.resolution,
+                resolution=alerts.resolution_of(a),
                 forAdmins=a.userId is None,
             )
             for a, st in s.execute(alerts.visible(c.id, c.admin)).all()
@@ -80,7 +82,7 @@ def dismiss(alert_id: str, request: Request, c: Caller = Depends(caller)):
     srv = server(request)
     with srv.db.tx(user=c.id) as s:
         if not alerts.dismiss(s, c.id, c.admin, alert_id):
-            raise Problem(404, "alert-not-open")
+            raise Problem(404, "alert.not-open")
     return Response(status_code=204)
 
 

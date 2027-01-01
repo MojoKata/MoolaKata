@@ -122,10 +122,13 @@ def test_a_false_or_cut_off_answer_gives_nothing(server, courier, tmp_path, setu
 
 
 def test_a_refusal_is_courier_s_own_once_its_signature_checks(server, courier, tmp_path):
-    courier.status, courier.refusal = 403, {"code": "not-published", "message": "Not published."}
+    courier.status, courier.refusal = (
+        403,
+        {"code": "release-not-published", "message": "Not published."},
+    )
     with pytest.raises(CourierError) as e:
         take(server, courier, tmp_path)
-    assert (e.value.code, e.value.message) == ("not-published", "Not published.")
+    assert (e.value.code, e.value.message) == ("release-not-published", "Not published.")
     courier.sign = False
     with pytest.raises(CourierError) as e:
         take(server, courier, tmp_path)

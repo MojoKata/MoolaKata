@@ -24,7 +24,7 @@ BASE = {
     "sealingSignature": None, "pinnedAddress": None, "addressMoved": False, "locked": False,
     "wrongKey": False, "lockedAlert": False,
     "pairedAt": NOW, "pairedBy": "Jane Doe", "confirmedAt": NOW, "confirmedBy": "Jane Doe",
-    "lastHeardAt": NOW, "silentForSeconds": None, "lastError": None, "lastErrorText": None,
+    "lastHeardAt": NOW, "silentForSeconds": None, "lastFailure": None, "lastError": None,
     "courierVersion": "1.7.0",
     "protocol": 1, "codeExpiresAt": None, "jobs": [], "hosts": [], "credentials": [],
 }  # fmt: skip
@@ -86,7 +86,7 @@ def test_each_state_reads_as_its_pill_with_why_in_its_tooltip(page):
     expect(pill(page)).to_have_text("not confirmed")
     expect(page.locator(CARD)).to_contain_text("Fingerprints not compared yet")
     # Paired and unlocked: its version and protocol; never heard from, with why.
-    shown(page, lastHeardAt=None, lastError="unreachable")
+    shown(page, lastHeardAt=None, lastFailure="unreachable")
     expect(pill(page)).to_have_text("paired · unlocked")
     card = page.locator(CARD)
     expect(card).to_contain_text("version 1.7.0")
@@ -189,7 +189,7 @@ def test_a_pairing_that_cannot_reach_courier_shows_why_until_it_answers(
     answers."""
     pairing = {"state": "pairing", "via": "folder", "codeExpiresAt": NOW, "fingerprint": None,
                "confirmedAt": None}  # fmt: skip
-    shown(page, **pairing, lastError=code, lastErrorText=text)
+    shown(page, **pairing, lastFailure=code, lastError=text)
     expect(pill(page)).to_have_text("pairing")
     row = page.locator(CARD).locator(".list-item", has_text="Courier").first
     error = row.locator(".pill")
@@ -200,7 +200,7 @@ def test_a_pairing_that_cannot_reach_courier_shows_why_until_it_answers(
     assert row.get_attribute("data-help") == "courier-error"
     shown(page, **pairing)
     expect(page.locator(CARD).locator(".list-item", has_text="Courier")).to_have_count(0)
-    shown(page, lastError=code, lastErrorText=text)
+    shown(page, lastFailure=code, lastError=text)
     heard = page.locator(CARD).locator(".list-item", has_text="Last heard from").locator(".pill")
     expect(heard).to_have_text(words)
     expect(heard).to_have_attribute("data-tip", tip)
@@ -261,10 +261,14 @@ def test_confirm_says_it_is_done_or_why_not(page):
     ).to_be_visible()
     assert len(sent) == 1
     page.unroute("**/ui/api/settings/courier/confirm")
-    no = {"code": "courier-refused", "detail": "Not taken by Courier: no store here."}
+    no = {
+        "code": "store-missing",
+        "detail": "Store not opened: Courier has no store (pair it again)",
+    }
     answered(page, "confirm", no, 502)
     page.locator(CARD).get_by_role("button", name="Confirm").click()
-    expect(page.locator('.toast:has-text("Not taken by Courier: no store here.")')).to_be_visible()
+    words = no["detail"]
+    expect(page.locator(f'.toast:has-text("{words}")')).to_be_visible()
     page.unroute("**/ui/api/settings/courier/*")
     page.problems[:] = [p for p in page.problems if not p.startswith("502 for ")]
     assert page.problems == []
@@ -308,7 +312,9 @@ def test_the_pairing_code_is_shown_for_couriers_page_and_copied(page):
     page.unroute("**/ui/api/settings/courier/*")
     # Nothing paired: no warning; a code refused says why, and nothing can be copied.
     shown(page, state="none", fingerprint=None)
-    answered(page, "pairings", {"code": "no-address", "detail": "No address to put in it."}, 409)
+    answered(
+        page, "pairings", {"code": "link-address-unset", "detail": "No address to put in it."}, 409
+    )
     page.locator(CARD).get_by_role("button", name="Pair…").click()
     expect(dialog.locator(".notice.bad")).to_contain_text("No address to put in it.")
     expect(dialog).not_to_contain_text("Pairing replaces")

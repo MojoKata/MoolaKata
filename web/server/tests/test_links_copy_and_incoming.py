@@ -5,12 +5,14 @@ the shares it brings in and sends, oldest first, and what an invitation or a joi
 import datetime as dt
 import json
 
+import kept_words as kept
 import pytest
 from conftest import make_user, sign_in
 from copyview import copy_engine
 from sqlalchemy import event, select
 
 from moolakata import clock, ids
+from moolakata import words as msg
 from moolakata.ids import SYSTEM
 from moolakata.links import copies
 from moolakata.store.entities.links import Link, LinkedItem
@@ -331,8 +333,8 @@ def test_a_link_shows_its_peer_its_times_its_sync_and_its_people_there_by_name(
                 address="https://parents.test", peerKey=keys.b64(key), peerVersion="0.4.1",
                 peerBuild="b" * 64,
                 peerProtocol=1, codeExpiresAt=T0 - 29 * day,  # its code's, joined since
-                lastOkAt=T0 - 2 * hour, lastError="parents.test did not answer",
-                failingSince=T0 - hour, refusal="a change from the future",
+                lastOkAt=T0 - 2 * hour, **kept.columns("lastError", "parents.test did not answer"),
+                failingSince=T0 - hour, **kept.columns("refusal", "a change from the future"),
                 peerRefusal="a directory too long", createdAt=T0 - 30 * day,
                 syncFrom=dt.date(2020, 1, 2), syncThrough=dt.date(2026, 5, 1),
                 syncRecords=1200, syncRecordsTotal=5000, syncFileBytes=10,
@@ -379,8 +381,10 @@ def test_a_link_shows_its_peer_its_times_its_sync_and_its_people_there_by_name(
                         "uploadedAt": None, "pickedBy": None, "pickedAt": None, "choices": [],
                         "noArch": None},
             "peerProtocol": 1, "codeExpiresAt": None, "lastOkAt": _iso(T0 - 2 * hour),
-            "lastError": "parents.test did not answer", "failingSince": _iso(T0 - hour),
-            "refusal": "a change from the future", "peerRefusal": "a directory too long",
+            "lastError": kept.answered("parents.test did not answer"),
+            "failingSince": _iso(T0 - hour),
+            "refusal": kept.answered("a change from the future"),
+            "peerRefusal": "a directory too long",
             "createdAt": _iso(T0 - 30 * day), "endedAt": None, "pausedUntil": None,
             "syncFrom": "2020-01-02", "syncThrough": "2026-05-01", "syncRecords": 1200,
             "syncRecordsTotal": 5000, "syncFileBytes": 10, "syncFileBytesTotal": 40,
@@ -427,7 +431,8 @@ def _refused(r, status: int, field: str | None, code: str, words: str) -> None:
     assert r.status_code == status, r.text
     body = r.json()
     assert (body["code"], body["detail"]) == (code, words)
-    assert body["errors"] == [{"field": field, "code": code, "message": words}]
+    got = [{k: e[k] for k in ("field", "code", "message")} for e in body["errors"]]
+    assert got == [{"field": field, "code": code, "message": words}]
 
 
 def test_a_link_code_that_isnt_one_is_refused_at_the_code(admin_client):
@@ -435,9 +440,9 @@ def test_a_link_code_that_isnt_one_is_refused_at_the_code(admin_client):
     code, in words saying which."""
     join = "/ui/api/settings/links/join"
     _refused(admin_client.post(join, json={"code": "hello"}), 422, "code", "code-invalid",
-             "That is not a link code: it starts mkl1.")  # fmt: skip
+             msg.text("link-code-not-one"))  # fmt: skip
     _refused(admin_client.post(join, json={"code": "mkl1.!!"}), 422, "code", "code-invalid",
-             "The link code is damaged: copy it again whole.")  # fmt: skip
+             msg.text("link-code-damaged"))  # fmt: skip
 
 
 def test_an_invitation_with_no_address_to_reach_this_server_is_refused_as_a_whole(
@@ -445,9 +450,13 @@ def test_an_invitation_with_no_address_to_reach_this_server_is_refused_as_a_whol
 ):
     """S11.1: an invitation needs this server's link address, for the other server to reach it:
     without one it is refused as a whole, at no field, in words saying what to set."""
-    _refused(admin_client.post("/ui/api/settings/links/invitations"), 422, None, "no-address",
-             "Set this server's link address (or its public URL) first, so the other server "
-             "can reach it.")  # fmt: skip
+    _refused(
+        admin_client.post("/ui/api/settings/links/invitations"),
+        422,
+        None,
+        "link-address-unset",
+        msg.text("link-address-unset"),
+    )
 
 
 def test_joining_a_server_that_doesnt_answer_is_refused_as_a_bad_gateway(
@@ -464,7 +473,8 @@ def test_joining_a_server_that_doesnt_answer_is_refused_as_a_bad_gateway(
     Wire().install(monkeypatch)  # a network on which no server answers
     code = manage.encode_code("https://far.test", "0" * 64, "secret")
     _refused(admin_client.post("/ui/api/settings/links/join", json={"code": code}), 502, None,
-             "unreachable", "https://far.test did not answer (ConnectError).")  # fmt: skip
+             "unreachable", msg.text("link-unreached", {"address": "https://far.test",
+                                                        "kind": "ConnectError"}))  # fmt: skip
 
 
 def test_a_change_to_a_link_answers_the_link_with_its_copy_and_what_it_sends(
@@ -504,7 +514,7 @@ def test_a_link_gone_by_the_time_a_change_answers_is_not_found(server, fixed):
         assert (e.value.status, e.value.code, e.value.detail) == (
             404,
             "link-not-found",
-            "No such link.",
+            msg.text("link-not-found"),
         ), link_id
 
 
@@ -521,16 +531,16 @@ def test_an_access_key_is_refused_for_a_link_not_there_with_one_or_not_active(
         r = admin_client.post(f"/ui/api/settings/links/{link_id}/copy-key")
         return r.status_code, r.json()["code"], r.json()["detail"]
 
-    assert refused(ids.new_id("Link")) == (404, "link-not-found", "No such link.")
+    assert refused(ids.new_id("Link")) == (404, "link-not-found", msg.text("link-not-found"))
     assert refused(keyed) == (
         409,
-        "key-exists",
-        "This copy has its access key. Reset copy makes a new one.",
+        "copy-key-exists",
+        msg.text("copy-key-exists", {}),
     )
     assert refused(pending) == (
         422,
-        "link-not-active",
-        "Only an active or paused link's copy has an access key.",
+        "copy-link-inactive",
+        msg.text("copy-link-inactive", {}),
     )
 
 

@@ -12,6 +12,7 @@ from moolakata import ids
 from moolakata.ids import SYSTEM
 from moolakata.importers.parsed import ParsedFile, Row, Security
 from moolakata.options import adjust, contract, contract_of
+from moolakata.said import Said
 from moolakata.store.entities.accounts import Account, Instrument, Transaction
 from moolakata.store.repos import ledger
 
@@ -82,8 +83,10 @@ def test_an_adjusted_root_is_named_only_against_the_contract_it_adjusts(book):
     _hold(book, fdx)
     got = _import(book, securities=[_option("FDX1261218C00250000")], name="g.ofx")
     assert got.warnings == [
-        "FDX1 18 Dec 26 250 C looks like an adjustment of FDX 18 Dec 26 250 C: adjust it on "
-        "Positions › Strategies, from the OCC's memo, so its lots carry over"
+        Said(
+            "note.import-option-adjusted",
+            {"option": "FDX1 18 Dec 26 250 C", "of": "FDX 18 Dec 26 250 C"},
+        )
     ]
 
 

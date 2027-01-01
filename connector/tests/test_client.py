@@ -4,6 +4,7 @@ call bounded by its deadline and an answer by its size; an address that resolves
 refused; an unsigned answer read for its three refusals only, and a signed one's time and
 signature checked. Against a local HTTPS server on a certificate of its own."""
 
+import http.client
 import json
 import socket as socket_mod
 import ssl
@@ -11,7 +12,7 @@ import time
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from moolakata_connector import client, keys, signing
+from moolakata_connector import client, keys, signing, texts
 from test_core import _tls_server
 
 from moolakata.dev.waits import idle
@@ -43,17 +44,14 @@ def test_a_certificate_not_pinned_or_not_trusted_is_refused(tmp_path, local, mon
         with pytest.raises(client.CertificateRefused) as e:
             local.request("GET", url + "/", {}, b"", pins=frozenset(["0" * 64]))
         assert e.value.fingerprint == pin
-        assert str(e.value) == (
-            f"The server's certificate key {pin[:16]} is not the one this pairing pinned: pair "
-            "again, or wait for the server to announce it"
-        )
+        assert str(e.value) == texts.text("certificate-other", {"key": pin[:16]})
         with pytest.raises(client.ServerError) as e:
             client.hello(local, url, frozenset(["0" * 64]))
         assert e.value.code == "certificate-changed"
         pairing = keys.make(url, "f" * 64, b"a" * 32, b"s" * 32, "0" * 64)
         server = client.Server(pairing, local, b"k" * 32)
         with pytest.raises(client.ServerError) as e:
-            server.call("/connector/v1/report", {}, key=Ed25519PrivateKey.generate())
+            server.call("/connector/v2/report", {}, key=Ed25519PrivateKey.generate())
         assert e.value.code == "certificate-changed"
         # Nothing pinned: an institution's certificate, checked against the system's roots,
         # and a certificate of its own isn't one they sign.
@@ -79,7 +77,7 @@ def test_an_answer_is_bounded_by_its_size_and_its_deadline(tmp_path, local, monk
 
     listener, pin, url = serving(tmp_path / "big", big)
     try:
-        with pytest.raises(client.EgressRefused, match=r"127\.0\.0\.1 answered more than 25 MB"):
+        with pytest.raises(client.EgressRefused, match=r"from 127\.0\.0\.1 must be at most"):
             local.request("GET", url + "/", {}, b"", pins=frozenset([pin]))
     finally:
         listener.close()
@@ -96,8 +94,12 @@ def test_an_answer_is_bounded_by_its_size_and_its_deadline(tmp_path, local, monk
     listener, pin, url = serving(tmp_path / "endless", endless)
     try:
         start = time.monotonic()
-        with pytest.raises(TimeoutError, match=r"127\.0\.0\.1 took longer than 0\.5 seconds"):
+        with pytest.raises(TimeoutError) as e:
             local.request("GET", url + "/", {}, b"", pins=frozenset([pin]))
+        assert (e.value.code, e.value.values) == (
+            "answer-too-slow",
+            {"host": "127.0.0.1", "limit": 0.5},
+        )
         assert time.monotonic() - start < 1.5
     finally:
         listener.close()
@@ -127,6 +129,45 @@ def test_a_deadline_passed_while_connecting_sends_nothing(tmp_path, local, monke
     assert not any(got)
 
 
+def test_an_answer_read_whole_as_the_deadline_passes_is_too_slow(tmp_path, local, monkeypatch):
+    """S18.2.2: the deadline bounds the whole call, so an answer whose last byte comes as it
+    passes is refused as too slow, though read whole. The deadline passes by the test's hand
+    the moment the answer has been read, never racing a timer."""
+    held = []
+
+    class Held:
+        """The call's deadline, passed only when the test passes it."""
+
+        def __init__(self, seconds, then):
+            self.then = then
+            held.append(self)
+
+        def start(self):
+            pass
+
+        def cancel(self):
+            pass
+
+    class ReadAsItPasses(http.client.HTTPResponse):
+        def read(self, amt=None):
+            out = super().read(amt)
+            held[-1].then()
+            return out
+
+    monkeypatch.setattr(client.threading, "Timer", Held)
+    monkeypatch.setattr(client.http.client.HTTPSConnection, "response_class", ReadAsItPasses)
+    listener, pin, url = serving(tmp_path / "as-it-passes", ok)
+    try:
+        with pytest.raises(TimeoutError) as e:
+            local.request("GET", url + "/", {}, b"", pins=frozenset([pin]))
+    finally:
+        listener.close()
+    assert (e.value.code, e.value.values) == (
+        "answer-too-slow",
+        {"host": "127.0.0.1", "limit": client.DEADLINE},
+    )
+
+
 def test_a_host_that_resolves_to_nothing_is_refused(monkeypatch):
     monkeypatch.setattr(socket_mod, "getaddrinfo", lambda *a, **k: [])
     with pytest.raises(client.EgressRefused, match=r"api\.example does not resolve"):
@@ -149,26 +190,25 @@ def test_an_answer_that_isnt_moolakatas_is_read_for_nothing():
     for body in (b"<html>busy</html>", b"[1, 2]", b""):
         server = client.Server(pairing, Answering(502, body), b"k" * 32)
         with pytest.raises(client.ServerError) as e:
-            server.call("/connector/v1/report", {}, key=key)
+            server.call("/connector/v2/report", {}, key=key)
         assert (e.value.code, e.value.message, e.value.signed) == (
             "answer-unsigned",
-            "The server's answer (502) was not signed.",
+            texts.text("answer-unsigned", {"status": 502}),
             False,
         )
     # A refusal it acts on, with a wait that isn't a number of seconds: no wait read.
     locked = json.dumps({"code": "locked"}).encode()
     server = client.Server(pairing, Answering(503, locked, {"retry-after": "soon"}), b"k" * 32)
     with pytest.raises(client.ServerError) as e:
-        server.call("/connector/v1/report", {}, key=key)
+        server.call("/connector/v2/report", {}, key=key)
     assert (e.value.code, e.value.message, e.value.retry_after) == ("locked", "locked", 0)
     # A hello that isn't MoolaKata's: not JSON, not an object, no key, or a refusal.
     for status, body in ((200, b"<html>"), (200, b"[]"), (200, b'{"key": 7}'), (403, b"{}")):
         with pytest.raises(client.ServerError) as e:
             client.hello(Answering(status, body), "https://money.lan")
         assert (e.value.code, str(e.value)) == (
-            "not-moolakata",
-            "https://money.lan does not answer as a server the connector pairs with: check the "
-            "address.",
+            "server-not-moolakata",
+            texts.text("server-not-ours", {"address": "https://money.lan"}),
         )
 
 
@@ -189,10 +229,7 @@ def test_a_signed_answer_names_its_time_and_signs_it():
     for t in (now - 61, now + 61):
         with pytest.raises(signing.Refused) as e:
             check({"MK-Conn-Time": str(t), "MK-Conn-Signature": keys.b64(bytes(64))})
-        assert (e.value.code, e.value.message) == (
-            "clock-skew",
-            "The server's clock is more than a minute off.",
-        )
+        assert (e.value.code, e.value.message) == ("clock-skew", texts.text("clock-skew"))
     signed = signing._lines("MK-CONN-1-ANSWER", 200, signing.body_hash(b"{}"), now, "nonce",
                             "fp", "hash")  # fmt: skip
     check({"mk-conn-time": str(now), "mk-conn-signature": keys.b64(link.sign(signed))})

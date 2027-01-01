@@ -6,10 +6,12 @@ from decimal import Decimal as D
 import pytest
 from conftest import make_user, sign_in
 from edits import change, create, loan_payment, make, plain, remove, saved, terms
+from kept_words import shown
 from test_accounts import add, new_account
 
 from moolakata import clock
 from moolakata import loans as L
+from moolakata import words as msg
 from moolakata.loans import payoff as P
 
 T0 = dt.datetime(2026, 10, 13, 12, tzinfo=dt.UTC)
@@ -204,7 +206,7 @@ def test_a_servicers_balance_left_off_for_a_week_alerts_and_leads_to_the_overvie
     def opened(c):
         alerts.evaluate(server)
         rows = c.get("/ui/api/alerts").json()["open"]
-        return [(x["title"], x["about"], x["link"], x["fix"]) for x in rows]
+        return [(shown(x["title"]), shown(x["about"]), x["link"], x["fix"]) for x in rows]
 
     assert saved(create(c, "Anchr", accountId=loan["id"], date="2026-10-10", balance="-20000.00"))
     assert marks(c) == (False, []) and opened(c) == []
@@ -263,7 +265,7 @@ def test_a_mortgages_points_are_kept_whole_on_its_terms(server, frozen):
     ("kind", "sent", "field", "code"),
     [
         ("auto-loan", {"points": "100", "pointsPaidOn": "2026-01-01",
-                       "pointsPurpose": "purchase"}, "points", "not-of-kind"),
+                       "pointsPurpose": "purchase"}, "points", "field-not-of-kind"),
         ("mortgage", {"points": "0", "pointsPaidOn": "2026-01-01",
                       "pointsPurpose": "purchase"}, "points", "amount-not-positive"),
         ("mortgage", {"points": "100", "pointsPurpose": "purchase"}, "pointsPaidOn",
@@ -387,7 +389,7 @@ def test_a_lump_sum_needs_its_date_and_amount_or_is_refused_at_them(server, froz
         assert [e["field"] for e in r.json()["errors"]] == refused
         if lump.get("amount") != "0":
             assert {(e["code"], e["message"]) for e in r.json()["errors"]} == {
-                ("lump-incomplete", "This field is required for a lump sum.")
+                ("lump-incomplete", msg.text("lump-incomplete"))
             }
 
 
@@ -465,7 +467,7 @@ def test_a_loan_borrowed_something_but_a_heloc_may_open_at_zero(server, kind, pr
         return
     assert r.status_code == 422, r.text
     [e] = [e for e in r.json()["errors"] if e["field"] == "principal"]
-    want = "Must be zero or more." if kind == "heloc" else "Must be more than zero."
+    want = msg.text("principal-negative") if kind == "heloc" else msg.text("principal-not-positive")
     code = "principal-negative" if kind == "heloc" else "principal-not-positive"
     assert (e["code"], e["message"]) == (code, want)
 
@@ -578,7 +580,7 @@ def test_a_payment_is_never_paired_with_a_row_of_the_loans_own_account(server, f
     r = change(c, "Txn", pay, kind="transfer", transferWithId=charge["id"])
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [
-        ("transferWithId", "not-a-transfer")
+        ("transferWithId", "transaction-not-transfer")
     ]
     assert [x["transferId"] for x in _rows(c, loan["id"])] == [None, None]
     assert c.get(f"/ui/api/accounts/{loan['id']}/loan/candidates").json()["items"] == []

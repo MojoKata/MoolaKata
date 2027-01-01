@@ -2,11 +2,14 @@
 server with NumPy, seeded so the same inputs give the same figures, returning percentiles per
 year and the goal's answer. A model, not a forecast.
 
-Each year: the balance grows by the mix of its asset classes' returns, less fees; before
+Each year: the balance grows by that year's mix of its asset classes' returns (the mix it
+starts from, moving along its Mix over Time's points, S6.4.3), less fees; before
 retirement (or until the target date) contributions are added, rising each year by their
 growth; after retirement the withdrawal is taken, less what other income (Social Security, a
 pension) covers. A class's yearly return is drawn log-normal from its expected return and
-volatility, independently of the others. The bitcoin in a projection can follow a published
+volatility, independently of the others; or, drawing from past years, every class of a run's
+year takes what it returned in one whole past year of the span, a class without that year
+drawn log-normal (S6.4.2.5). The bitcoin in a projection can follow a published
 model instead: the model sets its median growth year by year and the crypto volatility spreads
 it; a model with bear, base and bull cases gives those three paths in place of a fan.
 
@@ -36,8 +39,10 @@ CENT = 0.005  # half a cent: a need short by less is paid in full (S6.4.2.1)
 class Buckets:
     """A retirement's money by how it is taxed (S6.5), in today's dollars: the taxable money
     and its cost basis, each person's tax-deferred money (whose age sets its RMDs), and the
-    tax-free money; the order needs are drawn from; the user's two rates, as fractions; and
-    each person's RMD distribution period for each year, 0 in a year they take none."""
+    tax-free money; the order needs are drawn from; the user's two rates, as fractions; each
+    person's RMD distribution period for each year, 0 in a year they take none; and the share
+    of each year's contribution that goes to the taxable money, each person's tax-deferred
+    money and the tax-free (S6.1.2), all of it taxable unless given."""
 
     taxable: float
     basis: float
@@ -47,18 +52,18 @@ class Buckets:
     income_rate: float = 0.0
     gains_rate: float = 0.0
     periods: list[list[float]] = field(default_factory=list)
+    split: tuple[float, list[float], float] | None = None
 
     @property
     def total(self) -> float:
         return self.taxable + sum(self.deferred) + self.free
 
     def shares(self) -> tuple[float, list[float], float]:
-        """How a contribution is split: as the money is today, all of it taxable when there
-        is none yet."""
-        total = self.total
-        if total <= 0:
+        """How a year's contribution is split among the buckets: as given, all of it taxable
+        when nothing is."""
+        if self.split is None:
             return 1.0, [0.0 for _ in self.deferred], 0.0
-        return self.taxable / total, [d / total for d in self.deferred], self.free / total
+        return self.split
 
 
 @dataclass
@@ -82,9 +87,8 @@ class Plan:
     last_part: float = 1.0  # the share of the last year that counts, for a date mid-year
     withdraw_from: int | None = None  # the year index withdrawals start, if any
     withdrawal: dict = field(default_factory=dict)  # method, amount (a year) or percent
-    income: list[tuple[int, float, bool]] = field(
-        default_factory=list
-    )  # (from index, a year, inflates)
+    # (from index, a year before tax, inflates, the share of it taxed at the income rate)
+    income: list[tuple[int, float, bool, float]] = field(default_factory=list)
     # A bitcoin model's growth into each year, as `growth_by_year` gives it (index 0 today's);
     # None for a year after a target's, which the crypto assumption grows (S6.3.1.6).
     crypto_path: list[float | None] | None = None
@@ -93,6 +97,12 @@ class Plan:
     seed: int = 0
     # A retirement's money in its three buckets (S6.5); None projects one balance, before tax.
     buckets: Buckets | None = None
+    # Its Mix over Time (S6.4.3): each point's time in years from today and its mix, as
+    # `weights` is; none keeps `weights` for the whole run.
+    glide: list[tuple[float, dict[str, float]]] = field(default_factory=list)
+    # Drawing from past years (S6.4.2.5): each class's return in each year of the span, as
+    # `pastreturns.span_returns` gives them; None draws every class log-normal.
+    past: dict[str, list[float | None]] | None = None
 
 
 @dataclass
@@ -104,26 +114,28 @@ class Result:
     final: np.ndarray  # each run's final balance (nominal)
     at: np.ndarray  # runs × years balances (nominal)
     expected: list[float]  # the deterministic path at expected returns
-    # With buckets (S6.5): each run's taxes over the years (nominal), and the median run's
-    # balance in each bucket by year.
+    # With buckets (S6.5): each run's taxes over the years (nominal), the median run's balance
+    # in each bucket by year, and the median run's taxes on its withdrawals and RMDs over the
+    # years in today's dollars, the figure the answer names.
     taxes: np.ndarray | None = None
     by_bucket: dict[str, list[float]] | None = None
-
-    @property
-    def median_taxes(self) -> float | None:
-        """The taxes over retirement the answer names: the median of its runs' (S6.5)."""
-        return None if self.taxes is None else float(np.median(self.taxes))
+    median_taxes: float | None = None
+    # The mix held each year (S6.4.3.4), index 0 the one it starts from: every run's alike, as
+    # each year's growth is by the plan's mix, never by how a run's classes drifted.
+    mix: list[dict[str, float]] = field(default_factory=list)
 
 
 @dataclass
 class Sim:
     """What a simulation gives: the total balance by run and year, whether each run lasted,
-    and with buckets each run's taxes and its balance in each bucket by year."""
+    and with buckets each run's taxes (nominal, and in today's dollars) and its balance in each
+    bucket by year."""
 
     path: np.ndarray
     alive: np.ndarray
     taxes: np.ndarray | None = None
     by_bucket: dict[str, np.ndarray] | None = None
+    taxes_real: np.ndarray | None = None
 
 
 def seed_of(*parts) -> int:
@@ -159,14 +171,84 @@ def _lognormal(rng, mean: float, vol: float, shape) -> np.ndarray:
     return np.exp(rng.normal(m, np.sqrt(s2), shape)) - 1
 
 
+def mix_at(start: dict[str, float], points: list[tuple[float, dict[str, float]]],
+           when: float) -> dict[str, float]:  # fmt: skip
+    """The mix `when` years from today, 0 or more (S6.4.3.1): from the mix it starts from,
+    evenly to the first point by its time, then from point to point; past the last, the last
+    holds. A point passed (before today) is left behind, the path starting from `start` toward
+    the next; with every point passed, the last holds from today. A point today sets the start.
+    Points come in their order (a save refuses any other); two at one time, the later one holds
+    from it."""
+    ahead = [(t, m) for t, m in points if t >= 0]
+    if not ahead:
+        return dict(points[-1][1]) if points else dict(start)
+    knots = [(0.0, start), *ahead]
+    # The last knot at or before `when`: a point today stands in for the start.
+    k = max(i for i, (t, _) in enumerate(knots) if t <= when)
+    if k == len(knots) - 1:
+        return dict(knots[k][1])
+    (t0, a), (t1, b) = knots[k], knots[k + 1]
+    f = (when - t0) / (t1 - t0)
+    classes = [*a, *(c for c in b if c not in a)]
+    return {c: a.get(c, 0.0) * (1 - f) + b.get(c, 0.0) * f for c in classes}
+
+
+def mix_by_year(plan: Plan) -> list[dict[str, float]]:
+    """The mix held each year, index t the one t years from today, which year t + 1 grows by
+    (S6.4.3.2): index 0 is the mix it starts from, or a point today's."""
+    return [mix_at(plan.weights, plan.glide, float(t)) for t in range(plan.years)]
+
+
+def _class_weights(plan: Plan) -> dict[str, np.ndarray]:
+    """Each asset class's share of the balance as each year grows (S6.4.3.2), by year index as
+    `_returns` draws them: year t by the mix held at its start, t − 1 years from today (index 0,
+    today's balance, is not grown). The classes in the order the start lists them, then any a
+    point brings, so a projection with no points draws its returns as it always has; a class
+    held in no year draws none."""
+    if not plan.glide:
+        return {c: np.full(plan.years, w) for c, w in plan.weights.items()}
+    held = mix_by_year(plan)
+    order = list(plan.weights)
+    for _, m in plan.glide:
+        order += [c for c in m if c not in order]
+    at_start = [held[max(t - 1, 0)] for t in range(plan.years)]
+    return {c: np.array([m.get(c, 0.0) for m in at_start]) for c in order}
+
+
+def drawn_years(plan: Plan, rng, runs: int) -> np.ndarray | None:
+    """Drawing from past years (S6.4.2.5): for each run and year, the index of the year of the
+    span it draws, each as likely; None drawing log-normal. Drawn before any class's returns,
+    so every class of a run's year takes the same one."""
+    if plan.past is None:
+        return None
+    span = max(len(v) for v in plan.past.values())
+    return rng.integers(0, span, (runs, plan.years))
+
+
+def _past(plan: Plan, cls: str, which: np.ndarray, rng, runs: int) -> np.ndarray:
+    """A class's returns from the drawn years: a year it has none of drawn log-normal from its
+    assumptions, as the others take that year (S6.4.2.5.1)."""
+    col = np.array([np.nan if v is None else v for v in plan.past[cls]])
+    got = col[which]
+    gaps = np.isnan(got)
+    if gaps.any():
+        assumed = _lognormal(rng, plan.returns[cls], plan.vols[cls], (runs, plan.years))
+        got = np.where(gaps, assumed, got)
+    return got
+
+
 def _returns(plan: Plan, rng, runs: int) -> np.ndarray:
     total = np.zeros((runs, plan.years))
-    for cls, w in plan.weights.items():
-        if w <= 0:
+    which = drawn_years(plan, rng, runs)
+    for cls, w in _class_weights(plan).items():
+        if (w <= 0).all():
             continue
         # Every class is one the assumptions hold a return and a volatility for (S6.3).
         mean, vol = plan.returns[cls], plan.vols[cls]
-        if cls == "crypto" and plan.crypto_path is not None:
+        if which is not None and cls in plan.past:
+            # A whole past year, each year's mix applied to it (S6.4.2.5, S6.4.2.5.3).
+            drawn = _past(plan, cls, which, rng, runs)
+        elif cls == "crypto" and plan.crypto_path is not None:
             # The bitcoin: the model's median growth each year, spread by the crypto
             # volatility; other coins keep the crypto assumption (S6.3.1).
             ratios, followed = _followed(plan.crypto_path, plan.years)
@@ -180,13 +262,22 @@ def _returns(plan: Plan, rng, runs: int) -> np.ndarray:
                 drawn = np.where(followed[None, :], drawn + (1 - share) * assumed, assumed)
         else:
             drawn = _lognormal(rng, mean, vol, (runs, plan.years))
-        total += w * drawn
+        total += w[None, :] * drawn
     return total
+
+
+def expected_rates(plan: Plan) -> np.ndarray:
+    """Each year's expected return by its mix (S6.4.3.2), less fees, by year index as the
+    growth is: the assumptions' returns alone, no bitcoin model."""
+    out = np.zeros(plan.years)
+    for cls, w in _class_weights(plan).items():
+        out += w * plan.returns[cls]
+    return out - plan.fees
 
 
 def _expected_return(plan: Plan) -> np.ndarray:
     out = np.zeros(plan.years)
-    for cls, w in plan.weights.items():
+    for cls, w in _class_weights(plan).items():
         if cls == "crypto" and plan.crypto_path is not None:
             share, mean = plan.bitcoin_share, plan.returns[cls]
             ratios, followed = _followed(plan.crypto_path, plan.years)
@@ -215,9 +306,10 @@ def _contribution(plan: Plan, t: int) -> float:
 
 
 def _need(plan: Plan, t: int, bal: np.ndarray, kept: dict) -> np.ndarray:
-    """A retirement's need in year t (S6.2.1), less what other income covers: the 4% rule's
-    4% of the balance at retirement, then rising with prices; a fixed amount rising with them;
-    or a percentage of the year's balance. `kept` holds the first year's amount."""
+    """A retirement's need in year t (S6.2.1), less what other income covers after its tax:
+    the 4% rule's 4% of the balance at retirement, then rising with prices; a fixed amount
+    rising with them; or a percentage of the year's balance. An income's taxed share pays the
+    income rate (S6.5.2). `kept` holds the first year's amount."""
     prices = (1 + plan.inflation) ** t
     method = plan.withdrawal["method"]
     if method == "percent":
@@ -230,8 +322,13 @@ def _need(plan: Plan, t: int, bal: np.ndarray, kept: dict) -> np.ndarray:
                 else np.full(bal.shape, float(plan.withdrawal["amount"]))
             )
         need = kept["first"] * prices
+    rate = plan.buckets.income_rate if plan.buckets is not None else 0.0
     income = sum(
-        (amt * (prices if inflates else 1) for start, amt, inflates in plan.income if t >= start),
+        (
+            amt * (prices if inflates else 1) * (1 - taxed * rate)
+            for start, amt, inflates, taxed in plan.income
+            if t >= start
+        ),
         0.0,
     )
     return np.maximum(0, need - income)
@@ -285,7 +382,7 @@ def _ratio(a: np.ndarray, b: np.ndarray) -> np.ndarray:
 
 def _simulate_buckets(plan: Plan, b: Buckets, rets: np.ndarray) -> Sim:
     """A retirement's three buckets, apart (S6.5). Each grows by the year's return less fees;
-    a contribution is split as the money is today. From a person's RMD age, their RMD comes
+    a contribution is split among them as given. From a person's RMD age, their RMD comes
     out of their tax-deferred money first, its tax at the income rate, what is left paying the
     year's need, and any more reinvested in the taxable bucket. The rest of the need is drawn
     from the buckets in the Draw From order, each grossed up so the need is met after tax:
@@ -301,6 +398,7 @@ def _simulate_buckets(plan: Plan, b: Buckets, rets: np.ndarray) -> Sim:
     share_t, share_d, share_f = b.shares()
     paths = {k: np.zeros((runs, plan.years)) for k in BUCKETS}
     taxes = np.zeros(runs)
+    real = np.zeros(runs)
     alive = np.ones(runs, dtype=bool)
     kept: dict = {}
 
@@ -359,11 +457,12 @@ def _simulate_buckets(plan: Plan, b: Buckets, rets: np.ndarray) -> Sim:
                 free, left = free - take, left - take
         alive &= left <= CENT
         taxes += tax
+        real += tax / (1 + plan.inflation) ** t
         taxable, basis = np.maximum(taxable, 0.0), np.maximum(basis, 0.0)
         deferred, free = np.maximum(deferred, 0.0), np.maximum(free, 0.0)
         record(t)
     path = paths["taxable"] + paths["deferred"] + paths["free"]
-    return Sim(path, alive, taxes, paths)
+    return Sim(path, alive, taxes, paths, real)
 
 
 def run(plan: Plan) -> Result:
@@ -376,10 +475,12 @@ def run(plan: Plan) -> Result:
     deflate = np.array([(1 + plan.inflation) ** t for t in range(plan.years)])
     pct = {p: np.percentile(path, p, axis=0).tolist() for p in PERCENTILES}
     real = {p: (np.array(v) / deflate).tolist() for p, v in pct.items()}
-    by_bucket = None
+    by_bucket = median_taxes = None
     if sim.by_bucket is not None:
+        # The one middle run, whose buckets and taxes are shown together (S6.5.5).
         median = median_run(path)
         by_bucket = {k: v[median].tolist() for k, v in sim.by_bucket.items()}
+        median_taxes = float(sim.taxes_real[median])
     return Result(
         years=years,
         percentiles=pct,
@@ -390,6 +491,8 @@ def run(plan: Plan) -> Result:
         expected=exp_path[0].tolist(),
         taxes=sim.taxes,
         by_bucket=by_bucket,
+        median_taxes=median_taxes,
+        mix=mix_by_year(plan),
     )
 
 

@@ -190,14 +190,23 @@ courier_stop() {
   docker rm mkcr-smoke >/dev/null
   echo "   stopped cleanly"
 }
-# Its state as its own status command says it: unpaired, waiting or paired; locked or unlocked.
-# Read whole before it is looked at: under pipefail a reader that stops early (head, grep -q)
-# fails the pipe when the writer still has lines to give it.
-courier_state() { docker exec mkcr-smoke moolakata-courier status | sed -n '1s/.*: //p'; }
-courier_fingerprint() { docker exec mkcr-smoke moolakata-courier status | sed -n 's/^  fingerprint: //p'; }
-# Whether Courier's log, or its status, holds this text.
+# One field of its status, as its own status command gives its fields (`--json`), never its words,
+# which are its table's (S17.3.11); a field it leaves out, or null, is empty. Read whole before it
+# is looked at: under pipefail a reader that stops early fails the pipe.
+courier_field() {
+  docker exec mkcr-smoke moolakata-courier status --json | python3 -c 'import json, sys
+v = json.load(sys.stdin).get(sys.argv[1])
+print("" if v is None else v)' "$1"
+}
+# Its state: unpaired, waiting or paired; locked or unlocked.
+courier_state() {
+  local state locked
+  state="$(courier_field state)"; locked="$(courier_field locked)"
+  echo "$state, $([[ "$locked" == True ]] && echo locked || echo unlocked)"
+}
+courier_fingerprint() { courier_field fingerprint; }
+# Whether Courier's log holds this text.
 courier_logged() { local log; log="$(docker logs mkcr-smoke 2>&1)"; [[ "$log" == *"$1"* ]]; }
-courier_says() { local said; said="$(docker exec mkcr-smoke moolakata-courier status)"; [[ "$said" == *"$1"* ]]; }
 # Courier's state as Settings › Courier shows it.
 courier_view() {
   get /ui/api/settings/courier | python3 -c 'import json, sys
@@ -254,7 +263,7 @@ done
 [[ "$(courier_state)" == "paired, unlocked" ]] || {
   echo "FAILED: the server did not unlock Courier"; docker logs mkcr-smoke 2>&1 | tail -20; exit 1; }
 echo "   unlocked by the server after ${i}s"
-courier_says "  server: " \
+[[ -n "$(courier_field server)" ]] \
   || { echo "FAILED: its status names no server"; exit 1; }
 # Its status as the server read it, the version among it (S19.8), once the server has written
 # down the unlock it made.
@@ -298,8 +307,16 @@ connector_stop() {
   docker rm mkc-smoke >/dev/null
   echo "   stopped cleanly"
 }
+# One field of its status, as its own status command gives its fields (`--json`), never its words,
+# which are its table's (S17.3.11); a field it leaves out, or null, is empty. Read whole before it
+# is looked at: under pipefail a reader that stops early fails the pipe.
+connector_field() {
+  docker exec mkc-smoke moolakata-connector status --json | python3 -c 'import json, sys
+v = json.load(sys.stdin).get(sys.argv[1])
+print("" if v is None else v)' "$1"
+}
 connector_up
-docker exec mkc-smoke moolakata-connector status | grep -q "vault: None" || { echo "FAILED: a vault before the welcome"; exit 1; }
+[[ -z "$(connector_field vault)" ]] || { echo "FAILED: a vault before the welcome"; exit 1; }
 # The welcome as a browser goes through it, over HTTPS against the page's own certificate.
 WORDS="$(docker exec mkc-smoke python -c '
 import re, ssl, urllib.error, urllib.parse, urllib.request
@@ -325,14 +342,14 @@ picks = [int(n) for n in re.findall(r"name=\"word(\d+)\"", text)]
 status, text = post("/welcome/vault", {"token": token, **{f"word{n}": words[n - 1] for n in picks}})
 assert status == 303 and len(words) == 12 and len(picks) == 3, (status, text[:300])
 print(" ".join(words))')"
-docker exec mkc-smoke moolakata-connector status | grep -q "locked: False" || { echo "FAILED: the welcome left it locked"; exit 1; }
+[[ "$(connector_field locked)" == False ]] || { echo "FAILED: the welcome left it locked"; exit 1; }
 echo "   its page made the vault, unlocked"
 connector_stop
 echo "== the connector: locked after a restart, unlocked with its words"
 connector_up
-docker exec mkc-smoke moolakata-connector status | grep -q "locked: True" || { echo "FAILED: not locked"; exit 1; }
+[[ "$(connector_field locked)" == True ]] || { echo "FAILED: not locked"; exit 1; }
 echo "$WORDS" | docker exec -i mkc-smoke moolakata-connector unlock >/dev/null 2>&1
-docker exec mkc-smoke moolakata-connector status | grep -q "locked: False" || { echo "FAILED: not unlocked"; exit 1; }
+[[ "$(connector_field locked)" == False ]] || { echo "FAILED: not unlocked"; exit 1; }
 echo "   unlocked"
 connector_stop
 echo "smoke passed for ${PLATFORM:-this host}: moolakata:$TAG, moolakata-connector:$TAG, moolakata-courier:$TAG"

@@ -2,8 +2,11 @@
 // first visit, so the first screen stays small (requirements S17.3.4).
 import { lazy, Route, Router } from 'preact-iso';
 import { html } from './html.js';
+import { screenModule } from './later.js';
 
-const screen = (/** @type {string} */ name) => lazy(() => import(`../screens/${name}.js`));
+// One that does not load says so in its place (`screenModule`).
+const screen = (/** @type {string} */ name) =>
+  lazy(screenModule(() => import(`../screens/${name}.js`)));
 
 const Dashboard = screen('dashboard');
 const Accounts = screen('accounts');

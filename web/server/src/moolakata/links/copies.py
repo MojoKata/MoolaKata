@@ -7,7 +7,7 @@ import logging
 
 from sqlalchemy import false, select
 
-from .. import activity, clock, ids, settings
+from .. import activity, clock, ids, said, settings
 from ..checkpoints import checkpoint
 from ..store.entities.links import Link, LinkedItem
 from ..store.sortings import ordered
@@ -33,7 +33,7 @@ def named(s, link_id: str, user_id: str) -> bool:
 def _link(s, link_id: str) -> Link:
     link = s.get(Link, link_id)
     if link is None or link.deleted:
-        raise CopyError("not-found", "No such link.")
+        raise CopyError("link-not-found")
     return link
 
 
@@ -42,13 +42,9 @@ def make_key(srv, link_id: str, by: str) -> list[str]:
     with srv.db.read(unscoped="links.copies: make key") as s:
         link = _link(s, link_id)
         if link.state not in ("active", "paused"):
-            raise CopyError(
-                "link-not-active", "Only an active or paused link's copy has an access key."
-            )
+            raise CopyError("copy-link-inactive")
         if link.copyPublicKey:
-            raise CopyError(
-                "key-exists", "This copy has its access key. Reset copy makes a new one."
-            )
+            raise CopyError("copy-key-exists")
     public, words, name = srv.copies.create(srv.config.data_dir, link_id)
     with srv.db.tx(unscoped="links.copies: make key") as s:
         link = _link(s, link_id)
@@ -64,9 +60,9 @@ def unlock(srv, link_id: str, user_id: str, words: str) -> None:
     with srv.db.read(unscoped="links.copies: unlock") as s:
         link = _link(s, link_id)
         if not named(s, link_id, user_id):
-            raise CopyError("not-named", "This household has not shared anything with you.")
+            raise CopyError("copy-unshared")
         if not link.copyPublicKey:
-            raise CopyError("no-key", "An admin has not created this copy's access key yet.")
+            raise CopyError("copy-key-missing")
         public = link.copyPublicKey
     from .changes import ChangeError, apply
 
@@ -93,7 +89,7 @@ def lock(srv, link_id: str, user_id: str, admin: bool) -> None:
     with srv.db.read(unscoped="links.copies: lock") as s:
         _link(s, link_id)
         if not admin and not named(s, link_id, user_id):
-            raise CopyError("not-named", "This household has not shared anything with you.")
+            raise CopyError("copy-unshared")
     if srv.copies.release(link_id):
         with srv.db.tx(unscoped="links.copies: lock") as s:
             activity.record(
@@ -124,7 +120,7 @@ def reset(srv, link_id: str, by: str) -> None:
         link.needsFull = True
         # A refusal the copy made of its source goes with it, and its worker's stops.
         if link.refusedRelease is not None:
-            link.refusal = None
+            said.keep(link, "refusal", None)
         link.refusedRelease, link.refusedStuck, link.refusedTold = None, False, False
         link.applyDying, link.applyDeaths = None, 0
         activity.record(s, "link.copy-reset", actor=by, **activity.about_link(link_id))

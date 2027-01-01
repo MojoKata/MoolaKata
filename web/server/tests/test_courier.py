@@ -9,9 +9,10 @@ import datetime as dt
 import json
 
 import httpx
+import kept_words as kept
 import pytest
 
-from moolakata import clock, ids, middleware, settings
+from moolakata import clock, ids, middleware, settings, words
 from moolakata.courier import client as courier_client
 from moolakata.courier import manage
 from moolakata.ids import SYSTEM
@@ -92,6 +93,34 @@ def row(server, **kw) -> str:
         return r.id
 
 
+def test_two_unpairs_at_once_end_the_pairing_once(server, monkeypatch):
+    """S19.5.5: while Courier is told to unpair, another admin's Unpair ends the pairing: the
+    first ends nothing again, so the pairing is ended once, by the one who ended it."""
+    from conftest import make_user
+    from sqlalchemy import select
+
+    from moolakata.store.entities.core import Activity
+
+    rid = row(server, confirmedAt=clock.now(), confirmedById=SYSTEM)
+    other = make_user(server, "other").id
+    told = []
+
+    def call(srv, where, name, body, *a, **kw):
+        assert name == "unpair"
+        told.append(where)
+        if len(told) == 1:
+            assert manage.unpair(server, other) is True  # the other admin's, meanwhile
+        return {}, None
+
+    monkeypatch.setattr(manage.client, "call", call)
+    assert manage.unpair(server, SYSTEM) is True and len(told) == 2
+    with server.db.read(unscoped="test") as s:
+        r = s.get(Courier, rid)
+        assert (r.state, r.endedById) == ("ended", other)
+        kinds = select(Activity.actorId).where(Activity.kind == "courier.unpaired")
+        assert s.scalars(kinds).all() == [other]
+
+
 def test_nothing_is_answered_from_a_paired_couriers_address(server, monkeypatch):
     from moolakata.ui import prices
 
@@ -150,7 +179,7 @@ def test_the_minutes_check_with_courier_out_of_reach_keeps_its_last_error(server
     apply_egress(server)
     manage.check(server)
     with server.db.read(unscoped="test") as s:
-        assert s.get(Courier, rid).lastError == "unreachable"
+        assert s.get(Courier, rid).lastFailure == "unreachable"
     with pytest.raises(courier_client.CourierError) as e:
         courier_client.hello(server, courier_client.Peer("https://127.0.0.1:1", None, "ab" * 32))
     assert e.value.code == "unreachable"
@@ -228,19 +257,13 @@ def test_an_answer_signed_but_no_json_object_or_not_under_the_codes_secret_is_re
         answering(lambda r, b=body: answer(server, key, r, b))
         with pytest.raises(courier_client.CourierError) as e:
             courier_client.call(server, peer, "status", {})
-        assert (e.value.code, e.value.message) == (
-            "answer-invalid",
-            "Courier's answer is not a JSON object.",
-        )
+        assert (e.value.code, e.value.reason) == ("answer-invalid", "courier-answer-not-object")
     # At pairing the answer is made with the code's secret as well, or it is not Courier's.
     code_key = bytes(range(32))
     answering(lambda r: answer(server, key, r, b"{}", code_key=bytes(32)))
     with pytest.raises(courier_client.CourierError) as e:
         courier_client.call(server, peer, "pair", {}, code_key)
-    assert (e.value.code, e.value.message) == (
-        "answer-unsigned",
-        "Courier's answer is not made with the pairing code's secret.",
-    )
+    assert (e.value.code, e.value.reason) == ("answer-unsigned", "courier-answer-secret-other")
     answering(lambda r: answer(server, key, r, b'{"key": "k"}', code_key=code_key))
     assert courier_client.call(server, peer, "pair", {}, code_key)[0] == {"key": "k"}
 
@@ -264,9 +287,10 @@ def test_a_service_at_couriers_address_that_does_not_say_hello_as_courier_is_not
         courier_client.hello(
             server, courier_client.Peer("https://courier:37376", None, net.ANY_KEY)
         )
-    assert (e.value.code, e.value.message) == (
+    assert (e.value.code, e.value.reason, e.value.values) == (
         "not-moolakata-courier",
-        "The service at https://courier:37376 does not answer as Courier.",
+        "courier-not-courier",
+        {"address": "https://courier:37376"},
     )
 
 
@@ -300,10 +324,7 @@ def test_a_pairing_goes_on_only_with_courier_waiting_and_naming_a_key(
         said.update(state="waiting", key=key)
         with pytest.raises(courier_client.CourierError) as e:
             manage.poll_pairing(server)
-        assert (e.value.code, e.value.message) == (
-            "answer-invalid",
-            "Courier's key cannot be read.",
-        )
+        assert (e.value.code, e.value.reason) == ("answer-invalid", "courier-key-unread")
     assert _state(admin_client) == "pairing"
 
 
@@ -357,7 +378,7 @@ def test_while_a_code_waits_the_check_comes_again_in_15_seconds(server, admin_cl
     _pairing(admin_client)
 
     def away(srv, peer):
-        raise courier_client.CourierError("unreachable", "Courier cannot be reached.")
+        raise courier_client.CourierError("unreachable", said="Courier cannot be reached.")
 
     monkeypatch.setattr(courier_client, "hello", away)
 
@@ -384,8 +405,8 @@ def test_a_pairing_that_cannot_reach_courier_says_so_until_courier_answers(
     def view():
         return admin_client.get("/ui/api/settings/courier").json()
 
-    assert view()["lastError"] is None, "not tried yet"
-    said: dict = {"error": courier_client.CourierError("unreachable", "Cannot reach it.")}
+    assert view()["lastFailure"] is None, "not tried yet"
+    said: dict = {"error": courier_client.CourierError("unreachable", said="Cannot reach it.")}
 
     def hello(srv, peer):
         if "error" in said:
@@ -394,31 +415,33 @@ def test_a_pairing_that_cannot_reach_courier_says_so_until_courier_answers(
 
     monkeypatch.setattr(courier_client, "hello", hello)
     manage.check(server)
-    assert (view()["state"], view()["lastError"]) == ("pairing", "unreachable")
-    assert view()["lastErrorText"] is None, "the server's own words are not kept"
-    said["error"] = courier_client.CourierError("not-moolakata-courier", "Not Courier.")
+    assert (view()["state"], view()["lastFailure"]) == ("pairing", "unreachable")
+    assert kept.shown(view()["lastError"]) == "Cannot reach it.", "why, as the error said it"
+    said["error"] = courier_client.CourierError("not-moolakata-courier", said="Not Courier.")
     manage.check(server)
-    assert view()["lastError"] == "not-moolakata-courier"
+    assert view()["lastFailure"] == "not-moolakata-courier"
     # Courier's own refusal: its words kept for the refused pill (S19.9), at most 500.
     words = "Unsupported protocol: Courier speaks protocol 2." + " more" * 200
-    said["error"] = courier_client.CourierError("protocol-unsupported", words, 426)
+    said["error"] = courier_client.CourierError("protocol-unsupported", 426, said=words)
     manage.check(server)
     got = view()
-    assert (got["lastError"], got["lastErrorText"]) == ("protocol-unsupported", words[:500])
+    assert (got["lastFailure"], kept.shown(got["lastError"])) == (
+        "protocol-unsupported", words[:500]
+    )  # fmt: skip
     said.clear()  # it answers, though not waiting for a code yet
     manage.check(server)
-    assert (view()["state"], view()["lastError"], view()["lastErrorText"]) == (
+    assert (view()["state"], view()["lastFailure"], view()["lastError"]) == (
         "pairing", None, None
     )  # fmt: skip
-    said["error"] = courier_client.CourierError("unreachable", "Cannot reach it.")
+    said["error"] = courier_client.CourierError("unreachable", said="Cannot reach it.")
     manage.check(server)
-    assert view()["lastError"] == "unreachable"
+    assert view()["lastFailure"] == "unreachable"
     _courier_answers_pair(monkeypatch)
     monkeypatch.setattr(manage, "confirm", lambda srv, by: False)  # paired on its page
     monkeypatch.setattr(courier_client, "call", _pair_then_status(courier_client.call))
     manage.check(server)
     got = view()
-    assert (got["state"], got["lastError"]) == ("paired", None)
+    assert (got["state"], got["lastFailure"]) == ("paired", None)
 
 
 def _pair_then_status(pair):
@@ -479,14 +502,16 @@ def test_confirm_takes_only_a_sealing_key_the_courier_key_signed_and_says_why_no
                 {**good, "sealingSignature": keys.b64(bytes(64))}, {}):  # fmt: skip
         status, got = confirm(out)
         assert (status, got["code"], got["detail"]) == (
-            502, "answer-invalid", "Courier's sealing key is not signed by its key.",
+            502, "answer-invalid", words.text("courier-sealing-unsigned"),
         )  # fmt: skip
-    # A refusal of Courier's own is said in its words; one the server makes, by its code.
-    why = "The store does not open with this key: pair Courier again."
-    status, got = confirm(courier_client.CourierError("wrong-key", why, 403))
-    assert (status, got["code"], got["detail"]) == (502, "courier-refused",
-                                                    f"Not taken by Courier: {why}")  # fmt: skip
-    status, got = confirm(courier_client.CourierError("unreachable", "Courier cannot be reached."))
+    # A refusal of Courier's own is said by its code, in its words; one the server makes, by
+    # its code.
+    why = "Store not opened: it does not open with this key (pair Courier again)"
+    status, got = confirm(courier_client.CourierError("store-key-wrong", 403, said=why))
+    assert (status, got["code"], got["detail"]) == (502, "store-key-wrong", why)
+    status, got = confirm(
+        courier_client.CourierError("unreachable", said="Courier cannot be reached.")
+    )
     assert (status, got["code"]) == (502, "unreachable")
     status, got = confirm(good)
     assert status == 200 and got["sealingKey"] == good["sealingKey"] and got["confirmedAt"]
@@ -510,7 +535,7 @@ def test_a_courier_unlocked_again_with_another_sealing_key_is_not_taken(server, 
     manage.check(server)
     with server.db.read(unscoped="test") as s:
         r = s.get(Courier, rid)
-        assert (r.lastError, r.wrongKey, r.locked) == ("answer-invalid", False, True)
+        assert (r.lastFailure, r.wrongKey, r.locked) == ("answer-invalid", False, True)
         assert r.sealingKey == kept["sealingKey"] and r.keyHandedAt is not None
 
 
@@ -529,7 +554,7 @@ def test_a_credential_courier_could_not_be_told_to_forget_waits_for_the_next_che
 
     def call(srv, where, name, body, code_key=None):
         asked.append(body)
-        raise courier_client.CourierError("unreachable", "Courier cannot be reached.")
+        raise courier_client.CourierError("unreachable", said="Courier cannot be reached.")
 
     monkeypatch.setattr(courier_client, "call", call)
     with caplog.at_level("INFO", logger="moolakata.courier"):
@@ -566,7 +591,9 @@ def test_a_box_courier_cannot_take_now_waits_and_one_it_did_not_file_is_said(ser
     monkeypatch.setattr(courier_client, "call", call)
     keep(at)
     # Locked, or out of reach: the box waits for the next check.
-    answers[:] = [lambda body: courier_client.CourierError("locked", "Courier is locked.", 423)]
+    answers[:] = [
+        lambda body: courier_client.CourierError("locked", 423, said="Courier is locked.")
+    ]
     assert manage.hand_credentials(server, r) == {"smtpPassword"}
     assert held() == (True, None, None)
 
@@ -587,4 +614,15 @@ def test_a_box_courier_cannot_take_now_waits_and_one_it_did_not_file_is_said(ser
         keep(at + dt.timedelta(minutes=2))
         answers[:] = [out]
         manage.hand_credentials(server, r)
-        assert held() == (False, "credential-invalid", None)
+        assert held() == (False, "answer-invalid", None)
+    # Filed, the answer naming no host: taken, set by the one who sealed it, the host it was
+    # sealed for kept.
+    keep(at + dt.timedelta(minutes=3))
+    answers[:] = [
+        lambda body: {"setting": "smtpPassword", "filed": True, "sealedAt": body["sealedAt"]}
+    ]
+    assert manage.hand_credentials(server, r) == {"smtpPassword"}
+    with server.db.read(unscoped="test") as s:
+        c = manage.credential(s, "smtpPassword")
+        assert (c.sealedBox, c.problem, c.setById, c.host) == (None, None, SYSTEM, host)
+        assert c.setAt is not None

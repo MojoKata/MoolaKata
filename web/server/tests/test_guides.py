@@ -15,7 +15,7 @@ PLAIN = {
     # words everyone knows
     *("AI", "GB", "ID", "JPEG", "MB", "PDF", "PM", "PNG", "QR", "URL", "US"),
     # tickers and a bank in the examples
-    *("ABC", "AMZN", "BND", "MSFT", "SPY", "UMB", "VT", "XYZ"),
+    *("ABC", "AMZN", "BND", "MSFT", "SPY", "UMB", "VT", "VTSAX", "XYZ"),
     # a firm's name, which stands for nothing (ARK Invest, a bitcoin model's source)
     "ARK",
 }

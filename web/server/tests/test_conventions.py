@@ -4,10 +4,12 @@ so a new route can't drift from them."""
 import datetime as dt
 import json
 import re
+from decimal import Decimal
 
 import pytest
 from fastapi.routing import APIRoute
 
+from moolakata import words as msg
 from moolakata.app import Server, create_app
 from moolakata.ids import SYSTEM
 from moolakata.ui.conventions import Deleted, if_match
@@ -111,7 +113,12 @@ def test_the_document_lists_the_problems_and_their_codes():
 
     doc = contract.openapi_document()
     codes = doc["components"]["schemas"]["Problem"]["properties"]["code"]["enum"]
-    for code in ("closed-year", "version-required", "rule-sets-nothing", "uploads-in-flight"):
+    for code in (
+        "confirmation-needed",
+        "version-required",
+        "rule-action-missing",
+        "uploads-in-flight",
+    ):
         assert code in codes, code
     for path, ops in doc["paths"].items():
         for method, op in ops.items():
@@ -135,11 +142,16 @@ def test_the_codes_an_error_carries_are_in_the_openapi_document():
     codes = set(contract.problem_codes())  # the document's enum
     for cls in (LinkError, CopyError, ConnectorError, keys.Refused, categories.Refused):
         assert set(cls.CODES) <= codes, cls
-    assert set(Locked.ANSWERS) <= codes
+    assert {code for code, _ in Locked.ANSWERS.values()} <= codes
     links = {f"link-{s}" for s in lifecycle.STATES} | set(REFUSALS) | set(UNSIGNED.values())
-    links |= {code for code, _ in lifecycle.REFUSED.values()}
+    links |= set(lifecycle.REFUSED.values())
     assert links <= set(LinkError.CODES)
-    assert {"not-moolakata", "unreachable", "certificate-changed", "words-wrong"} <= codes
+    assert {
+        "linked-server-not-moolakata",
+        "unreachable",
+        "certificate-changed",
+        "words-wrong",
+    } <= codes
 
 
 @pytest.mark.parametrize(
@@ -150,8 +162,8 @@ def test_the_codes_an_error_carries_are_in_the_openapi_document():
         ("ConnectorError", "connector/", 0),
         ("Refused", "bitcoin/", 0),
         ("Refused", "categories.py", 1),
-        ("Invalid", "ledger/rules.py", 1),
-        ("Invalid", "settings.py", 2),
+        ("Invalid", "ledger/rules.py", 0),
+        ("Invalid", "settings.py", 0),
     ],
 )
 def test_an_error_is_made_only_with_a_code_it_declares(cls, where, arg):
@@ -295,36 +307,32 @@ def test_a_typed_text_has_a_code_for_each_problem():
 
 
 @pytest.mark.parametrize(
-    ("field", "message", "labels", "want"),
+    ("field", "code", "labels", "subject"),
     [
-        ("description", "At most 2,000 characters.", None,
-         "At most 2,000 characters. [description]"),
-        ("toDate", "Must be after the start.", None, "Must be after the start. [to date]"),
-        ("builtOn", "This field is required.", {"builtOn": "Built on"},
-         "This field is required. [Built on]"),
-        ("builtOn", "Must be on or after the start.", None,
-         "Must be on or after the start. [built on]"),
-        ("inputs.people.0.personId", "This field is required.", {"personId": "Person"},
-         "This field is required. [Person]"),
-        ("groupIds", "Must be a group from the list.", None, "Must be a group from the list."),
-        ("category", "No such categories.", None, "No such categories."),
-        (None, "Shared with you to read only.", None, "Shared with you to read only."),
+        ("description", "description-too-long", None, "Description"),
+        ("toDate", "until-before-from", None, "To date"),
+        ("builtOn", "portfolio-required", {"builtOn": "Built on"}, "Built on"),
+        ("inputs.people.0.personId", "person-required", {"personId": "Person"}, "Person"),
+        ("groupIds", "group-not-listed", None, "Group"),
     ],
 )  # fmt: skip
-def test_a_refusal_away_from_its_field_names_it_as_the_browser_does(field, message, labels, want):
-    # S12.15.4: the server's headline says it as the browser's `awayFrom`, the short function
-    # words left out of the match.
-    from moolakata import errors
+def test_a_refusal_away_from_its_field_says_its_label_as_the_browser_does(
+    field, code, labels, subject
+):
+    """S12.15.4: away from its field (a projection's headline, a problem's detail), a field's
+    message says the field's label in its subject's place, as the browser's `awayFrom`: the
+    screen's own label, else the field name's words."""
+    from moolakata import errors, words
 
-    assert errors.away_from(field, message, labels) == want
+    rest = words.joined(words.parts(code)[1:])
+    assert errors.away_from(field, code, None, labels) == subject + rest
 
 
-def test_each_function_word_is_left_out_of_the_match():
-    from moolakata import errors
+def test_a_refusal_of_no_field_or_no_subject_is_said_as_it_is():
+    from moolakata import errors, words
 
-    for w in errors.FUNCTION_WORDS:
-        got = errors.away_from(f"{w}Field", f"Must be {w} the list.")
-        assert got == f"Must be {w} the list. [{w} field]", w
+    assert errors.away_from(None, "group-not-listed") == words.text("group-not-listed")
+    assert errors.away_from("planId", "read-only") == words.text("read-only")
 
 
 def test_the_codes_a_typed_text_gives_are_in_the_openapi_document():
@@ -396,7 +404,12 @@ def test_every_problem_code_and_every_422_is_in_the_openapi_document():
 
     doc = contract.openapi_document()
     codes = set(doc["components"]["schemas"]["Problem"]["properties"]["code"]["enum"])
-    assert {"invalid-request", "server-error", "method-not-allowed", "http-error"} <= codes
+    assert {
+        "input.request-invalid",
+        "server-error",
+        "method-not-allowed",
+        "request-http-failed",
+    } <= codes
     assert "HTTPValidationError" not in doc["components"]["schemas"]
     for ops in doc["paths"].values():
         for op in ops.values():
@@ -415,14 +428,13 @@ def test_a_change_without_its_version_or_with_one_not_a_number_is_refused(server
         r = c.post(path, headers=headers)
         assert r.status_code == status, r.text
         assert (r.json()["code"], r.json()["detail"]) == (
-            "version-required", "The record's version is required in If-Match."
+            "version-required", msg.text("version-required", {"where": "header"})
         )  # fmt: skip
 
 
 @pytest.mark.parametrize(("kind", "words"), [("Quantity", "quantities"), ("Rate", "rates")])
 def test_a_quantity_or_a_rate_is_never_taken_through_a_float(kind, words):
     """R1.9: an exact number is never a float: one made in the server refuses it."""
-    from decimal import Decimal
 
     from pydantic import TypeAdapter, ValidationError
 
@@ -470,7 +482,6 @@ def test_an_idempotency_key_is_forgotten_after_a_day():
 
 def test_a_quantity_keeps_up_to_eighteen_places():
     """S13.8.2: a quantity (shares, coins) is exact to 18 places; one more is refused."""
-    from decimal import Decimal
 
     from pydantic import TypeAdapter, ValidationError
 
@@ -528,7 +539,6 @@ def test_a_rate_as_sent_keeps_to_its_places_and_one_worked_out_is_taken_as_it_is
     three places, an ARM's reset rate to four, one place more refused; a rate the server
     worked out is taken as it is; a float never, in its words. The fields are built at
     import, so their check is also built here, where a test reaches it."""
-    from decimal import Decimal
     from typing import Annotated
 
     from pydantic import BeforeValidator, TypeAdapter, ValidationError
@@ -609,13 +619,12 @@ def test_a_list_answered_to_a_get_is_paged_and_no_other_list_is():
 def test_words_written_out_for_a_printed_export():
     """S12.3: words that name no amount are written out as they are; words that name amounts
     with the amounts written in."""
-    from decimal import Decimal
 
     from moolakata.ui.conventions import SaidOut, plain
 
     assert plain("Rent") == "Rent"
-    out = SaidOut(text="{0} left", amounts=[Decimal("5.00")])
-    assert plain(out) == out.plain() != out.text
+    out = SaidOut(text="$5.00 left", code="entry.name", values={"name": "$5.00 left"}, parts=[])
+    assert plain(out) == out.plain() == out.text
 
 
 def test_a_page_of_a_select_counts_every_row_and_none_is_zero(server):
@@ -669,8 +678,8 @@ def test_if_match_reads_an_entity_tag_strong_or_weak_and_refuses_one_not_a_numbe
 
 
 def test_a_stale_change_is_answered_with_the_record_as_it_is_and_its_version():
-    """S13.8.6: a change made against another version is refused 412 `stale-version`, carrying
-    the record as it is now (`current`) and its version; a create (version 0) matches only
+    """S13.8.6: a change made against another version is refused 412 `record-version-stale`,
+    carrying the record as it is now (`current`) and its version; a create (version 0) matches only
     when there is no record yet."""
     from types import SimpleNamespace
 
@@ -680,7 +689,7 @@ def test_a_stale_change_is_answered_with_the_record_as_it_is_and_its_version():
     def refused(record, version, current) -> dict:
         with pytest.raises(Problem) as got:
             check(record, version, current)
-        assert (got.value.status, got.value.code) == (412, "stale-version")
+        assert (got.value.status, got.value.code) == (412, "record-version-stale")
         return got.value.extra
 
     record = SimpleNamespace(version=3)
@@ -702,7 +711,7 @@ def test_a_stale_answer_carries_the_version_given_else_the_records_own():
 
     def extra(*args) -> dict:
         p = stale(*args)
-        assert (p.status, p.code) == (412, "stale-version")
+        assert (p.status, p.code) == (412, "record-version-stale")
         return p.extra
 
     assert extra({"id": "Acct_1", "version": 4}) == {
@@ -776,7 +785,6 @@ def _exact_app(route):
 def test_an_exact_answer_declares_the_length_of_its_body_as_sent():
     """S13.8.2: an amount is written as a number literal, the mark that carried it taken off;
     the answer's Content-Length is that of the body sent, or a client reads it short."""
-    from decimal import Decimal
 
     from moolakata.ui.conventions import Model, Money, Quantity
 

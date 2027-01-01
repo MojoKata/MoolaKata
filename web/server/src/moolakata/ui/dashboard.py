@@ -246,8 +246,7 @@ def _attention(
                 Attention(
                     kind="uncategorized",
                     count=uncategorized,
-                    text=f"{uncategorized} transaction"
-                    f"{'' if uncategorized == 1 else 's'} to categorize",
+                    text=said("headline.uncategorized", n=uncategorized),
                     link="/ui/transactions?category=none",
                 )
             )
@@ -257,7 +256,7 @@ def _attention(
                 Attention(
                     kind="basis-missing",
                     count=missing,
-                    text=f"{missing} lot{'' if missing == 1 else 's'} without a cost basis",
+                    text=said("headline.basis-missing", n=missing),
                     # Where the lots are: Positions' Open tab, filtered to the positions with
                     # a lot missing its basis (S12.2.1, S12.2.5).
                     link="/ui/positions?basis=none",
@@ -268,7 +267,7 @@ def _attention(
             Attention(
                 kind="documents-inbox",
                 count=inbox,
-                text=f"{inbox} document{'' if inbox == 1 else 's'} in the inbox",
+                text=said("headline.documents-inbox", n=inbox),
                 link="/ui/documents?show=inbox",
             )
         )
@@ -282,7 +281,7 @@ def _attention(
                 Attention(
                     kind="mismatch",
                     count=1,
-                    text=f"{a.name}: a reported balance does not match",
+                    text=said("headline.mismatch", account=a.name),
                     link=reconcile.page(a),
                 )
             )
@@ -291,7 +290,7 @@ def _attention(
                 Attention(
                     kind="anchor",
                     count=1,
-                    text=f"{a.name}: {late.name} is overdue",
+                    text=said("headline.anchor-overdue", account=a.name, statement=late.name),
                     link=reconcile.page(a),
                 )
             )
@@ -305,7 +304,12 @@ def _attention(
                 Attention(
                     kind="occasion",
                     count=1,
-                    text=f"{gifts.title(up)}, {gifts.what_is_missing(up)}",
+                    text=said(
+                        "headline.gift-due",
+                        name=up.name,
+                        days=up.days,
+                        missing=gifts.what_is_missing(up),
+                    ),
                     link=f"/ui/gifts/plans/{up.plan.id}",
                 )
             )
@@ -319,7 +323,7 @@ def _attention(
             Attention(
                 kind="stale-prices",
                 count=1,
-                text="Some prices are stale",
+                text=said("headline.prices-stale"),
                 link="/ui/settings/prices" if c.admin else "/ui/accounts",
             )
         )
@@ -340,12 +344,16 @@ def taxes_attention(s, user_id: str, today: dt.date) -> list[Attention]:
             continue
         for f in taxbooks.filings(s, b):
             if taxbooks.overdue(f, today):
-                where = "Federal" if f.jurisdiction == "federal" else f.place
                 out.append(
                     Attention(
                         kind="filing-overdue",
                         count=1,
-                        text=f"{where} return for {b.year} is past its due date",
+                        text=said(
+                            "headline.filing-overdue",
+                            where="federal" if f.jurisdiction == "federal" else "state",
+                            place=f.place or "",
+                            year=b.year,
+                        ),
                         link="/ui/taxes/filings",
                     )
                 )
@@ -354,7 +362,7 @@ def taxes_attention(s, user_id: str, today: dt.date) -> list[Attention]:
                 Attention(
                     kind="changed-after-filing",
                     count=1,
-                    text=f"{b.year}'s realized gains changed after the federal return was filed",
+                    text=said("headline.changed-after-filing", year=b.year),
                     link="/ui/taxes/issues",
                 )
             )
@@ -381,7 +389,7 @@ def _valuations(s, c: Caller, visible: list, today: dt.date) -> list[Attention]:
                     Attention(
                         kind="statement-value-old",
                         count=1,
-                        text=f"{a.name}: a holding is still valued from an old statement",
+                        text=said("headline.statement-value-old", account=a.name),
                         link=f"/ui/accounts/{a.id}/holdings",
                     )
                 )
@@ -394,7 +402,7 @@ def _valuations(s, c: Caller, visible: list, today: dt.date) -> list[Attention]:
                     Attention(
                         kind="valuation-old",
                         count=old,
-                        text=f"{a.name}: {old} valuation{'' if old == 1 else 's'} over a year old",
+                        text=said("headline.valuation-old", account=a.name, n=old),
                         link=f"/ui/accounts/{a.id}/items",
                     )
                 )
@@ -427,12 +435,15 @@ def _sources(s, c: Caller, dev: bool) -> list[Attention]:
                 "default",
             )
         ):
-            needs = row.state == "needs-sign-in"
             out.append(
                 Attention(
                     kind="connection-failing",
                     count=1,
-                    text=f"{row.label} {'needs a sign-in' if needs else 'is failing'}",
+                    text=said(
+                        "headline.connection-failing",
+                        label=row.label,
+                        needs="yes" if row.state == "needs-sign-in" else "no",
+                    ),
                     link="/ui/profile",
                 )
             )
@@ -440,12 +451,12 @@ def _sources(s, c: Caller, dev: bool) -> list[Attention]:
         limit = settings.span(s, "alertSourceMinutes")
         now = clock.now()
         for src in enabled(s, dev):
-            if src.lastError and now - (src.lastOkAt or src.createdAt) > limit:
+            if src.lastErrorText and now - (src.lastOkAt or src.createdAt) > limit:
                 out.append(
                     Attention(
                         kind="source-failing",
                         count=1,
-                        text=f"{SOURCES[src.name].label} is failing",
+                        text=said("headline.source-failing", source=SOURCES[src.name].label),
                         link="/ui/settings/prices",
                     )
                 )
@@ -473,9 +484,7 @@ def _giving(s, c: Caller, today: dt.date) -> list[Attention]:
         Attention(
             kind="giving-behind",
             count=1,
-            text=said(
-                f"Giving is {{0:0}} behind pace · {given / goal * 100:.0f}% of the target", behind
-            ),
+            text=said("headline.giving-behind", behind=behind, share=given / goal),
             link="/ui/giving",
         )
     ]

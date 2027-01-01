@@ -10,12 +10,13 @@ from decimal import Decimal
 from sqlalchemy import false, func, select
 from sqlalchemy.orm import Session
 
-from ... import activity, ids, money
+from ... import activity, ids, money, words
 from ...importers.parsed import ParsedFile, ReadError
 from ...ledger import balances, lots, transfers
 from ...ledger import types as atypes
 from ...ledger.categories import DEFAULTS
 from ...money import CENT
+from ...said import Said, said
 from .. import scoping
 from ..db import live, read_once
 from ..entities.accounts import (
@@ -523,7 +524,7 @@ class Applied:
     categorized: int = 0  # set by the importer's rules (S2.7)
     coveredFrom: dt.date | None = None
     coveredTo: dt.date | None = None
-    warnings: list[str] = field(default_factory=list)
+    warnings: list[Said] = field(default_factory=list)
     # A loan's rows left out, dated before it starts, kept on the import (S1.9.3).
     leftOut: list[dict] = field(default_factory=list)
 
@@ -559,9 +560,11 @@ def _option(s: Session, account: Account, sec, result) -> Instrument | None:
         under = s.get(Instrument, c.underlyingId)
         if under is not None and under.symbol == base:
             result.warnings.append(
-                f"{shown(name)} looks like an adjustment of "
-                f"{shown(s.get(Instrument, iid).symbol)}: "
-                "adjust it on Positions › Strategies, from the OCC's memo, so its lots carry over"
+                said(
+                    "note.import-option-adjusted",
+                    option=shown(name),
+                    of=shown(s.get(Instrument, iid).symbol),
+                )
             )
             break
     return None
@@ -672,10 +675,7 @@ def _apply_import(
         if account.closedOn is not None and row.date > account.closedOn:
             # A closed account has no money moving after the day it closed: a new line dated
             # later refuses the file, as the transaction save refuses it (S1.2, S1.3.2).
-            raise ReadError(
-                f"A line dated {row.date:%b %-d, %Y} cannot be after the day the account closed "
-                f"({account.closedOn:%b %-d, %Y}): fix the file, or the day it closed."
-            )
+            raise ReadError("line-date-after-closing", date=row.date, closed=account.closedOn)
         if row.kind in OPTION_ENDS:
             ends.append(row)
             continue
@@ -700,8 +700,11 @@ def _apply_import(
         if leg is not None and leg.fitId in before:
             # Its stock trade came in with an earlier file, so settling would make it twice.
             result.warnings.append(
-                f"{shown(instruments[row.security].symbol)} on {row.date:%b %-d, %Y}: its stock "
-                "trade was imported before. Delete that trade, then settle the option on Positions."
+                said(
+                    "note.import-stock-before",
+                    option=shown(instruments[row.security].symbol),
+                    date=row.date.isoformat(),
+                )
             )
             continue
         added += _settle(s, account, user_id, imp, row, instruments, leg, result)
@@ -738,7 +741,7 @@ def _apply_import(
     for pos in parsed.positions:
         inst = instruments.get(pos.security)
         if inst is None:
-            result.warnings.append("a position names a security the file does not describe")
+            result.warnings.append(said("note.import-position-undescribed"))
             continue
         keep_position(
             s,
@@ -814,10 +817,13 @@ def loan_start(s: Session, account: Account) -> dt.date | None:
     return row.startDate if row is not None else None
 
 
-def _before_start(amount: Decimal, start: dt.date) -> str:
-    from ... import loans
+def _before_start(amount: Decimal, start: dt.date) -> dict:
+    """Why a row is left out, as the transaction save refuses it (S1.9.3), as its row keeps
+    it: its code, values and words (S17.3.11)."""
+    from ... import loans, said
 
-    return loans.before_start("payment" if amount > 0 else "draw", start)
+    why = loans.before_start("payment" if amount > 0 else "draw", start)
+    return dict(zip(("reasonCode", "reasonValues", "reasonText"), said.kept(why), strict=True))
 
 
 def left_out(imp: Import, row, start: dt.date) -> ImportLeftOut:
@@ -832,19 +838,21 @@ def left_out(imp: Import, row, start: dt.date) -> ImportLeftOut:
         payee=row.payee,
         memo=row.memo,
         fitId=row.fitId,
-        reason=_before_start(row.amount, start),
+        **_before_start(row.amount, start),
     )
 
 
 def left_shown(x: ImportLeftOut) -> dict:
     """A kept row as an import's result names it, its amount written exactly (R1.9)."""
+    from ... import said
+
     return {
         "id": x.id,
         "date": x.date.isoformat(),
         "kind": x.kind,
         "amount": str(x.amount),
         "payee": x.payee,
-        "reason": x.reason,
+        "reason": said.read_text(x, "reason"),
     }
 
 
@@ -1005,11 +1013,13 @@ def _held_one_way(s: Session, account: Account, added: list[Transaction]) -> Non
     tid, held = new[0]
     x = next(x for x in led.transactions if x.id == tid)
     count, side = against_words(held)
-    did = "bought" if x.kind == "buy-to-open" else "sold"
     raise ReadError(
-        f"{shown(s.get(Instrument, x.instrumentId).symbol)} cannot be {did} to open on "
-        f"{x.date:%b %-d, %Y} while the account is {side} {count} of it: fix the file, or "
-        "record it on Positions."
+        "import-trade-side-other",
+        symbol=shown(s.get(Instrument, x.instrumentId).symbol),
+        did="bought" if x.kind == "buy-to-open" else "sold",
+        date=x.date,
+        side=side,
+        count=count,
     )
 
 
@@ -1057,8 +1067,7 @@ def _settle(s, account, user_id, imp, row, instruments, leg, result) -> list[Tra
     from ...options import settle, shown
 
     inst = instruments.get(row.security) if row.security else None
-    word = {"expire": "expired", "assign": "assigned", "exercise": "exercised"}[row.kind]
-    why = "The file does not describe the option." if inst is None else None
+    why = None
     if inst is not None:
         try:
             made = settle(
@@ -1071,12 +1080,18 @@ def _settle(s, account, user_id, imp, row, instruments, leg, result) -> list[Tra
                 row.quantity,
             )
         except Problem as e:
-            why = e.detail
-    if why is not None:
-        name = shown(inst.symbol) if inst is not None else "An option"
+            why = e
+    if inst is None or why is not None:
+        on = {"end": row.kind, "date": row.date.isoformat()}
         result.warnings.append(
-            f"{name} {word} on {row.date:%b %-d, %Y} was not recorded: {why} "
-            "Settle it on Positions."
+            said("note.import-option-undescribed", **on)
+            if inst is None
+            else said(
+                "note.import-end-unrecorded",
+                option=shown(inst.symbol),
+                why=[words.entry(why.code, **why.values)],
+                **on,
+            )
         )
         if leg is None:
             return []

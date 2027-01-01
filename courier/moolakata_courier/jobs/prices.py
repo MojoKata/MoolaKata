@@ -11,7 +11,7 @@ import logging
 import re
 import time
 
-from .. import egress
+from .. import egress, texts
 from ..calls import Call, register
 from ..providers import PROVIDERS
 from ..providers.base import Fetch, Limited, NotListed, OutOfTime, Provider, Ref, SourceError
@@ -52,11 +52,7 @@ def _day(v) -> dt.date | None:
 def _asks(body: dict, want: str) -> list[tuple[Ref, dt.date | None, dt.date | None]]:
     """The symbols asked for, each with its class and, for closes, its dates; a call that names
     them otherwise is refused whole."""
-    wrong = Refused(
-        "call-invalid",
-        "A prices call must name each symbol with its class, and for closes its first and "
-        "last day.",
-    )
+    wrong = Refused("prices-symbols-invalid")
     symbols = body.get("symbols")
     if not isinstance(symbols, list) or not 1 <= len(symbols) <= MOST_SYMBOLS:
         raise wrong
@@ -86,17 +82,17 @@ def _key(c, provider: type[Provider]) -> str | None:
     host = provider.key_host()
     if held is None:
         raise Refused(
-            "needs-credential",
-            f"{provider.label} has no API key set: set it in Settings › Prices.",
-            host=host,
-            bound=None,
+            "price-key-unset",
+            extra={"host": host, "bound": None},
+            source=provider.label,
         )
     if held.host != host:
         raise Refused(
-            "needs-credential",
-            f"{provider.label}'s key is set for {held.host}, not {host}: enter it again.",
-            host=host,
+            "price-key-elsewhere",
+            extra={"host": host, "bound": held.host},
+            source=provider.label,
             bound=held.host,
+            host=host,
         )
     return held.value
 
@@ -123,14 +119,12 @@ def _answer(p: Provider, want: str, ref: Ref, start, end) -> dict:
 def run(c, body: dict) -> dict:
     provider = _provider(body)
     if provider is None:
-        raise Refused("source-unknown", "Courier has no provider for this source: update it.")
+        raise Refused("source-unknown")
     want = body.get("want")
     if want not in WANTS:
-        raise Refused(
-            "call-invalid", "A prices call must want closes, the latest close or a quote."
-        )
+        raise Refused("prices-want-invalid")
     if want == "quote" and provider.quote_delay is None:
-        raise Refused("call-invalid", f"{provider.label} does not quote through the day.")
+        raise Refused("source-no-quotes", source=provider.label)
     asks = _asks(body, want)
     if c.canned:
         # Dev mode's Courier (S19.10.2): its answers canned, with no key, limit or call out.
@@ -165,16 +159,23 @@ def _run(p: Provider, provider: type[Provider], want: str, asks) -> dict:
         except NotListed:
             answers.append({**base, "outcome": "not-listed"})
         except SourceError as e:
-            answers.append({**base, "outcome": "failed", "error": str(e)})
+            answers.append({**base, "outcome": "failed", **_symbol_failed(e.code, e.values)})
         except Exception as e:
             # An answer its parser could not read: the kind of failure is logged, never what
             # the answer held (S19.7).
             log.warning("%s gave an answer that could not be read: %s", provider.name,
                         type(e).__name__)  # fmt: skip
-            answers.append({**base, "outcome": "failed", "error": "an answer it could not read"})
+            unread = _symbol_failed("source-unread", {"source": provider.label})
+            answers.append({**base, "outcome": "failed", **unread})
     told = sum(1 for a in answers if a["outcome"] == "ok")
     log.info("prices from %s: %d of %d answered", provider.name, told, len(answers))
     return {"source": provider.name, "want": want, "answers": answers}
+
+
+def _symbol_failed(code: str, values: dict) -> dict:
+    """A symbol's failure as its answer carries it: its words (`error`), their code and values
+    (S17.3.11)."""
+    return {"error": texts.text(code, values), "code": code, "values": texts.wire(values)}
 
 
 register(Call("prices", run, job=True, hosts=_hosts))

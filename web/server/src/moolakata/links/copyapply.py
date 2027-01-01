@@ -11,6 +11,7 @@ Its jobs (`worker.py`): `applied`, how far the copy has come; `apply`, one stage
 
 import hashlib
 import json
+import logging
 import re
 
 from sqlalchemy import delete, func, select
@@ -21,6 +22,8 @@ from ..store.sortings import ordered
 from . import copydb, sealed
 from .changes import PAUSED, ChangeError, open_part, required, seq_of, unstaged
 from .client import NOT_SHOWN, shown
+
+log = logging.getLogger("moolakata.links")
 
 # A linked item's own name is kept as long as a local account's or plan's may be, so it
 # shows as theirs do (link protocol §4.4).
@@ -79,9 +82,7 @@ class Order:
         if not ok:
             # Both are the peer's, so only as `shown` keeps them (S13.7.9).
             raise ChangeError(
-                f"Change {seq_of(change)} does not follow the last one applied "
-                f"({shown(str(self.done), NOT_SHOWN)}): if the other server was restored from "
-                "a backup, reset the copy."
+                "change-order-invalid", seq=seq_of(change), done=shown(str(self.done), NOT_SHOWN)
             )
         if removals:
             return
@@ -148,7 +149,7 @@ def shape(c: dict) -> None:
         )
     )
     if not ok:
-        raise ChangeError(f"Change {seq_of(c)} is not in the shape of a change.")
+        raise ChangeError("change-shape-invalid", seq=seq_of(c))
     required(c)
 
 
@@ -177,22 +178,14 @@ def apply_staged(
         return "already"
     removals = raw is None
     if removals and set(registry) - PAUSED:
-        raise ChangeError(
-            f"Change {seq_of(registry)} holds more than removals and narrowings: a paused link "
-            "takes only those."
-        )
+        raise ChangeError("change-paused-refused", seq=seq_of(registry))
     Order.of(conn).follow(registry, removals)
     try:
         change = registry if removals else open_part(private, registry, way, raw)
     except sealed.SealError:
-        raise ChangeError(
-            f"Change {seq_of(registry)} does not open with this copy's key: it was sealed to "
-            "another copy, or changed on its way."
-        ) from None
+        raise ChangeError("change-key-other", seq=seq_of(registry)) from None
     except ValueError:
-        raise ChangeError(
-            f"Change {seq_of(registry)} does not hold a change once opened."
-        ) from None
+        raise ChangeError("change-empty", seq=seq_of(registry)) from None
     shape(change)
     # Each file's name, from the registry the source signed, kept with what was read from it.
     names = {f["id"]: f["name"] for f in registry.get("fetch") or [] if isinstance(f, dict)}
@@ -273,10 +266,10 @@ def written(conn, one: dict, sig: str | None, at: str | None = None) -> None:
         names = {it.get("id"): it.get("name") for it in change.get("items") or []}
         item = where.get("item")
         name = one_line(str(names.get(item) or ""))[:ITEM_NAME_MOST]
-        at = f" at {name}" if name else ""
-        raise ChangeError(
-            f"Change {seq_of(change)} cannot be written into the copy{at} ({type(e).__name__})."
-        ) from None
+        log.warning("a change cannot be written into the copy (%s)", type(e).__name__)
+        if name:
+            raise ChangeError("change-item-write-failed", seq=seq_of(change), item=name) from None
+        raise ChangeError("change-write-failed", seq=seq_of(change)) from None
 
 
 def place(conn, private, way: str, files: dict, folder) -> dict:

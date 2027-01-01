@@ -21,14 +21,14 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import Field, StringConstraints
 from sqlalchemy import false, select
 
-from .. import access, clock, documents, exactjson, ids, parsing, settings
-from ..errors import FieldError, Problem, refuse, refuse_all, relay
+from .. import access, clock, documents, exactjson, ids, parsing, said, settings
+from ..errors import FieldError, Problem, refuse, refuse_all
 from ..importers import brokerage, csvfile, ofx, statements
 from ..importers.parsed import ParsedFile, ReadError, Row, Security
 from ..jobs import Job
 from ..ledger import holdingcheck, lots
 from ..ledger import types as atypes
-from ..money import grouped
+from ..said import Said
 from ..store import scoping
 from ..store.entities.accounts import (
     Account,
@@ -56,6 +56,8 @@ from .conventions import (
     Money,
     Quantity,
     Ratio,
+    SaidText,
+    said_out,
 )
 from .deps import Caller, caller, server
 
@@ -105,7 +107,7 @@ class LeftOutRecord(Model):
     kind: str
     amount: Money
     payee: str | None = None
-    reason: str  # why it was left out
+    reason: SaidText  # why it was left out (S17.3.11)
 
 
 class LeftOutRow(LeftOutRecord):
@@ -182,25 +184,25 @@ def _hold(data: bytes, account_id: str, user_id: str, name: str, **extra) -> str
 
 @contextlib.contextmanager
 def _ends(srv, job: Job):
-    """Long work's job ends however it stops, so the live stream hears it (S13.8.7): failed in
-    a refusal's own words, or, for anything else, in words that send an admin to the log."""
+    """Long work's job ends however it stops, so the live stream hears it (S13.8.7): failed by
+    its refusal's code and values, or, for anything else, by words that send an admin to the
+    log."""
     try:
         yield
     except (ReadError, Problem) as e:
-        message = str(e) if isinstance(e, ReadError) else e.detail
-        srv.jobs.update(job, state="failed", error={"code": "import-failed", "message": message})
+        srv.jobs.update(job, state="failed", error=failure(e.code, e.values))
     except Exception:
         import logging
 
         logging.getLogger("moolakata.imports").exception("import %s failed", job.id)
-        srv.jobs.update(
-            job,
-            state="failed",
-            error={
-                "code": "import-failed",
-                "message": "The import failed; an admin can find it in the log.",
-            },
-        )
+        srv.jobs.update(job, state="failed", error=failure("import-failed"))
+
+
+def failure(code: str, values: dict | None = None, **extra) -> dict:
+    """A failed job's error: its code and values, its words, and the words in pieces, as a
+    problem's answer carries them (S17.3.11)."""
+    out = said_out(Said(code, values or {}))
+    return {"code": code, "values": out.values, "message": out.text, "parts": out.parts, **extra}
 
 
 def _run(
@@ -268,7 +270,7 @@ def _run(
                 "categorized": applied.categorized,
                 "coveredFrom": applied.coveredFrom.isoformat() if applied.coveredFrom else None,
                 "coveredTo": applied.coveredTo.isoformat() if applied.coveredTo else None,
-                "warnings": applied.warnings,
+                "warnings": [said_out(w).model_dump() for w in applied.warnings],
                 "leftOutLines": applied.leftOut,
                 "accountId": account_id,
             },
@@ -320,7 +322,7 @@ async def upload(
         _pool.submit(_run_statement, srv, job, account_id, c.id, data, file.filename or "", media)
         return accepted(job)
     if not (ofx.looks_like_ofx(data) or csvfile.looks_like_csv(data)):
-        raise Problem(415, "unsupported-type")
+        raise Problem(415, "file-type-unsupported")
     job = srv.jobs.create("import", c.id)
     _pool.submit(_run, srv, job, account_id, c.id, data, file.filename or "file", None, False)
     return accepted(job)
@@ -332,11 +334,12 @@ def apply_mapping(upload_id: str, body: MappingIn, request: Request, c: Caller =
     held = _held_for(upload_id, c)
     problems = csvfile.check_mapping(body.mapping)
     if problems:
-        refuse_all([FieldError(f"mapping.{field}", code) for field, code in problems[:1]])
+        # Every problem found is said, each at its field (R3.11).
+        refuse_all([FieldError(f"mapping.{field}", code) for field, code in problems])
     try:
         parsing.read_csv(held.data, body.mapping, user=c.id)
     except ReadError as e:
-        raise relay("mapping", "mapping-does-not-read", str(e)) from None
+        raise Problem(422, e.code, e.values, [FieldError("mapping", e.code, e.values)]) from None
     with _held_lock:
         _held.pop(upload_id, None)
     job = srv.jobs.create("import", c.id)
@@ -380,7 +383,7 @@ def _read(srv, job: Job, data: bytes, media: str) -> tuple[list[str], str] | Non
         srv.jobs.update(
             job,
             state="failed",
-            error={"code": "statement-unreadable", "message": f"Could not read it: {outcome[1]}."},
+            error=failure(outcome[1]["code"], outcome[1]["values"]),
         )
         return None
     return outcome[1], outcome[2]
@@ -453,9 +456,6 @@ def _figures(st, have: Counter) -> dict:
     }
 
 
-EMPTY = "No transactions were found in it. Is it a bank or card statement? It can be kept as it is."
-
-
 def _run_statement(
     srv, job: Job, account_id: str, user_id: str, data: bytes, name: str, media: str
 ) -> None:
@@ -501,15 +501,13 @@ def _statement(
             name,
             lines,
             method,
-            "statement-refused",
-            f"{e} It can be kept as it is.",
+            e.code,
+            e.values,
         )
         return
     if not st.rows:
         # Kept as it is instead, if the person likes (S1.3.3.6).
-        _offer_keep(
-            srv, job, account_id, user_id, data, name, lines, method, "statement-empty", EMPTY
-        )
+        _offer_keep(srv, job, account_id, user_id, data, name, lines, method, "statement-empty")
         return
     upload_id = _hold(data, account_id, user_id, name, lines=lines, statement=st, method=method)
     srv.jobs.update(
@@ -529,7 +527,9 @@ def _statement(
     )
 
 
-def _offer_keep(srv, job, account_id, user_id, data, name, lines, method, code, message) -> None:
+def _offer_keep(
+    srv, job, account_id, user_id, data, name, lines, method, code, values=None
+) -> None:
     """A statement whose lines can't be read, held to be kept as it is if the person likes
     (S1.3.3.6), its period and institution read where they can be: the job ends failed in
     words that say why, with what keeping it needs."""
@@ -538,14 +538,14 @@ def _offer_keep(srv, job, account_id, user_id, data, name, lines, method, code, 
     srv.jobs.update(
         job,
         state="failed",
-        error={
-            "code": code,
-            "message": message,
-            "uploadId": upload_id,
-            "fileName": name,
-            "periodStart": start.isoformat() if start else None,
-            "periodEnd": end.isoformat() if end else None,
-        },
+        error=failure(
+            code,
+            values,
+            uploadId=upload_id,
+            fileName=name,
+            periodStart=start.isoformat() if start else None,
+            periodEnd=end.isoformat() if end else None,
+        ),
     )
 
 
@@ -649,9 +649,7 @@ def _run_brokerage(srv, job, s, account, user_id, data, name, lines, method) -> 
             name,
             lines,
             method,
-            "brokerage-photo",
-            "A photo of a brokerage statement is not read: its tables do not survive OCR "
-            "reliably. Upload the PDF to have it read, or keep this one.",
+            "brokerage-photo-unsupported",
         )
         return True
     # Learned per institution as for banks (S1.3.3.8): the account's, else the one the
@@ -823,12 +821,14 @@ def save_brokerage(
             # statement's own line names it, by its symbol or CUSIP.
             read = b.positions[i] if i < len(b.positions) else None
             who = p.symbol or (read and (read.symbol or read.cusip))
-            raise refuse("positions", "position-unnamed-at" if who else "position-unnamed", who=who)
+            raise refuse(
+                "positions", "positions-each-unnamed" if who else "position-unnamed", who=who
+            )
     cash = next((p for p in body.positions if p.cash and p.marketValue is not None), None)
     owners = _owners(srv, c, [held.accountId])
     with _prepared(srv, held, owners) as ready, srv.db.tx(user=c.id) as s:
         # Reviewed here: a filed year moved is asked, its button Import anyway (S2.8).
-        closed.label(s, "Import anyway")
+        closed.label(s, "answer.import-it")
         account, _ = access.account(s, c.id, held.accountId, "write")
         # A line already in the account (its file brought it) is matched, never added again.
         present = _marked(body.rows, _present(s, account.id))
@@ -938,7 +938,7 @@ def save_brokerage(
             "categorized": applied.categorized,
             "coveredFrom": body.periodStart.isoformat(),
             "coveredTo": body.periodEnd.isoformat(),
-            "warnings": applied.warnings,
+            "warnings": [said_out(w).model_dump() for w in applied.warnings],
             "leftOutLines": applied.leftOut,
             "accountId": held.accountId,
             "documentId": r.id,
@@ -1005,9 +1005,7 @@ def _checked(body: StatementIn, present: list[bool]) -> list[StatementRowIn]:
     kept = [r for r, here in zip(body.rows, present, strict=True) if r.include and not here]
     difference = body.closing - body.opening - sum((r.amount for r in counted), Decimal(0))
     if difference != 0 and not body.acceptDifference:
-        raise refuse(
-            "acceptDifference", "statement-does-not-add-up", grouped=grouped(abs(difference))
-        )
+        raise refuse("acceptDifference", "statement-does-not-add-up", difference=abs(difference))
     if body.periodEnd < body.periodStart:
         raise refuse("periodEnd", "period-backwards")
     return kept
@@ -1112,7 +1110,7 @@ def save_statement(
     owners = _owners(srv, c, [held.accountId])
     with _prepared(srv, held, owners) as ready, srv.db.tx(user=c.id) as s:
         # Reviewed here: a filed year moved is asked, its button Import anyway (S2.8).
-        closed.label(s, "Import anyway")
+        closed.label(s, "answer.import-it")
         account, _ = access.account(s, c.id, held.accountId, "write")
         applied = _apply(s, c, held, account, st, body, kept)
         r = _keep_file(
@@ -1132,7 +1130,7 @@ def save_statement(
             "categorized": applied.categorized,
             "coveredFrom": body.periodStart.isoformat(),
             "coveredTo": body.periodEnd.isoformat(),
-            "warnings": applied.warnings,
+            "warnings": [said_out(w).model_dump() for w in applied.warnings],
             "leftOutLines": applied.leftOut,
             "accountId": held.accountId,
             "documentId": r.id,
@@ -1161,7 +1159,7 @@ def _save_part(srv, c: Caller, upload_id: str, held: Held, body: StatementIn) ->
     owners = _owners(srv, c, [d.accountId for _, d in saved])
     with _prepared(srv, held, owners) as ready, srv.db.tx(user=c.id) as s:
         # Reviewed here: a filed year moved is asked, its button Import anyway (S2.8).
-        closed.label(s, "Import anyway")
+        closed.label(s, "answer.import-it")
         for i, d in saved:
             account, _ = access.account(s, c.id, d.accountId, "write")
             kept = _checked(d, _marked(d.rows, _present(s, account.id)))
@@ -1420,7 +1418,7 @@ def forget_ignored_line(body: IgnoredLine, request: Request, c: Caller = Depends
 def get_job(job_id: str, request: Request, c: Caller = Depends(caller)):
     job = server(request).jobs.get(job_id, c.id)
     if job is None:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     return job_out(job)
 
 
@@ -1491,7 +1489,7 @@ def _left_out_row(x: ImportLeftOut, start: dt.date | None, p) -> LeftOutRow:
         kind=x.kind,
         amount=x.amount,
         payee=x.payee,
-        reason=x.reason,
+        reason=said.read(x, "reason"),
         fits=start is None or x.date >= start,
         access=Access.of(p),
     )
@@ -1502,7 +1500,7 @@ def _kept_import(s, c: Caller, import_id: str, want: str = "write") -> tuple[Imp
     added or let go by who may change it (S1.9.3)."""
     imp = s.get(Import, import_id)
     if imp is None or imp.deleted:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     account, _ = access.account(s, c.id, imp.accountId, want)
     return imp, account
 
@@ -1521,7 +1519,7 @@ class LeftOutIn(Model):
     rows: list[str] = Field(max_length=1000)
 
 
-def _cleared(s, imp: Import, resolution: str) -> None:
+def _cleared(s, imp: Import, resolution: Said) -> None:
     """With none of its rows left, the import's alert ends at once, whoever cleared them: the
     alert is the account owner's, which only the server reads (S12.11.2)."""
     from .. import alerts
@@ -1543,7 +1541,7 @@ def add_left_out(import_id: str, body: LeftOutIn, request: Request, c: Caller = 
     with srv.db.tx(user=c.id) as s:
         imp, account = _kept_import(s, c, import_id)
         repo.add_left_out(s, account, c.id, imp, body.rows)
-        _cleared(s, imp, "the rows were added")
+        _cleared(s, imp, Said("alert.resolved-added"))
         out = _left_out_rows(s, c, imp, account)
     srv.events.publish("import", {"accountId": account.id}, users=[c.id])
     return out
@@ -1553,7 +1551,7 @@ def _left_out_record(ctx, record_id: str) -> ImportLeftOut:
     """A live row left out, of an import whose account the caller may change."""
     x = ctx.s.get(ImportLeftOut, record_id)
     if x is None or x.deleted:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     _kept_import(ctx.s, ctx.caller, x.importId)
     return x
 
@@ -1570,7 +1568,7 @@ def _left_out_delete(ctx, x: ImportLeftOut) -> None:
     ends (S1.9.3)."""
     x.mark_deleted(ctx.caller.id)
     imp = ctx.s.get(Import, x.importId)
-    ctx.verify(f"left-out:{imp.id}", lambda: _cleared(ctx.s, imp, "the rows were left out"))
+    ctx.verify(f"left-out:{imp.id}", lambda: _cleared(ctx.s, imp, Said("alert.resolved-left-out")))
     srv, account_id, user_id = server(ctx.request), imp.accountId, ctx.caller.id
     ctx.after(
         f"left-out:{imp.id}",
@@ -1599,7 +1597,7 @@ save.register(
             "kind": x.kind,
             "amount": x.amount,
             "payee": x.payee,
-            "reason": x.reason,
+            "reason": said.read(x, "reason"),
         },
         update=_left_out_unchanged,
         delete=_left_out_delete,

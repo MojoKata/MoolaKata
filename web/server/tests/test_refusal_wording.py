@@ -16,12 +16,13 @@ its object before any pronoun refers to it ("Cannot delete this category: it is 
 refuses it."""
 
 import ast
+import json
 import re
 from pathlib import Path
 
 import pytest
 
-from moolakata import errors, paths, words
+from moolakata import errors, messages, paths, words
 from moolakata.auth import passwords
 
 # The words that point at a problem, as whole words in any case. Each is here because good
@@ -45,6 +46,10 @@ PROBLEM_WORDS = (
     "disabled",  # "This account is disabled: ask an admin to enable it."
     "expired",  # "That upload has expired: choose the file again."
     "changed",  # a stale copy: "This tag changed since you read it: reload it and try again."
+    "refused",  # an action refused: "Save refused: …", "Request refused: …"
+    "failed",  # an action that failed: "Request failed: the server met an error"
+    "never",  # what is never so: "Lot is never picked: this was sold at average cost"
+    "needs",  # what a value needs first: "Enabled needs Tiingo's key set first"
 )
 PROBLEM = re.compile(r"(?i)\b(?:" + "|".join(re.escape(w) for w in PROBLEM_WORDS) + r")\b")
 PRODUCT = "MoolaKata"
@@ -106,9 +111,12 @@ RULES = {"Via", "ByKind"}
 # A typed duration's refusal, handed on as its words (S12.13), and a file that cannot be read,
 # its words said as they are (an import's, a document's), and a linked server's change or
 # file refused, its words recorded on the link and told to its source (S11.7).
-WORDS_FIRST = {"DurationError", "ReadError", "ChangeError"}
+# A reason another message gives (said.Reason: why a release could not be fetched, why a host
+# is refused, why a source failed), its code first.
+WORDS_FIRST = {"DurationError", "ReadError", "ChangeError", "AttestError", "BundleError",
+               "FetchError", "EgressRefused", "SourceError", "NotListed"}  # fmt: skip
 # A problem's detail, its third: (status, code, detail, …), the words of every other rejection.
-DETAIL = {"Problem"}
+DETAIL = {"Problem", "WindowError"}
 SAID = {"said", "Said"}
 
 
@@ -279,7 +287,7 @@ class Source:
                         yield g.relative_to(self.root), leaf.lineno, words
 
 
-CODE = re.compile(r"[a-z0-9-]+|invalid-…")  # a refusal's code, not its words
+CODE = re.compile(r"(?:[a-z]+\.)?[a-z0-9-]+")  # a refusal's code, not its words
 
 
 def _calls(tree, kinds=ast.Call):
@@ -311,48 +319,160 @@ def server_refusals():
     return list(Source(SERVER).refusals())
 
 
-def test_the_server_refusals_still_in_the_source_are_gathered(server_refusals):
-    """Every kind of place words still made outside the table are written is read (S17.3.11):
-    an internal check's own words, followed to the constant or the helper's return."""
+# What the gatherer still finds that is no refusal's words, each with why: a code made after
+# its subject, and a number's digits.
+NOT_WORDS = {
+    ("errors.py", "…-required"): "a typed text's code, after its subject (text_problems)",
+    ("errors.py", "…-too-long"): "a typed text's code, after its subject (text_problems)",
+    ("people/__init__.py", "…-not-one-line"): "a name's code, after its subject",
+    ("exactjson.py", "….0"): "a decimal's digits, written with its point",
+}
+
+
+def test_no_server_refusal_makes_words_outside_the_table(server_refusals):
+    """Every refusal's words are the table's (S17.3.11): an error class takes a code and its
+    values, never words, so the places words were once written (an internal check's own words,
+    followed to the constant or the helper's return) find none."""
     got = {(str(f), w) for f, _, w in server_refusals}
-    assert len(got) > 100
-    for f, w in [
-        ("settings.py", "At least …."),  # a setting's words
-        ("importers/ofx.py", "The file holds no statement."),  # a file that cannot be read
-        ("documents/ocr.py", "the image is too large (over 40 million pixels)"),
-    ]:
-        assert (f, w) in got, (f, w)
+    assert got == set(NOT_WORDS), sorted(got - set(NOT_WORDS))
 
 
 def table_refusals():
     """(code, words) of each template in the message table, rendered for every plural category
     and select case, its plain values `…` (S17.3.11)."""
+    for code, values in _table_values():
+        yield code, words.text(code, values)
+
+
+def _table_values():
+    """(code, values) of each template's samples: every plural category and select case."""
     from test_messages import _samples
 
-    for code in sorted(words.TABLE):
+    for code in refusal_codes():
         for values in _samples(code):
-            yield code, words.text(code, values)
+            yield code, values
 
 
 def test_the_table_is_read():
     got = dict(table_refusals())
-    assert got["not-an-option"] == "That is not an option."
-    assert got["amount-mismatch"].startswith("Does not match: the trade comes to ")
+    assert got["value-not-option"] == "Value must be one of the options"
+    assert got["amount-mismatch"].startswith("Amount must match the trade, which comes to ")
 
 
-# Words that came into the table from places this rule did not read before (the gate's answers
-# and an HTTP error's, S17.3.11), each to be reworded by the message sweep's next step.
-REWORD = {
-    "http-error", "too-large", "server-error", "starting", "uploads-busy",
-    "uploads-in-flight",
-}  # fmt: skip
+# ---------- the table's forms (agents' "Messages an app shows", R3.11) ----------
+
+# A field's message: its subject, then what a correct value is ("Value must be less than 10").
+FIELD_VERBS = ("must", "is", "are", "has", "have", "cannot", "needs")
+# A missing value, that item's only problem, and the condition that needs it when one does
+# ("Reason is required to explain a balance adjustment").
+REQUIRED = re.compile(r"^.+? (?:is|are) required(?:(?: to| for| when| by|:|,| or) .+)?$")
+# The action form: "<thing> <state>: <cause> (<remedy>)", the head a thing and its state.
+HEAD = re.compile(
+    r"^[A-Z…][^:()]* (?:not(?: \w+){1,2}|\w+ed|failed|refused|found|sent|made|taken|shown|read"
+    r"|kept|done|run|set|open|current)$"
+)
+# Remedies that are no remedy: the reader can do nothing with them (agents' rule).
+FILLERS = re.compile(r"(?i)\((?:try again later|contact (?:an|your) admin(?:istrator)?)\)$")
+# "What works, not what does not": a limit names the limit, never what the value is over.
+OVER = re.compile(r"(?i)\btoo (?:long|large|big|many|much|short|small|few)\b|\bexceed")
+# Two statements in one message: a message is one.
+TWO = re.compile(r"[a-z0-9)”]\. [A-Z]")
+# Where a form truly cannot hold, with why.
+FORM_EXCEPTIONS = {
+    "resource-not-found": "an HTTP 404's own words, for a route and for a record not seen alike "
+    "(S13.8.3): there is no thing to name",
+}
+# Statements, not refusals (words.STATEMENTS): Activity's sentences and alerts' titles and
+# abouts, held to the rules every word is (the product never the speaker, no contractions),
+# never to a refusal's forms.
+STATEMENTS = words.STATEMENTS
+
+
+def _opens_with_subject(table: tuple, code: str) -> bool:
+    """Whether another program's template opens with its subject's tag (words.has_subject)."""
+    nodes = messages.parse(table[1][code])
+    return bool(nodes) and isinstance(nodes[0], tuple) and nodes[0][:2] == ("tag", words.SUBJECT)
+
+
+def refusal_codes():
+    """The table's codes that are refusals: all but its statements."""
+    return [c for c in sorted(words.TABLE) if not c.startswith(STATEMENTS)]
+
+
+def form_fault(code: str, text: str, values: dict | None = None, table=None) -> str | None:
+    """Why a table message's words break its form, or None (agents' "Messages an app shows"):
+    the server's table's, or another program's (`table`: its Messages and its templates)."""
+    if code in FORM_EXCEPTIONS:
+        return None
+    if " [" in text:
+        return "a label as a suffix: away from its field, the label is the subject"
+    if text.endswith("."):
+        return "ends with a period: a message is one statement, with none"
+    if TWO.search(text):
+        return "two statements: a message is one"
+    if words.has_subject(code) if table is None else _opens_with_subject(table, code):
+        pieces = (table[0].format_parts if table else words.parts)(code, values or {})
+        subject = words.joined(pieces[:1])
+        after = text.removeprefix(subject).lstrip()
+        if after.split(" ", 1)[0] not in FIELD_VERBS:
+            return "a field's message: its subject, then must or is"
+        if re.search(r"\brequired\b", text) and (" must " in text or not REQUIRED.match(text)):
+            return "a missing value is its one problem: <subject> is required (to …)"
+        if OVER.search(text):
+            return "names what the value is over, not the limit"
+        return None
+    if code in FORM_EXCEPTIONS:
+        return None
+    head = re.sub(r" \([^()]*\)$", "", text).split(": ", 1)[0]
+    if not HEAD.match(head):
+        return "the action form: <thing> <state>: <cause> (<remedy>)"
+    if FILLERS.search(text):
+        return "a filler remedy"
+    return None
+
+
+@pytest.mark.parametrize(
+    ("code", "text", "want"),
+    [
+        ("whole-unread", "Value must be a whole number", None),
+        ("whole-unread", "Must be a whole number.", "ends with a period"),
+        ("whole-unread", "Value must be a whole number [amount]", "a label as a suffix"),
+        ("draft-required", "Value is required", None),
+        ("draft-required", "Value is required and must be a number", "its one problem"),
+        ("save-refused", "Save not made: some changes are not accepted", None),
+        ("save-refused", "Update not installed: downloaded setup missing (update again)", None),
+        ("save-refused", "Cannot save this: some changes are refused", "the action form"),
+        ("save-refused", "Save not made: the server is busy (try again later)", "a filler"),
+        ("save-refused", "Save not made. Reload it", "two statements"),
+    ],
+)
+def test_form_fault(code, text, want):
+    got = form_fault(code, text)
+    assert (got is None) if want is None else (got is not None and want in got), got
+
+
+def test_every_template_keeps_its_form():
+    """Every message in the table has its form: a field's, its subject first; any other, the
+    action form; one statement, no period, no label as a suffix, no filler remedy (R3.11)."""
+    wrong = [
+        f"{c} {w!r}: {why}"
+        for c, values in _table_values()
+        if (why := form_fault(c, w := words.text(c, values), values))
+    ]
+    assert not wrong, "messages to reword (R3.11):\n" + "\n".join(wrong)
 
 
 def test_every_template_names_the_problem():
     wrong = [
-        f"{c} {w!r}: {why}" for c, w in table_refusals() if c not in REWORD and (why := fault(w))
+        f"{c} {w!r}: {why}"
+        for c, w in table_refusals()
+        if c not in FORM_EXCEPTIONS and (why := fault(w))
     ]
     assert not wrong, "refusals to reword (R3.11):\n" + "\n".join(wrong)
+
+
+def test_each_form_exception_is_in_the_table():
+    assert set(FORM_EXCEPTIONS) <= set(words.TABLE)
 
 
 def test_every_server_refusal_names_the_problem(server_refusals):
@@ -360,31 +480,65 @@ def test_every_server_refusal_names_the_problem(server_refusals):
     assert not wrong, "refusals to reword (R3.11):\n" + "\n".join(wrong)
 
 
-# ---------- Courier's ----------
+# ---------- Courier's and the connector's ----------
 
-# Courier's own words reach Settings › Courier (`courier-refused`, with Courier's message) and
-# its page (S19.5.6): held to the same rule (S19.9).
-COURIER = paths.ROOT / "courier" / "moolakata_courier"
+# Each program's own table (S17.3.11): Courier's words reach Settings › Courier, its page
+# (S19.5.6) and its commands; the connector's its page and Settings › Connector (S18). One
+# universe: each is held to the same forms as the server's, its statements (a status line, a
+# confirmation) to the rules every word is.
+PROGRAMS = {
+    "courier": paths.ROOT / "courier" / "moolakata_courier" / "messages.json",
+    "connector": paths.ROOT / "connector" / "moolakata_connector" / "messages.json",
+}
+# Each program's statements by their codes' families (S17.3.11), as the server's are
+# (words.FAMILIES): its page's words, what its commands print and ask, Courier's emails (each
+# sentence of them a code, S19.7.3) and each Connection's state the connector reports.
+PROGRAM_FAMILIES = {
+    "courier": {
+        "page": "its page's words",
+        "command": "what its commands print and ask",
+        "mail": "an email's sentences",
+    },
+    "connector": {
+        "page": "its page's words",
+        "command": "what its commands print and ask",
+        "connection": "a Connection's state, as it reports it (protocol §4.2)",
+    },
+}
 
 
-@pytest.fixture(scope="module")
-def courier_refusals():
-    return list(Source(COURIER).refusals())
+def program_statement(program: str, code: str) -> bool:
+    return code.partition(".")[0] in PROGRAM_FAMILIES[program] and "." in code
 
 
-def test_couriers_refusals_are_gathered(courier_refusals):
-    got = {(str(f), w) for f, _, w in courier_refusals}
-    assert len(got) > 40
-    for f, w in [
-        ("signing.py", "A call to Courier must be signed."),  # at the call
-        ("core.py", "No pairing code waits here: give Courier a new one."),
-    ]:
-        assert (f, w) in got, (f, w)
+def program_words(program: str):
+    """(code, values, words) of each template of a program's table, rendered for every plural
+    category and select case."""
+    from test_messages import _samples
+
+    data = json.loads(PROGRAMS[program].read_text())
+    # Each program's types are the server's, written alike (a duration, a day).
+    table = messages.Messages(data["messages"], types=words.TYPES, tags=data.get("tags", ()))
+    for code, template in sorted(data["messages"].items()):
+        for values in _samples(code, template):
+            yield code, values, table.format(code, values), (table, data["messages"])
 
 
-def test_every_courier_refusal_names_the_problem(courier_refusals):
-    wrong = [f"{f}:{n} {w!r}: {why}" for f, n, w in courier_refusals if (why := fault(w))]
-    assert not wrong, "Courier's refusals to reword (R3.11):\n" + "\n".join(wrong)
+@pytest.mark.parametrize("program", sorted(PROGRAMS))
+def test_every_template_of_each_program_keeps_its_form(program):
+    """A program's refusals in their forms, as the server's are (R3.11), and none names the
+    product (R3.15)."""
+    wrong = []
+    for code, values, said, table in program_words(program):
+        if PRODUCT in said:
+            wrong.append(f"{code} {said!r}: names the product")
+        # A page's and a command's own words (its titles, labels, hints), an email's sentences
+        # and a Connection's state: held to the rules every word is, not to a refusal's forms.
+        if program_statement(program, code):
+            continue
+        if why := form_fault(code, said, values, table) or fault(said):
+            wrong.append(f"{code} {said!r}: {why}")
+    assert not wrong, f"{program}'s messages to reword (R3.11):\n" + "\n".join(wrong)
 
 
 def test_every_refusal_of_a_new_password_names_the_problem():
@@ -479,13 +633,26 @@ def browser_refusals():
 
 
 def test_the_browser_refusals_are_gathered():
-    """The browser's words are the table's (S17.3.11), but for a note's structure, whose
-    checks still say their own: each place they are written is read."""
-    got = {(f, w) for f, _, w in browser_refusals()}
-    assert ("kit/note-check.js", "Not a note.") in got
-    assert {f for f, _ in got} == {"kit/note-check.js"}
+    """The browser's words are all the table's (S17.3.11): no place a refusal is written holds
+    words of its own, a note's checks among them."""
+    assert list(browser_refusals()) == []
 
 
 def test_every_browser_refusal_names_the_problem():
     wrong = [f"{f}:{n} {w!r}: {why}" for f, n, w in browser_refusals() if (why := fault(w))]
     assert not wrong, "refusals to reword (R3.11):\n" + "\n".join(wrong)
+
+
+def test_every_statement_names_no_product():
+    """Activity's sentences and alerts' words, the statements of the table, never name the
+    product as their speaker (R3.15)."""
+    from test_messages import _samples
+
+    said = [
+        (c, words.text(c, v))
+        for c in sorted(words.TABLE)
+        if c.startswith(STATEMENTS)
+        for v in _samples(c)
+    ]
+    assert said, "the table holds its statements"
+    assert not [f"{c} {w!r}" for c, w in said if PRODUCT in w]

@@ -11,6 +11,7 @@ import pytest
 from conftest import ADMIN_PW, LOOPBACK, ORIGIN, make_user, new_client
 from fastapi.testclient import TestClient
 
+from moolakata import words as msg
 from moolakata.app import Server, create_app
 from moolakata.keys import master, phrase
 from moolakata.store.entities.core import Activity
@@ -46,7 +47,7 @@ def test_a_new_server_is_uninitialized_and_answers_only_the_welcome(new_server):
     _, c = new_server
     r = c.get("/healthz")
     assert r.status_code == 503 and r.json()["status"] == "uninitialized"
-    for path in ("/ui/api/session", "/mcp", "/link/v1/hello", "/connector/v1/hello"):
+    for path in ("/ui/api/session", "/mcp", "/link/v1/hello", "/connector/v2/hello"):
         assert c.get(path).status_code == 503, path
     assert c.get("/ui/").status_code == 200
     state = c.get("/ui/api/unlock").json()
@@ -100,7 +101,7 @@ def test_three_words_back_make_the_key_and_unlock(new_server):
     assert r.status_code == 200 and r.json() == {"status": "ok"}, "its status alone (S13.6)"
     # The other visitor's phrase went with it, and no new one is offered.
     r = c.post("/ui/api/welcome/key", json={"token": other["token"], "words": _typed_back(other)})
-    assert r.status_code == 409 and r.json()["code"] == "initialized"
+    assert r.status_code == 409 and r.json()["code"] == "setup-key-exists"
     assert c.post("/ui/api/welcome/phrase").status_code == 409
     with srv.db.read(unscoped="test") as s:
         made = s.query(Activity).filter(Activity.kind == "key.made-welcome").one()
@@ -120,14 +121,14 @@ def test_words_not_the_ones_shown_are_refused_each_under_its_own_field(new_serve
     }
     r = c.post("/ui/api/welcome/key", json={"token": offer["token"], "words": typed})
     assert (r.status_code, r.json()["code"]) == (422, "words-wrong")
-    assert r.json()["detail"] == "Those are not the words shown: check your sheet."
+    assert r.json()["detail"] == msg.text("words-wrong")
     assert r.json()["errors"] == [
         {
             "field": f"word{n}",
             "code": "word-wrong",
-            "message": "Not the word shown: check your sheet.",
+            "message": msg.text("word-wrong"),
             "values": {},
-            "parts": ["Not the word shown: check your sheet."],
+            "parts": msg.parts("word-wrong"),
         }
         for n in (second, third)
     ]
@@ -176,11 +177,11 @@ def test_a_key_made_meanwhile_turns_the_welcome_into_the_locked_screen(new_serve
     assert state["fingerprint"] == master.fingerprint(key)
     assert c.get("/healthz").json()["status"] == "locked"
     r = c.post("/ui/api/welcome/key", json={"token": offer["token"], "words": _typed_back(offer)})
-    assert r.status_code == 409 and r.json()["code"] == "initialized"
+    assert r.status_code == 409 and r.json()["code"] == "setup-key-exists"
     # Asking for a phrase now is refused with why, which the welcome shows (S15.4.4).
     r = c.post("/ui/api/welcome/phrase")
-    assert (r.status_code, r.json()["code"]) == (409, "initialized")
-    assert r.json()["detail"] == "This server already has its key: unlock it with its phrase."
+    assert (r.status_code, r.json()["code"]) == (409, "setup-key-exists")
+    assert r.json()["detail"] == msg.text("setup-key-exists")
     r = c.post("/ui/api/unlock", json={"phrase": " ".join(phrase.to_words(key))})
     assert r.status_code == 200 and c.get("/ui/api/unlock").json()["needsAdmin"] is True
 
@@ -217,7 +218,7 @@ def test_verify_key_checks_a_copy_of_the_phrase_and_changes_nothing(
     assert r.status_code == 422 and r.json()["code"] == "phrase-invalid"
     other = " ".join(phrase.to_words(os.urandom(16)))
     r = admin_client.post("/ui/api/settings/keys/verify", json={"phrase": other})
-    assert r.status_code == 403 and r.json()["code"] == "phrase-words-wrong"
+    assert r.status_code == 403 and r.json()["code"] == "phrase-wrong"
     words = " ".join(w[:4] for w in phrase.to_words(master_key))
     r = admin_client.post("/ui/api/settings/keys/verify", json={"phrase": words})
     assert r.status_code == 200, r.text
@@ -248,7 +249,7 @@ def test_verify_key_counts_wrong_phrases_by_settings_lockout(admin_client, serve
         admin_client.post("/ui/api/settings/keys/verify", json={"phrase": other}).json()["code"]
         for _ in range(4)
     ]
-    assert codes == ["phrase-words-wrong", "phrase-words-wrong", "phrase-words-wrong", "locked-out"]
+    assert codes == ["phrase-wrong", "phrase-wrong", "phrase-wrong", "phrase-tries-too-many"]
     r = admin_client.post("/ui/api/settings/keys/verify", json={"phrase": "not a phrase"})
     assert r.status_code == 429 and int(r.headers["Retry-After"]) > 23 * 3600, "a day's lock"
 

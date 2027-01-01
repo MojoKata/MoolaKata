@@ -13,6 +13,8 @@ from browser import GRID_ROWS, SAVED_TOAST, choose, pass_on, picked, signed_in, 
 from edits import save_settings
 from playwright.sync_api import expect
 
+from moolakata import words as msg
+from moolakata import words as table
 from moolakata.dev.waits import eventually
 
 # One after another on one worker: each test puts back what it changed.
@@ -158,8 +160,8 @@ def test_a_price_source_is_added_keyed_switched_off_and_removed(browser, househo
         expect(page.locator(f'{DIALOG} [data-help="key-sealed-for"]')).to_have_text(
             f"Sealed for {host} only"
         )
-        for bad, words in (("", "This field is required."),
-                           ("a key", "Must be the key as the source gives it")):  # fmt: skip
+        for bad, words in (("", msg.text("price-key-required")),
+                           ("a key", msg.text("price-key-invalid"))):  # fmt: skip
             page.fill(f"{DIALOG} #f-api-key", bad)
             page.locator(DIALOG).get_by_role("button", name="Save", exact=True).click()
             wait(page, f'{DIALOG} .err:has-text("{words}")', problems)
@@ -322,10 +324,9 @@ def test_a_tax_figure_is_corrected_refused_and_put_back(browser, household):
         box.fill("lots")
         page.click(f"{form('Tax Tables')} button.primary")
         wait(page, f'main tr:has(input[aria-label="{one["label"]}"]) .err', problems)
-        assert (
-            page.locator(f'main tr:has(input[aria-label="{one["label"]}"]) .err').inner_text()
-            == "Must be a number."
-        )
+        assert page.locator(
+            f'main tr:has(input[aria-label="{one["label"]}"]) .err'
+        ).inner_text() == table.text("input.value-not-number")
         # The year can't change while a change waits.
         expect(page.locator("#f-year")).to_be_disabled()
         box.fill(str(float(one["shipped"]) + 1))
@@ -360,7 +361,7 @@ def test_a_due_dates_day_its_month_hasnt_is_refused_and_both_save_together(brows
         err = 'main tr:has(input[aria-label="Federal return due, day"]) .err'
         wait(page, err, problems)
         assert page.locator(err).inner_text() == (
-            "Federal return due, day: Must be a day its month has."
+            msg.text("due-day-not-in-month", {"label": "Federal return due, day"})
         )
         choose(page, "#f-federalDueMonth", "5")
         page.click(f"{form('Tax Tables')} button.primary")
@@ -376,6 +377,36 @@ def test_a_due_dates_day_its_month_hasnt_is_refused_and_both_save_together(brows
         rows = h.c.get("/ui/api/settings/tax-tables").json()["rows"]
         assert not any(r["corrected"] for r in rows if r["key"].startswith("federalDue"))
     assert [p for p in problems if not p.startswith("422 for")] == []
+    page.close()
+
+
+def test_rmds_waived_is_switched_on_for_a_year_and_back(browser, household):
+    """S16.11: a yes/no figure is a switch: switched on, saved, it is marked corrected with
+    the shipped value in its tooltip; switched off again, the correction goes."""
+    h = household
+    page, problems = signed_in(browser, h, "/ui/settings/tax-tables", "main form h3")
+    switch = 'main button[role="switch"][aria-label="RMDs waived"]'
+    corrected = 'main tr:has(button[aria-label="RMDs waived"]) .pill.warn'
+    try:
+        expect(page.locator(switch)).to_have_attribute("aria-checked", "false")
+        page.click(switch)
+        expect(page.locator(switch)).to_have_attribute("aria-checked", "true")
+        page.click(f"{form('Tax Tables')} button.primary")
+        wait(page, f'{SAVED_TOAST}:has-text("Saved")', problems)
+        wait(page, corrected, problems)
+        assert page.locator(corrected).get_attribute("title") == "Shipped: no"
+        # Off, then on again before a save: the correction taken away comes back as it was.
+        page.click(switch)
+        expect(page.locator(switch)).to_have_attribute("aria-checked", "false")
+        page.click(switch)
+        expect(page.locator(switch)).to_have_attribute("aria-checked", "true")
+        page.click(switch)
+        page.click(f"{form('Tax Tables')} button.primary")
+        wait(page, corrected, problems, state="detached")
+    finally:
+        rows = h.c.get("/ui/api/settings/tax-tables").json()["rows"]
+        assert not next(r for r in rows if r["key"] == "rmdWaived")["corrected"]
+    assert problems == []
     page.close()
 
 
@@ -395,7 +426,7 @@ def test_a_bitcoin_models_figure_is_corrected_refused_out_of_order_and_put_back(
         page.click(f"{form('Bitcoin Models')} button.primary")
         wait(page, f"{row} .err", problems)
         assert page.locator(f"{row} .err").inner_text() == (
-            "ARK, 2030: its bear must be below its base, and its base below its bull."
+            msg.text("scenarios-out-of-order", {"name": "ARK, 2030"})
         )
         base.fill("1500000")
         page.click(f"{form('Bitcoin Models')} button.primary")
@@ -718,7 +749,7 @@ def test_an_smtp_password_is_never_sealed_to_a_key_courier_did_not_sign(browser,
     page.fill("#f-smtp-host", "smtp.home.lan")
     page.fill("#f-smtp-password", "app password")
     page.locator("form:has(#f-smtp-password) button.primary").click()
-    words = "Courier's sealing key is not signed by the key an admin confirmed: pair Courier again."
+    words = msg.text("courier-key-unsigned")
     wait(page, f'.field:has(#f-smtp-password) :text("{words}")', problems)
     assert sent == []
     # Signed, but the browser fails to seal: the save stops, saying why.
@@ -747,7 +778,7 @@ def test_key_storage_is_tested_and_wrong_phrases_are_refused(browser, household)
     assert page.url.endswith("/ui/settings/keys")
     page.fill(f"{DIALOG} #f-recovery-phrase", WRONG)
     page.locator(DIALOG).get_by_role("button", name="Verify", exact=True).click()
-    wait(page, f'{DIALOG}:has-text("Those words are not this server\'s key.")', problems)
+    wait(page, f'{DIALOG} .field:has(#f-recovery-phrase) .err[data-code="phrase-wrong"]', problems)
     page.click(".dialog-x")
     wait(page, DIALOG, problems, state="detached")
     page.get_by_role("button", name="Test", exact=True).click()
@@ -780,7 +811,7 @@ def test_key_storage_is_tested_and_wrong_phrases_are_refused(browser, household)
     page.locator(DIALOG).get_by_role("button", name="Continue", exact=True).click()
     page.fill(f"#f-rotate-word-{numbers[0]}", words[numbers[0] - 1])
     page.get_by_role("button", name="Rotate and Restart").click()
-    wait(page, f"{DIALOG} .notice.bad:has-text(\"That is not this server's recovery phrase.\")",
+    wait(page, f'{DIALOG} .notice.bad[data-code~="phrase-wrong"]',
          problems)  # fmt: skip
     # Back goes to the phrase, refused at its field.
     page.get_by_role("button", name="Back").click()
@@ -824,7 +855,7 @@ def test_a_copys_removal_asks_for_the_phrase(browser, household):
     page.locator(DIALOG).get_by_role("button", name="Remove", exact=True).click()
     err = f"{DIALOG} .field:has(#f-recovery-phrase) .err"
     wait(page, err, problems)
-    assert page.locator(err).inner_text() == "That is not this server's recovery phrase."
+    assert page.locator(err).inner_text() == msg.text("phrase-wrong")
     page.click(".dialog-x")
     wait(page, DIALOG, problems, state="detached")
     assert page.locator(copies).count() >= 1
@@ -939,6 +970,7 @@ def test_the_rotation_reminder_is_changed(browser, household):
         ("prices", "**/ui/api/price-sources"),
         ("tax-tables", "**/ui/api/settings/tax-tables*"),
         ("bitcoin-models", "**/ui/api/settings/bitcoin-models"),
+        ("past-returns", "**/ui/api/settings/past-returns"),
         ("email", "**/ui/api/settings/email"),
         ("backups", "**/ui/api/settings/backups"),
         ("keys", "**/ui/api/settings/keys"),
@@ -952,4 +984,23 @@ def test_each_section_that_fails_to_load_says_so(browser, household, section, pa
     page.goto(h.base + f"/ui/settings/{section}")
     wait(page, "main .notice.bad", problems)
     assert [p for p in problems if "500 for" not in p] == []
+    page.close()
+
+
+def test_past_returns_show_each_class_its_years_and_the_returns_by_year(browser, household):
+    """S16.21: read only, each class shipped with its series and years, the source and the date
+    taken, the classes that ship none named, and the returns one year to a row."""
+    h = household
+    page, problems = signed_in(browser, h, "/ui/settings/past-returns", "main .card h3")
+    series = page.locator('main [data-help="past-series"] .list-item')
+    expect(series).to_have_count(5)
+    expect(series.first).to_contain_text("US stocks")
+    expect(series.first).to_contain_text("1928 to")
+    expect(page.locator('main [data-help="none-shipped"]')).to_have_text(
+        "None shipped: International stocks, Crypto"
+    )
+    expect(page.locator("main").get_by_text("taken Dec 10, 2026")).to_have_count(1)
+    expect(page.locator(f"main {GRID_ROWS}").first).to_contain_text("43.81")
+    expect(page.locator("main input")).to_have_count(0)
+    assert problems == []
     page.close()

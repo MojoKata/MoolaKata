@@ -13,6 +13,7 @@ import {
   valueOf,
 } from '../numbers.js';
 import { equal } from './assert.js';
+import * as msg from '../words.js';
 
 const money = /** @type {const} */ ({ places: 2, negative: true, entry: 'natural' });
 const qty = /** @type {const} */ ({ places: null, negative: false, entry: 'natural' });
@@ -59,7 +60,7 @@ Deno.test('the caret keeps as many digits to its right as before', () => {
 Deno.test('a digit past the places is not taken, and says why', () => {
   equal(typed('|', '12.345', money), '12.34|');
   const e = typeNatural(at('1.23|'), { insert: '4' }, money);
-  equal(e.refused, 'At most 2 places.');
+  equal(e.refused, msg.text('places-too-many', { n: 2 }));
   equal(shown(e), '1.23|');
   // Typed into the whole part, a digit is taken however many places there are.
   equal(typed('1|.23', '9', money), '19|.23');
@@ -166,6 +167,6 @@ Deno.test('what a field holds: a decimal, a number, or the smallest unit', () =>
 Deno.test('a field with no places refuses a point, and keeps what it had', () => {
   const way = { entry: /** @type {const} */ ('natural'), places: 0, negative: false };
   const e = { text: '12,345', start: 6, end: 6 };
-  equal(typeNatural(e, { insert: '.' }, way), { ...e, refused: 'Must be a whole number.' });
+  equal(typeNatural(e, { insert: '.' }, way), { ...e, refused: msg.text('whole-unread') });
   equal(typeNatural(e, { insert: '6' }, way).text, '123,456');
 });

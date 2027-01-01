@@ -16,6 +16,7 @@ from test_giving import donate, org
 from test_taxpanels import lots_on, save_picks, trade
 
 from moolakata import access, clock, ids
+from moolakata import words as msg
 from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Account, Instrument, Lot, Transaction
 from moolakata.ui import transactions as T
@@ -135,7 +136,7 @@ def test_a_funds_shares_sold_at_average_cost_take_no_picks(server, jane):
              picks=[{"lotId": lot["lotId"], "quantity": "4"}])  # fmt: skip
     assert r.status_code == 422, r.text
     assert [(e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("picks-averaged", "Sold at average cost: no lots to pick.")
+        ("lot-pick-unsupported", msg.text("lot-pick-unsupported"))
     ]
     items = jane.get("/ui/api/transactions", params={"account": brk}).json()["items"]
     assert [x["kind"] for x in items] == ["buy"]

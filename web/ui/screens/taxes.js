@@ -12,7 +12,7 @@ import { useDialogGuide, useGuide } from '../components/help.js';
 import { Amt, said } from '../kit/amount.js';
 import { Empty, Failed, Loading, Tabs } from '../kit/bits.js';
 import { openDialog } from '../kit/dialog.js';
-import { Field, ReadValue, Seg, Select, SwitchRow, TypedInput } from '../kit/fields.js';
+import { Field, ReadValue, Refusal, Seg, Select, SwitchRow, TypedInput } from '../kit/fields.js';
 import { Icon } from '../kit/icon.js';
 import { RowActions } from '../kit/list-actions.js';
 import { toast } from '../kit/toast.js';
@@ -1129,9 +1129,7 @@ function FilingDialog({ close, b, f: filing, fromRow }) {
               /** @type {string} */ v,
             ) => rec.set('progress', v)} options=${PROGRESS} />
             ${
-              rec.error('progress')
-                ? html`<div class="err" role="alert">${said(rec.error('progress'))}</div>`
-                : null
+              rec.error('progress') ? html`<${Refusal} error=${rec.error('progress')} />` : null
             }</div>`}
           <div class="row">
             <${RecField} rec=${rec} name="dueDate" label="Due date" id="due-date" type="date"

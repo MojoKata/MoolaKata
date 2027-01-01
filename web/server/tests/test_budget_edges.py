@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import pytest
 from conftest import make_user, sign_in
 from edits import budget_accounts, change, loan_payment, make, remove, saved, share, terms
+from kept_words import told
 from test_accounts import add, new_account
 from test_budgets import month, plan, row, save_plan, setup_budget
 from test_reserves import put_plan, reserves_on
@@ -76,20 +77,23 @@ def test_a_savings_line_names_its_projection_only_while_it_is_there(server, froz
 
 
 def test_a_retirement_projection_puts_in_a_twelfth_of_its_yearly_contribution(server, frozen):
-    """S7.2.1: a retirement projection's contribution is yearly; the line shows a month's."""
+    """S7.2.1, S6.1.2: a retirement projection's contributions are yearly, three amounts (a
+    blank none); the line shows a month's of their sum."""
     c, _, cat, b = setup_budget(server)
     r = make(c, "Prjct", name="Retire at 62", goal="retirement",
              builtOn={"kind": "typed", "taxable": "1000"},
              inputs={"people": [{"personId": _ok(make(c, "Persn", name="Sam", sex="male",
                                                    birthYear=1980)).json()["id"],
                                  "retireAge": 65}],
-                     "contribution": {"amount": 7800, "growth": 0}, "horizonAge": 95,
+                     "contribution": {"taxable": 1800, "deferred": 5000, "free": None,
+                                      "growth": 0},
+                     "horizonAge": 95,
                      "fees": 0.1})  # fmt: skip
     pid = _ok(r).json()["id"]
     _ok(c.post(f"/ui/api/projections/{pid}/activate"))
     line = {"categoryId": cat["Savings › Retirement"], "amount": "600.00", "projectionId": pid}
     r = row(plan(c, b, "2026-10-01", [line]), "Savings › Retirement")
-    assert (r["projectionName"], r["projectionMonthly"]) == ("Retire at 62", "650.00")
+    assert (r["projectionName"], r["projectionMonthly"]) == ("Retire at 62", "567.00")
 
 
 def test_a_reserve_held_in_an_account_since_deleted_is_held_nowhere(server, frozen):
@@ -199,15 +203,15 @@ def test_a_budget_followed_no_longer_once_its_share_ends(server, frozen):
 
     def dips(who):
         alerts.evaluate(server)
-        return [x["title"] for x in who.get("/ui/api/alerts").json()["open"]
+        return [told(x["title"]) for x in who.get("/ui/api/alerts").json()["open"]
                 if x["kind"] == "cash-short"]  # fmt: skip
 
     assert bob.get("/ui/api/dashboard").json()["budget"] is not None
-    assert dips(bob) == ["Checking dips below zero on the 25th"]
+    assert dips(bob) == [("alert.cash-short-title", {"account": "Checking", "day": 25})]
     share(c, "budget", b["id"], users={bob_id: "none"})
     assert bob.get("/ui/api/dashboard").json()["budget"] is None
     assert dips(bob) == []
-    assert dips(c) == ["Checking dips below zero on the 25th"]
+    assert dips(c) == [("alert.cash-short-title", {"account": "Checking", "day": 25})]
 
 
 # ---------- a loan payment the schedule doesn't place (S7.3.3) ----------

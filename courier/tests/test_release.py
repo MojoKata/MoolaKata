@@ -4,6 +4,7 @@ arrive, the attestation first, each with its length, signed at the end; refused 
 GitHub has no such release or file, or a file is larger than one can be; cut off when what GitHub
 sends is not what it listed; and reaching GitHub's own hosts alone."""
 
+import gzip
 import json
 import re
 from pathlib import Path
@@ -148,13 +149,13 @@ def test_a_releases_files_are_passed_on_as_they_arrive_and_signed_at_the_end(cou
 @pytest.mark.parametrize(
     "setup,code",
     [
-        (lambda: setattr(GitHub, "release", None), "not-published"),
+        (lambda: setattr(GitHub, "release", None), "release-not-published"),
         (
             lambda: setattr(GitHub, "release", {"draft": True, "published_at": None}),
-            "not-published",
+            "release-not-published",
         ),
-        (lambda: GitHub.files.pop(NAME), "not-built"),
-        (lambda: GitHub.files.pop(PROOF), "no-attestation"),
+        (lambda: GitHub.files.pop(NAME), "release-bundle-not-built"),
+        (lambda: GitHub.files.pop(PROOF), "release-attestation-missing"),
         (lambda: GitHub.listed.update({NAME: release.MAX_BUNDLE + 1}), "release-too-large"),
         (lambda: GitHub.listed.update({PROOF: release.MAX_ATTESTATION + 1}), "release-too-large"),
     ],
@@ -192,17 +193,17 @@ def _hostile(answer):
 @pytest.mark.parametrize(
     "answer,why",
     [
-        (lambda r: httpx.Response(500), "the release: it answered 500"),
-        (lambda r: httpx.Response(200, content=b"not json"), "cannot be read"),
-        (lambda r: httpx.Response(200, json={"draft": False}), "not in the shape"),
-        (lambda r: httpx.Response(200, json=[1, 2]), "not in the shape"),
+        (lambda r: httpx.Response(500), "github-release-http-refused"),
+        (lambda r: httpx.Response(200, content=b"not json"), "github-release-unread"),
+        (lambda r: httpx.Response(200, json={"draft": False}), "github-release-shape-invalid"),
+        (lambda r: httpx.Response(200, json=[1, 2]), "github-release-shape-invalid"),
         (
             lambda r: (
                 httpx.Response(302, headers={"location": "https://evil.example/x"})
                 if r.url.host == "github.com"
                 else None
             ),
-            "somewhere other than its own hosts",
+            "github-elsewhere",
         ),
         (
             lambda r: (
@@ -210,7 +211,7 @@ def _hostile(answer):
                 if r.url.host == "github.com"
                 else None
             ),
-            "too many times",
+            "github-redirects-too-many",
         ),
         (
             lambda r: (
@@ -218,11 +219,11 @@ def _hostile(answer):
                 if r.url.host == "github.com"
                 else None
             ),
-            "somewhere other than its own hosts",
+            "github-elsewhere",
         ),
         (
             lambda r: httpx.Response(503) if r.url.host.startswith("release-assets") else None,
-            "the download: it answered 503",
+            "github-download-http-refused",
         ),
         (
             lambda r: (
@@ -230,11 +231,11 @@ def _hostile(answer):
                 if r.url.host.startswith("release-assets")
                 else None
             ),
-            "not the size its release lists",
+            "github-download-size-mismatch",
         ),
         (
             lambda r: (_ for _ in ()).throw(httpx.ConnectTimeout("down")),
-            "GitHub could not be reached: ConnectTimeout.",
+            "github-unreached",
         ),
         # The attestation, sent without its length, ends before the length GitHub listed.
         (
@@ -243,7 +244,7 @@ def _hostile(answer):
                 if r.url.host.startswith("release-assets") and r.url.path.endswith(".json")
                 else None
             ),
-            "The attestation could not be downloaded: GitHub's download ended before its length",
+            "github-download-too-short",
         ),
     ],
 )
@@ -253,16 +254,76 @@ def test_a_hostile_or_failing_github_is_refused_before_anything_is_passed_on(
     server, _ = github
     _hostile(answer)
     status, _, out, *_ = ask(courier, server, {"version": VERSION, "arch": ARCH})
-    assert (status, out["code"]) == (502, "github-failed")
-    assert why in out["message"]
+    assert (status, out["code"]) == (502, why)
+
+
+# One past the ceiling every answer is held to (S19.3.4), and a listing that decodes to that
+# many bytes from a few.
+PAST = egress.MAX_ANSWER + 1
+BOMB = gzip.compress(b"0" * PAST, compresslevel=1)
+
+
+def _listing(**kw):
+    """The release's listing answered as `kw` says, its files as GitHub has them."""
+    return lambda r: httpx.Response(200, **kw) if r.url.host == "api.github.com" else None
+
+
+@pytest.mark.parametrize(
+    ("answer", "code", "values"),
+    [
+        # Past the ceiling by the length it declares, before a byte of it is read,
+        (_listing(headers={"content-length": str(PAST)}, content=b"{}"), "answer-too-large",
+         {"host": "api.github.com", "most": egress.MAX_ANSWER}),
+        # or by what it decodes to, its length unknown until then (sent as it comes, which
+        # httpx reads only when asked);
+        (_listing(headers={"content-encoding": "gzip"}, content=iter([BOMB])), "answer-too-large",
+         {"host": "api.github.com", "most": egress.MAX_ANSWER}),
+        # an encoding Courier does not read.
+        (_listing(headers={"content-encoding": "br"}, content=b"{}"), "encoding-refused",
+         {"host": "api.github.com", "coding": "br"}),
+    ],
+)  # fmt: skip
+def test_a_listing_courier_does_not_read_is_refused_by_its_own_code(
+    courier, github, answer, code, values
+):
+    """S19.7.4, S17.3.11: GitHub was reached, and its answer is refused for what it is, never
+    said as GitHub not reached."""
+    server, _ = github
+    _hostile(answer)
+    status, _, out, *_ = ask(courier, server, {"version": VERSION, "arch": ARCH})
+    assert (status, out["code"], out["values"]) == (502, code, values)
+
+
+def test_an_attestation_past_its_ceiling_as_it_arrives_is_refused_by_its_own_code(
+    courier, github, monkeypatch
+):
+    """S19.7.4: GitHub lists the attestation under its ceiling and sends more, with no length;
+    the bytes past the ceiling refuse it, nothing passed on."""
+    server, _ = github
+    monkeypatch.setattr(release, "MAX_ATTESTATION", 100)
+    GitHub.listed = {PROOF: 50}
+
+    def unsized(r):
+        if not r.url.host.startswith("release-assets") or not r.url.path.endswith(".json"):
+            return None
+        return httpx.Response(200, content=iter([b"x" * 101]))
+
+    _hostile(unsized)
+    status, _, out, *_ = ask(courier, server, {"version": VERSION, "arch": ARCH})
+    host = "release-assets.githubusercontent.com"
+    assert (status, out["code"], out["values"]) == (
+        502,
+        "answer-too-large",
+        {"host": host, "most": 100},
+    )
 
 
 def test_an_address_github_does_not_answer_from_is_never_reached(courier, github, monkeypatch):
     server, _ = github
     courier.guard = egress.Guard(lambda host: ["127.0.0.1"], own=())
     status, _, out, *_ = ask(courier, server, {"version": VERSION, "arch": ARCH})
-    assert (status, out["code"]) == (502, "github-failed")
-    assert "loopback" in out["message"]
+    assert status == 502
+    assert (out["code"], out["values"]["kind"]) == ("host-refused", "loopback")
 
 
 @pytest.mark.parametrize("more", [b"x", b""])
@@ -278,7 +339,7 @@ def test_a_bundle_not_the_length_github_listed_cuts_the_answer_off(courier, gith
     _hostile(chunked)
     status, _, out, *_ = ask(courier, server, {"version": VERSION, "arch": ARCH})
     assert status == 200
-    with pytest.raises(ValueError, match=r"longer than|ended before"):
+    with pytest.raises(ValueError, match=r"^github-download-(size-mismatch|too-short)$"):
         b"".join(out)
     assert courier.last["release"]["outcome"] == "failed"
 
@@ -308,3 +369,30 @@ def test_the_job_reaches_githubs_hosts_alone():
     from moolakata_courier.calls import CALLS
 
     assert CALLS["release"].hosts({}) == release.HOSTS and CALLS["release"].job
+
+
+class _Broken(httpx.SyncByteStream):
+    """An answer that breaks off after its first bytes."""
+
+    def __iter__(self):
+        yield ATTESTATION[:5]
+        raise httpx.ReadError("cut")
+
+
+def test_an_attestation_cut_off_as_it_arrives_is_refused_by_its_own_code(courier, github):
+    """S19.7.4: an attestation that breaks off as it arrives is refused as one that could not
+    be downloaded, nothing passed on."""
+    server, _ = github
+    _hostile(
+        lambda r: (
+            httpx.Response(200, stream=_Broken())
+            if r.url.host.startswith("release-assets") and r.url.path.endswith(".json")
+            else None
+        )
+    )
+    status, _, out, *_ = ask(courier, server, {"version": VERSION, "arch": ARCH})
+    assert (status, out["code"], out["values"]) == (
+        502,
+        "attestation-unread",
+        {"kind": "ReadError"},
+    )

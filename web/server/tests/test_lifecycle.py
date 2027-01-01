@@ -12,6 +12,7 @@ from linkpair import linked
 from test_links import admins, links_of, pair  # noqa: F401
 
 from moolakata import clock, paths
+from moolakata import words as msg
 from moolakata.ids import SYSTEM
 from moolakata.links import keys, lifecycle, serve, signing
 from moolakata.links.client import LinkError
@@ -55,7 +56,7 @@ def test_every_state_and_event(state, broken, event):
     if state not in allowed:
         with pytest.raises(LinkError) as e:
             lifecycle.step(state, broken, event)
-        assert e.value.code in ("state-invalid", "not-requested", "already-linked")
+        assert e.value.code in ("state-invalid", "link-not-requested", "already-linked")
         if event == "link-again":
             assert e.value.code == "already-linked", "the link the two already have"
         return
@@ -225,10 +226,14 @@ def test_an_event_a_links_state_doesnt_allow_is_refused_in_words_naming_the_stat
     for state, said in ((None, "not made"), ("ended", "ended"), ("invited", "invited")):
         with pytest.raises(LinkError) as e:
             lifecycle.step(state, False, "pause")
-        assert (e.value.code, e.value.message) == (
+        values = {"state": state or "none", "event": "pause"}
+        assert (e.value.code, e.value.reason, e.value.values) == (
             "state-invalid",
-            f"A link that is {said} cannot take pause.",
+            "link-cannot-take",
+            values,
         )
+        assert e.value.message == msg.text("link-cannot-take", values)
+        assert f"a link that is {said} cannot take pause" in e.value.message
 
 
 EARLIER = dt.datetime(2026, 3, 1, 9, 0, tzinfo=dt.UTC)

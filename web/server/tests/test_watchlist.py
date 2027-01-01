@@ -3,7 +3,6 @@ symbol and removed, each priced by its quote through the day or its last close, 
 and year's change and its last 30 days; nobody else's to read or change."""
 
 import datetime as dt
-import json
 from decimal import Decimal as D
 from zoneinfo import ZoneInfo
 
@@ -13,6 +12,7 @@ from edits import change, create, remove, saved
 from sqlalchemy import select
 
 from moolakata import clock, ids
+from moolakata import words as msg
 from moolakata.errors import Problem
 from moolakata.ids import SYSTEM
 from moolakata.prices import refresh as pricing
@@ -124,11 +124,11 @@ def test_a_symbol_already_known_is_that_instrument_and_a_coin_is_told_from_a_sha
 @pytest.mark.parametrize(
     ("symbol", "code", "words"),
     [
-        ("", "symbol-missing", "This field is required."),
-        ("   ", "symbol-missing", "This field is required."),
-        ("AAPL!", "symbol-letters-invalid", "Must be letters, such as AAPL or BRK.B."),
-        ("TOOLONG", "symbol-letters-invalid", "Must be letters, such as AAPL or BRK.B."),
-        ("1A", "symbol-letters-invalid", "Must be letters, such as AAPL or BRK.B."),
+        ("", "symbol-missing", msg.text("symbol-missing")),
+        ("   ", "symbol-missing", msg.text("symbol-missing")),
+        ("AAPL!", "symbol-letters-invalid", msg.text("symbol-letters-invalid")),
+        ("TOOLONG", "symbol-letters-invalid", msg.text("symbol-letters-invalid")),
+        ("1A", "symbol-letters-invalid", msg.text("symbol-letters-invalid")),
     ],
 )
 def test_a_symbol_that_isnt_one_is_refused_at_its_field(admin_client, symbol, code, words):
@@ -140,13 +140,15 @@ def test_a_symbol_that_isnt_one_is_refused_at_its_field(admin_client, symbol, co
 def test_what_has_no_price_of_its_own_is_refused(admin_client, server):
     closes(server, "SPAXX", "money-market", [])
     r = add(admin_client, "SPAXX")
-    assert refused(r, "symbol-unwatchable") == "SPAXX has no price of its own to watch."
+    assert refused(r, "symbol-unwatchable") == msg.text("symbol-unwatchable", {"symbol": "SPAXX"})
 
 
 def test_a_symbol_on_the_list_is_refused_again(admin_client):
     saved(add(admin_client, "AAPL"))
     r = add(admin_client, "aapl")
-    assert refused(r, "symbol-watched", 409) == "Already on your Watchlist: AAPL."
+    assert refused(r, "symbol-watched-already", 409) == msg.text(
+        "symbol-watched-already", {"symbol": "AAPL"}
+    )
     assert len(items(admin_client)) == 1
 
 
@@ -165,7 +167,7 @@ def test_an_entry_is_never_changed(admin_client):
     r = change(admin_client, "Watch", entry, symbol="MSFT")
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        (None, "watch-fixed", "An entry is not changed: remove it and add another.")
+        (None, "watch-fixed", msg.text("watch-fixed"))
     ]
     assert [x["symbol"] for x in items(admin_client)] == ["AAPL"]
 
@@ -173,7 +175,9 @@ def test_an_entry_is_never_changed(admin_client):
 def not_found(r) -> None:
     """The save answered that the entry isn't there to change (S13.8.11)."""
     assert r.status_code == 404, r.text
-    assert [(e["code"], e["message"]) for e in r.json()["errors"]] == [("not-found", "Not found")]
+    assert [(e["code"], e["message"]) for e in r.json()["errors"]] == [
+        ("resource-not-found", msg.text("resource-not-found"))
+    ]
 
 
 def test_a_watchlist_is_its_users_alone(admin_client, server):
@@ -209,7 +213,7 @@ def test_only_its_adders_live_entry_is_theirs_to_remove_even_read_as_the_server(
             with pytest.raises(Problem) as refused:
                 watchlist._editable(ctx, other["id"])
             assert (refused.value.status, refused.value.code, refused.value.detail) == (
-                404, "not-found", "Not found")  # fmt: skip
+                404, "resource-not-found", msg.text("resource-not-found"))  # fmt: skip
 
 
 def test_adding_asks_the_refresh_and_the_quotes_for_it(admin_client, server, monkeypatch):
@@ -393,19 +397,22 @@ def test_settings_names_only_the_viewers_own_watchlist_among_symbols_priced(admi
 
 
 @pytest.mark.parametrize(
-    ("minutes", "words"),
+    ("minutes", "code", "values"),
     [
-        (0, "At least 15m."),
-        (10, "At least 15m."),
-        (50, "Must be in steps of 15m."),
-        (1455, "At most 1d."),
-        (True, "Must be a duration in whole minutes."),
+        (0, "setting-duration-too-small", {"least": 900}),
+        (10, "setting-duration-too-small", {"least": 900}),
+        (50, "setting-duration-not-in-steps", {"each": 900}),
+        (1455, "setting-duration-too-large", {"most": 86400}),
+        (True, "setting-duration-invalid", {}),
     ],
 )
-def test_the_quote_interval_is_refused_out_of_range_or_between_steps(admin_client, minutes, words):
+def test_the_quote_interval_is_refused_out_of_range_or_between_steps(
+    admin_client, minutes, code, values
+):
     r = create(admin_client, "Setng", key="watchlistQuoteMinutes", value=minutes)
     assert r.status_code == 422, r.text
-    assert words in json.dumps(r.json())
+    [e] = r.json()["errors"]
+    assert (e["code"], e["values"]) == (code, values)
 
 
 @pytest.mark.parametrize("minutes", [15, 45, 120, 1440])

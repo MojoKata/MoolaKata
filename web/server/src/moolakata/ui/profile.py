@@ -193,7 +193,7 @@ def _show(s, u: User, wanted: list[str]) -> None:
         if pid not in mine:
             raise refuse("shownProjectionIds", "projection-unshared")
         if mine[pid].mine:
-            raise refuse("shownProjectionIds", "owner-sees-it")
+            raise refuse("shownProjectionIds", "projections-is-own")
     rows = {
         r.projectionId: r
         for r in s.scalars(
@@ -430,14 +430,14 @@ def _zone_create(ctx, record_id: str, body: TimeZoneRecord) -> None:
     if body.since < user_zones.ALL_ALONG:
         raise refuse("since", "since-invalid")
     if user_zones.start(name, body.since) > clock.now():
-        raise refuse("since", "since-future")
+        raise refuse("since", "since-in-future")
     user_zones.change(s, u, record_id, name, body.since)
 
 
 def _zone_editable(ctx, record_id: str) -> UserTimeZone:
     row = ctx.s.get(UserTimeZone, record_id)
     if row is None or row.deleted or row.userId != ctx.caller.id:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     return row
 
 

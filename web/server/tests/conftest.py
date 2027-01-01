@@ -41,6 +41,16 @@ expect.set_options(timeout=TIMEOUT * 1000)
 # reads a month twice also proves the cache answers what the data says.
 month_cache.CHECK = True
 
+
+def pytest_configure(config):
+    # A run of browser tests moves to a network namespace of its own, where the machine allows
+    # one, so another session's container starting fails none of Chromium's requests with
+    # net::ERR_NETWORK_CHANGED (S17.5.8, `moolakata.dev.ownnet`).
+    from moolakata.dev import ownnet
+
+    ownnet.enter(config)
+
+
 # The live stream's nudges that a write touched transactions or made an Activity entry (S12.6):
 # a test of other events leaves them out of what it hears.
 NUDGES = ("transactions", "activity")
@@ -581,7 +591,7 @@ def courier_job(courier_ready, monkeypatch, tmp_path):
 
     class Nowhere(egress.Guard):
         def check(self, host, hosts, typed=frozenset()):
-            raise egress.Refused(f"{host} is not reached in a test")
+            raise egress.Refused("host-not-the-jobs", host=host)
 
     class Stand:
         guard = Nowhere(own=())
@@ -594,9 +604,7 @@ def courier_job(courier_ready, monkeypatch, tmp_path):
         try:
             out = job.run(Stand(), json.loads(json.dumps(body)))
         except Refused as e:
-            raise sources._refused(
-                CourierError(e.code, e.message, 403, {"code": e.code, **e.extra})
-            ) from None
+            raise sources._refused(CourierError.refused(e.answer(), 403)) from None
         return json.loads(json.dumps(out))
 
     monkeypatch.setattr(sources.CourierSource, "_call", call)

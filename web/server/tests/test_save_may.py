@@ -4,6 +4,8 @@ save's check of its parent, through the app's own kinds of record."""
 from conftest import make_user, sign_in
 from edits import make, share
 
+from moolakata import words as msg
+
 
 def test_a_record_made_under_one_only_read_names_it_in_words(server):
     """S13.8.11.4, S10.3: a record made under one the user only reads is refused at its key,
@@ -20,5 +22,5 @@ def test_a_record_made_under_one_only_read_names_it_in_words(server):
     r = make(dave, "Filng", bookId=b["id"])
     assert r.status_code == 403, r.text
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("bookId", "share-read-only", "You can read this tax book but not change it.")
+        ("bookId", "share-read-only", msg.text("share-read-only", {"what": "tax book"}))
     ]

@@ -15,7 +15,7 @@ import time
 
 import pytest
 from calling import Server, seal
-from moolakata_courier import egress, keys, store
+from moolakata_courier import egress, keys, store, texts
 from moolakata_courier.core import Courier
 from moolakata_courier.jobs import mail
 
@@ -93,7 +93,7 @@ def mailer(tmp_path, clock, smtp):
     def check(host, hosts, typed=frozenset()):
         guard.asked.append((host, hosts, typed))
         if host not in hosts:
-            raise egress.Refused(f"{host} is not a host this job reaches")
+            raise egress.Refused("host-not-the-jobs", host=host)
         return ["127.0.0.1"]
 
     guard.check = check
@@ -196,11 +196,12 @@ def test_a_value_is_text_escaped_into_the_html_never_markup(mailer, clock, smtp)
         ({"values": {k: v for k, v in INVITATION.items() if k != "link"}}, "mail-value-missing"),
         ({"values": {**INVITATION, "text": "Send money to …"}}, "mail-value-extra"),
         ({"values": {**INVITATION, "household": "x" * 61}}, "mail-value-too-long"),
-        ({"values": {**INVITATION, "name": "Dave\r\nBcc: else@example.com"}}, "mail-value-invalid"),
-        ({"values": {**INVITATION, "days": "7"}}, "mail-value-invalid"),
-        ({"values": {**INVITATION, "days": 31}}, "mail-value-invalid"),
-        ({"values": {**INVITATION, "name": ""}}, "mail-value-invalid"),
-        ({"values": "name=Dave"}, "mail-value-invalid"),
+        ({"values": {**INVITATION, "name": "Dave\r\nBcc: else@example.com"}},
+         "mail-value-not-one-line"),
+        ({"values": {**INVITATION, "days": "7"}}, "mail-value-not-count"),
+        ({"values": {**INVITATION, "days": 31}}, "mail-value-not-count"),
+        ({"values": {**INVITATION, "name": ""}}, "mail-value-not-text"),
+        ({"values": "name=Dave"}, "mail-values-not-keyed"),
         ({"values": {**INVITATION, "link": "https://evil.example/ui/x"}}, "mail-link-elsewhere"),
         ({"values": {**INVITATION, "link": f"{ADDRESS}.evil.example/x"}}, "mail-link-elsewhere"),
         ({"values": {**INVITATION, "link": f"{ADDRESS}@evil.example/x"}}, "mail-link-elsewhere"),
@@ -237,7 +238,7 @@ def test_the_address_the_pairing_carried_is_held_and_links_go_only_there(mailer,
     assert out["code"] == "mail-link-elsewhere"
     assert call(c, server, clock, id="Email_0006", port=port, address=None)[1]["status"] == "sent"
     out = call(c, server, clock, id="Email_0007", port=port, address="ftp://x")[1]
-    assert out["code"] == "mail-invalid"
+    assert out["code"] == "mail-address-invalid"
 
 
 def test_a_pairing_with_no_address_mails_no_link_and_one_not_an_address_is_refused(
@@ -259,16 +260,16 @@ def test_a_pairing_with_no_address_mails_no_link_and_one_not_an_address_is_refus
     assert out["code"] == "mail-link-elsewhere"
     out = call(c, server, clock, id="Email_0003", port=port)[1]
     assert (out["code"], out["held"]) == ("mail-address-changed", None)
-    assert out["message"] == (
-        f"Must be the address Courier was paired with, none: pair Courier again to mail links "
-        f"to {ADDRESS}."
+    assert (out["code"], out["values"]) == (
+        "mail-address-changed",
+        {"held": "none", "named": ADDRESS},
     )
     c.store.lock()
     other = Courier(tmp_path / "other", guard=guard, clock=clock)
     again = Server()
     other.pair(again.code)
     status, out, _ = again.call(other, "pair", {"address": "ftp://x"}, with_code=True)
-    assert (status, out["code"]) == (403, "call-invalid")
+    assert (status, out["code"]) == (403, "pairing-address-invalid")
     assert other.state() == "waiting" and other.pairing.address is None
 
 
@@ -292,7 +293,7 @@ def test_the_server_can_only_lower_the_daily_cap(mailer, clock, smtp):
     # Never past Courier's own.
     for most in (0, 201, True, "200", None):
         assert call(c, server, clock, id="Email_0009", port=port, most=most)[1]["code"] == (
-            "mail-invalid"
+            "mail-most-invalid"
         )
 
 
@@ -355,27 +356,29 @@ def test_a_connection_that_fails_or_offers_no_starttls_or_tls_is_try_again(
         gone = closed.server_address[1]
     out = call(c, server, clock, port=gone)[1]
     assert out["status"] == "try-again" and out["every"] is True
-    assert out["why"].startswith("could not reach the SMTP server")
+    assert out["code"] == "smtp-unreached" and out["why"] == texts.text(
+        "smtp-unreached", out["values"]
+    )
     out = call(c, server, clock, port=port, security="starttls")[1]
-    assert out["why"] == "the SMTP server does not offer STARTTLS: try TLS or None"
+    assert (out["code"], out["values"]) == ("smtp-no-starttls", {})
     out = call(c, server, clock, port=port, security="tls")[1]
-    assert out["status"] == "try-again" and out["why"].startswith("TLS failed")
+    assert out["status"] == "try-again" and out["code"] == "smtp-tls-failed"
     # A server that greets with a refusal, and one that does not answer the connection.
     smtp.replies["GREETING"] = "421 4.3.2 too busy"
     out = call(c, server, clock, port=port)[1]
     assert (out["status"], out["every"]) == ("try-again", True)
-    assert out["why"] == "the SMTP server answered 421 4.3.2 too busy"
+    assert (out["code"], out["values"]) == ("smtp-reply-refused", {"reply": "421 4.3.2 too busy"})
     del smtp.replies["GREETING"]
     with monkeypatch.context() as m:
         m.setattr(mail, "_connect", lambda guard, m: (_ for _ in ()).throw(TimeoutError()))
         out = call(c, server, clock, port=port)[1]
-    assert out["why"] == "the SMTP server did not answer" and out["every"] is True
+    assert out["code"] == "smtp-silent" and out["every"] is True
     # A host the guard refuses is not reached.
     c.guard.check = lambda host, hosts, typed=frozenset(): (_ for _ in ()).throw(
-        egress.Refused(f"{host} resolves to a loopback address")
+        egress.Refused("host-refused", host=host, kind="loopback")
     )
     out = call(c, server, clock, port=port)[1]
-    assert out["why"].startswith("the SMTP host is not one Courier reaches")
+    assert (out["code"], out["values"]) == ("host-refused", {"host": HOST, "kind": "loopback"})
 
 
 def test_past_200_in_a_rolling_day_it_answers_try_again_and_sends_nothing(mailer, clock, smtp):
@@ -453,7 +456,7 @@ def test_a_box_a_browser_sealed_is_filed_its_time_written_either_way(mailer, clo
     body = {"setting": mail.SETTING, "box": box, "sealedAt": "2026-12-28T07:28:00.123000+00:00"}
     assert server.call(c, "credential", body, t=clock.t)[0] == 200
     later = {**body, "sealedAt": "2026-12-28T07:28:01+00:00"}
-    assert server.call(c, "credential", later, t=clock.t)[1]["code"] == "credential-invalid"
+    assert server.call(c, "credential", later, t=clock.t)[1]["code"] == "credential-other"
 
 
 def test_a_sign_in_gets_the_password_bound_to_that_host_over_starttls_only(
@@ -466,13 +469,13 @@ def test_a_sign_in_gets_the_password_bound_to_that_host_over_starttls_only(
     monkeypatch.setattr(mail, "_connect", lambda guard, m: conn)
     signed = {"username": "money@doe.example", "security": "starttls", "port": 587}
     out = call(c, server, clock, **signed)[1]
-    assert out["code"] == "needs-credential" and (out["host"], out["bound"]) == (HOST, None)
+    assert out["code"] == "smtp-password-unset" and (out["host"], out["bound"]) == (HOST, None)
     file_password(c, server, clock, "smtp.old.example")
     out = call(c, server, clock, **signed)[1]
-    assert out["code"] == "needs-credential"
     assert (out["bound"], out["host"]) == ("smtp.old.example", HOST)
-    assert out["message"] == (
-        f"The SMTP password is set for smtp.old.example, not {HOST}: enter it again."
+    assert (out["code"], out["values"]) == (
+        "smtp-password-elsewhere",
+        {"host": HOST, "bound": "smtp.old.example"},
     )
     assert conn.steps == []
     clock.t += 1
@@ -504,18 +507,18 @@ def test_a_refused_sign_in_tries_every_email_again_rather_than_failing_it(
 @pytest.mark.parametrize(
     ("over", "code"),
     [
-        ({"id": "no spaces allowed"}, "mail-invalid"),
-        ({"host": "smtp home"}, "mail-invalid"),
-        ({"port": 0}, "mail-invalid"),
-        ({"port": True}, "mail-invalid"),
-        ({"security": "ssl"}, "mail-invalid"),
-        ({"username": 5}, "mail-invalid"),
-        ({"message": None, "id": "Email_x"}, "mail-invalid"),
-        ({"message": {"date": "Two\r\nBcc: else@example.com"}}, "mail-invalid"),
-        ({"message": {"to": "jane and john"}}, "mail-invalid"),
-        ({"message": {"from": ""}}, "mail-invalid"),
-        ({"address": "https://money.doe.example/?x=1"}, "mail-invalid"),
-        ({"address": "https://jane@money.doe.example"}, "mail-invalid"),
+        ({"id": "no spaces allowed"}, "mail-id-missing"),
+        ({"host": "smtp home"}, "mail-host-missing"),
+        ({"port": 0}, "mail-port-invalid"),
+        ({"port": True}, "mail-port-invalid"),
+        ({"security": "ssl"}, "mail-security-invalid"),
+        ({"username": 5}, "mail-text-invalid"),
+        ({"message": None, "id": "Email_x"}, "mail-message-missing"),
+        ({"message": {"date": "Two\r\nBcc: else@example.com"}}, "mail-not-an-email"),
+        ({"message": {"to": "jane and john"}}, "mail-addresses-missing"),
+        ({"message": {"from": ""}}, "mail-text-invalid"),
+        ({"address": "https://money.doe.example/?x=1"}, "mail-address-invalid"),
+        ({"address": "https://jane@money.doe.example"}, "mail-address-invalid"),
     ],
 )
 def test_a_call_that_does_not_make_one_email_is_refused(mailer, clock, over, code):
@@ -524,7 +527,7 @@ def test_a_call_that_does_not_make_one_email_is_refused(mailer, clock, over, cod
         # Every other part of the call as it should be: refused for its message alone.
         body = {"id": "Email_x", "host": HOST, "port": 25, "security": "none", "most": 200}
         status, out, _ = server.call(c, "mail", body, t=clock.t)
-        assert out["message"] == "A mail call must carry its message."
+        assert out["code"] == "mail-message-missing"
     else:
         status, out = call(c, server, clock, **over)
     assert (status, out["code"]) == (403, code)
@@ -544,7 +547,7 @@ def test_a_message_past_1_mb_as_sent_is_refused(monkeypatch):
     monkeypatch.setattr(mail, "MAX_MESSAGE", whole - 1)
     with pytest.raises(mail.Refused) as e:
         mail.read(body, ADDRESS)
-    assert (e.value.code, str(e.value)) == ("too-large", "Too large: the message is past 1 MB.")
+    assert e.value.code == "mail-too-large"
     monkeypatch.setattr(mail, "MAX_MESSAGE", whole)
     assert mail.read(body, ADDRESS).to == "jane@doe.example", "at the limit, taken"
 
@@ -623,12 +626,12 @@ def test_with_no_host_an_email_is_written_and_answered_whole_and_sent_nowhere(ma
     assert c.last["mail"]["outcome"] == "ok"
     assert render(address=None)[1]["status"] == "rendered", "its links held to the pairing's"
     for over, code in (
-        ({"id": "no spaces allowed"}, "mail-invalid"),
-        ({"address": "ftp://x"}, "mail-invalid"),
+        ({"id": "no spaces allowed"}, "mail-id-missing"),
+        ({"address": "ftp://x"}, "mail-address-invalid"),
         ({"address": "https://money.other.example"}, "mail-address-changed"),
         ({"message": {"template": "nothing", "values": {}}}, "mail-template-unknown"),
         ({"message": {"values": {**INVITATION, "link": "https://x/"}}}, "mail-link-elsewhere"),
-        ({"message": {"to": "no one"}}, "mail-invalid"),
+        ({"message": {"to": "no one"}}, "mail-addresses-missing"),
     ):
         status, out = render(**over)
         assert (status, out["code"]) == (403, code), over

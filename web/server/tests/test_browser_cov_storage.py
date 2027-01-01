@@ -12,6 +12,8 @@ from devapp import api_items, toast, visit
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import expect
 
+from moolakata import words as msg
+
 # Its tests share one page and its dev server, one after another.
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_storage")]
 
@@ -31,7 +33,7 @@ FIGURES = {
     "keepStatementsYears": None,
     "orphans": {"files": 4, "bytes": 2_000_000_000},
 }  # fmt: skip
-AGAIN = {"code": "reauth-required", "detail": "Your password is required again to do this."}
+AGAIN = {"code": "reauth-required", "detail": msg.text("reauth-required")}
 CARD = '.card:has(h3:text-matches("^Storage"))'
 
 

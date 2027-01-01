@@ -13,9 +13,11 @@ from test_browser_cov_documents import uploaded  # noqa: F401 (a fixture)
 from test_browser_cov_items import opened, tab
 from test_documents import png, upload
 
+from moolakata import words as msg
+
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_item_refusals")]
 
-READ_ONLY = "You can read this account but not change it."
+READ_ONLY = msg.text("share-read-only", {"what": "account"})
 
 
 def home(h, account: str, name: str, acquired: str = "2020-06-01") -> tuple[dict, dict]:
@@ -43,10 +45,7 @@ def test_a_residence_line_refused_at_both_its_ends_says_both(browser, household)
     line = page.locator('.dialog .list-item:has(button[aria-label^="Change You, "])')
     wait(page, '.dialog .list-item:has(button[aria-label^="Change You, "]) .err', problems)
     said = line.locator(".err").inner_text()
-    assert sorted(said.replace(". ", ".|").split("|")) == [
-        "Must be on or after the day acquired.",
-        "Not after the sale.",
-    ]
+    assert all(msg.text(c) in said for c in ("date-before-acquired", "date-after-sold")), said
     assert [p for p in problems if not p.startswith("422 for")] == []
     page.close()
 
@@ -87,7 +86,7 @@ def test_a_line_refused_twice_over_says_each_refusal(browser, household):
     wait(page, f'.dialog .list-item:has-text("Cov deck") .err:has-text("{READ_ONLY}")', problems)
     for line in ("Cov deck", "Estimate"):
         said = page.locator(".dialog .list-item", has_text=line).locator(".err").inner_text()
-        assert said == f"Not after today. {READ_ONLY}", line
+        assert said == f"{msg.text('date-today-or-earlier-required')} {READ_ONLY}", line
     assert [p for p in problems if not p.startswith(("422 for", "403 for"))] == []
     page.unroute_all(behavior="ignoreErrors")
     page.close()

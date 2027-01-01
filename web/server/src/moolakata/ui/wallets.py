@@ -10,7 +10,7 @@ from .. import access, activity
 from ..bitcoin import descriptor as bd
 from ..bitcoin import keys as bk
 from ..bitcoin import wallet
-from ..errors import Problem, refuse, relay
+from ..errors import Problem, reasoned, refuse
 from ..store.entities.accounts import WalletKey
 from .conventions import ExactRoute, Model, Quantity, if_match, version_of
 from .deps import Caller, caller, server
@@ -64,7 +64,7 @@ MAX_ENTRIES = 1000  # keys, descriptors and addresses
 def _wallet_account(s, c: Caller, account_id: str, want: str):
     a, lv = access.account(s, c.id, account_id, want)
     if a.type != "crypto-wallet":
-        raise refuse(None, "not-a-wallet")
+        raise refuse(None, "account-not-wallet")
     return a, lv
 
 
@@ -150,14 +150,14 @@ def checked(text: str, gap_limit: int) -> list:
     """The keys and addresses typed for a wallet, refused at once when anything looks like a
     private key or seed phrase; the refusal never repeats it."""
     if len(text) > MAX_TEXT:
-        raise refuse("walletKeys", "too-long")
+        raise refuse("walletKeys", "keys-too-long")
     what = bk.secret_kind(text)
     if what:
         raise refuse("walletKeys", "secret-refused", what=what)
     try:
         entries = bk.parse(text)
     except bk.Refused as e:
-        raise relay("walletKeys", e.code, e.message) from None
+        raise refuse("walletKeys", e.code, 422, **e.values) from None
     if len(entries) > MAX_ENTRIES:
         raise refuse("walletKeys", "wallet-entries-too-many", most=MAX_ENTRIES)
     if not 1 <= gap_limit <= 200:
@@ -192,7 +192,7 @@ class SyncOut(Model):
 def sync_wallet(account_id: str, request: Request, c: Caller = Depends(caller)):
     """Read the wallet from the explorer or node now (S1.6.2)."""
     from ..bitcoin import sync
-    from ..bitcoin.sources import SourceError, WaitsForCourier
+    from ..bitcoin.sources import SourceError
 
     srv = server(request)
     with srv.db.read(user=c.id) as s:
@@ -200,11 +200,11 @@ def sync_wallet(account_id: str, request: Request, c: Caller = Depends(caller)):
         if not sync.chosen(s):
             raise refuse(None, "bitcoin-not-set", 409)
         if not sync.courier_ready(s):
-            raise relay(None, "courier-not-paired", str(WaitsForCourier()), 409)
+            raise reasoned(409, "courier-not-paired", "state.bitcoin-courier-unpaired")
     try:
         made = sync.sync_account(srv, a.id)
     except SourceError as e:
-        raise Problem(502, "source-failed", said=str(e)) from None
+        raise reasoned(502, "source-failed", e.code, e.values) from None
     with srv.db.read(user=c.id) as s:
         return SyncOut(recorded=made.made, afterClosing=made.afterClosing, wallet=_view(s, a.id))
 
@@ -255,7 +255,7 @@ def answer_transfer(
     with server(request).db.tx(user=c.id) as s:
         m = s.get(TransferMatch, match_id)
         if m is None or m.deleted or m.ownerId != c.id or m.state != "proposed":
-            raise Problem(404, "not-found")
+            raise Problem(404, "resource-not-found")
         check(m, version, {"id": m.id, "version": m.version})
         if body.confirm:
             btcmatch.confirm(s, c.id, m)

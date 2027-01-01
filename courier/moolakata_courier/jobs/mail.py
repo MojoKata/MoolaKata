@@ -32,7 +32,7 @@ from email.utils import parseaddr
 
 import httpx
 
-from .. import egress
+from .. import egress, texts
 from .. import mail_templates as templates
 from ..calls import Call, register
 from ..signing import Refused
@@ -71,7 +71,7 @@ def _text(v, name: str, most: int, need: bool = True) -> str | None:
     if v is None and not need:
         return None
     if not isinstance(v, str) or (need and not v) or len(v) > most:
-        raise Refused("mail-invalid", f"A mail call's {name} is text of at most {most} characters.")
+        raise Refused("mail-text-invalid", name=name, most=most)
     return v
 
 
@@ -96,55 +96,48 @@ def _address(call: dict, address: str | None) -> str | None:
     `address` (S19.3.5.1)."""
     own = call.get("address")
     if own is not None and not templates.address_ok(own):
-        raise Refused(
-            "mail-invalid", "A mail call's address must be the server's, such as https://…."
-        )
+        raise Refused("mail-address-invalid")
     if own is not None and own != address:
         # The server's address changed since the pairing: the server pairs Courier again, which
         # carries the new one (S19.7.3.2).
         raise Refused(
-            "mail-address-changed",
-            f"Must be the address Courier was paired with, {address or 'none'}: pair Courier "
-            f"again to mail links to {own}.",
-            held=address,
+            "mail-address-changed", extra={"held": address}, held=address or "none", named=own
         )
     return own
 
 
 def read(call: dict, address: str | None = None) -> Mail:
     """The call checked whole and its message written from its template, its links checked
-    against `address`, the one Courier's pairing carried; its own code for values the template
-    does not take, `mail-invalid` for any other shape."""
+    against `address`, the one Courier's pairing carried; refused by the code of the one
+    problem it is otherwise."""
     mid = call.get("id")
     if not isinstance(mid, str) or not ID.fullmatch(mid):
-        raise Refused("mail-invalid", "A mail call must name the email's id.")
+        raise Refused("mail-id-missing")
     host = call.get("host")
     # No host: the email written and answered whole, sent nowhere (S19.7.3.4).
     port = security = username = None
     most = CAP
     if host is not None:
         if not isinstance(host, str) or not HOST.fullmatch(host.lower()):
-            raise Refused("mail-invalid", "A mail call must name the SMTP host.")
+            raise Refused("mail-host-missing")
         port = call.get("port")
         if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
-            raise Refused("mail-invalid", "A mail call must name the SMTP port, from 1 to 65535.")
+            raise Refused("mail-port-invalid")
         security = call.get("security")
         if security not in SECURITY:
-            raise Refused("mail-invalid", "A mail call's security must be starttls, tls or none.")
+            raise Refused("mail-security-invalid")
         username = _text(call.get("username"), "username", 200, need=False) or None
         most = call.get("most")
         if isinstance(most, bool) or not isinstance(most, int) or not 1 <= most <= CAP:
-            raise Refused(
-                "mail-invalid", f"A mail call's most emails a day must be from 1 to {CAP}."
-            )
+            raise Refused("mail-most-invalid", most=CAP)
     own = _address(call, address)
     m = call.get("message")
     if not isinstance(m, dict):
-        raise Refused("mail-invalid", "A mail call must carry its message.")
+        raise Refused("mail-message-missing")
     try:
         values = templates.check(m.get("template"), m.get("values"), address)
     except templates.Invalid as e:
-        raise Refused(e.code, e.message) from None
+        raise Refused(e.code, **e.values) from None
     made = templates.render(m["template"], values)
     msg = EmailMessage()
     try:
@@ -158,12 +151,12 @@ def read(call: dict, address: str | None = None) -> Mail:
         whole = bytes(msg)
     except ValueError:
         # A header with a line break in it, or an address that is not one.
-        raise Refused("mail-invalid", "A mail call's message does not make an email.") from None
+        raise Refused("mail-not-an-email") from None
     if len(whole) > MAX_MESSAGE:
-        raise Refused("too-large", "Too large: the message is past 1 MB.")
+        raise Refused("mail-too-large", most=MAX_MESSAGE >> 20)
     sender, to = parseaddr(str(msg["From"]))[1], parseaddr(str(msg["To"]))[1]
     if "@" not in to or "@" not in sender:
-        raise Refused("mail-invalid", "A mail call must name one recipient and a From address.")
+        raise Refused("mail-addresses-missing")
     return Mail(
         mid,
         host.lower() if host else None,
@@ -242,6 +235,12 @@ def _send(guard: egress.Guard, m: Mail, password: str | None) -> str:
         return _reply(code, text)
 
 
+def _why(code: str, **values) -> dict:
+    """Why an email did not go, as its answer carries it: the words (`why`), their code and
+    values (S17.3.11)."""
+    return {"why": texts.text(code, values), "code": code, "values": texts.wire(values)}
+
+
 def _attempt(guard: egress.Guard, m: Mail, password: str | None) -> dict:
     """What came of one try, in the job's three statuses."""
     try:
@@ -251,7 +250,7 @@ def _attempt(guard: egress.Guard, m: Mail, password: str | None) -> dict:
         return {
             "status": "refused" if lasting else "try-again",
             "reply": e.text,
-            "why": f"the SMTP server {'refused' if lasting else 'put off'} it: {e.text}",
+            **_why("smtp-refused" if lasting else "smtp-put-off", reply=e.text),
             "every": e.every and not lasting,
         }
     except smtplib.SMTPDataError as e:
@@ -260,23 +259,23 @@ def _attempt(guard: egress.Guard, m: Mail, password: str | None) -> dict:
         return {
             "status": "refused" if lasting else "try-again",
             "reply": text,
-            "why": f"the SMTP server {'refused' if lasting else 'put off'} it: {text}",
+            **_why("smtp-refused" if lasting else "smtp-put-off", reply=text),
             "every": False,
         }
     except smtplib.SMTPNotSupportedError:
-        why = "the SMTP server does not offer STARTTLS: try TLS or None"
+        why = _why("smtp-no-starttls")
     except smtplib.SMTPResponseException as e:
         # A reply the client could not go on from (the greeting, STARTTLS): about the server.
-        why = f"the SMTP server answered {_reply(e.smtp_code, e.smtp_error)}"
+        why = _why("smtp-reply-refused", reply=_reply(e.smtp_code, e.smtp_error))
     except ssl.SSLError as e:
-        why = f"TLS failed: {e.reason or type(e).__name__}"
+        why = _why("smtp-tls-failed", why=e.reason or type(e).__name__)
     except TimeoutError:
-        why = "the SMTP server did not answer"
+        why = _why("smtp-silent")
     except egress.Refused as e:
-        why = f"the SMTP host is not one Courier reaches: {e}"
+        why = _why(e.code, **e.values)
     except (OSError, smtplib.SMTPException, httpx.HTTPError) as e:
-        why = f"could not reach the SMTP server: {type(e).__name__}"
-    return {"status": "try-again", "reply": None, "why": why, "every": True}
+        why = _why("smtp-unreached", kind=type(e).__name__)
+    return {"status": "try-again", "reply": None, **why, "every": True}
 
 
 def _now(c) -> dt.datetime:
@@ -353,8 +352,7 @@ def run(c, call: dict) -> dict:
             "id": m.id,
             "status": "try-again",
             "reply": None,
-            "why": f"the daily send cap of {cap} messages is reached: more go from "
-            f"{until:%b %-d, %H:%M} UTC",
+            **_why("mail-capped", cap=cap, until=f"{until:%b %-d, %H:%M}"),
             "every": True,
             "capped": True,
             "cap": cap,
@@ -362,21 +360,20 @@ def run(c, call: dict) -> dict:
         }
     if m.security == "none" and m.username:
         # A password goes only over STARTTLS or TLS (S16.2), whatever the server asks.
-        raise Refused("sign-in-needs-tls", "Must be STARTTLS or TLS to sign in.")
+        raise Refused("sign-in-needs-tls")
     password = None
     if m.username:
         kept = c.store.credential(SETTING)
         if kept is None:
             raise Refused(
-                "needs-credential",
-                f"No SMTP password is set for {m.host}: enter it in Settings › Email.",
+                "smtp-password-unset",
+                extra={"host": m.host, "bound": None},
                 host=m.host,
-                bound=None,
             )
         if kept.host != m.host:
             raise Refused(
-                "needs-credential",
-                f"The SMTP password is set for {kept.host}, not {m.host}: enter it again.",
+                "smtp-password-elsewhere",
+                extra={"host": m.host, "bound": kept.host},
                 host=m.host,
                 bound=kept.host,
             )

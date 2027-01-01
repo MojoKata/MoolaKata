@@ -13,6 +13,7 @@ import { Failed, Loading } from '../kit/bits.js';
 import { toast } from '../kit/toast.js';
 import { Action } from '../kit/state.js';
 import { ListGrid } from './listgrid.js';
+import { text } from '../kit/words.js';
 
 const SCRIPT = /** @type {Record<string, string>} */ ({
   p2pkh: 'legacy (1…)',
@@ -42,7 +43,8 @@ function keyLabel(k) {
 }
 
 /**
- * What secret the text looks like, if any: the same shapes the server refuses.
+ * What secret the text looks like, if any, by its code, which the refusal's words name
+ * (S17.3.11): the same shapes the server refuses.
  * @param {string} text
  */
 export function looksSecret(text) {
@@ -54,20 +56,19 @@ export function looksSecret(text) {
     if (!tok || /^\d+[.):]?$/.test(tok)) continue;
     last.push(/^(?:\d+[.):]?)?[a-z]{3,8}\.?$/.test(tok));
     if (last.length > 12) last.shift();
-    if (last.length === 12 && last.filter(Boolean).length >= 11) return 'seed phrase';
+    if (last.length === 12 && last.filter(Boolean).length >= 11) return 'seed-phrase';
   }
   // A key alone or inside a descriptor: wpkh(…), [origin]xprv…/0/*.
   for (const tok of text.split(/[^0-9A-Za-z]+/)) {
-    if (/^[0-9a-fA-F]{64}$/.test(tok)) return 'private key (64 hex digits)';
-    if (/^[xyztuv]prv/.test(tok)) return 'extended private key';
-    if (/^[5KLc9][1-9A-HJ-NP-Za-km-z]{50,51}$/.test(tok)) return 'private key (WIF)';
+    if (/^[0-9a-fA-F]{64}$/.test(tok)) return 'private-key-hex';
+    if (/^[xyztuv]prv/.test(tok)) return 'extended-private-key';
+    if (/^[5KLc9][1-9A-HJ-NP-Za-km-z]{50,51}$/.test(tok)) return 'private-key-wif';
   }
   return null;
 }
 
-/** @param {string} what */
-const refusal = (what) =>
-  `That looks like a ${what}, which this server never accepts. Nothing was saved: enter an extended public key (xpub, ypub or zpub), a public descriptor or addresses instead.`;
+/** A secret typed, refused at once (R3.6), in the server's words for it. @param {string} what */
+const refusal = (what) => text('wallet-keys-not-public', { what });
 
 /**
  * The keys box and gap limit, fields of the account's draft in the New account form and the

@@ -4,7 +4,6 @@ import { options, render } from 'preact';
 import { useEffect } from 'preact/hooks';
 import { lazy, LocationProvider, Route, Router, useLocation } from 'preact-iso';
 import { html } from './html.js';
-import { said } from '../kit/amount.js';
 import { Dec } from '../kit/dec.js';
 import { api, readLinked, whenClosedYear, whenSignedOut } from '../api/client.js';
 import { applyTheme, helpOpen, theme } from '../store/prefs.js';
@@ -21,7 +20,14 @@ import { formChanges, installGuard } from './guard.js';
 import { endTour } from '../store/tour.js';
 import { paneWidth } from '../components/help.js';
 import { pageOf } from './pages.js';
-import { holdPreloads, loadHosts, loadLater } from './later.js';
+import {
+  holdPreloads,
+  hostsFailed,
+  loadHosts,
+  loadLater,
+  NotLoaded,
+  screenModule,
+} from './later.js';
 
 // What the ui-kit is told of the app (S17.3.10.1): a record's page, for a list's read link; and
 // where dialogs sit: beside the guide, which stays in reach, over the rest of the frame, and
@@ -55,20 +61,29 @@ if (LINKED) {
   readLinked(LINKED[1]);
   holdPreloads();
 }
-const LinkedWindow = lazy(() => import('../screens/linked.js'));
+const LinkedWindow = lazy(screenModule(() => import('../screens/linked.js')));
 // The locked server's one screen (S15.4.3), until an admin enters the recovery phrase; on a
 // new server, the welcome that makes the key (S15.4.4).
-const LockedScreen = lazy(() => import('../screens/locked.js'));
+const LockedScreen = lazy(screenModule(() => import('../screens/locked.js')));
 
 // The kit's dialogs, menus, pickers and the question asked before a destructive action
 // (S12.16), loaded after the first paint, at a quiet moment, with the kit's fields: a screen
 // draws without them (S17.3.4). Each host is drawn once its module is here, whoever loaded it:
 // one used before the quiet moment (or in a linked window, which loads nothing ahead) loads at
 // its use and draws then.
-const HOSTS = ['dialog', 'confirm', 'menu', 'picker'];
+const HOSTS = ['dialog', 'confirm', 'questions', 'menu', 'picker'];
 function LaterHosts() {
   useEffect(() => loadLater([() => import('../kit/fields.js')]), []);
   const here = hostsHere.value;
+  // Their modules did not load, which the browser keeps for the page's life: no dialog, menu
+  // or picker opens until a reload, said where the toasts are.
+  if (hostsFailed.value) {
+    return html`
+      <div class="toasts" role="status">
+        <${NotLoaded} key="hosts" />
+      </div>
+    `;
+  }
   return HOSTS.map((name) => {
     const Host = here[name];
     return Host ? html`<${Host} key=${name} />` : null;
@@ -161,16 +176,9 @@ installGuard();
 whenSignedOut((code) => signOutLocally(code === 'account-disabled' ? 'disabled' : 'expired'));
 // A route that would move a filed year's gains asks first (S2.8.2), as the save does.
 whenClosedYear((problem) =>
-  loadHosts().then(({ confirm }) =>
-    confirm.confirmAction({
-      title: 'Change a Filed Year?',
-      detail: said(
-        problem?.amounts?.length
-          ? { text: problem.detail, amounts: problem.amounts }
-          : problem?.detail || '',
-      ),
-    })
-  )
+  loadHosts()
+    .then(({ questions }) => questions.askQuestions(problem.confirm))
+    .then((given) => !!given)
 );
 
 const root = document.getElementById('app');
