@@ -4390,6 +4390,7 @@
  *   | "figure-percent-invalid"
  *   | "figure-shipped-unchanged"
  *   | "figure-unknown"
+ *   | "figure-yesno-invalid"
  *   | "file-accounts-too-many"
  *   | "file-column-missing"
  *   | "file-copy-key-missing"
@@ -5482,6 +5483,7 @@
  *       | "figure-percent-invalid"
  *       | "figure-shipped-unchanged"
  *       | "figure-unknown"
+ *       | "figure-yesno-invalid"
  *       | "file-accounts-too-many"
  *       | "file-column-missing"
  *       | "file-copy-key-missing"
@@ -6709,6 +6711,7 @@
  * @property {Array<moolakata__ui__taxpanels__ContributionOut>} contributions
  * @property {Array<Amount>} distributions
  * @property {Array<RmdOut>} rmds
+ * @property {(string | SaidOut | null)} [rmdWaived]
  * @property {Array<BasisOut>} bases
  * @property {Array<MovementOut>} conversions
  * @property {Array<MovementOut>} rollovers

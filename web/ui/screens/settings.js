@@ -830,17 +830,38 @@ function useFigures({ rows, Rec, base, deps }) {
     else if (rec.removed) d.unremove(rec);
     rec.inputAs('value', text, read);
   };
+  /** A yes/no figure, switched: the shipped value again removes its correction. */
+  const toggle = (/** @type {any} */ r, /** @type {boolean} */ on) => {
+    const d = /** @type {any} */ (draft);
+    let rec = recOf(r.key);
+    if (on === r.shipped) {
+      if (rec) d.remove(rec);
+      return;
+    }
+    if (!rec) rec = d.add(Rec, { ...base, key: r.key, value: r.shipped });
+    else if (rec.removed) d.unremove(rec);
+    rec.set('value', on);
+  };
+  /** @param {any} r */
+  const on = (r) => {
+    const rec = recOf(r.key);
+    return rec && !rec.removed ? rec.get('value') === true : r.shipped === true;
+  };
   /** @param {any} r */
   const shown = (r) => {
     const rec = recOf(r.key);
     return rec && !rec.removed ? rec.typed('value') ?? String(rec.get('value')) : String(r.shipped);
   };
-  return { fd, draft, recOf, type, shown };
+  return { fd, draft, recOf, type, shown, toggle, on };
 }
+
+/** Each yes/no figure's own guide heading (S16.11). */
+const YESNO_HELP = /** @type {Record<string, string>} */ ({ rmdWaived: 'rmds-waived' });
 
 /**
  * A table of figures, a row a figure: its label (marked when corrected, the shipped value in
- * its tooltip), its source under it, and its one field: a month picks a month (S16.11).
+ * its tooltip), its source under it, and its one field: a month picks a month, a yes/no is a
+ * switch (S16.11).
  * @param {{ rows: any[], f: any, help: string, label?: (r: any) => string }} p
  */
 function FigureTable({ rows, f, help, label = (r) => r.label }) {
@@ -851,9 +872,16 @@ function FigureTable({ rows, f, help, label = (r) => r.label }) {
         return html`
           <tr>
             <td>${r.label}${r.corrected
-              ? html`${' '}<span class="pill warn" title=${`Shipped: ${r.shipped}`}>corrected</span>`
+              ? html`${' '}<span class="pill warn" title=${`Shipped: ${
+                r.kind === 'yesno' ? (r.shipped ? 'yes' : 'no') : r.shipped
+              }`}>corrected</span>`
               : null}${r.source ? html`<div class="small dim">${r.source}</div>` : null}</td>
-            <td class="num">${r.kind === 'month'
+            <td class="num">${r.kind === 'yesno'
+              ? html`
+                <${Switch} on=${f.on(r)} label=${label(r)} id=${r.key} help=${YESNO_HELP[r.key]}
+                  onChange=${(/** @type {boolean} */ v) => f.toggle(r, v)} />
+              `
+              : r.kind === 'month'
               ? html`
                 <${Select} style=${{ maxWidth: '200px' }} data-help=${help} id=${`f-${r.key}`}
                   aria-label=${label(r)} value=${f.shown(r)}

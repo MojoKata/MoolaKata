@@ -42,7 +42,10 @@ their traditional IRAs marked **Not deductible** in the transaction form. A cont
 ## Required Minimum Distributions {#rmds}
 
 For an owner at the RMD age: the account's value at the end of last year divided by the Uniform
-Lifetime Table's factor for their age. None is due until an owner reaches the RMD age.
+Lifetime Table's factor for their age. None is due until an owner reaches the RMD age. The age
+and the table are the book's own year's, in Settings › Tax Tables. In a year whose RMDs the law
+waived (2020, by the Coronavirus Aid, Relief, and Economic Security Act), none is due, and the
+panel says so.
 
 ## Roth Conversions {#conversions}
 

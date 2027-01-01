@@ -772,11 +772,23 @@ def _buckets(s: Session, base: BuiltOn, people: list[dict], inputs: dict, figure
     births = [x["birthYear"] for x in people]
     # The RMD rules of the tax tables, this year's: a projection runs past any year they ship.
     tables = taxtables.figures(s, year)
+    # A year whose tables waive its RMDs takes none (S6.5.3).
+    waived = frozenset(taxtables.waived(s))
     plan = buckets.plan_buckets(
-        money[0], money[1], money[2:-1], money[-1], births, inputs, figures, tables, year, years
+        money[0],
+        money[1],
+        money[2:-1],
+        money[-1],
+        births,
+        inputs,
+        figures,
+        tables,
+        year,
+        years,
+        waived,
     )
     names = [x["name"] for x in people]
-    first = buckets.first_rmd(tables, names, births, plan.deferred, year, years)
+    first = buckets.first_rmd(tables, names, births, plan.deferred, year, years, waived)
     return plan, first, got.elsewhere
 
 

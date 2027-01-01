@@ -543,6 +543,88 @@ def test_an_rmd_is_due_from_73_on_last_years_closing_value_holdings_and_all(db):
     assert (rmds["Oldest IRA"].age, rmds["Oldest IRA"].due) == (101, D("441.67")), "2,650 / 6.0"
 
 
+def _retirement_in(db, year: int, *owners):
+    """The Retirement panel of a book of `year` whose filers (name, birth year, birth month or
+    None) each hold an IRA of $10,000 at the end of the year before."""
+    from moolakata import people
+
+    with db.tx(unscoped="test") as s:
+        filers = []
+        for name, born, month in owners:
+            u = _user(s, name, born)
+            people.of_user(s, u).birthMonth = month
+            _txn(s, _acct(s, u, f"{name} IRA", "ira"), d(year - 1, 1, 2), "deposit", "10000")
+            filers.append(u)
+        s.flush()
+        b = _book(s, *filers, year=year)
+    return _retirement(db, b)
+
+
+def _rmds_in(db, year: int, *owners) -> dict:
+    """Such a book's RMDs by owner, (age, period, due), none said waived."""
+    r = _retirement_in(db, year, *owners)
+    assert r.rmdWaived is None
+    return {x.owner: (x.age, x.factor, x.due) for x in r.rmds}
+
+
+def test_a_2020_book_owes_no_rmd_and_says_it_was_waived(db):
+    """S8.6: the CARES Act §2203 waived 2020's RMDs, the tax tables' RMDs waived for 2020:
+    born 1945, 75 in 2020, owes none, and the panel says so where the RMD would show."""
+    r = _retirement_in(db, 2020, ("Ann", 1945, 2))
+    assert r.rmds == []
+    assert (r.rmdWaived.code, r.rmdWaived.values) == ("note.rmd-waived", {"year": "2020"})
+    assert r.rmdWaived.plain() == "No RMD for 2020: waived"
+    # No one of the age: nothing to waive, nothing said.
+    assert _retirement_in(db, 2020, ("Bea", 1980, None)).rmdWaived is None
+
+
+def test_a_waiver_corrected_onto_another_year_takes_its_rmds_away(db):
+    """S16.11: RMDs waived is a figure of each year, corrected as the others are: switched on
+    for 2021, a 2021 book owes none; 2019's, not corrected, still does."""
+    from moolakata.projections import taxtables
+    from moolakata.store.entities.projections import TaxFigure
+
+    fid = ids.new_id("TaxFg")
+    with db.tx(unscoped="test") as s:
+        s.add(TaxFigure(id=fid, year=2021, key="rmdWaived", value="true", changedById=SYSTEM))
+    try:
+        r = _retirement_in(db, 2021, ("Ann", 1945, 2))
+        assert (r.rmds, r.rmdWaived.values) == ([], {"year": "2021"})
+        assert _rmds_in(db, 2019, ("Bea", 1945, 2)) == {"Bea": (74, 23.8, D("420.17"))}
+        with db.read(unscoped="test: the waived years") as s:
+            assert taxtables.waived(s) == {2020, 2021}
+    finally:
+        # The tax tables are the household's, and this module's database is shared: the
+        # correction goes, so no other test's 2021 book reads it.
+        with db.tx(unscoped="test") as s:
+            s.get(TaxFigure, fid).mark_deleted(SYSTEM)
+    with db.read(unscoped="test: the waived years") as s:
+        assert taxtables.waived(s) == {2020}
+
+
+def test_a_2019_book_reads_70_and_a_half_and_the_2002_table(db):
+    """S8.6, S16.11: through 2019 RMDs start the year the owner reaches 70½, six months after
+    their 70th birthday. Born 1948, 71 in 2019, the month not known: due, at the 2002 table's
+    26.5 (2022's would have none below 72). Born March 1949: 70½ in September, due at 70.
+    Born July 1949: 70½ in January 2020, none yet."""
+    got = _rmds_in(db, 2019, ("Ann", 1948, None), ("Bea", 1949, 3), ("Cy", 1949, 7))
+    assert got == {"Ann": (71, 26.5, D("377.36")), "Bea": (70, 27.4, D("364.96"))}
+
+
+def test_a_2021_book_reads_72_and_the_2002_tables_periods(db):
+    """S8.6: in 2021 the age is 72 for those born July 1, 1949 or later, and the table is
+    still 2002's: at 76 the period is 22.0 (2022's is 23.7). Born 1950, 71: none yet."""
+    got = _rmds_in(db, 2021, ("Ann", 1945, 2), ("Bea", 1950, None))
+    assert got == {"Ann": (76, 22.0, D("454.55"))}
+
+
+def test_a_2023_book_reads_73_and_the_2022_table(db):
+    """S8.6: from 2023, 73 for those born 1951 to 1959; born 1950, 72 in 2022, still owes;
+    born 1951, 72 in 2023, owes none yet. The table is 2022's: 26.5 at 73, 25.5 at 74."""
+    got = _rmds_in(db, 2023, ("Ann", 1950, 12), ("Bea", 1951, 1), ("Cy", 1949, 5))
+    assert got == {"Ann": (73, 26.5, D("377.36")), "Cy": (74, 25.5, D("392.16"))}
+
+
 # ---------- retirement: the 8606 basis and the pro rata rule (S8.6) ----------
 
 

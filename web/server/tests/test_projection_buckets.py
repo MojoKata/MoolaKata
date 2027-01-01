@@ -242,13 +242,28 @@ def test_a_couple_takes_each_persons_rmd_from_their_own_age():
     assert _at(drawn, 1) == (0.0, round(39400.0 - 2000.0, 6), 0.0)
 
 
-def test_the_rmd_age_follows_the_birth_year():
-    assert [taxtables.rmd_age(T, y) for y in (1945, 1950, 1951, 1959, 1960, 1990)] == [
-        72, 72, 73, 73, 75, 75,
+def test_the_rmd_age_follows_the_birth_date():
+    """This year's rules (S6.5.3): 70½ born before July 1, 1949, 72 born then to 1950, 73 born
+    1951 to 1959, 75 born 1960 or later; a birth month not known reads as January."""
+    born = [(1945, None), (1949, 6), (1949, None), (1949, 7), (1950, 12), (1951, 1), (1959, 12),
+            (1960, 1), (1990, None)]  # fmt: skip
+    assert [taxtables.rmd_age(T, y, m) for y, m in born] == [
+        70.5, 70.5, 70.5, 72, 72, 73, 73, 75, 75,
     ]  # fmt: skip
-    # The tax tables' figures, as corrected: each age by its birth years.
-    moved = {**T, "rmdAgeBy1950": 70, "rmdAge1951To1959": 74, "rmdAgeFrom1960": 76}
+    # The tax tables' figures, as corrected: each age by its birth dates.
+    moved = {**T, "rmdAgeJuly1949To1950": 70, "rmdAge1951To1959": 74, "rmdAgeFrom1960": 76}
     assert [taxtables.rmd_age(moved, y) for y in (1950, 1951, 1959, 1960)] == [70, 74, 74, 76]
+
+
+def test_a_half_year_age_is_reached_six_months_after_the_birthday():
+    """S8.6: born January to June, 70½ is reached the year they turn 70; born July to
+    December, the year after; a month not known reads as the earlier. A whole age is the year
+    of that birthday, whatever the month."""
+    old = taxtables.SHIPPED[2019]
+    assert [taxtables.rmd_start(old, 1948, m) for m in (1, 6, 7, 12, None)] == [
+        2018, 2018, 2019, 2019, 2018,
+    ]  # fmt: skip
+    assert [taxtables.rmd_start(T, 1955, m) for m in (1, 12, None)] == [2028, 2028, 2028]
 
 
 def test_the_uniform_lifetime_table_runs_from_72_and_holds_its_last_period_from_120():
@@ -259,14 +274,67 @@ def test_the_uniform_lifetime_table_runs_from_72_and_holds_its_last_period_from_
     assert taxtables.rmd_period({**T, "rmdPeriod80": 10.0}, 80) == 10.0
 
 
-def test_every_year_ships_the_rmd_rules_alike():
-    """S16.11: each tax year carries the ages and the table, so a tax book of any year and a
-    projection read them as that year's figures."""
-    keys = {k for k in T if k.startswith(("rmdAge", "rmdPeriod"))}
-    assert len(keys) == 3 + 49
-    shipped = taxtables.SHIPPED.values()
-    assert all({k: y[k] for k in keys} == {k: T[k] for k in keys} for y in shipped)
-    assert "rmdAge" not in T
+def test_rmd_years():
+    """S16.11: each tax year ships the RMD rules the law had that year. The ages: 70½ for
+    everyone through 2019; from 2020, 72 born July 1, 1949 or later; from 2023, 73 born 1951 to
+    1959 and 75 born 1960 or later. The table: 2002's through 2021 (70 to 115 and over), 2022's
+    from then on (72 to 120 and over)."""
+    spans = ["BeforeJuly1949", "July1949To1950", "1951To1959", "From1960"]
+
+    def ages(year):
+        return [taxtables.SHIPPED[year][f"rmdAge{k}"] for k in spans]
+
+    def rows(year):
+        got = {k: v for k, v in taxtables.SHIPPED[year].items() if k.startswith("rmdPeriod")}
+        return int(min(got, key=lambda k: int(k[9:]))[9:]), len(got)
+
+    for y in taxtables.years():
+        assert ages(y) == (
+            [70.5] * 4 if y <= 2019 else [70.5, 72, 72, 72] if y <= 2022 else [70.5, 72, 73, 75]
+        ), y
+        assert rows(y) == ((70, 46) if y <= 2021 else (72, 49)), y
+        # The CARES Act §2203 waived 2020's RMDs, and no other year's.
+        assert taxtables.SHIPPED[y]["rmdWaived"] is (y == 2020), y
+    old, new = taxtables.SHIPPED[2021], taxtables.SHIPPED[2022]
+    assert [old[f"rmdPeriod{a}"] for a in (70, 72, 76, 100, 115)] == [27.4, 25.6, 22.0, 6.3, 1.9]
+    assert [new[f"rmdPeriod{a}"] for a in (72, 76, 100, 120)] == [27.4, 23.7, 6.4, 2.0]
+    assert taxtables.rmd_period(old, 69) is None and taxtables.rmd_period(old, 70) == 27.4
+    assert taxtables.rmd_period(old, 116) == taxtables.rmd_period(old, 130) == 1.9
+    periods = [taxtables.rmd_period(old, a) for a in range(70, 116)]
+    assert periods == sorted(periods, reverse=True), "each age's period shorter than the last"
+
+
+def test_each_years_rmd_rows_name_their_own_source_and_last_row():
+    """S16.11: Settings › Tax Tables shows a year's own table, its last row the one that holds
+    from its age on, each figure with the source of that year's rules."""
+
+    def rmd(year):
+        return {f.key: f for f in taxtables.of_year(year) if f.group == taxtables.RMD_GROUP}
+
+    old, new, ages2019 = rmd(2021), rmd(2023), rmd(2019)
+    assert old["rmdPeriod115"].label == "Uniform Lifetime period at 115 and over"
+    assert "rmdPeriod116" not in old and "rmdPeriod71" not in new
+    assert new["rmdPeriod115"].label == "Uniform Lifetime period at 115"
+    assert new["rmdPeriod120"].label == "Uniform Lifetime period at 120 and over"
+    assert old["rmdPeriod70"].source == "Treas. Reg. §1.401(a)(9)-9 (2002)"
+    assert new["rmdPeriod72"].source == "Treas. Reg. §1.401(a)(9)-9 (2022)"
+    assert ages2019["rmdAgeFrom1960"].source == "IRS Publication 590-B (2019)"
+    assert old["rmdAgeFrom1960"].source == "SECURE Act §114"
+    assert new["rmdAgeFrom1960"].source == "SECURE 2.0 Act §107"
+    assert new["rmdAgeBeforeJuly1949"].label == "RMD age, born before July 1, 1949"
+    waived = rmd(2020)["rmdWaived"]
+    assert (waived.label, waived.kind, waived.source) == ("RMDs waived", "yesno", "CARES Act §2203")
+    assert new["rmdWaived"].source == "IRC §401(a)(9)"
+
+
+def test_a_year_whose_rmds_are_waived_takes_none():
+    """S6.5.3: a projection's year whose tax tables waive its RMDs takes none; the years after
+    it do, and the first RMD is the first year not waived."""
+    got = buckets.periods(T, 1960, FIRST, 12, frozenset({2035}))
+    assert got[:10] == [0.0] * 10 and got[10:] == [23.7, 22.9]
+    names, births = ["John"], [1962]
+    first = buckets.first_rmd(T, names, births, [1.0], FIRST, 60, frozenset({2037}))
+    assert first == {"year": 2038, "name": "John", "age": 76}
 
 
 def test_periods_are_none_before_the_age_and_never_for_today():

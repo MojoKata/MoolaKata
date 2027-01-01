@@ -122,9 +122,10 @@ withdrawal or RMD, whichever comes first, each year's in today's dollars.
 ## RMDs from {#rmds-from}
 
 The first year a required minimum distribution is taken, whose, and at what age. RMDs start at the
-age a birth year sets: 72 born by 1950, 73 born 1951 to 1959, 75 born 1960 or later. Each year's is
-the tax-deferred money at the end of the year before over the Uniform Lifetime Table's period for
-that age, from IRS Publication 590-B; both are in Settings › Tax Tables. It is taken first, taxed at the income rate, and pays the
+age a birth year sets under this year's rules: 73 born 1951 to 1959, 75 born 1960 or later, and
+earlier for those born before 1951, all past it. Each year's is the tax-deferred money at the end
+of the year before over the Uniform Lifetime Table's period for that age; both are this year's in
+Settings › Tax Tables. It is taken first, taxed at the income rate, and pays the
 year's need; what is left after tax goes into the taxable money, before retirement too.
 
 ## Built on

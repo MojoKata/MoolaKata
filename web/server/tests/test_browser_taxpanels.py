@@ -473,12 +473,13 @@ def test_the_retirement_panel_shows_limits_distributions_and_moves(browser, worl
         "Admin's Form 8606 basis: $2,000.00 carried from last year, $7,000.00 not deductible "
         "this year."
     ) in dist
+    # A 2021 book reads 2021's Uniform Lifetime Table, the 2002 one: 23.8 at 74 (S8.6).
     rmds = _text(page, _card("Required Minimum Distributions"))
     for line in (
         "TP IRA Admin, 74: $100,000 at the end of last year ÷",
-        "25.5 $3,921.57",
+        "23.8 $4,201.68",
         "TP 401(k) Admin, 74: $30,000 at the end of last year ÷",
-        "25.5 $1,176.47",
+        "23.8 $1,260.50",
     ):
         assert line in rmds, (line, rmds)
     conv = _text(page, _card("Roth Conversions"))

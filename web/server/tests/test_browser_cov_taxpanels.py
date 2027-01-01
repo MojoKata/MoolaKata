@@ -2,13 +2,15 @@
 in headless Chromium on the household's book, its panels' answer changed: Form 8606 bases
 with contributions still to mark, one and more; a conversion whose taxed part is neither
 known nor waiting; a contribution with no limit; a dependent under 17; a 529 with a rollover
-and no state deduction; a refinance's points; an item sold with no gain worked out; and
-nothing to look at."""
+and no state deduction; a refinance's points; an item sold with no gain worked out; a year
+whose RMDs are waived; and nothing to look at."""
 
 import json
 
 import pytest
 from browser import pass_on, signed_in, wait
+
+from moolakata import words as table
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_taxpanels")]
 
@@ -29,6 +31,8 @@ def retirement(p):
                              amount="1000", taxable=None, waiting=None)]  # fmt: skip
     r["contributions"] = [like(r["contributions"], account="Cov HSA", kind="HSA", owner="Cov",
                                contributed="100", across=None, limit=None, note=None)]  # fmt: skip
+    # A year whose RMDs are waived says so where an RMD would show (S8.6).
+    r["rmdWaived"] = table.text("note.rmd-waived", {"year": "2026"})
     return p
 
 
@@ -66,7 +70,7 @@ def issues(p):
     [
         ("retirement", retirement, ["1 contribution still to mark deductible or not",
                                     "2 contributions still to mark deductible or not",
-                                    "Cov IRA → Cov Roth"]),
+                                    "Cov IRA → Cov Roth", "No RMD for 2026: waived"]),
         ("deductions", deductions, ["15 · under 17", "Cov grown"]),
         ("education", education, ["Rolled over"]),
         ("property", property_, ["Points (refinance): this year’s share", "Cov thing"]),

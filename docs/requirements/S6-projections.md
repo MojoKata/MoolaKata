@@ -286,13 +286,15 @@
       gain*). It grows with the returns.
       What is drawn from tax-free money is untaxed. Other income's **Taxed** share pays the
       income tax rate, and what is left of it after tax is set against the need.
-   3. **RMDs** come first. From each person's required age, which their birth year sets (72
-      born by 1950, 73 born 1951 to 1959, 75 born 1960 or later), a year's RMD is their
+   3. **RMDs** come first. From each person's required age, which their birth year sets
+      under this year's rules (72 born July 1, 1949 to 1950, 73 born 1951 to 1959, 75 born
+      1960 or later; 70½ for those born earlier, all past it), a year's RMD is their
       tax-deferred money at the end of the year before over the Uniform Lifetime Table's
-      period for their age. The ages and the table are those of IRS Publication 590-B, in
-      the tax tables (S16.11), shipped and corrected like their other figures; a projection
+      period for their age. Each tax year's ages and table are the law's that year, in the
+      tax tables (S16.11), shipped and corrected like their other figures; a projection
       reads this year's, as it runs into years no table ships, and a tax book its own year's
-      (S8.6). An employer plan's Roth part, a Roth IRA and an HSA take none. An RMD, less its tax, pays the
+      (S8.6). A year whose tax tables waive its RMDs (**RMDs waived**) takes none; a year no
+      table ships waives none. An employer plan's Roth part, a Roth IRA and an HSA take none. An RMD, less its tax, pays the
       year's need first; what is left of it after tax is reinvested in the taxable bucket,
       before retirement too.
    4. **Draw From**: the order the rest of each year's need is drawn from the buckets, in the
