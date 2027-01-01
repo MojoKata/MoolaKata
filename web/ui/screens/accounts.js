@@ -19,6 +19,7 @@ import { Action } from '../kit/state.js';
 import { asNumber, ListGrid } from '../components/listgrid.js';
 import { rowActions } from '../kit/grid/row-actions.js';
 import { later } from '../app/later.js';
+import * as msg from '../kit/words.js';
 
 // Drawn or opened only after the first paint: loaded by import() (S17.3.4).
 const ShareDialog = later(() => import('../components/share.js'), 'ShareDialog');
@@ -53,8 +54,11 @@ export function ShareMarks({ a }) {
       : null;
   }
   // An owner made inactive is still named, so the account stays theirs (S10.1.7).
-  const owner = a.ownerActive === false ? `${a.ownerName} (inactive)` : a.ownerName;
-  const said = `Shared with me by ${owner} (${a.access.writable ? 'write' : 'read'})`;
+  const said = msg.text('label.shared-with-me-by', {
+    owner: a.ownerName,
+    inactive: a.ownerActive === false ? 'yes' : 'no',
+    access: a.access.writable ? 'write' : 'read',
+  });
   // Its words for a screen reader too: an avatar and an icon say nothing alone (S12.8).
   return html`<span class="mark" data-tip=${said}><span class="sr-only">${said}</span>
     <${Avatar} sm name=${a.ownerName} image=${a.ownerAvatar} id=${a.ownerId} />
@@ -218,11 +222,11 @@ function LinkedHouseholds() {
             AVATAR_COLOR,
           )}>${h.avatar?.initials || '?'}</span><span class="grow"><span class="row-name">${h
             .name}</span><div
-                  class="row-more">${h.items} item${h.items === 1
-                    ? ''
-                    : 's'} shared with you · synced ${ago(h.syncedAt)}${h.locked
-                    ? ' · locked'
-                    : ''}</div></span><${Icon} name="link" /></a>
+                  class="row-more">${msg.text('label.linked-household-items', {
+                    n: h.items,
+                    ago: ago(h.syncedAt),
+                    locked: h.locked ? 'yes' : 'no',
+                  })}</div></span><${Icon} name="link" /></a>
       `
     )
   }</section>`;

@@ -219,20 +219,27 @@ export function Frame({ children, onSignOut }) {
       ? html`
         <button type="button" class="linklike" aria-haspopup="menu" aria-label="Linked households"
           data-tip="Linked households" onClick=${(/** @type {MouseEvent} */ e) => {
-            // The kit's menus load after the first paint (S17.3.4): a press before then waits.
+            // The kit's menus load after the first paint (S17.3.4), and the message table with
+            // them, so the frame's first paint carries neither: a press before then waits.
             const at = /** @type {any} */ ({ currentTarget: e.currentTarget });
-            loadHosts().then(({ menu }) =>
-              menu.openMenu(
-                at,
-                linked.map((/** @type {any} */ h) => ({
-                  label: h.name,
-                  href: `/ui/linked/${h.linkId}/`,
-                  target: `mk-linked-${h.linkId}`,
-                  content: html`<${HouseholdAvatar} house=${h} /><span><b>${h.name}</b><div
-            class="small dim">${h.items} item${h.items === 1 ? '' : 's'} shared with you · synced ${
-                    ago(h.syncedAt)
-                  }</div></span>`,
-                })),
+            import('../kit/words.js').then((msg) =>
+              loadHosts().then(({ menu }) =>
+                menu.openMenu(
+                  at,
+                  linked.map((/** @type {any} */ h) => ({
+                    label: h.name,
+                    href: `/ui/linked/${h.linkId}/`,
+                    target: `mk-linked-${h.linkId}`,
+                    content: html`<${HouseholdAvatar} house=${h} /><span><b>${h.name}</b><div
+            class="small dim">${
+                      msg.text('label.linked-household-items', {
+                        n: h.items,
+                        ago: ago(h.syncedAt),
+                        locked: h.locked ? 'yes' : 'no',
+                      })
+                    }</div></span>`,
+                  })),
+                )
               )
             );
           }}><${HouseholdAvatar} house=${s.household} /></button>

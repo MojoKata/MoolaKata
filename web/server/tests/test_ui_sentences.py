@@ -1,85 +1,73 @@
-"""A screen builds no sentences of its own (requirements S17.3.11): words around a value come
-from the message table, made by its formatter from a code and values, so a screen never joins
-letters around an interpolation (`${o.account}: counted with ${o.person}'s RMDs`). Held as
-`test_ui_fetch` holds `fetch(`: the screens and components that still build some are listed in
-SENTENCES, each with how many it builds at most, so none is added and the list only shrinks."""
+"""A screen builds no sentences of its own (requirements S17.3.11): words around a value a person
+reads come from the message table, made by its formatter from a code and values (`text`,
+`shown`), so a screen never joins letters around an interpolation
+(`${o.account}: counted with ${o.person}'s RMDs`). Held as `test_ui_fetch` holds `fetch(`."""
 
 import re
 
 from moolakata import paths
 
-UI = paths.ROOT / "web" / "ui"
+UI = paths.UI
 
-# Words joined to an interpolation: two words then `${`, or `}` (or `}'s`) then two words.
-JOINED = re.compile(r"[A-Za-z]+ [a-z]+ \$\{|\}(?:'s)? [a-z]+ [a-z]+")
+# Words joined to an interpolation: two words then `${`, or `}` (or `}'s`) then two words. The
+# code around an interpolation is not words: `} else if (`, and an element's attributes after
+# one (`<${Amt} v=${x} signed cents=${false} />`).
+JOINED = re.compile(
+    r"[A-Za-z]+ [a-z]+ \$\{|\}(?:'s)? (?!(?:else|catch|finally|while)\b)[a-z]+ [a-z]+\b(?!=)"
+)
 COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
 
-# Each file that builds sentences still, and how many at most: built before the message table
-# held a screen's words, each to move to the table as its screen's words are next changed.
+# The files that build sentences still, each with how many, while the sweep moves them.
 SENTENCES: dict[str, int] = {
-    "components/categories.js": 4,
-    "components/connections.js": 3,
-    "components/connector.js": 4,
-    "components/courier-credential.js": 3,
-    "components/courier.js": 6,
-    "components/document-files.js": 1,
-    "components/document-picker.js": 5,
-    "components/document.js": 5,
-    "components/documents-card.js": 1,
-    "components/documents-list.js": 2,
-    "components/draft-form.js": 5,
-    "components/edu.js": 5,
-    "components/frame.js": 1,
-    "components/help.js": 1,
-    "components/holding-dialog.js": 3,
-    "components/holdings-grid.js": 2,
-    "components/items.js": 5,
-    "components/links.js": 35,
-    "components/loan.js": 8,
-    "components/lot-picks.js": 1,
-    "components/markdown.js": 4,
-    "components/payoff.js": 1,
-    "components/price-sources.js": 1,
-    "components/rules.js": 5,
-    "components/settings-draft.js": 1,
-    "components/share.js": 3,
-    "components/storage.js": 5,
-    "components/strategies.js": 9,
-    "components/tags-tab.js": 5,
-    "components/taxpanels.js": 16,
-    "components/tokens.js": 1,
-    "components/tour.js": 6,
-    "components/txtable.js": 3,
-    "components/wallet.js": 3,
     "screens/account-documents.js": 1,
     "screens/account-holdings.js": 2,
-    "screens/account-reconcile.js": 12,
-    "screens/account-settings.js": 2,
+    "screens/account-reconcile.js": 11,
+    "screens/account-settings.js": 1,
     "screens/account-sharing.js": 2,
     "screens/account-transactions.js": 1,
     "screens/account.js": 2,
-    "screens/accounts.js": 3,
-    "screens/activity.js": 1,
-    "screens/budgets.js": 38,
-    "screens/dashboard.js": 3,
-    "screens/gift-dialogs.js": 12,
+    "screens/budgets.js": 35,
+    "screens/dashboard.js": 2,
+    "screens/gift-dialogs.js": 10,
     "screens/gifts.js": 2,
     "screens/giving.js": 9,
-    "screens/import.js": 19,
+    "screens/import.js": 15,
     "screens/linked.js": 13,
-    "screens/portfolio.js": 4,
-    "screens/portfolios.js": 2,
-    "screens/positions.js": 8,
+    "screens/portfolio.js": 2,
+    "screens/positions.js": 4,
     "screens/profile.js": 9,
     "screens/projections.js": 21,
     "screens/settings.js": 23,
     "screens/signin.js": 2,
     "screens/signup-confirm.js": 2,
-    "screens/taxes.js": 10,
+    "screens/taxes.js": 9,
     "screens/transaction-dialog.js": 5,
-    "screens/users.js": 8,
+    "screens/users.js": 6,
     "screens/watchlist.js": 2,
     "screens/welcome.js": 2,
+    "components/categories.js": 4,
+    "components/connections.js": 3,
+    "components/connector.js": 4,
+    "components/courier-credential.js": 3,
+    "components/courier.js": 6,
+    "components/document-picker.js": 5,
+    "components/document.js": 3,
+    "components/draft-form.js": 3,
+    "components/edu.js": 5,
+    "components/holding-dialog.js": 3,
+    "components/holdings-grid.js": 2,
+    "components/items.js": 3,
+    "components/links.js": 35,
+    "components/loan.js": 6,
+    "components/rules.js": 5,
+    "components/share.js": 3,
+    "components/storage.js": 5,
+    "components/strategies.js": 7,
+    "components/tags-tab.js": 5,
+    "components/taxpanels.js": 13,
+    "components/tour.js": 6,
+    "components/txtable.js": 3,
+    "components/wallet.js": 3,
 }
 
 
@@ -101,7 +89,6 @@ def test_no_screen_builds_more_sentences_than_it_is_listed_with():
 
 
 def test_each_listed_file_still_builds_as_many():
-    """A file that builds fewer is listed with fewer, so one moved to the table stays moved."""
     found = _counts()
     under = {rel: (found.get(rel, 0), n) for rel, n in SENTENCES.items() if found.get(rel, 0) < n}
     assert not under, f"fewer than listed: lower SENTENCES (found, listed): {under}"
@@ -112,7 +99,16 @@ def test_words_joined_to_a_value_are_told_from_a_label_and_a_value():
         "`${o.account}: counted with ${o.person}'s RMDs`",
         "`${name} is active on ${x}`",
         "`Make ${p.name} active instead`",
+        "`${n} items shared with you`",
     ):
         assert JOINED.search(built), built
-    for kept in ("`Fees: ${x}% a`", "html`<b>${x}</b>`", "`${a} · ${b}`", "msg.text('x', { a })"):
+    for kept in (
+        "`Fees: ${x}% a`",
+        "html`<b>${x}</b>`",
+        "`${a} · ${b}`",
+        "msg.text('x', { a })",
+        "} else if (r.removed) {",
+        "<${Amt} v=${x} signed cents=${false} />",
+        "<${Avatar} sm name=${a.name} />",
+    ):
         assert not JOINED.search(kept), kept

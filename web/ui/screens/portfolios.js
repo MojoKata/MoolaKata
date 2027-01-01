@@ -11,6 +11,7 @@ import { Tile } from '../components/groups.js';
 import { Icon } from '../kit/icon.js';
 import { openDialog } from '../kit/dialog.js';
 import { later } from '../app/later.js';
+import * as msg from '../kit/words.js';
 
 // Drawn or opened only after the first paint: loaded by import() (S17.3.4).
 const PortfolioDialog = later(() => import('./portfolio-dialog.js'), 'PortfolioDialog');
@@ -41,9 +42,13 @@ export default function Portfolios() {
           ? p.sharedWith
             ? html`<span class="mark" data-tip="Shared by me"><${Icon} name="share" /> ${p.sharedWith}</span>`
             : null
-          : html`<span class="mark" data-tip=${`Shared with me by ${p.ownerName} (${
-            p.access.writable ? 'write' : 'read'
-          })`}><${Avatar} sm name=${p.ownerName}
+          : html`<span class="mark" data-tip=${
+            msg.text('label.shared-with-me-by', {
+              owner: p.ownerName,
+              inactive: 'no',
+              access: p.access.writable ? 'write' : 'read',
+            })
+          }><${Avatar} sm name=${p.ownerName}
             image=${p.ownerAvatar} id=${p.ownerId} /><${Icon} name=${
             p.access.writable ? 'pencil' : 'eye'
           } label=${p.access.writable ? 'write' : 'read'} /></span>`

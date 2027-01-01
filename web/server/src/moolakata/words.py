@@ -22,6 +22,8 @@ The project's own types, written alike by the browser's `kit/words.js` (S12.3, S
                              3 days (`DURATION_UNITS`), the rest dropped
     {s, duration, typed}     as it would be typed (S12.13): 1w 2d
     {p, percent}             a fraction as a whole percent, half to even: 0.405 is 40%
+    {p, percent, ::.#}       at a number skeleton's places, rounded as {n, number} rounds:
+                             at most one, 0.1255 is 12.6%; {p, percent, ::.00} exactly two
 A reason a message gives as a value of its own (why a fetch failed, why a host is refused) is a
 list of one entry, `{why, list}`, so its words are the table's too (S17.3.11).
 A screen draws an amount as one (blurred in privacy mode), so the answer carries it as data,
@@ -34,7 +36,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from . import duration, money, paths
-from .messages import Messages, format_template, parse
+from .messages import MessageError, Messages, format_template, parse
 
 # The one message file of the four programs (S17.3.11).
 TABLE_FILE = paths.ROOT / "messages" / "messages.json"
@@ -121,14 +123,20 @@ def _duration(value: Any, style: str | None) -> str:
 
 
 def _percent(value: Any, style: str | None) -> str:
-    if style is not None:
+    # A style is a number skeleton's places (S17.3.11): the percent's digits are moved two
+    # places, never multiplied as a float, then rounded as {n, number} rounds them.
+    if style is not None and not style.startswith("::"):
         raise ValueError(f"no percent style {style!r}")
     if isinstance(value, bool):
         raise ValueError(f"a percent is a fraction, not {value!r}")
     d = value if isinstance(value, Decimal) else Decimal(str(value))
     if not d.is_finite():
         raise ValueError(f"a percent is a fraction, not {value!r}")
-    shown = format_template("{n, number, ::precision-integer}", {"n": format(d.scaleb(2), "f")})
+    skeleton = style or "::precision-integer"
+    try:
+        shown = format_template("{n, number, " + skeleton + "}", {"n": format(d.scaleb(2), "f")})
+    except MessageError as e:
+        raise ValueError(f"no percent style {style!r}") from e
     return shown.replace("-", "−") + "%"
 
 
@@ -243,8 +251,9 @@ FAMILIES = {
     "notice": "a linked server's release notice and its window's inbox (S11.10)",
     "question": "a question a change asks before it is made (S13.8.11.5)",
     "reason": "a cause another message names, an entry of its `{why, list}`",
-    "result": "what a command of Courier's or the Connector's did, as it prints it (S17.3.11)",
+    "result": "what an action did: a screen's toast, a command of Courier's or the Connector's",
     "state": "a thing's state as a screen shows it: Courier's, a wallet's sync, a price source's",
+    "title": "a heading's or a dialog's title naming a value (S17.3.11)",
 }
 STATEMENTS = tuple(f"{f}." for f in FAMILIES)
 # The families of problems, each a namespace for one source of them: the request model's own

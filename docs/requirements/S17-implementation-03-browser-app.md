@@ -309,7 +309,10 @@
        a code and its values (*2024 by +$5.00 and 2025 by −$7.00*, or with `semicolon`),
        `{s, duration}`, seconds in words by the largest unit that counts them at least twice
        (*45 seconds*, *90 minutes*, *2 hours*, *3 days*; with `typed`, as S12.13 types one:
-       *1w 2d*), and `{p, percent}`, a fraction as a whole percent (*40%*), are written alike
+       *1w 2d*), and `{p, percent}`, a fraction as a whole percent (*40%*), or at an ICU
+       number skeleton's places (`::.#` at most one, *12.5%*; `::.00` exactly two, *12.50%*),
+       rounded on the digits the reader sees, half to even unless the skeleton says
+       `rounding-mode-half-up`, are written alike
        by both; a template writes each value in one type and style, in every case of a plural
        or select, and a table that does not is refused when it loads. A reason a message names
        (why a release could not be fetched, why a host is refused, why a price source failed)
@@ -361,10 +364,12 @@
           `data-values`, one refusal's values), and a browser test reads them there, never a
           substring of its words that other refusals share (*is required*, *must be a date*).
           A screen builds no sentence of its own around a value (`${o.account}: counted with
-          ${o.person}'s RMDs`): the server makes it from the table, as the notes under a
-          projection's chart are; a test finds words joined to an interpolation in the screens
-          and components, the files that still join some listed with how many, so none is
-          added.
+          ${o.person}'s RMDs`): words around a value a person reads come from the table, made
+          where the words are shown (the server's notes under a projection's chart, a screen's
+          own label, toast or tooltip by `text` or `shown` in `kit/words.js`), so the value is
+          written by its type, reaches the page as text and takes its styling from a tag; a
+          test finds words joined to an interpolation in the screens and components and holds
+          every one to none.
        5. **Text, never markup**: every piece goes to the page as text (Preact's own escaping),
           and a test holds that no HTML sink (`innerHTML =`, `outerHTML =`,
           `insertAdjacentHTML(`, `dangerouslySetInnerHTML`) appears in the browser app's code
@@ -394,10 +399,11 @@
           headline naming figures, `state.` a thing's state as a screen shows it (Courier's, a
           wallet's sync, a price source's), `notice.` a linked server's release notice and its
           window's inbox, `connection.` a Connection's state, `reason.` a cause another message
-          names, `entry.` a value's words inside another message, and `label.` a screen's own
-          words around a value; `result.` what a command of Courier's or the connector's did,
-          as it prints it (*Courier locked: …*, *Unpaired: …*), and Courier's `mail.` (an
-          email's sentences). Courier's and the connector's page text and command help (a
+          names, `entry.` a value's words inside another message, `label.` a screen's own
+          words around a value, and `title.` a heading's or a dialog's title naming one;
+          `result.` what an action did, a screen's toast or a command of Courier's or the
+          connector's as it prints it (*Courier locked: …*, *Unpaired: …*), and Courier's
+          `mail.` (an email's sentences). Courier's and the connector's page text and command help (a
           page's headings, instructions, labels and buttons, a command's help and its prompts)
           are text in their code, outside the table: the table holds a text that code or a test
           tells apart as a result, a refusal, an error or a state, never pure text nothing

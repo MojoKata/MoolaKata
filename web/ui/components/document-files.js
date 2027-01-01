@@ -9,6 +9,7 @@ import { Record as Rec } from '../app/draft.js';
 import { date, money } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
 import { toast } from '../kit/toast.js';
+import * as msg from '../kit/words.js';
 
 export const ACCEPT = 'application/pdf,image/jpeg,image/png,image/webp,image/heic,.heic';
 /** A document's file kind, as its card names it. */
@@ -98,7 +99,9 @@ export function DocumentCard({ r, onOpen }) {
             r.links.length + r.alsoKeptWith > 1 ? ` +${r.links.length + r.alsoKeptWith - 1}` : ''
           }</span>`
           : r.alsoKeptWith
-          ? html`<span class="pill ok">+${r.alsoKeptWith} not shared</span>`
+          ? html`<span class="pill ok">${
+            msg.text('label.also-not-shared', { n: r.alsoKeptWith })
+          }</span>`
           : r.filed
           ? html`<span class="pill">filed</span>`
           : html`<span class="pill warn">inbox</span>`}</div>

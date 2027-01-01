@@ -8,10 +8,12 @@
 // month, Oct 2026; style day, Oct 14), {l, list} (entries, each a code and its values: a, b
 // and c; style semicolon, a; b; c), {s, duration} (seconds in words by their largest unit
 // counted at least twice: 15 minutes, 2 hours, 3 days; style typed, 1w 2d) and {p, percent}
-// (a fraction as a whole percent: 0.4 is 40%).
+// (a fraction as a whole percent: 0.4 is 40%; at a number skeleton's places, ::.# at most one,
+// ::.00 exactly two).
 import './messages.js';
 import TABLE from './messages.json' with { type: 'json' };
 import { date, money } from './format.js';
+import { said as drawnSaid } from './amount.js';
 
 /** @type {any} */
 const lib = /** @type {any} */ (globalThis).messages;
@@ -81,11 +83,14 @@ function durationText(value, style) {
 }
 
 /**
- * A fraction as a whole percent, as the server's `_percent`: its digits moved two places, never
- * multiplied as a float, then rounded half to even. @param {any} value @param {string | undefined} style
+ * A fraction as a percent, as the server's `_percent`: its digits moved two places, never
+ * multiplied as a float, then rounded as {n, number} rounds them, whole (half to even) or at a
+ * number skeleton's places (`::.#`, `::.00`). @param {any} value @param {string | undefined} style
  */
 function percentText(value, style) {
-  if (style !== undefined) throw new lib.MessageError(`no percent style ${JSON.stringify(style)}`);
+  if (style !== undefined && !style.startsWith('::')) {
+    throw new lib.MessageError(`no percent style ${JSON.stringify(style)}`);
+  }
   if (typeof value === 'boolean') {
     throw new lib.MessageError(`a percent is a fraction, not ${value}`);
   }
@@ -97,8 +102,14 @@ function percentText(value, style) {
   const moved = `${m[1]}${m[2]}${fraction.slice(0, 2)}${
     fraction.length > 2 ? '.' + fraction.slice(2) : ''
   }`;
-  return lib.formatTemplate('{n, number, ::precision-integer}', { n: moved }).replace('-', '−') +
-    '%';
+  const skeleton = style ?? '::precision-integer';
+  let shown;
+  try {
+    shown = lib.formatTemplate(`{n, number, ${skeleton}}`, { n: moved });
+  } catch {
+    throw new lib.MessageError(`no percent style ${JSON.stringify(style)}`);
+  }
+  return shown.replace('-', '−') + '%';
 }
 
 /**
@@ -221,5 +232,30 @@ export const names = own.names;
 /** The words in pieces, each value its own, so a screen draws an amount as one (S12.3). */
 export const parts = own.parts;
 
+/**
+ * A number of percent (6.5, as a rate or a share is kept) as the fraction `{p, percent}` takes
+ * (0.065): its digits moved two places, never divided as a float. One that is no number of
+ * digits is given as it is, for the type to refuse.
+ * @param {any} pct @returns {any}
+ */
+export function fraction(pct) {
+  const s = typeof pct === 'number' && /e/i.test(String(pct)) ? pct.toFixed(20) : String(pct ?? '');
+  const m = /^(-?)(\d+)(?:\.(\d*))?$/.exec(s);
+  if (!m) return pct;
+  const whole = m[2].padStart(3, '0');
+  const shifted = `${whole.slice(0, -2).replace(/^0+(?=\d)/, '')}.${whole.slice(-2)}${m[3] || ''}`;
+  return m[1] + shifted;
+}
+
 /** A refusal's words with its code, which its element carries (S17.3.11). @param {string} code */
 export const said = (code) => ({ text: own.text(code), code });
+
+/**
+ * The words for one of the browser's codes drawn (S17.3.11, S12.3): each amount an Amt, blurred
+ * in privacy mode, every other piece text, a tag's words or a value by `draw` (amount.js).
+ * @param {string} code @param {{ [name: string]: any }} [values]
+ * @param {import('./amount.js').Draw} [draw]
+ * @returns {any[]}
+ */
+export const shown = (code, values = {}, draw = {}) =>
+  drawnSaid({ text: own.text(code, values), parts: own.parts(code, values), values }, draw);

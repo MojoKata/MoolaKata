@@ -24,7 +24,8 @@ export class SettingRec extends KeyedRecord {
 function byKey(recs) {
   const one = (/** @type {string} */ k) => {
     const r = recs.get(k);
-    if (!r) throw new Error(`${k} is not a key of this section`);
+    // A fault in the screen's own code, never shown to a person.
+    if (!r) throw new Error(`not a key of this section: ${k}`);
     return r;
   };
   return {

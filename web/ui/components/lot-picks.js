@@ -13,6 +13,7 @@ import { quantity } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
 import { RecField } from './draft-form.js';
 import { asNumber, ListGrid, useRecEdit } from './listgrid.js';
+import * as msg from '../kit/words.js';
 
 /** How much of a lot a sale takes, picked (S2.3, specific identification): a record of the sale. */
 export class Pick extends Record {
@@ -181,7 +182,7 @@ export function LotPicks({ t, draft, saleId }) {
                 (/** @type {any} */ l, /** @type {Pick} */ pick) =>
                   html`
                     <${RecField} rec=${pick} name="quantity" bare help="take" bitcoin=${btc}
-                      label=${`Take from the lot bought ${l.acquiredOn}`} />
+                      label=${msg.text('label.take-from-lot', { on: l.acquiredOn })} />
                   `,
               ),
             },

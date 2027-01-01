@@ -661,10 +661,11 @@ def test_both_formatters_render_the_whole_table_alike(tmp_path: Path):
     table = tmp_path / "table.json"
     table.write_text(json.dumps(words.TABLE))
     deno = next(paths.WEB.glob(".tools/deno-*/deno"))
+    tags = json.loads(words.TABLE_FILE.read_text())["tags"]
     code = (
         "import { formatter } from './kit/words.js';"
         f"const table = JSON.parse(Deno.readTextFileSync({json.dumps(str(table))}));"
-        "const f = formatter(table, ['subject']);"
+        f"const f = formatter(table, {json.dumps(tags)});"
         f"const asked = JSON.parse(Deno.readTextFileSync({json.dumps(str(given))}));"
         "console.log(JSON.stringify(asked.map((a) => "
         "({ text: f.text(a.code, a.values), parts: f.parts(a.code, a.values) }))));"
@@ -738,6 +739,13 @@ def test_the_copy_refuses_a_table_it_cannot_make_words_of():
     assert messages.format_template("{n, plural, one {# lot} other {# lots}}", {"n": 3}) == "3 lots"
 
 
+# A percent's places at their edges (J3): a tie each way, a last place at 9, a whole one, a
+# negative, one far below a place; kit/words.test.js holds the browser's to the same words.
+PERCENT_PLACES = ("0.1255", "0.1245", "0.99999", "0.5", "-0.0125", "1e-7", "12.345")
+PERCENT_AT_MOST_ONE = ["12.6%", "12.4%", "100%", "50%", "−1.2%", "0%", "1,234.5%"]
+PERCENT_EXACTLY_TWO = ["12.55%", "12.45%", "100.00%", "50.00%", "−1.25%", "0.00%", "1,234.50%"]
+
+
 def test_the_projects_types_write_each_style_and_refuse_any_other():
     """S17.3.11: {a, money} as a form shows it, whole, signed and signed-whole; {d, date}; any
     other style refused when the words are made."""
@@ -764,8 +772,14 @@ def test_the_projects_types_write_each_style_and_refuse_any_other():
     assert [words._percent(p, None) for p in (0.405, 0.125, 0.135, 1, -0.05)] == [
         "40%", "12%", "14%", "100%", "−5%"
     ]  # fmt: skip
-    with pytest.raises(ValueError, match="no percent style"):
-        words._percent(0.5, "signed")
+    # At a skeleton's places (J3), rounded on the digits the reader sees: at most one, exactly
+    # two, half up where the skeleton says so; kit/words.js is held to the same (words.test.js)
+    assert [words._percent(p, "::.#") for p in PERCENT_PLACES] == PERCENT_AT_MOST_ONE
+    assert [words._percent(p, "::.00") for p in PERCENT_PLACES] == PERCENT_EXACTLY_TWO
+    assert words._percent("0.1245", "::.# rounding-mode-half-up") == "12.5%"
+    for style in ("signed", "::.#x", "::"):
+        with pytest.raises(ValueError, match="no percent style"):
+            words._percent(0.5, style)
     for wrong in (True, float("inf")):
         with pytest.raises(ValueError, match="a fraction"):
             words._percent(wrong, None)

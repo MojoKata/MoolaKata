@@ -54,7 +54,8 @@ function load(name) {
     cache.set(
       name,
       fetch(`${guides}/${name}.md`).then((r) => {
-        if (!r.ok) throw new Error(`no guide ${name}`);
+        // Never shown: the pane says the guide is missing in its own words.
+        if (!r.ok) throw new Error(`guide ${name}: ${r.status}`);
         return r.text();
       }),
     );

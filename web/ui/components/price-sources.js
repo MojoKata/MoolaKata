@@ -18,7 +18,7 @@ import { toast } from '../kit/toast.js';
 import { saveNow } from './draft-form.js';
 import { useDialogGuide } from './help.js';
 import { withReauth } from './reauth.js';
-import { text } from '../kit/words.js';
+import * as msg from '../kit/words.js';
 
 export class SrcRec extends Record {
   /** @override */
@@ -76,8 +76,8 @@ export function KeyCell({ src, courier, fmt, setKey }) {
 /** The key as a source gives it (R3.11): what a paste carries around it is trimmed. */
 export function keyProblem(/** @type {string} */ key) {
   const k = key.trim();
-  if (!k) return text('price-key-required');
-  if (k.length < 8 || k.length > 200 || /\s/.test(k)) return text('price-key-invalid');
+  if (!k) return msg.text('price-key-required');
+  if (k.length < 8 || k.length > 200 || /\s/.test(k)) return msg.text('price-key-invalid');
   return null;
 }
 
@@ -114,7 +114,7 @@ export function SetKey({ close, src }) {
       // A key turns the source on with it.
       await saveNow((d) => void d.load(SrcRec, src).set('enabled', true));
     }
-    toast(`${src.label}'s key is sealed for Courier and the source is on`);
+    toast(msg.text('result.price-key-sealed', { source: src.label }));
     close(true);
   });
   const e = save.error;

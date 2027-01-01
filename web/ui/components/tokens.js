@@ -16,6 +16,7 @@ import { Icon } from '../kit/icon.js';
 import { RowActions } from '../kit/list-actions.js';
 import { Attention, Empty } from '../kit/state.js';
 import { toast } from '../kit/toast.js';
+import * as msg from '../kit/words.js';
 
 const endpoint = () => `${location.origin}/mcp`;
 
@@ -55,9 +56,13 @@ export function AccessTokens() {
                   ? 'everything I can see'
                   : t.items.map((/** @type {any} */ i) => i.name).join(', ')} · ${t.expired
                   ? html`<span class="pill warn">expired</span>`
-                  : `expires ${fmt.day(t.expiresAt)}`} · ${t.lastUsedAt
-                  ? `last used ${ago(t.lastUsedAt)}`
-                  : 'never used'}</div></div>
+                  : msg.text('label.token-expires', { on: fmt.day(t.expiresAt) })} · ${msg.text(
+                    'label.token-last-used',
+                    {
+                      used: t.lastUsedAt ? 'yes' : 'no',
+                      ago: t.lastUsedAt ? ago(t.lastUsedAt) : '',
+                    },
+                  )}</div></div>
               <${RowActions} actions=${[
                 {
                   glyph: 'x',
