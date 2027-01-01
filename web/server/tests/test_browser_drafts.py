@@ -2255,7 +2255,8 @@ def test_a_sale_picks_its_lots_in_the_dialog(browser, household):
     expect(lot_row(page, newer)).to_have_count(1)
     # Escape puts back what the cell held: nothing taken.
     grid_cell(lot_row(page, newer), 4).dblclick()
-    page.locator(f'[aria-label="Take from the lot bought {newer}"]').fill("3")
+    take = msg.text("label.take-from-lot", {"on": newer})
+    page.locator(f'[aria-label="{take}"]').fill("3")
     page.keyboard.press("Escape")
     expect(grid_cell(lot_row(page, newer), 4)).to_have_text("")
     take_from(page, newer, "8")
