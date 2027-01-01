@@ -10,7 +10,7 @@ import { LoanSummary, Schedule } from '../components/loan.js';
 import { Contributions, PlanFacts, Withdrawals } from '../components/edu.js';
 import { api } from '../api/client.js';
 import { useApi, useList, useSubmit } from '../app/hooks.js';
-import { ago, date, quantity, symbol } from '../kit/format.js';
+import { ago, quantity, symbol } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
 import { PageBody, PageHead, useTitle } from '../components/frame.js';
 import { useGuide } from '../components/help.js';
@@ -30,6 +30,7 @@ import { later } from '../app/later.js';
 // The dialogs the tabs open, named here so they load at this page's first quiet moment
 // (S17.3.4), though the tabs that open them load on first use.
 import './account-dialogs.js';
+import * as msg from '../kit/words.js';
 
 // A tab other than Overview, drawn only once chosen, loaded by import() on first use, whole,
 // with the cards it draws (S17.3.4); a tab whose module also draws an Overview card (a loan's
@@ -148,7 +149,7 @@ function Overview({ a, reload }) {
         : 'Balance'}<span class="spacer"></span><${Chips}
           label="Range" value=${range} onChange=${setRange} options=${RANGES} /></h3>
           ${s
-            ? html`<${TimeChart} label=${`${a.name} over time`} series=${[{
+            ? html`<${TimeChart} label=${msg.text('label.over-time', { name: a.name })} series=${[{
               name: a.name,
               color: `--hue-${a.group === 'liabilities' ? 'liability' : a.group}`,
               area: true,
@@ -246,14 +247,15 @@ function TransferPairs({ a, reload }) {
       html`
         <div class="notice mb" role="status">
           <${Icon} name="info" />
-          <div><b>${x.symbol === 'BTC'
-            ? fmt.bitcoin(x.sats, true)
-            : `${quantity(x.quantity)} ${symbol(x.symbol)}`}</b> left ${x.fromAccount} on ${date(
-              x.fromDate,
-            )} and arrived in ${x
-            .toAccount} on ${date(
-              x.toDate,
-            )}. Pair them as one transfer? <${Answers} yes="Yes, pair them as one transfer" no="No, it is not a transfer"
+          <div>${msg.shown('note.holding-moved', {
+            what: x.symbol === 'BTC'
+              ? fmt.bitcoin(x.sats, true)
+              : `${quantity(x.quantity)} ${symbol(x.symbol)}`,
+            from: x.fromAccount,
+            left: x.fromDate,
+            to: x.toAccount,
+            arrived: x.toDate,
+          })} <${Answers} yes="Yes, pair them as one transfer" no="No, it is not a transfer"
               busy=${act.busy} onYes=${() => act.run(x, true).catch(() => {})}
               onNo=${() => act.run(x, false).catch(() => {})} /></div>
         </div>

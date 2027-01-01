@@ -31,6 +31,7 @@ import { Dialog, openDialog } from '../kit/dialog.js';
 import { Action } from '../kit/state.js';
 import { GivenLots, isBitcoin, LotPicks, Pick } from '../components/lot-picks.js';
 import { later } from '../app/later.js';
+import * as msg from '../kit/words.js';
 
 // Drawn or opened only after the first paint: loaded by import() (S17.3.4).
 const NewRuleDialog = later(() => import('../components/rules.js'), 'NewRuleDialog');
@@ -158,12 +159,14 @@ function Beyond({ t, parts, type }) {
         ).join(', ')
       : null,
     t.get('reimbursable') != null
-      ? `${money(t.get('reimbursable'))} to be paid back${
-        t.get('owedBy') ? ' by ' + t.get('owedBy') : ''
-      }`
+      ? msg.shown('label.to-be-paid-back', {
+        amount: t.get('reimbursable'),
+        owed: t.get('owedBy') ? 'yes' : 'no',
+        by: t.get('owedBy') ?? '',
+      })
       : null,
     t.applies('contributionYear') && t.get('contributionYear')
-      ? `a contribution for ${t.get('contributionYear')}`
+      ? msg.text('label.contribution-for', { year: t.get('contributionYear') })
       : null,
     t.applies('contributionSource') && t.get('contributionSource')
       ? SOURCE_SAID[t.get('contributionSource')]
@@ -172,9 +175,11 @@ function Beyond({ t, parts, type }) {
       ? (t.get('deductible') ? 'deductible' : 'not deductible')
       : null,
     t.get('fees') != null && !Dec.of(t.get('fees')).isZero()
-      ? `fees ${money(t.get('fees'))}`
+      ? msg.shown('label.fees-of', { fees: t.get('fees') })
       : null,
-    t.get('costBasis') != null ? `cost basis ${money(t.get('costBasis'))}` : null,
+    t.get('costBasis') != null
+      ? msg.shown('label.cost-basis-of', { basis: t.get('costBasis') })
+      : null,
   ].filter(Boolean);
   return said.length
     ? html`<p class="small dim" style=${{ marginTop: 0 }}>${
@@ -526,11 +531,12 @@ function InBudgets({ txn, rec }) {
           <div
             class="list-item"><span class="grow">${r.name}<div class="small dim">${left
               ? 'left out: counts nowhere in it'
-              : `counts in ${
-                r.countsAs || 'nothing yet: uncategorized'
-              }`}</div></span> <span class="small dim">Leave out</span>
+              : msg.text('label.counts-in-category', {
+                counted: r.countsAs ? 'yes' : 'no',
+                category: r.countsAs ?? '',
+              })}</div></span> <span class="small dim">Leave out</span>
                     <${Switch} on=${left} onChange=${(/** @type {boolean} */ on) => flip(r, on)}
-                      label=${`Leave out of ${r.name}`} help="leave-out"
+                      label=${msg.text('label.leave-out-of', { name: r.name })} help="leave-out"
                       why=${whyRead(r)} /></div>
         `;
       })}

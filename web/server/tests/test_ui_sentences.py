@@ -19,32 +19,16 @@ COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
 
 # The files that build sentences still, each with how many, while the sweep moves them.
 SENTENCES: dict[str, int] = {
-    "screens/account-documents.js": 1,
-    "screens/account-holdings.js": 2,
     "screens/account-reconcile.js": 11,
-    "screens/account-settings.js": 1,
-    "screens/account-sharing.js": 2,
-    "screens/account-transactions.js": 1,
-    "screens/account.js": 2,
     "screens/budgets.js": 35,
-    "screens/dashboard.js": 2,
     "screens/gift-dialogs.js": 10,
-    "screens/gifts.js": 2,
     "screens/giving.js": 9,
     "screens/import.js": 15,
     "screens/linked.js": 13,
-    "screens/portfolio.js": 2,
-    "screens/positions.js": 1,
     "screens/profile.js": 9,
     "screens/projections.js": 21,
     "screens/settings.js": 23,
-    "screens/signin.js": 2,
-    "screens/signup-confirm.js": 2,
     "screens/taxes.js": 9,
-    "screens/transaction-dialog.js": 5,
-    "screens/users.js": 6,
-    "screens/watchlist.js": 1,
-    "screens/welcome.js": 2,
 }
 
 

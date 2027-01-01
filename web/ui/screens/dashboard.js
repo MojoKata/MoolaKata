@@ -14,6 +14,7 @@ import { Icon } from '../kit/icon.js';
 import { AllocationChart, RANGES, TimeChart } from '../charts/chart.js';
 import { openDialog } from '../kit/dialog.js';
 import { num } from '../kit/dec.js';
+import * as msg from '../kit/words.js';
 
 // The New account dialog, loaded on its first use: it brings the loan, education and projection
 // forms, which would more than double the first screen (S17.3.4).
@@ -88,10 +89,10 @@ export default function Dashboard() {
               }%`,
             }}></i></div>
             <div
-              class="delta dim">${'of '}<${Amt} v=${d.budget
-                .available} cents=${false} />${` available${
-                d.budget.daysLeft ? ` · ${d.budget.daysLeft} days left` : ''
-              }`}${num(d.budget.unbacked) > 0
+              class="delta dim">${msg.shown('label.budget-available', {
+                available: d.budget.available,
+                left: d.budget.daysLeft || 0,
+              })}${num(d.budget.unbacked) > 0
                 ? html`${' · '}<span class="down"><${Amt} v=${d.budget.unbacked} cents=${false} />${' on cards, not backed'}</span>`
                 : null}</div>
           </a>
@@ -218,7 +219,7 @@ function Plans() {
             ? html`<span class=${'pill ' + (TONE[p.status] || '')}>${p.status}</span>`
             : null
         }<div class="row-more">${said(p.headline)}${
-          p.sharedBy ? ` · shared by ${p.sharedBy}` : ''
+          p.sharedBy ? ' · ' + msg.text('label.shared-by', { by: p.sharedBy }) : ''
         }</div></div>
           <${Spark} actual=${p.actual} baseline=${p.baseline} behind=${
           p.status === 'behind'

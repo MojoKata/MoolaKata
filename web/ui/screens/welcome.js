@@ -6,6 +6,7 @@ import { useSubmit } from '../app/hooks.js';
 import { setSession } from '../store/session.js';
 import { AuthCard, tokenFromHash } from '../components/auth.js';
 import { errAt, Field, FormError, Input } from '../kit/fields.js';
+import * as msg from '../kit/words.js';
 
 export default function Welcome() {
   const token = tokenFromHash();
@@ -28,7 +29,7 @@ export default function Welcome() {
   if (!who) return null;
   return html`
     <${AuthCard} title=${`Welcome, ${who.displayName}`} guide="welcome"
-      sub=${`You are invited to ${who.household}'s server. Your username is ${who.username}.`}>
+      sub=${msg.text('note.invited-to', { household: who.household, username: who.username })}>
       <form onSubmit=${(/** @type {Event} */ e) => {
         e.preventDefault();
         accept.run().catch(() => {});

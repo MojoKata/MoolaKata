@@ -9,6 +9,7 @@ import { Action } from '../kit/state.js';
 import { ReloadTool } from '../kit/grid/reload.js';
 import { TxActions, TxGrid, useTxResult } from '../components/txtable.js';
 import { ImportDialog, TransactionDialog } from './account-dialogs.js';
+import * as msg from '../kit/words.js';
 
 /** @param {{ a: any, all: any[] }} p */
 export function Transactions({ a, all }) {
@@ -34,6 +35,6 @@ export function Transactions({ a, all }) {
       </div>
         <${TxGrid} result=${result} name="account-transactions" showAccount=${false}
           onChanged=${result.reload} accounts=${all} empty="No transactions yet"
-          label=${`Transactions of ${a.name}`} />
+          label=${msg.text('label.transactions-of', { name: a.name })} />
   `;
 }

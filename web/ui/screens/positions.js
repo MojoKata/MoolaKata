@@ -195,7 +195,9 @@ const POSITION_LOTS = [
     cell: (/** @type {any} */ l) =>
       html`${date(l.acquiredOn)}${l.longTerm == null ? MOVED_IN : null}${
         l.heldFrom
-          ? html`<div class="small dim">held from ${date(l.heldFrom)} (a wash sale)</div>`
+          ? html`<div class="small dim">${
+            msg.text('label.held-from-wash', { on: l.heldFrom })
+          }</div>`
           : null
       }`,
   },

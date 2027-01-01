@@ -32,6 +32,7 @@ import {
 } from './gift-parts.js';
 import { rowActions } from '../kit/grid/row-actions.js';
 import { later } from '../app/later.js';
+import * as msg from '../kit/words.js';
 
 // Drawn or opened only after the first paint: loaded by import() (S17.3.4).
 const GiftDialog = later(() => import('./gift-dialogs.js'), 'GiftDialog');
@@ -147,7 +148,7 @@ function Upcoming() {
                 {
                   glyph: 'plus',
                   tip: 'Add Gift',
-                  label: `Add a gift to ${u.title}`,
+                  label: msg.text('label.add-gift-to', { title: u.title }),
                   asks: true,
                   onClick: () => add(u),
                 },
@@ -882,9 +883,13 @@ function Spending() {
         options=${[now - 2, now - 1, now].map((y) => [String(y), String(y)])} />
     </div>
     ${v.flagged.map((/** @type {any} */ f) =>
-      html`<${Attention} icon=${html`<${Icon} name="alert" />`}>${named(f.person)}: <${Amt}
-        v=${f.given} cents=${false} /> given in ${v.year}, above the <${Amt} v=${f.exclusion}
-        cents=${false} /> exclusion · Form 709</${Attention}>`
+      html`<${Attention} icon=${html`<${Icon} name="alert" />`}>${named(f.person)}: ${
+        msg.shown('note.gift-above-exclusion', {
+          given: f.given,
+          year: v.year,
+          exclusion: f.exclusion,
+        })
+      }</${Attention}>`
     )}
     <div class="grid g-main mt">
       <div class="grid" style=${{ alignContent: 'start' }}>

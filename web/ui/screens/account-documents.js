@@ -7,6 +7,7 @@ import { Icon } from '../kit/icon.js';
 import { ACCEPT } from '../components/document-files.js';
 import { DocumentsList } from '../components/documents-list.js';
 import { DocumentDialog, UploadDialog } from './account-dialogs.js';
+import * as msg from '../kit/words.js';
 
 /** The documents kept with the account (its statements), its transactions or what it holds
  * (S12.2.2), with upload as on the Documents screen. @param {{ a: any }} p */
@@ -32,7 +33,10 @@ export function AccountDocuments({ a }) {
           send(e.currentTarget.files);
           e.currentTarget.value = '';
         }} /></label>
-    <${DocumentsList} params=${params} name="account-documents" label=${`Documents of ${a.name}`}
+    <${DocumentsList} params=${params} name="account-documents" label=${msg.text(
+      'label.documents-of',
+      { name: a.name },
+    )}
       fresh=${fresh}
       onOpen=${(/** @type {any} */ r, /** @type {() => void} */ reload) =>
         openDialog(DocumentDialog, { id: r.id }).then(reload)}
