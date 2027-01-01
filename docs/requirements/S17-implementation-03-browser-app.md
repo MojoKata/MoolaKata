@@ -42,9 +42,11 @@
       A part drawn at first paint is static, with every card it draws, so none pops in after
       it; one not drawn until it is chosen (a dialog, a tab other than the first) loads on its
       first use, whole, its cards with it: an account's Overview cards are in the account
-      page's static graph (with them its Items tab, whose module draws an Overview card), and
-      its Payoff, Positions, Goal and Settings tabs load when opened, the Settings tab with its
-      sync card and a 529's Goal tab with its education projection's cards.
+      page's static graph, with them the tabs whose modules draw an Overview card (Items, a
+      loan's Schedule, a 529's Contributions and Withdrawals), and its other tabs (Holdings,
+      Positions, Transactions, Reconcile, Documents, Sharing, Payoff, Goal and Settings) load
+      when opened, the Settings tab with its sync card and a 529's Goal tab with its education
+      projection's cards.
       While a part waits for its module, or for what it reads, it draws its **loading
       skeleton** (`kit/skeleton.js`), which is its busy marker: drawn at once at the part's
       size, transparent and `aria-busy="true"`, so a page waiting to settle waits for it; it

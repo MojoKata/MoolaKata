@@ -365,8 +365,14 @@ KEPT = {
     ("components/tokens.js", "It is shown once"): "a warning: closing loses the token",
     ("components/txtable.js", "transfer · an account"): "where it is paired: unseen",
     ("components/wallet.js", "… addresses watched"): "counts, and when they were checked",
-    ("screens/account.js", "The file's running balance"): "a mismatch's state, where it starts",
-    ("screens/account.js", "Up to …; no earlier balance"): "an anchor's state: none before it",
+    (
+        "screens/account-reconcile.js",
+        "The file's running balance",
+    ): "a mismatch's state, where it starts",
+    (
+        "screens/account-reconcile.js",
+        "Up to …; no earlier balance",
+    ): "an anchor's state: none before it",
     ("screens/budgets.js", "more is assigned than"): "To Budget's label, a warning below 0",
     ("screens/budgets.js", "Moved in from the"): "a figure's label",
     ("screens/budgets.js", "Spent or refunded from"): "a figure's label",

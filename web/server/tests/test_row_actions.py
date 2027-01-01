@@ -140,8 +140,8 @@ LISTS = (
     ("components/documents-card.js", "DocumentsCard"),
     ("components/edu.js", "Expense"),
     ("components/taxpanels.js", "Issues"),
-    ("screens/account.js", "Reconcile"),
-    ("screens/account.js", "Mismatch"),
+    ("screens/account-reconcile.js", "Reconcile"),
+    ("screens/account-reconcile.js", "Mismatch"),
     ("screens/gifts.js", "Upcoming"),
     ("screens/taxes.js", "Summary"),
 )

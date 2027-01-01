@@ -1,8 +1,9 @@
 """An account page's Positions and Documents tabs in headless Chromium (requirements S12.2.2):
 Positions, for an investing account other than a 529 or a DAF, holds the Positions screen's
 tables for that account alone; Documents, on every account, lists the documents kept with the
-account (its statements) or its transactions, and uploads more. Each test makes its own
-accounts in the shared household."""
+account (its statements) or its transactions, and uploads more. A tab other than Overview
+loads on its first use, its skeleton in its place until its module is here (S17.3.4). Each test
+makes its own accounts in the shared household."""
 
 import io
 
@@ -10,6 +11,8 @@ import pytest
 from browser import Household, made, months_back, press_in_dialog, signed_in, upload_asked, wait
 from edits import attach, edit, make
 from test_browser_positions import brokerage, trade
+
+from moolakata.dev.waits import until
 
 pytestmark = pytest.mark.browser
 
@@ -186,5 +189,28 @@ def test_a_document_uploaded_on_the_tab_and_closed_stays_in_the_inbox(browser, h
     inbox = h.c.get("/ui/api/documents", params={"show": "inbox"}).json()["items"]
     assert "tabs-closed.png" in [x["fileName"] for x in inbox]
     wait(page, ".empty:has-text('No documents yet')", problems)
+    assert problems == []
+    page.close()
+
+
+def test_a_tab_loaded_on_first_use_draws_its_skeleton_until_its_module_is_here(browser, household):
+    """S17.3.4: the Transactions tab's module, held on its way, leaves a grid's skeleton in the
+    tab's place, busy, so the page does not settle; once the module arrives the tab draws, and
+    the skeleton is gone."""
+    h = household
+    acct = made(make(h.c, "Acct", name="Tabs Later", type="checking"))["id"]
+    page, problems = signed_in(browser, h, "/ui/accounts", ".tabs, main")
+    module = "**/screens/account-transactions.js"
+    held = []
+    page.route(module, lambda route: route.continue_() if held else held.append(route))
+    page.goto(f"{h.base}/ui/accounts/{acct}/transactions")
+    page.locator("main .skeleton-part[aria-busy=true] .skeleton-bars.grid").wait_for()
+    until(page, lambda: held, what="the Transactions tab's module held")
+    assert page.get_by_role("grid", name="Transactions of Tabs Later").count() == 0
+    held[0].continue_()
+    page.unroute(module)
+    wait(page, EMPTY, problems)
+    assert page.get_by_role("grid", name="Transactions of Tabs Later").count() == 1
+    assert page.locator("main .skeleton-part").count() == 0
     assert problems == []
     page.close()
