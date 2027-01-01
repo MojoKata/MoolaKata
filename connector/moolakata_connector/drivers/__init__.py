@@ -6,6 +6,8 @@ host its owner names (OFX Direct Connect) binds each credential to that host whe
 
 from dataclasses import dataclass, field
 
+from .. import texts
+
 
 @dataclass
 class Account:
@@ -32,11 +34,22 @@ class File:
 @dataclass
 class Result:
     state: str = "ok"  # ok, needs-sign-in, failing
-    message: str | None = None
+    # What the run came to, by its code of the table and its values (S17.3.11): what the
+    # Connection reports (protocol §4.2).
+    code: str | None = None
+    values: dict = field(default_factory=dict)
     found: list[dict] = field(default_factory=list)  # [{name, last4}] the driver found
     files: list[File] = field(default_factory=list)
     sign_in: str | None = None  # an address the owner must open (S18.7.1)
     credentials: dict | None = None  # changed credentials to keep (a refreshed token)
+
+
+class Failed(texts.Coded):
+    """A driver's run that cannot go on, by the code of the one problem it is."""
+
+
+class SignInRefused(Failed):
+    """The institution refused the sign-in, or it must be made again: the owner signs in."""
 
 
 class Driver:

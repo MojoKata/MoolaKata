@@ -533,7 +533,8 @@ def program_words(program: str):
     from test_messages import _samples
 
     data = json.loads(PROGRAMS[program].read_text())
-    table = messages.Messages(data["messages"], tags=data.get("tags", ()))
+    # Each program's types are the server's, written alike (a duration, a day).
+    table = messages.Messages(data["messages"], types=words.TYPES, tags=data.get("tags", ()))
     for code, template in sorted(data["messages"].items()):
         for values in _samples(code, template):
             yield code, values, table.format(code, values), (table, data["messages"])

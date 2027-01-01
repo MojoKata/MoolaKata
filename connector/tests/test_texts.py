@@ -1,15 +1,26 @@
 """The connector's words (requirements S18, S17.3.11): its formatter is agents' own, copied byte
-for byte from the pin, as the server's and Courier's are; every code a call site names is in the
-connector's table, and every code in the table is named. The words themselves are held to the
-wording rules with the server's and Courier's (web/server/tests/test_refusal_wording.py)."""
+for byte from the pin, as the server's and Courier's are, and makes every case of agents'
+cases.json; every code a call site names is in the connector's table, and every code in the
+table is named; a Connection's state is reported by codes the server's table holds in the same
+words. The words themselves are held to the wording rules with the server's and Courier's
+(web/server/tests/test_refusal_wording.py)."""
 
 import ast
+import json
 from pathlib import Path
 
-from moolakata_connector import texts
+import pytest
+from moolakata_connector import messages, texts
 
 PACKAGE = Path(texts.__file__).parent
-AGENTS = PACKAGE.parents[1] / "agents" / "messages"
+ROOT = PACKAGE.parents[1]
+AGENTS = ROOT / "agents" / "messages"
+
+# The calls that name a code first: the words', a coded failure's, a Connection's state.
+FIRST = {"text", "parts", "Coded", "EgressRefused", "SlowAnswer", "Failed", "SignInRefused",
+         "report", "Unsendable", "_refused", "Refused"}  # fmt: skip
+# A driver's result names its code after its state.
+SECOND = {"Result"}
 
 
 def _sources():
@@ -18,22 +29,26 @@ def _sources():
             yield f, ast.parse(f.read_text())
 
 
-def _named() -> set[str]:
-    """Each code a call site names: the first literal of `texts.text(…)`, a signed answer's
-    refusal (its code, or its words' code after it) and a vault's refusal named by its code."""
+def _named(calls=FIRST | SECOND) -> set[str]:
+    """Each code a call site names: a literal where a call takes one."""
     out = set()
     for _, tree in _sources():
         for n in ast.walk(tree):
             if not isinstance(n, ast.Call):
                 continue
             name = getattr(n.func, "id", getattr(n.func, "attr", ""))
-            given = []
-            if name in ("text", "Refused"):
-                given = n.args[:2] if name == "Refused" else n.args[:1]
+            if name not in calls:
+                continue
+            given = (
+                n.args[1:2] if name in SECOND else n.args[:2] if name == "Refused" else n.args[:1]
+            )
             out |= {
                 g.value for g in given if isinstance(g, ast.Constant) and isinstance(g.value, str)
             }
     return out
+
+
+# ---------- the formatter, as agents' ----------
 
 
 def test_the_formatter_is_agents_own_at_its_pin():
@@ -41,9 +56,58 @@ def test_the_formatter_is_agents_own_at_its_pin():
     assert ours.read_bytes() == (AGENTS / "messages.py").read_bytes(), "copy it from agents/"
 
 
+CASES = json.loads((AGENTS / "cases.json").read_text())
+# The cases' types, as agents' own runners define them (cases.json's "about").
+TYPES = {
+    "money": lambda v, style: (
+        f"${v}" if style is None else f"{v} USD" if style == "code" else f"{v} ({style})"
+    ),
+    "date": lambda v, style: f"{v[5:7]}/{v[8:10]}/{v[:4]}",
+    "bad": lambda v, style: 5,
+}
+
+
+def _numbered(row):
+    """A row of cases.json's "numbers" as a case: its number through {n, number} with its style."""
+    case = {"template": f"{{n, number, {row['style']}}}" if "style" in row else "{n, number}",
+            "values": {"n": row["number"]}}  # fmt: skip
+    if row.get("error"):
+        return {**case, "error": True}
+    return {
+        **case,
+        "text": row["text"],
+        "parts": [{"value": "n", "text": row["text"], "type": "number"}],
+    }
+
+
+ALL_CASES = CASES["cases"] + [_numbered(r) for r in CASES["numbers"]]
+
+
+def _special(v):
+    return float(v["special"]) if isinstance(v, dict) and list(v) == ["special"] else v
+
+
+@pytest.mark.parametrize("case", ALL_CASES, ids=[f"case{i}" for i in range(len(ALL_CASES))])
+def test_the_formatter_makes_each_of_agents_cases(case):
+    """The connector's copy runs agents' cases in its own tests, as the server's copy does in
+    the server's: a copy that drifted, or a Python that reads it otherwise, fails here."""
+    given = {"tags": case.get("tags", ()), "types": {n: TYPES[n] for n in case.get("types", ())}}
+    values = {k: _special(v) for k, v in case["values"].items()}
+    if case.get("error"):
+        with pytest.raises(messages.MessageError):
+            messages.Messages({"case": case["template"]}, **given).format_parts("case", values)
+        return
+    m = messages.Messages({"case": case["template"]}, **given)
+    assert m.format("case", values) == case["text"]
+    assert m.format_parts("case", values) == case["parts"]
+
+
+# ---------- the table ----------
+
+
 def test_every_code_named_is_in_the_table():
     named = _named()
-    assert {"host-refused", "statements", "answer-not-signed"} <= named
+    assert {"host-refused", "statements", "answer-not-signed", "box-older"} <= named
     assert not named - set(texts.TABLE), sorted(named - set(texts.TABLE))
 
 
@@ -55,3 +119,60 @@ def test_every_code_in_the_table_is_named():
         if isinstance(n, ast.Constant) and isinstance(n.value, str)
     }
     assert not set(texts.TABLE) - literals, sorted(set(texts.TABLE) - literals)
+
+
+def test_every_template_makes_words():
+    """Each template renders with a value for each name it takes: the table loads and every
+    code can be said."""
+    for code in texts.TABLE:
+        values = dict.fromkeys(texts.MESSAGES.names(code), "x")
+        for name in values:
+            if name in ("n", "left", "held", "limit", "most", "port", "status"):
+                values[name] = 2
+        assert texts.text(code, values), code
+
+
+def test_a_connections_state_is_reported_by_codes_the_server_says_alike():
+    """Protocol §4.2: a Connection's state goes to the server as its code and values; the
+    server's table holds each as `said-connector-<code>`, in the same words, so both sides say the
+    same. Every code a run, a box or a post reports is one of them."""
+    reported = _named({"report"}) | _named(SECOND) | {"statements-left-out",
+        "ofx-value-unsendable", "ofx-value-line-break", "schwab-answered", "schwab-no-code",
+        "schwab-other-sign-in", "schwab-sign-in-expired", "schwab-sign-in-refused",
+        "schwab-token-refused", "host-unresolved", "host-refused", "host-no-ipv4",
+        "host-not-reached", "address-not-https", "answer-too-slow", "answer-too-large",
+    }  # fmt: skip
+    assert reported == texts.REPORTED, sorted(reported ^ texts.REPORTED)
+    server = json.loads((ROOT / "web/server/src/moolakata/messages.json").read_text())["messages"]
+    for code in texts.REPORTED:
+        assert server.get(f"said-connector-{code}") == texts.TABLE[code], code
+
+
+@pytest.mark.parametrize(
+    ("seconds", "said"),
+    [(0, "0 seconds"), (1, "1 second"), (60, "60 seconds"), (119, "119 seconds"),
+     (120, "2 minutes"), (7200, "2 hours"), (172800, "2 days"), (1.5, "1 second")],
+)  # fmt: skip
+def test_a_duration_is_said_as_the_server_says_one(seconds, said):
+    assert texts.text("answer-too-slow", {"host": "h", "limit": seconds}).endswith(said)
+
+
+@pytest.mark.parametrize("bad", [True, -1, float("nan"), "soon"])
+def test_a_duration_that_is_no_number_of_seconds_is_refused(bad):
+    with pytest.raises(ValueError):
+        texts.text("answer-too-slow", {"host": "h", "limit": bad})
+
+
+def test_a_duration_takes_no_style():
+    m = messages.Messages({"x": "{d, duration, typed}"}, types={"duration": texts._duration})
+    with pytest.raises(ValueError):
+        m.format("x", {"d": 60})
+
+
+def test_a_coded_failure_is_its_words():
+    e = texts.Coded("host-no-ipv4", host="x.example")
+    assert (e.code, e.values, str(e)) == (
+        "host-no-ipv4",
+        {"host": "x.example"},
+        texts.text("host-no-ipv4", {"host": "x.example"}),
+    )

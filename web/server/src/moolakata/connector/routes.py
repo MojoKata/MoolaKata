@@ -1,4 +1,4 @@
-"""The /connector/v1 listener (requirements S18.4.3, docs/connector/protocol.md): what the
+"""The /connector/v2 listener (requirements S18.4.3, docs/connector/protocol.md): what the
 paired MoolaKata Connector calls. Everything but `hello` is signed by one of the connector's
 keys: its action key, or, for a report that it is locked and `unpaired` only, its status key
 (S18.4.2), checked by the gate before a byte of the body is read; every answer is signed back
@@ -26,7 +26,7 @@ KIND = Kind(
     unknown=lambda srv: srv.conn_unknown,
 )
 gate = Gate(KIND)
-router = APIRouter(prefix="/connector/v1", include_in_schema=False)
+router = APIRouter(prefix=f"/connector/v{PROTOCOL}", include_in_schema=False)
 
 # A pairing's body is a code and the connector's keys: a few kilobytes.
 PAIR_BODY = 64 * 1024

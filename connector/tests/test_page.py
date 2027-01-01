@@ -442,7 +442,8 @@ def test_the_status_names_no_institution_connection_or_account(running, monkeypa
             {},
             [],
             state="failing",
-            message="the institution refused the password",
+            message_code="ofx-sign-in",
+            message_values={"why": "password"},
         ),
         "Conn_3": ConnectionState("Conn_3", "ofx-direct", "Joint", {}, [], state="new"),
     }
@@ -463,7 +464,7 @@ def test_the_status_names_no_institution_connection_or_account(running, monkeypa
     _, _, text = call(running, "GET", "/")
     assert "https://money.doe.home" in text and "confirmed" in text
     assert "1 working, 1 needs attention, 1 starting" in text
-    for private in ("Schwab", "Credit union", "Joint", "refused the password", "schwab", "ofx"):
+    for private in ("Schwab", "Credit union", "Joint", "new password", "schwab", "ofx"):
         assert private not in text
 
 
