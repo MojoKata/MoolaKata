@@ -683,3 +683,32 @@ def test_words_from_outside_the_table_are_kept_as_they_came():
     assert said.of(ChangeError("change-worker-refused", said="its own")) == said.given("its own")
     assert said.of(ValueError("a library's words")) == said.given("a library's words")
     assert said.written(None) is None and said.written("kept") == "kept"
+
+
+def test_an_errors_words_are_read_one_way_as_a_row_keeps_them_and_as_a_lists_entry():
+    """S17.3.11: `entry_of` is `of` as an entry of a list value, for every kind of error: the
+    table's by its reason, else its code; words it came with; its `message`; its text. A code
+    that is no string never reaches the table."""
+    from moolakata import said
+    from moolakata.courier.client import CourierError
+    from moolakata.links.changes import ChangeError
+
+    class Numbered(Exception):
+        code, message = 404, "Not Found"
+
+    class Reasoned(Exception):
+        reason, code = "change-worker-stopped", "ignored"
+        values = {"deaths": 2}
+
+    cases = [
+        (ChangeError("change-worker-stopped", deaths=3),
+         said.Said("change-worker-stopped", {"deaths": 3})),
+        (Reasoned(), said.Said("change-worker-stopped", {"deaths": 2})),
+        (ChangeError("change-worker-refused", said="its own"), said.given("its own")),
+        (CourierError("refused", said="Courier's own"), said.given("Courier's own")),
+        (Numbered("ignored"), said.given("Not Found")),
+        (ValueError("a library's words"), said.given("a library's words")),
+    ]  # fmt: skip
+    for e, want in cases:
+        assert said.of(e) == want, e
+        assert said.entry_of(e) == words.entry(want.code, **want.values), e

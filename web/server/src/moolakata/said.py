@@ -44,13 +44,15 @@ def given(text: str) -> Said:
 
 def of(e: Exception) -> Said:
     """An error's words as a row keeps them: the table's by its own code (`reason`, else its
-    code) and values, or the words it came with, from outside the table, as they came."""
+    code) and values, or the words it came with, from outside the table, as they came: its own
+    (`said`), else its `message`, else its text. A code that is no string (an HTTP status, a
+    library's number) is never the table's."""
     if getattr(e, "said", None) is not None:
         return given(e.said)
     code = getattr(e, "reason", None) or getattr(e, "code", None)
-    if code and words.known(code):
+    if isinstance(code, str) and words.known(code):
         return Said(code, dict(getattr(e, "values", None) or {}))
-    return given(str(e))
+    return given(str(getattr(e, "message", None) or e))
 
 
 class Reason(Exception):
@@ -69,13 +71,9 @@ class Reason(Exception):
 
 
 def entry_of(e: Exception) -> dict[str, Any]:
-    """An error's words as an entry of a list value: by its own code and values while the
-    table makes them (a Reason's, a client's `reason`), else its words as they came, one value
-    kept verbatim (S17.3.11)."""
-    code = getattr(e, "reason", None) or getattr(e, "code", None)
-    if getattr(e, "said", None) is None and isinstance(code, str) and words.known(code):
-        return words.entry(code, **(getattr(e, "values", None) or {}))
-    return words.entry("said-words", words=str(getattr(e, "message", None) or e))
+    """An error's words as an entry of a list value, as `of` reads them (S17.3.11)."""
+    x = of(e)
+    return words.entry(x.code, **x.values)
 
 
 def text_of(x: Said | None) -> str | None:
