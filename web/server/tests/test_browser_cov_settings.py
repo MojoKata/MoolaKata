@@ -395,6 +395,11 @@ def test_rmds_waived_is_switched_on_for_a_year_and_back(browser, household):
         wait(page, f'{SAVED_TOAST}:has-text("Saved")', problems)
         wait(page, corrected, problems)
         assert page.locator(corrected).get_attribute("title") == "Shipped: no"
+        # Off, then on again before a save: the correction taken away comes back as it was.
+        page.click(switch)
+        expect(page.locator(switch)).to_have_attribute("aria-checked", "false")
+        page.click(switch)
+        expect(page.locator(switch)).to_have_attribute("aria-checked", "true")
         page.click(switch)
         page.click(f"{form('Tax Tables')} button.primary")
         wait(page, corrected, problems, state="detached")
