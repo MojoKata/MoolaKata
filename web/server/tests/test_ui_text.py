@@ -387,6 +387,7 @@ KEPT = {
         "Up to …; no earlier balance",
     ): "an anchor's state: none before it",
     ("screens/budgets.js", "more is assigned than"): "To Budget's label, a warning below 0",
+    ("screens/budgets.js", "of … available"): "Spent's figures against what is available",
     ("screens/budgets.js", "Moved in from the"): "a figure's label",
     ("screens/budgets.js", "Spent or refunded from"): "a figure's label",
     ("screens/budgets.js", "Deposits that may pay"): "a list's label",

@@ -17,33 +17,18 @@ JOINED = re.compile(
 )
 COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
 
-# The files that build sentences still, each with how many, while the sweep moves them.
-SENTENCES: dict[str, int] = {
-    "screens/budgets.js": 35,
-}
 
-
-def _counts() -> dict[str, int]:
-    out = {}
+def test_no_screen_or_component_builds_a_sentence():
+    built = []
     for d in ("screens", "components"):
         for f in sorted((UI / d).rglob("*.js")):
-            n = len(JOINED.findall(COMMENT.sub("", f.read_text())))
-            if n:
-                out[f.relative_to(UI).as_posix()] = n
-    return out
-
-
-def test_no_screen_builds_more_sentences_than_it_is_listed_with():
-    over = {
-        rel: (n, SENTENCES.get(rel, 0)) for rel, n in _counts().items() if n > SENTENCES.get(rel, 0)
-    }
-    assert not over, f"sentences built at a call site (found, listed): {over}"
-
-
-def test_each_listed_file_still_builds_as_many():
-    found = _counts()
-    under = {rel: (found.get(rel, 0), n) for rel, n in SENTENCES.items() if found.get(rel, 0) < n}
-    assert not under, f"fewer than listed: lower SENTENCES (found, listed): {under}"
+            src = f.read_text()
+            clean = COMMENT.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), src)
+            rel = f.relative_to(UI).as_posix()
+            built += [
+                f"{rel}:{clean.count(chr(10), 0, m.start()) + 1}" for m in JOINED.finditer(clean)
+            ]
+    assert not built, "words around a value come from the table (text, shown):\n" + "\n".join(built)
 
 
 def test_words_joined_to_a_value_are_told_from_a_label_and_a_value():

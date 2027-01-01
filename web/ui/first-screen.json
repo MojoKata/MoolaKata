@@ -123,7 +123,7 @@
   "screens": {
     "screens/account.js": {
       "grid": true,
-      "total": 170254,
+      "total": 171025,
       "modules": [
         "account-types/401k.js",
         "account-types/403b.js",
@@ -199,7 +199,7 @@
     },
     "screens/accounts.js": {
       "grid": true,
-      "total": 57296,
+      "total": 58067,
       "modules": [
         "account-types/401k.js",
         "account-types/403b.js",
@@ -265,7 +265,7 @@
     },
     "screens/budgets.js": {
       "grid": true,
-      "total": 137768,
+      "total": 138645,
       "modules": [
         "api/fields.js",
         "app/categories.js",
@@ -308,7 +308,7 @@
     },
     "screens/dashboard.js": {
       "grid": false,
-      "total": 38636,
+      "total": 39407,
       "modules": [
         "app/hooks.js",
         "charts/chart.js",
@@ -322,7 +322,7 @@
     },
     "screens/documents.js": {
       "grid": true,
-      "total": 128567,
+      "total": 129338,
       "modules": [
         "api/fields.js",
         "app/draft.js",
@@ -364,7 +364,7 @@
     },
     "screens/gifts.js": {
       "grid": true,
-      "total": 111361,
+      "total": 112132,
       "modules": [
         "api/fields.js",
         "app/draft.js",
@@ -398,7 +398,7 @@
     },
     "screens/giving.js": {
       "grid": true,
-      "total": 139357,
+      "total": 140128,
       "modules": [
         "api/fields.js",
         "app/draft.js",
@@ -438,7 +438,7 @@
     },
     "screens/linked.js": {
       "grid": true,
-      "total": 203371,
+      "total": 204248,
       "modules": [
         "api/fields.js",
         "app/categories.js",
@@ -486,7 +486,7 @@
     },
     "screens/locked.js": {
       "grid": false,
-      "total": 66500,
+      "total": 67271,
       "modules": [
         "app/hooks.js",
         "components/auth.js",
@@ -516,7 +516,7 @@
     },
     "screens/portfolio.js": {
       "grid": true,
-      "total": 114254,
+      "total": 115025,
       "modules": [
         "api/fields.js",
         "app/draft.js",
@@ -551,7 +551,7 @@
     },
     "screens/portfolios.js": {
       "grid": false,
-      "total": 28484,
+      "total": 29255,
       "modules": [
         "app/hooks.js",
         "components/groups.js",
@@ -564,7 +564,7 @@
     },
     "screens/positions.js": {
       "grid": true,
-      "total": 116600,
+      "total": 117371,
       "modules": [
         "api/fields.js",
         "app/draft.js",
@@ -598,7 +598,7 @@
     },
     "screens/profile.js": {
       "grid": true,
-      "total": 119798,
+      "total": 120569,
       "modules": [
         "api/fields.js",
         "app/draft.js",
@@ -632,7 +632,7 @@
     },
     "screens/projections.js": {
       "grid": true,
-      "total": 123567,
+      "total": 124338,
       "modules": [
         "api/fields.js",
         "app/draft.js",
@@ -662,7 +662,7 @@
     },
     "screens/reset.js": {
       "grid": false,
-      "total": 63373,
+      "total": 64144,
       "modules": [
         "app/hooks.js",
         "components/auth.js",
@@ -684,7 +684,7 @@
     },
     "screens/settings.js": {
       "grid": true,
-      "total": 167378,
+      "total": 168149,
       "modules": [
         "api/fields.js",
         "api/jobs.js",
@@ -730,7 +730,7 @@
     },
     "screens/setup.js": {
       "grid": false,
-      "total": 104284,
+      "total": 105055,
       "modules": [
         "api/fields.js",
         "app/draft.js",
@@ -763,7 +763,7 @@
     },
     "screens/signin.js": {
       "grid": false,
-      "total": 65401,
+      "total": 66172,
       "modules": [
         "app/hooks.js",
         "components/auth.js",
@@ -785,7 +785,7 @@
     },
     "screens/signup-confirm.js": {
       "grid": false,
-      "total": 63773,
+      "total": 64544,
       "modules": [
         "app/hooks.js",
         "components/auth.js",
@@ -807,7 +807,7 @@
     },
     "screens/taxes.js": {
       "grid": true,
-      "total": 144710,
+      "total": 145481,
       "modules": [
         "api/fields.js",
         "app/draft.js",
@@ -847,7 +847,7 @@
     },
     "screens/transactions.js": {
       "grid": true,
-      "total": 137558,
+      "total": 138329,
       "modules": [
         "account-types/401k.js",
         "account-types/403b.js",
@@ -917,7 +917,7 @@
     },
     "screens/users.js": {
       "grid": true,
-      "total": 102079,
+      "total": 102850,
       "modules": [
         "api/fields.js",
         "app/draft.js",
@@ -948,7 +948,7 @@
     },
     "screens/watchlist.js": {
       "grid": true,
-      "total": 99658,
+      "total": 100429,
       "modules": [
         "api/fields.js",
         "app/draft.js",
@@ -979,7 +979,7 @@
     },
     "screens/welcome.js": {
       "grid": false,
-      "total": 63581,
+      "total": 64352,
       "modules": [
         "app/hooks.js",
         "components/auth.js",

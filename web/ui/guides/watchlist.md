@@ -46,7 +46,7 @@ where it starts, red below.
 
 ## Source
 
-Where the price came from, and when: a quote's delay and time (*15 min delayed · Nov 18, 2:45
+Where the price came from, and when: a quote's delay and time (*15 minutes delayed · Nov 18, 2:45
 PM*), or a close's day. **stale** marks a quote older than the quote interval and its delay,
 counted in the market's open hours for a stock, so a weekend or a holiday never makes one stale,
 nor do the hours after an early close; and a close past its own limit, two trading days for a
