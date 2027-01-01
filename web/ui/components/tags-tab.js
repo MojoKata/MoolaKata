@@ -17,17 +17,17 @@ import { Empty } from '../kit/state.js';
 import { rowActions } from '../kit/grid/row-actions.js';
 import { Chip } from '../kit/tags.js';
 import { toast } from '../kit/toast.js';
-
-/** How many, with its noun. @param {number} n @param {string} one */
-const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+import * as msg from '../kit/words.js';
 
 /**
  * Why the user may not change a tag, or null when they may (S2.6.1.3): another's public tag is
  * its maker's and an admin's.
- * @param {any} t @param {string} verb
+ * @param {any} t @param {'color' | 'rename' | 'delete'} verb what they would do
  */
 export function notYours(t, verb) {
-  return t.access.writable ? null : `Only ${t.ownerName.split(' ')[0]} or an admin ${verb}`;
+  return t.access.writable
+    ? null
+    : msg.text('label.tag-not-yours', { owner: t.ownerName.split(' ')[0], action: verb });
 }
 
 /** Rename: the tag's name, saved with Save. @param {{ close: (v?: any) => void, t: any }} p */
@@ -61,9 +61,11 @@ export function TagsTab() {
     const sure = await confirmAction({
       title: `Make “${t.name}” Public?`,
       detail: twin
-        ? `A public ${t.name} is there already: your ${count(t.transactions, 'transaction')} and ${
-          count(t.documents, 'document')
-        } take that one, and its color, and your private tag goes. It cannot be undone.`
+        ? msg.text('note.tag-public-twin', {
+          name: t.name,
+          transactions: t.transactions,
+          documents: t.documents,
+        })
         : 'A public tag is the household’s: everyone who can see a transaction or document sees it, and anyone who can change it sets it. It cannot be made private again.',
     });
     if (sure) {
@@ -77,9 +79,11 @@ export function TagsTab() {
   const remove = async (/** @type {any} */ t) => {
     const sure = await confirmAction({
       title: `Delete “${t.name}”?`,
-      detail: `It comes off ${count(t.transactions, 'transaction')} and ${
-        count(t.documents, 'document')
-      }${t.public ? ', everyone’s' : ''}, and cannot be put back.`,
+      detail: msg.text('note.tag-delete-comes-off', {
+        transactions: t.transactions,
+        documents: t.documents,
+        everyone: t.public ? 'yes' : 'no',
+      }),
     });
     if (sure) act.run(() => saveNow((d) => d.remove(d.load(TagRec, t))));
   };
@@ -115,7 +119,7 @@ export function TagsTab() {
         html`
           <${ColorButton} look="swatch" value=${t.color}
             label=${`Color for “${t.name}”`} data-help="color"
-            disabled=${!t.access.writable} why=${notYours(t, 'changes its color')}
+            disabled=${!t.access.writable} why=${notYours(t, 'color')}
             onChange=${(/** @type {string} */ k) => color(t, k)} />
         `,
     },
@@ -154,8 +158,8 @@ export function TagsTab() {
         tip: 'Rename',
         asks: true,
         help: 'rename-delete',
-        disabled: !!notYours(t, 'renames it'),
-        why: notYours(t, 'renames it') ?? undefined,
+        disabled: !!notYours(t, 'rename'),
+        why: notYours(t, 'rename') ?? undefined,
         onClick: () => openDialog(RenameDialog, { t }).then((x) => x && list.reload()),
       },
       {
@@ -164,8 +168,8 @@ export function TagsTab() {
         asks: true,
         help: 'rename-delete',
         cls: 'row-tool tone-deny',
-        disabled: !!notYours(t, 'deletes it'),
-        why: notYours(t, 'deletes it') ?? undefined,
+        disabled: !!notYours(t, 'delete'),
+        why: notYours(t, 'delete') ?? undefined,
         onClick: () => remove(t),
       },
     ]),

@@ -6,7 +6,6 @@ import { effect, signal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { html } from '../app/html.js';
-import { Amt } from '../kit/amount.js';
 import { api } from '../api/client.js';
 import { useApi, useList, useSubmit } from '../app/hooks.js';
 import { confirmAction } from '../kit/confirm.js';
@@ -20,6 +19,7 @@ import { Icon } from '../kit/icon.js';
 import { toast } from '../kit/toast.js';
 import { TagChips, tagsById, TagsField } from './tags.js';
 import { CategoryField } from './categories.js';
+import * as msg from '../kit/words.js';
 
 const DIRECTIONS = [['any', 'Money in or out'], ['out', 'Money out'], ['in', 'Money in']];
 const RULES = '/ui/transactions/rules';
@@ -28,19 +28,19 @@ const RULES = '/ui/transactions/rules';
 function when(r) {
   /** @type {any[]} */
   const parts = [r.payeeMatch.toLowerCase().startsWith('re:') ? r.payeeMatch : `“${r.payeeMatch}”`];
-  const lo = html`<${Amt} v=${r.amountMin} />`;
-  const hi = html`<${Amt} v=${r.amountMax} />`;
   if (r.amountMin != null || r.amountMax != null) {
-    parts.push(
-      r.amountMin != null && r.amountMax != null
-        ? html`${lo}–${hi}`
+    parts.push(msg.shown('label.rule-amounts', {
+      bound: r.amountMin != null && r.amountMax != null
+        ? 'both'
         : r.amountMin != null
-        ? html`${lo} or more`
-        : html`up to ${hi}`,
-    );
+        ? 'least'
+        : 'most',
+      min: r.amountMin ?? '0',
+      max: r.amountMax ?? '0',
+    }));
   }
   if (r.direction !== 'any') parts.push(r.direction === 'in' ? 'money in' : 'money out');
-  if (r.accountId) parts.push(`in ${r.accountName}`);
+  if (r.accountId) parts.push(msg.text('label.rule-in-account', { account: r.accountName }));
   return parts.map((x, i) => html`${i ? ' · ' : ''}${x}`);
 }
 
@@ -52,7 +52,7 @@ function sets(r, byId) {
   /** @type {any[]} */
   const parts = [];
   if (r.categoryId) parts.push(`${r.categoryPath}${r.categoryDeleted ? ' (deleted)' : ''}`);
-  if (r.payee) parts.push(`shown as ${r.payee}`);
+  if (r.payee) parts.push(msg.text('label.rule-shown-as', { payee: r.payee }));
   if (r.tags.length) {
     parts.push(html`<${TagChips} ids=${r.tagIds} names=${r.tags} byId=${byId} />`);
   }
@@ -159,7 +159,7 @@ export function RulesTab({ id }) {
   const arrow = (/** @type {any} */ r, /** @type {number} */ i, /** @type {number} */ to) => {
     const up = to < i;
     return html`<${SavedFirst}><button type="button" class="btn sm"
-      aria-label=${`Move rule ${i + 1} ${up ? 'up' : 'down'}`}
+      aria-label=${msg.text('label.move-rule', { n: i + 1, way: up ? 'up' : 'down' })}
       disabled=${(up ? i === 0 : i === (rows?.length ?? 0) - 1) || changed || act.busy}
       onClick=${() => move(r, to)}>${up ? '↑' : '↓'}</button></${SavedFirst}>`;
   };
@@ -171,7 +171,9 @@ export function RulesTab({ id }) {
           ${v?.uncategorized
             ? html`<${SavedFirst}><button type="button" class="btn"
               disabled=${changed || apply.busy} onClick=${() => apply.run().catch(() => {})}>
-              Apply to ${v.uncategorized} Uncategorized</button></${SavedFirst}>`
+              ${
+              msg.text('label.apply-to-uncategorized', { n: v.uncategorized })
+            }</button></${SavedFirst}>`
             : null}
         </div>
         ${res.error

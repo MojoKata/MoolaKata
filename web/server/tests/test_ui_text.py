@@ -307,6 +307,7 @@ AROUND_VALUES = {
     ("components/tour.js", "uses you can see"),  # a tour's step (S12.17)
     ("components/tour.js", "more you cannot see"),  # a tour's step
     ("components/tour.js", "Nothing uses it:"),  # a tour's step
+    ("components/tour.js", "Nothing you can see uses"),  # a tour's step
     (
         "screens/account.js",
         "Pair them as one transfer?",

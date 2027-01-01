@@ -20,6 +20,7 @@ import { FIELDS } from '../api/fields.js';
 import { Attention, Empty } from '../kit/state.js';
 import { ListGrid } from './listgrid.js';
 import { rowActions } from '../kit/grid/row-actions.js';
+import * as msg from '../kit/words.js';
 
 const COLORS = ['var(--c8)', 'var(--c5)', 'var(--c10)', 'var(--c3)', 'var(--c6)', 'var(--c12)'];
 
@@ -174,18 +175,25 @@ export function StorageSection() {
             ]} />${v.orphans.files
               ? html`
                 <div
-                  class="list-item"><span class="grow">${count(
-                    v.orphans.files,
-                  )} files no record names</span>${size(
+                  class="list-item"><span class="grow">${msg.text('label.orphan-files', {
+                    files: v.orphans.files,
+                  })}</span>${size(
                     v.orphans.bytes,
                   )} <button type="button" class="btn sm" onClick=${() =>
                     withReauth(() => api.post('/settings/storage/orphans/remove')).then((out) => {
-                      toast(`${count(out.files)} files removed, ${size(out.bytes)} freed`);
+                      toast(
+                        msg.text('result.orphans-removed', {
+                          files: out.files,
+                          bytes: size(out.bytes),
+                        }),
+                      );
                       res.reload();
                     }, (e) => toast(e.message))}>Remove</button></div>
               `
               : null}${v.pruned
-              ? html`<p class="small dim">${count(v.pruned)} files pruned before.</p>`
+              ? html`<p class="small dim">${
+                msg.text('label.files-pruned-before', { files: v.pruned })
+              }</p>`
               : null}</div>
           <div
             class="card"><h3 data-help="what-expires-each-year">What Expires Each Year</h3>${v
@@ -328,7 +336,7 @@ function PruneDialog({ close, v }) {
         deleted,
         count: Number(typed.replace(/[,\s]/g, '')),
       });
-      toast(`${count(out.files)} files pruned, ${size(out.bytes)} freed`);
+      toast(msg.text('result.files-pruned', { files: out.files, bytes: size(out.bytes) }));
       close(out);
     } catch (e) {
       if (/** @type {any} */ (e).code === 'reauth-required') {
@@ -363,7 +371,7 @@ function PruneDialog({ close, v }) {
         bytes,
       )}</b></div>
       <div class="mt"><${Attention}>No backup is made first.</${Attention}></div>
-      <${Field} label=${`Type ${files} to confirm`} id="prune-count"
+      <${Field} label=${msg.text('label.type-to-confirm', { files })} id="prune-count"
         error=${errAt(run.error, 'count')}>
         <${TypedInput} kind="count" value=${typed} onInput=${setTyped} required />
       </${Field}>

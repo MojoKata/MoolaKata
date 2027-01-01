@@ -206,11 +206,13 @@ def test_the_scan_finds_each_form_and_refuses_a_built_code(tmp_path):
         "import * as msg from '../kit/words.js';\nmsg.parts(\n  `date-unread`, v);\n"
         'msg.text(code);\nhtml`<div data-code="module-not-loaded">`;\n'
         "import('../kit/words.js').then((w) => w.text('time-unread'));\n"
+        "msg\n  .shown('number-unread', v);\n"
     )
     (tmp_path / "c.js").write_text("text('whole-unread'); // no words module here\n")
     named, built = uimessages.scan(tmp_path)
     assert set(named) == {
         "amount-unread", "name-taken", "date-unread", "module-not-loaded", "time-unread",
+        "number-unread",
     }  # fmt: skip
     assert [b.split(":")[:2] for b in built] == [["a.js", "3"], ["b.js", "4"]]
 

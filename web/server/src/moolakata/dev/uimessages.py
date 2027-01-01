@@ -52,7 +52,7 @@ def _callers(src: str) -> re.Pattern | None:
                 names.append(re.escape((ours or theirs).strip()))
     spaces = [m.group(1) for m in (*_IMPORT_ALL.finditer(src), *_IMPORT_LATER.finditer(src))]
     forms = [rf"(?<![\w$.]){n}" for n in names]
-    forms += [rf"(?<![\w$.]){re.escape(s)}\.(?:{'|'.join(TAKES_CODE)})" for s in spaces]
+    forms += [rf"(?<![\w$.]){re.escape(s)}\s*\.\s*(?:{'|'.join(TAKES_CODE)})" for s in spaces]
     return re.compile(rf"(?:{'|'.join(forms)})\(") if forms else None
 
 

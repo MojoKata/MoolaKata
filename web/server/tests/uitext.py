@@ -278,7 +278,7 @@ def _tokens(src: str, i: int):
 
 # A call that names a code of the message table, where a screen's words around a value are
 # made (kit/words.js's `text` and `shown`, S17.3.11): its words are the table's template.
-SAID = re.compile(r"(?:msg\.)?(?:text|shown)\(\s*'([a-z0-9.-]+)'")
+SAID = re.compile(r"(?:msg\s*\.\s*)?(?:text|shown)\(\s*'([a-z0-9.-]+)'")
 
 
 def _call_end(e: str, i: int) -> int:

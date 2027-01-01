@@ -25,6 +25,7 @@ import { Grid } from '../kit/grid/grid.js';
 import { heldRows } from '../kit/grid/source.js';
 import { ListGrid, useTyped } from './listgrid.js';
 import { rowActions } from '../kit/grid/row-actions.js';
+import * as msg from '../kit/words.js';
 
 /** @param {any} v @param {boolean} cents */
 const money = (v, cents = false) =>
@@ -57,7 +58,13 @@ export function Strategies() {
           })),
           dismissed,
         })
-      ).then(() => toast(dismissed ? 'Left as they are' : `Grouped as a ${p.shape.toLowerCase()}`))
+      ).then(() =>
+        toast(
+          dismissed
+            ? 'Left as they are'
+            : msg.text('result.strategy-grouped', { shape: p.shape.toLowerCase() }),
+        )
+      )
     ).catch((e) => toast(e.message));
   const roll = (/** @type {any} */ p, /** @type {boolean} */ keep) => {
     const st = v.strategies.find((/** @type {any} */ x) => x.id === p.strategyId);
@@ -95,12 +102,19 @@ export function Strategies() {
                 onYes=${() => roll(p, true)} onNo=${() => roll(p, false)} />
             `
             : html`
-              ${p.legs.length} legs on ${p.underlying} ${p.kind === 'covered-call'
-                ? 'in'
-                : `opened ${date(p.openedOn)} in`} ${p.accountName} look like a <b>${p.shape
-                .toLowerCase()}</b>: ${p.legs.map((/** @type {any} */ l) =>
-                  symbol(l.quantity ? `${quantity(l.quantity)} ${l.symbol}` : l.symbol)
-                ).join(', ')}. Group them as a strategy? <${Answers}
+              ${msg.shown('note.strategy-looks-like', {
+                n: p.legs.length,
+                underlying: p.underlying,
+                opened: p.kind === 'covered-call' ? 'no' : 'yes',
+                on: p.openedOn ?? '',
+                account: p.accountName,
+                shape: p.shape.toLowerCase(),
+                legs: msg.entries(
+                  p.legs.map((/** @type {any} */ l) =>
+                    symbol(l.quantity ? `${quantity(l.quantity)} ${l.symbol}` : l.symbol)
+                  ),
+                ),
+              })} <${Answers}
                 yes="Yes, group them as a strategy" no="No, they are not a strategy"
                 busy=${act.busy} onYes=${() => group(p, false)} onNo=${() => group(p, true)} />
             `}</div>
@@ -307,7 +321,8 @@ function StrategyGrid({ rows, reload, foot }) {
         rowClass=${(/** @type {any} */ x) => (x.closedOn ? 'dim' : undefined)}
         body=${(/** @type {any} */ x) =>
           html`
-            <${Grid} label=${`Legs of ${name(x)}`} name="strategy-legs" columns=${LEG_COLUMNS}
+            <${Grid} label=${msg.text('label.legs-of', { name: name(x) })} name="strategy-legs"
+              columns=${LEG_COLUMNS}
               source=${heldRows(x.legs)} rowKey=${(/** @type {any} */ l) => l.instrumentId}
               height="auto" readonly=${true} />
           `}
@@ -408,7 +423,7 @@ function AdjustDialog({ close }) {
   if (!groups) return null;
   return html`
     <${Dialog} title=${g
-      ? `Options on ${g.underlying} after a corporate action`
+      ? msg.text('title.options-after-action', { underlying: g.underlying })
       : 'Adjusted Options'}
       wide close=${close} onSubmit=${() => g && save.run().catch(() => {})}
       note=${g
@@ -416,7 +431,9 @@ function AdjustDialog({ close }) {
           <a href=${`https://infomemo.theocc.com/infomemo/search?symbol=${
             encodeURIComponent(g.underlying)
           }`}
-            target="_blank" rel="noopener">Find the OCC's memo for ${g.underlying}</a>
+            target="_blank" rel="noopener">${msg.text('label.find-occ-memo', {
+              underlying: g.underlying,
+            })}</a>
         `
         : null}
       footer=${g

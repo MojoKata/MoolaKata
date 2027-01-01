@@ -46,13 +46,7 @@ SENTENCES: dict[str, int] = {
     "screens/watchlist.js": 1,
     "screens/welcome.js": 2,
     "components/links.js": 35,
-    "components/loan.js": 6,
-    "components/rules.js": 5,
-    "components/storage.js": 5,
-    "components/strategies.js": 7,
-    "components/tags-tab.js": 5,
     "components/taxpanels.js": 13,
-    "components/tour.js": 6,
 }
 
 
