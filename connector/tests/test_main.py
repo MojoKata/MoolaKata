@@ -228,7 +228,9 @@ def test_reset_on_the_host_asks_twice_and_says_when_moolakata_wasnt_told(running
     assert out.out == texts.text("result.vault-remade", {"fingerprint": made}) + "\n"
     assert out.err == texts.text("server-not-told") + "\n"
     assert core.vault.fingerprint() == made and not core.vault.locked
-    assert not any(w in out.out.split() for w in tty.phrase.split()), "the words stay on the tty"
+    # The words stay on the tty (S18.3.1): the line printed is the result's alone, above, and the
+    # sheet reaches neither stream. (A word of it may be one the result says, "again" by chance.)
+    assert tty.phrase not in out.out + out.err, "the words stay on the tty"
 
 
 def test_connect_shows_where_the_credentials_go_before_any_is_typed(running, monkeypatch, capsys):
