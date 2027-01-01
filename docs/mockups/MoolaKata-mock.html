@@ -1425,7 +1425,7 @@ function linkCopySize() {
 // the item; the source told at the next exchange, and everything asked for once.
 const LINK_COPY_REFUSED = 'Change 1,204 cannot be written into the copy at Joint Checking (IntegrityError). doe-parents is told at the next exchange, and everything is asked for once; if that is refused too, nothing more is asked until it runs another release, sends something new, or you press Pull Now.';
 // A source on a release more than 12 months old: still shown, asked to update (S11.10.5).
-const LINK_OLD = 'doe-parents runs version 1.2 from March 2025: ask them to update';
+const LINK_OLD = 'Copy drawn by an old release: doe-parents runs version 1.2 from March 2025 (ask them to update)';
 // Download the releases linked servers need turned off (S11.10.2.1), its inbox at its cap or not.
 function linkNoConsent() { return !state.linkDevBuild && !state.linkNoBuild && !state.linkNoArch && (!!state.linkNoConsent || !!state.linkFullNoWorker); }
 // The copy's inbox at its cap (S11.9.5.4): locked, with no worker for its release, or its
@@ -1434,9 +1434,9 @@ function linkAtCap() { return !!state.linkCap || !!state.linkFullNoWorker || !!s
 // Why a linked copy cannot be drawn yet (S11.10.4), or none when its source's release can run:
 // downloads or an upload supply it, the sync line naming the release and the window "it".
 function linkMissing(inWindow) {
-  if (state.linkNoBuild) return inWindow ? 'doe-parents reports no build: upload its build in Releases and choose it from its version’s (missing) menu.' : 'it reports no build: upload its build in Releases and choose it from its version’s (missing) menu';
-  if (state.linkNoArch) return inWindow ? `doe-parents runs version ${linkRel()}, and no release is built for riscv64, this server’s architecture: upload a build made for it in Settings › Linked Servers.` : 'no release is built for riscv64, this server’s architecture: upload a build made for it in Settings › Linked Servers';
-  if (linkNoConsent()) return inWindow ? `doe-parents runs version ${linkRel()}, which this server does not have: upload it, or turn on downloads, in Settings › Linked Servers.` : `version ${linkRel()} is not here: upload it, or turn on downloads, in Settings › Linked Servers`;
+  if (state.linkNoBuild) return inWindow ? 'Copy not drawn: doe-parents reports no build (upload its build in Releases and choose it from its version’s (missing) menu)' : 'it reports no build (upload its build in Releases and choose it from its version’s (missing) menu)';
+  if (state.linkNoArch) return inWindow ? `Copy not drawn: doe-parents runs version ${linkRel()}, and no release is built for riscv64, this server’s architecture (upload a build made for it in Settings › Linked Servers)` : 'no release is built for riscv64, this server’s architecture (upload a build made for it in Settings › Linked Servers)';
+  if (linkNoConsent()) return inWindow ? `Copy not drawn: doe-parents runs version ${linkRel()}, which this server does not have (upload it, or turn on downloads, in Settings › Linked Servers)` : `version ${linkRel()} is not here (upload it, or turn on downloads, in Settings › Linked Servers)`;
   return null;
 }
 // The release a linked copy's source runs (S11.10): a dev build, uploaded without attestation
@@ -1481,7 +1481,7 @@ const devBuildPill = () => statePill('dev', DEV_BUILD_WHY, 'warn');
 function linkRelease() {
   const ready = statePill('ready', 'Its release runs here, so its copy is shown as doe-parents shows it.', 'ok');
   const missing = linkMissing(true);
-  if (missing) return `Version ${linkRel()}${linkMark()} ${statePill('cannot show yet', `${missing} The copy keeps taking what doe-parents sends, and shows once its release runs here.`, 'warn')}`;
+  if (missing) return `Version ${linkRel()}${linkMark()} ${statePill('cannot show yet', `${missing}. The copy keeps taking what doe-parents sends, and shows once its release runs here.`, 'warn')}`;
   if (state.linkDevBuild) return `Version 0.2.0-dev${linkMark()} ${ready} <span data-help="dev-build">${devBuildPill()}</span>`;
   if (state.linkTooOld) return `Version 1.2 ${ready}<div data-help="old-release">${LINK_OLD}</div>`;
   return `Version 0.1.0${linkMark()} ${ready}`;
@@ -6755,7 +6755,7 @@ function renderLinked() {
   const title = missing ? 'Cannot Show Yet' : state.locked ? 'Locked' : ({ dashboard: 'Dashboard', accounts: 'Accounts', account: 'Account', portfolios: 'Portfolios', positions: 'Positions', transactions: 'Transactions', projections: 'Projections', budgets: 'Budgets', gifts: 'Gifts', giving: 'Giving', taxes: 'Taxes', documents: 'Documents' }[sub] || 'Not found');
   const body = missing ? `<div class="card locked-card" data-help="cant-show">${hhAv(P, 56)}<h3>${P.name}</h3><p class="small dim">${linkSync()}</p><p>${linkMissing(true)}</p></div>`
     : state.locked ? `<div class="card locked-card">${hhAv(P, 56)}<h3>${P.name}</h3><p class="small dim">${linkSync()}</p>${field('Access key', '<textarea class="in" rows="3" autocomplete="off" spellcheck="false"></textarea>')}<button class="btn primary" data-act="unlock">${icon('lock')} Open</button></div>`
-    : `<div class="peer-strip">${icon('link')}<b>${P.id}</b><span>read only</span>${state.linkDevBuild ? `<span data-help="dev-build">${devBuildPill()}</span>` : ''}<span class="dim">synced 41 min ago</span><span class="dim">unlocked by ${state.unlockedBy} at 14:05 · locks after an hour unused</span><span class="spacer"></span><button class="btn sm" data-act="lock">${icon('lock')} Lock Now</button></div>${state.linkTooOld ? attention(LINK_OLD) : ''}${undrawn ? `<div class="notice bad" role="alert">${icon('alert')}<div>Version ${linkRel()} could not draw this window: reload the page.</div></div>` : (PEER_SCREENS[sub] || (() => '<div class="empty">Nothing here.</div>'))(P, sp)}`;
+    : `<div class="peer-strip">${icon('link')}<b>${P.id}</b><span>read only</span>${state.linkDevBuild ? `<span data-help="dev-build">${devBuildPill()}</span>` : ''}<span class="dim">synced 41 min ago</span><span class="dim">unlocked by ${state.unlockedBy} at 14:05 · locks after an hour unused</span><span class="spacer"></span><button class="btn sm" data-act="lock">${icon('lock')} Lock Now</button></div>${state.linkTooOld ? attention(LINK_OLD) : ''}${undrawn ? `<div class="notice bad" role="alert">${icon('alert')}<div>Window not drawn: version ${linkRel()} could not draw it (reload the page)</div></div>` : (PEER_SCREENS[sub] || (() => '<div class="empty">Nothing here.</div>'))(P, sp)}`;
   $('#root').innerHTML = `<div class="app peer ${state.collapsed ? 'collapsed' : ''} ${state.help ? 'help-open' : ''}" style="--peer:${peerHue()}">
     <aside class="side">
       <div class="brand">${hhAv(P)}<div class="brand-text"><div class="brand-name">${P.name} <span class="pill-mock" data-act="mock" title="Mockup controls">MOCK</span></div><div class="brand-ver">${P.id} · read only</div></div></div>

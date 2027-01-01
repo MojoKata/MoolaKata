@@ -20,7 +20,6 @@ from moolakata.ids import SYSTEM
 from moolakata.links import workers
 from moolakata.middleware import RELEASE_BUNDLE_LIMIT, BodyLimit
 from moolakata.releases import attest, bundle, bundle_name, catalog, machine_arch
-from moolakata.said import text_of
 from moolakata.store.entities.links import Link
 
 ARCH = machine_arch()
@@ -388,9 +387,8 @@ def test_a_server_of_an_architecture_no_release_is_built_for_takes_an_upload_bui
     _set(server, link_id, peerVersion="1.6.0", peerBuild=_build(tmp_path, data))
     r = workers.release(server, _link(server, link_id))
     assert (r.state, r.mark) == (workers.NO_ARCH, "missing")
-    assert r.missing("doe-parents").plain() == (
-        "doe-parents runs version 1.6.0, and no release is built for riscv64, this server's "
-        "architecture: upload a build made for it in Settings › Linked Servers."
+    assert (r.missing("doe-parents").code, r.missing("doe-parents").values["arch"]) == (
+        "notice.release-no-arch", "riscv64"
     )
     assert workers.ahead(server, _link(server, link_id)) is False, "nothing to download for it"
     line = _shown(admin, link_id)["release"]
@@ -446,14 +444,8 @@ def test_a_source_that_reports_no_build_is_drawn_by_the_upload_an_admin_chose(
     _set(server, link_id, peerVersion="1.6.1-dev")
     r = workers.release(server, _link(server, link_id))
     assert r.state == workers.NO_BUILD
-    assert r.missing("doe-parents").plain() == (
-        "doe-parents reports no build: upload its build in Releases and choose it from its "
-        "version's (missing) menu."
-    )
-    assert r.step().plain() == (
-        "it reports no build: upload its build in Releases and choose it from its version's "
-        "(missing) menu"
-    )
+    assert r.missing("doe-parents").code == "notice.release-no-build"
+    assert r.step().code == "notice.step-no-build"
     assert workers.ahead(server, _link(server, link_id)) is False, "nothing to fetch for it"
     # Removed, its choice goes with it.
     held = _entry(server, "1.6.0-dev").version  # its row's, which its choice's mark moved
@@ -671,42 +663,28 @@ def test_a_bundles_body_is_up_to_a_bundles_size_and_never_counted_in_memory():
 @pytest.mark.parametrize(
     "state,why,step",
     [
-        (
-            workers.FAILED,
-            msg.entry("state.courier-unpaired"),
-            "version 1.6.0 could not be fetched (Courier is not paired): upload it in Settings › "
-            "Linked Servers",
-        ),
-        (
-            workers.FAILED,
-            None,
-            "version 1.6.0 could not be fetched: upload it in Settings › Linked Servers",
-        ),
-        (
-            workers.DOWNLOADS_OFF,
-            None,
-            "version 1.6.0 is not here: upload it, or turn on downloads, in Settings › Linked "
-            "Servers",
-        ),
-        (
-            workers.UNPUBLISHED,
-            None,
-            "version 1.6.0 is not a published release: upload its build in Settings › Linked "
-            "Servers",
-        ),
-        (
-            workers.OTHER_BUILD,
-            None,
-            "its build of version 1.6.0 is not here: upload that build in Settings › Linked "
-            "Servers",
-        ),
-        (workers.DOWNLOADING, None, "downloading version 1.6.0"),
+        (workers.FAILED, msg.entry("state.courier-unpaired"), "notice.step-failed"),
+        (workers.FAILED, None, "notice.step-failed"),
+        (workers.DOWNLOADS_OFF, None, "notice.step-downloads-off"),
+        (workers.UNPUBLISHED, None, "notice.step-unpublished"),
+        (workers.OTHER_BUILD, None, "notice.step-other-build"),
+        (workers.NO_BUILD, None, "notice.step-no-build"),
+        (workers.NO_ARCH, None, "notice.step-no-arch"),
+        (workers.DOWNLOADING, None, "notice.step-downloading"),
     ],
 )
 def test_the_sync_line_names_upload_as_a_way_to_supply_the_release(state, why, step):
     """S11.9.5.5, S11.10.4: at the inbox's cap, every release that cannot run but one on its
     way names upload, a failed download's reason first, and never the product's name."""
-    assert text_of(workers.Release("1.6.0", state, why).step()) == step
+    said = workers.Release("1.6.0", state, why).step()
+    assert (said.code, said.values["version"]) == (step, "1.6.0")
+    if state == workers.FAILED:
+        known = ("yes", [why]) if why else ("no", [])
+        assert (said.values["known"], said.values["why"]) == known
+    # The words are the point here: an upload named for all but one on its way (R3.15).
+    words = said.plain()
+    assert "MoolaKata" not in words
+    assert ("upload" in words) == (state != workers.DOWNLOADING), words
 
 
 def test_a_releases_mark_is_uploaded_missing_or_none():
@@ -722,39 +700,33 @@ def test_a_releases_mark_is_uploaded_missing_or_none():
 
 
 @pytest.mark.parametrize(
-    "state,why,said",
+    "state,why,code",
     [
         (workers.READY, None, None),
-        (
-            workers.DOWNLOADS_OFF,
-            None,
-            "doe-parents runs version 1.6.0, which this server does not have: upload it, or turn "
-            "on downloads, in Settings › Linked Servers.",
-        ),
-        (
-            workers.UNPUBLISHED,
-            None,
-            "doe-parents runs version 1.6.0, which is not a published release: upload its build "
-            "in Settings › Linked Servers.",
-        ),
-        (
-            workers.OTHER_BUILD,
-            None,
-            "doe-parents runs a build of version 1.6.0 this server does not have: upload that "
-            "build in Settings › Linked Servers.",
-        ),
-        (
-            workers.FAILED,
-            msg.entry("state.courier-unpaired"),
-            "doe-parents runs version 1.6.0, which could not be fetched (Courier is not paired): "
-            "upload it in Settings › Linked Servers.",
-        ),
+        (workers.DOWNLOADS_OFF, None, "notice.release-downloads-off"),
+        (workers.DOWNLOADING, None, "notice.release-downloading"),
+        (workers.UNPUBLISHED, None, "notice.release-unpublished"),
+        (workers.OTHER_BUILD, None, "notice.release-other-build"),
+        (workers.NO_BUILD, None, "notice.release-no-build"),
+        (workers.NO_ARCH, None, "notice.release-no-arch"),
+        (workers.FAILED, msg.entry("state.courier-unpaired"), "notice.release-failed"),
     ],
 )
-def test_the_window_says_one_problem_and_its_action(state, why, said):
-    """S12.10.6: whole, as the window shows it, never the product's name."""
-    assert text_of(workers.Release("1.6.0", state, why).missing("doe-parents")) == said
-    if said:
-        assert (
-            workers.Release("1.6.0", state, why).missing().plain().startswith("The linked server ")
-        )
+def test_the_window_says_one_problem_and_its_action(state, why, code):
+    """S12.10.6: whole, as the window shows it, never the product's name; a source with no
+    name yet is *the linked server*."""
+    said = workers.Release("1.6.0", state, why).missing("doe-parents")
+    if code is None:
+        assert said is None
+        return
+    assert (said.code, said.values["peer"], said.values["version"]) == (
+        code, [msg.entry("entry.name", name="doe-parents")], "1.6.0"
+    )
+    assert workers.Release("1.6.0", state, why).missing().values["peer"] == [
+        msg.entry("entry.the-linked-server")
+    ]
+    # The words are the point here: the action form, no final period, never the product's
+    # name (R3.15, S17.3.11).
+    words = said.plain()
+    assert words.startswith(("Copy not drawn: ", "Copy not drawn yet: ")), words
+    assert "MoolaKata" not in words and not words.endswith(".")

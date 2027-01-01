@@ -56,11 +56,13 @@ def _links(page, line=None, **copy) -> list[str]:
 BLANK_LINE = {"version": "1.6.0", "build": None, "mark": None, "uploadedBy": None,
               "uploadedAt": None, "pickedBy": None, "pickedAt": None, "choices": [],
               "noArch": None}  # fmt: skip
-OFF = (
-    "doe-parents runs version 1.6.0, which this server does not have: upload it, or turn on "
-    "downloads, in Settings › Linked Servers."
+STEP = (
+    "version 1.6.0 is not here (upload it, or turn on downloads, in Settings › Linked Servers)"
 )
-STEP = "version 1.6.0 is not here: upload it, or turn on downloads, in Settings › Linked Servers"
+NO_BUILD = (
+    "Copy not drawn: doe-parents reports no build (upload its build in Releases and choose it "
+    "from its version's (missing) menu)"
+)
 CHOICE = {"id": "Rels_b", "release": "1.6.0-dev", "build": "bbbbbbbb", "attested": False,
           "by": "Jane", "at": "2026-12-27T15:00:00Z"}  # fmt: skip
 
@@ -73,8 +75,7 @@ def test_settings_marks_a_release_missing_and_its_dropdown_chooses_an_upload(pag
         line={"version": "1.6.0-dev", "mark": "missing", "choices": [CHOICE]},
         release="1.6.0-dev",
         releaseState="no-build",
-        releaseMissing="doe-parents reports no build: upload its build in Releases and choose "
-        "it from its version's (missing) menu.",
+        releaseMissing=NO_BUILD,
     )
     try:
         visit(page, "/ui/settings/links")
@@ -82,6 +83,11 @@ def test_settings_marks_a_release_missing_and_its_dropdown_chooses_an_upload(pag
         line = row.locator('[data-help="its-release"]')
         expect(line).to_contain_text("Version 1.6.0-dev (missing)")
         expect(line.locator(".pill")).to_have_text("cannot show yet")
+        expect(line.locator(".pill")).to_have_attribute(
+            "data-tip",
+            f"{NO_BUILD}. The copy keeps taking what doe-parents sends, and shows once its "
+            "release runs here.",
+        )
         mark = line.get_by_role("button", name="(missing)")
         expect(mark).to_have_attribute(
             "data-tip", "Nothing here draws it: choose an upload, or open Releases"
@@ -168,8 +174,8 @@ def test_settings_says_a_full_inbox_waits_for_what_its_release_is_missing(page):
         expect(pill).to_have_text("inbox full")
         expect(pill).to_have_attribute(
             "data-tip",
-            "Version 1.6.0 is not here: upload it, or turn on downloads, in Settings › Linked "
-            "Servers. No more data is pulled until its changes are applied. What is shared and "
+            "Version 1.6.0 is not here (upload it, or turn on downloads, in Settings › Linked "
+            "Servers). No more data is pulled until its changes are applied. What is shared and "
             "removed still arrives, and the next pull after the changes are applied carries on "
             "from here.",
         )
@@ -210,8 +216,8 @@ def test_settings_says_a_locked_full_inbox_waits_for_an_unlock_and_its_release(p
         pill = row.locator('[data-help="inbox-full"] .pill')
         expect(pill).to_have_attribute(
             "data-tip",
-            "Waiting for an unlock. Version 1.6.0 is not here: upload it, or turn on "
-            "downloads, in Settings › Linked Servers. No more data is pulled until its changes "
+            "Waiting for an unlock. Version 1.6.0 is not here (upload it, or turn on "
+            "downloads, in Settings › Linked Servers). No more data is pulled until its changes "
             "are applied. "
             "What is shared and removed still arrives, and the next pull after the changes are "
             "applied carries on from here.",
@@ -221,6 +227,12 @@ def test_settings_says_a_locked_full_inbox_waits_for_an_unlock_and_its_release(p
     assert page.problems == []
 
 
+UNPUBLISHED = (
+    "Copy not drawn: doe-parents runs version 1.6.0-dev, which is not a published release "
+    "(upload its build in Settings › Linked Servers)"
+)
+
+
 def test_the_window_says_whats_missing_while_no_worker_can_run_its_release(page):
     (home,) = api_items(page, "/ui/api/linked")
     link = home["linkId"]
@@ -228,14 +240,11 @@ def test_the_window_says_whats_missing_while_no_worker_can_run_its_release(page)
     def state(route):
         r = pass_on(route)
         body = r.json()
-        missing = (
-            "doe-parents runs version 1.6.0-dev, which is not a published release: upload its "
-            "build in Settings › Linked Servers."
-        )
+        missing = UNPUBLISHED
         body.update(release="1.6.0-dev", releaseMissing=missing, releaseMark="missing")
         full = (
-            "inbox full: version 1.6.0-dev is not a published release: upload its build in "
-            "Settings › Linked Servers"
+            "inbox full: version 1.6.0-dev is not a published release (upload its build in "
+            "Settings › Linked Servers)"
         )
         body.update(inboxFull=full, waiting=1000)
         route.fulfill(response=r, body=json.dumps(body))
@@ -244,15 +253,12 @@ def test_the_window_says_whats_missing_while_no_worker_can_run_its_release(page)
     try:
         visit(page, f"/ui/linked/{link}/")
         card = page.locator('.content [data-help="cant-show"]')
-        expect(card).to_contain_text(
-            "doe-parents runs version 1.6.0-dev, which is not a published release: upload its "
-            "build in Settings › Linked Servers."
-        )
+        expect(card).to_contain_text(UNPUBLISHED)
         # Its sync line at the inbox's cap says what applying it needs (S11.9.5.5, S12.10.6).
         expect(card.locator("p.small")).to_have_text(
             re.compile(
-                r"^synced .+ · inbox full: version 1\.6\.0-dev is not a published release: "
-                r"upload its build in Settings › Linked Servers$"
+                r"^synced .+ · inbox full: version 1\.6\.0-dev is not a published release "
+                r"\(upload its build in Settings › Linked Servers\)$"
             )
         )
         expect(page.locator(".side nav .nav-item")).to_have_count(0)
@@ -263,7 +269,10 @@ def test_the_window_says_whats_missing_while_no_worker_can_run_its_release(page)
     assert page.problems == []
 
 
-NOTICE = "doe-parents runs version 1.2.0 from March 2025: ask them to update"
+NOTICE = (
+    "Copy drawn by an old release: doe-parents runs version 1.2.0 from March 2025 (ask them to "
+    "update)"
+)
 
 
 def test_an_old_release_is_shown_with_its_notice_in_settings_and_its_window(page):

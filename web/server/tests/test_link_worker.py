@@ -314,10 +314,9 @@ def test_opening_the_copy_in_its_worker_waits_for_a_release_and_an_unlock(server
     _set(server, link_id, peerVersion="1.6.0", peerBuild=BUILD)
     with pytest.raises(workers.WindowError) as e:
         workers.opened(server, _link(server, link_id))
-    assert (e.value.code, e.value.message) == (
-        "cant-show",
-        "doe-parents runs version 1.6.0, which this server is downloading: it shows once it is "
-        "here.",
+    assert e.value.code == "cant-show"
+    assert _said(e.value.said) == (
+        "notice.release-downloading", {"peer": DOE, "version": "1.6.0"}
     )
 
 
@@ -331,10 +330,23 @@ def dated(server):
     clock.fix(None)
 
 
-OFF = (
-    "doe-parents runs version 1.6.0, which this server does not have: upload it, or turn on "
-    "downloads, in Settings › Linked Servers."
-)
+# The linked server as its notices name it (S11.10.4): a list of one entry.
+DOE = [msg.entry("entry.name", name="doe-parents")]
+
+
+def _said(x) -> tuple:
+    """A notice by its code and the values it names, this server's architecture left out."""
+    return (x.code, {k: v for k, v in x.values.items() if k != "arch"})
+
+
+def _old(month: int, year: int) -> dict:
+    """The values of the notice asking a source on a release dated `month` of `year` to update
+    (S11.10.5)."""
+    when = msg.entry("entry.month", month=month, year=year, now="no")
+    return {"peer": DOE, "version": "1.6.0", "when": [when]}
+
+
+OFF = msg.text("notice.release-downloads-off", {"peer": DOE, "version": "1.6.0"})
 
 
 def _date(data_dir, version, published):
@@ -363,13 +375,20 @@ def test_a_copys_release_runs_only_when_it_may(server, setup, dated):  # noqa: F
     _set(server, link_id, peerVersion="1.6.0", peerBuild=BUILD)
     _downloads(server, False)
     assert look().state == workers.DOWNLOADS_OFF
-    assert look().missing("doe-parents").plain() == OFF
+    assert _said(look().missing("doe-parents")) == (
+        "notice.release-downloads-off", {"peer": DOE, "version": "1.6.0"}
+    )
     _downloads(server, True)
     assert look().state == workers.DOWNLOADING
     catalog.fetches(dated).failed["1.6.0"] = msg.entry("reason.attest-missing")
-    assert look().missing("doe-parents").plain() == (
-        "doe-parents runs version 1.6.0, which could not be fetched (its attestation is "
-        "missing): upload it in Settings › Linked Servers."
+    assert _said(look().missing("doe-parents")) == (
+        "notice.release-failed",
+        {
+            "peer": DOE,
+            "version": "1.6.0",
+            "known": "yes",
+            "why": [msg.entry("reason.attest-missing")],
+        },
     )
     catalog.fetches(dated).failed.clear()
     catalog._keep_date(dated, "1.6.0", dt.datetime(2026, 6, 1, tzinfo=dt.UTC), "c" * 64)
@@ -379,9 +398,7 @@ def test_a_copys_release_runs_only_when_it_may(server, setup, dated):  # noqa: F
     assert look().state == workers.UNPUBLISHED, "GitHub has no such release"
     _date(dated, "1.6.0", dt.datetime(2025, 3, 1, tzinfo=dt.UTC))
     assert look().state == workers.DOWNLOADING, "however old, a published release is fetched"
-    assert look().notice("doe-parents").plain() == (
-        "doe-parents runs version 1.6.0 from March 2025: ask them to update"
-    )
+    assert _said(look().notice("doe-parents")) == ("notice.release-old", _old(3, 2025))
     _date(dated, "1.6.0", dt.datetime(2025, 12, 23, tzinfo=dt.UTC))
     assert look().notice("doe-parents") is None, "twelve months to the day"
 
@@ -409,8 +426,7 @@ def test_an_old_release_is_still_drawn_with_its_notice(server, setup, dated):  #
     assert workers.command(server, "1.6.0", entry)[1:3] == ["-I", "-S"], "its own alone"
     clock.fix(dt.datetime(2027, 1, 11, 9, 0, tzinfo=dt.UTC))
     assert look().state == workers.READY, "counted back from today, and still drawn"
-    notice = "doe-parents runs version 1.6.0 from January 2026: ask them to update"
-    assert look().notice("doe-parents").plain() == notice
+    assert _said(look().notice("doe-parents")) == ("notice.release-old", _old(1, 2026))
     assert workers.command(server, "1.7.0", "Rels_none") is None
     _set(server, link_id, peerBuild="c" * 64)
     assert look().state == workers.OTHER_BUILD, "another build of it: only an upload draws it"
@@ -420,7 +436,7 @@ def test_an_old_releases_notice_shows_in_settings_and_its_window(server, setup):
     link_id, admin, jane, _ = setup
     _set(server, link_id, peerVersion="1.6.0", peerBuild=BUILD)
     _install(server, "1.6.0", "2024-03-10T00:00:00+00:00")
-    notice = "doe-parents runs version 1.6.0 from March 2024: ask them to update"
+    notice = msg.text("notice.release-old", _old(3, 2024))
     copy = admin.get("/ui/api/settings/links").json()["links"][0]["linkedCopy"]
     assert (copy["releaseState"], copy["releaseNotice"]) == ("ready", notice)
     st = jane.get(f"/ui/api/linked/{link_id}").json()
@@ -444,9 +460,10 @@ def test_a_copy_that_cant_take_data_pulls_the_registry_alone(server, setup):  # 
     inbox.mkdir(parents=True, exist_ok=True)
     for n in range(workers.MAX_CHANGES):
         (inbox / f"{n:010d}.mkc").write_bytes(b"")
-    assert workers.blocked(server, link()).plain() == "inbox full: waiting for an unlock"
+    unlock = {"locked": "yes", "missing": "no", "step": []}
+    assert _said(workers.blocked(server, link())) == ("notice.inbox-full", unlock)
     settings = admin.get("/ui/api/settings/links").json()["links"][0]["linkedCopy"]
-    assert settings["inboxFull"] == "inbox full: waiting for an unlock"
+    assert settings["inboxFull"] == msg.text("notice.inbox-full", unlock)
     jane.post(f"/ui/api/linked/{link_id}/unlock", json={"words": words})
     assert workers.blocked(server, link()) is None, "unlocked, its inbox is applied"
 

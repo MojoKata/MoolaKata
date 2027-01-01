@@ -347,7 +347,7 @@ function releaseLine(l, fmt, pick) {
   const ready = c.releaseState === 'ready';
   const why = ready
     ? `Its release runs here, so its copy is shown as ${l.peerName} shows it.`
-    : `${c.releaseMissing} The copy keeps taking what ${l.peerName} sends, and shows once its release runs here.`;
+    : `${c.releaseMissing}. The copy keeps taking what ${l.peerName} sends, and shows once its release runs here.`;
   const mark = l.release ? html`<${ReleaseMark} l=${l} fmt=${fmt} pick=${pick} />` : null;
   const dev = c.devBuild
     ? html`<span data-help="dev-build"><${StatePill} tone="warn"

@@ -377,24 +377,25 @@ def test_an_inbox_full_names_each_step_still_missing(server, setup):  # noqa: F8
     with server.db.read(unscoped="test") as s:
         assert workers.blocked(server, s.get(Link, link_id)) is None, "below the cap: everything"
     _full(server, link_id)
-    both = (
-        "inbox full: waiting for an unlock, and version 1.6.0 is not here: upload it, or turn "
-        "on downloads, in Settings › Linked Servers"
-    )
+    with server.db.read(unscoped="test") as s:
+        why = workers.blocked(server, s.get(Link, link_id))
+        step = workers.release(server, s.get(Link, link_id)).step()
+    assert step.code == "notice.step-downloads-off"
+    off = msg.entry(step.code, **step.values)
+    both = {"locked": "yes", "missing": "yes", "step": [off]}
+    assert (why.code, why.values) == ("notice.inbox-full", both)
     copy = admin.get("/ui/api/settings/links").json()["links"][0]["linkedCopy"]
-    assert copy["inboxFull"] == both
+    assert copy["inboxFull"] == msg.text("notice.inbox-full", both)
     r = jane.post(f"/ui/api/linked/{link_id}/unlock", json={"words": words})
     assert r.status_code == 200, r.text
-    release = (
-        "inbox full: version 1.6.0 is not here: upload it, or turn on downloads, in Settings › "
-        "Linked Servers"
-    )
+    release = msg.text("notice.inbox-full", {**both, "locked": "no"})
     assert jane.get(f"/ui/api/linked/{link_id}").json()["inboxFull"] == release
     assert len(changes.waiting(server.config.data_dir, link_id)) == workers.MAX_CHANGES
     server.copies.release(link_id)
     _set(server, link_id, peerVersion=server.version, peerBuild=server.build)
     copy = admin.get("/ui/api/settings/links").json()["links"][0]["linkedCopy"]
-    assert copy["inboxFull"] == "inbox full: waiting for an unlock"
+    unlock = {"locked": "yes", "missing": "no", "step": []}
+    assert copy["inboxFull"] == msg.text("notice.inbox-full", unlock)
 
 
 def test_an_unlocked_inbox_full_with_its_release_ready_says_its_worker_couldnt_apply_it(
@@ -410,7 +411,9 @@ def test_an_unlocked_inbox_full_with_its_release_ready_says_its_worker_couldnt_a
     open_copy()
     with server.db.read(unscoped="test") as s:
         why = workers.blocked(server, s.get(Link, link_id))
-    assert why.plain() == "inbox full: its worker could not apply it"
+    assert (why.code, why.values) == (
+        "notice.inbox-full", {"locked": "no", "missing": "no", "step": []}
+    )
 
 
 def test_a_full_inbox_without_a_worker_asks_for_the_registry_alone(server, setup, monkeypatch):  # noqa: F811

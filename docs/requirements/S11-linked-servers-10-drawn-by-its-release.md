@@ -39,8 +39,8 @@
           (S12.10.4), what's missing (S12.10.6), and every window of a source on this server's
           own release (S11.10.5). Once the copy opens, the window asks for its page again and
           gets the release's; if this server's own comes back again, the window says so,
-          *Version 1.6 could not draw this window: reload the page*, and reads nothing of the
-          copy.
+          *Window not drawn: version 1.6 could not draw it (reload the page)*, and reads
+          nothing of the copy.
     2. **The repository of releases**: this server keeps the releases its copies are drawn by
        in one repository. Each **entry** is a release's version and its **build id**, attested
        or not, built for this server's architecture: one entry per version and build, so
@@ -50,21 +50,21 @@
        alike. Entries come from an admin's upload, with or without an attestation, and from
        downloads through Courier, which are always attested. An attested entry replaces only
        an unattested one of the same build; an unattested upload never replaces an attested
-       one, refused as *Version 1.6.0 (attested) is already uploaded.* Each server names its
-       build beside its version in every call and answer of the link protocol
-       (link-protocol.md §3.1), the release image recording its own (S17.10.2), so **a link's
-       copy is drawn by the entry whose build id is its source's**, then by a download through
-       Courier while **Download the releases linked servers need** is on and the version is
-       published; otherwise its window says what is missing (S11.10.4). A server not built by
-       the Dockerfile (dev mode, a checkout) reports no build, and its copy is drawn only by
-       the uploaded entry of its version an admin chooses for its link from the copy's
-       **(missing)** (S11.7.3), recorded with who chose it and when, and in Activity (S11.8):
-       nothing else says which build it runs, and no download is fetched for it. The choice
-       follows its build when an attested entry replaces it, and draws the copy only while
-       the source runs its version. An entry is kept until an admin removes it in the
+       one, refused as *Release not uploaded: version 1.6.0 (attested) is already uploaded*.
+       Each server names its build beside its version in every call and answer of the link
+       protocol (link-protocol.md §3.1), the release image recording its own (S17.10.2), so
+       **a link's copy is drawn by the entry whose build id is its source's**, then by a
+       download through Courier while **Download the releases linked servers need** is on and
+       the version is published; otherwise its window says what is missing (S11.10.4). A
+       server not built by the Dockerfile (dev mode, a checkout) reports no build, and its copy
+       is drawn only by the uploaded entry of its version an admin chooses for its link from
+       the copy's **(missing)** (S11.7.3), recorded with who chose it and when, and in Activity
+       (S11.8): nothing else says which build it runs, and no download is fetched for it. The
+       choice follows its build when an attested entry replaces it, and draws the copy only
+       while the source runs its version. An entry is kept until an admin removes it in the
        **Releases** grid (S11.7.5), which is refused while a link's copy is drawn by it; one
-       that drew a copy and draws none now is alerted to admins (S12.11.1), so they remove it or
-       keep it.
+       that drew a copy and draws none now is alerted to admins (S12.11.1), so they remove it
+       or keep it.
        1. **Downloads**: fetching a release from GitHub is a call out (R3.1), which MoolaKata
           Courier makes for the server (S19.7.4), revealing only the version wanted, while
           **Download the releases linked servers need** is on (Settings › Linked Servers,
@@ -88,11 +88,11 @@
           once a confirmation says what it is: *This build is not attested: nothing checks its
           code. It runs as the worker of every linked copy whose source runs this build, with
           that copy's data.* It takes the password again (S13.7.2). Its manifest must name
-          this server's architecture; anything else is refused at the file (*Must be built for
-          amd64, this server's architecture.*), every problem of the file said at once, and a
-          version no published release carries (one ending in `-dev`, S17.10.2.2) is uploaded
-          only this way (*1.6.0-dev is not a published release: upload its build without
-          attestation.*). It draws every copy whose source runs exactly that build. Activity
+          this server's architecture; anything else is refused at the file (*Bundle must be
+          built for amd64, this server's architecture*), every problem of the file said at
+          once, and a version no published release carries (one ending in `-dev`, S17.10.2.2)
+          is uploaded only this way (*Unattested must be on: 1.6.0-dev is not a published
+          release (upload its build without attestation)*). It draws every copy whose source runs exactly that build. Activity
           records who uploaded it, and when (S11.8). A copy it draws is marked with a **dev**
           pill where the copy's release is shown, in Settings › Linked Servers (S11.7.3) and in
           the linked window's header strip (S12.10.3.3), the pill's tooltip saying what it is,
@@ -101,8 +101,8 @@
           Dec 27*; the pill alone marks it, with no *(uploaded)* beside it (S11.7.3).
        4. **This server's own release**, published or not, is never uploaded or downloaded: a
           source running it (the same version and the same build, both reported) needs no
-          worker of its own (S11.10.5), and an upload of it is refused (*Not needed: it is this
-          server's own release.*). A server that reports no build is never taken for another:
+          worker of its own (S11.10.5), and an upload of it is refused (*Bundle must be another
+          release: it is this server's own*). A server that reports no build is never taken for another:
           nothing says which build either runs, but in dev mode (S17.7), whose sources on its
           version are its own seeded link and other checkouts, never a household.
        5. **An architecture no release is built for** (riscv64, say) downloads nothing: its
@@ -128,33 +128,35 @@
        inbox's cap the link pulls only what is shared and removed, as a locked copy's does,
        and carries on from the last change it took once the inbox is applied (S11.9.5.4), its
        sync state naming what is missing, one problem and its action, with upload as a way to
-       supply the release: *synced 2 days ago · inbox full: version 1.6.0 is not here: upload
-       it, or turn on downloads, in Settings › Linked Servers*, and, while the copy is locked as
-       well, *… · inbox full: waiting for an unlock, and version 1.6.0 is not here: …*; for a
-       release that was not published, *… · inbox full: version 1.6.0-dev is not a published
-       release: upload its build in Settings › Linked Servers*; for a build this server has no
-       entry of, *… · inbox full: its build of version 1.6.0 is not here: upload that build in
-       Settings › Linked Servers*; for a source that names no build, *… · inbox full: it
-       reports no build: upload its build in Releases and choose it from its version's
-       (missing) menu*; and for a download that failed, with why, *… · inbox full: version
-       1.6.0 could not be fetched (Courier is not paired): upload it in Settings › Linked
-       Servers*. Its window says what is missing whole, one problem and its one action (the
-       (missing) mark is on the copy's line in Settings already, S11.7.3, S12.10.6):
-       *doe-parents runs version 1.6.0, which this server does not have: upload it, or turn on
-       downloads, in Settings › Linked Servers.*, *doe-parents runs version 1.6.0, which this
-       server is downloading: it shows once it is here.*, *doe-parents runs version 1.6.0-dev,
-       which is not a published release: upload its build in Settings › Linked Servers.*,
-       *doe-parents runs a build of version 1.6.0 this server does not have: upload that build
-       in Settings › Linked Servers.*, *doe-parents reports no build: upload its build in
-       Releases and choose it from its version's (missing) menu.*, *doe-parents runs version
-       1.6.0, and no release is built for riscv64, this server's architecture: upload a build
-       made for it in Settings › Linked Servers.*, or *doe-parents runs version 1.6.0, which
-       could not be fetched (Courier is not paired): upload it in Settings › Linked Servers.*
-       It shows as soon as a worker can run.
+       supply the release: *synced 2 days ago · inbox full: version 1.6.0 is not here (upload
+       it, or turn on downloads, in Settings › Linked Servers)*, and, while the copy is locked
+       as well, *… · inbox full: waiting for an unlock, and version 1.6.0 is not here (…)*; for
+       a release that was not published, *… · inbox full: version 1.6.0-dev is not a published
+       release (upload its build in Settings › Linked Servers)*; for a build this server has no
+       entry of, *… · inbox full: its build of version 1.6.0 is not here (upload that build in
+       Settings › Linked Servers)*; for a source that names no build, *… · inbox full: it
+       reports no build (upload its build in Releases and choose it from its version's
+       (missing) menu)*; and for a download that failed, with why, *… · inbox full: version
+       1.6.0 could not be fetched because Courier is not paired (upload it in Settings › Linked
+       Servers)*. Its window says what is missing whole, in the action form, one problem and its
+       one action (the (missing) mark is on the copy's line in Settings already, S11.7.3,
+       S12.10.6): *Copy not drawn: doe-parents runs version 1.6.0, which this server does not
+       have (upload it, or turn on downloads, in Settings › Linked Servers)*, *Copy not drawn
+       yet: doe-parents runs version 1.6.0, which this server is downloading*, *Copy not drawn:
+       doe-parents runs version 1.6.0-dev, which is not a published release (upload its build
+       in Settings › Linked Servers)*, *Copy not drawn: doe-parents runs a build of version
+       1.6.0 this server does not have (upload that build in Settings › Linked Servers)*, *Copy
+       not drawn: doe-parents reports no build (upload its build in Releases and choose it from
+       its version's (missing) menu)*, *Copy not drawn: doe-parents runs version 1.6.0, and no
+       release is built for riscv64, this server's architecture (upload a build made for it in
+       Settings › Linked Servers)*, or *Copy not drawn: doe-parents runs version 1.6.0, which
+       could not be fetched because Courier is not paired (upload it in Settings › Linked
+       Servers)*. A source with no name yet is *the linked server*. It shows as soon as a
+       worker can run.
     5. **An old release**: any published, attested release is drawn in its sandbox, however
        old. One dated (S11.10.3) more than 12 months before today, counted back from the day
        this server checks, whatever release it runs itself, is still shown, with a notice in
-       the window and on the copy's row in Settings › Linked Servers: *doe-parents runs
-       version 1.2 from March 2025: ask them to update*.
+       the window and on the copy's row in Settings › Linked Servers: *Copy drawn by an old
+       release: doe-parents runs version 1.2 from March 2025 (ask them to update)*.
        A source running this server's own release, published or not, needs none of this: its
        worker runs this server's own code, which this server runs anyway, with nothing fetched.
