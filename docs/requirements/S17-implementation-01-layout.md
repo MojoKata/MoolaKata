@@ -54,6 +54,8 @@
    courier/              MoolaKata Courier (S19): its core, its store, providers/ (one per
                          price source), bitcoin/ (esplora, electrum, core), mail, releases,
                          and its image
+   messages/             messages.json, the message table of the server, Courier, the
+                         connector and the browser (S17.3.11)
    publish/truenas/      the server's and the connector's apps for TrueNAS's catalog,
                          check.sh, which tries them, and create-pr.sh, which proposes them
                          (S17.8.3.1)

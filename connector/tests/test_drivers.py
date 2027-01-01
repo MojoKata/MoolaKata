@@ -75,7 +75,7 @@ def test_the_ofx_request_escapes_what_it_carries_and_alters_nothing():
     out = OfxDirect().run(settings, {"username": "al", "password": "zażółć"}, [], sent)
     assert (out.state, out.code, out.values) == (
         "failing",
-        "ofx-value-unsendable",
+        "connection.ofx-value-unsendable",
         {"what": "password"},
     )
     assert sent.calls == [], "nothing is sent when a value cannot be carried as typed"
@@ -210,7 +210,7 @@ def test_schwab_signs_in_from_the_landed_address_keeps_the_refresh_token_and_pos
         [],
         Fake(schwab_answers()),
     )
-    assert (forged.state, forged.code) == ("needs-sign-in", "schwab-sign-in-other")
+    assert (forged.state, forged.code) == ("needs-sign-in", "connection.schwab-sign-in-other")
     http = Fake(schwab_answers())
     http.egress.allow(*d.hosts)
     accounts = [
@@ -314,9 +314,9 @@ def test_ofx_direct_names_what_the_server_answered():
     d, creds = OfxDirect(), {"username": "jane", "password": "pw"}
     refused = OFX_OK.replace(b"<SONRS><STATUS><CODE>0", b"<SONRS><STATUS><CODE>2000")
     for status, body, said in (
-        (500, OFX_OK, ("ofx-http-refused", {"status": 500})),
-        (200, b"<html>maintenance</html>", ("ofx-http-refused", {"status": 200})),
-        (200, refused, ("ofx-refused", {"code": "2000"})),
+        (500, OFX_OK, ("connection.ofx-http-refused", {"status": 500})),
+        (200, b"<html>maintenance</html>", ("connection.ofx-http-refused", {"status": 200})),
+        (200, refused, ("connection.ofx-refused", {"code": "2000"})),
     ):
         http = Fake(lambda *a, s=status, b=body: (s, b))
         http.egress.allow("ofx.cu.example")
@@ -325,7 +325,11 @@ def test_ofx_direct_names_what_the_server_answered():
     sent = Fake(lambda *a: (200, OFX_OK))
     for field, value in (("username", "jane\r\n<USERPASS>x"), ("password", "p\nw")):
         r = d.run(settings, {**creds, field: value}, [], sent)
-        assert (r.state, r.code, r.values) == ("failing", "ofx-value-not-one-line", {"what": field})
+        assert (r.state, r.code, r.values) == (
+            "failing",
+            "connection.ofx-value-not-one-line",
+            {"what": field},
+        )
     assert sent.calls == []
 
 
@@ -352,19 +356,19 @@ def test_schwab_refusing_or_failing_is_said_and_a_sign_in_needs_the_app_key():
         return lambda m, u, h, b: (status, {"message": "no"})
 
     r = schwab_run([], answers=refusing(401))
-    assert (r.state, r.code) == ("needs-sign-in", "schwab-token-refused")
+    assert (r.state, r.code) == ("needs-sign-in", "connection.schwab-token-refused")
     assert r.sign_in.startswith("https://api.schwabapi.com/v1/oauth/authorize?client_id=KEY")
     with pytest.raises(texts.Coded) as e:
         schwab_run([], answers=refusing(503))
     assert (e.value.code, e.value.values) == (
-        "schwab-http-refused",
+        "connection.schwab-http-refused",
         {"status": 503, "path": "/accounts/accountNumbers"},
     )
     d = Schwab()
     assert d.sign_in({}) is None and d.sign_in({"appKey": ""}) is None
     landed = {"appSecret": "S", "landed": "https://127.0.0.1/?state=x"}
     r = d.run({}, landed, [], Fake(refusing(500)))
-    assert (r.state, r.code) == ("needs-sign-in", "schwab-no-code")
+    assert (r.state, r.code) == ("needs-sign-in", "connection.schwab-no-code")
     assert r.sign_in is None
 
 

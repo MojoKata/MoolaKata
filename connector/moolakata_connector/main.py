@@ -42,7 +42,7 @@ def confirm_three(phrase: list[str], ask=input, say=print) -> bool:
         )
         if ok:
             return True
-        say(texts.text("words-wrong"))
+        say(texts.text("words-not-shown"))
     return False
 
 

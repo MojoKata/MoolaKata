@@ -40,9 +40,9 @@ def _v(value, what: str) -> str:
     try:
         text.encode("cp1252")
     except UnicodeEncodeError:
-        raise Unsendable("ofx-value-unsendable", what=what) from None
+        raise Unsendable("connection.ofx-value-unsendable", what=what) from None
     if any(ch in text for ch in "\r\n"):
-        raise Unsendable("ofx-value-not-one-line", what=what)
+        raise Unsendable("connection.ofx-value-not-one-line", what=what)
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
@@ -122,7 +122,7 @@ class OfxDirect(Driver):
     ) -> Result:
         url = str(settings.get("url") or "")
         if not url.startswith("https://"):
-            return Result("failing", "ofx-not-https")
+            return Result("failing", "connection.ofx-not-https")
         since = dt.date.today() - dt.timedelta(days=90)
         for a in accounts:
             if a.last4 and a.last4 == str(settings.get("accountId", ""))[-4:]:
@@ -138,15 +138,17 @@ class OfxDirect(Driver):
         text = r.body.decode("latin-1", "replace")
         code = SIGNON_CODE.search(text)
         if r.status != 200 or not code:
-            return Result("failing", "ofx-http-refused", {"status": r.status})
+            return Result("failing", "connection.ofx-http-refused", {"status": r.status})
         if code.group(1) != "0":
             if code.group(1) in SIGN_IN_AGAIN:
                 return Result(
-                    "needs-sign-in", "ofx-sign-in-refused", {"why": SIGN_IN_AGAIN[code.group(1)]}
+                    "needs-sign-in",
+                    "connection.ofx-sign-in-refused",
+                    {"why": SIGN_IN_AGAIN[code.group(1)]},
                 )
             if code.group(1) == "3000":
-                return Result("failing", "ofx-second-factor-unsupported")
-            return Result("failing", "ofx-refused", {"code": code.group(1)})
+                return Result("failing", "connection.ofx-second-factor-unsupported")
+            return Result("failing", "connection.ofx-refused", {"code": code.group(1)})
         last4 = str(settings.get("accountId", ""))[-4:]
         found = [
             {"name": settings.get("accountType", "").title(), "last4": m.strip()[-4:]}
@@ -154,7 +156,7 @@ class OfxDirect(Driver):
         ]
         body, refused = _only(r.body, last4)
         if refused:
-            return Result("failing", "ofx-statement-refused", {"code": refused})
+            return Result("failing", "connection.ofx-statement-refused", {"code": refused})
         files = [
             File(a.id, f"ofx-{dt.date.today():%Y-%m-%d}.ofx", body, "ofx")
             for a in accounts

@@ -1,5 +1,5 @@
 {
-  "about": "The browser's own codes (requirements S17.3.11), its refusals and a screen's words, made into words by kit/words.js and, on the server, words.py, with moolakata/messages.json, the rest of the table. A call site names a code and its values, never words.",
+  "about": "Made from messages/messages.json by web/dev.sh codegen (moolakata.dev.uimessages), never edited: the codes web/ui names where kit/words.js makes their words (requirements S17.3.11).",
   "tags": [
     "subject"
   ],

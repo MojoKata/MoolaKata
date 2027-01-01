@@ -1,5 +1,5 @@
-"""Courier's words, read from the checkout for the server's tests (requirements S19.7.3.4): the
-server holds none of them, its image has no copy of them. The tests read what an email in the
+"""Courier's email templates, read from the checkout for the server's tests (requirements
+S19.7.3.4): the server's image has no copy of Courier's code. The tests read what an email in the
 outbox says as Courier would write it."""
 
 import functools

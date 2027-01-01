@@ -314,7 +314,7 @@ def test_a_box_that_doesnt_open_here_is_named_and_files_nothing(tmp_path):
         c.state = None
         c.report(None)
         core._collect(c, box, "t")
-        assert (c.state, c.message_code) == ("failing", "box-connector-other")
+        assert (c.state, c.message_code) == ("failing", "connection.box-connector-other")
     assert core.vault.ids() == [] and moola.calls == []
 
 
@@ -365,7 +365,11 @@ def test_a_run_that_fails_asks_for_a_sign_in_or_keeps_new_credentials(tmp_path, 
     asking.outcome = KeyError("accounts")
     core._run(c)
     said = {"kind": "KeyError", "why": "'accounts'"}
-    assert (c.state, c.message_code, c.message_values) == ("failing", "driver-failed", said)
+    assert (c.state, c.message_code, c.message_values) == (
+        "failing",
+        "connection.driver-failed",
+        said,
+    )
     asking.outcome = Result("ok", "connection.statements", {"n": 1}, credentials={"token": "fresh"})
     core._run(c)
     assert c.state == "ok" and core.vault.get("Conn_1") == {"token": "fresh"}

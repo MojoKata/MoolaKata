@@ -333,7 +333,7 @@ def test_a_changed_server_address_sends_nothing_and_asks_for_the_credentials_aga
     assert sent == ["https://ofx.cu.example/ofx"]
     assert (c.state, c.message_code, c.message_values) == (
         "needs-sign-in",
-        "credentials-host-changed",
+        "connection.credentials-host-changed",
         {"was": "ofx.cu.example", "now": "evil.example"},
     )
     assert core.vault.get("Conn_1") is None, "the old credentials are gone with their binding"
@@ -377,7 +377,7 @@ def test_a_driver_run_reaches_its_own_hosts_and_no_other(tmp_path):
     for then in ("https://api.schwabapi.com/x", "https://money.lan/connector/v2/files"):
         c = ConnectionState("Conn_1", "greedy", "Own", {"then": then}, [])
         core._run(c)
-        assert c.state == "failing" and c.message_code == "host-not-reached", c.message
+        assert c.state == "failing" and c.message_code == "connection.host-not-reached", c.message
     assert asked == ["own.example", "own.example"]
     for d in core.drivers.values():
         own = client.Egress()
@@ -650,10 +650,13 @@ def test_a_box_older_than_the_credential_held_is_refused(tmp_path):
     core._collect(c, box(2000), "t2")
     assert core.vault.get("Conn_1") == {"appSecret": "s2000"} and taken[-1][1] == {"sealedAt": "t2"}
     core._collect(c, box(1000), "t1")
-    assert core.vault.get("Conn_1") == {"appSecret": "s2000"} and c.message_code == "box-older"
+    assert (
+        core.vault.get("Conn_1") == {"appSecret": "s2000"}
+        and c.message_code == "connection.box-older"
+    )
     core._collect(c, box(3000, host="evil.example"), "t3")
     assert core.vault.get("Conn_1") == {"appSecret": "s2000"}
-    assert c.message_code == "box-server-other"
+    assert c.message_code == "connection.box-server-other"
     assert len(taken) == 1, "MoolaKata is not told a refused box was taken"
     # The box filed but whose `taken` failed comes back with the same time: it is
     # acknowledged again, nothing else changes, and a failing call stops nothing.
@@ -827,7 +830,7 @@ def test_a_call_ends_at_its_deadline_however_slowly_the_answer_trickles(tmp_path
                         "GET", f"https://127.0.0.1:{port}/", {}, b"", pins=frozenset([pin])
                     )
                 assert (got.value.code, got.value.values) == (
-                    "answer-too-slow",
+                    "connection.answer-too-slow",
                     {"host": "127.0.0.1", "limit": 0.5},
                 )
                 assert time.monotonic() - start < 5
@@ -900,8 +903,8 @@ def test_a_call_names_its_body_hash_and_an_unsigned_answer_is_read_only_for_thre
         (429, {"code": "uploads-in-flight", "detail": "busy"}, "uploads-in-flight"),
         (413, {"code": "too-large", "detail": "big"}, "too-large"),
         (500, {"code": "server-error"}, "answer-unsigned"),
-        (403, {"code": "file-refused"}, "answer-unsigned"),
-        (503, {"code": "file-refused"}, "answer-unsigned"),
+        (403, {"code": "connection.file-refused"}, "answer-unsigned"),
+        (503, {"code": "connection.file-refused"}, "answer-unsigned"),
     ]
     for status, body, code in cases:
         server = client.Server(pairing, Answering(status, json.dumps(body).encode()), b"k" * 32)
@@ -920,7 +923,7 @@ def test_each_file_is_posted_on_its_own_and_the_report_always_follows(tmp_path):
     from moolakata_connector.drivers import Driver, File, Result
 
     outcomes = {
-        "a.ofx": client.ServerError("file-refused", "not a statement"),
+        "a.ofx": client.ServerError("connection.file-refused", "not a statement"),
         "b.ofx": ConnectionResetError("dropped"),
         "c.ofx": client.ServerError("locked", "locked", 503, signed=False),
         "d.ofx": client.ServerError("uploads-in-flight", "busy", 429, signed=False),
@@ -967,7 +970,7 @@ def test_each_file_is_posted_on_its_own_and_the_report_always_follows(tmp_path):
         assert [f.name for f in c.backlog] == ["b.ofx", "c.ofx", "d.ofx"]
         assert (c.state, c.message_code, c.message_values["name"]) == (
             "failing",
-            "file-refused",
+            "connection.file-refused",
             "e.ofx",
         )
         assert c.last_added == 3

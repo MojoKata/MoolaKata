@@ -401,8 +401,8 @@ host the password is set for, or null.
 #### 4.7.3 `mail` (S19.7.3)
 
 One email a call, from the outbox or Settings › Email's **Send Test Email**, as one of Courier's
-templates and its values. Its words are codes of Courier's message table
-(`courier/moolakata_courier/messages.json`, S17.3.11), which `mail_templates.py` names with
+templates and its values. Its words are codes of the message file
+(`messages/messages.json`, S17.3.11), which `mail_templates.py` names with
 the email's values; what each template takes, its kind and its values with each key's kind
 and limit, is `courier/moolakata_courier/mail_schema.json`, which the server's image carries
 too, and the server checks every email against it as it makes it (S19.7.3.4):
@@ -601,8 +601,9 @@ alone: `api.github.com`, `github.com`, and those GitHub sends a release's file o
 
 A refusal is JSON `{code, message, values, parts}` with HTTP 403 unless the table says
 otherwise, signed as section 3.3 says. `code` is the one problem it is, of the table below;
-`message` is its words, made by that code and `values` from Courier's own message table
-(`moolakata_courier/messages.json`, agents' formatter copied at its pin, requirements
+`message` is its words, made by that code and `values` from the message file
+(`messages/messages.json`, its `courier.` code where Courier's words differ from another
+program's; agents' formatter copied at its pin, requirements
 S17.3.11); `parts` are the words in pieces, each value its own. The server tells admins of a
 refusal in its own words, by its code, and Settings › Courier's routes answer a refusal of
 Courier's own with Courier's code, words, values and pieces as they came.

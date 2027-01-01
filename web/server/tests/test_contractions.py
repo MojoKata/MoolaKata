@@ -58,12 +58,11 @@ COPIED = (
     "courier/moolakata_courier/messages.py",
     "connector/moolakata_connector/messages.py",
 )
-# The message tables, every word of each program's messages (S17.3.11): read whole.
+# The message file, every word of each program's messages (S17.3.11), and the browser's codes
+# made from it: read whole.
 TABLES = (
     "web/ui/kit/messages.json",
-    "web/server/src/moolakata/messages.json",
-    "courier/moolakata_courier/messages.json",
-    "connector/moolakata_connector/messages.json",
+    "messages/messages.json",
 )
 WHOLE = ("web/ui/guides/", "docs/mockups/MoolaKata-mock.html", "web/ui/index.html")
 QUOTED = ("docs/requirements/", "docs/link-protocol.md")

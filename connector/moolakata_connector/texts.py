@@ -1,24 +1,66 @@
 """The connector's words (requirements S18, S17.3.11): made only here, by the formatter
-(messages.py, copied from agents/ at its pin, as the server's and Courier's are) from the
-connector's message table (`messages.json` beside this module): its refusals, the state each
-Connection reports, its page's words, and what its commands print and ask. A call site names a
-code and its values, never words. The table holds the connector's own words only; a refusal the
-server sent is said in the server's words, as they came.
+(messages.py, copied from agents/ at its pin, as the server's and Courier's are) from the one
+message file of the server, Courier, the Connector and the browser (`messages/messages.json`:
+the repository's, or the image's beside this package): its refusals, the state each Connection
+reports, and what a command did. A call site names a code and its values, never words. A code
+of its own whose words differ from another program's takes the prefix `connector.`, which a
+call site leaves off; a refusal the server sent is said in the server's words, as they came.
 
 A Connection's state goes to the server as its code and values (protocol §4.2), never words:
-the server says it from its own table, where each code of `REPORTED` is a `connection.` code
-with these words, a test holding the two alike."""
+a `connection.` code of `REPORTED`, which the server says by the same entry of the file."""
 
 import json
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
-from .messages import Messages, format_template
+from .messages import Messages, format_template, parse
 
-TABLE_FILE = Path(__file__).with_name("messages.json")
+PROGRAM = "connector"
+PROGRAMS = ("courier", "connector")
+
+
+def table_file(package: Path | None = None) -> Path:
+    """The one message file: in the nearest folder above this package holding it, the
+    repository's root in a checkout, /opt/connector in the image."""
+    package = package or Path(__file__).resolve().parent
+    for at in package.parents:
+        if (at / "messages" / "messages.json").is_file():
+            return at / "messages" / "messages.json"
+    raise RuntimeError(f"no folder above {package} holds messages/messages.json")
+
+
+def _typed(nodes) -> set[str]:
+    """The types a template's words take."""
+    out: set[str] = set()
+    for n in nodes:
+        if isinstance(n, tuple):
+            if n[0] == "typed":
+                out.add(n[2])
+            elif n[0] == "tag":
+                out |= _typed(n[2])
+            elif n[0] in ("plural", "select"):
+                for sub in n[2].values():
+                    out |= _typed(sub)
+    return out
+
+
+def own(messages: dict[str, str], program: str, types) -> dict[str, str]:
+    """A program's codes of the file: those with no program's prefix, and its own with the
+    prefix left off; only the templates whose types it writes, so a code it cannot make words of
+    is no code of its."""
+    out: dict[str, str] = {}
+    for code, template in messages.items():
+        family, _, rest = code.partition(".")
+        if family not in PROGRAMS:
+            out.setdefault(code, template)
+        elif family == program:
+            out[rest] = template
+    return {c: t for c, t in out.items() if _typed(parse(t)) <= {"number", *types}}
+
+
+TABLE_FILE = table_file()
 _DATA = json.loads(TABLE_FILE.read_text())
-TABLE: dict[str, str] = _DATA["messages"]
 
 # A duration in words by the largest unit that counts it at least twice, as the server writes
 # one: (unit, its seconds); below two minutes, in seconds.
@@ -43,24 +85,28 @@ def _duration(value: Any, style: str | None) -> str:
     return f"{format_template('{n, number}', {'n': n})} {unit}{'' if n == 1 else 's'}"
 
 
-# The tags, as the server's: a field's message opens with its subject (S17.3.11); an action
-# named elsewhere (a button) is drawn as one on the page. The one type, a duration.
-MESSAGES = Messages(TABLE, types={"duration": _duration}, tags=_DATA["tags"])
+# The file's one tag: a field's message opens with its subject (S17.3.11). The one type, a
+# duration.
+TYPES = {"duration": _duration}
+TABLE: dict[str, str] = own(_DATA["messages"], PROGRAM, TYPES)
+MESSAGES = Messages(TABLE, types=TYPES, tags=_DATA["tags"])
 
-# Every code a Connection's state is reported by (protocol §4.2): the server's table holds each
-# as a `connection.` code (a problem's code taking the family), with the same words.
+# Every code a Connection's state is reported by (protocol §4.2), each of the `connection.`
 REPORTED = frozenset({
-    "connection.credentials-received", "connection.credentials-waited", "credentials-host-changed",
-    "box-connector-other",
-    "box-server-other", "box-older", "driver-failed", "file-refused", "connection.files-waiting",
-    "connection.files-dropped", "connection.statements", "connection.statements-left-out",
-    "connection.ofx-no-account", "ofx-not-https",
-    "ofx-http-refused", "ofx-sign-in-refused", "ofx-second-factor-unsupported", "ofx-refused",
-    "ofx-statement-refused",
-    "ofx-value-unsendable", "ofx-value-not-one-line", "schwab-http-refused", "schwab-no-code",
-    "schwab-sign-in-other", "schwab-sign-in-expired", "schwab-sign-in-refused",
-    "schwab-token-refused", "host-unresolved", "host-refused", "host-no-ipv4", "host-not-reached",
-    "address-not-https", "answer-too-slow", "answer-too-large",
+    "connection.credentials-received", "connection.credentials-waited",
+    "connection.credentials-host-changed", "connection.box-connector-other",
+    "connection.box-server-other", "connection.box-older", "connection.driver-failed",
+    "connection.file-refused", "connection.files-waiting", "connection.files-dropped",
+    "connection.statements", "connection.statements-left-out", "connection.ofx-no-account",
+    "connection.ofx-not-https", "connection.ofx-http-refused", "connection.ofx-sign-in-refused",
+    "connection.ofx-second-factor-unsupported", "connection.ofx-refused",
+    "connection.ofx-statement-refused", "connection.ofx-value-unsendable",
+    "connection.ofx-value-not-one-line", "connection.schwab-http-refused",
+    "connection.schwab-no-code", "connection.schwab-sign-in-other",
+    "connection.schwab-sign-in-expired", "connection.schwab-sign-in-refused",
+    "connection.schwab-token-refused", "connection.host-unresolved", "connection.host-refused",
+    "connection.host-no-ipv4", "connection.host-not-reached", "connection.address-not-https",
+    "connection.answer-too-slow", "connection.answer-too-large",
 })  # fmt: skip
 
 

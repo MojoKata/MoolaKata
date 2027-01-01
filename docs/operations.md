@@ -382,8 +382,8 @@ A leaked phrase is a leaked copy (S15.8): whoever has the phrase and any backup 
 
 The connector (S18) keeps accounts current from their institutions, holding their credentials
 where MoolaKata can't. It is the `connector` service in `compose.yaml`, from the
-`moolakata-connector` image of the same version (`connector/Dockerfile`, built from
-`connector/`), with a volume of its own, `connector-data`, that MoolaKata never mounts: the
+`moolakata-connector` image of the same version (`connector/Dockerfile`, built from the
+repository's root), with a volume of its own, `connector-data`, that MoolaKata never mounts: the
 vault (`vault.db`, a SQLCipher database that opens only with its words, and its fingerprint,
 `vault.id`), the pairing (`pairing.json`) and its page's certificate (`tls/`). It
 calls out, to MoolaKata and to each driver's institution, and publishes one port, **37374**: its
@@ -393,7 +393,7 @@ is an app of its own (DEPLOY.md §8.2).
 1. **Its image** is published beside MoolaKata's, as
    `ghcr.io/mojokata/moolakata-connector:<version>`, and pulled by the steps below; or build it
    (`docker buildx build -f connector/Dockerfile -t ghcr.io/mojokata/moolakata-connector:0.2.0
-   --load connector`) and carry it over as in §2.
+   --load .`, from the repository's root) and carry it over as in §2.
 2. **Start it and make its vault**: set `MOOLAKATA_CONNECTOR_NAMES` in `compose.yaml` to the
    addresses browsers use for its page (its certificate names them, and MoolaKata links to the
    first), `docker compose up -d connector`, and open `https://<address>:37374`. Its welcome
@@ -463,7 +463,8 @@ is an app of its own (DEPLOY.md §8.2).
 
 Courier (S19) makes MoolaKata's calls to the internet and keeps the credentials they need in a
 store of its own. It is the `courier` service, from the `moolakata-courier` image of the same
-version, built from `courier/`, with a volume of its own, `courier-data`, mounted at
+version, built from `courier/` and the message file (`messages/`), with a volume of its own,
+`courier-data`, mounted at
 `/var/lib/moolakata-courier`, that MoolaKata never mounts. It publishes no port: it listens on
 **37376** on the `courier` network, which only MoolaKata joins with it, and MoolaKata calls it
 there; Courier never calls MoolaKata. `docs/DEPLOY.md` §9 sets it up; its commands run in its

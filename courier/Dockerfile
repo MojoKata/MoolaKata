@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # MoolaKata Courier's image (requirements S19.1, S19.10.1), published as
 # ghcr.io/mojokata/moolakata-courier (S17.8.2). To build it yourself, from the repository's root:
-#   docker buildx build -f courier/Dockerfile -t ghcr.io/mojokata/moolakata-courier:$(cat web/VERSION) --load courier
+#   docker buildx build -f courier/Dockerfile -t ghcr.io/mojokata/moolakata-courier:$(cat web/VERSION) --load .
 # Another architecture: add --platform linux/arm64 (or amd64), which runs under QEMU.
 
 ARG PYTHON=python:3.14-slim-bookworm@sha256:4d84f2ac464feeb211ba2fdc3e8766446938404b01ab71b16171404119d20b85
@@ -9,11 +9,14 @@ ARG PYTHON=python:3.14-slim-bookworm@sha256:4d84f2ac464feeb211ba2fdc3e8766446938
 FROM ${PYTHON} AS build
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /opt/courier
-COPY requirements.txt ./
+COPY courier/requirements.txt ./
 # Only the pinned, hashed wheels (S19.1.2); the package itself is copied as it is, with no
 # build step, so nothing unpinned is fetched.
 RUN python -m venv venv && venv/bin/pip install --no-cache-dir --require-hashes -r requirements.txt
-COPY moolakata_courier moolakata_courier
+COPY courier/moolakata_courier moolakata_courier
+# The one message file of the server, Courier, the Connector and the browser (S17.3.11), which
+# texts.py finds in the folder above its package.
+COPY messages/messages.json messages/
 RUN printf '#!/bin/sh\nexec /opt/courier/venv/bin/python -m moolakata_courier.main "$@"\n' \
       > venv/bin/moolakata-courier && chmod 0755 venv/bin/moolakata-courier
 

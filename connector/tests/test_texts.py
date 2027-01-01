@@ -128,24 +128,38 @@ def test_the_formatter_refuses_what_it_cannot_make():
 
 def test_every_code_named_is_in_the_table():
     named = _named()
-    assert {"host-refused", "connection.statements", "answer-not-signed", "box-older"} <= named
+    assert {
+        "connection.host-refused",
+        "connection.statements",
+        "answer-not-signed",
+        "connection.box-older",
+    } <= named
     assert not named - set(texts.TABLE), sorted(named - set(texts.TABLE))
 
 
-def test_every_code_in_the_table_is_named():
-    literals = {
+def _literals() -> set[str]:
+    """Each string the connector's code names."""
+    return {
         n.value
         for _, tree in _sources()
         for n in ast.walk(tree)
         if isinstance(n, ast.Constant) and isinstance(n.value, str)
     }
-    assert not set(texts.TABLE) - literals, sorted(set(texts.TABLE) - literals)
+
+
+def test_every_code_of_its_own_in_the_file_is_named():
+    """Its prefixed codes, which only the connector says; every other code of the one file is
+    held to being said by some program in the server's tests (test_messages)."""
+    every = json.loads(texts.TABLE_FILE.read_text())["messages"]
+    ours = {c.removeprefix("connector.") for c in every if c.startswith("connector.")}
+    assert ours and not ours - _literals(), sorted(ours - _literals())
+    assert texts.TABLE["clock-skew"] == every["connector.clock-skew"], "its own words"
 
 
 def test_every_template_makes_words():
     """Each template renders with a value for each name it takes: the table loads and every
     code can be said."""
-    for code in texts.TABLE:
+    for code in sorted(_literals() & set(texts.TABLE)):
         values = dict.fromkeys(texts.MESSAGES.names(code), "x")
         for name in values:
             if name in (
@@ -164,22 +178,21 @@ def test_every_template_makes_words():
         assert texts.text(code, values), code
 
 
-def test_a_connections_state_is_reported_by_codes_the_server_says_alike():
-    """Protocol §4.2: a Connection's state goes to the server as its code and values; the
-    server's table holds each as a `connection.` code (a problem's taking the family), in the
-    same words, so both sides say the same. Every code a run, a box or a post reports is one of
-    them."""
+def test_a_connections_state_is_reported_by_the_codes_the_server_takes():
+    """Protocol §4.2: a Connection's state goes to the server as its code and values, a
+    `connection.` code of the one message file, which the server says by the same entry. Every
+    code a run, a box or a post reports is one of them (the server takes each: test_connector)."""
     reported = _named({"report"}) | _named(SECOND) | {"connection.statements-left-out",
-        "ofx-value-unsendable", "ofx-value-not-one-line", "schwab-http-refused", "schwab-no-code",
-        "schwab-sign-in-other", "schwab-sign-in-expired", "schwab-sign-in-refused",
-        "schwab-token-refused", "host-unresolved", "host-refused", "host-no-ipv4",
-        "host-not-reached", "address-not-https", "answer-too-slow", "answer-too-large",
+        "connection.ofx-value-unsendable", "connection.ofx-value-not-one-line",
+        "connection.schwab-http-refused", "connection.schwab-no-code",
+        "connection.schwab-sign-in-other", "connection.schwab-sign-in-expired",
+        "connection.schwab-sign-in-refused", "connection.schwab-token-refused",
+        "connection.host-unresolved", "connection.host-refused", "connection.host-no-ipv4",
+        "connection.host-not-reached", "connection.address-not-https",
+        "connection.answer-too-slow", "connection.answer-too-large",
     }  # fmt: skip
     assert reported == texts.REPORTED, sorted(reported ^ texts.REPORTED)
-    server = json.loads((ROOT / "web/server/src/moolakata/messages.json").read_text())["messages"]
-    for code in texts.REPORTED:
-        ours = "connection." + code.removeprefix("connection.")
-        assert server.get(ours) == texts.TABLE[code], code
+    assert all(c.startswith("connection.") and c in texts.TABLE for c in texts.REPORTED)
 
 
 @pytest.mark.parametrize(
@@ -188,13 +201,13 @@ def test_a_connections_state_is_reported_by_codes_the_server_says_alike():
      (120, "2 minutes"), (7200, "2 hours"), (172800, "2 days"), (1.5, "1 second")],
 )  # fmt: skip
 def test_a_duration_is_said_as_the_server_says_one(seconds, said):
-    assert texts.text("answer-too-slow", {"host": "h", "limit": seconds}).endswith(said)
+    assert texts.text("connection.answer-too-slow", {"host": "h", "limit": seconds}).endswith(said)
 
 
 @pytest.mark.parametrize("bad", [True, -1, float("nan"), "soon"])
 def test_a_duration_that_is_no_number_of_seconds_is_refused(bad):
     with pytest.raises(ValueError):
-        texts.text("answer-too-slow", {"host": "h", "limit": bad})
+        texts.text("connection.answer-too-slow", {"host": "h", "limit": bad})
 
 
 def test_a_duration_takes_no_style():
@@ -204,9 +217,9 @@ def test_a_duration_takes_no_style():
 
 
 def test_a_coded_failure_is_its_words():
-    e = texts.Coded("host-no-ipv4", host="x.example")
+    e = texts.Coded("connection.host-no-ipv4", host="x.example")
     assert (e.code, e.values, str(e)) == (
-        "host-no-ipv4",
+        "connection.host-no-ipv4",
         {"host": "x.example"},
-        texts.text("host-no-ipv4", {"host": "x.example"}),
+        texts.text("connection.host-no-ipv4", {"host": "x.example"}),
     )

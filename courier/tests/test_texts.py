@@ -137,22 +137,30 @@ def test_every_code_named_is_in_the_table():
     assert not named - set(texts.TABLE), sorted(named - set(texts.TABLE))
 
 
-def test_every_code_in_the_table_is_named():
-    """A code is named where a call site gives it, or as a constant a call site passes on (the
-    page's closed window, its titles, a release's file that ended short)."""
-    literals = {
+def _literals() -> set[str]:
+    """Each string Courier's code names: a code where a call site gives it, or as a constant a
+    call site passes on (the page's closed window, a release's file that ended short)."""
+    return {
         n.value
         for _, tree in _sources()
         for n in ast.walk(tree)
         if isinstance(n, ast.Constant) and isinstance(n.value, str)
     }
-    assert not set(texts.TABLE) - literals, sorted(set(texts.TABLE) - literals)
+
+
+def test_every_code_of_its_own_in_the_file_is_named():
+    """Its prefixed codes, which only Courier says; every other code of the one file is held
+    to being said by some program in the server's tests (test_messages)."""
+    every = json.loads(texts.TABLE_FILE.read_text())["messages"]
+    ours = {c.removeprefix("courier.") for c in every if c.startswith("courier.")}
+    assert ours and not ours - _literals(), sorted(ours - _literals())
+    assert texts.TABLE["locked"] == every["courier.locked"], "its own words, not the server's"
 
 
 def test_every_template_makes_words():
     """Each template renders with a value for each name it takes (no value missing, no type
     without its function): the table loads and every code can be said."""
-    for code in texts.TABLE:
+    for code in sorted(_literals() & set(texts.TABLE)):
         values = dict.fromkeys(texts.MESSAGES.names(code), "x")
         for name in values:
             if name in ("n", "minutes", "most", "cap", "hours", "days", "revoked", "left"):

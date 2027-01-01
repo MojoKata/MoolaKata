@@ -442,7 +442,7 @@ def test_the_status_names_no_institution_connection_or_account(running, monkeypa
             {},
             [],
             state="failing",
-            message_code="ofx-sign-in-refused",
+            message_code="connection.ofx-sign-in-refused",
             message_values={"why": "password"},
         ),
         "Conn_3": ConnectionState("Conn_3", "ofx-direct", "Joint", {}, [], state="new"),

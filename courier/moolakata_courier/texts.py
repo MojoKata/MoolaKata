@@ -1,12 +1,14 @@
 """Courier's words (requirements S19.9, S17.3.11): made only here, by the formatter
-(messages.py, copied from agents/ at its pin, as the server's is) from Courier's message table
-(`messages.json` beside this module). A call site names a code and its values, never words; a
+(messages.py, copied from agents/ at its pin, as the server's is) from the one message file of
+the server, Courier, the Connector and the browser (`messages/messages.json`: the repository's,
+or the image's beside this package). A call site names a code and its values, never words; a
 refusal's answer carries the words, its values and the words in pieces (`parts`), so the server
 says them as they came and a reader of either has the code to tell problems apart by.
 
-Courier's table holds its own words only; the server's are the server's. A code both make (a
-mail value's refusal, which the server checks first, S19.7.3.4) has the same words in both, a
-test holding them alike."""
+Courier's codes are the file's with no program's prefix, a code of its own whose words differ
+from another program's taking the prefix `courier.`, which a call site leaves off. A code both
+make (a mail value's refusal, which the server checks first, S19.7.3.4) is one entry, its words
+the same for both."""
 
 import datetime as dt
 import json
@@ -14,11 +16,53 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from .messages import Messages
+from .messages import Messages, parse
 
-TABLE_FILE = Path(__file__).with_name("messages.json")
+PROGRAM = "courier"
+PROGRAMS = ("courier", "connector")
+
+
+def table_file(package: Path | None = None) -> Path:
+    """The one message file: in the nearest folder above this package holding it, the
+    repository's root in a checkout, /opt/courier in the image."""
+    package = package or Path(__file__).resolve().parent
+    for at in package.parents:
+        if (at / "messages" / "messages.json").is_file():
+            return at / "messages" / "messages.json"
+    raise RuntimeError(f"no folder above {package} holds messages/messages.json")
+
+
+def _typed(nodes) -> set[str]:
+    """The types a template's words take."""
+    out: set[str] = set()
+    for n in nodes:
+        if isinstance(n, tuple):
+            if n[0] == "typed":
+                out.add(n[2])
+            elif n[0] == "tag":
+                out |= _typed(n[2])
+            elif n[0] in ("plural", "select"):
+                for sub in n[2].values():
+                    out |= _typed(sub)
+    return out
+
+
+def own(messages: dict[str, str], program: str, types) -> dict[str, str]:
+    """A program's codes of the file: those with no program's prefix, and its own with the
+    prefix left off; only the templates whose types it writes, so a code it cannot make words of
+    is no code of its."""
+    out: dict[str, str] = {}
+    for code, template in messages.items():
+        family, _, rest = code.partition(".")
+        if family not in PROGRAMS:
+            out.setdefault(code, template)
+        elif family == program:
+            out[rest] = template
+    return {c: t for c, t in out.items() if _typed(parse(t)) <= {"number", *types}}
+
+
+TABLE_FILE = table_file()
 _DATA = json.loads(TABLE_FILE.read_text())
-TABLE: dict[str, str] = _DATA["messages"]
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 
@@ -32,7 +76,9 @@ def _date(value: Any, style: str | None) -> str:
 
 # The one tag, as the server's: a field's message opens with its subject (S17.3.11); and the one
 # type, an email's day (`mail_templates`).
-MESSAGES = Messages(TABLE, types={"date": _date}, tags=_DATA["tags"])
+TYPES = {"date": _date}
+TABLE: dict[str, str] = own(_DATA["messages"], PROGRAM, TYPES)
+MESSAGES = Messages(TABLE, types=TYPES, tags=_DATA["tags"])
 
 
 def _given(values: dict[str, Any] | None) -> dict[str, Any]:

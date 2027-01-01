@@ -91,7 +91,7 @@ step "pytest (the ui-kit's pages)" py python -m pytest -n 2 "$WEB/ui/kit/tests/"
 fi
 if want static; then
 timing=static
-step "OpenAPI and typedef drift" py python -m moolakata.contract check
+step "OpenAPI, typedef and browser message drift" py python -m moolakata.contract check
 # Each part of the first paints (the frame, the grid, each screen's own), its change from
 # first-screen.json and its backstop (S17.3.4), printed for the run's log; test_first_screen is
 # what holds them.

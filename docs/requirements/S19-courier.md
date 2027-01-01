@@ -281,11 +281,9 @@ takes back only a plain answer it checks.
       4. **How it is built**: forms Courier renders itself, with no JavaScript, from the
          standard library's HTTP server and `ssl`; its stylesheet uses the app's color and type
          tokens, light and dark as the browser prefers, held equal to them by a test. Its
-         messages (a refusal, a notice, what a command did) and Courier's refusals that reach
-         Settings › Courier come from the message table by code (S17.3.11): a refusal in its
-         form (R3.11), no contraction, US English, no product name as a noun. Its page text and
-         its commands' help are text of its code (S17.3.11), held to the same spelling and no
-         contraction.
+         messages (a refusal, a notice, what a command did, not its page text or help) and the
+         refusals that reach Settings › Courier come from the message table by code (S17.3.11):
+         a refusal in its form (R3.11), no contraction, US English, no product name as a noun.
 6. **Credentials**: the secrets Courier's jobs need, and none the server keeps.
    1. **Which**: a price source's key (S4.2.3), the SMTP password (S16.2) and a Bitcoin node's
       RPC password (S1.6.2.2). Each is a setting of the server's, kept by Courier.

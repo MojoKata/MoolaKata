@@ -1,8 +1,8 @@
 // A message's words (requirements S17.3.11): made only here, by the formatter (messages.js,
-// copied from agents/ at its pin) from the message table. The browser loads the table's
-// codes it refuses with itself (messages.json); a server's refusal comes with its words in
-// pieces, made from the server's part of the table, so its templates never load with a first
-// paint (S17.3.4). A call site names a code and its values, never words. The project's own
+// copied from agents/ at its pin) from the message table. The browser loads the codes it names
+// itself (messages.json, made from the one message file by web/dev.sh codegen); a server's
+// refusal comes with its words in pieces, made on the server, so its templates never load with
+// a first paint (S17.3.4). A call site names a code and its values, never words. The project's own
 // types are written as the server's words.py writes them, so both make the same words:
 // {a, money} ($1,234.50; styles whole, signed, signed-whole), {d, date} (Oct 14, 2026; style
 // month, Oct 2026; style day, Oct 14), {l, list} (entries, each a code and its values: a, b

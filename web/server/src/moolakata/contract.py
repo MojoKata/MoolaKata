@@ -1,5 +1,6 @@
 """The generated contract (requirements R3.9, S17.5): the OpenAPI document comes from the
-routes, and the browser app's JSDoc types and its drafts' fields (S17.3.9.2) come from it.
+routes, and the browser app's JSDoc types and its drafts' fields (S17.3.9.2) come from it; the
+browser's own message codes (kit/messages.json) come from the one message file (S17.3.11).
 `web/check` fails when any of the files is out of date.
 
     python -m moolakata.contract write    regenerate the files (web/dev.sh codegen)
@@ -160,9 +161,31 @@ def problem_codes() -> list[str]:
                 for k in node.keywords:
                     if k.arg == "without" and isinstance(k.value, ast.Dict):
                         codes.update(v.value for v in k.value.values if isinstance(v, ast.Constant))
-    # The table's statements (an alert's words, an Activity entry's) are no problem's codes.
+    # The table's statements (an alert's words, an Activity entry's) are no problem's codes;
+    # nor is a code of Courier's or the Connector's that the server only reads their refusals
+    # by (one message file, S17.3.11): it names those, but never answers with one.
     refusals = {c for c in words.TABLE if not c.startswith(words.STATEMENTS)}
-    return sorted(codes | set(HANDLER_CODES) | (refusals & literals))
+    return sorted(codes | set(HANDLER_CODES) | (refusals & (literals - _theirs())))
+
+
+def _theirs() -> set[str]:
+    """The codes only Courier or the Connector says, as their code names them (read from the
+    checkout): not a code whose words differ between the server and them (theirs takes their
+    prefix, the bare one is the server's), nor one the browser says too."""
+    import ast
+
+    from . import words
+    from .dev import uimessages
+
+    out: set[str] = set()
+    for package in ("courier/moolakata_courier", "connector/moolakata_connector"):
+        for path in (paths.ROOT / package).rglob("*.py"):
+            for node in ast.walk(ast.parse(path.read_text())):
+                if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                    out.add(node.value)
+    every = json.loads(words.TABLE_FILE.read_text())["messages"]
+    twins = {c.partition(".")[2] for c in every if c.partition(".")[0] in words.PROGRAMS}
+    return out - twins - set(uimessages.scan()[0])
 
 
 def _problems(doc: dict) -> None:
@@ -460,11 +483,14 @@ def fields_js(doc: dict | None = None) -> str:
 
 def main(argv: list[str]) -> int:
     command = argv[1] if len(argv) > 1 else ""
+    from .dev import uimessages
+
     doc = openapi_document()
     wanted = {
         OPENAPI_FILE: openapi_json(doc),
         TYPES_FILE: types_js(doc),
         FIELDS_FILE: fields_js(doc),
+        uimessages.OUT: uimessages.file_text(),
     }
     if command == "write":
         for path, text in wanted.items():

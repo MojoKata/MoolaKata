@@ -54,19 +54,19 @@ def vetted(host: str, port: int) -> list[str]:
     goes to an address checked, never a second lookup's."""
     answers = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
     if not answers:
-        raise EgressRefused("host-unresolved", host=host)
+        raise EgressRefused("connection.host-unresolved", host=host)
     addrs: list[str] = []
     for *_, sa in answers:
         ip = ipaddress.ip_address(sa[0].split("%")[0])
         if ip.version != 4 or sa[0] in addrs:
             continue
         if ip in METADATA or (ip.is_loopback and not LOOPBACK_OK) or ip.is_link_local:
-            raise EgressRefused("host-refused", host=host, ip=str(ip), kind="never")
+            raise EgressRefused("connection.host-refused", host=host, ip=str(ip), kind="never")
         if ip.is_unspecified or ip.is_multicast or ip.is_reserved:
-            raise EgressRefused("host-refused", host=host, ip=str(ip), kind="not-host")
+            raise EgressRefused("connection.host-refused", host=host, ip=str(ip), kind="not-host")
         addrs.append(sa[0])
     if not addrs:
-        raise EgressRefused("host-no-ipv4", host=host)
+        raise EgressRefused("connection.host-no-ipv4", host=host)
     return addrs
 
 
@@ -95,7 +95,7 @@ class Egress:
 
     def check(self, host: str) -> None:
         if host.lower() not in self.allowed:
-            raise EgressRefused("host-not-reached", host=host)
+            raise EgressRefused("connection.host-not-reached", host=host)
 
 
 @dataclass
@@ -149,7 +149,7 @@ class Transport:
         host = u.hostname or ""
         self.egress.check(host)
         if u.scheme != "https":
-            raise EgressRefused("address-not-https", address=url)
+            raise EgressRefused("connection.address-not-https", address=url)
         ctx = ssl.create_default_context()
         if pins is not None:
             ctx.check_hostname = False
@@ -190,13 +190,13 @@ class Transport:
             r = conn.getresponse()
             body = r.read(MAX_ANSWER + 1)
             if ended.is_set():
-                raise SlowAnswer("answer-too-slow", host=host, limit=DEADLINE)
+                raise SlowAnswer("connection.answer-too-slow", host=host, limit=DEADLINE)
             if len(body) > MAX_ANSWER:
-                raise EgressRefused("answer-too-large", host=host, most=MAX_ANSWER >> 20)
+                raise EgressRefused("connection.answer-too-large", host=host, most=MAX_ANSWER >> 20)
             return Answer(r.status, {k: v for k, v in r.getheaders()}, body, cert)
         except OSError, http.client.HTTPException:
             if ended.is_set():
-                raise SlowAnswer("answer-too-slow", host=host, limit=DEADLINE) from None
+                raise SlowAnswer("connection.answer-too-slow", host=host, limit=DEADLINE) from None
             raise
         finally:
             timer.cancel()

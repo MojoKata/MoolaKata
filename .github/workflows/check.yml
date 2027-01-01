@@ -80,7 +80,7 @@ jobs:
         run: |
           if [ "$GITHUB_EVENT_NAME" != pull_request ]; then echo "server=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed"
-          if grep -qE '^(web/server/|web/check$|web/dev\.sh$|web/pins$|web/install/|\.github/workflows/check\.yml$)' "$RUNNER_TEMP/changed"; then
+          if grep -qE '^(web/server/|messages/|web/check$|web/dev\.sh$|web/pins$|web/install/|\.github/workflows/check\.yml$)' "$RUNNER_TEMP/changed"; then
             echo "server=true" >> "$GITHUB_OUTPUT"
           else
             echo "server=false" >> "$GITHUB_OUTPUT"
