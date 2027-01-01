@@ -321,7 +321,6 @@ AROUND_VALUES = {
     ("screens/projections.js", "when school starts in"),  # an education answer worked out
     ("screens/projections.js", "Taxes on withdrawals and RMDs"),  # a result worked out (S6.5.5)
     ("screens/settings.js", "Do you have the recovery phrase?"),  # a question, Yes and No
-    ("screens/settings.js", "the database ("),  # what the key encrypts, counted
     ("screens/signin.js", "has an account here"),  # the answer to Send
     ("screens/signin.js", "can ask for an account"),  # the answer to Request Account
     ("screens/taxes.js", "past a qualifying child's age"),  # who a copy left out, and why
@@ -400,6 +399,7 @@ KEPT = {
     ("screens/portfolios.js", "Your accounts, and shared"): "what the portfolio holds",
     ("screens/projections.js", "saving … a month"): "a result worked out",
     ("screens/settings.js", "· needed by"): "a previous key's state: what still needs it",
+    ("screens/settings.js", "… …: set aside"): "the last re-encryption's state: what it set aside",
     ("screens/transaction-dialog.js", "left out: counts"): "the transaction's state in a budget",
 }
 

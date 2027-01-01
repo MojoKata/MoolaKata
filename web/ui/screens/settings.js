@@ -516,8 +516,12 @@ function Prices() {
           `
           : null}${v.unknownElsewhere
           ? v.unknown.length
-            ? html`<p class="small dim">and ${v.unknownElsewhere} more in unshared accounts</p>`
-            : html`<p class="small dim">${v.unknownElsewhere} in unshared accounts</p>`
+            ? html`<p class="small dim">${
+              msg.text('label.unknown-elsewhere', { more: 'yes', n: v.unknownElsewhere })
+            }</p>`
+            : html`<p class="small dim">${
+              msg.text('label.unknown-elsewhere', { more: 'no', n: v.unknownElsewhere })
+            }</p>`
           : null}
       `
       : null
@@ -682,7 +686,9 @@ function AddSource({ close, sources }) {
       ${
             chosen
               ? html`<p class="small dim">${chosen.terms}${
-                chosen.termsChecked ? ` Terms checked ${date(chosen.termsChecked)}.` : ''
+                chosen.termsChecked
+                  ? ' ' + msg.text('label.terms-checked', { on: chosen.termsChecked })
+                  : ''
               }
         ${
                 chosen.keyUrl
@@ -1085,7 +1091,7 @@ function EmailSection() {
   const [typed, setTyped] = useState('');
   const test = useSubmit(async () => {
     const r = await api.post('/settings/email/test');
-    toast(`Test email sent to ${r.to}`);
+    toast(msg.text('result.test-email-sent', { to: r.to }));
   });
   if (res.error || s.error) return html`<${Failed} error=${res.error || s.error} />`;
   if (!v || !rec) return html`<${Loading} />`;
@@ -1240,21 +1246,25 @@ function outboxColumns(fmt, away, open) {
       return html`<${StatePill} tone="info" why=${why}>kept</${StatePill}>`;
     }
     if (m.state === 'sent') {
-      return html`<${StatePill} tone="ok" why=${`The SMTP server took it ${fmt.moment(m.sentAt)}${
-        m.reply ? `: ${m.reply}` : ''
-      }.`}>sent</${StatePill}>`;
+      return html`<${StatePill} tone="ok" why=${
+        msg.text('state.mail-sent', {
+          at: fmt.moment(m.sentAt),
+          replied: m.reply ? 'yes' : 'no',
+          reply: m.reply ?? '',
+        })
+      }>sent</${StatePill}>`;
     }
     if (m.state === 'failed') {
       return html`<${StatePill} tone="bad" why=${`${m.error || 'Failed'}.`}>failed</${StatePill}>`;
     }
     if (away) {
       // *waiting for Courier* (S16.2): the pill says waiting, its tooltip for whom and why.
-      return html`<${StatePill} tone="warn" why=${`Waiting for Courier: ${away}. It is sent once Courier answers, tried every five minutes until its time runs out.`}>waiting</${StatePill}>`;
+      return html`<${StatePill} tone="warn" why=${
+        msg.text('state.mail-waiting-courier', { away })
+      }>waiting</${StatePill}>`;
     }
     const why = m.tries
-      ? `Tried ${m.tries} ${m.tries === 1 ? 'time' : 'times'} · next at ${
-        fmt.moment(m.nextAt)
-      }: ${m.error}.`
+      ? msg.text('state.mail-tried', { tries: m.tries, at: fmt.moment(m.nextAt), why: m.error })
       : 'Not sent yet: Courier sends it within a few minutes.';
     return html`<${StatePill} tone=${m.tries ? 'warn' : 'info'} why=${why}>waiting</${StatePill}>`;
   };
@@ -1545,10 +1555,15 @@ function BitcoinSection() {
         ? html`
           <div data-help="checked">
             <${Attention} tone=${v.lastError ? 'bad' : 'info'}
-              icon=${html`<${Icon} name=${v.lastError ? 'alert' : 'sync'} />`}>${v.wallets}${' '}
-            wallet${v.wallets === 1 ? '' : 's'} · ${v.lastRun
-              ? html`last checked ${ago(v.lastRun)}${v.lastError ? html`: ${v.lastError}` : ''}`
-              : 'not checked yet'}</${Attention}></div>
+              icon=${html`<${Icon} name=${v.lastError ? 'alert' : 'sync'} />`}>${msg.text(
+                'state.wallets-checked',
+                {
+                  n: v.wallets,
+                  state: v.lastRun ? (v.lastError ? 'failed' : 'checked') : 'unchecked',
+                  ago: v.lastRun ? ago(v.lastRun) : '',
+                  why: v.lastError ?? '',
+                },
+              )}</${Attention}></div>
         `
         : html`
           <div data-help="checked">
@@ -1592,8 +1607,7 @@ function CopiesKept({ close, v }) {
         </${Field}>
       ${fewer
         ? html`
-          <${Attention}>That is fewer than the ${days} days of backups kept: the next backup deletes
-            some, which cannot be undone.</${Attention}>
+          <${Attention}>${msg.text('note.backups-fewer-days', { days })}</${Attention}>
           <${Field} label="Recovery phrase" error=${errAt(save.error, 'phrase')}>
             <${Input} type="secret" value=${words} onInput=${setWords} autocomplete="off"
               autocorrect="off" autocapitalize="off" spellcheck=${false} required />
@@ -1650,9 +1664,11 @@ function Backups() {
           <${Attention} tone=${v.lastError ? 'bad' : 'info'} icon=${html`<${Icon} name=${
             v.lastError ? 'alert' : 'check'
           } />`}>${v.lastRun
-            ? html`Last backup ${fmt.moment(v.lastRun)}${
-              v.lastError ? html`: failed (${v.lastError})` : ': encrypted and verified'
-            }`
+            ? msg.text('state.last-backup', {
+              at: fmt.moment(v.lastRun),
+              failed: v.lastError ? 'yes' : 'no',
+              why: v.lastError ?? '',
+            })
             : 'No backup yet'}</${Attention}>
         <div class="list-item" data-help="directory"><span class="grow dim">Directory</span><code>${v
           .directory}</code></div>
@@ -1982,7 +1998,7 @@ function Keys() {
   const verify = async () => {
     const r = await openDialog(VerifyKey);
     if (r) {
-      toast(`These words open this server's key ${r.fingerprint}: recorded as checked`);
+      toast(msg.text('result.key-verified', { fingerprint: r.fingerprint }));
       res.reload();
     }
   };
@@ -2031,10 +2047,14 @@ function Keys() {
       : null}</h3>
         <div class="list-item"><span class="grow dim">Fingerprint</span><code>${v
           .fingerprint}</code></div>
-        <div class="list-item"><span class="grow dim">Made</span>${fmt.day(v.created)} · ${v
-          .ageDays} days old
+        <div class="list-item"><span class="grow dim">Made</span>${fmt.day(v.created)} · ${msg.text(
+          'label.key-age',
+          { days: v.ageDays },
+        )}
           ${v.reminderMonths
-            ? html`<span class="small dim"> · rotation reminder at ${v.reminderMonths} months</span>`
+            ? html`<span class="small dim"> · ${
+              msg.text('label.rotation-reminder', { months: v.reminderMonths })
+            }</span>`
             : null}
           ${v.reminderDue
             ? html`
@@ -2042,17 +2062,22 @@ function Keys() {
                 why="Older than its rotation reminder.">rotation due</${StatePill}>
             `
             : null}</div>
-        <div class="list-item"><span class="grow dim">Encrypted under it</span>the database (${(v
-          .databaseBytes / 1048576).toFixed(1)} MB), ${v.documents} document file${v.documents === 1
-          ? ''
-          : 's'}, ${v.secrets} secret${v.secrets === 1 ? '' : 's'}</div>
+        <div class="list-item"><span class="grow dim">Encrypted under it</span>${msg.text(
+          'label.encrypted-under-key',
+          {
+            megabytes: (v.databaseBytes / 1048576).toFixed(1),
+            documents: v.documents,
+            secrets: v.secrets,
+          },
+        )}</div>
         <div class="list-item"><span class="grow dim">Previous keys</span>${v.previous.length
           ? html`<span>${
             v.previous.map((/** @type {any} */ p) =>
-              html`<div><code>${p.fingerprint}</code> <span class="small dim">· needed by ${
-                needing(p.fingerprint)
-              } ${needing(p.fingerprint) === 1 ? 'copy' : 'copies'} here${
-                p.removableAfter ? `, and by the host's snapshots until it prunes them` : ''
+              html`<div><code>${p.fingerprint}</code> <span class="small dim">· ${
+                msg.text('label.key-needed-by', {
+                  n: needing(p.fingerprint),
+                  snapshots: p.removableAfter ? 'yes' : 'no',
+                })
               }</span>
             <button type="button" class="btn sm" onClick=${() =>
                 forget(p.fingerprint).catch((e) => toast(e.message))}>Forget</button></div>`
@@ -2071,13 +2096,7 @@ function Keys() {
             : html`<span class="small dim"> none</span>`}
           <div class="small dim">${/** @type {any} */ (cps.data)?.note || ''}</div></div></div>
         <div class="list-item"><div class="grow">Recovery phrase<div class="small dim">${confirmed
-          ? `Last confirmed ${
-            confirmed.how === 'unlock'
-              ? 'by the unlock'
-              : confirmed.how === 'app'
-              ? 'with Verify Key'
-              : 'with moolakata keys verify'
-          } on ${fmt.day(confirmed.at)}.`
+          ? msg.text('state.phrase-confirmed', { how: confirmed.how, on: fmt.day(confirmed.at) })
           : 'Not confirmed since install.'}</div></div>
           ${confirmed
             ? html`<span class="pill ok"><${Icon} name="check" /> confirmed</span>`
@@ -2090,20 +2109,15 @@ function Keys() {
           ? html`
             <div class="list-item" data-help="last-reencryption">
               <div class="grow"><span class="dim">Last re-encryption</span>
-                      <div class="small">${fmt.day(last.finishedAt)}${last.why === 'rotation'
-                        ? ', with a rotation'
-                        : last.why === 'host'
-                        ? ', on the host'
-                        : ', from Settings'}${last.documentsSetAside.length ||
-                          last.secretsSetAside.length
-                        ? html`
-                          ${''}: set aside ${last.documentsSetAside
-                            .length} document files and left ${last
-                            .secretsSetAside
-                            .length} secrets that opened under neither key (the files are in <code
-                          >documents-set-aside/</code> in the data directory)${''}
-                        `
-                        : ': everything opened'}.</div>
+                      <div class="small">${msg.shown('state.last-reencryption', {
+                        on: fmt.day(last.finishedAt),
+                        why: last.why,
+                        aside: last.documentsSetAside.length || last.secretsSetAside.length
+                          ? 'yes'
+                          : 'no',
+                        documents: last.documentsSetAside.length,
+                        secrets: last.secretsSetAside.length,
+                      })}</div>
                       ${last.rotationUnfinished
                         ? html`
                           <div class="mt">
@@ -2142,10 +2156,10 @@ function Keys() {
           ? html`
             <div class="mt" data-help="scheduled">
               <${Attention} tone="info"
-                icon=${html`<${Icon} name="refresh" />`}>A re-encryption${v.scheduled.why ===
-                    'rotation'
-                  ? ', brought by a rotation,'
-                  : ''} waits for the restart</${Attention}>
+                icon=${html`<${Icon} name="refresh" />`}>${msg.text(
+                  'state.reencryption-scheduled',
+                  { why: v.scheduled.why },
+                )}</${Attention}>
             </div>
           `
           : null}${v.lastRestore &&
@@ -2154,10 +2168,12 @@ function Keys() {
           ? html`
             <div class="mt" data-help="after-restore">
               <${Attention} tone="bad"
-                icon=${html`<${Icon} name="alert" />`}>After the restore of${' '}
-              <code>${v.lastRestore.source}</code>: ${v.lastRestore.documentsUnopened.length}${' '}
-              documents' files do not open, ${v.lastRestore.secretsUnopened.length} secrets do not
-              open, ${v.lastRestore.documentsSetAside.length} files set aside</${Attention}></div>
+                icon=${html`<${Icon} name="alert" />`}>${msg.shown('state.restore-unopened', {
+                  source: v.lastRestore.source,
+                  documents: v.lastRestore.documentsUnopened.length,
+                  secrets: v.lastRestore.secretsUnopened.length,
+                  aside: v.lastRestore.documentsSetAside.length,
+                })}</${Attention}></div>
           `
           : null}
         <div class="toolbar mt"><button type="button" class="btn" onClick=${() =>

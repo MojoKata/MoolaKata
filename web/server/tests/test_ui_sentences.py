@@ -13,15 +13,13 @@ UI = paths.UI
 # code around an interpolation is not words: `} else if (`, and an element's attributes after
 # one (`<${Amt} v=${x} signed cents=${false} />`).
 JOINED = re.compile(
-    r"[A-Za-z]+ [a-z]+ \$\{|\}(?:'s)? (?!(?:else|catch|finally|while)\b)[a-z]+ [a-z]+\b(?!=)"
+    r"[A-Za-z]+ [a-z]+ \$\{|\}(?:'s)? (?!(?:else|catch|finally|while)\b)[a-z]+ [a-z]+\b(?![=-])"
 )
 COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
 
 # The files that build sentences still, each with how many, while the sweep moves them.
 SENTENCES: dict[str, int] = {
     "screens/budgets.js": 35,
-    "screens/projections.js": 21,
-    "screens/settings.js": 23,
 }
 
 
@@ -64,5 +62,6 @@ def test_words_joined_to_a_value_are_told_from_a_label_and_a_value():
         "} else if (r.removed) {",
         "<${Amt} v=${x} signed cents=${false} />",
         "<${Avatar} sm name=${a.name} />",
+        "<${ReadValue} text=${x} select data-tip=${y} />",
     ):
         assert not JOINED.search(kept), kept
