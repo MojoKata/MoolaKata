@@ -615,6 +615,140 @@ def test_a_question_is_asked_in_its_own_box_and_confirm_saves(browser, household
     page.close()
 
 
+def _asking(page, asks: list) -> list:
+    """The save stood in for while it asks: a save with no answers refused with `asks`, the
+    server's 409 as its save makes it; one with answers passed on. Each save's answers and its
+    confirm header, in order."""
+    import json
+
+    from moolakata import errors
+
+    asked = errors.problem_body(409, "confirmation-needed", {"of": "save"}, extra={"confirm": asks})
+    sent = []
+
+    def save(route):
+        given = route.request.post_data_json.get("confirmation", [])
+        sent.append((given, route.request.headers.get("x-moolakata-confirm")))
+        if given:
+            return route.fulfill(response=pass_on(route))
+        body = json.dumps(asked, default=str)
+        route.fulfill(status=409, content_type="application/problem+json", body=body)
+
+    page.route("**/ui/api/save", save)
+    return sent
+
+
+# A filed year's gains, moved by a save, as its question names them (S2.8.2).
+FILED = "question.filed-gains-changed"
+MOVED = {"moves": [msg.entry("entry.year-move", year=2025, move="-5")], "n": 1, "deleted": "no"}
+
+
+def _buttons(page, box: str):
+    return page.locator(f"{box} .dialog-ask-buttons button")
+
+
+def test_a_saves_filed_year_question_is_asked_once_and_answered_in_the_save(browser, household):
+    """S2.8.2, S12.15.4, S13.8.11.5: a save that moves a filed year's gains asks it as the
+    save's question, once: Cancel closes it, asks nothing again and sends nothing; answered,
+    the save goes again with the answer in it, never a route's confirm header."""
+    from moolakata import questions
+
+    h = household
+    b = fresh_budget(h, "Asked once")
+    page, problems = opened(browser, h, b)
+    sent = _asking(page, [questions.asked(b["id"], FILED, MOVED)])
+    typed_in(page, "Amount", "150.00", has_text="Car maintenance")
+    box = f'{QUESTION}[data-code="{FILED}"]'
+    page.click(".dialog footer button.primary")
+    wait(page, box, problems)
+    _buttons(page, box).first.click()
+    wait(page, QUESTION, problems, state="detached")
+    expect(page.locator(".dialog")).to_have_count(1)
+    assert sent == [([], None)], "asked once, nothing sent again"
+    page.click(".dialog footer button.primary")
+    wait(page, box, problems)
+    page.locator(f'{box} input[data-code="answer.change-them"]').check()
+    _buttons(page, box).last.click()
+    wait(page, ".dialog", problems, state="detached")
+    answer = {"recordId": b["id"], "code": FILED, "answer": "answer.change-them"}
+    assert sent == [([], None), ([], None), ([answer], None)]
+    assert besides(problems, "409 for") == []
+    page.close()
+
+
+def test_a_series_of_questions_goes_back_and_on_and_escape_cancels_the_series_alone(
+    browser, household
+):
+    """S12.15.4: two questions, a box each. The first of two has Cancel and Next, Next off
+    until one of its answers is chosen; the last has Back, which keeps the answer chosen, and
+    Confirm. Escape cancels the series and leaves the dialog open and unsaved, asking nothing
+    else, and a second one before the box is gone answers nothing again. Asked anew, nothing is
+    chosen; confirmed, the save goes again with each question's answer. The server's questions
+    are stood in for; the save they answer is its own."""
+    from moolakata import questions
+
+    h = household
+    b = fresh_budget(h, "Asked twice")
+    held = {"kept": "yes", "label": "Car maintenance", "held": "200.00"}
+    page, problems = opened(browser, h, b)
+    sent = _asking(page, [questions.asked(b["id"], FILED, MOVED),
+                          questions.asked(b["id"], "question.reserve-ended", held)])  # fmt: skip
+    repair = "Car maintenance"
+    typed_in(page, "Amount", "150.00", has_text=repair)
+    first = f'{QUESTION}[data-code="{FILED}"]'
+    last = f'{QUESTION}[data-code="question.reserve-ended"]'
+    page.click(".dialog footer button.primary")
+    wait(page, first, problems)
+    assert page.locator(first).inner_text().startswith("1 of 2")
+    assert _buttons(page, first).all_inner_texts() == ["Cancel", "Next"]
+    expect(_buttons(page, first).last).to_be_disabled()
+    page.locator(f'{first} input[data-code="answer.change-them"]').check()
+    _buttons(page, first).last.click()
+    wait(page, last, problems)
+    assert page.locator(last).inner_text().startswith("2 of 2")
+    assert _buttons(page, last).all_inner_texts() == ["Back", "Cancel", "Confirm"]
+    _buttons(page, last).first.click()
+    expect(page.locator(f'{first} input[data-code="answer.change-them"]')).to_be_checked()
+    _buttons(page, first).last.click()
+    wait(page, last, problems)
+    # A key other than Escape ends nothing.
+    page.keyboard.press("Tab")
+    expect(page.locator(last)).to_be_visible()
+    # Escape twice in one go, the second before the box is drawn away: the series ends once.
+    page.evaluate("""() => {
+      for (const _ of [1, 2]) {
+        document.activeElement.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      }
+    }""")
+    wait(page, QUESTION, problems, state="detached")
+    expect(page.locator(".dialog")).to_have_count(1)
+    expect(page.get_by_text("Save your changes?")).to_have_count(0)
+    assert sent == [([], None)], "nothing sent again"
+    expect(plan_cell(page, "Amount", has_text=repair)).to_have_text("$150.00")
+    # Asked anew: nothing chosen; answered and confirmed, both answers go with the save.
+    page.click(".dialog footer button.primary")
+    wait(page, first, problems)
+    expect(_buttons(page, first).last).to_be_disabled()
+    page.locator(f'{first} input[data-code="answer.import-it"]').check()
+    _buttons(page, first).last.click()
+    wait(page, last, problems)
+    _buttons(page, last).last.click()
+    wait(page, ".dialog", problems, state="detached")
+    assert sent[-1] == (
+        [
+            {"recordId": b["id"], "code": FILED, "answer": "answer.import-it"},
+            {"recordId": b["id"], "code": "question.reserve-ended", "answer": "answer.change-it"},
+        ],
+        None,
+    )
+    kept = h.cats["Transportation › Car maintenance"]
+    line = next(x for x in plan_of(h, b) if x["categoryId"] == kept)
+    assert float(line["amount"]) == 150
+    assert besides(problems, "409 for") == []
+    page.close()
+
+
 def test_turning_reserves_off_asks_about_their_balances_then_takes_the_targets_off(
     browser, household
 ):

@@ -4,6 +4,7 @@ arrive, the attestation first, each with its length, signed at the end; refused 
 GitHub has no such release or file, or a file is larger than one can be; cut off when what GitHub
 sends is not what it listed; and reaching GitHub's own hosts alone."""
 
+import gzip
 import json
 import re
 from pathlib import Path
@@ -254,6 +255,67 @@ def test_a_hostile_or_failing_github_is_refused_before_anything_is_passed_on(
     _hostile(answer)
     status, _, out, *_ = ask(courier, server, {"version": VERSION, "arch": ARCH})
     assert (status, out["code"]) == (502, why)
+
+
+# One past the ceiling every answer is held to (S19.3.4), and a listing that decodes to that
+# many bytes from a few.
+PAST = egress.MAX_ANSWER + 1
+BOMB = gzip.compress(b"0" * PAST, compresslevel=1)
+
+
+def _listing(**kw):
+    """The release's listing answered as `kw` says, its files as GitHub has them."""
+    return lambda r: httpx.Response(200, **kw) if r.url.host == "api.github.com" else None
+
+
+@pytest.mark.parametrize(
+    ("answer", "code", "values"),
+    [
+        # Past the ceiling by the length it declares, before a byte of it is read,
+        (_listing(headers={"content-length": str(PAST)}, content=b"{}"), "answer-too-large",
+         {"host": "api.github.com", "most": egress.MAX_ANSWER}),
+        # or by what it decodes to, its length unknown until then (sent as it comes, which
+        # httpx reads only when asked);
+        (_listing(headers={"content-encoding": "gzip"}, content=iter([BOMB])), "answer-too-large",
+         {"host": "api.github.com", "most": egress.MAX_ANSWER}),
+        # an encoding Courier does not read.
+        (_listing(headers={"content-encoding": "br"}, content=b"{}"), "encoding-refused",
+         {"host": "api.github.com", "coding": "br"}),
+    ],
+)  # fmt: skip
+def test_a_listing_courier_does_not_read_is_refused_by_its_own_code(
+    courier, github, answer, code, values
+):
+    """S19.7.4, S17.3.11: GitHub was reached, and its answer is refused for what it is, never
+    said as GitHub not reached."""
+    server, _ = github
+    _hostile(answer)
+    status, _, out, *_ = ask(courier, server, {"version": VERSION, "arch": ARCH})
+    assert (status, out["code"], out["values"]) == (502, code, values)
+
+
+def test_an_attestation_past_its_ceiling_as_it_arrives_is_refused_by_its_own_code(
+    courier, github, monkeypatch
+):
+    """S19.7.4: GitHub lists the attestation under its ceiling and sends more, with no length;
+    the bytes past the ceiling refuse it, nothing passed on."""
+    server, _ = github
+    monkeypatch.setattr(release, "MAX_ATTESTATION", 100)
+    GitHub.listed = {PROOF: 50}
+
+    def unsized(r):
+        if not r.url.host.startswith("release-assets") or not r.url.path.endswith(".json"):
+            return None
+        return httpx.Response(200, content=iter([b"x" * 101]))
+
+    _hostile(unsized)
+    status, _, out, *_ = ask(courier, server, {"version": VERSION, "arch": ARCH})
+    host = "release-assets.githubusercontent.com"
+    assert (status, out["code"], out["values"]) == (
+        502,
+        "answer-too-large",
+        {"host": host, "most": 100},
+    )
 
 
 def test_an_address_github_does_not_answer_from_is_never_reached(courier, github, monkeypatch):

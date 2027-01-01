@@ -88,6 +88,28 @@ def test_stop_following_makes_an_active_plan_a_scenario_again(browser, household
     page.close()
 
 
+def test_make_active_refused_for_another_reason_says_why_and_stays_open(browser, household):
+    """S6.7.1: Make Active refused for a reason other than a plan made active meanwhile (the
+    scenario deleted elsewhere while its dialog was open): the dialog says the server's
+    words and stays open, and nothing is made active."""
+    h = household
+    on = {"kind": "accounts", "ids": [h.extra["savings"]["id"]]}
+    goal = {"target": 50000, "date": "2030-01-01", "monthly": 0, "fees": 0.1}
+    p = made(make(h.c, "Prjct", name="Cov plan deleted meanwhile", goal="savings", builtOn=on,
+                  inputs=goal))  # fmt: skip
+    page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#f-fees")
+    page.click('.toolbar button:has-text("Make Active")')
+    wait(page, ".dialog footer button.primary:enabled", problems)
+    made(remove(h.c, "Prjct", projection(h, p["id"]), confirm=True))
+    refused = h.c.post(f"/ui/api/projections/{p['id']}/activate")
+    assert refused.status_code == 404, refused.text
+    page.click('.dialog footer button:has-text("Make Active")')
+    wait(page, f'.dialog:has-text("{refused.json()["detail"]}")', problems)
+    expect(page.locator(".dialog")).to_have_count(1)
+    assert [x for x in problems if "404" not in x] == []
+    page.close()
+
+
 def test_the_rebaseline_question_closed_unanswered_runs_nothing(browser, household):
     """S6.7.4: an active plan's inputs changed ask whether its baseline moves; closing the
     question unanswered leaves the plan as it was."""

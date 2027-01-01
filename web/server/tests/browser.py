@@ -170,7 +170,13 @@ socket = "{tmp / "run" / "sock"}"
             pytest.fail(f"server exited: {(tmp / 'server.log').read_text()}")
         return False
 
-    eventually(up, timeout=60, what=f"the server up at {base}")
+    try:
+        eventually(up, timeout=60, what=f"the server up at {base}")
+    except BaseException:
+        # One that never answered is stopped, not left running after the run.
+        proc.kill()
+        proc.wait(timeout=8)
+        raise
     return base, proc, key
 
 

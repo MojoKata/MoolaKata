@@ -162,6 +162,18 @@ def test_every_template_makes_words():
         assert texts.text(code, values), code
 
 
+def test_an_emails_day_is_written_as_the_servers_and_a_style_it_has_not_is_refused():
+    """{d, date}: a day in ISO form as the server writes one (an access token's end, S19.9);
+    a style Courier's type has not (the server's month, a long form) is refused when the words
+    are made, never written in some other form."""
+    types = {"date": texts._date}
+    day = {"d": "2026-12-28"}
+    assert messages.format_template("until {d, date}", day, types=types) == "until Dec 28, 2026"
+    for style in ("month", "long"):
+        with pytest.raises(ValueError, match=f"no date style '{style}'"):
+            messages.format_template(f"{{d, date, {style}}}", day, types=types)
+
+
 def test_a_value_is_given_as_the_formatter_takes_it():
     """A number or text as it is; anything else (an exception's name, a None, a yes or no) as
     its text; an answer carries a decimal as its text."""

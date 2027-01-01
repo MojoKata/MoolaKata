@@ -2,9 +2,44 @@
 // pickers and questions, and its fields, by import() at the first quiet moment once a screen has
 // drawn, so they are usually there before their first use; a use that comes sooner loads them
 // at once and waits for them.
+import { signal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
 import { html } from './html.js';
+import { Icon } from '../kit/icon.js';
 import { Skeleton } from '../kit/skeleton.js';
+
+/**
+ * A screen or a part whose module did not load (S17.3.4): the browser keeps a failed import()
+ * for the page's life, so it says so in its place, and Reload loads the page again. Its words
+ * are the table's, whose module is no part of the frame's first paint: almost always loaded by
+ * then (every screen has it), else Reload stands alone.
+ * @param {{ screen?: boolean }} p
+ */
+export function NotLoaded({ screen = false }) {
+  const [words, setWords] = useState('');
+  useEffect(() => {
+    import('../kit/words.js').then(
+      (msg) => setWords(msg.text('module-not-loaded', { what: screen ? 'screen' : 'part' })),
+      () => {},
+    );
+  }, []);
+  return html`
+    <div class="notice bad" role="alert" data-code="module-not-loaded">
+      <${Icon} name="alert" />
+      <div class="grow">${words}</div>
+      <button type="button" class="btn sm" onClick=${() => location.reload()}>Reload</button>
+    </div>
+  `;
+}
+
+/**
+ * A screen's module, loaded by import() on its first visit (`lazy`'s loader): one that does not
+ * load draws NotLoaded in the screen's place.
+ * @param {() => Promise<any>} load
+ */
+export function screenModule(load) {
+  return () => load().catch(() => ({ default: () => html`<${NotLoaded} screen />` }));
+}
 
 /**
  * @typedef {{ dialog: typeof import('../kit/dialog.js'), menu: typeof import('../kit/menu.js'),
@@ -27,15 +62,25 @@ export function loadHosts() {
     import('../kit/picker.js'),
     import('../kit/confirm.js'),
     import('../kit/questions.js'),
-  ]).then(([dialog, menu, picker, confirm, questions]) => ({
-    dialog,
-    menu,
-    picker,
-    confirm,
-    questions,
-  }));
+  ]).then(
+    ([dialog, menu, picker, confirm, questions]) => ({
+      dialog,
+      menu,
+      picker,
+      confirm,
+      questions,
+    }),
+    (e) => {
+      // Kept failed by the browser for the page's life: the frame says so (`hostsFailed`).
+      hostsFailed.value = true;
+      throw e;
+    },
+  );
   return loading;
 }
+
+/** Whether the kit's overlays did not load: no dialog, menu or picker opens until a reload. */
+export const hostsFailed = signal(false);
 
 /**
  * The kit's `openMenu`, for a screen: the menus load after the first paint, so a press before
@@ -77,10 +122,17 @@ export function whenIdle(fn) {
  */
 export function loadLater(more = []) {
   whenIdle(() => {
-    loadHosts();
+    loadHosts().catch(() => {}); // said by the frame (`hostsFailed`)
     for (const load of more) load().catch(() => {});
   });
 }
+
+/**
+ * A part's kind (`later`): as given, else a dialog's by its name, else a card.
+ * @param {string} name @param {{ kind?: 'grid' | 'card' | 'dialog' | 'lines' | null }} o
+ */
+const kindOf = (name, o) =>
+  o.kind === undefined ? (/Dialog$/.test(name) ? 'dialog' : 'card') : o.kind;
 
 /** How many modules load ahead of their use just now (`later`). */
 let preloading = 0;
@@ -118,13 +170,26 @@ export function later(load, name, o = {}) {
       if (!drawn) get().then(() => ready(false), () => ready(true));
     }, []);
     if (got) return html`<${got} ...${props} />`;
+    // Its module did not load, and the browser keeps that for the page's life: said in its
+    // place, a dialog's in a dialog's frame, which Close takes away.
+    if (failed && kindOf(name, o) === 'dialog') {
+      return html`
+        <div class="scrim">
+          <div class="dialog" role="dialog" aria-label="Not loaded">
+            <${NotLoaded} />
+            <footer><button type="button" class="btn" onClick=${() =>
+              props.close?.()}>Close</button></footer>
+          </div>
+        </div>
+      `;
+    }
+    if (failed) return html`<${NotLoaded} />`;
     // Its skeleton is the busy marker while its module loads (S17.3.4), so a page waiting to
     // settle (moolakata.dev.settled: the browser tests, S17.5.8, and the generated mockup's
     // crawl, S12.9) waits for what the module asks for once it is here; an import() is no fetch
     // it counts. A dialog's is in a dialog's frame; a part with no size of its own is marked
     // busy, drawing nothing.
-    if (failed) return null;
-    const kind = o.kind === undefined ? (/Dialog$/.test(name) ? 'dialog' : 'card') : o.kind;
+    const kind = kindOf(name, o);
     return kind ? html`<${Skeleton} kind=${kind} />` : html`<span hidden aria-busy="true"></span>`;
   }
   Later.load = get;

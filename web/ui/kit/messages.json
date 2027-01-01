@@ -48,6 +48,7 @@
     "link-invalid": "<subject>Address</subject> must be a web address starting with https:// or http://",
     "link-too-long": "<subject>Address</subject> must be at most {most, number} characters",
     "linked-window-failed": "Window not drawn: version {release} could not draw it (reload the page)",
+    "module-not-loaded": "{what, select, screen {Screen} other {Part of the page}} not loaded: the connection to the server dropped while it came (reload the page)",
     "month-day-unread": "<subject>Date</subject> must be the month, then the day, such as 06-05",
     "name-taken": "<subject>Name</subject> must be one none of your sets has",
     "note-doc-too-long": "<subject>Note</subject> must be at most {most, number} characters",

@@ -262,7 +262,8 @@ def test_one_an_account_is_shared_with_sees_whose_it_is_and_counts_it_or_not(
 
 def test_a_brokerage_statements_holdings_are_checked_on_the_reconcile_tab(browser, household):
     """S1.3.3.8: the latest statement's positions against what is held: matching, or over,
-    with the basis the statement gives."""
+    with the basis the statement gives; one matched to no instrument is named by the
+    statement's own words and not matched."""
     h = household
     brk = account(h, "Cov checked", "brokerage", institution="Charles Schwab")
     for sym, qty, price in (("VTI", "22", "290.00"), ("SCHD", "101", "27.50")):
@@ -277,7 +278,15 @@ def test_a_brokerage_statements_holdings_are_checked_on_the_reconcile_tab(browse
         "periodStart": review["periodStart"],
         "periodEnd": review["periodEnd"],
         "endingValue": review["summary"]["ending"],
-        "positions": [{k: p.get(k) for k in keys} for p in review["positions"]],
+        "positions": [{k: p.get(k) for k in keys} for p in review["positions"]]
+        + [
+            {
+                "label": "US TREASURY NOTE 4.25% 08/2027",
+                "quantity": "10",
+                "price": "99.50",
+                "marketValue": "995.00",
+            }
+        ],
         "rows": [],
     }
     r = h.c.post(f"/ui/api/imports/{review['uploadId']}/brokerage", json=body)
@@ -291,7 +300,76 @@ def test_a_brokerage_statements_holdings_are_checked_on_the_reconcile_tab(browse
     schd = card.locator(".list-item", has_text="SCHD")
     assert schd.locator(".pill").inner_text() == "1.0 over"
     assert "basis on the statement" in schd.inner_text()
+    note = card.locator(".list-item", has_text="US TREASURY NOTE")
+    assert note.locator(".pill").inner_text() == "not matched"
+    assert "statement 10.0 · ledger not held" in " ".join(note.inner_text().split())
     assert problems == []
+    page.close()
+
+
+def test_the_balance_checks_are_filtered_by_whether_each_matches(browser, household):
+    """S1.11.3, S12.20.17.5: the Check column filters by its two choices, Matches and
+    Difference: checking one keeps the checks that do, Negate the others."""
+    h = household
+    acct = account(h, "Cov checks filtered", institution="Filter CU")
+    imported(h, acct, "checks.csv", b"Date,Description,Amount,Balance\n"
+                                    b"2026-09-01,Pay,100.00,100.00\n"
+                                    b"2026-09-02,Shop,-10.00,95.00\n"
+                                    b"2026-09-03,Cafe,-5.00,85.00\n")  # fmt: skip
+    path = f"/ui/accounts/{acct['id']}/reconcile"
+    label = "Balances the institution reported, and the ledger's"
+    page, problems = signed_in(browser, h, path, f'[role=grid][aria-label="{label}"]')
+    grid = page.get_by_role("grid", name=label)
+    rows = grid.locator(".grid-item > .grid-row:not(.loading)")
+    matching, differing = rows.filter(has_text="matches"), rows.filter(has_text="difference")
+    expect(matching).not_to_have_count(0)
+    expect(differing).not_to_have_count(0)
+    grid.locator(".grid-hcell", has_text="Check").locator(".grid-hmenu").click()
+    page.get_by_role("menu").first.get_by_role("menuitemcheckbox", name="Filter").hover()
+    sub = page.get_by_role("menu", name="Filter")
+    checks = sub.get_by_role("menuitemcheckbox")
+    assert checks.all_inner_texts() == ["Matches", "Difference", "Negate"]
+    sub.get_by_role("menuitemcheckbox", name="Difference").click()
+    expect(grid.locator(".grid-funnel")).to_have_count(1)
+    expect(matching).to_have_count(0)
+    expect(differing).not_to_have_count(0)
+    sub.get_by_role("menuitemcheckbox", name="Negate").click()
+    expect(differing).to_have_count(0)
+    expect(matching).not_to_have_count(0)
+    assert problems == []
+    page.close()
+
+
+def test_a_statement_overdue_offers_an_import_and_todays_balance(browser, household):
+    """S1.11.2, S1.11.7.3: the next statement overdue, the tab says so with Import, which
+    opens the import dialog, and Type Today's Balance, which opens its own. The server's word
+    that it is overdue is stood in for."""
+    import json
+
+    from browser import pass_on
+
+    h = household
+    acct = account(h, "Cov overdue", institution="Late CU")
+
+    def overdue(route):
+        got = pass_on(route)
+        route.fulfill(response=got, body=json.dumps({**got.json(), "needsAnchor": True}))
+
+    page, problems = signed_in(browser, h, "/ui/accounts", "main")
+    page.route(f"**/ui/api/accounts/{acct['id']}/reconcile*", overdue)
+    page.goto(h.base + f"/ui/accounts/{acct['id']}/reconcile")
+    notice = page.locator(".notice.attention", has_text="Statement overdue")
+    notice.wait_for()
+    notice.get_by_role("button", name="Import", exact=True).click()
+    wait(page, ".dialog input[type=file]", problems)
+    page.locator(".dialog").get_by_role("button", name="Close").click()
+    wait(page, ".dialog", problems, state="detached")
+    notice.get_by_role("button", name="Type Today's Balance").click()
+    wait(page, '.dialog #dialog-title:text-is("Type Today\'s Balance")', problems)
+    page.locator(".dialog footer [data-cancel]").click()
+    wait(page, ".dialog", problems, state="detached")
+    assert problems == []
+    page.unroute_all(behavior="ignoreErrors")
     page.close()
 
 

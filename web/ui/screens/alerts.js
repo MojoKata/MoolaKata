@@ -50,9 +50,8 @@ export default function Alerts() {
             a.openedAt,
           )}${a
               .resolvedAt
-            ? ` · resolved ${fmt.moment(a.resolvedAt)}${
-              a.resolution ? ': ' + plainSaid(a.resolution) : ''
-            }`
+            // Every alert resolved keeps why (S12.11.2: cleared, or the fix made from it).
+            ? ` · resolved ${fmt.moment(a.resolvedAt)}: ${plainSaid(a.resolution)}`
             : ''}</div></div>
         ${a.resolvedAt
           ? html`<span class="pill ok">resolved</span>`

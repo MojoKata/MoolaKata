@@ -93,6 +93,34 @@ def row(server, **kw) -> str:
         return r.id
 
 
+def test_two_unpairs_at_once_end_the_pairing_once(server, monkeypatch):
+    """S19.5.5: while Courier is told to unpair, another admin's Unpair ends the pairing: the
+    first ends nothing again, so the pairing is ended once, by the one who ended it."""
+    from conftest import make_user
+    from sqlalchemy import select
+
+    from moolakata.store.entities.core import Activity
+
+    rid = row(server, confirmedAt=clock.now(), confirmedById=SYSTEM)
+    other = make_user(server, "other").id
+    told = []
+
+    def call(srv, where, name, body, *a, **kw):
+        assert name == "unpair"
+        told.append(where)
+        if len(told) == 1:
+            assert manage.unpair(server, other) is True  # the other admin's, meanwhile
+        return {}, None
+
+    monkeypatch.setattr(manage.client, "call", call)
+    assert manage.unpair(server, SYSTEM) is True and len(told) == 2
+    with server.db.read(unscoped="test") as s:
+        r = s.get(Courier, rid)
+        assert (r.state, r.endedById) == ("ended", other)
+        kinds = select(Activity.actorId).where(Activity.kind == "courier.unpaired")
+        assert s.scalars(kinds).all() == [other]
+
+
 def test_nothing_is_answered_from_a_paired_couriers_address(server, monkeypatch):
     from moolakata.ui import prices
 
@@ -587,3 +615,14 @@ def test_a_box_courier_cannot_take_now_waits_and_one_it_did_not_file_is_said(ser
         answers[:] = [out]
         manage.hand_credentials(server, r)
         assert held() == (False, "answer-invalid", None)
+    # Filed, the answer naming no host: taken, set by the one who sealed it, the host it was
+    # sealed for kept.
+    keep(at + dt.timedelta(minutes=3))
+    answers[:] = [
+        lambda body: {"setting": "smtpPassword", "filed": True, "sealedAt": body["sealedAt"]}
+    ]
+    assert manage.hand_credentials(server, r) == {"smtpPassword"}
+    with server.db.read(unscoped="test") as s:
+        c = manage.credential(s, "smtpPassword")
+        assert (c.sealedBox, c.problem, c.setById, c.host) == (None, None, SYSTEM, host)
+        assert c.setAt is not None

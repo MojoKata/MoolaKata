@@ -100,8 +100,10 @@ export async function call(method, path, opts = {}) {
 /**
  * @param {string} method
  * @param {string} path
+ * `ownQuestions`: the caller asks the questions a refusal lists and answers them in its body (the
+ * save, S13.8.11.5), so none is asked here.
  * @param {{ body?: any, version?: number, params?: Record<string, any>, idempotent?: boolean | string,
- *   form?: FormData | Blob, confirmed?: boolean, blob?: boolean }} opts
+ *   form?: FormData | Blob, confirmed?: boolean, blob?: boolean, ownQuestions?: boolean }} opts
  */
 async function send(method, path, opts) {
   // A placeholder base: only the path and query are sent, so this works without an origin.
@@ -149,6 +151,7 @@ async function send(method, path, opts) {
     // A filed year moved: asked once, and sent again confirmed if the person says so.
     if (
       r.status === 409 && err.code === 'confirmation-needed' && !opts.confirmed &&
+      !opts.ownQuestions &&
       (data?.confirm || []).some((/** @type {any} */ q) => q.code === FILED_GAINS)
     ) {
       // Sent again as part of this request: a hold's drain waits for both.
@@ -164,7 +167,7 @@ export const api = {
   get: (path, params) => call('GET', path, { params }),
   /** @param {string} path a file's, its answer a Blob */
   blob: (path) => call('GET', path, { blob: true }),
-  /** @param {string} path @param {any} [body] @param {{ idempotent?: boolean | string, version?: number, params?: Record<string, any>, swap?: boolean }} [o] */
+  /** @param {string} path @param {any} [body] @param {{ idempotent?: boolean | string, version?: number, params?: Record<string, any>, swap?: boolean, ownQuestions?: boolean }} [o] */
   post: (path, body, o = {}) => call('POST', path, { body, ...o }),
   /** @param {string} path @param {any} body @param {number} [version] @param {Record<string, any>} [params] */
   put: (path, body, version, params) => call('PUT', path, { body, version, params }),

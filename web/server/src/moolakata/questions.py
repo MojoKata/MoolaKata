@@ -36,10 +36,6 @@ ANSWERS: dict[str, tuple[str, ...]] = {
 }
 
 
-def answers(code: str) -> tuple[str, ...]:
-    return ANSWERS[code]
-
-
 def asked(
     record_id: str,
     code: str,

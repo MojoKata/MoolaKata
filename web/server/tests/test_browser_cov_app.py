@@ -9,6 +9,7 @@ import json
 
 import pytest
 from browser import pass_on, signed_in, wait
+from playwright.sync_api import expect
 
 from moolakata.dev.waits import until
 
@@ -123,5 +124,143 @@ def test_a_theme_that_follows_the_system_changes_with_it(browser, household):
     until(page, f"{theme} === 'light'")
     page.emulate_media(color_scheme="dark")
     until(page, f"{theme} === 'dark'")
+    assert problems == []
+    page.close()
+
+
+# ---------- a module that did not load (S17.3.4) ----------
+
+# The notice, by its code: its words made from the table when they load, and Reload.
+NOT_LOADED = '[data-code="module-not-loaded"]'
+SCREEN_WORDS = (
+    "Screen not loaded: the connection to the server dropped while it came (reload the page)"
+)
+PART_WORDS = (
+    "Part of the page not loaded: the connection to the server dropped while it came "
+    "(reload the page)"
+)
+
+
+def _cut(page, *patterns: str) -> list:
+    """Each module at `patterns` cut off at every fetch, as a dropped connection does, until
+    `_lift` takes the routes away: each fetch cut, in order."""
+    cut = []
+
+    def answer(route):
+        cut.append(route.request.url)
+        route.abort("internetdisconnected")
+
+    for p in patterns:
+        page.route(p, answer)
+    return cut
+
+
+def _reloaded(page, said, *patterns: str) -> None:
+    """The routes lifted, then the notice's Reload pressed: what the page ran is kept first, as
+    the page's own reload takes its scripts' coverage with it."""
+    import jscoverage
+
+    for p in patterns:
+        page.unroute(p)
+    jscoverage.keep(page)
+    said.get_by_role("button", name="Reload", exact=True).click()
+
+
+def test_a_screen_whose_module_did_not_load_says_so_and_reload_draws_it(browser, household):
+    """The browser keeps a failed import() for the page's life, so a screen whose module was
+    cut off says so in its place, by its code, with Reload; Reload once the connection is back
+    draws the screen."""
+    h = household
+    page, problems = signed_in(browser, h, "/ui/", "main")
+    cut = _cut(page, "**/screens/alerts.js")
+    page.locator(".side").get_by_role("link", name="Alerts").click()
+    said = page.locator(f"main {NOT_LOADED}")
+    expect(said).to_contain_text(SCREEN_WORDS)
+    assert len(cut) == 1, "fetched once: the browser keeps the failure"
+    _reloaded(page, said, "**/screens/alerts.js")
+    wait(page, 'main .card h3:text-is("Open")', problems)
+    expect(page.locator(NOT_LOADED)).to_have_count(0)
+    assert problems == []
+    page.close()
+
+
+def test_a_notice_whose_words_do_not_load_either_is_reload_alone(browser, household):
+    """The notice's words come from the table, loaded when it is drawn; a page whose table was
+    cut off too draws Reload alone, and Reload draws the screen."""
+    h = household
+    page, problems = signed_in(browser, h, "/ui/", "main")
+    both = ("**/screens/alerts.js", "**/kit/words.js")
+    _cut(page, *both)
+    page.goto(h.base + "/ui/alerts")
+    said = page.locator(f"main {NOT_LOADED}")
+    said.get_by_role("button", name="Reload", exact=True).wait_for()
+    expect(said.locator(".grow")).to_have_text("")
+    _reloaded(page, said, *both)
+    wait(page, 'main .card h3:text-is("Open")', problems)
+    assert [p for p in problems if "Failed to fetch dynamically imported" not in p] == []
+    page.close()
+
+
+def test_a_tab_whose_module_did_not_load_says_so_in_its_place(browser, household):
+    """A part loaded after the first paint (an account's Reconcile tab) whose module was cut
+    off says so in its place, the rest of the screen as it is; Reload draws it."""
+    h = household
+    page, problems = signed_in(browser, h, "/ui/", "main")
+    _cut(page, "**/screens/account-reconcile.js")
+    page.goto(f"{h.base}/ui/accounts/{h.checking['id']}/reconcile")
+    said = page.locator(f"main {NOT_LOADED}")
+    expect(said).to_contain_text(PART_WORDS)
+    expect(page.locator("main .tabs")).to_be_visible()
+    _reloaded(page, said, "**/screens/account-reconcile.js")
+    wait(page, 'main h3:has-text("Balance Checks")', problems)
+    assert problems == []
+    page.close()
+
+
+def test_a_dialog_whose_module_did_not_load_says_so_in_a_dialogs_frame(browser, household):
+    """A dialog loaded at its use (a projection's Share) whose module was cut off says so in a
+    dialog's frame, which Close takes away; opened again it says so again, and its Reload
+    draws the page, where the dialog opens."""
+    h = household
+    retire = h.extra["retire"]
+    # Cut before the screen opens: its dialogs' modules load ahead, at its first quiet moment.
+    page, problems = signed_in(browser, h, "/ui/", "main")
+    _cut(page, "**/components/share.js")
+    page.goto(f"{h.base}/ui/projections/{retire['id']}")
+    wait(page, "text=Retire at 62", problems)
+    share = page.get_by_role("button", name="Share", exact=True)
+    frame = page.get_by_role("dialog", name="Not loaded")
+    share.click()
+    expect(frame.locator(NOT_LOADED)).to_contain_text(PART_WORDS)
+    frame.get_by_role("button", name="Close", exact=True).click()
+    expect(frame).to_have_count(0)
+    share.click()
+    said = frame.locator(NOT_LOADED)
+    expect(said).to_contain_text(PART_WORDS)
+    _reloaded(page, said, "**/components/share.js")
+    wait(page, "text=Retire at 62", problems)
+    page.get_by_role("button", name="Share", exact=True).click()
+    wait(page, ".dialog", problems)
+    expect(frame).to_have_count(0)
+    assert problems == []
+    page.close()
+
+
+def test_the_overlays_whose_modules_did_not_load_say_so_where_the_toasts_are(browser, household):
+    """The kit's dialogs, menus and pickers, loaded at the first quiet moment, cut off (the
+    menus' module): none opens until a reload, said where the toasts are; Reload draws the
+    page, where a dialog opens."""
+    h = household
+    retire = h.extra["retire"]
+    page, problems = signed_in(browser, h, f"/ui/projections/{retire['id']}", "text=Retire at 62")
+    _cut(page, "**/kit/menu.js")
+    page.reload()
+    said = page.locator(f".toasts {NOT_LOADED}")
+    expect(said).to_contain_text(PART_WORDS)
+    _reloaded(page, said, "**/kit/menu.js")
+    wait(page, "text=Retire at 62", problems)
+    expect(page.locator(NOT_LOADED)).to_have_count(0)
+    page.get_by_role("button", name="Share", exact=True).click()
+    wait(page, ".dialog", problems)
     assert problems == []
     page.close()
