@@ -122,6 +122,29 @@ def test_the_threshold_is_a_setting(server, admin_client, frozen):
     assert len(alerts.evaluate(server)) == 1
 
 
+def test_a_failing_source_names_its_failure_by_the_code_the_refresh_kept(
+    server, admin_client, frozen
+):
+    """S12.11, S17.3.11: a refresh keeps a source's failure by its code and values, and the
+    alert names it by them, its words the table's."""
+    from sqlalchemy import select
+
+    from moolakata.prices.refresh import keep_error
+
+    failing_source(server, ok_hours_ago=10)
+    failure = words.entry("state.price-not-listed", label="Tiingo", symbol="VTI")
+    with server.db.tx(unscoped="test") as s:
+        keep_error(s.scalars(select(PriceSource)).one(), failure)
+    at(hours=39)
+    (a,) = alerts.evaluate(server)
+    about = kept.read(a, "about")
+    assert told(about) == ("alert.price-source-about", {"error": [failure]})
+    assert about.plain() == "price source · Tiingo does not list VTI"
+    (row,) = listed(admin_client)["open"]
+    shown = row["about"]
+    assert (shown["code"], shown["text"]) == ("alert.price-source-about", about.plain())
+
+
 def test_a_failed_backup_alerts_at_once_and_resolves(server, admin_client, frozen):
     with server.db.tx(unscoped="test") as s:
         s.add(TaskRun(name="backups", startedAt=T0, finishedAt=T0, error="disk full"))

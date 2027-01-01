@@ -237,6 +237,61 @@ def test_with_courier_away_emails_wait_for_it_untried(admin_client, server, smtp
 
 
 @pytest.mark.parametrize(
+    "away",
+    [
+        CourierError("unreachable", reason="courier-answer-cut"),
+        CourierError("certificate-mismatch", reason="courier-certificate-mismatch"),
+        CourierError("answer-unsigned", reason="courier-answer-unsigned"),
+    ],
+)
+def test_courier_away_as_the_server_finds_it_keeps_why_by_the_tables_code(
+    admin_client, server, smtp, away
+):
+    """S16.2, S17.3.11: Courier out of reach as the server itself finds it (its answer cut
+    off, another certificate than the one paired, an answer unsigned) carries no words of
+    Courier's: the email waits untried, and the pairing keeps why by the table's code."""
+    from moolakata.courier import manage
+
+    set_up_smtp(admin_client)
+    set_public_url(server)
+    _make_users(admin_client, "dave")
+    smtp.answer = lambda body: away
+    assert server.services.mailer.send_waiting(server) == 0
+    (w,) = server.services.mailer.waiting()
+    assert (w.tries, w.error) == (0, None)
+    with server.db.read(unscoped="test") as s:
+        row = manage.paired(s)
+        assert (row.lastFailure, told(said.read(row, "lastError"))) == (
+            away.code,
+            (away.reason, {}),
+        )
+
+
+def test_courier_unpaired_while_it_had_an_email_leaves_the_email_waiting(
+    admin_client, server, smtp
+):
+    """S16.2: the pairing ended while Courier had the email, and its answer is that it is not
+    paired: the email waits untried, and no pairing is left to keep why."""
+    from moolakata.courier import manage
+
+    set_up_smtp(admin_client)
+    set_public_url(server)
+    _make_users(admin_client, "dave")
+
+    def unpaired(body):
+        with server.db.tx(unscoped="test: the pairing ended meanwhile") as s:
+            manage.paired(s).state = "ended"
+        return CourierError("not-paired", said="Courier is not paired.")
+
+    smtp.answer = unpaired
+    assert server.services.mailer.send_waiting(server) == 0
+    (w,) = server.services.mailer.waiting()
+    assert (w.tries, w.error) == (0, None)
+    with server.db.read(unscoped="test") as s:
+        assert manage.paired(s) is None
+
+
+@pytest.mark.parametrize(
     ("refusal", "state", "words"),
     [
         (CourierError("needs-credential", said="The SMTP password is set for a.lan: enter it again "
