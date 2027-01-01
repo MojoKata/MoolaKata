@@ -72,8 +72,10 @@ export function ApiImg({ src, alt, class: cls }) {
 export function DocumentCard({ r, onOpen }) {
   const fmt = useFormats();
   return html`
-    <button type="button" class="document" onClick=${onOpen} aria-label=${'Document ' +
-      (r.payee || r.fileName)}>
+    <button type="button" class="document" onClick=${onOpen} aria-label=${msg.text(
+      'label.document-named',
+      { name: r.payee || r.fileName },
+    )}>
       <div class="thumb"><span class="pill kind">${KIND[r.mediaType] || ''}</span>${r
           .hasThumbnail
         ? html`<${ApiImg} src=${`/ui/api/documents/${r.id}/thumbnail`} alt="" />`

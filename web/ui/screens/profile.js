@@ -883,7 +883,9 @@ function Assumptions() {
               <td class="num"><input class="in num" style=${{
                 maxWidth: '90px',
               }} data-help="expected-return"
-                          aria-label=${label + ' expected return'} value=${f.classes[k].return ??
+                          aria-label=${msg.text('label.class-expected-return', {
+                            label,
+                          })} value=${f.classes[k].return ??
                             ''}
                           onInput=${(/** @type {any} */ ev) =>
                             setClass(k, 'return')(ev.currentTarget.value)} />${err(
@@ -894,7 +896,9 @@ function Assumptions() {
               <td class="num"><input class="in num" style=${{
                 maxWidth: '90px',
               }} data-help="volatility"
-                          aria-label=${label + ' volatility'} value=${f.classes[k].volatility ?? ''}
+                          aria-label=${msg.text('label.class-volatility', {
+                            label,
+                          })} value=${f.classes[k].volatility ?? ''}
                           onInput=${(/** @type {any} */ ev) =>
                             setClass(k, 'volatility')(ev.currentTarget.value)} />${err(
                               `classes.${k}.volatility`,

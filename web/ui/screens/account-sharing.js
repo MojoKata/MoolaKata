@@ -32,9 +32,9 @@ export function Sharing({ a, reload }) {
         /** @type {any} */ u,
       ) => ({
         name: u.displayName,
-        how: u.allow !== 'none'
-          ? 'directly'
-          : 'via ' + u.via.map((/** @type {any} */ x) => x.groupName).join(', '),
+        how: u.allow !== 'none' ? 'directly' : msg.text('label.via-groups', {
+          groups: msg.entries(u.via.map((/** @type {any} */ x) => x.groupName)),
+        }),
         allow: u.allow !== 'none' ? u.allow : u.via[0].allow,
       })),
       ...v.groups.filter((/** @type {any} */ g) => g.allow !== 'none').map((

@@ -521,7 +521,9 @@ const tickColumns = (tick) => [
     value: (/** @type {any} */ t) => (t.cleared ? 1 : 0),
     cell: (/** @type {any} */ t) =>
       html`
-        <${Switch} on=${!!t.cleared} label=${'Cleared: ' + (t.payee || '')}
+        <${Switch} on=${!!t.cleared} label=${msg.text('label.cleared-for', {
+          payee: t.payee || '',
+        })}
           id=${'cleared-' + t.id} onChange=${() => tick(t)} />
       `,
   },

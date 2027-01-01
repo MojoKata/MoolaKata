@@ -600,7 +600,7 @@ function Expense({ x, canWrite, done }) {
         {
           glyph: 'clip',
           tip: 'Add Document',
-          label: 'Add a document to ' + (x.description || x.kindLabel),
+          label: msg.text('label.add-document-to', { what: x.description || x.kindLabel }),
           help: 'documents',
           why: canWrite ? (busy ? 'Uploading…' : null) : READ_ONLY,
           onClick: () => document.getElementById(fid)?.click(),
@@ -608,7 +608,7 @@ function Expense({ x, canWrite, done }) {
         {
           glyph: 'x',
           tip: 'Remove',
-          label: 'Remove ' + (x.description || x.kindLabel),
+          label: msg.text('label.remove-named', { name: x.description || x.kindLabel }),
           tone: 'deny',
           why: canWrite ? (remove.busy ? 'Working…' : null) : READ_ONLY,
           onClick: () => remove.run().catch(() => {}),

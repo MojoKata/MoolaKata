@@ -289,7 +289,7 @@ export function TxGrid(
             ? html`<div class="small dim"><${Icon} name="tx" /> transfer${
               // Paired with an account the reader doesn't see: paired, never where (S1.7).
               t.transferAccountName
-                ? ' with ' + t.transferAccountName
+                ? ' ' + msg.text('label.transfer-with', { account: t.transferAccountName })
                 : ' · an account you do not see'}</div>`
             : null}${// A reinvested dividend typed once is its income and the buy, one action (S2.4.8).
           t.reinvestmentId
@@ -343,7 +343,7 @@ export function TxGrid(
         draw: (/** @type {any} */ t) =>
           html`
             <${Select} value=${typed.current.get(t.id) ?? categoryOf(t) ?? ''} keepsEnter=${true}
-              aria-label=${'Category of ' + payeeOf(t)} options=${options}
+              aria-label=${msg.text('label.category-of', { what: payeeOf(t) })} options=${options}
               onChange=${async (/** @type {string} */ v) => {
                 if (v !== NEW) {
                   typed.current.set(t.id, v);

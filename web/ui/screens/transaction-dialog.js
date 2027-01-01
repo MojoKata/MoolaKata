@@ -153,10 +153,15 @@ function Beyond({ t, parts, type }) {
     kind,
     t.get('memo'),
     parts.length
-      ? 'split: ' +
-        parts.map((p) =>
-          `${cats.byId[p.get('categoryId')]?.path || 'uncategorized'} ${money(p.get('amount'))}`
-        ).join(', ')
+      ? msg.text('label.split-into', {
+        parts: parts.map((p) => ({
+          parts: msg.parts('entry.split-part', {
+            known: cats.byId[p.get('categoryId')] ? 'yes' : 'no',
+            category: cats.byId[p.get('categoryId')]?.path ?? '',
+            amount: p.get('amount') ?? '0',
+          }),
+        })),
+      })
       : null,
     t.get('reimbursable') != null
       ? msg.shown('label.to-be-paid-back', {
@@ -414,25 +419,42 @@ export function TransactionDialog({ close, txn, start, accounts, accountId, from
                   ${parts.map((r, i) =>
                     html`
                       <div class="row" key=${r.key} style=${{ alignItems: 'end' }}>
-                        <${Field} label=${'Part ' + (i + 1) + ' category'} help="split"
+                        <${Field} label=${msg.text('label.split-part-field', {
+                          n: i + 1,
+                          field: 'category',
+                        })}
+                          help="split"
                           id=${'split-' + i + '-category'} error=${r.error('categoryId')}>
                           <${CategoryField} rec=${r} name="categoryId" bare
-                            id=${'split-' + i + '-category'} help="split" label=${'Part ' +
-                              (i + 1) + ' category'} />
+                            id=${'split-' + i + '-category'} help="split" label=${msg.text(
+                              'label.split-part-field',
+                              { n: i + 1, field: 'category' },
+                            )} />
                           </${Field}>
-                          <${Field} label=${'Part ' + (i + 1) + ' amount'} help="split"
+                          <${Field} label=${msg.text('label.split-part-field', {
+                            n: i + 1,
+                            field: 'amount',
+                          })}
+                            help="split"
                             id=${'split-' + i + '-amount'} error=${r.error('amount')}>
-                            <${RecField} rec=${r} name="amount" bare label=${'Part ' + (i + 1) +
-                              ' amount'} />
+                            <${RecField} rec=${r} name="amount" bare label=${msg.text(
+                              'label.split-part-field',
+                              { n: i + 1, field: 'amount' },
+                            )} />
                             </${Field}>
                             ${t.applies('deductible')
                               ? html`
-                                <${Deductible} rec=${r} label=${'Part ' + (i + 1) + ' deductible'}
+                                <${Deductible} rec=${r} label=${msg.text('label.split-part-field', {
+                                  n: i + 1,
+                                  field: 'deductible',
+                                })}
                                   id=${'split-' + i + '-deductible'} />
                               `
                               : null}
-                            <${Action} class="icon-btn" aria-label=${'Remove part ' +
-                              (i + 1)} why=${readOnly ? READ_ONLY : null}
+                            <${Action} class="icon-btn" aria-label=${msg.text(
+                              'label.remove-split-part',
+                              { n: i + 1 },
+                            )} why=${readOnly ? READ_ONLY : null}
                               onClick=${() => draft?.remove(r)}
                               style=${{ marginBottom: '14px' }}>×</${Action}>
                             </div>
@@ -781,7 +803,9 @@ function SplitByLinesDialog({ close, t, draft, parts, receipt }) {
               ? html`
                 <div style=${{ flex: '0 0 220px' }}>
                   <${CategoryField} rec=${choices[i]} name="categoryId" help="split-by-lines"
-                    id=${'line-' + i + '-category'} label=${'Category of ' + l.description} />
+                    id=${'line-' + i + '-category'} label=${msg.text('label.category-of', {
+                      what: l.description,
+                    })} />
                 </div>
               `
               : null}

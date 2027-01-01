@@ -96,7 +96,7 @@ export function DocumentsCard({ kind, id, why, list, tip }) {
                 {
                   glyph: 'unlink',
                   tip: 'Detach',
-                  label: 'Detach ' + r.fileName,
+                  label: msg.text('label.detach-named', { name: r.fileName }),
                   tone: 'deny',
                   why,
                   onClick: () => detach(r),

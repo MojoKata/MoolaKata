@@ -181,7 +181,7 @@ const userColumns = ({ name, busy, setActive, reload, groups }) => [
       x.invited ? html`<span class="pill warn">invited</span>` : html`
         ${x.twoStep ? html`<span class="pill ok">two-step</span>${' '}` : null}<span
           class="small dim">${x.lastSignInAt
-            ? 'signed in ' + ago(x.lastSignInAt)
+            ? msg.text('label.signed-in-ago', { ago: ago(x.lastSignInAt) })
             : 'never signed in'}</span>
       `,
   },
@@ -193,7 +193,9 @@ const userColumns = ({ name, busy, setActive, reload, groups }) => [
     filter: { kind: 'bool', value: (/** @type {any} */ x) => x.active },
     cell: (/** @type {any} */ x) =>
       html`
-        <${Switch} on=${x.active} label=${'Active: ' + x.displayName} disabled=${busy === x.id}
+        <${Switch} on=${x.active} label=${msg.text('label.active-for', {
+          name: x.displayName,
+        })} disabled=${busy === x.id}
           id=${'active-' + x.username} help="active" onChange=${(/** @type {boolean} */ v) =>
             setActive(x, v)} />
       `,
@@ -362,7 +364,9 @@ function SignupRequest({ r, groups, done }) {
           .username} · sign-up · ${ago(r.confirmedAt)}</div>${decide.error
           ? html`<${Refusal} error=${decide.error.message} />`
           : null}</div>
-      <${Select} style=${{ maxWidth: '150px' }} aria-label=${'Group for ' + r.displayName}
+      <${Select} style=${{ maxWidth: '150px' }} aria-label=${msg.text('label.group-for', {
+        name: r.displayName,
+      })}
         data-help="request-group" value=${group} onChange=${setGroup}
         options=${[
           ['', 'No groups'],

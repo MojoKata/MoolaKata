@@ -438,7 +438,7 @@ function KeptRows({ a, i, done }) {
     if (add) {
       const ids = rows.filter((x) => x.fits).map((x) => x.id);
       await api.post(`/imports/${i.id}/left-out`, { rows: ids });
-      toast(`${ids.length === 1 ? '1 row' : ids.length + ' rows'} added`);
+      toast(msg.text('result.rows-added', { n: ids.length }));
     } else {
       await leaveOut(`/imports/${i.id}/left-out`);
       toast('Left out');

@@ -258,8 +258,9 @@ export function ShareDialog({ close, kind, id, name }) {
                         )
                       }</div>`
                       : null}</div>
-                    <${Seg} label=${'Access for ' +
-                      u.displayName} value=${users[u.id]} options=${ALLOWS}
+                    <${Seg} label=${msg.text('label.access-for', {
+                      name: u.displayName,
+                    })} value=${users[u.id]} options=${ALLOWS}
                       onChange=${(/** @type {string} */ v) => setUsers({ ...users, [u.id]: v })} />
                   </div>
                 `
@@ -272,7 +273,9 @@ export function ShareDialog({ close, kind, id, name }) {
                   <${Tile} group="physical-assets" icon="users" />
                   <div class="grow">${g.name}<div class="small dim">${g
                     .members} member${g.members === 1 ? '' : 's'}</div></div>
-                  <${Seg} label=${'Access for ' + g.name} value=${groups[g.id]} options=${ALLOWS}
+                  <${Seg} label=${msg.text('label.access-for', {
+                    name: g.name,
+                  })} value=${groups[g.id]} options=${ALLOWS}
                     onChange=${(/** @type {string} */ v) => setGroups({ ...groups, [g.id]: v })} />
                 </div>
               `
@@ -287,7 +290,9 @@ export function ShareDialog({ close, kind, id, name }) {
                     <div class="list-item">
                       <${Avatar} name=${u.displayName} id=${u.id} />
                       <div class="grow">${u.displayName}</div>
-                      <${Seg} label=${'Access for ' + u.displayName} value=${users[u.id]}
+                      <${Seg} label=${msg.text('label.access-for', {
+                        name: u.displayName,
+                      })} value=${users[u.id]}
                         options=${REMOTE} onChange=${(/** @type {string} */ v) =>
                           setUsers({ ...users, [u.id]: v })} />
                     </div>
@@ -302,7 +307,9 @@ export function ShareDialog({ close, kind, id, name }) {
                         server: l.serverName,
                       })
                     }</div></span><${Switch}
-                      label=${label + ' for ' + l.serverName} id=${l.linkId + '-' + field}
+                      label=${
+                      msg.text('label.tick-for-server', { label, server: l.serverName })
+                    } id=${l.linkId + '-' + field}
                       help=${field === 'includeReceipts' ? 'include-receipts' : 'include-documents'}
                       on=${tickOn(l, field)}
                       onChange=${(/** @type {boolean} */ v) => setTick(l, field, v)} /></div>`

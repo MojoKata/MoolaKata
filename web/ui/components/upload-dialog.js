@@ -15,6 +15,7 @@ import { Tile } from './groups.js';
 import { saveNow } from './draft-form.js';
 import { shareRec } from './share.js';
 import { uploadAll } from './document-files.js';
+import * as msg from '../kit/words.js';
 
 const ALLOWS =
   /** @type {[string, string][]} */ ([['none', 'None'], ['read', 'Read'], ['write', 'Write']]);
@@ -69,7 +70,8 @@ export function UploadDialog({ close, files, sharing = false }) {
   ) =>
     html`
       <div class="list-item">${pic}<div class="grow">${name}</div><${Seg}
-        label=${'Access for ' + name} value=${allow[key] || 'none'} options=${options}
+        label=${msg.text('label.access-for', { name })} value=${allow[key] ||
+          'none'} options=${options}
         onChange=${(/** @type {string} */ v) => setAllow({ ...allow, [key]: v })} /></div>
     `;
   return html`

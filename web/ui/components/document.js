@@ -365,7 +365,7 @@ export function DocumentDialog({ close, id, account }) {
                 : null
             }<span class="btn sm"><${Icon} name="download" /> Open the PDF</span></a>`
             : html`<a href=${file} target="_blank" rel="noopener" title="Open full size"><${ApiImg}
-              src=${file} alt=${'Document ' + r.fileName} /></a>`}
+              src=${file} alt=${msg.text('label.document-named', { name: r.fileName })} /></a>`}
           ${r.text
             ? html`
               <details class="mt">

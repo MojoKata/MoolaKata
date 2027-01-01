@@ -1304,7 +1304,8 @@ function SharedPerson({ person }) {
       <div class="grow">${person.name}<div class="small dim">${[
         born,
         ...(rel || []).map((x) => `${x.word} of ${x.name}`),
-      ].filter(Boolean).join(' · ') || 'shared by ' + person.ownerName}</div></div>
+      ].filter(Boolean).join(' · ') ||
+        msg.text('label.shared-by', { by: person.ownerName })}</div></div>
     </div>
   `;
 }

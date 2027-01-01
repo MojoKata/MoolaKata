@@ -604,7 +604,9 @@ const sourceColumns = (rows, fmt, change, remove, reload, courier) => [
     filter: { kind: 'bool', value: (/** @type {any} */ src) => src.enabled },
     cell: (/** @type {any} */ src) =>
       html`
-        <${Switch} on=${src.enabled} label=${'Enabled: ' + src.label} help="enabled"
+        <${Switch} on=${src.enabled} label=${msg.text('label.enabled-for', {
+          name: src.label,
+        })} help="enabled"
           id=${'enabled-' + src.name} onChange=${(/** @type {boolean} */ x) =>
             change(src, { enabled: x })} />
       `,

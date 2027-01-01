@@ -724,14 +724,14 @@ function ResidencePeriods({ rec, draft, why }) {
             {
               glyph: 'pencil',
               tip: 'Change',
-              label: 'Change ' + line,
+              label: msg.text('label.change-named', { name: line }),
               why,
               onClick: () => change(ps),
             },
             {
               glyph: 'x',
               tip: 'Remove',
-              label: 'Remove ' + line,
+              label: msg.text('label.remove-named', { name: line }),
               tone: 'deny',
               why,
               onClick: () => ps.forEach((p) => draft.remove(p)),
@@ -888,7 +888,7 @@ function Improvements({ it, rec, draft }) {
             {
               glyph: 'x',
               tip: 'Remove',
-              label: 'Remove ' + m.get('description'),
+              label: msg.text('label.remove-named', { name: m.get('description') }),
               tone: 'deny',
               why: whyRead(it),
               onClick: () => draft.remove(m),
@@ -1018,7 +1018,7 @@ function Documents({ rec, docs, why, uploaded }) {
               {
                 glyph: 'x',
                 tip: 'Remove',
-                label: 'Remove ' + docs[id]?.fileName,
+                label: msg.text('label.remove-named', { name: docs[id]?.fileName ?? '' }),
                 tone: 'deny',
                 why,
                 onClick: () => rec.set('documentIds', ids.filter((x) => x !== id)),

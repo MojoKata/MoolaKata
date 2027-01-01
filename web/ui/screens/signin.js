@@ -142,7 +142,9 @@ export default function SignIn() {
                   ]} />
                   </${Field}>
                   <${Field} label="Email address" id="email" error=${errAt(signUp.error, 'email')}
-                    hint=${domains.length ? 'Addresses at ' + domains.join(', ') + '.' : undefined}>
+                    hint=${domains.length
+                      ? msg.text('label.addresses-at', { domains: msg.entries(domains) })
+                      : undefined}>
                     <${Input} type="email" value=${form.email} onInput=${set(
                       'email',
                     )} autocomplete="email"
