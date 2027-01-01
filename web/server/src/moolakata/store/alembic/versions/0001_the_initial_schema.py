@@ -265,6 +265,7 @@ def upgrade() -> None:
         sa.Column("ownerId", sa.Text(), nullable=True),
         sa.Column("forAdmins", sa.Boolean(), server_default=sa.text("0"), nullable=False),
         sa.Column("detail", sa.Text(), server_default=sa.text("'{}'"), nullable=False),
+        sa.Column("text", sa.Text(), nullable=False),
         sa.Column("version", sa.Integer(), server_default=sa.text("1"), nullable=False),
         sa.Column("createdAt", moolakata.store.types.UtcTimestamp(), nullable=False),
         sa.Column("updatedAt", moolakata.store.types.UtcTimestamp(), nullable=False),

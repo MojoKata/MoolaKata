@@ -16,7 +16,7 @@ from sqlalchemy import (
 
 from moolakata.store import access_views, schema_check, views
 from moolakata.store.tables import metadata
-from moolakata.store.tables._base import DELETED, DELETED_BY, SAID, Seen, said
+from moolakata.store.tables._base import DELETED, DELETED_BY, SAID, Seen, said, said_by
 
 SERVER = {"softDelete": False, "exception": "§4.4", "seen": Seen.server()}
 
@@ -467,6 +467,27 @@ def test_a_stored_message_is_its_code_its_values_and_its_words():
         "Half.why: a stored message is whyCode, whyValues and whyText",
         "Open.whyValues: NOT NULL, '{}' by default",
         "Uneven.whyText: set exactly when whyCode is",
+    ]
+
+
+def test_a_stored_messages_words_may_take_its_code_and_values_from_columns_of_their_own():
+    """§5.8: `said_by` declares words whose code and values are other columns of the row (an
+    Activity entry's kind and detail); a column it names missing, values that may be empty or
+    have another default, or words not set exactly when the code is, is named."""
+    md = MetaData()
+    values = Column("detail", Text, nullable=False, server_default=text("'{}'"))
+    Table("Whole", md, Column("kind", Text, nullable=False), values,
+          said_by("kind", "detail", required=True), info=SERVER)  # fmt: skip
+    Table("Gone", md, Column("kind", Text), said_by("kind", "detail"), info=SERVER)
+    Table("Open", md, Column("kind", Text), Column("detail", Text), said_by("kind", "detail"),
+          info=SERVER)  # fmt: skip
+    Table("Uneven", md, Column("kind", Text, nullable=False),
+          Column("detail", Text, nullable=False, server_default=text("'{}'")),
+          said_by("kind", "detail"), info=SERVER)  # fmt: skip
+    assert _problems(md) == [
+        "Gone.text: its code and values are ('kind', 'detail'), columns of its table",
+        "Open.detail: NOT NULL, '{}' by default",
+        "Uneven.text: set exactly when kind is",
     ]
 
 

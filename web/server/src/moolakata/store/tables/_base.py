@@ -192,6 +192,17 @@ def said(name: str, *, required: bool = False, info: dict | None = None) -> tupl
     )
 
 
+# The words of a message whose code and values are other columns of its row carry their names.
+SAID_BY = "said by"
+
+
+def said_by(code: str, values: str, *, required: bool = False, name: str = "text") -> Column:
+    """The words of a message a row keeps whose code and values are columns of their own
+    (schema.md §11): an Activity entry's kind and detail. The words made when it was stored,
+    read once the table no longer makes them from those (S17.3.11). `required`: as the code."""
+    return Column(name, Text, nullable=not required, info={SAID_BY: (code, values)})
+
+
 def counter_of(column: Column) -> str | None:
     """The counter a write of this field moves (schema.md §2): its declaration, else the row's
     `version`. A counter governs and is never governed; a table without one has none."""

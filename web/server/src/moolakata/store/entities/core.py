@@ -65,6 +65,7 @@ class Activity(Kept):
     ownerId: str | None = None
     forAdmins: bool = False
     detail: str = "{}"
+    text: str
 
 
 __all__ = ["Activity", "Record", "Secret", "Setting", "TaskRun"]
