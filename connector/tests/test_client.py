@@ -4,6 +4,7 @@ call bounded by its deadline and an answer by its size; an address that resolves
 refused; an unsigned answer read for its three refusals only, and a signed one's time and
 signature checked. Against a local HTTPS server on a certificate of its own."""
 
+import http.client
 import json
 import socket as socket_mod
 import ssl
@@ -126,6 +127,45 @@ def test_a_deadline_passed_while_connecting_sends_nothing(tmp_path, local, monke
     finally:
         listener.close()
     assert not any(got)
+
+
+def test_an_answer_read_whole_as_the_deadline_passes_is_too_slow(tmp_path, local, monkeypatch):
+    """S18.2.2: the deadline bounds the whole call, so an answer whose last byte comes as it
+    passes is refused as too slow, though read whole. The deadline passes by the test's hand
+    the moment the answer has been read, never racing a timer."""
+    held = []
+
+    class Held:
+        """The call's deadline, passed only when the test passes it."""
+
+        def __init__(self, seconds, then):
+            self.then = then
+            held.append(self)
+
+        def start(self):
+            pass
+
+        def cancel(self):
+            pass
+
+    class ReadAsItPasses(http.client.HTTPResponse):
+        def read(self, amt=None):
+            out = super().read(amt)
+            held[-1].then()
+            return out
+
+    monkeypatch.setattr(client.threading, "Timer", Held)
+    monkeypatch.setattr(client.http.client.HTTPSConnection, "response_class", ReadAsItPasses)
+    listener, pin, url = serving(tmp_path / "as-it-passes", ok)
+    try:
+        with pytest.raises(TimeoutError) as e:
+            local.request("GET", url + "/", {}, b"", pins=frozenset([pin]))
+    finally:
+        listener.close()
+    assert (e.value.code, e.value.values) == (
+        "answer-too-slow",
+        {"host": "127.0.0.1", "limit": client.DEADLINE},
+    )
 
 
 def test_a_host_that_resolves_to_nothing_is_refused(monkeypatch):
