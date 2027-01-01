@@ -78,15 +78,21 @@ class Retention:
 
     @property
     def label(self) -> str:
+        """How long the file is kept, in the table's words (S14.10.3, S17.3.11)."""
+        from .. import words
+
         if self.state == "forever":
-            return "Kept for ever"
+            return words.text("note.kept-forever")
         if self.state == "open":
-            return f"Kept while {self.openWhat or 'what it belongs to'} is open"
-        if self.state == "expired":
-            return f"Expired {self.until:%b %Y}, prunable"
-        if self.state == "until":
-            return f"Kept until {self.until:%b %Y}"
-        return "File pruned"
+            return words.text("note.kept-open", self.open_values())
+        if self.state in ("expired", "until"):
+            code = {"expired": "note.kept-expired", "until": "note.kept-until"}[self.state]
+            return words.text(code, {"until": self.until.isoformat()})
+        return words.text("note.file-pruned")
+
+    def open_values(self) -> dict:
+        """What a file kept while something is open names: that thing, when it is known."""
+        return {"known": "yes" if self.openWhat else "no", "what": self.openWhat or ""}
 
 
 class Context:
