@@ -32,7 +32,7 @@ def retirement(p):
     r["contributions"] = [like(r["contributions"], account="Cov HSA", kind="HSA", owner="Cov",
                                contributed="100", across=None, limit=None, note=None)]  # fmt: skip
     # A year whose RMDs are waived says so where an RMD would show (S8.6).
-    r["rmdWaived"] = table.text("said-rmd-waived", {"year": "2026"})
+    r["rmdWaived"] = table.text("note.rmd-waived", {"year": "2026"})
     return p
 
 

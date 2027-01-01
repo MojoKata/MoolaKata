@@ -963,7 +963,7 @@ def retirement(s: Session, book: TaxBook) -> Retirement:
         if factor and a.type in ("ira", "401k", "403b", "457b") and figures["rmdWaived"]:
             # A year whose RMDs the law waived owes none; the panel says so where one would
             # show (S8.6).
-            waived = said("said-rmd-waived", year=str(y))
+            waived = said("note.rmd-waived", year=str(y))
         elif factor and a.type in ("ira", "401k", "403b", "457b"):
             from .. import valuation
 

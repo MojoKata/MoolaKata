@@ -572,7 +572,7 @@ def test_a_2020_book_owes_no_rmd_and_says_it_was_waived(db):
     born 1945, 75 in 2020, owes none, and the panel says so where the RMD would show."""
     r = _retirement_in(db, 2020, ("Ann", 1945, 2))
     assert r.rmds == []
-    assert (r.rmdWaived.code, r.rmdWaived.values) == ("said-rmd-waived", {"year": "2020"})
+    assert (r.rmdWaived.code, r.rmdWaived.values) == ("note.rmd-waived", {"year": "2020"})
     assert r.rmdWaived.plain() == "No RMD for 2020: waived"
     # No one of the age: nothing to waive, nothing said.
     assert _retirement_in(db, 2020, ("Bea", 1980, None)).rmdWaived is None

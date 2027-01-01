@@ -435,7 +435,7 @@
     },
     "screens/linked.js": {
       "grid": true,
-      "total": 195582,
+      "total": 195604,
       "modules": [
         "api/fields.js",
         "app/categories.js",
@@ -679,7 +679,7 @@
     },
     "screens/settings.js": {
       "grid": true,
-      "total": 159481,
+      "total": 159785,
       "modules": [
         "api/fields.js",
         "api/jobs.js",
@@ -802,7 +802,7 @@
     },
     "screens/taxes.js": {
       "grid": true,
-      "total": 136918,
+      "total": 136940,
       "modules": [
         "api/fields.js",
         "app/draft.js",
