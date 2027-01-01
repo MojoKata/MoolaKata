@@ -1,8 +1,9 @@
-"""Calls to Courier (docs/courier/protocol.md §3): each one a POST to `/courier/v1/<name>` at the
+"""Calls to Courier (docs/courier/protocol.md §3): each one a POST to `/courier/<name>` at the
 address Settings › Courier names, signed by this server's link key, over TLS pinned to the
 certificate Courier gave at pairing, through the egress guard, which allows Courier's host by
 name for this client alone (S13.5). Every answer is checked against the Courier key before
-anything in it is read, a refusal's too (S19.5.4)."""
+anything in it is read, a refusal's too (S19.5.4); every call and answer names its release,
+and one of another release is refused (S19.5.4, protocol §6)."""
 
 import hashlib
 import hmac
@@ -13,9 +14,9 @@ from pathlib import Path
 
 import httpx
 
-from .. import net, settings, words
+from .. import net, settings, tandem, words
 from ..links import keys, signing
-from . import DEFAULT_ADDRESS, PROTOCOL
+from . import DEFAULT_ADDRESS
 
 COUR = signing.Scheme("Courier", "MK-COURIER-1")
 
@@ -30,7 +31,8 @@ class CourierError(Exception):
     # Every code the server makes itself: the routes answer them, so the OpenAPI document
     # lists them (S13.8.3).
     CODES = ("unreachable", "answer-unsigned", "answer-invalid", "certificate-mismatch",
-             "not-moolakata-courier", "not-confirmed", "host-changed", "box-invalid")  # fmt: skip
+             "not-moolakata-courier", "not-confirmed", "host-changed", "box-invalid",
+             "version-other")  # fmt: skip
 
     def __init__(self, code: str, status: int | None = None, detail: dict | None = None, *,
                  reason: str | None = None, said: str | None = None, parts: list | None = None,
@@ -67,6 +69,14 @@ class CourierError(Exception):
         )
         e.values = values if shaped else {}
         return e
+
+
+def _release(theirs: str | None) -> None:
+    """Courier of this server's own release, as its answer names it, else refused in this
+    server's words naming both and which to update (S19.5.4, protocol §6)."""
+    if not tandem.same(theirs):
+        values = tandem.values("courier", theirs or "none")
+        raise CourierError("version-other", reason="courier-version-other", **values)
 
 
 def address(s) -> str:
@@ -106,7 +116,9 @@ def hello(srv, peer: Peer) -> tuple[dict, str | None]:
     """The unsigned `hello` (courier/protocol.md §4.1), and the certificate key it came over."""
     try:
         with _client(srv, peer) as c:
-            r, raw = c.get_bytes(f"{peer.address}/courier/v{PROTOCOL}/hello")
+            r, raw = c.get_bytes(
+                f"{peer.address}/courier/hello", headers={tandem.HEADER: tandem.ours()}
+            )
             shown = net.presented(r)
     except httpx.HTTPError as e:
         raise _unreachable(peer, e) from None
@@ -114,10 +126,17 @@ def hello(srv, peer: Peer) -> tuple[dict, str | None]:
         out = json.loads(raw)
     except ValueError:
         out = None
-    if r.status_code != 200 or not isinstance(out, dict) or "protocols" not in out:
+    # Courier's hello names its state and its release (protocol §4.1); anything else is not it.
+    if (
+        r.status_code != 200
+        or not isinstance(out, dict)
+        or "state" not in out
+        or not isinstance(out.get("version"), str)
+    ):
         raise CourierError(
             "not-moolakata-courier", reason="courier-not-courier", address=peer.address
         )
+    _release(out["version"])
     return out, shown
 
 
@@ -129,13 +148,13 @@ def _request(srv, peer: Peer, name: str, body: dict):
     """A call's path, body and headers, signed by this server's link key for that Courier."""
     assert peer.public is not None
     raw = json.dumps(body, separators=(",", ":"), sort_keys=True).encode()
-    path = f"/courier/v{PROTOCOL}/{name}"
+    path = f"/courier/{name}"
     courier_fp = keys.fingerprint(peer.public)
     server_fp = keys.own_public(srv)[1]
     signed = signing.sign_request(keys.signing_key(srv), "POST", path, raw, courier_fp, scheme=COUR)
     headers = {
         **signed.headers,
-        "MK-Courier-Protocol": str(PROTOCOL),
+        tandem.HEADER: tandem.ours(),
         "Content-Type": "application/json",
     }
     return path, raw, headers, signed, server_fp
@@ -147,6 +166,12 @@ def _refusal(peer: Peer, status: int, answer: bytes, asked, headers) -> CourierE
         signing.verify_answer(peer.public, status, answer, asked, headers, scheme=COUR)
     except signing.Refused as e:
         return CourierError("answer-unsigned", status, reason=e.reason, **e.values)
+    # Signed, so whose release it names is known; another's refusal is said in this server's
+    # words (protocol §6).
+    try:
+        _release(headers.get(tandem.HEADER))
+    except CourierError as e:
+        return e
     try:
         out = json.loads(answer)
     except ValueError:
@@ -187,6 +212,7 @@ def files(
     try:
         if r.status_code != 200 or r.headers.get("content-type") != STREAM_TYPE:
             raise _refusal(peer, r.status_code, r.read(), asked, r.headers)
+        release = r.headers.get(tandem.HEADER)
         t = r.headers.get(COUR.h("Time"), "")
         if not t.isdigit() or abs(time.time() - int(t)) > signing.SKEW:
             raise CourierError("answer-unsigned", reason="courier-answer-unsigned")
@@ -227,6 +253,8 @@ def files(
         )
     except ValueError, TypeError, KeyError, signing.Refused:
         raise CourierError("answer-unsigned", reason="courier-files-unsigned") from None
+    # Its release read once the signature over every byte checks, as a whole answer's is.
+    _release(release)
     return head, sums
 
 
@@ -317,6 +345,9 @@ def call(
         signing.verify_answer(peer.public, r.status_code, answer, asked, r.headers, scheme=COUR)
     except signing.Refused as e:
         raise CourierError("answer-unsigned", r.status_code, reason=e.reason, **e.values) from None
+    # A Courier of another release is refused here, its refusal of this server's too, in
+    # this server's words.
+    _release(r.headers.get(tandem.HEADER))
     try:
         out = json.loads(answer)
     except ValueError:

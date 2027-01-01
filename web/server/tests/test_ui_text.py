@@ -378,7 +378,7 @@ KEPT = {
     ("screens/budgets.js", "Spent or refunded from"): "a figure's label",
     ("screens/budgets.js", "Deposits that may pay"): "a list's label",
     ("screens/budgets.js", "money for its reserves"): "a field's label",
-    ("screens/gift-dialogs.js", "A birth year that differs"): "a warning while it differs",
+    ("screens/gift-dialogs.js", "A birth date that differs"): "a warning while it differs",
     ("screens/giving.js", "the fund · not in net"): "the fund's state",
     ("screens/import.js", "… line … below the rows"): "what the mapping read: lines left out",
     ("screens/import.js", "The ending value becomes"): "Import's consequence, with its date",

@@ -69,21 +69,19 @@ def problem(r, status, code, words):
         ({"name": "Ruth\tDoe"}, "name", "name-not-one-line", table.text("name-not-one-line")),
         ({"name": "A" * 81}, "name", "name-too-long", msg.text("name-too-long", {"most": 80})),
         ({"sex": "other"}, "sex", "sex-invalid", msg.text("sex-invalid")),
-        ({"birthMonth": 13, "birthDay": 1}, "birthMonth", "birthday-month-invalid",
-         msg.text("birthday-month-invalid")),
-        ({"birthMonth": 5, "birthDay": 32}, "birthDay", "birthday-not-in-month",
-         msg.text("birthday-not-in-month")),
-        ({"birthMonth": 2, "birthDay": 30}, "birthDay", "birthday-not-in-month",
-         msg.text("birthday-not-in-month")),
-        ({"birthMonth": 2, "birthDay": 29, "birthYear": 2001}, "birthDay", "birthday-not-in-month",
-         msg.text("birthday-not-in-month")),
-        ({"birthMonth": 5}, "birthDay", "birthday-no-day", msg.text("birthday-no-day")),
-        ({"birthDay": 5}, "birthMonth", "birthday-no-month", msg.text("birthday-no-month")),
-        ({"birthYear": 1905}, "birthYear", "birth-year-invalid", msg.text("birth-year-invalid")),
-        ({"birthYear": 2027}, "birthYear", "birth-year-invalid", msg.text("birth-year-invalid")),
+        ({"birthDate": "2000-13-01"}, "birthDate", "input.value-not-date",
+         msg.text("input.value-not-date")),
+        ({"birthDate": "2000-05-32"}, "birthDate", "input.value-not-date",
+         msg.text("input.value-not-date")),
+        ({"birthDate": "2001-02-29"}, "birthDate", "input.value-not-date",
+         msg.text("input.value-not-date")),
+        ({"birthDate": "1905-12-31"}, "birthDate", "birth-date-invalid",
+         msg.text("birth-date-invalid")),
+        ({"birthDate": "2026-10-14"}, "birthDate", "birth-date-invalid",
+         msg.text("birth-date-invalid")),
         ({"diedOn": "2026-10-14"}, "diedOn", "died-on-invalid",
          msg.text("died-on-invalid")),
-        ({"birthYear": 1950, "diedOn": "1949-12-31"}, "diedOn", "died-on-invalid",
+        ({"birthDate": "1950-01-01", "diedOn": "1949-12-31"}, "diedOn", "died-on-invalid",
          msg.text("died-on-invalid")),
     ],
 )  # fmt: skip
@@ -115,7 +113,7 @@ def test_a_name_holding_a_unicode_line_break_or_c1_control_is_not_one_line(two, 
 def test_a_persons_fields_refused_together_lead_with_the_first():
     """A person's fields are checked all at once, each refusal at its field, and the refusal's
     own code and words are the first field's."""
-    body = PersonRecord(name="Ruth\nDoe", sex="other", birthMonth=1, birthDay=1)
+    body = PersonRecord(name="Ruth\nDoe", sex="other", birthDate="2000-01-01")
     clock.fix(T0)
     try:
         with pytest.raises(Problem) as e:
@@ -136,14 +134,28 @@ def test_a_persons_fields_refused_together_lead_with_the_first():
 
 def test_a_persons_fields_take_their_edges(two):
     jane, _ = two
-    ruth = add(jane, "A" * 80, birthYear=1906, birthMonth=12, birthDay=31, diedOn="2026-10-13")
-    assert (ruth["birthYear"], ruth["diedOn"]) == (1906, "2026-10-13")
-    # Born on the year's first day and died the same year: both bounds' other ends.
-    sam = add(jane, "Sam Doe", "male", birthYear=2026, birthMonth=1, birthDay=1,
-              diedOn="2026-01-02")  # fmt: skip
-    assert [sam[k] for k in ("birthYear", "birthMonth", "birthDay", "diedOn")] == [
-        2026, 1, 1, "2026-01-02"
-    ]  # fmt: skip
+    ruth = add(jane, "A" * 80, birthDate="1906-01-01", diedOn="2026-10-13")
+    assert (ruth["birthDate"], ruth["diedOn"]) == ("1906-01-01", "2026-10-13")
+    # Born today, and died the day they were born: both bounds' other ends.
+    sam = add(jane, "Sam Doe", "male", birthDate="2026-10-13", diedOn="2026-10-13")
+    assert (sam["birthDate"], sam["diedOn"]) == ("2026-10-13", "2026-10-13")
+
+
+@pytest.mark.parametrize("notes", [None, "", "Size 8 shoes.\nCollects blue glass.", "x" * 20000])
+def test_a_persons_notes_are_kept_as_typed_and_blank_is_none(two, notes):
+    """S10.10.1: a person's notes are free text of up to 20,000 characters, kept as typed,
+    line breaks and all; a blank is none."""
+    jane, _ = two
+    ruth = add(jane, "Ruth Doe", notes=notes)
+    assert ruth["notes"] == (notes or None)
+    again = saved(change(jane, "Persn", ruth, notes=notes))
+    assert again["notes"] == (notes or None)
+
+
+def test_a_persons_notes_past_20000_characters_are_refused_at_their_field(two):
+    jane, _ = two
+    refused(make(jane, "Persn", name="Ruth Doe", sex="female", notes="x" * 20001), "notes",
+            "notes-too-long", msg.text("notes-too-long"))  # fmt: skip
 
 
 def test_only_whoever_added_a_person_makes_them_private(two, admin_client):
@@ -153,7 +165,8 @@ def test_only_whoever_added_a_person_makes_them_private(two, admin_client):
     seen = admin_client.get(f"/ui/api/persons/{ruth['id']}").json()
     refused(change(admin_client, "Persn", seen, private=True), "private", "private-not-creator",
             msg.text("private-not-creator"))  # fmt: skip
-    assert saved(change(admin_client, "Persn", seen, birthYear=1950))["birthYear"] == 1950
+    got = saved(change(admin_client, "Persn", seen, birthDate="1950-01-01"))
+    assert got["birthDate"] == "1950-01-01"
 
 
 def test_a_new_persons_sex_is_one_of_the_two(db):
@@ -268,14 +281,14 @@ def test_a_users_death_is_recorded_by_an_admin_never_by_another_user(server, two
     assert jane.get(f"/ui/api/persons/{kim['id']}").json()["diedOn"] == "2026-10-01"
 
 
-def test_a_users_birth_year_is_their_persons_and_no_user_has_none(server):
-    """S10.10.1: a user's birthday is their person's."""
+def test_a_users_birth_date_is_their_persons_and_no_user_has_none(server):
+    """S10.10.1: a user's birth date is their person's."""
     make_user(server, "jane", born=1979)
     make_user(server, "john", sex="male")
     with server.db.read(unscoped="test") as s:
         jane, john = _ids(s, "jane", "john")
-        years = [people.birth_year(s, u) for u in (jane, john, "Usr_nobody")]
-    assert years == [1979, None, None]
+        born = [people.birth_date(s, u) for u in (jane, john, "Usr_nobody")]
+    assert born == [dt.date(1979, 1, 1), None, None]
 
 
 # ---- Joining and asking to share (S10.10.1, S10.10.3) ----
@@ -334,7 +347,7 @@ def test_a_person_is_offered_the_remote_users_of_their_name_whose_own_person_is_
     person (seen or not) or one whose person a gift plan names. No one is offered for a
     person who is a user, nor to someone who can't change the person."""
     jane, john = two
-    bart = add(jane, "Bart Doe", "male", birthYear=1980)["id"]
+    bart = add(jane, "Bart Doe", "male", birthDate="1980-01-01")["id"]
     with server.db.tx(unscoped="test") as s:
         jane_id, john_id = (
             s.scalars(select(User.id).where(User.username == n)).one() for n in ("jane", "john")
@@ -344,7 +357,7 @@ def test_a_person_is_offered_the_remote_users_of_their_name_whose_own_person_is_
         named = _user(s, "Bart Doe", "bart3")
         s.add(_plan_for(s, named.personId))
         for private in (False, True):
-            theirs = people.make(s, "Bart Doe", "male", john_id, 1970 + private)
+            theirs = people.make(s, "Bart Doe", "male", john_id, dt.date(1970 + private, 1, 1))
             theirs.private = private
             _user(s, "Bart Doe", f"bart{4 + private}", theirs.id)
         local = _user(s, "Bart Doe", "bartdoe", remote=False)
@@ -479,16 +492,16 @@ def test_one_person_once_reads_everyone_of_the_name_but_the_removed_whoever_asks
     no longer here, and the person being changed is left out."""
     with server.db.tx(unscoped="test") as s:
         jane, _ = _ids(s, "jane", "john")
-        theirs = people.make(s, "Ruth Doe", "female", jane, 1950)
+        theirs = people.make(s, "Ruth Doe", "female", jane, dt.date(1950, 1, 1))
         theirs.private = True
-        nobodys = people.make(s, "ruth doe", "female", SYSTEM, 1960)
+        nobodys = people.make(s, "ruth doe", "female", SYSTEM, dt.date(1960, 1, 1))
         people.make(s, "RUTH DOE", "female", jane).mark_deleted(jane)
         s.flush()
         found = people.same_name(s, "  Ruth DOE ")
         but = people.same_name(s, "Ruth Doe", exclude=nobodys.id)
-    assert sorted(found, key=lambda n: n.birthYear) == [
-        people.Named(theirs.id, "Ruth Doe", 1950, True, jane, "Jane"),
-        people.Named(nobodys.id, "ruth doe", 1960, False, SYSTEM, "System"),
+    assert sorted(found, key=lambda n: n.birthDate) == [
+        people.Named(theirs.id, "Ruth Doe", dt.date(1950, 1, 1), True, jane, "Jane"),
+        people.Named(nobodys.id, "ruth doe", dt.date(1960, 1, 1), False, SYSTEM, "System"),
     ]
     assert [n.id for n in but] == [theirs.id]
 
@@ -506,28 +519,28 @@ def test_asking_to_share_a_person_already_seen_or_not_there(two):
         )
 
 
-def test_a_new_person_of_a_name_here_is_added_once_both_birth_years_tell_them_apart(two):
-    """S10.10.3: a name already here is a different person only once both have birth years
+def test_a_new_person_of_a_name_here_is_added_once_both_birth_dates_tell_them_apart(two):
+    """S10.10.3: a name already here is a different person only once both have birth dates
     and they differ, then added as it is; *a different person* without them is refused at the
-    year with what tells them apart."""
+    birth date with what tells them apart."""
     jane, _ = two
-    add(jane, "Ruth Doe", birthYear=1950)
-    assert add(jane, "ruth doe", birthYear=1960)["birthYear"] == 1960
+    add(jane, "Ruth Doe", birthDate="1950-01-01")
+    assert add(jane, "ruth doe", birthDate="1960-01-01")["birthDate"] == "1960-01-01"
     refused(make(jane, "Persn", name="Ruth Doe", sex="female", differentPerson=True),
-            "birthYear", "birth-year-not-distinct",
-            msg.text("birth-year-not-distinct"))  # fmt: skip
+            "birthDate", "birth-date-not-distinct",
+            msg.text("birth-date-not-distinct"))  # fmt: skip
 
 
-def test_a_person_renamed_to_a_name_here_is_refused_unless_both_birth_years_tell_them_apart(two):
+def test_a_person_renamed_to_a_name_here_is_refused_unless_both_birth_dates_tell_them_apart(two):
     """S10.10.3: renaming a person to the name of someone else here is refused at the name,
-    the same as adding them; a birth year differing from theirs tells the two apart."""
+    the same as adding them; a birth date differing from theirs tells the two apart."""
     jane, _ = two
-    add(jane, "Ruth Doe", birthYear=1950)
+    add(jane, "Ruth Doe", birthDate="1950-01-01")
     lisa = add(jane, "Lisa Doe")
     refused(change(jane, "Persn", lisa, name="Ruth Doe"), "name", "person-exists",
             msg.text("person-exists", {"name": "Ruth Doe"}), 409)  # fmt: skip
-    ruth = saved(change(jane, "Persn", lisa, name="Ruth Doe", birthYear=1960))
-    assert (ruth["id"], ruth["name"], ruth["birthYear"]) == (lisa["id"], "Ruth Doe", 1960)
+    ruth = saved(change(jane, "Persn", lisa, name="Ruth Doe", birthDate="1960-01-01"))
+    assert (ruth["id"], ruth["name"], ruth["birthDate"]) == (lisa["id"], "Ruth Doe", "1960-01-01")
 
 
 def test_a_removed_person_or_relationship_names_who_removed_it(server, two):
@@ -1108,12 +1121,12 @@ def test_a_marriage_ending_on_the_day_of_a_death_is_ended_by_the_death_that_very
 def test_children_born_days_apart_in_one_month_are_listed_oldest_first(db):
     """S10.10.7: a person's children are listed oldest first, by the day where the month is
     the same: Zed, born two days before Ann, comes first, though Ann's name comes first; Mo,
-    whose day isn't known, comes after both."""
+    whose birth date isn't known, comes after both."""
     with db.tx(unscoped="test") as s:
         ids = _people(s, ("Mom", "female"), ("Ann", "female"), ("Zed", "male"), ("Mo", "male"))
         for name, d in (("Ann", 5), ("Zed", 3), ("Mo", None)):
             p = s.get(Person, ids[name])
-            p.birthYear, p.birthMonth, p.birthDay = 2012, 3, d
+            p.birthDate = dt.date(2012, 3, d) if d else None
             _rel(s, ids["Mom"], ids[name], "child")
         named = tree.relations(s, ids["Mom"], dt.date(2026, 1, 1))
         assert [(s.get(Person, r.personId).name, r.word) for r in named] == [
@@ -1158,8 +1171,8 @@ def test_a_persons_relations_are_listed_nearest_first_and_the_entered_ones_marke
                       ("Niece", "female"), ("Sisman", "male"), ("Hub", "male"),
                       ("Hubmum", "female"), ("Hubsis", "female"), ("Hubkid", "male"),
                       ("Kidwife", "female"))  # fmt: skip
-        s.get(Person, ids["Mom"]).birthYear = 1955
-        s.get(Person, ids["Dad"]).birthYear = 1958
+        s.get(Person, ids["Mom"]).birthDate = dt.date(1955, 1, 1)
+        s.get(Person, ids["Dad"]).birthDate = dt.date(1958, 1, 1)
         for parent, child in (("Ur", "Old"), ("Old", "Gpa"), ("Gpa", "Dad"), ("Gpa", "Aunt"),
                               ("Dad", "Me"), ("Mom", "Me"), ("Dad", "Sis"), ("Mom", "Sis"),
                               ("Dad", "Half"), ("Step", "Half"), ("Step", "Stepkid"),
@@ -1228,7 +1241,7 @@ def test_within_a_generation_blood_comes_before_step_family_before_in_laws_befor
 
 def test_relations_alike_but_for_the_person_keep_one_order_whatever_order_the_rows_come_in(db):
     """S10.10.7: two relations alike in nearness, kind and name (two cousins Sam, two
-    friends Pal, told apart by birth year) are listed by the person's id, so Profile lists
+    friends Pal, told apart by birth date) are listed by the person's id, so Profile lists
     them in one order on every load, however the database orders the rows it isn't asked to
     order (SQLite's reverse_unordered_selects off, then on). The later id's friend was entered
     first, so the order they were entered in doesn't set it."""
@@ -1238,8 +1251,24 @@ def test_relations_alike_but_for_the_person_keep_one_order_whatever_order_the_ro
         sams = sorted(new_id("Persn") for _ in range(2))
         pals = sorted(new_id("Persn") for _ in range(2))
         for i, (sam, pal) in enumerate(zip(sams, pals, strict=True)):
-            s.add(Person(ownerId=SYSTEM, id=sam, name="Sam", sex="male", birthYear=1990 + i))
-            s.add(Person(ownerId=SYSTEM, id=pal, name="Pal", sex="female", birthYear=1980 + i))
+            s.add(
+                Person(
+                    ownerId=SYSTEM,
+                    id=sam,
+                    name="Sam",
+                    sex="male",
+                    birthDate=dt.date(1990 + i, 1, 1),
+                )
+            )
+            s.add(
+                Person(
+                    ownerId=SYSTEM,
+                    id=pal,
+                    name="Pal",
+                    sex="female",
+                    birthDate=dt.date(1980 + i, 1, 1),
+                )
+            )
         s.flush()
         for parent, child in (("Gpa", "Dad"), ("Gpa", "Aunt"), ("Dad", "Ann")):
             _rel(s, ids[parent], ids[child], "child")

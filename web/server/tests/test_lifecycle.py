@@ -130,6 +130,7 @@ def test_every_refusal_a_linked_server_is_sent_is_in_the_protocols_table():
         sent |= set(re.findall(r'(?:Refused|Unsigned)\(\s*"([a-z-]+)"', code))
         sent |= {"link-<state>" for _ in re.findall(r'Refused\(\s*f"link-\{', code)}
     sent.discard("answer-unsigned")  # a caller's own refusal of an answer, never sent
+    sent.discard("version-other")  # the gate's for the connector alone (connector/protocol.md §5)
     assert sent >= {"limit", "link-<state>", "file-refused", "not-linked"}
     assert sent <= listed, sent - listed
 

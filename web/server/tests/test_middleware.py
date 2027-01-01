@@ -207,7 +207,7 @@ def test_the_connectors_uploads_count_as_read_and_everyones_have_a_ceiling(monke
 
     # Declared lengths on /connector reserve nothing: each is answered by the route.
     for key in ("a", "b", "c"):
-        assert call("/connector/v2/accounts/x/files", 900, key) == 403
+        assert call("/connector/accounts/x/files", 900, key) == 403
     # Elsewhere, a declared length is held; past everyone's ceiling, refused at once.
     mw.in_flight = {"user:u2": 900}
     assert call("/ui/api/documents", 700) == 503  # everyone's ceiling
@@ -272,10 +272,10 @@ def test_an_upload_is_counted_in_flight_whatever_its_size_limit(monkeypatch, mb)
     mw.in_flight = {"user:u1": 900}
     assert call("/ui/api/documents", 200) == 429, "the user's own 100 MB"
     mw.in_flight = {}
-    assert call("/connector/v2/accounts/x/files", 600) == 200
+    assert call("/connector/accounts/x/files", 600) == 200
     assert held[-1] == {"connector": 600}, "the connector's, counted as read"
     mw.in_flight = {"connector": 900}
-    assert call("/connector/v2/accounts/x/files", 200) == 429
+    assert call("/connector/accounts/x/files", 200) == 429
     # A linked server's JSON is no upload: never counted.
     mw.in_flight = {}
     assert mw.limit_for("/link/v1/exchange", "application/json") == (middleware.LINK_LIMIT, False)
@@ -338,8 +338,8 @@ def test_a_file_of_the_largest_size_fits_in_flight_and_one_past_it_is_refused_fo
     assert call("/ui/api/imports", largest) == 200
     assert call("/ui/api/imports", past) == 413
     assert call("/ui/api/imports", past, declare=False) == 413
-    assert call("/connector/v2/accounts/x/files", largest) == 200
-    assert call("/connector/v2/accounts/x/files", past) == 413
+    assert call("/connector/accounts/x/files", largest) == 200
+    assert call("/connector/accounts/x/files", past) == 413
     assert mw.in_flight == {}
 
 
@@ -770,7 +770,7 @@ def test_a_locked_or_starting_server_answers_its_state_with_its_words(state, cod
         await send({"type": "http.response.body", "body": b""})
 
     mw = Locked(app, lambda: state)
-    for path in ("/ui/api/accounts", "/link/v1/hello", "/connector/v2/hello", "/mcp"):
+    for path in ("/ui/api/accounts", "/link/v1/hello", "/connector/hello", "/mcp"):
         status, got, words, headers = _refusal(*_asgi(mw, path))
         assert (status, got, words) == (503, code, detail), path
         assert headers[b"retry-after"] == retry and headers[b"cache-control"] == b"no-store"
@@ -876,7 +876,7 @@ def test_a_statement_sent_by_the_connector_is_held_to_the_imports_size_and_other
 
     mw = BodyLimit(None, upload_limit=lambda: 10_000, import_limit=lambda: 30_000)
     multipart = "multipart/form-data; boundary=x"
-    assert mw.limit_for("/connector/v2/accounts/x/files", multipart) == (30_000, True)
+    assert mw.limit_for("/connector/accounts/x/files", multipart) == (30_000, True)
     assert mw.limit_for("/ui/api/documents", multipart) == (10_000, True)
 
 
@@ -950,7 +950,7 @@ def test_an_upload_holds_its_declared_length_at_once_unless_it_is_counted_as_it_
     cases = [
         ("/ui/api/documents", [UPLOAD, signed_in, ("content-length", "600")], "user:u1", 600),
         ("/ui/api/documents", [UPLOAD, signed_in, ("transfer-encoding", "chunked")], "user:u1", 0),
-        ("/connector/v2/accounts/x/files", [UPLOAD, ("content-length", "600")], "connector", 0),
+        ("/connector/accounts/x/files", [UPLOAD, ("content-length", "600")], "connector", 0),
         ("/link/v1/documents", [sealed, ("content-length", "600"), ("mk-link-key", "k1")],
          "key:k1", 0),
         ("/link/v1/documents", [sealed, ("content-length", "600")], "address:10.0.0.5", 600),

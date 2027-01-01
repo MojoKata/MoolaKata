@@ -735,7 +735,7 @@ def test_profile_changes_are_checked_and_versioned(server):
     c = sign_in(server, "joy")
     p = c.get("/ui/api/profile").json()
     assert p["timeZone"] == "auto" and p["zone"]
-    r = change(c, "User", p, alertEmails="none", birthYear=1979)
+    r = change(c, "User", p, alertEmails="none", birthDate="1979-01-01")
     assert saved(r)["alertEmails"] == "none" and saved(r)["version"] == p["version"] + 1
     r = change(c, "User", p, alertEmails="each")
     assert r.status_code == 412
@@ -744,7 +744,7 @@ def test_profile_changes_are_checked_and_versioned(server):
         {"avatar": "javascript:alert(1)"},
         {"alertEmails": "hourly"},
         {"bitcoinUnit": "bits"},
-        {"birthYear": 1200},
+        {"birthDate": "1200-01-01"},
     ):
         r = change(c, "User", {"id": p["id"], "version": v}, **bad)
         assert r.status_code == 422, bad
@@ -1693,12 +1693,12 @@ def test_a_rename_to_someone_here_is_refused_with_their_name_unless_birth_years_
     server,
 ):
     # S10.10.3: one person, once: a name already here is refused at the name, saying whose,
-    # unless both have birth years and they differ (S10.10.1: the name is the person's).
+    # unless both have birth dates and they differ (S10.10.1: the name is the person's).
     from moolakata import people
 
     eve = make_user(server, "eve", born=1980)
     with server.db.tx(unscoped="test") as s:
-        people.make(s, "Zoe Park", "female", birth_year=1990, owner_id=SYSTEM)
+        people.make(s, "Zoe Park", "female", birth_date=dt.date(1990, 1, 1), owner_id=SYSTEM)
         people.make(s, "Max Ray", "male", owner_id=SYSTEM)
     with pytest.raises(Problem) as e, server.db.tx(unscoped="test") as s:
         accounts.rename(s, s.get(User, eve.id), "max ray")

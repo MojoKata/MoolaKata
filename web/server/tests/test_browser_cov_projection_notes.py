@@ -49,7 +49,7 @@ def test_a_couples_tax_deferred_contribution_names_whose_it_is(browser, househol
     """S6.5.1: for a couple, the tax-deferred contribution has a Whose, the first person's at
     first; chosen, it is saved with the contributions."""
     h = household
-    partner = made(make(h.c, "Persn", name="Contrib partner", sex="male", birthYear=1975))
+    partner = made(make(h.c, "Persn", name="Contrib partner", sex="male", birthDate="1975-01-01"))
     couple = [{"personId": _me(h), "retireAge": 62}, {"personId": partner["id"], "retireAge": 62}]
     p = _retire(h, "Contribution whose", TYPED, people=couple,
                 contribution={"deferred": 10000, "growth": 0})  # fmt: skip
@@ -72,7 +72,7 @@ def test_a_new_projection_for_a_couple_names_both_and_whose_contribution(browser
     """S6.2.1, S6.5.1: Who offers Me and the partner Profile names; a couple's New Projection
     is both of them, its tax-deferred money and contribution the first person's at first."""
     h = household
-    partner = made(make(h.c, "Persn", name="Wed partner", sex="male", birthYear=1976))
+    partner = made(make(h.c, "Persn", name="Wed partner", sex="male", birthDate="1976-01-01"))
     made(make(h.c, "Rltn", person1Id=_me(h), person2Id=partner["id"], relation="spouse",
               fromDate="2010-06-01"))  # fmt: skip
     pid = None
@@ -108,7 +108,7 @@ def test_the_notes_under_the_chart_name_what_they_count(browser, household):
     """S6.5.1, S6.5.2, S6.4.2.5: an IRA of none of its people counts with the first one's
     RMDs; shares moved in without their basis count as all gain, named by their ticker."""
     h = household
-    partner = made(make(h.c, "Persn", name="Notes partner", sex="female", birthYear=1970))
+    partner = made(make(h.c, "Persn", name="Notes partner", sex="female", birthDate="1970-01-01"))
     ira = made(make(h.c, "Acct", name="Notes IRA", type="ira"))
     brk = made(make(h.c, "Acct", name="Notes brokerage", type="brokerage"))
     made(make(h.c, "Txn", accountId=ira["id"], date="2026-01-05", kind="deposit",
@@ -159,7 +159,7 @@ def test_a_point_moves_between_a_date_and_an_age_and_a_blank_share_is_none(brows
 def test_an_education_point_is_at_the_beneficiarys_age(browser, household):
     """S6.4.3: an education goal's point is a date or its beneficiary's age, whose no other."""
     h = household
-    child = made(make(h.c, "Persn", name="Point child", sex="female", birthYear=2018))
+    child = made(make(h.c, "Persn", name="Point child", sex="female", birthDate="2018-01-01"))
     inputs = {"beneficiary": {"kind": "person", "id": child["id"]}, "startAge": 18,
               "schoolYears": 4, "costBasis": "public", "monthly": 200, "fees": 0.1,
               "mixOverTime": [{"date": "2030-01-01", "mix": {"usStocks": 100}}]}  # fmt: skip
@@ -181,11 +181,11 @@ def test_an_education_point_is_at_the_beneficiarys_age(browser, household):
 
 def test_a_point_added_to_one_not_worked_out_starts_with_no_mix(browser, household):
     """S6.4.3, R3.11: with no mix to start from (it cannot be worked out: its person has no
-    birth year, cleared after it was saved), a new point's shares are blank, never a guess."""
+    birth date, cleared after it was saved), a new point's shares are blank, never a guess."""
     h = household
-    nobody = made(make(h.c, "Persn", name="Cleared birth", sex="male", birthYear=1970))
+    nobody = made(make(h.c, "Persn", name="Cleared birth", sex="male", birthDate="1970-01-01"))
     p = _retire(h, "Not worked out", TYPED, people=[{"personId": nobody["id"], "retireAge": 62}])
-    nobody = saved(change(h.c, "Persn", nobody, birthYear=None))
+    nobody = saved(change(h.c, "Persn", nobody, birthDate=None))
     try:
         page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#f-fees")
         page.click('button:has-text("Add Point")')

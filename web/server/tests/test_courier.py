@@ -12,7 +12,7 @@ import httpx
 import kept_words as kept
 import pytest
 
-from moolakata import clock, ids, middleware, settings, words
+from moolakata import clock, ids, middleware, settings, tandem, words
 from moolakata.courier import client as courier_client
 from moolakata.courier import manage
 from moolakata.ids import SYSTEM
@@ -228,9 +228,10 @@ def answering(monkeypatch):
     return network
 
 
-def answer(server, key, request, body: bytes, code_key: bytes | None = None):
-    """Courier's answer to `request`, signed by `key` (courier/protocol.md §3.3); at pairing,
-    with the HMAC under the code's secret too."""
+def answer(server, key, request, body: bytes, code_key: bytes | None = None, version=None):
+    """Courier's answer to `request`, signed by `key` (courier/protocol.md §3.3), naming its
+    release, this server's unless `version` (§6); at pairing, with the HMAC under the code's
+    secret too."""
     from moolakata.links import signing
 
     asked = signing.Asked(
@@ -243,6 +244,7 @@ def answer(server, key, request, body: bytes, code_key: bytes | None = None):
         text = signing._answer_lines(COUR, 200, signing.body_hash(body), headers[COUR.h("Time")],
                                      asked)  # fmt: skip
         headers["MK-Courier-Code"] = courier_client.mac(code_key, text)
+    headers["MK-Version"] = version or tandem.ours()
     return httpx.Response(200, content=body, headers=headers)
 
 
@@ -268,12 +270,52 @@ def test_an_answer_signed_but_no_json_object_or_not_under_the_codes_secret_is_re
     assert courier_client.call(server, peer, "pair", {}, code_key)[0] == {"key": "k"}
 
 
+@pytest.mark.parametrize(("theirs", "newer"), [("0.0.1", "server"), ("99.0.0-dev", "courier")])
+def test_a_courier_of_another_release_is_refused_naming_both(server, answering, theirs, newer):
+    """S19.5.4, courier/protocol.md §6: the server speaks only to its own release. A Courier
+    answering as another, its refusal of this server's call too, and its hello at pairing, are
+    refused in this server's words, naming both and which to update; a `-dev` build is its
+    version's."""
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    from moolakata import net
+
+    key = Ed25519PrivateKey.generate()
+    peer = courier_client.Peer("https://courier:37376", keys.raw_public(key.public_key()), "ab")
+    said = {"courier": theirs, "server": tandem.ours(), "newer": newer}
+    answering(lambda r: answer(server, key, r, b"{}", version=theirs))
+    with pytest.raises(courier_client.CourierError) as e:
+        courier_client.call(server, peer, "status", {})
+    assert (e.value.code, e.value.reason, e.value.values) == (
+        "version-other",
+        "courier-version-other",
+        said,
+    )
+    assert e.value.message == words.text("courier-version-other", said)
+    hello = {"state": "waiting", "version": theirs, "key": None}
+    answering(lambda r: httpx.Response(200, json=hello))
+    with pytest.raises(courier_client.CourierError) as e:
+        courier_client.hello(server, courier_client.Peer(peer.address, None, net.ANY_KEY))
+    assert (e.value.code, e.value.values) == ("version-other", said)
+    # Each call names this server's release; a Courier of it, a `-dev` build's, is taken.
+    seen = []
+
+    def own(r):
+        seen.append(r.headers["MK-Version"])
+        return answer(server, key, r, b"{}", version=tandem.release(tandem.ours()) + "-dev")
+
+    answering(own)
+    assert courier_client.call(server, peer, "status", {})[0] == {}
+    assert seen == [tandem.ours()]
+
+
 @pytest.mark.parametrize(
     "said",
     [
         httpx.Response(200, text="<html>a router's sign-in page</html>"),
         httpx.Response(200, json=["protocols"]),
         httpx.Response(200, json={"state": "waiting"}),
+        httpx.Response(200, json={"version": "0.2.0"}),
         httpx.Response(404, json={"protocols": [1]}),
     ],
 )
@@ -316,7 +358,7 @@ def test_a_pairing_goes_on_only_with_courier_waiting_and_naming_a_key(
     monkeypatch.setattr(courier_client, "hello", lambda srv, peer: (said, None))
     monkeypatch.setattr(courier_client, "call", lambda *a, **kw: pytest.fail("not asked to pair"))
     # Paired already, or naming no key it could hold: it waits for the next poll.
-    for out in ({"state": "paired", "protocols": [1]}, {"state": "waiting", "key": 5}):
+    for out in ({"state": "paired"}, {"state": "waiting", "key": 5}):
         said.clear()
         said.update(out)
         assert manage.poll_pairing(server) is False
@@ -338,7 +380,7 @@ def _courier_answers_pair(monkeypatch, during=lambda: None) -> None:
         # The server's address rides in the signed pairing (S19.3.5.1): none set here.
         assert body == {"version": srv.version, "address": None}
         during()
-        out = {"key": PUBLIC, "certificate": "cd" * 32, "version": "1.7.0", "protocol": 1}
+        out = {"key": PUBLIC, "certificate": "cd" * 32, "version": "1.7.0"}
         return out, "cd" * 32
 
     monkeypatch.setattr(courier_client, "call", pair)
@@ -354,8 +396,8 @@ def test_a_pairing_finished_replaces_the_courier_paired_before_it(
     with server.db.read(unscoped="test") as s:
         assert s.get(Courier, old).state == "ended"
         now = manage.paired(s)
-        assert (now.courierKey, now.certificate, now.courierVersion, now.protocol) == (
-            PUBLIC, "cd" * 32, "1.7.0", 1,
+        assert (now.courierKey, now.certificate, now.courierVersion) == (
+            PUBLIC, "cd" * 32, "1.7.0",
         )  # fmt: skip
         assert now.locked is True and now.confirmedAt is None
 
@@ -411,7 +453,7 @@ def test_a_pairing_that_cannot_reach_courier_says_so_until_courier_answers(
     def hello(srv, peer):
         if "error" in said:
             raise said["error"]
-        return {"state": "paired", "protocols": [1]}, None
+        return {"state": "paired"}, None
 
     monkeypatch.setattr(courier_client, "hello", hello)
     manage.check(server)
@@ -421,12 +463,12 @@ def test_a_pairing_that_cannot_reach_courier_says_so_until_courier_answers(
     manage.check(server)
     assert view()["lastFailure"] == "not-moolakata-courier"
     # Courier's own refusal: its words kept for the refused pill (S19.9), at most 500.
-    words = "Unsupported protocol: Courier speaks protocol 2." + " more" * 200
-    said["error"] = courier_client.CourierError("protocol-unsupported", 426, said=words)
+    words = "Call not taken: Courier has no call status." + " more" * 200
+    said["error"] = courier_client.CourierError("call-unknown", 404, said=words)
     manage.check(server)
     got = view()
     assert (got["lastFailure"], kept.shown(got["lastError"])) == (
-        "protocol-unsupported", words[:500]
+        "call-unknown", words[:500]
     )  # fmt: skip
     said.clear()  # it answers, though not waiting for a code yet
     manage.check(server)
@@ -450,7 +492,7 @@ def _pair_then_status(pair):
     def call(srv, where, name, body, code_key=None):
         if name == "pair":
             return pair(srv, where, name, body, code_key)
-        return {"locked": True, "version": "1.7.0", "protocol": 1, "jobs": {}}, None
+        return {"locked": True, "version": "1.7.0", "jobs": {}}, None
 
     return call
 

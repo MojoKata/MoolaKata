@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from moolakata_connector import client, keys, signing, texts
+from moolakata_connector import VERSION, client, keys, signing, texts
 from moolakata_connector.core import FORGET, ConnectionState, Core
 from moolakata_connector.drivers import Driver, File, Result
 
@@ -33,6 +33,7 @@ class MoolaKata(client.Transport):
         self.hello = lambda: (200, {"key": keys.b64(self.public)})
         self.cert = cert
         self.ctype = "application/json"  # what every answer is sent as (protocol §1.4)
+        self.version = VERSION  # the release each answer names (protocol §5)
         self.calls: list[tuple[str, object, bytes]] = []  # path, what it carried, its key
         self.hellos = 0
 
@@ -44,6 +45,7 @@ class MoolaKata(client.Transport):
             typed = {"content-type": self.ctype}
             return client.Answer(status, typed, json.dumps(out).encode(), self.cert)
         caller = keys.unb64(headers["MK-Conn-Key"])
+        assert headers["MK-Version"] == VERSION, "every call names its release"
         json_body = headers["Content-Type"] == "application/json"
         self.calls.append((path, json.loads(body) if json_body else body, caller))
         status, out = self.answer(path, self.calls[-1][1])
@@ -59,7 +61,12 @@ class MoolaKata(client.Transport):
             headers["MK-Conn-Body-SHA256"],
         )
         sig = keys.b64(self.link.sign(signed))
-        signed_by = {"MK-Conn-Time": t, "MK-Conn-Signature": sig, "Content-Type": self.ctype}
+        signed_by = {
+            "MK-Conn-Time": t,
+            "MK-Conn-Signature": sig,
+            "Content-Type": self.ctype,
+            "MK-Version": self.version,
+        }
         return client.Answer(status, signed_by, raw, self.cert)
 
     def paths(self) -> list[str]:
@@ -86,7 +93,7 @@ def test_after_a_restart_it_attaches_to_the_server_paired_with_and_no_other(tmp_
     assert core.server is None, "nothing is called before the loop runs"
     core.tick()
     assert core.server is not None and moola.hellos == 1
-    assert moola.calls == [("/connector/v2/report", {"locked": True}, core.pairing.status_public)]
+    assert moola.calls == [("/connector/report", {"locked": True}, core.pairing.status_public)]
     core.tick()
     assert moola.hellos == 1, "attached once"
     # Restarted, and the address answers with another key: nothing is sent (S18.4.2).
@@ -153,6 +160,26 @@ def test_the_loop_waits_longer_after_each_bad_round_and_never_dies(tmp_path, cap
     assert st["reachable"] and st["retryIn"] is None and st["lastReport"]
 
 
+@pytest.mark.parametrize(("theirs", "newer"), [("0.0.1", "connector"), ("99.0.0-dev", "server")])
+def test_moolakata_of_another_release_is_answered_no_further(tmp_path, theirs, newer):
+    """S18.4.3, protocol §5: the connector speaks only to its own release: a signed answer
+    naming another, a refusal of its own call included, is refused naming both and which to
+    update, the pairing kept; a `-dev` build is its version's."""
+    moola = MoolaKata()
+    core, _ = paired(tmp_path, moola)
+    moola.version = theirs
+    with pytest.raises(client.ServerError) as e:
+        core.tick()
+    said = {"server": theirs, "connector": VERSION, "newer": newer}
+    assert (e.value.code, e.value.message) == (
+        "version-other",
+        texts.text("server-version-other", said),
+    )
+    assert core.pairing is not None
+    moola.version = VERSION.removesuffix("-dev") + "-dev"
+    core.tick()
+
+
 def test_a_signed_refusal_other_than_not_paired_keeps_the_pairing(tmp_path):
     moola = MoolaKata(lambda path, data: (403, {"code": "key-refused", "message": "no"}))
     core, _ = paired(tmp_path, moola)
@@ -209,7 +236,7 @@ def test_what_an_answer_adds_changes_and_removes(tmp_path):
     assert one.label == "Credit union" and one.settings == {"url": "https://ofx.cu.example/ofx"}
     assert one.accounts == []
     assert core.vault.ids() == ["Conn_3"], "the removed one's credentials are deleted"
-    assert [p for p in moola.paths()] == ["/connector/v2/report"] * 2
+    assert [p for p in moola.paths()] == ["/connector/report"] * 2
 
 
 def test_a_lock_that_lands_mid_round_collects_runs_and_posts_nothing(tmp_path):
@@ -259,7 +286,7 @@ def test_a_lock_that_lands_mid_round_collects_runs_and_posts_nothing(tmp_path):
     assert [f.name for f in c.backlog] == ["old.ofx"]
     said = {"n": 1, "why": "unposted", "kind": "VaultError", "said": texts.text("vault-locked")}
     assert (c.message_code, c.message_values) == ("connection.files-waiting", said)
-    assert moola.paths() == ["/connector/v2/report"], "nothing taken, posted or reported after"
+    assert moola.paths() == ["/connector/report"], "nothing taken, posted or reported after"
     core.unlock(phrase)
     assert core.vault.get("Conn_1") == {"token": "t"}, "the box waits for an unlocked report"
 
@@ -275,7 +302,7 @@ def test_an_answer_not_sent_as_json_is_refused_as_not_moolakatas(tmp_path):
     for ctype in ("application/json", "Application/JSON; charset=utf-8"):
         moola.ctype = ctype
         assert client.hello(moola, ADDRESS)["key"] == keys.b64(moola.public)
-        assert server.call("/connector/v2/report", {}, key=key) == {"connections": []}
+        assert server.call("/connector/report", {}, key=key) == {"connections": []}
     for ctype in ("text/html", "application/problem+json", ""):
         moola.ctype = ctype
         with pytest.raises(client.ServerError) as e:
@@ -285,7 +312,7 @@ def test_an_answer_not_sent_as_json_is_refused_as_not_moolakatas(tmp_path):
             texts.text("server-not-ours", {"address": ADDRESS}),
         )
         with pytest.raises(client.ServerError) as e:
-            server.call("/connector/v2/report", {}, key=key)
+            server.call("/connector/report", {}, key=key)
         assert (e.value.code, str(e.value), e.value.status) == (
             "server-not-moolakata",
             texts.text("server-not-json", {"address": ADDRESS}),
@@ -380,7 +407,7 @@ def test_unpair_and_reset_reach_moolakata_after_a_restart_or_say_they_couldnt(tm
     core.vault.put("Conn_1", {"password": "pw"}, "ofx.cu.example")
     status_key = core.pairing.status_public
     assert core.unpair() is True
-    assert moola.calls[-1][0] == "/connector/v2/unpaired" and moola.hellos == 1
+    assert moola.calls[-1][0] == "/connector/unpaired" and moola.hellos == 1
     assert moola.calls[-1][2] != status_key, "unlocked: the action key's"
     assert core.vault.ids() == [] and core.pairing is None
 

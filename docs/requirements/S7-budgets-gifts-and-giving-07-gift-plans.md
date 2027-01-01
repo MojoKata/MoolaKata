@@ -15,7 +15,7 @@
          receivers.
 
       Dates come from the person, their marriage or the holiday table, never typed, but a
-      custom plan's: a birthday plan whose person has no birthday, or a wedding plan whose
+      custom plan's: a birthday plan whose person has no birth date, or a wedding plan whose
       marriage has no start, has no date until it has one. A plan also has its **givers**
       (S7.7.5), its **receivers** (the people it is for), its **budget** (S7.7.4), a
       reminder **lead time** (14 days by default, 0 to 120), notes (sizes, likes, what they

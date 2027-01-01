@@ -6,10 +6,6 @@
   "messages": {
     "amount-unread": "<subject>Value</subject> must be an amount, such as 1234.50",
     "avatar-not-image": "<subject>Picture</subject> must be a PNG, JPEG or WebP image",
-    "birthday-no-day": "<subject>Birthday</subject> must have a day",
-    "birthday-no-month": "<subject>Birthday</subject> must have a month",
-    "birthday-not-in-month": "<subject>Birthday</subject> must be a day that month has",
-    "birthday-unread": "<subject>Birthday</subject> must be one such as Mar 14, 1979",
     "chars-no-spaces": "<subject>Value</subject> must not have spaces",
     "connector-key-unsigned": "Sign-in not sent: the connector's sealing key is not signed by the key an admin confirmed (pair the connector again)",
     "courier-key-unsigned": "Credential not sent: Courier's sealing key is not signed by the key an admin confirmed (pair Courier again)",

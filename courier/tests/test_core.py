@@ -7,24 +7,24 @@ import os
 
 import pytest
 from calling import Server, b64, seal
-from moolakata_courier import PROTOCOL, keys, texts
+from moolakata_courier import VERSION, keys, texts
 from moolakata_courier.calls import CALLS, Call, register
 from moolakata_courier.core import SEALING_LABEL, Courier
 
 
 def test_hello_says_only_what_signing_the_pairing_needs(courier):
-    status, _, body = courier.handle("GET", "/courier/v1/hello", {}, b"", "10.0.0.2")
+    status, headers, body = courier.handle("GET", "/courier/hello", {}, b"", "10.0.0.2")
     hello = json.loads(body)
     assert status == 200 and hello["state"] == "unpaired" and hello["key"] is None
-    assert hello["protocol"] == PROTOCOL and hello["protocols"] == [1]
+    assert hello["version"] == headers["MK-Version"] == VERSION
     server = Server()
     shown = courier.pair(server.code)
-    hello = json.loads(courier.handle("GET", "/courier/v1/hello", {}, b"", "")[2])
+    hello = json.loads(courier.handle("GET", "/courier/hello", {}, b"", "")[2])
     assert (
         hello["state"] == "waiting"
         and keys.short(keys.fingerprint(keys.unb64(hello["key"]))) == shown
     )
-    assert set(hello) == {"protocol", "protocols", "version", "state", "key"}
+    assert set(hello) == {"version", "state", "key"}
 
 
 def test_pairing_takes_the_codes_server_and_its_hmac_and_answers_under_it(courier):
@@ -101,7 +101,7 @@ def test_pair_refuses_text_that_is_no_code(courier):
 def test_after_the_pairing_only_the_paired_servers_calls_are_taken(courier):
     server, stranger = Server(), Server()
     json_only = {"content-type": "application/json"}
-    status, _, body = courier.handle("POST", "/courier/v1/status", json_only, b"{}", "")
+    status, _, body = courier.handle("POST", "/courier/status", json_only, b"{}", "")
     assert (status, json.loads(body)["code"]) == (403, "not-paired")
     server.paired(courier)
     assert stranger.call(courier, "status")[1]["code"] == "paired-elsewhere"
@@ -118,7 +118,7 @@ def test_after_the_pairing_only_the_paired_servers_calls_are_taken(courier):
 def test_every_check_of_a_signed_call(courier):
     server = Server()
     server.paired(courier)
-    path, body = "/courier/v1/status", b"{}"
+    path, body = "/courier/status", b"{}"
     h = server.headers(courier, path, body)
 
     def answer(headers, p=path, b=body, method="POST"):
@@ -133,24 +133,41 @@ def test_every_check_of_a_signed_call(courier):
     assert answer(h, b=b'{"x":1}') == (403, "bad-signature")
     assert answer(h)[0] == 200
     assert answer(h) == (403, "replayed")
-    assert answer(server.headers(courier, path, body, protocol="2")) == (
+    assert answer(server.headers(courier, path, body, version=None)) == (
         426,
-        "protocol-unsupported",
+        "call-version-unnamed",
     )
-    v2 = "/courier/v2/status"
-    assert answer(server.headers(courier, v2, body), p=v2) == (426, "protocol-unsupported")
+    v1 = "/courier/" + "v1/status"  # a path of the numbered protocols before it: no call
+    assert answer(server.headers(courier, v1, body), p=v1) == (404, "call-unknown")
     plain = {**server.headers(courier, path, body), "content-type": "text/plain"}
     assert answer(plain) == (415, "type-unsupported")
     assert answer(server.headers(courier, path, body), method="GET") == (404, "not-found")
     assert answer({}, p="/elsewhere") == (404, "not-found")
-    nope = "/courier/v1/nothing"
+    nope = "/courier/nothing"
     assert answer(server.headers(courier, nope, body), p=nope) == (404, "call-unknown")
     arr = b"[1]"
     assert answer(server.headers(courier, path, arr), b=arr) == (403, "call-not-object")
     bad = b"{"
     assert answer(server.headers(courier, path, bad), b=bad) == (403, "call-not-object")
-    status, _out, _ = server.call(courier, "status", protocol=None)
+    status, _out, _ = server.call(courier, "status")
     assert status == 200
+
+
+@pytest.mark.parametrize(
+    ("server_version", "newer"),
+    [("0.1.9", "courier"), ("0.10.0", "server"), ("1.0.0-dev", "server")],
+)
+def test_a_server_of_another_release_is_refused_naming_both(courier, server_version, newer):
+    """courier/protocol.md §6, S19.5.4: Courier speaks only to its own release: a call naming
+    another is refused, signed, naming both and which to update; a `-dev` build is its
+    version's, so it is taken."""
+    server = Server()
+    server.paired(courier)
+    status, out, _ = server.call(courier, "status", version=server_version)
+    assert (status, out["code"], out["version"]) == (426, "version-other", VERSION)
+    said = {"server": server_version, "courier": VERSION, "newer": newer}
+    assert (out["values"], out["message"]) == (said, texts.text("version-other", said))
+    assert server.call(courier, "status", version=f"{VERSION}-dev")[0] == 200
 
 
 def test_the_store_opens_only_with_its_key_and_a_wrong_one_is_said(courier):

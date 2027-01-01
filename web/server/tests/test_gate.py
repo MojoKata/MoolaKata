@@ -16,7 +16,7 @@ from starlette.requests import Request
 from starlette.routing import Route
 from test_connector import FakeConnector, admin, pair_code, paired  # noqa: F401
 
-from moolakata import exactjson, ids, middleware
+from moolakata import exactjson, ids, middleware, tandem
 from moolakata.connector import routes as connector_routes
 from moolakata.ids import SYSTEM
 from moolakata.links import keys, signing
@@ -67,8 +67,8 @@ class Side:
         return {
             ("link", "json"): "/link/v1/ping",
             ("link", "file"): "/link/v1/deliver?file=" + DOCUMENT,
-            ("connector", "json"): "/connector/v2/report",
-            ("connector", "multipart"): "/connector/v2/accounts/Acct_x/files",
+            ("connector", "json"): "/connector/report",
+            ("connector", "multipart"): "/connector/accounts/Acct_x/files",
         }[(self.protocol, body_kind)]
 
     def content_type(self, body_kind: str) -> str:
@@ -91,7 +91,12 @@ class Side:
         h = {
             **signed.headers,
             self.scheme.h("Body-SHA256"): digest or signed.body_hash,
-            self.scheme.h("Protocol"): str(self.kind.protocol),
+            # The link's protocol, or the connector's release (connector/protocol.md §5).
+            **(
+                {self.scheme.h("Protocol"): str(self.kind.protocol)}
+                if self.kind.protocol is not None
+                else {tandem.HEADER: tandem.ours()}
+            ),
             "Content-Type": self.content_type(body_kind),
         }
         if named is not None:
@@ -351,7 +356,7 @@ def test_a_routes_work_never_holds_the_event_loop(protocol, request, monkeypatch
         path = "/link/v1/exchange"
     else:
         monkeypatch.setattr(connector_manage, "apply_report", held)
-        path = "/connector/v2/report"
+        path = "/connector/report"
     body = b"{}"
     h = side.headers(path, body)
 
@@ -586,22 +591,20 @@ def test_a_call_that_fails_its_checks_or_is_a_strangers_counts_against_its_addre
     assert srv.link_unknown.count(ratelimit.address_key(None)) == 1
 
 
-def test_a_connectors_calls_record_the_protocol_they_spoke(connector_side):
-    # The pairing and each report keep on the connector's row the protocol its call spoke, as
-    # the gate read it from `MK-Conn-Protocol` (connector/protocol.md §5.1).
+def test_a_connectors_calls_record_the_release_they_named(connector_side):
+    # Each report keeps on the connector's row the release its call named in `MK-Version`, and
+    # its answer names this server's (connector/protocol.md §5).
     from sqlalchemy import select
 
     from moolakata.store.entities.connector import Connector
 
-    srv, path, body = connector_side.srv, "/connector/v2/report", b"{}"
-    with srv.db.read(unscoped="test") as s:
-        assert s.scalars(select(Connector.protocol)).one() == 2, "as paired"
+    srv, path, body = connector_side.srv, "/connector/report", b"{}"
     with srv.db.tx(unscoped="test") as s:
-        s.scalars(select(Connector)).one().protocol = None
+        s.scalars(select(Connector)).one().connectorVersion = None
     r = connector_side.client.post(path, content=body, headers=connector_side.headers(path, body))
-    assert r.status_code == 200, r.text
+    assert (r.status_code, r.headers["MK-Version"]) == (200, tandem.ours()), r.text
     with srv.db.read(unscoped="test") as s:
-        assert s.scalars(select(Connector.protocol)).one() == 2, "as reported"
+        assert s.scalars(select(Connector.connectorVersion)).one() == tandem.ours()
 
 
 def test_a_delivery_not_sent_as_sealed_bytes_is_read_as_a_change_never_kept_as_a_file(link_side):
@@ -800,7 +803,7 @@ def test_a_route_through_the_gate_answers_its_refusals_and_its_faults_signed(lin
             signing.verify_answer(keys.own_public(srv)[0], status, r.content, asked, r.headers)
 
 
-@pytest.mark.parametrize("side", ["link", "connector"], indirect=True)
+@pytest.mark.parametrize("side", ["link"], indirect=True)
 def test_a_call_naming_no_protocol_is_refused_never_read_as_this_servers_own(side):
     # link-protocol.md §3.2, connector/protocol.md §3.2: a call without its headers is refused,
     # the protocol it speaks among them; one naming a protocol this server doesn't speak is
@@ -824,15 +827,16 @@ def test_a_call_naming_no_protocol_is_refused_never_read_as_this_servers_own(sid
 @pytest.mark.parametrize("side", ["link", "connector"], indirect=True)
 def test_a_call_naming_no_protocol_is_told_the_header_that_names_it(side):
     # link-protocol.md §3.2, connector/protocol.md §3.2: the refusal of a call without its
-    # protocol says which header names it, in the call's own protocol's words.
+    # protocol, or for the connector its release, says which header names it.
     path, body = side.path("json"), side.body("json")
     h = side.headers(path, body)
-    del h[side.scheme.h("Protocol")]
+    named = side.scheme.h("Protocol") if side.protocol == "link" else tandem.HEADER
+    del h[named]
     r = side.client.post(path, content=body, headers=h)
     assert (r.json()["code"], r.json()["reason"], r.json()["values"]) == (
         "unsigned",
-        "call-protocol-unnamed",
-        {"header": side.scheme.h("Protocol")},
+        "call-protocol-unnamed" if side.protocol == "link" else "call-version-unnamed",
+        {"header": named},
     )
 
 

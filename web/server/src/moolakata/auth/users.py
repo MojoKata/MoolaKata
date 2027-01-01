@@ -678,7 +678,7 @@ def rename(s: Db, user: User, name: str) -> None:
     from .. import people
 
     me = people.of_user(s, user.id)
-    other = people.clash(s, name, me.birthYear, exclude=me.id)
+    other = people.clash(s, name, me.birthDate, exclude=me.id)
     if other is not None:
         raise refuse("displayName", "person-exists", 409, name=other.name)
     people.change(s, me, {"name": name})

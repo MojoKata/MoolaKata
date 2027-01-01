@@ -107,7 +107,7 @@ def test_outside_its_lead_time_a_plan_raises_nothing(doe, server):
 
 def test_a_direct_gift_a_person_without_a_plan_and_a_past_plan_raise_nothing(doe, server):
     gift(doe.jane, people=[doe.lisa], description="Direct", occasion="birthday")
-    sam = person(doe.jane, "Sam Lee", "male", birthMonth=10, birthDay=15)
+    sam = person(doe.jane, "Sam Lee", "male", birthDate="2000-10-15")
     plan(doe.jane, [sam])
     r = remove(doe.jane, "Persn", doe.jane.get(f"/ui/api/persons/{sam}").json())
     assert r.status_code == 200, r.text

@@ -371,7 +371,7 @@
  * @property {string} kind
  * @property {string} id
  * @property {string} name
- * @property {(number | null)} birthYear
+ * @property {(string | null)} birthDate
  * @property {boolean} [deleted]
  */
 
@@ -915,7 +915,7 @@
  * @property {(string | null)} page
  * @property {(number | null)} silentForSeconds
  * @property {(string | null)} connectorVersion
- * @property {(number | null)} [connectorProtocol]
+ * @property {(string | SaidOut | null)} [versionOther]
  * @property {(string | null)} codeExpiresAt
  * @property {Array<ConnectionOut>} connections
  */
@@ -1071,7 +1071,6 @@
  * @property {(string | null)} lastFailure
  * @property {(string | SaidOut | null)} lastError
  * @property {(string | null)} courierVersion
- * @property {(number | null)} protocol
  * @property {(string | null)} codeExpiresAt
  * @property {Array<CourierJob>} jobs
  * @property {Array<CourierHost>} hosts
@@ -3639,11 +3638,11 @@
 
 /**
  * Who the user is married to today, as the household person they are, a user here or not
- * (S10.10.4): whom a couple's retirement projection names (S6.2.1), birth year and all.
+ * (S10.10.4): whom a couple's retirement projection names (S6.2.1), birth date and all.
  * @typedef {Object} Partner
  * @property {string} personId
  * @property {string} name
- * @property {(number | null)} birthYear
+ * @property {(string | null)} birthDate
  */
 
 /**
@@ -3770,14 +3769,13 @@
 
 /**
  * A person as a draft saves them. `differentPerson`, on a new one, says a name already
- * here is someone else, told apart by birth year (S10.10.3).
+ * here is someone else, told apart by birth date (S10.10.3).
  * @typedef {Object} PersonRecord
  * @property {string} name
  * @property {(string | null)} [sex]
- * @property {(number | null)} [birthMonth]
- * @property {(number | null)} [birthDay]
- * @property {(number | null)} [birthYear]
+ * @property {(string | null)} [birthDate]
  * @property {(string | null)} [diedOn]
+ * @property {(string | null)} [notes]
  * @property {boolean} [private]
  * @property {boolean} [differentPerson]
  */
@@ -3795,10 +3793,9 @@
  * @property {string} id
  * @property {string} name
  * @property {string} sex
- * @property {(number | null)} birthMonth
- * @property {(number | null)} birthDay
- * @property {(number | null)} birthYear
+ * @property {(string | null)} birthDate
  * @property {(string | null)} diedOn
+ * @property {(string | null)} notes
  * @property {boolean} private
  * @property {(string | null)} userId
  * @property {(string | null)} relation
@@ -4125,13 +4122,9 @@
  *   | "benchmark-invalid"
  *   | "beneficiary-invalid"
  *   | "beneficiary-required"
- *   | "birth-year-invalid"
- *   | "birth-year-not-distinct"
- *   | "birth-year-unset"
- *   | "birthday-month-invalid"
- *   | "birthday-no-day"
- *   | "birthday-no-month"
- *   | "birthday-not-in-month"
+ *   | "birth-date-invalid"
+ *   | "birth-date-not-distinct"
+ *   | "birth-date-unset"
  *   | "bitcoin-address-invalid"
  *   | "bitcoin-not-set"
  *   | "book-accounts-filers-only"
@@ -4163,6 +4156,7 @@
  *   | "call-protocol-unnamed"
  *   | "call-protocol-unsupported"
  *   | "call-replayed"
+ *   | "call-version-unnamed"
  *   | "calls-too-many"
  *   | "cant-show"
  *   | "capital-gain-needs-investing"
@@ -4233,6 +4227,7 @@
  *   | "connector-not-paired"
  *   | "connector-unknown"
  *   | "connector-unpaired"
+ *   | "connector-version-other"
  *   | "contract-not-open"
  *   | "contracts-above-held"
  *   | "contracts-missing"
@@ -4282,6 +4277,7 @@
  *   | "courier-unconfirmed"
  *   | "courier-unpaired"
  *   | "courier-unreached"
+ *   | "courier-version-other"
  *   | "coverage-invalid"
  *   | "cursor-invalid"
  *   | "daf-invalid"
@@ -4293,11 +4289,11 @@
  *   | "date-in-past"
  *   | "date-invalid"
  *   | "date-missing"
- *   | "date-or-birth-year-required"
+ *   | "date-or-birth-date-required"
  *   | "date-outside-plan"
  *   | "date-price-typed-already"
  *   | "date-required"
- *   | "date-required-without-birth-year"
+ *   | "date-required-without-birth-date"
  *   | "date-today-or-earlier-required"
  *   | "date-too-far"
  *   | "date-unreadable"
@@ -4812,7 +4808,6 @@
  *   | "proceeds-required"
  *   | "profile-email-unset"
  *   | "profile-user-only"
- *   | "profile-year-invalid"
  *   | "progress-invalid"
  *   | "projection-beneficiary-unset"
  *   | "projection-owner-only"
@@ -5120,6 +5115,7 @@
  *   | "value-invalid"
  *   | "value-missing"
  *   | "value-not-option"
+ *   | "version-other"
  *   | "version-required"
  *   | "wallet-entries-too-many"
  *   | "wallet-key-invalid"
@@ -5218,13 +5214,9 @@
  *       | "benchmark-invalid"
  *       | "beneficiary-invalid"
  *       | "beneficiary-required"
- *       | "birth-year-invalid"
- *       | "birth-year-not-distinct"
- *       | "birth-year-unset"
- *       | "birthday-month-invalid"
- *       | "birthday-no-day"
- *       | "birthday-no-month"
- *       | "birthday-not-in-month"
+ *       | "birth-date-invalid"
+ *       | "birth-date-not-distinct"
+ *       | "birth-date-unset"
  *       | "bitcoin-address-invalid"
  *       | "bitcoin-not-set"
  *       | "book-accounts-filers-only"
@@ -5256,6 +5248,7 @@
  *       | "call-protocol-unnamed"
  *       | "call-protocol-unsupported"
  *       | "call-replayed"
+ *       | "call-version-unnamed"
  *       | "calls-too-many"
  *       | "cant-show"
  *       | "capital-gain-needs-investing"
@@ -5326,6 +5319,7 @@
  *       | "connector-not-paired"
  *       | "connector-unknown"
  *       | "connector-unpaired"
+ *       | "connector-version-other"
  *       | "contract-not-open"
  *       | "contracts-above-held"
  *       | "contracts-missing"
@@ -5375,6 +5369,7 @@
  *       | "courier-unconfirmed"
  *       | "courier-unpaired"
  *       | "courier-unreached"
+ *       | "courier-version-other"
  *       | "coverage-invalid"
  *       | "cursor-invalid"
  *       | "daf-invalid"
@@ -5386,11 +5381,11 @@
  *       | "date-in-past"
  *       | "date-invalid"
  *       | "date-missing"
- *       | "date-or-birth-year-required"
+ *       | "date-or-birth-date-required"
  *       | "date-outside-plan"
  *       | "date-price-typed-already"
  *       | "date-required"
- *       | "date-required-without-birth-year"
+ *       | "date-required-without-birth-date"
  *       | "date-today-or-earlier-required"
  *       | "date-too-far"
  *       | "date-unreadable"
@@ -5905,7 +5900,6 @@
  *       | "proceeds-required"
  *       | "profile-email-unset"
  *       | "profile-user-only"
- *       | "profile-year-invalid"
  *       | "progress-invalid"
  *       | "projection-beneficiary-unset"
  *       | "projection-owner-only"
@@ -6213,6 +6207,7 @@
  *       | "value-invalid"
  *       | "value-missing"
  *       | "value-not-option"
+ *       | "version-other"
  *       | "version-required"
  *       | "wallet-entries-too-many"
  *       | "wallet-key-invalid"
@@ -6255,9 +6250,8 @@
  * @property {string} zone
  * @property {string} personId
  * @property {string} sex
- * @property {(number | null)} birthMonth
- * @property {(number | null)} birthDay
- * @property {(number | null)} birthYear
+ * @property {(string | null)} birthDate
+ * @property {(string | null)} notes
  * @property {string} alertEmails
  * @property {string} bitcoinUnit
  * @property {Array<string>} shownProjectionIds
@@ -7180,7 +7174,7 @@
  * @typedef {Object} Spouse
  * @property {string} id
  * @property {string} displayName
- * @property {(number | null)} birthYear
+ * @property {(string | null)} birthDate
  */
 
 /**
@@ -7776,7 +7770,7 @@
 /**
  * A user as a draft saves them: an admin's (S10.1), invited when made, their email
  * changed only while the invitation is pending; and the user's own Profile (S12.2.16),
- * theirs alone, their sex and birthday their person's (S10.10.1).
+ * theirs alone, their sex, birth date and notes their person's (S10.10.1).
  * @typedef {Object} UserRecord
  * @property {string} displayName
  * @property {string} username
@@ -7785,9 +7779,8 @@
  * @property {boolean} [active]
  * @property {Array<string>} [groupIds]
  * @property {(string | null)} [avatar]
- * @property {(number | null)} [birthMonth]
- * @property {(number | null)} [birthDay]
- * @property {(number | null)} [birthYear]
+ * @property {(string | null)} [birthDate]
+ * @property {(string | null)} [notes]
  * @property {string} [alertEmails]
  * @property {string} [bitcoinUnit]
  * @property {Array<string>} [shownProjectionIds]

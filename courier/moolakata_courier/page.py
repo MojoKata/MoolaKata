@@ -1,5 +1,5 @@
 """Courier's page (requirements S19.5.6): for a Courier installed on its own, one small HTTPS page
-on its listening address, beside the server's calls at `/courier/v1/`, where an admin gives it
+on its listening address, beside the server's calls at `/courier/`, where an admin gives it
 the pairing code Settings › Courier shows and compares the fingerprints, and where a Courier
 whose server is gone is unpaired. Plain forms Courier renders, no JavaScript. Anyone who reaches
 it sees its status, never a credential or a job; its actions are taken only in the first 15
@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import PROTOCOL, VERSION, keys, texts
+from . import VERSION, keys, texts
 
 log = logging.getLogger("moolakata.courier")
 
@@ -147,7 +147,7 @@ class Page:
                     f'<span class="mono small">{e(keys.short(p.server_fp))}</span>',
                 )
             )
-        version = texts.text("page.version-is", {"version": VERSION, "protocol": PROTOCOL})
+        version = texts.text("page.version-is", {"version": VERSION})
         rows.append(_row("page.version", e(version)))
         notice = _notice(texts.text(refused)) if refused else ""
         return self.page(title, sub, notice + "".join(rows) + self._actions(state), status)

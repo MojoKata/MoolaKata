@@ -158,8 +158,8 @@
    8. **Gifts**: *Upcoming* occasions, *Plans* (the gift plans the user gives in, then *Past
       plans*), *People*, *Gifts* (ideas to given, and received), and *Spending* by person,
       occasion and year (S7.7, S7.8). A plan's page holds its receivers, givers, gifts and
-      spending per year against its budget; a person's page their details, the plans they
-      receive in, the ideas for them, what was given to them over the years, and a
+      spending per year against its budget; a person's page their details, their notes while
+      there are any, the plans they receive in, the ideas for them, what was given to them over the years, and a
       **Documents** card as an account's (S12.2.2, S9.3), its documents seen as the person
       is (S9.6); and for a person who is a linked server's user, a read-only **Documents**
       card a link, under its server's name, of the documents it shares with the reader
@@ -204,7 +204,7 @@
    14. **Alerts**: what needs the user's attention, with a live count on its badge (S12.11);
    15. **Users and Groups**, **Settings** (admins);
    16. the user tile's avatar and name are an entry of the navigation like the others (no
-       menu, no underline), opening **Profile** (name, sex, birthday, relationships (S10.10),
+       menu, no underline), opening **Profile** (name, sex, birth date, notes, relationships (S10.10),
        email, avatar, password, two-step, alert emails, time zone (S14.9), the bitcoin unit
        (S1.6.4), assumptions for projections (S6.3), Connections (S18.6.4), access tokens, and
        **This Browser**: its **Reset State** forgets, after asking, all this browser keeps for

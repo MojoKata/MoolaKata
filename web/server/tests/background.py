@@ -28,6 +28,7 @@ BACKGROUND = {
     "connector.manage: answer pair",
     "connector.manage: apply locked",
     "connector.manage: apply report",
+    "connector.manage: another release",  # a call refused for its release: what it runs kept
     "connector.manage: credential taken",
     "connector.manage: sign in address",
     "connector.manage: unpair",  # an admin's, or the connector's own `unpaired` call

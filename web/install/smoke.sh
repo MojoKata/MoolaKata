@@ -265,6 +265,9 @@ done
 echo "   unlocked by the server after ${i}s"
 [[ -n "$(courier_field server)" ]] \
   || { echo "FAILED: its status names no server"; exit 1; }
+# It runs the server's own release, the one it speaks to alone (S19.5.4).
+[[ "$(courier_field version)" == "$VERSION" ]] \
+  || { echo "FAILED: its status names version $(courier_field version), not $VERSION"; exit 1; }
 # Its status as the server read it, the version among it (S19.8), once the server has written
 # down the unlock it made.
 for i in $(seq 1 20); do
@@ -343,6 +346,9 @@ status, text = post("/welcome/vault", {"token": token, **{f"word{n}": words[n - 
 assert status == 303 and len(words) == 12 and len(picks) == 3, (status, text[:300])
 print(" ".join(words))')"
 [[ "$(connector_field locked)" == False ]] || { echo "FAILED: the welcome left it locked"; exit 1; }
+# It runs the server's own release, the one it speaks to alone (S18.4.3).
+[[ "$(connector_field version)" == "$VERSION" ]] \
+  || { echo "FAILED: its status names version $(connector_field version), not $VERSION"; exit 1; }
 echo "   its page made the vault, unlocked"
 connector_stop
 echo "== the connector: locked after a restart, unlocked with its words"

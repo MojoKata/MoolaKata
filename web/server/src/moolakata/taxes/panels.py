@@ -853,8 +853,8 @@ def retirement(s: Session, book: TaxBook) -> Retirement:
     for a in accounts:
         owner = s.get(User, a.ownerId)
         person = people.of_user(s, a.ownerId)
-        born = person.birthYear if person else None
-        age = y - born if born else None
+        born = person.birthDate if person else None
+        age = y - born.year if born else None
         # Each movement classified once: what counts against a limit is a contribution, never
         # a rollover or a conversion.
         put = employer = taken = ZERO
@@ -957,7 +957,7 @@ def retirement(s: Session, book: TaxBook) -> Retirement:
         # year's rules and table (S8.6, S16.11).
         factor = (
             taxtables.rmd_period(figures, age)
-            if age and born and y >= taxtables.rmd_start(figures, born, person.birthMonth)
+            if age and born and y >= taxtables.rmd_start(figures, born)
             else None
         )
         if factor and a.type in ("ira", "401k", "403b", "457b") and figures["rmdWaived"]:

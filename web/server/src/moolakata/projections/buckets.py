@@ -4,6 +4,7 @@ three amounts; its contributions' three amounts; the Draw From order; each perso
 their required age by the tax tables (taxtables); and the inputs' own refusals. Pure over
 data, so the model and its checks are tested without a server."""
 
+import datetime as dt
 import itertools
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -31,23 +32,22 @@ def bucket_of(account_type: str) -> str:
     return "free" if account_type in FREE else "taxable"
 
 
-def periods(tables: dict, birth_year: int, first_year: int, years: int,
+def periods(tables: dict, born: dt.date, first_year: int, years: int,
             waived: frozenset[int] = frozenset()) -> list[float]:  # fmt: skip
     """A person's RMD distribution period for each year of a projection, 0 in a year before
     their required age and in a year whose RMDs are waived (`waived`), by the tax tables'
-    figures (`tables`, S16.11): the age their birth year sets and the Uniform Lifetime Table.
-    A projection knows the birth year alone; this year's rules give a half-year age only to
-    those born before July 1949, past it already."""
-    start = taxtables.rmd_start(tables, birth_year)
+    figures (`tables`, S16.11): the age their birth date sets and the Uniform Lifetime
+    Table."""
+    start = taxtables.rmd_start(tables, born)
     out = []
     for t in range(years):
-        year, age = first_year + t, first_year + t - birth_year
+        year, age = first_year + t, first_year + t - born.year
         owed = t and year >= start and year not in waived
         out.append((taxtables.rmd_period(tables, age) if owed else None) or 0.0)
     return out
 
 
-def first_rmd(tables: dict, names: list[str], births: list[int], held: list[float],
+def first_rmd(tables: dict, names: list[str], births: list[dt.date], held: list[float],
               first_year: int, years: int,
               waived: frozenset[int] = frozenset()) -> dict | None:  # fmt: skip
     """The first year an RMD is taken, whose and at what age: the earliest of the people
@@ -59,7 +59,7 @@ def first_rmd(tables: dict, names: list[str], births: list[int], held: list[floa
             continue
         for t, period in enumerate(periods(tables, born, first_year, years, waived)):
             if period:
-                found.append((first_year + t, name, first_year + t - born))
+                found.append((first_year + t, name, first_year + t - born.year))
                 break
     if not found:
         return None
@@ -131,7 +131,7 @@ def plan_buckets(
     basis: float,
     deferred: list[float],
     free: float,
-    births: list[int],
+    births: list[dt.date],
     inputs: dict,
     figures: dict,
     tables: dict,
@@ -140,7 +140,7 @@ def plan_buckets(
     waived: frozenset[int] = frozenset(),
 ) -> engine.Buckets:
     """The model's buckets for a retirement, from what it starts with, its people's birth
-    years and the tax tables' RMD figures (`tables`) with the years they waive (`waived`),
+    dates and the tax tables' RMD figures (`tables`) with the years they waive (`waived`),
     its contributions' three amounts, its
     Draw From order (the one it starts with when none is given), and the two rates of its
     assumptions after its own (S6.3)."""

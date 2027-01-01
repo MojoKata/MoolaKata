@@ -1,4 +1,4 @@
-"""The /connector/v2 listener (requirements S18.4.3, docs/connector/protocol.md): what the
+"""The /connector listener (requirements S18.4.3, docs/connector/protocol.md): what the
 paired MoolaKata Connector calls. Everything but `hello` is signed by one of the connector's
 keys: its action key, or, for a report that it is locked and `unpaired` only, its status key
 (S18.4.2), checked by the gate before a byte of the body is read; every answer is signed back
@@ -14,19 +14,23 @@ from ..links import keys, signing
 from ..links.gate import MULTIPART, Call, Gate, Kind, Unsigned
 from ..links.routes import own
 from ..store.entities.accounts import Account
-from . import PROTOCOL, SUPPORTED, manage
+from . import manage
 
+# No protocol number: the connector of a release speaks to its own alone, each call naming
+# it in `MK-Version` (protocol §5, S18.4.3).
 KIND = Kind(
     scheme=signing.CONN,
     name="connector protocol",
-    protocol=PROTOCOL,
-    supported=tuple(SUPPORTED),
+    protocol=None,
+    supported=(),
     nonces=lambda srv: srv.conn_nonces,
     limit=lambda srv: srv.conn_limit,
     unknown=lambda srv: srv.conn_unknown,
+    release="connector",
+    heard=lambda srv, found, version: manage.heard_version(srv, found[0], version),
 )
 gate = Gate(KIND)
-router = APIRouter(prefix=f"/connector/v{PROTOCOL}", include_in_schema=False)
+router = APIRouter(prefix="/connector", include_in_schema=False)
 
 # A pairing's body is a code and the connector's keys: a few kilobytes.
 PAIR_BODY = 64 * 1024
@@ -51,8 +55,8 @@ def paired(status: bool = False):
 
 @router.get("/hello")
 def hello(request: Request):
-    """Unsigned: the protocol this server speaks and its key's fingerprint, so a connector can
-    check it against the pairing code before sending anything. No release: that rides on
+    """Unsigned: this server's key and its fingerprint, so a connector can check it against
+    the pairing code before sending anything. No release: that rides on
     signed answers alone (S13.6). 60 a minute from one address, as `/link`'s hello
     (S13.7.5.4), past them refused `limit` as the gate refuses an address."""
     srv = request.app.state.server
@@ -64,7 +68,6 @@ def hello(request: Request):
         return gate.refusal(request, refused)
     k, fp = own(srv)
     return {
-        "protocol": PROTOCOL,
         "fingerprint": fp,
         "key": keys.b64(keys.raw_public(k.public_key())),
     }
@@ -75,9 +78,7 @@ def hello(request: Request):
 def pair(call: Call):
     """The connector introduces itself with a pairing code, signed by its new action key,
     which the code vouches for (protocol §4.1)."""
-    out = manage.answer_pair(
-        call.srv, call.caller.public, call.json(), call.header("mk-conn-version"), call.protocol
-    )
+    out = manage.answer_pair(call.srv, call.caller.public, call.json(), call.header("mk-version"))
     if "error" in out:
         raise signing.Refused(out["error"])
     return out
@@ -87,12 +88,12 @@ def pair(call: Call):
 @gate.route(paired(status=True))
 def report(call: Call):
     srv, (row, which) = call.srv, call.found
-    version = call.header("mk-conn-version")
+    version = call.header("mk-version")
     if which == "status":
         # The status key's report: locked, and nothing more is taken or told (S18.5).
-        out = manage.apply_locked(srv, row, version, call.protocol, call.address)
+        out = manage.apply_locked(srv, row, version, call.address)
     else:
-        out = manage.apply_report(srv, row, call.json(), version, call.protocol, call.address)
+        out = manage.apply_report(srv, row, call.json(), version, call.address)
     srv.tasks.run_now("alerts")
     from .. import certs
 

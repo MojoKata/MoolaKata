@@ -447,8 +447,7 @@ def make(c, entity: str, confirm: bool = False, **fields) -> Made:
         # A person made in the same save (`sex` and the person's fields) is its first receiver;
         # its maker gives in it unless `givers` or `giverGroups` say who does (S7.7.5).
         if "sex" in fields:
-            keys = ("name", "sex", "birthMonth", "birthDay", "birthYear", "diedOn", "private",
-                    "differentPerson")  # fmt: skip
+            keys = ("name", "sex", "birthDate", "diedOn", "private", "differentPerson")
             person = {k: fields.pop(k) for k in keys if k in fields}
             pid = new_id("Persn")
             before.append(_op("Persn", person, pid))

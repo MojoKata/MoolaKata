@@ -43,4 +43,4 @@ build it on.
 ## Who
 
 You, or you and your partner (from your relationships in Profile): each the person they are, their
-birth year read from them. One whose birth year is not set is refused, by name.
+birth date read from them. One whose birth date is not set is refused, by name.

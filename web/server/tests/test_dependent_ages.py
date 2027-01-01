@@ -42,7 +42,7 @@ def test_a_child_both_separate_books_claimed_is_copied_once_into_the_joint_book(
     jane = w.c["jane"]
     from edits import make
 
-    kid = make(jane, "Persn", name="Lisa Doe", sex="female", birthYear=2015).json()["id"]
+    kid = make(jane, "Persn", name="Lisa Doe", sex="female", birthDate="2015-01-01").json()["id"]
     a = w.book(2025, "jane", ())
     b = w.book(2025, "john", ())
     for owner, book in (("jane", a), ("john", b)):
@@ -61,7 +61,7 @@ def test_the_joint_book_copies_from_each_filers_book_whoever_accepts_last(couple
     jane = w.c["jane"]
     from edits import make
 
-    kid = make(jane, "Persn", name="Lisa Doe", sex="female", birthYear=2015).json()["id"]
+    kid = make(jane, "Persn", name="Lisa Doe", sex="female", birthDate="2015-01-01").json()["id"]
     a = w.book(2025, "jane", ())
     w.book(2025, "john", ())
     r = make(jane, "TxDep", bookId=a["id"], personId=kid, claimedAs="qualifying child",

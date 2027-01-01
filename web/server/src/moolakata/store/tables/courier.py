@@ -2,7 +2,7 @@
 credentials sealed for it. The server holds Courier's public keys, the store key (a secret of
 its own, S14.4) and the boxes waiting to be handed over, never a credential (S19.6)."""
 
-from sqlalchemy import Boolean, CheckConstraint, Column, ForeignKey, Integer, Text, text
+from sqlalchemy import Boolean, CheckConstraint, Column, ForeignKey, Text, text
 
 from ..types import UtcTimestamp
 from ._base import Seen, done_by, record, said, unique_live
@@ -44,7 +44,6 @@ Courier = record(
     Column("lastHeardAt", UtcTimestamp),
     Column("locked", Boolean, nullable=False, server_default=text("1")),
     Column("courierVersion", Text),
-    Column("protocol", Integer),
     Column("jobs", Text, nullable=False, server_default=text("'{}'")),
     # When the store key was last handed over, and whether that store did not open with it
     # (S19.4.3): either raises the alert of S19.8.1.

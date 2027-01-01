@@ -60,15 +60,20 @@ def peer_titled(alert: dict) -> tuple:
     """A linked server's alert title as an answer sends it: its code, the server it names
     (entries of the table, by code and values), and the refusal it names (S17.3.11)."""
     code, values = told(alert["title"])
-    return code, [told(e) for e in values["name"]], values["refusal"]
+    why = values["refusal"]  # a refusal here quoted by its code, the peer's in its words
+    return (
+        code,
+        [told(e) for e in values["name"]],
+        [told(e) for e in why] if isinstance(why, list) else why,
+    )
 
 
-def refusing_shown(srv, why: str) -> bool:
-    """Whether an open alert says a link with no name yet refused what it sent for `why`, in
-    the words the Alerts screen reads from its code and values (S12.11.1, S17.3.11)."""
+def refusing_shown(srv, code: str, values: dict) -> bool:
+    """Whether an open alert says a link with no name yet refused what it sent, quoting the
+    refusal by its code and values, as the Alerts screen reads it (S12.11.1, S17.3.11)."""
     said = (
         "alert.link-refusing-title",
-        {"name": [msg.entry("entry.linked-server")], "refusal": why},
+        {"name": [msg.entry("entry.linked-server")], "refusal": [msg.entry(code, **values)]},
     )
     with srv.db.read(unscoped="test") as s:
         rows = s.scalars(select(Alert).where(Alert.resolvedAt.is_(None)))
@@ -312,9 +317,10 @@ def test_a_directory_that_doesnt_fit_is_refused_whole_and_said_on_the_link(admin
     # Alerted at once, in its own words (S12.11.1.1).
     alerts.evaluate(a)
     (alert,) = [x for x in ca.get("/ui/api/alerts").json()["open"] if x["kind"] == "link-refusing"]
-    refusal = msg.text("link-directory-refused", {"why": why})
     assert peer_titled(alert) == (
-        "alert.link-refusing-title", [("entry.name", {"name": after["peerName"]})], refusal
+        "alert.link-refusing-title",
+        [("entry.name", {"name": after["peerName"]})],
+        [("link-directory-refused", {"why": why})],
     )  # fmt: skip
     opened = ca.get("/ui/api/alerts").json()["open"]
     assert not [x for x in opened if x["title"]["code"] == "alert.link-unreached-title"]
@@ -481,10 +487,8 @@ def test_any_failure_of_one_links_exchange_is_recorded_on_it_and_the_next_goes_o
     monkeypatch.setattr(manage, "_exchange", broken)
     manage.exchange_all(server)
     assert sorted(called) == sorted(ids_), "each link's exchange is made"
-    why = msg.text(
-        "link-exchange-failed",
-        {"kind": "ValueError", "detail": "invalid literal for int() with base 10: 'x'"},
-    )
+    failed = {"kind": "ValueError", "detail": "invalid literal for int() with base 10: 'x'"}
+    why = msg.text("link-exchange-failed", failed)
     with server.db.read(unscoped="test") as s:
         for link_id in ids_:
             row = s.get(Link, link_id)
@@ -494,7 +498,7 @@ def test_any_failure_of_one_links_exchange_is_recorded_on_it_and_the_next_goes_o
         manage.exchange(server, ids_[0])  # Pull now's
     assert (e.value.code, e.value.message) == ("refused", why)
     alerts.evaluate(server)
-    assert refusing_shown(server, why)
+    assert refusing_shown(server, "link-exchange-failed", failed)
 
 
 def test_a_refusing_link_is_alerted_even_while_paused_and_never_as_unreachable(server):
@@ -519,7 +523,8 @@ def test_a_refusing_link_is_alerted_even_while_paused_and_never_as_unreachable(s
         "alert.link-refusing-title",
         {
             "name": [msg.entry("entry.name", name="doe-parents")],
-            "refusal": "change 3 is not in the shape of a change",
+            # Words kept with no code are quoted as they were kept (S17.3.11).
+            "refusal": [msg.entry("entry.words", words="change 3 is not in the shape of a change")],
         },
     )
     assert causes["link-refusing"].key == f"link-refused:{paused}"
@@ -1162,7 +1167,7 @@ def test_a_person_crosses_a_link_with_their_relationships_and_a_pull_names_its_l
     make_user(a, "jane")
     jane = sign_in(a, "jane")
     rose = make(
-        jane, "Persn", name="Grandma Rose", sex="female", birthMonth=5, birthDay=3, private=True
+        jane, "Persn", name="Grandma Rose", sex="female", birthDate="2000-05-03", private=True
     ).json()
     bart_here = next(u for u in links_of(ca)["links"][0]["users"] if u["username"] == "bart")
     r = share(jane, "person", rose["id"], users={bart_here["id"]: "read"})
@@ -1178,7 +1183,7 @@ def test_a_person_crosses_a_link_with_their_relationships_and_a_pull_names_its_l
     assert r.status_code == 200, r.text
     rows = bart.get(f"/ui/api/linked/{b_id}/items").json()["items"]
     assert [(r["kind"], r["name"]) for r in rows] == [("person", "Grandma Rose")]
-    assert (rows[0]["row"]["birthMonth"], rows[0]["row"]["birthDay"]) == (5, 3)
+    assert rows[0]["row"]["birthDate"] == "2000-05-03"
     got = bart.get(
         f"/ui/api/linked/{b_id}/doc", params={"path": f"/persons/{rose['id']}/relations"}
     )
@@ -1917,7 +1922,7 @@ def test_a_value_the_peer_sent_reaches_the_refusing_alert_only_as_shown(server):
         with server.db.read(unscoped="test") as s:
             assert stored.text_of(s.get(Link, link_id), "refusal") == why
         alerts.evaluate(server)
-        assert refusing_shown(server, why)
+        assert refusing_shown(server, "change-unsigned", {"seq": said})
 
 
 def test_an_exchanges_failure_reaches_the_refusing_alert_only_as_shown(server, monkeypatch):
@@ -1926,13 +1931,9 @@ def test_an_exchanges_failure_reaches_the_refusing_alert_only_as_shown(server, m
     from moolakata.links import manage
 
     link_id = link(server, "https://1.test", bytes([1]) * 32)
-    for said, why in (
-        (
-            "bad literal: '<b>x</b>'",
-            msg.text("link-exchange-failed", {"kind": "ValueError", "detail": "bad literal: 'x'"}),
-        ),
-        ("x" * 201, msg.text("link-exchange-failed", {"kind": "ValueError", "detail": "none"})),
-    ):
+    for said, detail in (("bad literal: '<b>x</b>'", "bad literal: 'x'"), ("x" * 201, "none")):
+        failed = {"kind": "ValueError", "detail": detail}
+        why = msg.text("link-exchange-failed", failed)
 
         def broken(srv, link_id, said=said):
             raise ValueError(said)
@@ -1942,7 +1943,7 @@ def test_an_exchanges_failure_reaches_the_refusing_alert_only_as_shown(server, m
             manage.exchange(server, link_id)
         assert e.value.message == why
         alerts.evaluate(server)
-        assert refusing_shown(server, why)
+        assert refusing_shown(server, "link-exchange-failed", failed)
 
 
 def test_a_file_that_came_unsigned_is_named_only_as_shown(server, monkeypatch):

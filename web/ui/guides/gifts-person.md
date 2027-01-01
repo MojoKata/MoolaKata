@@ -8,8 +8,13 @@ given twice.
 
 ## Edit Person
 
-Their name, sex, birthday and the rest of their own details. Only they change them once they sign
+Their name, sex, birth date, notes and the rest of their own details. Only they change them once they sign
 in here; until then whoever added them, or an admin.
+
+## Notes {#notes}
+
+What the household keeps of them, from their person: sizes, what they collect, what to avoid.
+Shown while there are any; changed with **Edit Person**.
 
 ## Plans They Receive In
 

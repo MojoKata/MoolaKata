@@ -291,11 +291,11 @@ def test_an_age_this_year_is_a_point_today_and_an_earlier_one_refused():
     assert _order([{"age": 46, "person": 0}]) == [(".0.age", "mix-age-below-least", {"least": 47})]
 
 
-def test_an_age_needs_its_persons_birth_year():
-    unset = {0: ("birth-year-unset", {"name": "Lisa", "where": "people"})}
+def test_an_age_needs_its_persons_birth_date():
+    unset = {0: ("birth-date-unset", {"name": "Lisa", "where": "people"})}
     rows = [{"age": 10}, {"date": "2030-01-01"}]
     assert _order(rows, births=(None,), unset=unset) == [
-        (".0.age", "birth-year-unset", {"name": "Lisa", "where": "people"}),
+        (".0.age", "birth-date-unset", {"name": "Lisa", "where": "people"}),
     ]
 
 
@@ -383,7 +383,7 @@ def test_a_savings_targets_points_are_dates(jane):
 
 
 def _lisa(jane, born) -> str:
-    body = {"name": "Lisa", "sex": "female"} | ({"birthYear": born} if born else {})
+    body = {"name": "Lisa", "sex": "female"} | ({"birthDate": f"{born}-01-01"} if born else {})
     return made(make(jane, "Persn", **body))["id"]
 
 
@@ -406,7 +406,7 @@ def test_an_education_goals_ages_are_its_beneficiarys(server, jane):
 
 def test_an_education_goals_age_is_unworked_once_the_beneficiarys_birth_year_is_cleared(jane):
     """S6.4.3, R3.11: a projection saved with an age point stays saved when its beneficiary's
-    birth year is cleared later, and is not worked out until it is set again, saying so at
+    birth date is cleared later, and is not worked out until it is set again, saying so at
     each age point, never standing a year in for it."""
     from edits import change
 
@@ -415,20 +415,20 @@ def test_an_education_goals_age_is_unworked_once_the_beneficiarys_birth_year_is_
     p = made(_education(jane, kid, firstYear=2034, mixOverTime=rows))
     assert p["result"]["answer"] is not None
     lisa = jane.get(f"/ui/api/persons/{kid}").json()
-    saved(change(jane, "Persn", lisa, birthYear=None))
+    saved(change(jane, "Persn", lisa, birthDate=None))
     res = jane.get(f"/ui/api/projections/{p['id']}").json()["result"]
     assert res["answer"] is None
     assert [(u["field"], u["code"]) for u in res["unready"]] == [
-        ("inputs.mixOverTime.0.age", "birth-year-unset"),
-        ("inputs.mixOverTime.1.age", "birth-year-unset"),
+        ("inputs.mixOverTime.0.age", "birth-date-unset"),
+        ("inputs.mixOverTime.1.age", "birth-date-unset"),
     ]
 
 
-def test_an_education_goals_age_needs_the_beneficiarys_birth_year(server, jane):
+def test_an_education_goals_age_needs_the_beneficiarys_birth_date(server, jane):
     kid = _lisa(jane, None)
     rows = [{"age": 16, "mix": {"bonds": 100}}]
     r = _education(jane, kid, firstYear=2034, mixOverTime=rows)
-    refused(r, "inputs.mixOverTime.0.age", "birth-year-unset")
+    refused(r, "inputs.mixOverTime.0.age", "birth-date-unset")
     on = [{"date": "2030-01-01", "mix": {"bonds": 100}}]
     dated = made(_education(jane, kid, firstYear=2034, mixOverTime=on))
     assert dated["result"]["answer"] is not None

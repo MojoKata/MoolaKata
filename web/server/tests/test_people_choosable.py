@@ -37,7 +37,7 @@ class Doe:
             self.ruth_id = s.query(User.id).filter(User.username == "ruth").scalar()
             self.ruth = s.get(User, self.ruth_id).personId
             self.jane_id = s.query(User.id).filter(User.username == "jane").scalar()
-        r = make(john, "Persn", name="Mia Doe", sex="female", birthYear=2012, private=True)
+        r = make(john, "Persn", name="Mia Doe", sex="female", birthDate="2012-01-01", private=True)
         assert r.status_code == 200, r.text
         self.mia = r.json()["id"]
         self.me = self.jane.get("/ui/api/profile").json()["personId"]

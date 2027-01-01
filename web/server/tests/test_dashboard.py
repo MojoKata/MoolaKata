@@ -406,7 +406,7 @@ def test_an_occasion_inside_its_reminder_with_nothing_bought_needs_a_gift(jane):
     receiver is bought: a planned gift isn't enough; one further off needs nothing yet."""
 
     def plan(name, sex, day, month=9):
-        r = make(jane, "GfPln", name=name, sex=sex, birthMonth=month, birthDay=day)
+        r = make(jane, "GfPln", name=name, sex=sex, birthDate=f"2000-{month:02d}-{day:02d}")
         assert r.status_code == 200, r.text
         return r.json()
 

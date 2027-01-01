@@ -5,7 +5,9 @@ same order for all of them:
 
 1. the call's headers: its protocol, the body hash it names, its key, time, nonce and
    signature, checked before a byte of the body is read;
-2. its caller found (the link and its state, the paired connector and which of its keys);
+2. its caller found (the link and its state, the paired connector and which of its keys), and
+   for the connector, whose calls name their release and not a protocol, that release this
+   server's own (S18.4.3), checked once the caller is known, so only it learns the release;
 3. its calls counted against that caller, and a call that fails before then against its
    address, so naming someone else's key costs them nothing;
 4. its body read, and held to the hash the call named (a document's sealed bytes written to a
@@ -28,13 +30,14 @@ from fastapi import Request
 from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 
-from .. import exactjson, ratelimit
+from .. import exactjson, ratelimit, tandem
 from . import keys, sealed, signing
 
 log = logging.getLogger("moolakata.links")
 
 STATUS = {
     "protocol-unsupported": 426,
+    "version-other": 426,
     "type-unsupported": 415,
     "limit": 429,
     "busy": 429,
@@ -58,16 +61,21 @@ def media(headers) -> str:
 
 @dataclass(frozen=True)
 class Kind:
-    """One protocol's choices: its headers and labels, the protocol versions it answers, and
+    """One protocol's choices: its headers and labels, the protocol versions it answers, or
+    for one that speaks only to its own release (`release`, the other side's name), none, and
     where its nonces and limits are kept."""
 
     scheme: signing.Scheme
     name: str  # "link protocol", "connector protocol"
-    protocol: int
+    protocol: int | None
     supported: tuple[int, ...]
     nonces: Callable[[object], signing.Nonces]
     limit: Callable[[object], ratelimit.Window]  # per caller, once its signature checks
     unknown: Callable[[object], ratelimit.Window]  # per address, for calls that don't
+    release: str | None = None
+    # What a caller of another release is told beside its refusal, once found: recorded, so
+    # Settings shows it and an alert is raised (S18.4.3).
+    heard: Callable[[object, object, str | None], None] | None = None
 
     @property
     def digest(self) -> str:
@@ -84,7 +92,7 @@ class Call:
     caller: signing.Caller
     found: object
     body: bytes
-    protocol: int
+    protocol: int | None
     asked: signing.Asked
     file: Path | None = None
     _json: dict | None = field(default=None, repr=False)
@@ -131,8 +139,12 @@ class Gate:
             body,
             status_code=status,
             media_type="application/json",
-            headers={**signed, **(headers or {})},
+            headers={**signed, **self.released(), **(headers or {})},
         )
+
+    def released(self) -> dict:
+        """An answer's own release, for a protocol that speaks only to its own (S18.4.3)."""
+        return {tandem.HEADER: tandem.ours()} if self.kind.release else {}
 
     def signed_headers(self, srv, asked: signing.Asked, digest: str, status: int = 200) -> dict:
         """An answer's signature over bytes streamed after it, by their SHA-256."""
@@ -150,10 +162,26 @@ class Gate:
         headers = {"Retry-After": str(max(1, math.ceil(e.retry_after)))} if e.retry_after else None
         call = self.asked(request)
         if call is None or isinstance(e, Unsigned):
-            return JSONResponse(body, status_code=status, headers=headers)
+            return JSONResponse(
+                body, status_code=status, headers={**self.released(), **(headers or {})}
+            )
         return self.answer(request.app.state.server, body, call, status, headers)
 
     # The checks, in order.
+
+    def _release(self, srv, request: Request, found) -> None:
+        """A found caller of this server's own release, else refused naming both: what it
+        runs is kept first (`heard`), so Settings shows it (S18.4.3)."""
+        theirs = request.headers.get(tandem.HEADER.lower())
+        if not theirs:
+            raise signing.Refused("unsigned", reason="call-version-unnamed", header=tandem.HEADER)
+        if not tandem.same(theirs):
+            if self.kind.heard is not None and found is not None:
+                self.kind.heard(srv, found, theirs[:40])
+            values = tandem.values(self.kind.release, theirs)
+            raise signing.Refused(
+                "version-other", reason=f"{self.kind.release}-version-other", **values
+            )
 
     def _protocol(self, request: Request) -> int:
         spoken = request.headers.get(self.kind.scheme.lower("protocol"))
@@ -189,7 +217,7 @@ class Gate:
         if wait:
             raise Unsigned("limit", wait, reason="address-calls-too-many", seconds=math.ceil(wait))
         try:
-            protocol = self._protocol(request)
+            protocol = self._protocol(request) if kind.protocol is not None else None
             digest = request.headers.get(kind.digest, "")
             if len(digest) != 64 or digest.strip("0123456789abcdef"):
                 raise signing.Refused(
@@ -207,6 +235,8 @@ class Gate:
                 digest=digest,
             )
             found, counted = find(srv, caller) if find is not None else (None, None)
+            if kind.release:
+                self._release(srv, request, found)
             takes = (*body, SEALED) if files else body
             if media(request.headers) not in takes:
                 raise signing.Refused(

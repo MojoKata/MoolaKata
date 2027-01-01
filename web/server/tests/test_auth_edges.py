@@ -682,16 +682,14 @@ def test_a_tokens_scope_is_one_of_two_and_a_token_is_never_changed(server):
         ({"displayName": "x" * 81}, "displayName", "name-too-long",
          table.text("name-too-long", {"most": 80})),
         ({"sex": "other"}, "sex", "sex-invalid", table.text("sex-invalid")),
-        ({"birthMonth": 4, "birthDay": None}, "birthDay", "birthday-no-day",
-         table.text("birthday-no-day")),
-        ({"birthMonth": None, "birthDay": 4}, "birthMonth", "birthday-no-month",
-         table.text("birthday-no-month")),
-        ({"birthMonth": 13, "birthDay": 1}, "birthMonth", "birthday-month-invalid",
-         table.text("birthday-month-invalid")),
-        ({"birthMonth": 2, "birthDay": 0}, "birthDay", "birthday-not-in-month",
-         table.text("birthday-not-in-month")),
-        ({"birthMonth": 2, "birthDay": 30}, "birthDay", "birthday-not-in-month",
-         table.text("birthday-not-in-month")),
+        ({"birthDate": "2000-02-30"}, "birthDate", "input.value-not-date",
+         table.text("input.value-not-date")),
+        ({"birthDate": "2001-02-29"}, "birthDate", "input.value-not-date",
+         table.text("input.value-not-date")),
+        ({"birthDate": "1905-12-31"}, "birthDate", "birth-date-invalid",
+         table.text("birth-date-invalid")),
+        ({"birthDate": "2026-10-14"}, "birthDate", "birth-date-invalid",
+         table.text("birth-date-invalid")),
         ({"alertEmails": "hourly"}, "alertEmails", "choice-invalid",
          table.text("choice-invalid")),
         ({"bitcoinUnit": "mbtc"}, "bitcoinUnit", "sats-choice-invalid",
@@ -700,7 +698,7 @@ def test_a_tokens_scope_is_one_of_two_and_a_token_is_never_changed(server):
          table.text("avatar-invalid")),
     ],
 )  # fmt: skip
-def test_profile_refuses_each_field_at_its_own(server, fields, field, code, message):
+def test_profile_refuses_each_field_at_its_own(server, frozen, fields, field, code, message):
     make_user(server, "una")
     c = sign_in(server, "una")
     refused(change(c, "User", c.get("/ui/api/profile").json(), **fields), 422, field, code, message)
@@ -710,7 +708,7 @@ def test_profile_keeps_what_it_takes(server):
     make_user(server, "vic", sex="female")
     c = sign_in(server, "vic")
     avatar = "data:image/png;base64,iVBORw0KGgo="
-    fields = {"sex": "male", "birthMonth": 4, "birthDay": 12, "alertEmails": "none",
+    fields = {"sex": "male", "birthDate": "2000-04-12", "alertEmails": "none",
               "bitcoinUnit": "sats", "avatar": avatar}  # fmt: skip
     out = saved(change(c, "User", c.get("/ui/api/profile").json(), **fields))
     assert {k: out[k] for k in fields} == fields
@@ -1237,7 +1235,7 @@ def test_a_profile_shows_its_users_own_email_change_while_its_link_is_live(
     assert sign_in(server, "vic").get("/ui/api/profile").json()["pendingEmail"] == pending
 
 
-def test_a_profile_shows_its_users_zone_birth_year_and_when_two_step_went_on(server):
+def test_a_profile_shows_its_users_zone_birth_date_and_when_two_step_went_on(server):
     """S14.9.2: the zone is the user's own choice when they made one; S10.1.6: two-step's
     date is when it went on."""
     zone = "Pacific/Chatham"
@@ -1246,7 +1244,7 @@ def test_a_profile_shows_its_users_zone_birth_year_and_when_two_step_went_on(ser
     c = sign_in(server, "vic")  # before two-step is on, so no code is asked
     _set(server, vic.id, timeZone=zone, twoStepAt=T0)
     got = c.get("/ui/api/profile").json()
-    assert (got["timeZone"], got["zone"], got["birthYear"]) == (zone, zone, 1980)
+    assert (got["timeZone"], got["zone"], got["birthDate"]) == (zone, zone, "1980-01-01")
     assert got["twoStep"] == {"on": True, "since": "2026-10-13T12:00:00Z", "recoveryCodesLeft": 0}
 
 
@@ -1257,13 +1255,13 @@ def test_a_profile_names_its_partner_and_its_spouse_only_when_a_user_confirmed(
     """S10.10.4: the partner is whoever the user is married to today, a user here or not, as
     their household person; the spouse is that person's user, by a marriage confirmed
     (S10.10.4.3): one an admin recorded between two users waits for either to confirm it.
-    Birth years come with both (S6.2.1)."""
+    Birth dates come with both (S6.2.1)."""
     make_user(server, "jane", born=1980)
     john_user = make_user(server, "john", sex="male", born=1978)
     jane, john = sign_in(server, "jane"), sign_in(server, "john")
     mine = jane.get("/ui/api/profile").json()["personId"]
     if whom == "max":
-        r = make(jane, "Persn", name="Max", sex="male", birthYear=1975)
+        r = make(jane, "Persn", name="Max", sex="male", birthDate="1975-01-01")
         assert r.status_code == 200, r.text
         other, name, born = r.json()["id"], "Max", 1975
     else:
@@ -1276,9 +1274,9 @@ def test_a_profile_names_its_partner_and_its_spouse_only_when_a_user_confirmed(
     if whom == "john, confirmed":
         assert john.post(f"/ui/api/relationships/{r.json()['id']}/confirm").status_code == 200
     got = jane.get("/ui/api/profile").json()
-    partner = {"personId": other, "name": name, "birthYear": born}
+    partner = {"personId": other, "name": name, "birthDate": f"{born}-01-01"}
     assert got["partner"] == (None if whom == "nobody" else partner)
-    spouse = {"id": john_user.id, "displayName": "John", "birthYear": 1978}
+    spouse = {"id": john_user.id, "displayName": "John", "birthDate": "1978-01-01"}
     assert got["spouse"] == (spouse if whom == "john, confirmed" else None)
 
 
@@ -1292,7 +1290,7 @@ def test_a_partner_their_user_cant_read_is_not_named(server):
     jane = make_user(server, "jane")
     with server.db.tx(unscoped="test") as s:
         admin = s.scalars(select(User.id).where(User.username == "admin")).one()
-        max_ = people.make(s, "Max", "male", owner_id=admin, birth_year=1975)
+        max_ = people.make(s, "Max", "male", owner_id=admin, birth_date=dt.date(1975, 1, 1))
         max_.private = True
         s.add(Relationship(id=ids.new_id("Rltn"), person1Id=jane.personId, person2Id=max_.id,
                            relation="spouse"))  # fmt: skip
@@ -1301,7 +1299,7 @@ def test_a_partner_their_user_cant_read_is_not_named(server):
         max_.private = False
         s.flush()
         assert profile._partner(s, jane.id, jane.personId) == profile.Partner(
-            personId=max_.id, name="Max", birthYear=1975
+            personId=max_.id, name="Max", birthDate=dt.date(1975, 1, 1)
         )
 
 
@@ -1339,7 +1337,7 @@ def _profile(server, user_id: str) -> dict:
 
 
 EVERY = {"displayName": "Vicky", "avatar": PNG + "iVBORw0KGgo=", "sex": "male",
-         "birthMonth": 4, "birthDay": 12, "birthYear": 1980, "alertEmails": "none",
+         "birthDate": dt.date(1980, 4, 12), "notes": "Size 8 shoes.", "alertEmails": "none",
          "bitcoinUnit": "sats"}  # fmt: skip
 
 
@@ -1347,9 +1345,10 @@ EVERY = {"displayName": "Vicky", "avatar": PNG + "iVBORw0KGgo=", "sex": "male",
     ("sent", "values", "fields"),
     [
         (EVERY, EVERY,
-         ["displayName", "avatar", "sex", "birthday", "alertEmails", "bitcoinUnit"]),
-        ({"sex"}, {"sex": "male", "birthMonth": 4, "birthDay": 12}, ["sex"]),
-        ({"birthDay"}, {"birthMonth": 4, "birthDay": 12}, ["birthday"]),  # the day alone
+         ["displayName", "avatar", "sex", "birthDate", "notes", "alertEmails", "bitcoinUnit"]),
+        ({"sex"}, {"sex": "male", "birthDate": dt.date(2000, 4, 12)}, ["sex"]),
+        ({"birthDate"}, {"birthDate": dt.date(2000, 4, 12)}, ["birthDate"]),
+        ({"notes"}, {"notes": "Size 8 shoes."}, ["notes"]),
         (set(), EVERY, []),
     ],
 )  # fmt: skip
@@ -1357,10 +1356,10 @@ def test_a_profile_change_is_logged_once_as_the_users_own_naming_the_fields_sent
     server, sent, values, fields
 ):
     """S12.2.16: each field sent is checked and kept, and the save is logged once, as the
-    user's doing about themselves, naming the fields in the profile's order (the birthday as
-    one); a field not sent is left as it is, and nothing sent logs nothing."""
+    user's doing about themselves, naming the fields in the profile's order; a field not sent
+    is left as it is, and nothing sent logs nothing."""
     vic = make_user(server, "vic")
-    _profile_change(server, vic.id, {"birthMonth", "birthDay"}, birthMonth=4, birthDay=11)
+    _profile_change(server, vic.id, {"birthDate"}, birthDate=dt.date(2000, 4, 11))
     was = _profile(server, vic.id)
     rows = _profile_change(server, vic.id, sent, **values)
     detail = json.dumps({"fields": fields})
@@ -1375,18 +1374,17 @@ def test_a_profile_change_is_logged_once_as_the_users_own_naming_the_fields_sent
     [
         {"displayName": "x" * 80},
         {"avatar": PNG + "A" * (settings.AVATAR_MAX - len(PNG))},
-        {"birthMonth": 1, "birthDay": 1},
-        {"birthMonth": 12, "birthDay": 31},
-        {"birthYear": 1900},
-        {"birthYear": 2100},
+        {"birthDate": dt.date(1906, 1, 1)},
+        {"birthDate": dt.date(2026, 10, 13)},
+        {"birthDate": None},
         {"alertEmails": "each"},
         {"alertEmails": "daily"},
         {"bitcoinUnit": "btc"},
     ],
 )
-def test_a_profile_takes_each_value_on_its_bounds(server, values):
-    """S12.2.16: a name of up to 80 characters, an avatar of up to its size, any day of the
-    year, a birth year from 1900 to 2100, and each choice offered, all taken."""
+def test_a_profile_takes_each_value_on_its_bounds(server, frozen, values):
+    """S12.2.16: a name of up to 80 characters, an avatar of up to its size, a birth date in
+    the last 120 years up to today, or none, and each choice offered, all taken."""
     vic = make_user(server, "vic")
     _profile_change(server, vic.id, values, **values)
     got = _profile(server, vic.id)
@@ -1398,21 +1396,20 @@ def test_a_profile_takes_each_value_on_its_bounds(server, values):
     [
         ({"displayName": "Vic\tB"}, "displayName", "name-not-one-line",
          table.text("name-not-one-line")),
-        ({"birthMonth": 1, "birthDay": 32}, "birthDay", "birthday-not-in-month",
-         table.text("birthday-not-in-month")),
-        ({"birthYear": 1899}, "birthYear", "profile-year-invalid",
-         table.text("profile-year-invalid")),
-        ({"birthYear": 2101}, "birthYear", "profile-year-invalid",
-         table.text("profile-year-invalid")),
+        ({"birthDate": dt.date(1905, 12, 31)}, "birthDate", "birth-date-invalid",
+         table.text("birth-date-invalid")),
+        ({"birthDate": dt.date(2026, 10, 14)}, "birthDate", "birth-date-invalid",
+         table.text("birth-date-invalid")),
+        ({"notes": "x" * 20001}, "notes", "notes-too-long", table.text("notes-too-long")),
         ({"activeBudgetId": None}, "activeBudgetId", "budget-required",
          table.text("budget-required")),
     ],
 )  # fmt: skip
 def test_a_profile_refuses_a_value_past_its_bounds_at_its_field_with_the_words_shown(
-    server, values, field, code, message
+    server, frozen, values, field, code, message
 ):
-    """S12.2.16, R3.11: a name on more than one line, a day past the 31st, a year outside
-    1900 to 2100 and no budget to follow are each refused at their field."""
+    """S12.2.16, R3.11: a name on more than one line, a birth date before the last 120 years
+    or ahead, and no budget to follow are each refused at their field."""
     from moolakata.errors import FieldError
 
     vic = make_user(server, "vic")

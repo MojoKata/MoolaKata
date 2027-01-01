@@ -286,7 +286,7 @@ class Run:
             self.log("waiting 65s for the server's status call to Courier under the rule")
             time.sleep(65)
             calls = self.sh(
-                f"docker logs --since 70s {c} 2>&1 | grep -c 'POST /courier/v1/status: 200'",
+                f"docker logs --since 70s {c} 2>&1 | grep -c 'POST /courier/status: 200'",
                 ok=False,
             ).strip()
             if calls in ("", "0"):

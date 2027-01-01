@@ -647,7 +647,7 @@ def test_a_share_someone_else_gave_stays_in_the_owners_activity_once_the_item_is
     """S10.8: a share is the item's owner's concern though an admin gave it, and a deleted
     item's entries stay for its owner: Jane deletes Ruth, whom an admin shared with John."""
     u, c = setup(server)
-    ruth = make(c["jane"], "Persn", name="Ruth Doe", sex="female", birthYear=1950).json()
+    ruth = make(c["jane"], "Persn", name="Ruth Doe", sex="female", birthDate="1950-01-01").json()
     share(admin_client, "person", ruth["id"], users={u["john"].id: "read"})
     ruth = c["jane"].get(f"/ui/api/persons/{ruth['id']}").json()
     saved(remove(c["jane"], "Persn", ruth))

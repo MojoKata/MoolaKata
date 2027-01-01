@@ -330,7 +330,7 @@ def test_a_person_claimed_on_two_books_counts_on_each_until_one_lets_them_go(cou
     from edits import remove as drop_record
 
     jane, john, a_id, b_id = couple
-    kid = person(jane, "Bart Doe", "male", birthYear=2012)
+    kid = person(jane, "Bart Doe", "male", birthDate="2012-01-01")
     mine = tax_book(jane, 2026, [a_id])
     theirs = tax_book(john, 2026, [b_id])
     assert dependent(jane, mine["id"], kid).status_code == 200

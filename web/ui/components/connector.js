@@ -84,9 +84,16 @@ export function ConnectorSection() {
           <div class="list-item"><span class="grow dim">Connector</span><code
               class="mono small">${v.fingerprint}</code>${v.connectorVersion
                 ? html`${' '}<span class="small dim">· version ${v.connectorVersion}</span>`
-                : null}${v.connectorProtocol
-                ? html`${' '}<span class="small dim">· protocol ${v.connectorProtocol}</span>`
                 : null}</div>
+          ${v.versionOther
+            ? html`
+              <div data-help="version-other">
+                <${Attention} tone="warn"
+                  icon=${html`<${Icon} name="alert" />`}>${plainSaid(
+                    v.versionOther,
+                  )}</${Attention}></div>
+            `
+            : null}
           ${v.codeExpiresAt
             ? html`
               <div class="list-item" data-help="pair"><span class="grow dim">Replacement
