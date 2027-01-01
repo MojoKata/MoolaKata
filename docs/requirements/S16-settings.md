@@ -121,7 +121,8 @@ Connector; 15 is not a section:
     rules (S6.5.3, S8.6), each tax year's as the law had them that year, with their sources:
     the age they start at for each span of birth dates (born before July 1, 1949, July 1, 1949
     to 1950, 1951 to 1959, 1960 or later: 70½ for every span through 2019, 72 from the second
-    on from 2020, 73 and 75 for the last two from 2023), and the Uniform Lifetime Table's
+    on from 2020, 73 and 75 for the last two from 2023, each span's source naming the IRS's
+    2024 regulations that settle 1959 as 73, S8.6), and the Uniform Lifetime Table's
     period at each of its ages (Treas. Reg. §1.401(a)(9)-9's table of 2002 through 2021, 70 to
     *115 and over*; its 2022 table from then on, 72 to *120 and over*), and **RMDs waived**, a
     yes or no, a switch: yes for 2020 (the CARES Act §2203), no for every other year. Each

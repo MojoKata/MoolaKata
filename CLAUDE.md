@@ -16,6 +16,10 @@ change**. That includes its help-pane guides (`GUIDES` in the file), its sample 
 MOCK pill's menu when a new screen, dialog or state needs a way to reach it. A change that only
 touches the server's internals needs no mockup change. Say so when you skip it.
 
+The mockup covers the whole UI. A gap between the app and the mockup (a card, a state, a dialog
+the app shows and the mockup doesn't) is filled in the change that finds it, with its MOCK pill
+entry and its `GUIDES`, never left as a question.
+
 Before calling a change done:
 
 1. Open every screen, tab, Settings section and dialog in a headless browser, and fail on any
