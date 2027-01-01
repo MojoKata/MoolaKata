@@ -648,7 +648,9 @@ def seal(srv, setting: str, host: str, box: str, sealed_at: dt.datetime, by: str
     with srv.db.tx(unscoped="courier.manage: seal") as s:
         _confirmed(s)
         if setting not in CREDENTIALS:
-            raise CourierError("not-found", reason="courier-credential-unknown", setting=setting)
+            raise CourierError(
+                "resource-not-found", reason="courier-credential-unknown", setting=setting
+            )
         keep_box(s, setting, CREDENTIALS[setting](s), host, box, sealed_at, by)
     with srv.db.read(unscoped="courier.manage: seal") as s:
         row = paired(s)

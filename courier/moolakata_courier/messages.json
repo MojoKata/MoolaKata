@@ -1,5 +1,5 @@
 {
-  "about": "Courier's message table (requirements S19.9, S17.3.11): each code's words, in agents' subset of ICU MessageFormat, made by texts.py. A refusal's code is the protocol's (courier/protocol.md §7), one problem each; its page's and its commands' own words are statements, their codes starting said-.",
+  "about": "Courier's message table (requirements S19.9, S17.3.11): each code's words, in agents' subset of ICU MessageFormat, made by texts.py. A refusal's code is the protocol's (courier/protocol.md §7), one problem each; its page's and its commands' own words are statements, their codes starting page. and command.",
   "tags": [
     "subject",
     "action"

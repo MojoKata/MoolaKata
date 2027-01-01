@@ -88,7 +88,7 @@ def test_a_set_is_added_renamed_made_the_default_and_deleted(browser, household)
     wait(page, box, problems)
     ask = page.locator(box)
     # The words are the point: the question names the set it deletes (S6.3.2.3).
-    on_mine = [{"code": "said-name", "values": {"name": "On mine"}}]
+    on_mine = [{"code": "entry.name", "values": {"name": "On mine"}}]
     said = msg.text(
         "question.set-deleted",
         {"set": "My assumptions", "n": 1, "names": on_mine, "default": "Cautious"},
