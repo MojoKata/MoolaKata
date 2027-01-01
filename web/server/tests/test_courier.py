@@ -185,6 +185,33 @@ def test_the_minutes_check_with_courier_out_of_reach_keeps_its_last_error(server
     assert e.value.code == "unreachable"
 
 
+def test_a_courier_whose_last_call_found_another_release_is_alerted_until_one_answers(server):
+    """S19.5.4, S12.11.1: the server speaks only to its own release; a paired Courier's last
+    call refused for another is an admins' alert, quoting why, until a call answers again."""
+    from moolakata import alerts
+
+    rid = row(server, confirmedAt=clock.now(), confirmedById=SYSTEM)
+    said = {"courier": "99.0.0", "server": tandem.ours(), "newer": "courier"}
+    refused = courier_client.CourierError("version-other", reason="courier-version-other", **said)
+
+    def causes():
+        with server.db.read(unscoped="test") as s:
+            return [c for c in alerts.courier(s, server) if c.kind == "courier-version"]
+
+    with server.db.tx(unscoped="test") as s:
+        manage.failed(s.get(Courier, rid), refused)
+    [cause] = causes()
+    assert (cause.key, cause.title.code, cause.link) == (
+        "courier:version", "alert.courier-version-title", "/ui/settings/courier"
+    )
+    assert (cause.about.code, cause.about.values["why"]) == (
+        "alert.courier-version-about", [words.entry("courier-version-other", **said)]
+    )
+    with server.db.tx(unscoped="test") as s:
+        manage.failed(s.get(Courier, rid), None)
+    assert causes() == [], "its own release answered: nothing to alert"
+
+
 def test_a_courier_never_heard_from_nor_paired_at_a_time_is_not_silent():
     assert manage.silent_for(Courier(id="Cour_x", state="paired", pairedById=SYSTEM)) is None
 

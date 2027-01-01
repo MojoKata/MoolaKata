@@ -350,6 +350,41 @@ def test_a_gift_plans_linked_reader_is_named_with_what_the_plan_includes(page):
     assert page.problems == []
 
 
+def test_a_person_shared_on_their_own_shows_their_birth_date_or_who_shared_them(page, link):
+    """S10.3, S12.10: Gifts lists the people shared on their own, each under their name with
+    the birth date shared, else who shared them. The copy's answers are changed in the page."""
+    people = {"Persn_x": ("Ada Doe", {"birthDate": "1950-03-14"}), "Persn_y": ("Bo Doe", {})}
+
+    def items(route):
+        got = pass_on(route)
+        body = got.json()
+        row = body["items"][0]
+        body["items"] += [
+            {**row, "id": i, "kind": "person", "name": n, "row": r, "ownerName": "Candace Doe"}
+            for i, (n, r) in people.items()
+        ]
+        route.fulfill(response=got, json=body)
+
+    def none(route):
+        route.fulfill(status=200, json={"items": [], "total": 0, "offset": 0, "limit": 500})
+
+    opened(page, link)
+    page.route(re.compile(rf"/ui/api/linked/{link}/items(\?|$)"), items)
+    page.route(re.compile(r"/doc\?path=%2Fpersons%2FPersn_[xy]%2Frelations"), none)
+    try:
+        visit(page, f"/ui/linked/{link}/gifts")
+        card = page.locator(".content .card", has=page.locator("h3", has_text="People Shared"))
+        expect(card.locator(".list-item", has_text="Ada Doe")).to_contain_text(
+            "born Mar 14, 1950"
+        )
+        expect(card.locator(".list-item", has_text="Bo Doe")).to_contain_text(
+            "shared by Candace Doe"
+        )
+    finally:
+        page.unroute_all(behavior="ignoreErrors")
+    assert page.problems == []
+
+
 def test_a_document_on_a_gift_or_a_donation_names_it_and_none_at_all_says_so(page, link):
     """S12.10, S11.5.1: a document that came with a gift plan names the gift of the plan it is
     on, one with a giving plan the donation; with no document at all the screen says none

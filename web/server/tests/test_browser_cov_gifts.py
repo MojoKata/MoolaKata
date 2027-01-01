@@ -224,6 +224,32 @@ def test_a_new_person_by_a_name_already_here_is_used_instead(browser, household)
     page.close()
 
 
+def test_a_new_receiver_by_a_name_already_here_answered_different_warns_by_birth_date(
+    browser, household
+):
+    """S10.10.3: in a gift plan's New Person, No (a different person) to the one already here
+    warns by Birth date that the birth date must differ from theirs; the name typed again, the
+    warning goes."""
+    h = household
+    made(make(h.c, "Persn", name="Vic Gifts", sex="male"))
+    page, problems = signed_in(browser, h, "/ui/gifts/plans", 'button:has-text("New Gift Plan")')
+    page.click('button:has-text("New Gift Plan")')
+    wait(page, f"{SAVE}:enabled", problems)
+    page.click(f'{DIALOG} button:has-text("New Person")')
+    wait(page, "#d1-f-name", problems)
+    page.fill("#d1-f-name", "Vic Gifts")
+    page.locator(f'{DIALOG} footer button:text-is("Done")').click()
+    wait(page, f'{DIALOG} .notice:has-text("Vic Gifts is already here")', problems)
+    hint = f"{DIALOG} .field:has(#d1-f-birth-date) .hint"
+    assert page.locator(hint).count() == 0, "not yet marked a different person"
+    page.click(f'{DIALOG} button[aria-label="No, a different person"]')
+    wait(page, f'{hint}:text-is("A birth date that differs from theirs.")', problems)
+    page.fill("#d1-f-name", "Vic Giftz")
+    wait(page, hint, problems, state="detached")
+    assert problems == []
+    page.close()
+
+
 def test_a_new_receiver_kept_private_by_another_is_asked_to_be_shared(browser, household):
     """S10.10.3: in a gift plan's New Person, Done on the name of one another user keeps
     private asks Is this the same person?; Yes asks its maker to share them, saying whom, and
