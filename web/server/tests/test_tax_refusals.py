@@ -73,6 +73,36 @@ def test_a_filing_refuses_each_wrong_field(jane, fields, code):
     assert jane.get(f"/ui/api/tax-books/{b['id']}").json()["filings"] == []
 
 
+def test_a_return_or_an_extension_is_never_filed_on_a_day_not_come(server, jane):
+    """S8.15.3, R3.11: the date filed and the extension's are today or earlier, today as the
+    filer's own time zone has it (S14.9.5): 15:00 UTC on Mar 2 is Mar 2 in Chicago and Mar 3
+    in Auckland."""
+    from moolakata.store.entities.users import User
+
+    b = _book(jane)
+    filed = {**FEDERAL, "progress": "filed", "extendedDue": "2026-10-15"}
+
+    def refused(**fields) -> list[tuple[str, str]]:
+        r = make(jane, "Filng", bookId=b["id"], **{**filed, **fields})
+        return [(e["field"], e["code"]) for e in r.json().get("errors", [])]
+
+    def zone(name: str) -> None:
+        with server.db.tx(unscoped="test") as s:
+            s.get(User, _me(jane)).timeZone = name
+
+    zone("America/Chicago")
+    assert refused(filedOn="2026-03-03", extensionFiledOn="2026-03-03") == [
+        ("filedOn", "filed-in-future"),
+        ("extensionFiledOn", "extension-filed-in-future"),
+    ]
+    assert msg.text("filed-in-future") == "Filed on must be today or earlier"
+    assert jane.get(f"/ui/api/tax-books/{b['id']}").json()["filings"] == []
+    assert refused(filedOn="2026-03-02", extensionFiledOn="2026-03-02") == []
+    zone("Pacific/Auckland")
+    assert refused(filedOn="2026-03-03", extensionFiledOn="2026-03-03") == []
+    assert refused(filedOn="2026-03-04") == [("filedOn", "filed-in-future")]
+
+
 @pytest.mark.parametrize(("fields", "code"), BOOKS, ids=[c for _, c in BOOKS])
 def test_a_book_refuses_each_wrong_field(jane, fields, code):
     if fields.get("filers") == "nobody":

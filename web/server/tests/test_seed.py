@@ -1,6 +1,7 @@
 """Dev mode's seed (requirements S17.7): what it writes names no real host, so a dev server
 seeded without `--stubs` reaches nothing it calls (the linked server's hourly exchange, the
-connector's banks), and no real mailbox, so nothing mails a stranger."""
+connector's banks), and no real mailbox, so nothing mails a stranger; and last year's returns
+are filed only once their filing day has come."""
 
 import re
 
@@ -20,6 +21,10 @@ RESERVED_MAIL = re.compile(r"\.(example|test|invalid)$")
 
 @pytest.fixture
 def seeded(store, keyed_config, monkeypatch):
+    return _seed(store, keyed_config, monkeypatch)
+
+
+def _seed(store, keyed_config, monkeypatch) -> Server:
     from moolakata import certs
     from moolakata.dev import seed
     from moolakata.store.repos.ledger import ensure_categories
@@ -105,3 +110,46 @@ def test_an_email_s_domain_is_read_from_its_text(text, domain):
 )
 def test_a_reserved_mail_domain_is_one_that_never_resolves(domain, reserved):
     assert bool(RESERVED_MAIL.search(domain)) == reserved
+
+
+@pytest.mark.parametrize(
+    ("day", "filed"),
+    [("2026-03-01T23:59:00+00:00", False), ("2026-03-02T00:00:00+00:00", True)],
+    ids=["before-its-filing-day", "on-it"],
+)
+def test_last_years_returns_are_filed_only_once_their_filing_day_has_come(
+    store, keyed_config, monkeypatch, day, filed
+):
+    """S8.15.3, S2.8.3: a return is never filed on a day not come, so a dev server seeded in
+    January or February keeps last year open: its returns in progress, with no filing date,
+    result or filed documents; from Mar 2 they are accepted, and the year closed."""
+    import datetime as dt
+
+    from sqlalchemy import select
+
+    from moolakata import clock
+    from moolakata.store.entities.taxes import Filing, TaxBook, TaxDocument
+    from moolakata.taxes import closed
+
+    clock.fix(dt.datetime.fromisoformat(day))
+    try:
+        srv = _seed(store, keyed_config, monkeypatch)
+        with srv.db.read(unscoped="test") as s:
+            last = s.scalars(select(TaxBook).where(TaxBook.year == 2025)).one()
+            returns = s.scalars(select(Filing).where(Filing.bookId == last.id)).all()
+            sent = s.scalars(
+                select(TaxDocument).where(
+                    TaxDocument.bookId == last.id, TaxDocument.direction == "filed"
+                )
+            ).all()
+            got = [(f.jurisdiction, f.progress, f.filedOn, f.resultKind) for f in returns]
+            assert sorted(got) == (
+                [("federal", "accepted", dt.date(2026, 3, 2), "refund"),
+                 ("state", "accepted", dt.date(2026, 3, 2), "owed")]
+                if filed
+                else [("federal", "in progress", None, None), ("state", "in progress", None, None)]
+            )  # fmt: skip
+            assert len(sent) == (2 if filed else 0)
+            assert (closed.closing_filing(s, last) is not None) == filed
+    finally:
+        clock.fix(None)

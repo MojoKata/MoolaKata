@@ -43,7 +43,7 @@ fills it in. A state's or a locality's is typed. An amended return has none of i
 
 ## Extension filed {#extension-filed-on}
 
-The day an extension was filed.
+The day an extension was filed: today or earlier.
 
 ## Extended to {#extended-due}
 
@@ -53,8 +53,8 @@ A state's or a locality's is typed.
 
 ## Date filed {#filed-on}
 
-The day it was filed. An amended return's is on or after the day the return it amends was filed,
-and a return's is on or before the day its amended return was filed.
+The day it was filed: today or earlier. An amended return's is on or after the day the return it
+amends was filed, and a return's is on or before the day its amended return was filed.
 
 ## Confirmation number {#confirmation}
 

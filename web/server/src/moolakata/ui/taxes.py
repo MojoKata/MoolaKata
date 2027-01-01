@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from pydantic import Field
 from sqlalchemy import false, func, select
 
-from .. import access, activity, clock, documents, exactjson, people
+from .. import access, activity, clock, documents, exactjson, people, user_zones
 from ..access import Perms
 from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all
 from ..store import scoping
@@ -867,6 +867,13 @@ def _filing_values(s, c: Caller, b: TaxBook, body: FilingRecord) -> dict:
     )
     if body.progress in ("filed", "accepted") and not body.filedOn:
         e.append(FieldError("filedOn", "filed-on-missing"))
+    # A return or an extension is never filed on a day not come, in the filer's own today
+    # (S8.15.3, R3.11, S14.9.5).
+    today = user_zones.today_of(s, c.id)
+    if body.filedOn and body.filedOn > today:
+        e.append(FieldError("filedOn", "filed-in-future"))
+    if body.extensionFiledOn and body.extensionFiledOn > today:
+        e.append(FieldError("extensionFiledOn", "extension-filed-in-future"))
     # An extension is judged by its new due date, which is typed, never read from a blank
     # (R3.11, S8.15.3): a federal filing's field offers the default.
     if body.extensionFiledOn and not body.extendedDue:
