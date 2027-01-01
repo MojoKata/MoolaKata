@@ -169,8 +169,11 @@ def test_one_shared_a_retirement_but_not_its_accounts_sees_the_answer_not_the_bu
     assert theirs["answer"]["rmd"] == p["result"]["answer"]["rmd"]
 
 
-def test_a_rate_of_its_own_moves_the_taxes(jane):
-    """S6.3, S6.5.2: the set's rates, or the projection's own in their place."""
+def test_a_rate_of_its_own_moves_the_taxes(jane, monkeypatch):
+    """S6.3, S6.5.2: the set's rates, or the projection's own in their place. Both draw the
+    same paths, so the rate alone tells them apart: a projection's seed is of its own id, and
+    one median run's taxes differ more from one seed to another than the rates move them."""
+    monkeypatch.setattr(engine, "seed_of", lambda *parts: 42)
     built = {**TYPED_RET, "deferred": 400000}
     low = made(_retire(jane, built, overrides={"incomeTaxRate": 10}))["result"]["answer"]
     high = made(_retire(jane, built, overrides={"incomeTaxRate": 40}))["result"]["answer"]
