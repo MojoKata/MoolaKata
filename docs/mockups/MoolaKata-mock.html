@@ -5247,6 +5247,11 @@ function askConfirm(v, data = {}) {
   p.addEventListener('mousedown', (e) => { if (e.target === p) p.remove(); });
   p.querySelector('[data-act=confirmno]').focus();
 }
+// A screen whose module did not load (S17.3.4): the browser keeps the failure for the page's
+// life, so the screen says so in its place, and Reload loads the page again.
+function notLoadedScreen() {
+  return `<div class="notice bad" role="alert">${icon('alert')}<div class="grow">Screen not loaded: the connection to the server dropped while it came (reload the page)</div><button class="btn sm" data-act="toast" data-v="The page loads again (mock)">Reload</button></div>`;
+}
 // A screen still loading (S17.3.4): each part its kind's skeleton, the busy marker, a row of
 // cards and a grid, faded in after 300 ms.
 const skeleton = (kind, bars) => `<div class="skeleton-part" aria-busy="true" aria-label="Loading"><div class="skeleton-bars ${kind}">${bars.map((b) => `<div class="bar ${b}"></div>`).join('')}</div></div>`;
@@ -6492,7 +6497,7 @@ function render() {
       <div class="topbar"><h1>${title}</h1>
         ${screen === 'profile' ? '<button class="btn" data-go="signin">Sign Out</button>' : `<span class="price-status" title="${state.noSource ? 'An admin adds one in Settings › Prices' : 'Prices are delayed; Settings › Prices lists the sources'}">${state.noSource ? '<span class="dot stale"></span><a class="txt" href="#/settings/prices">No price source</a>' : state.stale ? '<span class="dot stale"></span><span class="txt">Prices stale · last 2 days ago</span>' : '<span class="dot"></span><span class="txt">Prices · Oct 11 close</span>'}</span>`}
         <button class="icon-btn" data-act="privacy" title="${state.privacy ? 'Show amounts' : 'Hide amounts (privacy mode)'}">${icon(state.privacy ? 'eye-off' : 'eye')}</button></div>
-      <div class="content">${state.loading ? skeletonScreen() : (SCREENS[screen] || (() => '<div class="empty">Nothing here.</div>'))(param)}</div>
+      <div class="content">${state.notLoaded ? notLoadedScreen() : state.loading ? skeletonScreen() : (SCREENS[screen] || (() => '<div class="empty">Nothing here.</div>'))(param)}</div>
     </main>${state.tour ? tourPane() : ''}
     <aside class="help" aria-label="Help"><button class="icon-btn help-close" data-act="help" title="Hide help (F1)">${icon('x')}</button><div id="help-body"></div></aside>
   </div>`;
@@ -7161,6 +7166,7 @@ const MOCK_STATES = [
   ['birth-unset', 'Projections: a person in it without a birth year, refused at Who', 'Projections', () => !!state.birthUnset, (v) => { state.birthUnset = v; }],
   ['phrase-wrong', 'The unlock page: a wrong recovery phrase refused at its field', 'States', () => !!state.phraseWrong, (v) => { state.phraseWrong = v; }],
   ['loading', 'A screen still loading: its cards and grid as skeletons', 'States', () => !!state.loading, (v) => { state.loading = v; }],
+  ['not-loaded', 'A screen whose module did not load: said in its place, with Reload', 'States', () => !!state.notLoaded, (v) => { state.notLoaded = v; }],
   ['grid-failed', 'A list’s rows did not load: Try Again (Transactions, Activity, Positions…)', 'States', () => !!state.gridFailed, (v) => { state.gridFailed = v; }],
   ['grid-empty', 'An empty list, its header kept (Transactions, Activity, Positions…)', 'States', () => !!state.gridEmpty, (v) => { state.gridEmpty = v; }],
   ['long-list', 'A long list: 100 rows (Transactions, Activity, Positions, Holdings)', 'States', () => !!state.longList, (v) => { state.longList = v; longLists(v); }],

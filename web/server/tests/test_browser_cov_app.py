@@ -9,6 +9,7 @@ import json
 
 import pytest
 from browser import pass_on, signed_in, wait
+from playwright.sync_api import expect
 
 from moolakata.dev.waits import until
 
@@ -124,4 +125,73 @@ def test_a_theme_that_follows_the_system_changes_with_it(browser, household):
     page.emulate_media(color_scheme="dark")
     until(page, f"{theme} === 'dark'")
     assert problems == []
+    page.close()
+
+
+def _cut_once(page, pattern: str) -> list:
+    """The module at `pattern` cut off on its first fetch, as a dropped connection does
+    (net::ERR_NETWORK_CHANGED), then served: each fetch of it, in order."""
+    fetched = []
+
+    def answer(route):
+        fetched.append(route.request.url)
+        if len(fetched) == 1:
+            return route.abort("internetdisconnected")
+        return route.continue_()
+
+    page.route(pattern, answer)
+    return fetched
+
+
+def test_a_screen_whose_module_did_not_load_says_so_and_reload_loads_it(browser, household):
+    """S17.3.4: the browser keeps a failed import() for the page's life, so a screen whose
+    module was cut off says so in its place, and Reload loads the page, and the screen, again."""
+    h = household
+    page, problems = signed_in(browser, h, "/ui/", "main")
+    fetched = _cut_once(page, "**/screens/alerts.js")
+    page.locator(".side").get_by_role("link", name="Alerts").click()
+    said = page.locator("main [data-not-loaded]")
+    expect(said).to_contain_text(
+        "Screen not loaded: the connection to the server dropped while it came (reload the page)"
+    )
+    said.get_by_role("button", name="Reload").click()
+    wait(page, 'main .card h3:text-is("Open")', problems)
+    assert len(fetched) == 2
+    assert problems == []
+    page.unroute_all(behavior="ignoreErrors")
+    page.close()
+
+
+def test_overlays_whose_modules_did_not_load_say_so_where_the_toasts_are(browser, household):
+    """S17.3.4: the kit's dialogs, menus and pickers, loaded at the first quiet moment, cut
+    off: none can open until a reload, said where the toasts are, with Reload."""
+    h = household
+    page, problems = signed_in(browser, h, "/ui/", "main")
+    _cut_once(page, "**/kit/menu.js")
+    page.reload()
+    said = page.locator(".toasts [data-not-loaded]")
+    expect(said).to_contain_text("Part of the page not loaded: the connection to the server")
+    said.get_by_role("button", name="Reload").click()
+    expect(said).to_have_count(0)
+    wait(page, "main", problems)
+    assert problems == []
+    page.unroute_all(behavior="ignoreErrors")
+    page.close()
+
+
+def test_a_tab_whose_module_did_not_load_says_so_in_its_place(browser, household):
+    """S17.3.4: a part loaded after the first paint (an account's Reconcile tab) whose module
+    was cut off says so in its place; the rest of the screen stays as it is."""
+    h = household
+    acct = h.checking["id"]
+    page, problems = signed_in(browser, h, "/ui/", "main")
+    _cut_once(page, "**/screens/account-reconcile.js")
+    page.goto(f"{h.base}/ui/accounts/{acct}/reconcile")
+    said = page.locator("main [data-not-loaded]")
+    expect(said).to_contain_text("Part of the page not loaded: the connection to the server")
+    expect(page.locator("main .tabs")).to_be_visible()
+    said.get_by_role("button", name="Reload").click()
+    wait(page, 'main h3:has-text("Balance Checks")', problems)
+    assert problems == []
+    page.unroute_all(behavior="ignoreErrors")
     page.close()

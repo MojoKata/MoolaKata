@@ -53,6 +53,12 @@
       fades in by a CSS animation delayed 300 ms, never a script's timer, so a part that
       comes sooner is never seen to load. Its shape is its kind's: a grid's header and rows, a
       card's title and lines, a dialog's title and fields in a dialog's frame.
+      A module that does not load (the connection dropped while it came) stays failed for the
+      page's life, as the browser keeps a failed `import()`: the screen or part says so in its
+      place, *Screen not loaded: the connection to the server dropped while it came (reload
+      the page)*, or *Part of the page not loaded: …* for a tab's body, a form or a dialog (in
+      a dialog's frame, with Close), or for the kit's dialogs, menus and pickers, where the
+      toasts are, with Reload, which loads the page again.
       The entry point imports none of the kit's fields, dialogs, menus or pickers; the frame's
       own menu loads the kit's at its first open; a screen that draws a form at once imports
       its fields. Every screen is a module of its own, loaded by `import()` on its first visit,
