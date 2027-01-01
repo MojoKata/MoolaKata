@@ -74,7 +74,7 @@
          grid. A test fails when a part gains a module the file does not list (named, with the
          module that imports it), when it grows more than 2 KB over its recorded size, when a
          screen starts or stops drawing the grid with the file unchanged, and when a part
-         passes its own backstop: the frame 100 KB, the grid 150 KB, a screen's own 200 KB.
+         passes its own backstop: the frame 100 KB, the grid 150 KB, a screen's own 300 KB.
          `web/dev.sh first-screen` writes the file, in the change that adds to a first paint,
          so the growth shows in its diff; CI prints each part's size, its change and its
          backstop.

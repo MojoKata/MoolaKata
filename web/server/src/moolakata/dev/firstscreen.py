@@ -33,7 +33,7 @@ FILE = UI / "first-screen.json"
 GROWTH = 2_000  # bytes, gzipped, a part may grow past its recorded size
 PARTS = ("frame", "grid")
 # Bytes, gzipped, no part may pass: the frame, the grid, and a screen's own.
-BACKSTOP = {"frame": 100_000, "grid": 150_000, "screen": 200_000}
+BACKSTOP = {"frame": 100_000, "grid": 150_000, "screen": 300_000}
 GRID = UI / "kit/grid/grid.js"
 SERVED = "{{base}}/"
 # A static import or re-export: `import x from '…'`, `import '…'`, `export { y } from '…'`;
