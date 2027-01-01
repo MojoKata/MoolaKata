@@ -22,7 +22,7 @@ def paired(server, admin, client):
     fake = FakeConnector(server, client)
     fake.sealing_private = X25519PrivateKey.generate()
     raw = fake.sealing_private.public_key().public_bytes_raw()
-    r = fake.call("/connector/v2/pair", fake.pair_body(pair_code(admin), raw))
+    r = fake.call("/connector/pair", fake.pair_body(pair_code(admin), raw))
     assert r.status_code == 200, r.text
     # The admin compared the fingerprints (S18.4.3).
     assert admin.post("/ui/api/settings/connector/confirm").status_code == 200
@@ -156,9 +156,9 @@ def test_a_user_makes_a_connection_seals_credentials_and_the_connector_collects_
     assert r.status_code == 422
     # A locked connector can't open a box (its sealing key is in the vault), so it is not
     # handed one; an unlocked one is (protocol §4.2).
-    out = paired.call("/connector/v2/report", {"locked": True, "connections": []}).json()
+    out = paired.call("/connector/report", {"locked": True, "connections": []}).json()
     assert out["connections"][0]["sealed"] is None
-    out = paired.call("/connector/v2/report", {"locked": False, "connections": []}).json()
+    out = paired.call("/connector/report", {"locked": False, "connections": []}).json()
     (conn,) = out["connections"]
     assert conn["id"] == cid and conn["settings"] == {"appKey": "k1"}
     assert sealed.open_box(conn["sealed"]["ciphertext"], paired.sealing_private, cid) == (
@@ -171,7 +171,7 @@ def test_a_user_makes_a_connection_seals_credentials_and_the_connector_collects_
     assert "oauth-code" not in str(acts) and box not in str(acts)
     # Taken, naming the box: it is gone.
     taken = {"sealedAt": conn["sealed"]["sealedAt"]}
-    r = paired.call(f"/connector/v2/connections/{cid}/credential/taken", taken)
+    r = paired.call(f"/connector/connections/{cid}/credential/taken", taken)
     assert r.status_code == 200
     assert c.get("/ui/api/profile/connections").json()["items"][0]["credentialWaiting"] is False
     # Change the label and settings; versions apply.
@@ -224,7 +224,7 @@ def test_only_the_owner_turns_an_accounts_sync_on_naming_their_own_connection(se
     out = saved(change(jane, "Acct", a, connectionId=cid, syncAccount="Checking ••4417"))
     assert out["connectionId"] == cid and out["syncAccount"] == "Checking ••4417"
     # The connector's report answer names the account.
-    out = paired.call("/connector/v2/report", {"locked": False, "connections": []}).json()
+    out = paired.call("/connector/report", {"locked": False, "connections": []}).json()
     mine = next(x for x in out["connections"] if x["id"] == cid)
     assert mine["accounts"][0]["id"] == aid
     # Turned off by its owner, and on again: the institution account goes with it.
@@ -244,7 +244,7 @@ def test_only_the_owner_turns_an_accounts_sync_on_naming_their_own_connection(se
     assert r.status_code == 200, r.text
     assert jane.get(f"/ui/api/accounts/{aid}").json()["connectionId"] is None
     assert jane.get("/ui/api/profile/connections").json()["items"] == []
-    out = paired.call("/connector/v2/report", {"locked": False, "connections": []}).json()
+    out = paired.call("/connector/report", {"locked": False, "connections": []}).json()
     assert cid in out["removed"] and all(x["id"] != cid for x in out["connections"])
 
 
@@ -385,11 +385,11 @@ def test_an_ofx_connection_may_name_how_many_days_back_each_run_asks_for(server,
     mine = c.get("/ui/api/profile/connections").json()["items"]
     assert [x["address"] for x in mine if x["id"] == made["id"]] == [base["url"]]
     made = make(c, "Conn", driver="ofx-direct", label="CU", settings={**base, "days": 30}).json()
-    out = paired.call("/connector/v2/report", {"locked": False, "connections": []}).json()
+    out = paired.call("/connector/report", {"locked": False, "connections": []}).json()
     (conn,) = [x for x in out["connections"] if x["id"] == made["id"]]
     assert conn["settings"]["days"] == 30
     other = make(c, "Conn", driver="ofx-direct", label="CU 2", settings=base).json()
-    out = paired.call("/connector/v2/report", {"locked": False, "connections": []}).json()
+    out = paired.call("/connector/report", {"locked": False, "connections": []}).json()
     (conn,) = [x for x in out["connections"] if x["id"] == other["id"]]
     assert "days" not in conn["settings"]
 
@@ -787,6 +787,6 @@ def test_a_connections_sign_in_host_is_its_sign_in_addresss_and_none_without_one
 
     assert shown() == (None, None)
     page = "https://api.schwabapi.com/v1/oauth/authorize?client_id=KEY&state=s"
-    r = paired.call(f"/connector/v2/connections/{cid}/sign-in", {"address": page})
+    r = paired.call(f"/connector/connections/{cid}/sign-in", {"address": page})
     assert r.status_code == 200, r.text
     assert shown() == (page, "api.schwabapi.com")

@@ -9,6 +9,7 @@ import json
 
 import pytest
 from calling import seal
+from moolakata_courier import VERSION
 from moolakata_courier import keys as courier_keys
 
 from moolakata import alerts, settings
@@ -87,7 +88,7 @@ def test_courier_pairs_confirms_unlocks_takes_a_credential_and_unpairs(
     manage.check(server)
     assert courier.store.open
     view = admin_client.get("/ui/api/settings/courier").json()
-    assert view["locked"] is False and view["courierVersion"] and view["protocol"] == 1
+    assert view["locked"] is False and view["courierVersion"] == VERSION
 
     # A credential typed in its section, sealed for Courier, bound to its host (S19.6).
     monkeypatch.setitem(manage.CREDENTIALS, "smtpPassword", lambda s: settings.get(s, "smtpHost"))

@@ -366,7 +366,7 @@ def test_a_gift_plan_for_someone_she_cant_see_names_them_and_is_hers_to_change(
     """R3.14: the admin makes Ann, whom the reader's plan is for, private: the reader's plan
     stays on Plans with Ann's name, its dialog naming Ann, and its budget hers to change."""
     h = household
-    ann = made(make(h.c, "Persn", name="Bea Roe", sex="female", birthMonth=4, birthDay=2))
+    ann = made(make(h.c, "Persn", name="Bea Roe", sex="female", birthDate="2000-04-02"))
     with client(h.base) as rita:
         made(rita.post("/ui/api/session", json={"login": "rita", "password": READER_PW}))
         plan = made(make(rita, "GfPln", receivers=[ann["id"]], budget="40"))
@@ -421,7 +421,7 @@ def test_her_529_names_its_beneficiary_she_cant_see(browser, household, reader):
     Overview and its Settings' Beneficiary name Max, and no more of him, and so does who his
     contribution was from; its plan is still hers to change."""
     h = household
-    max_ = made(make(h.c, "Persn", name="Milo Smith", sex="male", birthYear=2015))
+    max_ = made(make(h.c, "Persn", name="Milo Smith", sex="male", birthDate="2015-01-01"))
     with client(h.base) as rita:
         made(rita.post("/ui/api/session", json={"login": "rita", "password": READER_PW}))
         a = made(make(rita, "Acct", name="Max's 529", type="529", institution="my529"))
@@ -431,7 +431,7 @@ def test_her_529_names_its_beneficiary_she_cant_see(browser, household, reader):
         saved(change(h.c, "Persn", h.c.get(f"/ui/api/persons/{max_['id']}").json(), private=True))
         path = f"/ui/accounts/{a['id']}"
         page, problems = signed_in_as_reader(browser, h, path, "text=Milo Smith")
-        assert page.locator("text=born 2015").count() == 0
+        assert page.locator("text=born Jan 1, 2015").count() == 0
         page.goto(f"{h.base}{path}/contributions")
         # From shows its name at rest; changed in its cell, its picker still names him (R3.14).
         row = grid_rows(grid_named(page, "Contributions")).first

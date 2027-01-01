@@ -34,13 +34,13 @@
       reaches the retirement age set in that projection, so a scenario's ages move it), school's
       start or the target date; or they stop earlier, at an age (one of retirement's people's,
       an education goal's beneficiary's, or for a savings target a household person's: *until
-      Jane is 60*), whose birth year is then needed, or on a date, never after. Capping them, for
+      Jane is 60*), whose birth date is then needed, or on a date, never after. Capping them, for
       retirement accounts, by the limits of S1.4 comes later
       ([F#563](https://github.com/MojoKata/MoolaKata/issues/563)).
 2. **Goal types.** All three use the same models (S6.4).
    1. **Retirement**, for one person or a **couple**: each the household person they are
-      (S10.10), the user and their partner, whose name and birth year are read from that person
-      each time, never kept in the projection, so a birth year changed in Profile moves its
+      (S10.10), the user and their partner, whose name and birth date are read from that person
+      each time, never kept in the projection, so a birth date changed in Profile moves its
       ages; one not set is refused at Save, by name, and while it is unset the projection says
       so in place of its figures. Each person's retirement age, and the accounts that are
       theirs. After retirement come
@@ -59,9 +59,9 @@
       RMDs** (the median run's, in today's dollars) and the year **RMDs** start, and whose
       (S6.5.5).
    2. **Education**, for one beneficiary, built on their 529 accounts (S1.8). The beneficiary's
-      birth year and the age school starts give the first year of school, which starts on
-      Sep 1; contributions go on until then. A birth year not set is refused at Save, by name,
-      at the person picker, saying where it is set (*Projection not run: Jane's birth year not
+      birth date and the age school starts give the first year of school, which starts on
+      Sep 1; contributions go on until then. A birth date not set is refused at Save, by name,
+      at the person picker, saying where it is set (*Projection not run: Jane's birth date not
       set (set it on Jane's page)*, a user's in their Profile),
       and while it is unset the projection says so in place of its figures. The user sets the
       age school starts, the years of school and the yearly cost in today's dollars:
@@ -249,7 +249,7 @@
          starts is discounted by the expected returns of the years of school's mixes.
       3. **Refused at Save, by row** (R3.11): a mix not adding up to 100%, or a share outside 0%
          to 100%; a date not in the future; an age before the one the person reaches this year,
-         or with no birth year set for them (by name, as S6.2.1 refuses one); a point not after
+         or with no birth date set for them (by name, as S6.2.1 refuses one); a point not after
          the one before it; and more than 10 points.
       4. **Mix by Year**, under the fan (and under Balance by Bucket for a retirement): the
          asset classes stacked as shares of the whole over the same years, its first year the
@@ -286,7 +286,7 @@
       gain*). It grows with the returns.
       What is drawn from tax-free money is untaxed. Other income's **Taxed** share pays the
       income tax rate, and what is left of it after tax is set against the need.
-   3. **RMDs** come first. From each person's required age, which their birth year sets
+   3. **RMDs** come first. From each person's required age, which their birth date sets
       under this year's rules (72 born July 1, 1949 to 1950, 73 born 1951 to 1959, 75 born
       1960 or later; 70½ for those born earlier, all past it), a year's RMD is their
       tax-deferred money at the end of the year before over the Uniform Lifetime Table's

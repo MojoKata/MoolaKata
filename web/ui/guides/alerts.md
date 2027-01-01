@@ -20,10 +20,12 @@ What raises one, by whom it is for:
   waiting for its access key, and a linked copy whose worker's folder passes 2 GB; a release
   in Settings › Linked Servers that no linked copy is drawn by, to remove or keep; the bitcoin
   node showing a certificate other than the one trusted;
-  the connector locked, not heard from for 15 minutes, or reporting from a new address;
+  the connector locked, not heard from for 15 minutes, reporting from a new address, or
+  running another release than this server's;
   a Connection needing a sign-in or failing; Courier locked, its store not opening with
-  its key or still locked five minutes after this server handed it, or Courier not heard from
-  for 15 minutes, each opening Settings › Courier, and Courier reaching its daily send cap of 200
+  its key or still locked five minutes after this server handed it, Courier not heard from
+  for 15 minutes, or Courier running another release than this server's, each opening
+  Settings › Courier, and Courier reaching its daily send cap of 200
   emails, which opens Settings › Email; a failed backup; the yearly check of the master
   key's recovery phrase, and its rotation once due; a break-glass code asked for on the host; and
   the document reader running without its file sandbox on a host that does not offer Landlock.

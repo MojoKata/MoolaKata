@@ -10,7 +10,7 @@ at each unlock, so there are no words to keep for it. Admins only.
 ![Courier](shots/settings-courier.png)
 
 The card shows whether a Courier is paired, its fingerprint and this server's, the version it
-runs and the protocol it speaks, how the pairing was made and when, and when it was last heard
+runs, how the pairing was made and when, and when it was last heard
 from. This server asks Courier for its status every minute.
 
 ## Its state {#courier-state}
@@ -23,6 +23,12 @@ for 15 minutes; it is stopped, down, or out of this server's reach. Admins are a
 store that does not open, to a Courier still locked five minutes after this server handed it its
 key, and to one not heard from, and what waits on Courier waits until it answers.
 
+## Another release {#version-other}
+
+Courier and this server are updated together: each speaks only to its own release, so a Courier
+of another release answers no call, and admins are alerted. The notice names both versions and
+which side to update; a `-dev` build counts as its version.
+
 ## Last call failed: unreachable, invalid or refused {#courier-error}
 
 Why this server's last call to Courier failed, while it pairs or once it is paired, shown until
@@ -31,8 +37,9 @@ Courier's address: Courier is stopped, or it listens at another address than **T
 reaches Courier at** names. **invalid**: what answers is not the Courier paired, its tooltip
 says which: not Courier at all (check the address), another certificate, or an answer not
 signed by Courier's key or that cannot be read; for another certificate or an unsigned answer,
-unpair it and pair the Courier there again. **refused**: Courier refused the call, in its own
-words in the pill's tooltip.
+unpair it and pair the Courier there again. **another release**: Courier runs another release
+than this server's, the two versions and which to update in the pill's tooltip and in the
+notice above it. **refused**: Courier refused the call, in its own words in the pill's tooltip.
 
 ## Links pinned to {#courier-address-moved}
 

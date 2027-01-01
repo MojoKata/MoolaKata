@@ -122,7 +122,7 @@ withdrawal or RMD, whichever comes first, each year's in today's dollars.
 ## RMDs from {#rmds-from}
 
 The first year a required minimum distribution is taken, whose, and at what age. RMDs start at the
-age a birth year sets under this year's rules: 73 born 1951 to 1959, 75 born 1960 or later, and
+age a birth date sets under this year's rules: 73 born 1951 to 1959, 75 born 1960 or later, and
 earlier for those born before 1951, all past it. Each year's is the tax-deferred money at the end
 of the year before over the Uniform Lifetime Table's period for that age; both are this year's in
 Settings › Tax Tables. It is taken first, taxed at the income rate, and pays the
@@ -180,7 +180,7 @@ For a 401(k), 403(b) or 457(b) it is built on, the share of it that is Roth mone
 
 When you retire: contributions stop, and withdrawals start, when the last of the people in it
 retires. From 30 to 90: **default** fills in 65. Left blank, it is refused. Under it, the
-person's name and birth year, read from them: yours is in **Profile**, so a change there moves
+person's name and birth date, read from them: yours is in **Profile**, so a change there moves
 the projection's ages. One not set is refused, never taken from another's, and until it is set
 the projection says so in place of its figures.
 
@@ -284,7 +284,7 @@ Social Security does; many pensions do not.
 
 ## For {#beneficiary}
 
-An education goal is for one person, one of the household's people. Their year of birth gives the
+An education goal is for one person, one of the household's people. Their birth date gives the
 first year of school: one not set is refused, by name, and is set on Gifts › People or in their
 Profile.
 
@@ -326,7 +326,7 @@ refused.
 When the saving stops: when school starts, or by the target date, by default; or earlier. For an
 education goal, at the beneficiary's age, the year they reach it, or on a date; for a savings
 target, at the age of one of the household's people (*until Jane is 60*), or on a date. An age
-needs that person's birth year, set in their Profile or on Gifts. Never after: a later one is
+needs that person's birth date, set in their Profile or on Gifts. Never after: a later one is
 refused.
 
 ## Saving until date
@@ -351,7 +351,7 @@ the mix it starts from holds for the whole run. A point that has passed is left 
 ## When {#mix-when}
 
 On a date, or at an age of one of the people in it, the year they reach it (*Jane at 65*): a
-retirement's people, or an education goal's beneficiary, whose birth year it needs. A savings
+retirement's people, or an education goal's beneficiary, whose birth date it needs. A savings
 target's points are dates. Each point comes after the one before it.
 
 ## Date or age {#mix-at}

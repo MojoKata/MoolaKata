@@ -87,7 +87,7 @@ class Couple:
             issuer = f"Issuer {k}"
             _ok(make(c, "TxDoc", bookId=b["id"], form="1099-INT", issuer=issuer))
             # A child of the book's own, copied a year older when the next book starts from it.
-            kid = _ok(make(c, "Persn", name=f"Child {k}", sex="female", birthYear=2015))
+            kid = _ok(make(c, "Persn", name=f"Child {k}", sex="female", birthDate="2015-01-01"))
             _ok(make(c, "TxDep", bookId=b["id"], personId=kid.json()["id"],
                      claimedAs="qualifying child", months=12))  # fmt: skip
             b |= {"figures": figures, "issuer": issuer, "kid": f"Child {k}"}

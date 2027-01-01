@@ -277,7 +277,7 @@ def _hidden_529(server, jane):
     write: the account, Max and John's client."""
     john, _ = _john(server)
     jane_id = jane.get("/ui/api/session").json()["user"]["id"]
-    hidden = made(make(john, "Persn", name="Max Smith", sex="male", birthYear=2015,
+    hidden = made(make(john, "Persn", name="Max Smith", sex="male", birthDate="2015-01-01",
                        private=True))  # fmt: skip
     acct = new_account(john, name="Max's 529", type="529", institution="my529")
     saved(plan529(john, acct["id"], beneficiaryId=hidden["id"]))
@@ -289,17 +289,20 @@ def _hidden_529(server, jane):
 
 def test_a_beneficiary_or_contributor_the_reader_cant_see_is_named_and_no_more(server, jane):
     """R3.14, S10.10.2: John's 529 for his private person, shared with Jane, names Max to
-    her, and no more of him (his birth year, his relation to John); to John it names his
+    her, and no more of him (his birth date, his relation to John); to John it names his
     person whole."""
     acct, hidden, john = _hidden_529(server, jane)
     mine = john.get(f"/ui/api/accounts/{acct['id']}/plan529").json()
-    assert (mine["beneficiary"]["id"], mine["beneficiary"]["birthYear"]) == (hidden["id"], 2015)
+    assert (mine["beneficiary"]["id"], mine["beneficiary"]["birthDate"]) == (
+        hidden["id"],
+        "2015-01-01",
+    )
     seen = jane.get(f"/ui/api/accounts/{acct['id']}/plan529").json()
     assert seen["beneficiary"] == {
         "kind": "person",
         "id": hidden["id"],
         "name": "Max Smith",
-        "birthYear": None,
+        "birthDate": None,
         "deleted": False,
     }
     r = jane.get(f"/ui/api/accounts/{acct['id']}/contributions")
@@ -310,13 +313,13 @@ def test_a_beneficiary_or_contributor_the_reader_cant_see_is_named_and_no_more(s
 
 def test_a_writer_who_cant_see_the_beneficiary_starts_their_projection_from_the_529(server, jane):
     """S1.8.5, R3.14: the 529 already names Max, so its Goal tab names him to Jane, who can't
-    see him, and Start projects his college from the 529, from his birth year and named for
+    see him, and Start projects his college from the 529, from his birth date and named for
     him; the projection is hers to change, keeping him. Naming someone she can't see whom it
     doesn't name is still refused."""
     acct, hidden, john = _hidden_529(server, jane)
     goal = f"/ui/api/accounts/{acct['id']}/goal"
     v = jane.get(goal).json()
-    assert (v["beneficiary"]["name"], v["beneficiary"]["birthYear"]) == ("Max Smith", None)
+    assert (v["beneficiary"]["name"], v["beneficiary"]["birthDate"]) == ("Max Smith", None)
     assert v["projection"] is None
     r = jane.post(goal)
     assert r.status_code == 201, r.text
@@ -377,14 +380,14 @@ def test_the_goal_tab_finds_the_projection_for_its_beneficiary(server, jane):
         ("John's school", "education", {"kind": "person", "id": john_person}),
     ):
         inputs = (
-            # John's person has no birth year: the first year of school is given.
+            # John's person has no birth date: the first year of school is given.
             {"beneficiary": who, **SCHOOLING, "firstYear": 2040, "monthly": 0, "fees": 0.1}
             if who
             else {
                 "people": [
                     {
                         "personId": made(
-                            make(jane, "Persn", name="Sam", sex="male", birthYear=1980)
+                            make(jane, "Persn", name="Sam", sex="male", birthDate="1980-01-01")
                         )["id"],
                         "retireAge": 65,
                     }
@@ -552,7 +555,7 @@ def test_a_deleted_beneficiary_is_named_as_deleted(jane):
     acct, lisa, _ = plan(jane)
     assert remove(jane, "Persn", lisa).status_code == 200
     b = jane.get(f"/ui/api/accounts/{acct['id']}/plan529").json()["beneficiary"]
-    assert b == {"kind": "person", "id": lisa["id"], "name": "Lisa Doe", "birthYear": None,
+    assert b == {"kind": "person", "id": lisa["id"], "name": "Lisa Doe", "birthDate": None,
                  "deleted": True}  # fmt: skip
 
 
@@ -620,7 +623,7 @@ def test_the_goal_projection_is_built_on_the_beneficiarys_529s(jane):
     acct, lisa, _ = plan(jane)
     second = new_account(jane, name="Lisa's other 529", type="529", institution="my529")
     saved(plan529(jane, second["id"], beneficiaryId=lisa["id"]))
-    max_ = made(make(jane, "Persn", name="Max Doe", sex="male", birthYear=2016))
+    max_ = made(make(jane, "Persn", name="Max Doe", sex="male", birthDate="2016-01-01"))
     third = new_account(jane, name="Max's 529", type="529", institution="my529")
     saved(plan529(jane, third["id"], beneficiaryId=max_["id"]))
     r = jane.post(f"/ui/api/accounts/{acct['id']}/goal")
@@ -1022,7 +1025,7 @@ def test_the_goal_is_the_active_education_projection_for_the_beneficiary_else_th
     others."""
     acct, lisa, _ = plan(jane)
     goal = f"/ui/api/accounts/{acct['id']}/goal"
-    sam = made(make(jane, "Persn", name="Sam", sex="male", birthYear=1980))
+    sam = made(make(jane, "Persn", name="Sam", sex="male", birthDate="1980-01-01"))
     # Named to list ahead of the education ones: the reader's projections come by name.
     made(make(jane, "Prjct", name="A retirement", goal="retirement",
               builtOn={"kind": "typed", "taxable": 1000},

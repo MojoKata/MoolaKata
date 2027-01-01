@@ -1,3 +1,4 @@
+import datetime as dt
 import json
 import os
 import re
@@ -468,7 +469,9 @@ def make_user(
     with srv.db.tx(unscoped="test") as s:
         u = User(
             id=ids.new_id("User"),
-            personId=people.make(s, username.title(), sex, birth_year=born, owner_id=SYSTEM).id,
+            personId=people.make(
+                s, username.title(), sex, birth_date=born and dt.date(born, 1, 1), owner_id=SYSTEM
+            ).id,
             username=username,
             displayName=username.title(),
             email=email or f"{username}@home.lan",
@@ -551,8 +554,6 @@ def put_release(
 
 def stale(srv) -> None:
     """Every session's password last given 11 minutes ago, past re-authentication's 10."""
-    import datetime as dt
-
     from sqlalchemy import select
 
     from moolakata.store.entities.users import Session

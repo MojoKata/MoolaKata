@@ -78,7 +78,7 @@ def db(tmp_path_factory):
 def _user(s, name: str, born: int | None = None) -> str:
     from moolakata import people
 
-    p = people.make(s, name, "female", birth_year=born, owner_id=SYSTEM)
+    p = people.make(s, name, "female", birth_date=born and dt.date(born, 1, 1), owner_id=SYSTEM)
     uid = ids.new_id("User")
     u = User(id=uid, username=uid.lower(), displayName=name, personId=p.id)
     s.add(u)
@@ -544,15 +544,15 @@ def test_an_rmd_is_due_from_73_on_last_years_closing_value_holdings_and_all(db):
 
 
 def _retirement_in(db, year: int, *owners):
-    """The Retirement panel of a book of `year` whose filers (name, birth year, birth month or
-    None) each hold an IRA of $10,000 at the end of the year before."""
+    """The Retirement panel of a book of `year` whose filers (name, birth year, birth month;
+    born on the month's first) each hold an IRA of $10,000 at the end of the year before."""
     from moolakata import people
 
     with db.tx(unscoped="test") as s:
         filers = []
         for name, born, month in owners:
-            u = _user(s, name, born)
-            people.of_user(s, u).birthMonth = month
+            u = _user(s, name)
+            people.of_user(s, u).birthDate = dt.date(born, month, 1)
             _txn(s, _acct(s, u, f"{name} IRA", "ira"), d(year - 1, 1, 2), "deposit", "10000")
             filers.append(u)
         s.flush()
@@ -575,7 +575,7 @@ def test_a_2020_book_owes_no_rmd_and_says_it_was_waived(db):
     assert (r.rmdWaived.code, r.rmdWaived.values) == ("note.rmd-waived", {"year": "2020"})
     assert r.rmdWaived.plain() == "No RMD for 2020: waived"
     # No one of the age: nothing to waive, nothing said.
-    assert _retirement_in(db, 2020, ("Bea", 1980, None)).rmdWaived is None
+    assert _retirement_in(db, 2020, ("Bea", 1980, 1)).rmdWaived is None
 
 
 def test_a_waiver_corrected_onto_another_year_takes_its_rmds_away(db):
@@ -604,17 +604,17 @@ def test_a_waiver_corrected_onto_another_year_takes_its_rmds_away(db):
 
 def test_a_2019_book_reads_70_and_a_half_and_the_2002_table(db):
     """S8.6, S16.11: through 2019 RMDs start the year the owner reaches 70½, six months after
-    their 70th birthday. Born 1948, 71 in 2019, the month not known: due, at the 2002 table's
-    26.5 (2022's would have none below 72). Born March 1949: 70½ in September, due at 70.
+    their 70th birthday. Born January 1948, 71 in 2019: due, at the 2002 table's 26.5 (2022's
+    would have none below 72). Born March 1949: 70½ in September, due at 70.
     Born July 1949: 70½ in January 2020, none yet."""
-    got = _rmds_in(db, 2019, ("Ann", 1948, None), ("Bea", 1949, 3), ("Cy", 1949, 7))
+    got = _rmds_in(db, 2019, ("Ann", 1948, 1), ("Bea", 1949, 3), ("Cy", 1949, 7))
     assert got == {"Ann": (71, 26.5, D("377.36")), "Bea": (70, 27.4, D("364.96"))}
 
 
 def test_a_2021_book_reads_72_and_the_2002_tables_periods(db):
     """S8.6: in 2021 the age is 72 for those born July 1, 1949 or later, and the table is
     still 2002's: at 76 the period is 22.0 (2022's is 23.7). Born 1950, 71: none yet."""
-    got = _rmds_in(db, 2021, ("Ann", 1945, 2), ("Bea", 1950, None))
+    got = _rmds_in(db, 2021, ("Ann", 1945, 2), ("Bea", 1950, 1))
     assert got == {"Ann": (76, 22.0, D("454.55"))}
 
 
@@ -1257,7 +1257,7 @@ def test_a_529_and_its_student_as_stored(db):
 
     with db.tx(unscoped="test") as s:
         u = _user(s, "Ann", 1980)
-        kid = people.make(s, "Kid", "male", birth_year=2006, owner_id=SYSTEM).id
+        kid = people.make(s, "Kid", "male", birth_date=dt.date(2006, 1, 1), owner_id=SYSTEM).id
         a = _acct(s, u, "Kid 529", "529")
         s.add(EducationPlan(id=ids.new_id("EdPln"), accountId=a, beneficiaryId=kid,
                             stateDeduction=D("500")))  # fmt: skip
@@ -1560,7 +1560,7 @@ def test_the_panels_name_each_dependents_relation_and_age(db):
 
     with db.tx(unscoped="test") as s:
         u = _user(s, "Ann", 1980)
-        kid = people.make(s, "Kid", "male", birth_year=2014, owner_id=SYSTEM).id
+        kid = people.make(s, "Kid", "male", birth_date=dt.date(2014, 1, 1), owner_id=SYSTEM).id
         pat = people.make(s, "Pat", "female", owner_id=SYSTEM).id
         s.add(Relationship(id=ids.new_id("Rltn"), person1Id=people.of_user(s, u).id,
                            person2Id=kid, relation="child", confirmed1At=ACCEPTED,

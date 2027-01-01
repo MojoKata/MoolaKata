@@ -332,11 +332,11 @@ def _check(
     if (goal == "education" or who is not None) and not (who and who == kept):
         errors += _check_beneficiary(s, user_id, who)
     if goal == "education" and inputs.get("firstYear") is None and isinstance(who, dict):
-        # Without a first year of school given, their birth year gives it; one not set is
+        # Without a first year of school given, their birth date gives it; one not set is
         # refused by name, never stood in for (S6.2.2, R3.11).
         row = projections.person_row(s, who.get("id"))
-        if row is not None and row.birthYear is None:
-            errors.append(FieldError("inputs.beneficiary", *projections.no_birth_year(row)))
+        if row is not None and row.birthDate is None:
+            errors.append(FieldError("inputs.beneficiary", *projections.no_birth_date(row)))
     # What reads the people themselves, once the inputs are each of their kind.
     if goal == "retirement" and not errors:
         errors += _check_people(s, user_id, inputs, kept_people)
@@ -354,7 +354,7 @@ def _check(
 def _check_mix(s, inputs: dict, goal) -> list[FieldError]:
     """Where its Mix over Time's points fall, once the rest is accepted (S6.4.3.3): an age is
     of one of its people, a retirement's people or an education goal's beneficiary, read live
-    with their birth years, as the model reads them; a savings target's points are dates."""
+    with their birth dates, as the model reads them; a savings target's points are dates."""
     rows = glide.rows_of(inputs)
     if not rows:
         return []
@@ -363,15 +363,15 @@ def _check_mix(s, inputs: dict, goal) -> list[FieldError]:
         found = [projections.person_row(s, p["personId"]) for p in inputs["people"]]
     elif goal == "education":
         found = [projections.beneficiary(s, inputs)]
-    births = [r.birthYear for r in found]
-    unset = {i: projections.no_birth_year(r) for i, r in enumerate(found) if r.birthYear is None}
+    births = [r.birthDate.year if r.birthDate else None for r in found]
+    unset = {i: projections.no_birth_date(r) for i, r in enumerate(found) if r.birthDate is None}
     return glide.order_problems(rows, clock.today(), births, unset)
 
 
 def _check_people(s, user_id: str, inputs: dict, kept_people=()) -> list[FieldError]:
     """Retirement's people (S6.2.1, S10.10): each a household person the user sees, or one it
-    named already; each birth year set, never stood in for (R3.11). Then its horizon and its
-    end of saving, which their birth years place: the horizon at or after retirement, the end
+    named already; each birth date set, never stood in for (R3.11). Then its horizon and its
+    end of saving, which their birth dates place: the horizon at or after retirement, the end
     of saving before it (S6.2.1, S6.1.2)."""
     from .. import people
 
@@ -386,12 +386,12 @@ def _check_people(s, user_id: str, inputs: dict, kept_people=()) -> list[FieldEr
         elif gone := people.unchoosable(s, f"inputs.people.{i}.personId", [row.id],
                                         kept_people):  # fmt: skip
             errors += gone
-        elif row.birthYear is None:
+        elif row.birthDate is None:
             errors.append(
-                FieldError(f"inputs.people.{i}.birthYear", *projections.no_birth_year(row))
+                FieldError(f"inputs.people.{i}.birthDate", *projections.no_birth_date(row))
             )
         else:
-            rows.append({"birthYear": row.birthYear, "retireAge": p.get("retireAge")})
+            rows.append({"birthYear": row.birthDate.year, "retireAge": p.get("retireAge")})
     if errors:
         return errors
     # The household retires when the last of them does (S6.4.2.1); the inputs' check has
@@ -413,7 +413,7 @@ def _check_people(s, user_id: str, inputs: dict, kept_people=()) -> list[FieldEr
 
 def _check_saving_until(s, user_id: str, inputs: dict, kept_people=()) -> list[FieldError]:
     """A savings target's saving stops by its date, or earlier at a household person's age
-    (S6.1.2): one the user sees and may choose, whose birth year is set, reaching it before
+    (S6.1.2): one the user sees and may choose, whose birth date is set, reaching it before
     the date; one it named already stays though no longer offered (R3.14)."""
     from .. import people
     from ..store.entities.education import Person
@@ -427,13 +427,13 @@ def _check_saving_until(s, user_id: str, inputs: dict, kept_people=()) -> list[F
         return [FieldError("inputs.until.personId", "person-unknown")]
     if gone := people.unchoosable(s, "inputs.until.personId", [p.id], kept_people):
         return gone
-    if p.birthYear is None:
-        # An age is reached in a year only a birth year gives; nothing stands in (R3.11).
+    if p.birthDate is None:
+        # An age is reached in a year only a birth date gives; nothing stands in (R3.11).
         return [
-            FieldError("inputs.until.personId", "date-or-birth-year-required", {"name": p.name})
+            FieldError("inputs.until.personId", "date-or-birth-date-required", {"name": p.name})
         ]
     # The target date is a date by now: the inputs' check refuses one that isn't.
-    if p.birthYear + until["age"] > dt.date.fromisoformat(inputs["date"]).year:
+    if p.birthDate.year + until["age"] > dt.date.fromisoformat(inputs["date"]).year:
         return [FieldError("inputs.until.age", "until-after-target")]
     return []
 
@@ -448,11 +448,11 @@ def _check_school_until(s, inputs: dict) -> list[FieldError]:
     school = projections.education_school(s, inputs, year)
     # An age or a date, each of its kind: the inputs' check refuses any other.
     if "age" in until:
-        if school["birthYear"] is None:
-            # An age is reached in a year only a birth year gives; nothing stands in (R3.11).
+        if school["birthDate"] is None:
+            # An age is reached in a year only a birth date gives; nothing stands in (R3.11).
             return [
                 FieldError(
-                    "inputs.until.age", "date-required-without-birth-year", {"name": school["name"]}
+                    "inputs.until.age", "date-required-without-birth-date", {"name": school["name"]}
                 )
             ]
         if until["age"] >= int(inputs["startAge"]):
@@ -742,16 +742,16 @@ def _check_inputs(inputs: dict, goal=None) -> list[FieldError]:
                 e.append(FieldError("inputs.date", "date-too-far"))
         except ValueError:
             e.append(FieldError("inputs.date", "date-invalid"))
-    # The years a projection runs are bounded: a birth year within the last 120 years, a date
+    # The years a projection runs are bounded: a birth date within the last 120 years, a date
     # or first year of school within the next 100 (S6.4).
     year = clock.today().year
     people = inputs.get("people") or []
-    # Who retires is given: one person or a couple, each with their own birth year and
+    # Who retires is given: one person or a couple, each with their own birth date and
     # retirement age; none listed is refused, never read as the owner retiring at 65 (R3.11).
     if not isinstance(people, list) or len(people) > 2 or (goal == "retirement" and not people):
         e.append(FieldError("inputs.people", "people-invalid"))
         people = []
-    # Each names a household person, whose name and birth year are read from them, never
+    # Each names a household person, whose name and birth date are read from them, never
     # copied here (S6.2.1, S10.10): only who and their retirement age are kept.
     for i, p in enumerate(people):
         if set(p) - {"personId", "retireAge"}:

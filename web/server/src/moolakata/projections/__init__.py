@@ -370,7 +370,7 @@ UNREADY_LABELS = {"builtOn": "Built on", "personId": "Person"}
 
 class Unready(Exception):
     """What keeps a projection from being worked out: a person it names gone, or without a
-    birth year (R3.11, S10.10). Each is a field, its code and why, refused at Save and said in
+    birth date (R3.11, S10.10). Each is a field, its code and why, refused at Save and said in
     place of its figures until then; nothing stands in for it."""
 
     def __init__(self, errors: list[dict]):
@@ -423,40 +423,40 @@ def drawn_otherwise(prep: Prepared, mix: list[dict[str, float]]) -> list[dict]:
 
 def person_row(s: Session, ident) -> Any:
     """A household person a projection names, read live, seen by the reader or not (as a
-    beneficiary is): their id, name and birth year, and whether they are a user here."""
+    beneficiary is): their id, name and birth date, and whether they are a user here."""
     from ..store.entities.education import Person
     from ..store.entities.users import User
 
     if not isinstance(ident, str):
         return None
     q = (
-        select(Person.id, Person.name, Person.birthYear, User.id.label("userId"))
+        select(Person.id, Person.name, Person.birthDate, User.id.label("userId"))
         .outerjoin(User, User.personId == Person.id)
         .where(Person.id == ident, Person.deletedAt.is_(None))
     )
     return s.execute(scoping.unscoped(q, "a projection's person, for their age")).first()
 
 
-def no_birth_year(row) -> tuple[str, dict]:
-    """Why a person's age can't be worked out, as its code and values: where their birth year
+def no_birth_date(row) -> tuple[str, dict]:
+    """Why a person's age can't be worked out, as its code and values: where their birth date
     is set."""
-    return "birth-year-unset", {"name": row.name, "where": "profile" if row.userId else "people"}
+    return "birth-date-unset", {"name": row.name, "where": "profile" if row.userId else "people"}
 
 
 def people_of(s: Session, inputs: dict) -> list[dict]:
-    """Retirement's people, each the household person it names, their name and birth year
+    """Retirement's people, each the household person it names, their name and birth date
     read now (S6.2.1, S10.10), with the retirement age typed for them. A person gone or
-    without a birth year is Unready, never stood in for."""
+    without a birth date is Unready, never stood in for."""
     out, errors = [], []
     for i, p in enumerate(inputs.get("people") or []):
         row = person_row(s, p.get("personId"))
         if row is None:
             # A person gone is none named: the field is blank again (R3.11).
             errors.append(unready(f"inputs.people.{i}.personId", "person-required"))
-        elif row.birthYear is None:
-            errors.append(unready(f"inputs.people.{i}.birthYear", *no_birth_year(row)))
+        elif row.birthDate is None:
+            errors.append(unready(f"inputs.people.{i}.birthDate", *no_birth_date(row)))
         else:
-            out.append({"personId": row.id, "name": row.name, "birthYear": row.birthYear,
+            out.append({"personId": row.id, "name": row.name, "birthDate": row.birthDate,
                         "retireAge": int(p["retireAge"])})  # fmt: skip
     if errors or not out:
         raise Unready(errors or [unready("inputs.people", "people-invalid")])
@@ -466,7 +466,7 @@ def people_of(s: Session, inputs: dict) -> list[dict]:
 def _until(until, default: int, part: float, today: dt.date, born: int | None) -> tuple[int, float]:
     """The years contributions are made and the share of the last one saved (S6.1.2): by
     default up to retirement, school's start or the target date (`default`, `part`); or earlier,
-    to the year a person reaches an age (`born` their birth year), as their retirement would,
+    to the year a person reaches an age (`born` the year of their birth), as their retirement would,
     or to a date, part of its year counting. Never past the default."""
     if isinstance(until, dict) and "age" in until and born is not None:
         mine = (max(0, born + int(until["age"]) - today.year - 1), 1.0)
@@ -480,17 +480,23 @@ def _until(until, default: int, part: float, today: dt.date, born: int | None) -
     return min((default, part), mine)
 
 
+def _year(born: dt.date | None) -> int | None:
+    """The year of a birth date, when there is one: the projection counts ages by year."""
+    return born.year if born else None
+
+
 def _birth_year(s: Session, inputs: dict) -> int | None:
-    """The birth year of the household person a savings target's saving stops at the age of
-    (S6.1.2), seen by the reader or not, as a beneficiary's is."""
+    """The year of birth of the household person a savings target's saving stops at the age
+    of (S6.1.2), by their birth date, seen by the reader or not, as a beneficiary's is."""
     from ..store.entities.education import Person
 
     until = inputs.get("until")
     ident = until.get("personId") if isinstance(until, dict) else None
     if not isinstance(ident, str):
         return None
-    q = select(Person.birthYear).where(Person.id == ident)
-    return s.execute(scoping.unscoped(q, "a savings target's person, for their age")).scalar()
+    q = select(Person.birthDate).where(Person.id == ident)
+    born = s.execute(scoping.unscoped(q, "a savings target's person, for their age")).scalar()
+    return born.year if born else None
 
 
 @dataclass
@@ -605,23 +611,23 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
         contribution = sum(float(inputs["contribution"].get(k) or 0) for k in buckets.TYPED)
         growth = float(inputs["contribution"]["growth"]) / 100
         horizon = int(inputs["horizonAge"])
-        youngest = max(x["birthYear"] for x in people)
+        youngest = max(x["birthDate"].year for x in people)
         years = min(MAX_YEARS, max(2, youngest + horizon - year + 1))
         # The household retires when the last of them does: contributions stop and the
         # withdrawals start then.
-        retire_year = max(x["birthYear"] + x["retireAge"] for x in people)
+        retire_year = max(x["birthDate"].year + x["retireAge"] for x in people)
         retire_index = max(1, retire_year - year)
         until = inputs.get("until")
         # An age is one of its people's, `person`; a date names no one (S6.1.2).
         aged = isinstance(until, dict) and "age" in until
-        born = people[until["person"]]["birthYear"] if aged else None
+        born = people[until["person"]]["birthDate"].year if aged else None
         contribute_years, contribute_part = _until(until, retire_index - 1, 1.0, today, born)
         income = []
         # Whose each income is, the age it starts at, its amount before tax, whether it rises
         # with inflation and the share of it taxed are given (S6.2.1, S6.5.2, R3.11).
         for item in inputs.get("income") or []:
             who = people[item["person"]]
-            start = max(1, who["birthYear"] + int(item["fromAge"]) - year)
+            start = max(1, who["birthDate"].year + int(item["fromAge"]) - year)
             taxed = float(item["taxed"]) / 100
             income.append((start, float(item["monthly"]) * 12, item["inflates"], taxed))
         withdrawal = inputs.get("withdrawal") or {"method": "fourPercent"}
@@ -639,7 +645,7 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
         years = target_index + school["years"]
         contribution = float(inputs["monthly"]) * 12
         contribute_years, contribute_part = _until(
-            inputs.get("until"), target_index, start_part, today, school["birthYear"]
+            inputs.get("until"), target_index, start_part, today, _year(school["birthDate"])
         )
         income = []
         withdrawal = {
@@ -732,16 +738,16 @@ def _glide(s: Session, goal: str, inputs: dict, people: list[dict], today: dt.da
            years: int) -> tuple[list[tuple[float, dict[str, float]]], list[dict]]:  # fmt: skip
     """Its Mix over Time's points as the model reads them, and as the charts mark them
     (S6.4.3): an age is one of a retirement's people's, read now, or an education goal's
-    beneficiary's, whose birth year it needs, never stood in for (R3.11)."""
+    beneficiary's, whose birth date it needs, never stood in for (R3.11)."""
     rows = glide.rows_of(inputs)
-    births: list[int | None] = [x["birthYear"] for x in people]
+    births: list[int | None] = [x["birthDate"].year for x in people]
     names = [x["name"] for x in people]
     if goal == "education" and rows:
         who = beneficiary(s, inputs)
-        births, names = [who.birthYear], [who.name]
+        births, names = [_year(who.birthDate)], [who.name]
         aged = [i for i, r in enumerate(rows) if "age" in r]
-        if who.birthYear is None and aged:
-            why = no_birth_year(who)
+        if who.birthDate is None and aged:
+            why = no_birth_date(who)
             raise Unready([unready(f"inputs.mixOverTime.{i}.age", *why) for i in aged])
     span = list(range(year, year + years))
     return glide.points(rows, today, births), glide.marks(rows, today, births, names, span)
@@ -769,7 +775,7 @@ def _buckets(s: Session, base: BuiltOn, people: list[dict], inputs: dict, figure
         got = buckets.split(held, ids, inputs.get("rothPart") or {})
     # What is owed in a bucket (a margin balance) leaves nothing to draw on there.
     money = [max(float(x), 0.0) for x in (got.taxable, got.basis, *got.deferred, got.free)]
-    births = [x["birthYear"] for x in people]
+    births = [x["birthDate"] for x in people]
     # The RMD rules of the tax tables, this year's: a projection runs past any year they ship.
     tables = taxtables.figures(s, year)
     # A year whose tables waive its RMDs takes none (S6.5.3).
@@ -858,7 +864,8 @@ def compute(s: Session, p: Projection, viewer: str) -> dict:
             "horizonAge": horizon,
             "atRetirement": _cents(result.percentiles[50][min(prep.retire_index, plan.years - 1)]),
             "retireYear": plan.first_year + prep.retire_index,
-            "people": prep.people,
+            # Each birth date as its text: the answer is sent and kept as JSON.
+            "people": [{**x, "birthDate": x["birthDate"].isoformat()} for x in prep.people],
             # The median run's taxes on its withdrawals and RMDs, in today's dollars, and its
             # first RMD (S6.5.5).
             "taxes": _cents(result.median_taxes),
@@ -935,14 +942,14 @@ def _cents(x):
 
 def beneficiary(s: Session, inputs: dict) -> Any:
     """The person an education goal is for, a save checked, seen by the reader or not: their
-    name shown, their birth year used for when school starts and for an age of theirs in its
+    name shown, their birth date used for when school starts and for an age of theirs in its
     Mix over Time (R3.14, S6.4.3), and whether they are a user here. A person is only ever
     soft-deleted."""
     from ..store.entities.education import Person
     from ..store.entities.users import User
 
     q = (
-        select(Person.name, Person.birthYear, User.id.label("userId"))
+        select(Person.name, Person.birthDate, User.id.label("userId"))
         .outerjoin(User, User.personId == Person.id)
         .where(Person.id == inputs["beneficiary"]["id"])
     )
@@ -950,18 +957,18 @@ def beneficiary(s: Session, inputs: dict) -> Any:
 
 
 def education_school(s: Session, inputs: dict, year: int) -> dict:
-    """The beneficiary and their years of school: from their birth year and the age school
+    """The beneficiary and their years of school: from their birth date and the age school
     starts, the years of it, and the cost of a year in today's dollars (typed, or a shipped
     average)."""
     row = beneficiary(s, inputs)
     # Each is given, a save refusing one left out (S6.2.2, R3.11); the first year of school
-    # is given, or their birth year gives it, never a stand-in for it.
+    # is given, or their birth date gives it, never a stand-in for it.
     if inputs.get("firstYear") is not None:
         first = int(inputs["firstYear"])
-    elif row.birthYear is None:
-        raise Unready([unready("inputs.beneficiary", *no_birth_year(row))])
+    elif row.birthDate is None:
+        raise Unready([unready("inputs.beneficiary", *no_birth_date(row))])
     else:
-        first = row.birthYear + int(inputs["startAge"])
+        first = row.birthDate.year + int(inputs["startAge"])
     basis = inputs["costBasis"]
     if basis in ("public", "private"):
         figure = "collegePublic" if basis == "public" else "collegePrivate"
@@ -970,7 +977,7 @@ def education_school(s: Session, inputs: dict, year: int) -> dict:
         cost = float(inputs["cost"])
     return {
         "name": row.name,
-        "birthYear": row.birthYear,
+        "birthDate": row.birthDate,
         "firstYear": first,
         "years": int(inputs["schoolYears"]),
         "cost": cost,

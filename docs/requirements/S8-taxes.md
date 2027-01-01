@@ -58,8 +58,7 @@ produces worksheets and exports. It never files, and says so (R1.16).
    reserved (v), which REG-103529-23, 89 FR 58644, proposes as 73), at the
    Uniform Lifetime Table's period for their age that year (the 2002 table through 2021, the
    2022 one from then on). A half-year age is reached six months after that birthday, so one
-   born July to December reaches 70½ the year after turning 70; a birth month not recorded
-   reads as the year's first half, the earlier RMD. In a year whose RMDs the law waived
+   born July to December reaches 70½ the year after turning 70. In a year whose RMDs the law waived
    (the tax tables' **RMDs waived**: 2020's, by the CARES Act §2203), none is due, and the
    panel says so where one would be (*No RMD for 2020: waived*). The MAGI is the tax book's, typed from its return; each Roth IRA contribution is read against the year's
    phase-out for the federal return's filing status (a joint book's is joint; S16.11):

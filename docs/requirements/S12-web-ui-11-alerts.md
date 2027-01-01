@@ -14,11 +14,11 @@
           <reason>*, its reason as S11.7 keeps it; a backup that failed; the bitcoin node presenting a
           certificate other than the one trusted (S1.6.2.4); a link's first share waiting for its access key (S11.9.2), a linked copy whose worker's folder passes 2 GB (S11.7.3): *<server name>'s copy takes 2.1 GB on this server*, a release in the repository of releases whose count of linked copies drawn drops to 0 from 1 or more (S11.7.5): *Version 1.6.0-dev build 1a2b3c4d draws no linked copy*, which an admin removes or keeps by dismissing it (an upload waiting to be chosen, or one made ahead of a source's upgrade, raises nothing: the grid's count shows it unused), and a link
           marked broken (S11.6); the MoolaKata Connector locked, not heard from for 15 minutes,
-          or reporting from an address other than the one admins know, until one accepts it or
-          unpairs (S18.5), and a Connection needing a sign-in or failing; MoolaKata Courier
+          reporting from an address other than the one admins know, until one accepts it or
+          unpairs, or running another release than this server's (S18.5), and a Connection needing a sign-in or failing; MoolaKata Courier
           locked (its store did not open with its key, or still locked five minutes after the
-          server handed it) or not heard from for 15 minutes (S19.8), each opening Settings ›
-          Courier, and Courier reaching its daily send cap (S19.8.3: the most emails a day Settings ›
+          server handed it), not heard from for 15 minutes, or running another release than this
+          server's (S19.8), each opening Settings › Courier, and Courier reaching its daily send cap (S19.8.3: the most emails a day Settings ›
           Email sets, at most 200), once each day
           it is reached, which opens Settings › Email; a source failing because Courier could
           not be reached, its alert naming Courier; the yearly check of

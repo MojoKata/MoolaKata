@@ -248,7 +248,7 @@ The rulings the rest of the requirements apply.
     collectibles, property, a vehicle. A physical-asset account holds **items**, each with
     its own purchase date, cost basis, valuations and notes (S1.10).
 18. **Person:** someone in the household's life: every user is one, and so are children,
-    parents and friends who never sign in. A person has a name, sex, birthday and
+    parents and friends who never sign in. A person has a name, sex, birth date and
     **relationships** with other people, from which the family tree is worked out (S10.10).
     A person can be a 529 plan's beneficiary (S1.8).
 19. **Gift:** something given to (or received from) a person for an occasion, from idea to
@@ -417,7 +417,7 @@ The rulings the rest of the requirements apply.
     exists. Nothing else of a person not shared with the one looking is shown beyond
     their name; what a record needs of the person it names is used, never shown as their
     details (a college projection's first year of school counts from its beneficiary's birth
-    year). A gift for a user is still never shown to that user, nor a gift plan they receive
+    date). A gift for a user is still never shown to that user, nor a gift plan they receive
     in (S7.8.5).
 15. **The product does not speak of itself.** No words the app shows name MoolaKata as a
     speaker or a subject: a refusal, an alert's title and text, a status line, a notice, a

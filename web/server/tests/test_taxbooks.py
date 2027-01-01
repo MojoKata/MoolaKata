@@ -259,10 +259,10 @@ def test_a_couple_is_named_by_sex_then_name_whoever_made_the_book(server, frozen
 def test_dependents_are_suggested_from_the_family_tree_and_aged_on_dec_31(server, couple):
     jane, _, a_id, _ = couple
     pa = jane.get("/ui/api/profile").json()["personId"]
-    bart = person(jane, "Bart Doe", "male", birthYear=2012, birthMonth=11, birthDay=30)
-    lisa = person(jane, "Lisa Doe", birthYear=2018)
-    sam = person(jane, "Sam Doe", "male", birthYear=2006)
-    gran = person(jane, "Candace Doe", birthYear=1950)
+    bart = person(jane, "Bart Doe", "male", birthDate="2012-11-30")
+    lisa = person(jane, "Lisa Doe", birthDate="2018-01-01")
+    sam = person(jane, "Sam Doe", "male", birthDate="2006-01-01")
+    gran = person(jane, "Candace Doe", birthDate="1950-01-01")
     for kid in (bart, lisa, sam):
         child_of(jane, pa, kid)
     b = book(jane, 2026, [a_id])
@@ -313,7 +313,7 @@ def test_dependents_are_suggested_from_the_family_tree_and_aged_on_dec_31(server
 
 def test_a_person_claimed_on_two_books_is_flagged_on_both(server, couple):
     jane, john, a_id, b_id = couple
-    kid = person(jane, "Bart Doe", "male", birthYear=2012)
+    kid = person(jane, "Bart Doe", "male", birthDate="2012-01-01")
     mine = book(jane, 2026, [a_id])
     theirs = book(john, 2026, [b_id])
     assert dependent(jane, mine["id"], kid).status_code == 200
@@ -332,7 +332,7 @@ def test_a_person_claimed_on_two_books_is_flagged_on_both(server, couple):
 
 def test_a_dependent_childs_unearned_income_past_the_threshold_is_flagged(server, couple):
     jane, _, a_id, _ = couple
-    kid = person(jane, "Bart Doe", "male", birthYear=2012)
+    kid = person(jane, "Bart Doe", "male", birthDate="2012-01-01")
     utma = new_account(jane, name="Bart's UTMA", type="brokerage")
     add(jane, utma["id"], "1900.00", day="2026-03-02", kind="dividend")
     add(jane, utma["id"], "1010.00", day="2026-06-02", kind="interest")
@@ -351,9 +351,9 @@ def test_a_dependent_childs_unearned_income_past_the_threshold_is_flagged(server
 
 def test_next_years_book_copies_dependents_a_year_older(server, couple):
     jane, _, a_id, _ = couple
-    bart = person(jane, "Bart Doe", "male", birthYear=2012)
-    sam = person(jane, "Sam Doe", "male", birthYear=2007)  # 19 in 2026
-    ruth = person(jane, "Ruth Doe", birthYear=2003)
+    bart = person(jane, "Bart Doe", "male", birthDate="2012-01-01")
+    sam = person(jane, "Sam Doe", "male", birthDate="2007-01-01")  # 19 in 2026
+    ruth = person(jane, "Ruth Doe", birthDate="2003-01-01")
     old = book(jane, 2025, [a_id])
     assert dependent(jane, old["id"], bart).status_code == 200
     assert dependent(jane, old["id"], sam).status_code == 200
@@ -607,7 +607,7 @@ def test_a_childs_reinvested_dividends_and_gains_count_toward_form_8615(server, 
     # A child's reinvested dividend is unearned income, typed or not, and so
     # is a gain sold in their account; a dependent's accounts change as the book's draft says.
     jane, _, a_id, _ = couple
-    kid = person(jane, "Bart Doe", "male", birthYear=2012)
+    kid = person(jane, "Bart Doe", "male", birthDate="2012-01-01")
     utma = new_account(jane, name="Bart's UTMA", type="brokerage")
     other = new_account(jane, name="Bart's savings", type="savings")
     add(jane, utma["id"], "-1500.00", day="2026-03-31", kind="reinvest", symbol="SCHD",
@@ -639,7 +639,7 @@ def test_a_childs_reinvestment_read_from_a_file_counts_its_income_once_toward_fo
     # S2.5, S8.14.5.3: the OFX file's reinvestment is its income row plus a buy; the buy
     # carries none (#787).
     jane, _, a_id, _ = couple
-    kid = person(jane, "Bart Doe", "male", birthYear=2012)
+    kid = person(jane, "Bart Doe", "male", birthDate="2012-01-01")
     utma = new_account(jane, name="Bart's UTMA", type="brokerage")
     data = (FIX / "reinvest.ofx").read_bytes()
     data = data.replace(b"<TOTAL>-100.00", b"<TOTAL>-3000.00").replace(b"<UNITS>0.4", b"<UNITS>12")
@@ -654,7 +654,7 @@ def test_childcare_paid_in_a_split_expects_the_providers_statement(server, coupl
     # S8.14.5.3: childcare paid for a dependent under 13 expects the provider's statement,
     # paid as a part of a transaction too.
     jane, _, a_id, _ = couple
-    kid = person(jane, "Bart Doe", "male", birthYear=2018)
+    kid = person(jane, "Bart Doe", "male", birthDate="2018-01-01")
     checking = new_account(jane, name="Checking")
     cats = {x["path"]: x["id"] for x in jane.get("/ui/api/categories").json()["items"]}
     care = next(v for k, v in cats.items() if k.endswith("Childcare"))
@@ -899,7 +899,7 @@ def _made_from_last_year(server, couple, monkeypatch):
     jane, _, a_id, _ = couple
     brk = new_account(jane, name="Brokerage", type="brokerage")
     utma = new_account(jane, name="Lisa's UTMA", type="brokerage")
-    lisa = person(jane, "Lisa Doe", birthYear=2018)
+    lisa = person(jane, "Lisa Doe", birthDate="2018-01-01")
     last = book(jane, 2025, [a_id])
     saved(create(jane, "TxBkA", bookId=last["id"], accountId=brk["id"], counted=False))
     assert dependent(jane, last["id"], lisa, accountIds=[utma["id"]]).status_code == 200
@@ -1037,10 +1037,10 @@ def _filed_separately(server, couple):
     acct["UTMA"] = new_account(jane, name="Lisa's UTMA", type="brokerage")
     for n in ("A", "C"):
         assert share(jane, "account", acct[n]["id"], users={b_id: "read"}).status_code == 200
-    lisa = person(jane, "Lisa Doe", birthYear=2018)
+    lisa = person(jane, "Lisa Doe", birthDate="2018-01-01")
     child_of(jane, pa, lisa)
-    sam = person(jane, "Sam Doe", "male", birthYear=2006)
-    tom = person(jane, "Tom Doe", "male", birthYear=2007)
+    sam = person(jane, "Sam Doe", "male", birthDate="2006-01-01")
+    tom = person(jane, "Tom Doe", "male", birthDate="2007-01-01")
 
     def rows(c, b, **counted):
         for n, k in counted.items():
@@ -1168,7 +1168,7 @@ def test_a_single_filers_book_names_last_years_dependents_it_left_out_only_if_co
     # out; one started from it names them on its Dependents card, as its Create answer does.
     jane, _, a_id, _ = couple
     pa = jane.get("/ui/api/profile").json()["personId"]
-    sam = person(jane, "Sam Doe", "male", birthYear=2006)
+    sam = person(jane, "Sam Doe", "male", birthDate="2006-01-01")
     child_of(jane, pa, sam)
     last = book(jane, 2025, [a_id])
     assert dependent(jane, last["id"], sam).status_code == 200
@@ -1475,8 +1475,8 @@ def test_a_dependents_refusals_name_their_field_code_and_words(couple):
     # (R3.7).
     jane, _, a_id, _ = couple
     pa = jane.get("/ui/api/profile").json()["personId"]
-    kid = person(jane, "Bart Doe", "male", birthYear=2012)
-    gran = person(jane, "Candace Doe", birthYear=1950)
+    kid = person(jane, "Bart Doe", "male", birthDate="2012-01-01")
+    gran = person(jane, "Candace Doe", birthDate="1950-01-01")
     b = book(jane, 2026, [a_id])
 
     def refused(who, **kw):
@@ -1537,7 +1537,10 @@ def test_a_dependent_taken_off_or_never_made_is_not_found_and_a_reader_never_cha
     e_id = erin.get("/ui/api/session").json()["user"]["id"]
     b = book(jane, 2026, [a_id])
     assert share(jane, "tax-book", b["id"], users={e_id: "read"}).status_code == 200
-    kid, gran = person(jane, "Bart Doe", "male", birthYear=2012), person(jane, "Candace Doe")
+    kid, gran = (
+        person(jane, "Bart Doe", "male", birthDate="2012-01-01"),
+        person(jane, "Candace Doe"),
+    )
     d = dependent(jane, b["id"], kid).json()
     fields = {"bookId": b["id"], "personId": kid, "months": 6}
 
@@ -2135,7 +2138,7 @@ def test_a_dependents_accounts_changed_are_put_on_and_taken_off_in_the_changes_m
     jane, _, a_id, _ = couple
     utma = new_account(jane, name="Bart's UTMA", type="brokerage")
     college = new_account(jane, name="Bart's 529", type="brokerage")
-    kid = person(jane, "Bart Doe", "male", birthYear=2012)
+    kid = person(jane, "Bart Doe", "male", birthDate="2012-01-01")
     b = book(jane, 2026, [a_id])
     d = dependent(jane, b["id"], kid, accountIds=[utma["id"]]).json()
     later = T0 + dt.timedelta(hours=1)

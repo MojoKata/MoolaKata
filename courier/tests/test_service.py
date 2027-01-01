@@ -14,7 +14,7 @@ from pathlib import Path
 import httpx
 import pytest
 from calling import Server, b64
-from moolakata_courier import PROTOCOL, VERSION, main, sock, store, texts, tlscert
+from moolakata_courier import VERSION, main, sock, store, texts, tlscert
 
 
 def test_the_listener_serves_from_the_start_with_its_certificate_kept_across_pairings(
@@ -27,10 +27,10 @@ def test_the_listener_serves_from_the_start_with_its_certificate_kept_across_pai
     courier.pair(server.code)
     assert (courier.tls / "cert.pem").read_bytes() == made
     with httpx.Client(verify=False) as c:  # noqa: S501 - the server pins it, the test reads it
-        r = c.get(f"https://127.0.0.1:{port}/courier/v1/hello")
+        r = c.get(f"https://127.0.0.1:{port}/courier/hello")
         assert r.status_code == 200 and r.json()["state"] == "waiting"
         assert r.headers["content-type"] == "application/json"
-        r = c.post(f"https://127.0.0.1:{port}/courier/v1/status?x=1", json={})
+        r = c.post(f"https://127.0.0.1:{port}/courier/status?x=1", json={})
         assert r.json()["code"] == "unsigned"
     # The certificate it serves is the one it names, whose key the server pins.
     pem = ssl.get_server_certificate(("127.0.0.1", port))
@@ -45,14 +45,14 @@ def test_the_listener_serves_from_the_start_with_its_certificate_kept_across_pai
     plain.check_hostname, plain.verify_mode = False, ssl.CERT_NONE
     with socket.create_connection(("127.0.0.1", port)) as raw, plain.wrap_socket(raw) as s:
         s.sendall(
-            b"POST /courier/v1/status HTTP/1.1\r\nHost: x\r\nContent-Type: application/json"
+            b"POST /courier/status HTTP/1.1\r\nHost: x\r\nContent-Type: application/json"
             b"\r\nContent-Length: 3145728\r\n\r\n"
         )
         assert s.recv(100).startswith(b"HTTP/1.1 413")
     # A length that is no number is answered so too.
     with socket.create_connection(("127.0.0.1", port)) as raw, plain.wrap_socket(raw) as s:
         s.sendall(
-            b"POST /courier/v1/status HTTP/1.1\r\nHost: x\r\nContent-Type: application/json"
+            b"POST /courier/status HTTP/1.1\r\nHost: x\r\nContent-Type: application/json"
             b"\r\nContent-Length: abc\r\n\r\n"
         )
         assert s.recv(100).startswith(b"HTTP/1.1 413")
@@ -63,7 +63,7 @@ def test_the_listener_serves_from_the_start_with_its_certificate_kept_across_pai
         with contextlib.suppress(ConnectionResetError):
             assert s.recv(100) == b""
     with httpx.Client(verify=False) as c:  # noqa: S501 - as above
-        assert c.get(f"https://127.0.0.1:{port}/courier/v1/hello").status_code == 200
+        assert c.get(f"https://127.0.0.1:{port}/courier/hello").status_code == 200
     listening.reload()
     # Unpaired, it still serves, its page with the same certificate (S19.5.6).
     courier.unpair()
@@ -167,7 +167,7 @@ def test_the_commands_reach_the_running_courier(running, capsys):
     server = Server()
     assert main.main(["status"]) == 0
     out = capsys.readouterr().out
-    said = {"version": VERSION, "protocol": PROTOCOL, "state": "unpaired", "locked": "yes"}
+    said = {"version": VERSION, "state": "unpaired", "locked": "yes"}
     assert (
         out.splitlines()[0] == texts.text("result.courier-status", said) and "MoolaKata" not in out
     )

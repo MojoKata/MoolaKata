@@ -2,7 +2,6 @@
 // a calendar shows. Pure: a calendar date is `YYYY-MM-DD` text, never a Date in a time zone, so
 // nothing here shifts a day; a time of day is `HH:MM`, on the 24-hour clock.
 
-import * as msg from './words.js';
 export const MONTHS = [
   'January',
   'February',
@@ -71,47 +70,6 @@ export function readDate(text, today) {
   }
   return null;
 }
-
-/**
- * A birthday as it is typed, the month by its name and the day, the year after them if it is
- * known: `Mar 14`, `march 14, 1979`, `14 Mar 1979` (S10.10.1). Blank is none. A text given has
- * each of its problems said (R3.11): a month missing, a day missing, a day the month does not
- * have (Feb 30; Feb 29 in a year that is not a leap year), each once.
- * @param {string} text
- * @returns {{ value: { month: number | null, day: number | null, year: number | null } } |
- *   { problems: string[] }}
- */
-export function readBirthday(text) {
-  const t = text.trim().toLowerCase();
-  if (!t) return { value: { month: null, day: null, year: null } };
-  /** @type {number | null} */ let month = null;
-  /** @type {number | null} */ let day = null;
-  /** @type {number | null} */ let year = null;
-  let unread = false;
-  for (const w of t.split(/[\s,.]+/).filter(Boolean)) {
-    const mo = /^[a-z]{3,}$/.test(w) ? SHORT.indexOf(w.slice(0, 3)) : -1;
-    if (mo >= 0 && MONTHS[mo].toLowerCase().startsWith(w) && month === null) month = mo + 1;
-    else if (/^\d{1,2}$/.test(w) && day === null) day = Number(w);
-    else if (/^\d{4}$/.test(w) && year === null) year = Number(w);
-    else unread = true;
-  }
-  const problems = [];
-  if (month === null) problems.push(msg.text('birthday-no-month'));
-  if (day === null) problems.push(msg.text('birthday-no-day'));
-  if (month !== null && day !== null && !(day >= 1 && day <= daysIn(year ?? 2000, month))) {
-    // 2000 is a leap year: Feb 29 without a year is a day February has.
-    problems.push(msg.text('birthday-not-in-month'));
-  }
-  if (unread && !problems.length) problems.push(msg.text('birthday-unread'));
-  return problems.length ? { problems } : { value: { month, day, year } };
-}
-
-/**
- * A birthday as it reads: `Mar 14, 1979`, or `Mar 14` without its year; none, blank.
- * @param {number | null} y @param {number | null} m @param {number | null} d
- */
-export const birthdayText = (y, m, d) =>
-  m && d ? `${MONTHS[m - 1].slice(0, 3)} ${d}${y ? `, ${y}` : ''}` : '';
 
 /** A date as it reads: `Oct 12, 2026`; anything else as it is. @param {string | null | undefined} iso */
 export function dateText(iso) {

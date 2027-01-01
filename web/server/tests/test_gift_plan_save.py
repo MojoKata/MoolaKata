@@ -44,8 +44,8 @@ def doe(server, frozen):
     h.jane_id, h.john_id = uid(jane), uid(john)
     h.jane_p, h.john_p = me(jane), me(john)
     relate(jane, *sorted((h.jane_p, h.john_p)), "spouse", fromDate="2009-06-14")
-    h.lisa = person(jane, "Lisa Doe", birthMonth=10, birthDay=20, birthYear=2018)
-    h.bart = person(jane, "Bart Doe", "male", birthMonth=3, birthDay=2, birthYear=2015)
+    h.lisa = person(jane, "Lisa Doe", birthDate="2018-10-20")
+    h.bart = person(jane, "Bart Doe", "male", birthDate="2015-03-02")
     return h
 
 
@@ -107,12 +107,12 @@ def test_a_birthday_already_past_this_year_is_next_years_and_none_without_a_birt
     assert plan(doe.jane, [doe.bart])["next"] == {"date": "2027-03-02", "days": 142, "turns": 12}
     nobody = person(doe.jane, "Ann Lee")
     assert plan(doe.jane, [nobody])["next"] is None
-    gone = person(doe.jane, "Al Lee", "male", birthMonth=5, birthDay=1, diedOn="2020-01-01")
+    gone = person(doe.jane, "Al Lee", "male", birthDate="2000-05-01", diedOn="2020-01-01")
     assert plan(doe.jane, [gone])["next"] is None
 
 
 def test_a_birthday_on_29_february_comes_on_the_28th_in_other_years(doe):
-    leap = person(doe.jane, "Leah Lee", birthMonth=2, birthDay=29, birthYear=2000)
+    leap = person(doe.jane, "Leah Lee", birthDate="2000-02-29")
     assert plan(doe.jane, [leap])["next"]["date"] == "2027-02-28"
 
 

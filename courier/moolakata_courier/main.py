@@ -118,7 +118,6 @@ def cmd_status(args) -> int:
         return 0
     head = {
         "version": answer["version"],
-        "protocol": answer["protocol"],
         "state": answer["state"],
         "locked": "yes" if answer["locked"] else "no",
     }

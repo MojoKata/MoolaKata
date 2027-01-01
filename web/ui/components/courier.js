@@ -59,9 +59,10 @@ function statePill(v, moment) {
     : html`<span class="pill ok">${lock} paired · unlocked</span>`;
 }
 
-/** The last call to Courier that failed, as one of three pills (S19.9): unreachable, nothing
+/** The last call to Courier that failed, as one of four pills (S19.9): unreachable, nothing
  * answers; invalid, what answers is not the Courier paired, which one and what to do in its
- * tooltip; refused, Courier's own words in its tooltip.
+ * tooltip; another release, the two versions and which to update in its tooltip (S19.5.4);
+ * refused, Courier's own words in its tooltip.
  * @param {string} code @param {string | null} text @param {string} address */
 function errorPill(code, text, address) {
   /** @type {Record<string, string>} */
@@ -75,7 +76,9 @@ function errorPill(code, text, address) {
     'answer-invalid':
       'A bad answer: Courier’s answer cannot be read. It is tried again within a minute.',
   };
-  const [words, why] = code === 'unreachable'
+  const [words, why] = code === 'version-other'
+    ? ['another release', text || code]
+    : code === 'unreachable'
     ? [
       'unreachable',
       `Nothing answers at ${address}: check that Courier runs, and that it listens at that address. It is tried again within a minute.`,
@@ -134,11 +137,18 @@ export function CourierSection() {
           <div class="list-item"><span class="grow dim">Courier</span><code
               class="mono small">${v.fingerprint}</code>${v.courierVersion
                 ? html`${' '}<span class="small dim">· version ${v.courierVersion}</span>`
-                : null}${v.protocol
-                ? html`${' '}<span class="small dim">· protocol ${v.protocol}</span>`
                 : null}</div>
           <div class="list-item"><span class="grow dim">This server</span><code
               class="mono small">${v.serverFingerprint}</code></div>
+          ${v.lastFailure === 'version-other'
+            ? html`
+              <div data-help="version-other">
+                <${Attention} tone="warn"
+                  icon=${html`<${Icon} name="alert" />`}>${plainSaid(
+                    v.lastError,
+                  )}</${Attention}></div>
+            `
+            : null}
           ${v.codeExpiresAt
             ? html`
               <div class="list-item"><span class="grow dim">Replacement code</span><${StatePill}

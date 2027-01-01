@@ -19,23 +19,24 @@ the one host it may ever be sent to. Requirements S19 defines them in full.
 
 ```
  MoolaKata server                                             Courier
-   |  GET  /courier/v1/hello                                    |  unsigned: {protocol, protocols,
-   |----------------------------------------------------------->|   version, state, key}
-   |  POST /courier/v1/pair  {version}  + MK-Courier-Code       |  once, while a code waits: answered
-   |----------------------------------------------------------->|   {key, certificate, version,
-   |                                                            |   protocol} + MK-Courier-Code
-   |  POST /courier/v1/unlock {key, make}                       |  the store key; at the confirmation
+   |  GET  /courier/hello                                       |  unsigned: {version, state, key}
+   |----------------------------------------------------------->|
+   |  POST /courier/pair  {version}  + MK-Courier-Code          |  once, while a code waits: answered
+   |----------------------------------------------------------->|   {key, certificate, version}
+   |                                                            |   + MK-Courier-Code
+   |  POST /courier/unlock {key, make}                          |  the store key; at the confirmation
    |----------------------------------------------------------->|   `make`: answered {sealingKey,
    |                                                            |   sealingSignature}
-   |  POST /courier/v1/status {}                                |  every minute: {locked, version,
-   |----------------------------------------------------------->|   protocol, jobs, …}
-   |  POST /courier/v1/credential {setting, box, sealedAt, by}  |  a sealed box, filed bound to its
+   |  POST /courier/status {}                                   |  every minute: {locked, version,
+   |----------------------------------------------------------->|   jobs, …}
+   |  POST /courier/credential {setting, box, sealedAt, by}     |  a sealed box, filed bound to its
    |----------------------------------------------------------->|   host: {setting, host, sealedAt}
-   |  POST /courier/v1/<job> {…}                                |  a job (prices, bitcoin, mail,
+   |  POST /courier/<job> {…}                                   |  a job (prices, bitcoin, mail,
    |----------------------------------------------------------->|   release): its plain shape
-   |  POST /courier/v1/unpair {}                                |  Courier deletes its store, keys
+   |  POST /courier/unpair {}                                   |  Courier deletes its store, keys
    |----------------------------------------------------------->|   and pairing
-   every call but hello is signed by the server's link key; every answer by the Courier key
+   every call but hello is signed by the server's link key; every answer by the Courier key;
+   each call and each answer names its release in MK-Version (section 6)
 ```
 
 ## 1. Transport
@@ -43,7 +44,7 @@ the one host it may ever be sent to. Requirements S19 defines them in full.
 1. **HTTPS on port 37376**, on the `courier` network Courier shares with the server alone
    (S19.3.2), at the address Settings › Courier names (`https://courier:37376` when empty).
    Courier listens from its start, with the certificate made then; at every path but
-   `/courier/v1/` it serves its page (section 8).
+   `/courier/` it serves its page (section 8).
 2. **The certificate is Courier's own**: self-signed, an ECDSA P-256 key, made at its first
    start and kept across pairings, good for 825 days, made again with the same key within
    30 days of its end, so its pin holds.
@@ -93,7 +94,7 @@ the one host it may ever be sent to. Requirements S19 defines them in full.
    | `MK-Courier-Time` | Unix seconds |
    | `MK-Courier-Nonce` | 16 random bytes, base64url |
    | `MK-Courier-Signature` | Ed25519 over the lines below, base64url |
-   | `MK-Courier-Protocol` | the protocol version the call speaks (section 6) |
+   | `MK-Version` | the server's release (section 6), also on `hello` |
 
    The signed text is these lines, joined by `\n`:
 
@@ -138,13 +139,13 @@ the one host it may ever be sent to. Requirements S19 defines them in full.
 
 | Path | Signed | While locked | What it does |
 |---|---|---|---|
-| `GET /courier/v1/hello` | no | answered | `{protocol, protocols, version, state, key}`: `state` is `unpaired`, `waiting` (a code waits for its server) or `paired`; `key` the Courier key's public half, once it took a code; nothing of what it holds |
-| `POST /courier/v1/pair` | the server's link key, and the code's HMAC | answered | the server finishes the pairing (section 4.2) |
-| `POST /courier/v1/unlock` | yes | answered | `{key, make}`: the store key; `make` at the confirmation (section 4.3) |
-| `POST /courier/v1/status` | yes | answered | `{locked, storeMade, wrongKey, version, protocol, certificate, jobs}`, and unlocked `limits` and `credentials` (section 4.4) |
-| `POST /courier/v1/credential` | yes | refused `locked` | a sealed box filed, or a credential forgotten (section 5) |
-| `POST /courier/v1/unpair` | yes | answered | `{unpaired: true}`, signed, then the store, the keys and the pairing are deleted |
-| `POST /courier/v1/<job>` | yes | refused `locked` | one of the jobs (section 4.6) |
+| `GET /courier/hello` | no | answered | `{version, state, key}`: `state` is `unpaired`, `waiting` (a code waits for its server) or `paired`; `key` the Courier key's public half, once it took a code; nothing of what it holds |
+| `POST /courier/pair` | the server's link key, and the code's HMAC | answered | the server finishes the pairing (section 4.2) |
+| `POST /courier/unlock` | yes | answered | `{key, make}`: the store key; `make` at the confirmation (section 4.3) |
+| `POST /courier/status` | yes | answered | `{locked, storeMade, wrongKey, version, certificate, jobs}`, and unlocked `limits` and `credentials` (section 4.4) |
+| `POST /courier/credential` | yes | refused `locked` | a sealed box filed, or a credential forgotten (section 5) |
+| `POST /courier/unpair` | yes | answered | `{unpaired: true}`, signed, then the store, the keys and the pairing are deleted |
+| `POST /courier/<job>` | yes | refused `locked` | one of the jobs (section 4.6) |
 
 ### 4.1 The pairing code
 
@@ -183,7 +184,7 @@ It reaches Courier one of two ways:
    (`code-secret-missing`), an `address` that is not one (`pairing-address-invalid`: http or
    https, a host and a path at most, 500 characters), and with no code waiting `code-used`.
 3. Courier keeps the link key and the address, in `pairing.json`, as the one every link an
-   email carries must be at (section 4.7.3), and answers `{key, certificate, version, protocol}`, signed by
+   email carries must be at (section 4.7.3), and answers `{key, certificate, version}`, signed by
    the Courier key, with `MK-Courier-Code`, the HMAC of the answer's signed text (section 3.3).
    The server checks the signature by the key `hello` named, the HMAC, that `key` is that key,
    and that `certificate` is the certificate it was served over (`certificate-mismatch`
@@ -218,9 +219,9 @@ It reaches Courier one of two ways:
 
 ### 4.4 Status
 
-`status` answers `{locked, storeMade, wrongKey, version, protocol, certificate, jobs}`: whether
+`status` answers `{locked, storeMade, wrongKey, version, certificate, jobs}`: whether
 the store is shut, whether it was ever made, whether the last unlock's key opened it,
-Courier's version and protocol, the SHA-256 of its certificate's key, and each job's last call
+Courier's version, the SHA-256 of its certificate's key, and each job's last call
 as `{name: {at, outcome}}`, `outcome` being `ok`, `failed`, the code of the job's refusal, or
 an outcome the job names (mail's `try-again`, `refused` and `capped`). Unlocked, it also
 answers `limits`, where each job's limits stand (`{mail: {sent, cap, capped, until}}`: the
@@ -270,7 +271,7 @@ Prices are 4.7.1, bitcoin 4.7.2, mail 4.7.3 and a release's files 4.7.4.
 
 #### 4.7.1 Prices
 
-`POST /courier/v1/prices` (S19.7.1, S4.4): one source, what is wanted, and up to 200 symbols.
+`POST /courier/prices` (S19.7.1, S4.4): one source, what is wanted, and up to 200 symbols.
 
 ```json
 {"source": "tiingo", "want": "closes",
@@ -493,7 +494,7 @@ recipient and values.
 #### 4.7.4 A release's files
 
 While the server's downloads are on (S11.10.2.1), the server asks for the release a copy's source
-runs: `POST /courier/v1/release` with `{version, arch}`, the version a published release's
+runs: `POST /courier/release` with `{version, arch}`, the version a published release's
 (`MAJOR.MINOR.PATCH`) and the architecture `amd64` or `arm64`. Courier reaches GitHub's hosts
 alone: `api.github.com`, `github.com`, and those GitHub sends a release's file on to
 (`release-assets.githubusercontent.com`, `objects.githubusercontent.com`).
@@ -585,17 +586,19 @@ alone: `api.github.com`, `github.com`, and those GitHub sends a release's file o
 
 ## 6. Versions
 
-1. The protocol has one number, `1`, in the path (`/courier/v1/`) and in `MK-Courier-Protocol`.
-   Courier ships with the server, in an image of the same version (S19.1), so the protocol is
-   the release's: a release that changes it changes its number, and Courier answers its own
-   alone. It refuses a call that names another, in its path or its header, with
-   `protocol-unsupported` and HTTP 426, naming the one it speaks in `protocols`, so the admin
-   learns which side needs updating. Only the link protocol spans releases
-   (`link-protocol.md` §5).
+1. The protocol has no number: Courier ships with the server, in an image of the same version
+   (S19.1), and the two are updated together, so each speaks only to its own release. Each call,
+   `hello` too, names the server's release in `MK-Version`, and each answer Courier's, as the
+   version string (`0.2.1`); a `-dev` build counts as its version. Courier refuses a signed call
+   naming another release with `version-other` and HTTP 426, once its signature checks, naming
+   both and which side to update, its own in `version`; one naming none is refused
+   `call-version-unnamed`. The server refuses an answer of another release, a refusal and
+   `hello`'s included, in its own words (`version-other`), so the admin learns which side to
+   update. Only the link protocol spans releases (`link-protocol.md` §5).
 2. Within a version, a message may gain fields: a receiver ignores fields it does not know, and
    a sender never relies on a new field being understood.
-3. Settings › Courier shows Courier's version and, beside it, the protocol its last status
-   named.
+3. Settings › Courier shows Courier's version, and while it runs another release than the
+   server's, both and which to update; admins are alerted (S19.8).
 
 ## 7. Refusals
 
@@ -655,29 +658,31 @@ Courier's own with Courier's code, words, values and pieces as they came.
 | `mail-address-changed` | a `mail` call naming an address other than the one Courier's pairing carried; `held` names it, null for none |
 | `call-too-large` | (413, unsigned) a body past 2 MB, refused before it is read |
 | `sign-in-needs-tls` | a `mail` call with a username and security `none` |
-| `not-found` | (404) a method other than the call's, or a path outside `/courier/v1/` |
+| `not-found` | (404) a method other than the call's, or a path outside `/courier/` |
 | `call-unknown` | (404) no such call; `call` names it |
-| `protocol-unsupported` | (426) the call's protocol is not one Courier answers; `protocols` lists those it does |
+| `call-version-unnamed` | (426) the call names no release in `MK-Version`; `header` names it |
+| `version-other` | (426) the call's release is another than Courier's; `server`, `courier` and `newer` name both and the newer, `version` Courier's |
 | `type-unsupported` | (415) the call's body is not `application/json` |
 | `call-failed` | (500) Courier could not answer the call; its log says why, and its answer names only the kind of failure |
 
 The server refuses on its own side, calling nothing further: `unreachable` (Courier did not
 answer at its address), `not-moolakata-courier` (the address does not answer `hello` as
 Courier), `answer-unsigned` (an answer not signed by the Courier key, or at pairing without the
-code's HMAC), `answer-invalid` (an answer that is not a JSON object, or a sealing key not signed
+code's HMAC), `version-other` (an answer, or `hello`, naming another release than the server's,
+section 6), `answer-invalid` (an answer that is not a JSON object, or a sealing key not signed
 by the Courier key) and `certificate-mismatch` (a certificate other than the one pinned, or at
 pairing one other than Courier's answer names).
 
 ## 8. Its page
 
 A Courier installed on its own is paired on a page it serves on its listening address, at every
-path but `/courier/v1/` (S19.5.6), over the same TLS as the server's calls. It is HTML forms with
+path but `/courier/` (S19.5.6), over the same TLS as the server's calls. It is HTML forms with
 no JavaScript; every answer carries `Cache-Control: no-store`, `X-Frame-Options: DENY` and a
 content policy that allows its own stylesheet and nothing else.
 
 | Request | What it does |
 |---|---|
-| `GET /` | its status: not paired, waiting or paired, locked or unlocked, Courier's fingerprint and its server's, its version and protocol; and, while its actions are open, their forms |
+| `GET /` | its status: not paired, waiting or paired, locked or unlocked, Courier's fingerprint and its server's, its version; and, while its actions are open, their forms |
 | `GET /style.css` | its stylesheet |
 | `POST /pair` | `code`, a pairing code (section 4.1): taken as section 4.2.1 says, answered with Courier's fingerprint to compare; one that is no code is refused (422) |
 | `POST /unpair` | `confirm`, `UNPAIR` typed: Courier unpaired as section 4.5 says, answered with a redirect to `/`; any other text is refused (422) and nothing changes |

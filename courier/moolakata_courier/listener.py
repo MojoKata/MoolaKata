@@ -1,5 +1,5 @@
 """Courier's one listening port (requirements S19.3.2): HTTPS on 37376, with the certificate made
-at its first start, for the server's calls at `/courier/v1/` and, at every other path, its page
+at its first start, for the server's calls at `/courier/` and, at every other path, its page
 (S19.5.6). Each call is read whole, at most 2 MB, and answered whole, but a job's files, passed
 on in chunks as they arrive (S19.7.4); the log names each call and its outcome, never what it
 carried (S19.7)."""

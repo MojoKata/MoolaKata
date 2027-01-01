@@ -4,21 +4,18 @@
 import {
   addDays,
   addMonths,
-  birthdayText,
   dateText,
   daysIn,
   isoOf,
   monthGrid,
   moveDay,
   outside,
-  readBirthday,
   readDate,
   readTime,
   timeText,
   within,
 } from '../dates.js';
 import { equal } from './assert.js';
-import * as msg from '../words.js';
 
 const TODAY = '2026-11-13';
 
@@ -245,43 +242,4 @@ Deno.test("the time picker's hours, and where each key moves its time", async ()
     1425,
     0,
   ]);
-});
-
-Deno.test('a birthday is typed as one field, each problem of it said (S10.10.1, R3.11)', () => {
-  const v = (
-    /** @type {number | null} */ month,
-    /** @type {number | null} */ day,
-    /** @type {number | null} */ y = null,
-  ) => ({
-    value: { month, day, year: y },
-  });
-  equal(readBirthday(''), v(null, null), 'blank is none');
-  equal(readBirthday('  '), v(null, null));
-  equal(readBirthday('Mar 14'), v(3, 14));
-  equal(readBirthday('march 14, 1979'), v(3, 14, 1979));
-  equal(readBirthday('14 Mar 1979'), v(3, 14, 1979));
-  equal(readBirthday('Sept. 5'), v(9, 5));
-  equal(readBirthday('Feb 29'), v(2, 29), 'no year: a day February has');
-  equal(readBirthday('Feb 29, 2000'), v(2, 29, 2000));
-  equal(readBirthday('14'), { problems: [msg.text('birthday-no-month')] });
-  equal(readBirthday('Mar'), { problems: [msg.text('birthday-no-day')] });
-  equal(readBirthday('1979'), {
-    problems: [msg.text('birthday-no-month'), msg.text('birthday-no-day')],
-  });
-  equal(readBirthday('someday'), {
-    problems: [msg.text('birthday-no-month'), msg.text('birthday-no-day')],
-  });
-  equal(readBirthday('Feb 30'), { problems: [msg.text('birthday-not-in-month')] });
-  equal(readBirthday('Feb 29, 2001'), { problems: [msg.text('birthday-not-in-month')] });
-  equal(readBirthday('Apr 31'), { problems: [msg.text('birthday-not-in-month')] });
-  equal(readBirthday('Mar 0'), { problems: [msg.text('birthday-not-in-month')] });
-  equal(readBirthday('Mar 14 soon'), { problems: [msg.text('birthday-unread')] });
-  equal(
-    readBirthday('Mrch 14'),
-    { problems: [msg.text('birthday-no-month')] },
-    'a misspelled month',
-  );
-  equal(birthdayText(1979, 3, 14), 'Mar 14, 1979');
-  equal(birthdayText(null, 10, 20), 'Oct 20');
-  equal(birthdayText(1979, null, null), '');
 });

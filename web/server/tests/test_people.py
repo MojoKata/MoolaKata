@@ -54,20 +54,19 @@ def test_every_user_is_a_person_with_their_sex_and_birthday(two):
     jane, _ = two
     p = jane.get("/ui/api/profile").json()
     assert p["personId"].startswith("Persn_") and p["sex"] == "female"
-    r = change(jane, "User", p, displayName="Jane Doe", birthMonth=4, birthDay=12,
-               birthYear=1979)  # fmt: skip
+    r = change(jane, "User", p, displayName="Jane Doe", birthDate="1979-04-12")  # fmt: skip
     assert saved(r)["displayName"] == "Jane Doe"
     row = next(x for x in jane.get("/ui/api/persons").json()["items"] if x["id"] == p["personId"])
-    assert (row["name"], row["birthYear"], row["relation"]) == ("Jane Doe", 1979, "you")
+    assert (row["name"], row["birthDate"], row["relation"]) == ("Jane Doe", "1979-04-12", "you")
 
 
 def test_profile_lists_the_children_oldest_first(server, two):
     # S10.10.7: whenever they were added, a person's children are listed oldest first, one
-    # whose birth year isn't known last.
+    # whose birth date isn't known last.
     jane, _ = two
     a = me(jane)
     for name, year in (("Young", 2019), ("Unknown", None), ("Old", 2010), ("Mid", 2015)):
-        kid = add(jane, name, birthYear=year) if year else add(jane, name)
+        kid = add(jane, name, birthDate=f"{year}-01-01") if year else add(jane, name)
         relate(jane, a, kid["id"], "child")
     words = [(x["name"], x["word"]) for x in jane.get("/ui/api/profile").json()["relations"]]
     assert words == [
@@ -80,7 +79,7 @@ def test_profile_lists_the_children_oldest_first(server, two):
 
 def test_one_person_once_and_asking_to_share_a_private_one(server, two):
     jane, john = two
-    jsmith = add(jane, "John Smith", private=True, birthYear=1985)
+    jsmith = add(jane, "John Smith", private=True, birthDate="1985-01-01")
     assert "John Smith" not in {x["name"] for x in john.get("/ui/api/persons").json()["items"]}
     r = make(john, "Persn", name="john smith", sex="male")
     assert r.status_code == 409 and r.json()["errors"][0]["code"] == "person-exists"
@@ -93,10 +92,12 @@ def test_one_person_once_and_asking_to_share_a_private_one(server, two):
         "private": True,
         "createdBy": "Jane",
     }
-    # A different person is told apart by both birth years.
+    # A different person is told apart by both birth dates.
     r = make(john, "Persn", name="John Smith", sex="male", differentPerson=True)
-    assert r.status_code == 422 and r.json()["errors"][0]["field"] == "birthYear"
-    other = make(john, "Persn", name="John Smith", sex="male", birthYear=1990, differentPerson=True)
+    assert r.status_code == 422 and r.json()["errors"][0]["field"] == "birthDate"
+    other = make(
+        john, "Persn", name="John Smith", sex="male", birthDate="1990-01-01", differentPerson=True
+    )
     assert other.status_code == 200
     # Asking to share raises an alert for whoever added her, and for the admins.
     assert john.post(f"/ui/api/persons/{jsmith['id']}/ask-to-share").json() == {"asked": True}
@@ -122,7 +123,7 @@ def test_whoever_opens_a_private_persons_share_dialog_saves_it(server, two, admi
     opens Jane's private Ruth's dialog saves it, and a user's own person is theirs to share.
     One who may not change her doesn't open it."""
     jane, john = two
-    ruth = add(jane, "Ruth Doe", private=True, birthYear=1950)
+    ruth = add(jane, "Ruth Doe", private=True, birthDate="1950-01-01")
     john_id = john.get("/ui/api/session").json()["user"]["id"]
     assert admin_client.get(f"/ui/api/shares/person/{ruth['id']}").status_code == 200
     r = share(admin_client, "person", ruth["id"], users={john_id: "read"})
@@ -137,10 +138,10 @@ def test_whoever_opens_a_private_persons_share_dialog_saves_it(server, two, admi
 
 def test_only_the_person_their_creator_or_an_admin_changes_them(server, two):
     jane, john = two
-    lisa = add(jane, "Lisa Doe", birthYear=2018)
-    r = change(john, "Persn", lisa, birthYear=2017)
+    lisa = add(jane, "Lisa Doe", birthDate="2018-01-01")
+    r = change(john, "Persn", lisa, birthDate="2017-01-01")
     assert r.status_code == 403
-    assert saved(change(jane, "Persn", lisa, birthYear=2017))["birthYear"] == 2017
+    assert saved(change(jane, "Persn", lisa, birthDate="2017-01-01"))["birthDate"] == "2017-01-01"
     # A user's own person is theirs; it can't be deleted while they are a user.
     mine = jane.get("/ui/api/profile").json()["personId"]
     r = remove(jane, "Persn", jane.get(f"/ui/api/persons/{mine}").json())
@@ -500,7 +501,7 @@ def test_a_joint_book_needs_a_marriage_on_the_last_day_or_a_death_that_year(serv
 
 def test_a_gift_plans_person_keeps_their_death_and_only_its_creator_makes_them_private(two):
     jane, john = two
-    r = make(jane, "GfPln", name="Ruth Doe", sex="female", birthYear=1940)
+    r = make(jane, "GfPln", name="Ruth Doe", sex="female", birthDate="1940-01-01")
     assert r.status_code == 200, r.text
     ruth = jane.get(f"/ui/api/persons/{r.json()['receivers'][0]}").json()
     assert ruth["canMakePrivate"] and ruth["userId"] is None and not ruth["private"]
@@ -554,9 +555,11 @@ def test_a_change_that_leaves_private_out_keeps_it(two, admin_client):
     """S10.10.2: a save of a private person without `private` changes what it names and
     leaves them private, whether its creator or an admin saves it."""
     jane, _ = two
-    ruth = add(jane, "Ruth Doe", private=True, birthYear=1940)
+    ruth = add(jane, "Ruth Doe", private=True, birthDate="1940-01-01")
     for c in (jane, admin_client):
-        r = change(c, "Persn", c.get(f"/ui/api/persons/{ruth['id']}").json(), birthYear=1941)
+        r = change(
+            c, "Persn", c.get(f"/ui/api/persons/{ruth['id']}").json(), birthDate="1941-01-01"
+        )
         assert saved(r)["private"]
     assert jane.get(f"/ui/api/persons/{ruth['id']}").json()["private"]
 
@@ -596,5 +599,5 @@ def test_a_person_who_becomes_a_user_is_theirs_to_change(server, two):
         assert dana.personId == person["id"]
     mine = next(p for p in jane.get("/ui/api/persons").json()["items"] if p["id"] == person["id"])
     assert not mine["access"]["writable"]
-    r = change(jane, "Persn", mine, birthYear=1990)
+    r = change(jane, "Persn", mine, birthDate="1990-01-01")
     assert r.status_code == 403

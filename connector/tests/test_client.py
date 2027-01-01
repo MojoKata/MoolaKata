@@ -51,7 +51,7 @@ def test_a_certificate_not_pinned_or_not_trusted_is_refused(tmp_path, local, mon
         pairing = keys.make(url, "f" * 64, b"a" * 32, b"s" * 32, "0" * 64)
         server = client.Server(pairing, local, b"k" * 32)
         with pytest.raises(client.ServerError) as e:
-            server.call("/connector/v2/report", {}, key=Ed25519PrivateKey.generate())
+            server.call("/connector/report", {}, key=Ed25519PrivateKey.generate())
         assert e.value.code == "certificate-changed"
         # Nothing pinned: an institution's certificate, checked against the system's roots,
         # and a certificate of its own isn't one they sign.
@@ -190,7 +190,7 @@ def test_an_answer_that_isnt_moolakatas_is_read_for_nothing():
     for body in (b"<html>busy</html>", b"[1, 2]", b""):
         server = client.Server(pairing, Answering(502, body), b"k" * 32)
         with pytest.raises(client.ServerError) as e:
-            server.call("/connector/v2/report", {}, key=key)
+            server.call("/connector/report", {}, key=key)
         assert (e.value.code, e.value.message, e.value.signed) == (
             "answer-unsigned",
             texts.text("answer-unsigned", {"status": 502}),
@@ -200,7 +200,7 @@ def test_an_answer_that_isnt_moolakatas_is_read_for_nothing():
     locked = json.dumps({"code": "locked"}).encode()
     server = client.Server(pairing, Answering(503, locked, {"retry-after": "soon"}), b"k" * 32)
     with pytest.raises(client.ServerError) as e:
-        server.call("/connector/v2/report", {}, key=key)
+        server.call("/connector/report", {}, key=key)
     assert (e.value.code, e.value.message, e.value.retry_after) == ("locked", "locked", 0)
     # A hello that isn't MoolaKata's: not JSON, not an object, no key, or a refusal.
     for status, body in ((200, b"<html>"), (200, b"[]"), (200, b'{"key": 7}'), (403, b"{}")):

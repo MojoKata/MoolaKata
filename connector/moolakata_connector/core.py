@@ -266,6 +266,7 @@ class Core:
         field is read once; the Connections from a copy of the map the round may change."""
         pairing, connections = self.pairing, self.connections.copy()
         return {
+            "version": client.VERSION,
             "paired": pairing is not None,
             "server": pairing.address if pairing else None,
             "fingerprint": keys.short(pairing.fingerprint) if pairing else None,

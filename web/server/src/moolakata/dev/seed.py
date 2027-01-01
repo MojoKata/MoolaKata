@@ -94,9 +94,7 @@ def seed_users(s) -> dict[str, User]:
             ownerId=admin.id,  # invited by the admin (S10.1.10)
             name=name,
             sex=sex,
-            birthMonth=born.month,
-            birthDay=born.day,
-            birthYear=born.year,
+            birthDate=born,
         )
         s.add(p)
         s.flush()
@@ -137,25 +135,24 @@ def seed_family(s, people: dict[str, User]) -> None:
     doe-parents), and Jane's friend John Smith, whom Jane keeps private."""
     jane, john = people["jane"], people["john"]
 
-    def person(name, sex, month=None, day=None, year=None, private=False):
+    def person(name, sex, born=None, private=False):
         p = Person(
             id=ids.new_id("Persn"),
             ownerId=jane.id,
             name=name,
             sex=sex,
-            birthMonth=month,
-            birthDay=day,
-            birthYear=year,
+            birthDate=born,
             private=private,
         )
         s.add(p)
         return p
 
-    lisa = person("Lisa Doe", "female", 10, 20, 2018)
-    bart = person("Bart Doe", "male", 3, 3, 2012)
-    candace = person("Candace Doe", "female", 3, 14, 1952)
-    jeremy = person("Jeremy Doe", "male", 8, 30, 1950)
-    jsmith = person("John Smith", "male", 2, 9, private=True)
+    lisa = person("Lisa Doe", "female", dt.date(2018, 10, 20))
+    bart = person("Bart Doe", "male", dt.date(2012, 3, 3))
+    candace = person("Candace Doe", "female", dt.date(1952, 3, 14))
+    candace.notes = "Allergic to lilies. Reads mysteries, large print."
+    jeremy = person("Jeremy Doe", "male", dt.date(1950, 8, 30))
+    jsmith = person("John Smith", "male", dt.date(1978, 2, 9), private=True)
     s.flush()
 
     def relate(a, b, relation, since=None):

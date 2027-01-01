@@ -26,7 +26,7 @@ BASE = {
     "pairedAt": NOW, "pairedBy": "Jane Doe", "confirmedAt": NOW, "confirmedBy": "Jane Doe",
     "lastHeardAt": NOW, "silentForSeconds": None, "lastFailure": None, "lastError": None,
     "courierVersion": "1.7.0",
-    "protocol": 1, "codeExpiresAt": None, "jobs": [], "hosts": [], "credentials": [],
+    "codeExpiresAt": None, "jobs": [], "hosts": [], "credentials": [],
 }  # fmt: skip
 
 
@@ -85,16 +85,23 @@ def test_each_state_reads_as_its_pill_with_why_in_its_tooltip(page):
     shown(page, confirmedAt=None, confirmedBy=None)
     expect(pill(page)).to_have_text("not confirmed")
     expect(page.locator(CARD)).to_contain_text("Fingerprints not compared yet")
-    # Paired and unlocked: its version and protocol; never heard from, with why.
+    # Paired and unlocked: its version; never heard from, with why.
     shown(page, lastHeardAt=None, lastFailure="unreachable")
     expect(pill(page)).to_have_text("paired · unlocked")
     card = page.locator(CARD)
     expect(card).to_contain_text("version 1.7.0")
-    expect(card).to_contain_text("protocol 1")
+    expect(card.locator('[data-help="version-other"]')).to_have_count(0)
     heard = card.locator(".list-item", has_text="Last heard from")
     expect(heard).to_contain_text("never")
     expect(heard.locator(".pill")).to_have_text("unreachable")
     expect(card.locator(".list-item", has_text="Confirmed")).to_contain_text("by Jane Doe")
+    # Of another release (S19.5.4): the notice names both and which to update, and the last
+    # call's pill says so, its words in the tooltip.
+    other = {"code": "courier-version-other", "values": {}, "parts": ["Courier not reached"]}
+    shown(page, lastFailure="version-other", lastError=other)
+    expect(page.locator(f'{CARD} [data-help="version-other"]')).to_have_text("Courier not reached")
+    heard = page.locator(CARD).locator(".list-item", has_text="Last heard from")
+    expect(heard.locator(".pill")).to_have_text("another release")
     # A replacement code out shows beside the paired Courier, never in its place.
     shown(page, codeExpiresAt=NOW)
     code = page.locator(CARD).locator(".list-item", has_text="Replacement code").locator(".pill")

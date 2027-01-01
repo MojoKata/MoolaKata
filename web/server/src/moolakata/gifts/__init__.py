@@ -219,11 +219,10 @@ def date_in(s: Session, x: Plan, year: int) -> Date | None:
         return None
     if gp.occasion == "birthday":
         p = s.get(Person, x.receivers[0])
-        if p is None or not (p.birthMonth and p.birthDay) or p.diedOn:
+        if p is None or p.birthDate is None or p.diedOn:
             return None
-        return Date(
-            _safe(year, p.birthMonth, p.birthDay), year - p.birthYear if p.birthYear else None
-        )
+        born = p.birthDate
+        return Date(_safe(year, born.month, born.day), year - born.year)
     if gp.occasion == "wedding":
         began = marriage_of(s, *x.receivers[:2]) if len(x.receivers) == 2 else None
         if began is None or year <= began.year:

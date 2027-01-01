@@ -55,7 +55,7 @@ def test_its_page_shows_its_state_and_pairs_from_a_code(courier, listening):
     _, _, text = call(listening, "GET", "/")
     assert keys.short(server.fp) in text and "paired · unlocked" in text
     # Its server's calls are still answered beside it.
-    status, headers, _ = call(listening, "GET", "/courier/v1/hello", origin=None)
+    status, headers, _ = call(listening, "GET", "/courier/hello", origin=None)
     assert status == 200 and headers["content-type"] == "application/json"
     status, headers, _ = call(listening, "GET", "/style.css", origin=None)
     assert status == 200 and headers["content-type"].startswith("text/css")

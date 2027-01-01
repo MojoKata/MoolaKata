@@ -223,7 +223,7 @@ takes back only a plain answer it checks.
          code beside the store; Courier's fingerprint is the first 16 hex digits of the SHA-256 of
          its public key. While a code waits, the server calls Courier's address, every 15 seconds
          for a code an admin made and every minute for one it left itself: `GET
-         /courier/v1/hello`, then `POST /courier/v1/pair` with its link key, its address (its
+         /courier/hello`, then `POST /courier/pair` with its link key, its address (its
          public URL, S16.1, or none) and an HMAC-SHA256 under the code's secret over the call.
          Courier checks that the key hashes to the code's fingerprint and the HMAC, keeps the
          link key and the address, to which it holds every link an email carries (S19.7.3.2),
@@ -242,13 +242,14 @@ takes back only a plain answer it checks.
       From then on the server pins Courier's certificate by the fingerprint it gave, and every
       later unlock opens that store.
    4. **Every call is signed** by the server's link key, with a timestamp and a nonce, as
-      link calls are (S11.1.3), at `/courier/v1/` on Courier's address, and every answer is
+      link calls are (S11.1.3), at `/courier/` on Courier's address, and every answer is
       signed by the Courier key, its body included, so the server knows it reached the Courier
-      it paired with and that nothing was changed on the way. The path carries the protocol's
-      version; a call also names it in a header, and one Courier does not speak is refused
-      naming the versions it does, as links are (`docs/link-protocol.md` §5).
-      `docs/courier/protocol.md` states the protocol in the link protocol's form. One
-      Courier is paired with a server at a time: pairing another replaces it, as Unpair would.
+      it paired with and that nothing was changed on the way. **Updated in tandem**, each
+      speaks only to its own release: each call and answer names it (`MK-Version`, a `-dev`
+      build its version's), and one of another is refused, in the action form (*Courier not
+      reached: it runs 0.2.0 and this server 0.2.1 (update Courier to 0.2.1)*), shown in
+      Settings › Courier and alerted (S19.8). `docs/courier/protocol.md` states the protocol
+      in the link protocol's form. One Courier is paired at a time: another replaces it.
    5. **Unpair** (Settings › Courier, the password again) tells Courier (`unpair`), which
       deletes its store, its keys and the pairing, and the server forgets Courier's keys and
       the store key, deletes the boxes still waiting and shows every credential as not set.
@@ -257,11 +258,10 @@ takes back only a plain answer it checks.
       from a backup older than the pairing knows no store key: it shows Courier as not paired,
       and an admin pairs it again.
    6. **Its page**, for a Courier installed on its own: HTTPS on its listening address, at
-      every path but the server's calls' (`/courier/v1/`), with the certificate it serves the
+      every path but the server's calls' (`/courier/`), with the certificate it serves the
       server, made at its first start and kept across pairings.
       1. **Its status, for anyone who reaches it**: not paired, waiting for its server, or
-         paired, locked or unlocked; Courier's fingerprint and its server's; its version and
-         protocol. Never a credential, a host it reaches or a job.
+         paired, locked or unlocked; Courier's fingerprint and its server's; its version. Never a credential, a host it reaches or a job.
       2. **Its actions**: **Pair**, with the code from Settings › Courier, after which it shows
          Courier's fingerprint to compare with Settings › Courier, where an admin confirms it;
          pairing again replaces the server Courier is paired with, and its store. **Unpair**,
@@ -437,9 +437,8 @@ takes back only a plain answer it checks.
       release's date is when its attestation entered the transparency log, which the
       attestation itself proves (S11.10.5), never Courier's word.
 8. **Status and alerts.** Every minute while the server is unlocked, the server asks Courier
-   for its status. Courier's signed answer says whether it is locked, its version and the
-   protocol it speaks, and each job's last call and outcome. The server shows it (S19.9) and
-   alerts admins (S12.11):
+   for its status. Courier's signed answer says whether it is locked, its version, and each
+   job's last call and outcome. The server shows it (S19.9) and alerts admins (S12.11):
    1. **Courier is locked**: its store did not open with its key (S19.4.3), or it is still
       locked five minutes after the server handed the key;
    2. **Courier has not been heard from for 15 minutes**: it is stopped, down, or out of the
@@ -447,6 +446,7 @@ takes back only a plain answer it checks.
    3. **Courier reached its daily send cap** (S19.7.3): once each day it is reached, the
       emails past it waiting in the outbox, naming the cap in force (Settings › Email's most
       emails a day, at most Courier's 200).
+   4. **Courier runs another release** (S19.5.4): naming both and which to update.
 
    A job's own failures raise their source's alerts as they do without Courier: a price
    source, the explorer or node, email that cannot be sent, a release that could not be
@@ -454,8 +454,8 @@ takes back only a plain answer it checks.
 9. **Settings › Courier**, a section of Settings (S16) after Connector: pairing (**The server
    reaches Courier at**; **Pair**, whose code is left for a Courier beside the server, never
    shown, and for one on its own shows while it can be used, beside a Courier paired now
-   until it pairs another; Courier's fingerprint and this server's, its version and the
-   protocol it speaks; when it was paired beside the server, or for one paired on its page
+   until it pairs another; Courier's fingerprint and this server's, its version, and while it
+   runs another release both and which to update; when it was paired beside the server, or for one paired on its page
    **Confirm** once the fingerprints were compared, who confirmed and when; while the public
    URL is another than the one the pairing carried, **Links pinned to** with that one and a
    pill, *pairing again* for a Courier beside the server, *needs code* for one on its own

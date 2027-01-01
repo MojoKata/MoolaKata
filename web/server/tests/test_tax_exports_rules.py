@@ -514,7 +514,13 @@ class Store:
 
     def dependent(self, book, name, born, student=False):
         p = self.put(
-            Person(ownerId=SYSTEM, id=ids.new_id("Persn"), name=name, sex="female", birthYear=born)
+            Person(
+                ownerId=SYSTEM,
+                id=ids.new_id("Persn"),
+                name=name,
+                sex="female",
+                birthDate=born and dt.date(born, 1, 1),
+            )
         )
         d = TaxBookDependent(id=ids.new_id("TxDep"), bookId=book.id, personId=p.id,
                              claimedAs="qualifying child", student=student)  # fmt: skip
@@ -1078,7 +1084,13 @@ def test_a_relationship_of_someone_who_signs_in_nowhere_moves_no_ones_books(st):
     from moolakata.taxes import closed
 
     kid = st.put(
-        Person(ownerId=SYSTEM, id=ids.new_id("Persn"), name="Lisa", sex="female", birthYear=2015)
+        Person(
+            ownerId=SYSTEM,
+            id=ids.new_id("Persn"),
+            name="Lisa",
+            sex="female",
+            birthDate=dt.date(2015, 1, 1),
+        )
     )
     assert closed._households(st.s, {("person", kid.id)}) == (set(), set())
 

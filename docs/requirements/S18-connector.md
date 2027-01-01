@@ -197,7 +197,7 @@ ask it for anything. People give it its words on **its page**, which it serves i
       **status key** (Ed25519, for saying it is locked) and its **sealing key** (X25519, for
       credentials sent to it, S18.7.1), files the action and sealing keys' private halves in
       the vault (so `pair` is refused while the vault is locked), introduces itself with the
-      code in one call (`POST /connector/v2/pair`, signed by the action key: the code and the
+      code in one call (`POST /connector/pair`, signed by the action key: the code and the
       three public keys, the sealing key and the status key signed with the action key, the
       action key with the status key), and both sides show the connector's fingerprint, its
       action key's, for the admin to compare: the connector shows its own, worked out from the
@@ -221,7 +221,7 @@ ask it for anything. People give it its words on **its page**, which it serves i
         |                       |                                  |-------------------->| vault open
         |                       |                                  | pair <code>         |
         |                       |                                  |-------------------->|
-        |                       |        GET /connector/v2/hello   |                     |
+        |                       |        GET /connector/hello      |                     |
         |                       |<-----------------------------------------------------|
         |                       |  {fingerprint, key} -------------------------------->| SHA-256(key) = code's? else stop
         |                       |                                  |   makes status key (beside the vault)
@@ -234,11 +234,14 @@ ask it for anything. People give it its words on **its page**, which it serves i
       ```
    3. **Every call it makes is signed** with its action key, or, for a report that it is
       locked and its `unpaired`, its status key, with a timestamp and a nonce, as link calls
-      are (S11.1.3), at `/connector/v2/` on MoolaKata's address, and every
+      are (S11.1.3), at `/connector/` on MoolaKata's address, and every
       answer is signed by MoolaKata's link key, so the connector knows it reached the server
-      it paired with. The path carries the protocol's version; a call also names it in a
-      header, and one MoolaKata doesn't speak is refused naming the versions it does, as
-      links are (`docs/link-protocol.md` §5). `docs/connector/protocol.md` states the
+      it paired with. **Updated in tandem**, each speaks only to its own release: each call and
+      answer names it (`MK-Version`, a `-dev` build its version's), and a call of another is
+      refused once its signature checks, in the action form (*Connector not reached: it runs
+      0.2.0 and this server 0.2.1 (update the Connector app to 0.2.1)*), shown in Settings ›
+      Connector and alerted (S18.5); the connector answers a MoolaKata of another release no
+      further. The link protocol, which spans releases, keeps its number. `docs/connector/protocol.md` states the
       protocol in the link protocol's form. MoolaKata keeps only the public keys. One
       connector is paired with a server at a time: pairing another replaces it, as Unpair
       would (S18.4.4).
@@ -284,6 +287,8 @@ ask it for anything. People give it its words on **its page**, which it serves i
    4. **the connector reports from a new address** (S18.2.4.4): the alert names the address
       known and the new one, and stays until an admin accepts the new address in Settings ›
       Connector (the password again) or unpairs, whichever address reports after it.
+   5. **the connector runs another release** than MoolaKata's (S18.4.3): while it does, naming
+      both and which to update.
 
    Reports never carry a credential, an amount or an account number beyond its last four
    digits.

@@ -11,7 +11,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey,
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
-from moolakata_courier import keys, signing
+from moolakata_courier import VERSION, keys, signing
 
 
 def b64(b: bytes) -> str:
@@ -52,7 +52,7 @@ class Server:
         self.hmac_key = keys.decode_code(self.code).hmac_key
 
     def headers(self, courier, path: str, body: bytes, with_code=False, t=None, nonce=None,
-                protocol="1", key=None) -> dict:  # fmt: skip
+                version=VERSION, key=None) -> dict:  # fmt: skip
         t = str(int(t if t is not None else time.time()))
         nonce = nonce or b64(os.urandom(16))
         fp = courier.pairing.fingerprint
@@ -65,8 +65,8 @@ class Server:
             "mk-courier-signature": b64(signer.sign(text)),
             "content-type": "application/json",
         }
-        if protocol is not None:
-            out["mk-courier-protocol"] = protocol
+        if version is not None:
+            out["mk-version"] = version
         if with_code:
             out["mk-courier-code"] = signing.code_mac(self.hmac_key, text)
         return out
@@ -74,7 +74,7 @@ class Server:
     def call(self, courier, name: str, obj: dict | None = None, **kw):
         """One call: the status, the answer's JSON, and its headers, the signature checked
         whenever there is one."""
-        path = f"/courier/v1/{name}"
+        path = f"/courier/{name}"
         body = json.dumps(obj or {}).encode()
         headers = self.headers(courier, path, body, **kw)
         signer = courier.pairing.public  # an unpairing forgets it

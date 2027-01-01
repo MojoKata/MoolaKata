@@ -341,7 +341,7 @@ function Summary({ b, done }) {
 
 /** How old a dependent is on Dec 31, and what that makes them for the credits. */
 const ageLine = (/** @type {any} */ d, /** @type {number} */ year) => {
-  if (d.age == null) return 'Age unknown: no birth year';
+  if (d.age == null) return 'Age unknown: no birth date';
   const marks = [d.under13 && 'under 13', d.under17 && 'under 17'].filter(Boolean);
   return `Age ${d.age} on Dec 31, ${year}${marks.length ? ': ' + marks.join(' and ') : ''}`;
 };

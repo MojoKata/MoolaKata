@@ -125,7 +125,7 @@ def test_an_entity_sorts_by_its_tables_declaration():
     """An entity's sortings are its table's; `of` reaches the row inside what is sorted."""
     a = Person(id="Persn_b", ownerId="u", name="ann", sex="female")
     b = Person(id="Persn_a", ownerId="u", name="Ann", sex="female")
-    c = Person(id="Persn_c", ownerId="u", name="Bo", sex="male", birthYear=1990)
+    c = Person(id="Persn_c", ownerId="u", name="Bo", sex="male", birthDate=dt.date(1990, 1, 1))
     assert sorted([c, a, b], key=sortings.sort_key(Person)) == [b, a, c]
     assert sorted([a, c, b], key=sortings.sort_key(Person, "couple")) == [c, b, a]
     assert sorted([a, c], key=sortings.sort_key(Person, "oldest first")) == [c, a]

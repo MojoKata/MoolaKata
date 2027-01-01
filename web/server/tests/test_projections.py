@@ -1069,7 +1069,7 @@ def test_the_tracking_floor_is_a_minimum_width():
 
 
 def test_the_years_a_projection_runs_are_bounded(jane):
-    # A birth year centuries back, or a date a thousand years on, would stall the server.
+    # A birth date centuries back, or a date a thousand years on, would stall the server.
     r = make(
         jane,
         "Prjct",
@@ -1077,7 +1077,11 @@ def test_the_years_a_projection_runs_are_bounded(jane):
         goal="retirement",
         builtOn={"kind": "typed", "amount": "1000"},
         inputs={
-            "people": [{"birthYear": 1000}, {"birthYear": 1980}, {"birthYear": 1990}],
+            "people": [
+                {"birthDate": "1000-01-01"},
+                {"birthDate": "1980-01-01"},
+                {"birthDate": "1990-01-01"},
+            ],
             "income": [{"fromAge": 900, "monthly": 10}],
             "date": "3026-01-01",
             "firstYear": 9999,
@@ -1096,7 +1100,7 @@ def test_the_years_a_projection_runs_are_bounded(jane):
         name="Old",
         goal="retirement",
         builtOn={"kind": "typed", "amount": "1000"},
-        inputs={"people": [{"birthYear": 1800}]},
+        inputs={"people": [{"birthDate": "1800-01-01"}]},
     )
     assert "inputs.people.0" in {e["field"] for e in r.json()["errors"]}, "a copy is refused"
 

@@ -84,7 +84,7 @@ def github(monkeypatch, courier):
 def ask(courier, server, body: dict):
     """The release call as the server makes it: its status, headers and the answer's bytes,
     whole, read as the listener passes them on."""
-    path = "/courier/v1/release"
+    path = "/courier/release"
     raw = json.dumps(body).encode()
     headers = server.headers(courier, path, raw)
     status, out_headers, out = courier.handle("POST", path, headers, raw, "10.0.0.2")

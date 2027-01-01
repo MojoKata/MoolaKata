@@ -287,7 +287,6 @@ def poll_pairing(srv) -> bool:
         row.pairedAt = row.lastHeardAt = now
         failed(row, None)  # it answered
         row.courierVersion = out.get("version") if isinstance(out.get("version"), str) else None
-        row.protocol = out.get("protocol") if isinstance(out.get("protocol"), int) else None
         row.locked = True
         activity.record(
             s,
@@ -470,7 +469,6 @@ def check(srv, ctx=None) -> None:
         row.lastHeardAt, row.locked = clock.now(), locked
         failed(row, None)
         row.courierVersion = said.get("version") if isinstance(said.get("version"), str) else None
-        row.protocol = said.get("protocol") if isinstance(said.get("protocol"), int) else None
         row.jobs = _jobs(said.get("jobs"))
         if not locked:
             row.keyHandedAt, row.wrongKey = None, False

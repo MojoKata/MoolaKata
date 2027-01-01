@@ -27,22 +27,20 @@ router = APIRouter(prefix="/ui/api", route_class=ExactRoute, tags=["people"])
 class PersonIn(Model):
     name: str
     sex: str | None = None
-    birthMonth: int | None = None
-    birthDay: int | None = None
-    birthYear: int | None = None
+    birthDate: dt.date | None = None
     diedOn: dt.date | None = None
+    notes: str | None = None
     private: bool = False
-    differentPerson: bool = False  # the same name as someone here, told apart by birth year
+    differentPerson: bool = False  # the same name as someone here, told apart by birth date
 
 
 class PersonRow(Model):
     id: str
     name: str
     sex: str
-    birthMonth: int | None
-    birthDay: int | None
-    birthYear: int | None
+    birthDate: dt.date | None
     diedOn: dt.date | None
+    notes: str | None
     private: bool
     userId: str | None  # when they are a user
     relation: str | None  # to the caller (S10.10.5)
@@ -71,10 +69,9 @@ def _rows(s, c: Caller, listed) -> list[PersonRow]:
                 id=p.id,
                 name=p.name,
                 sex=p.sex,
-                birthMonth=p.birthMonth,
-                birthDay=p.birthDay,
-                birthYear=p.birthYear,
+                birthDate=p.birthDate,
                 diedOn=p.diedOn,
+                notes=p.notes,
                 private=p.private,
                 userId=u.id if u else None,
                 relation=rel.word if rel else ("you" if p.id == me.personId else None),
@@ -120,12 +117,12 @@ class Clash(Model):
 
 @router.get("/persons/clash", response_model=Clash | None)
 def person_clash(
-    name: str, request: Request, birthYear: int | None = None, c: Caller = Depends(caller)
+    name: str, request: Request, birthDate: dt.date | None = None, c: Caller = Depends(caller)
 ):
     """The person a new one by this name would be, when there is one: what a dialog shows when
     its save is refused as `person-exists`."""
     with server(request).db.read(user=c.id) as s:
-        other = people.clash(s, name.strip(), birthYear, None)
+        other = people.clash(s, name.strip(), birthDate, None)
         if other is None:
             return None
         return Clash(
@@ -454,14 +451,13 @@ save.register(
 
 class PersonRecord(Model):
     """A person as a draft saves them. `differentPerson`, on a new one, says a name already
-    here is someone else, told apart by birth year (S10.10.3)."""
+    here is someone else, told apart by birth date (S10.10.3)."""
 
     name: str
     sex: str | None = None
-    birthMonth: int | None = None
-    birthDay: int | None = None
-    birthYear: int | None = None
+    birthDate: dt.date | None = None
     diedOn: dt.date | None = None
+    notes: str | None = None
     private: bool = False
     differentPerson: bool = False
 
@@ -470,9 +466,9 @@ def _person_create(ctx, record_id: str, body: PersonRecord) -> None:
     s, c = ctx.s, ctx.caller
     values = check_person_fields(body)
     if not body.differentPerson:
-        refuse_clash(s, values["name"], values["birthYear"])
-    elif people.clash(s, values["name"], values["birthYear"]) is not None:
-        raise refuse("birthYear", "birth-year-not-distinct")
+        refuse_clash(s, values["name"], values["birthDate"])
+    elif people.clash(s, values["name"], values["birthDate"]) is not None:
+        raise refuse("birthDate", "birth-date-not-distinct")
     s.add(Person(id=record_id, ownerId=c.id, private=body.private, **values))
 
 
@@ -483,8 +479,9 @@ def _person_editable(ctx, record_id: str) -> Person:
 
 def _person_current(ctx, p: Person) -> dict:
     return {
-        **{f: getattr(p, f) for f in ("name", "sex", "birthMonth", "birthDay", "birthYear")},
+        **{f: getattr(p, f) for f in ("name", "sex", "birthDate")},
         "diedOn": p.diedOn,
+        "notes": p.notes,
         "private": p.private,
     }
 
@@ -499,8 +496,8 @@ def _local_user(s, person_id: str) -> bool:
 def _person_update(ctx, p: Person, body: PersonRecord) -> None:
     s, c = ctx.s, ctx.caller
     values = check_person_fields(body)
-    if (values["name"], values["birthYear"]) != (p.name, p.birthYear):
-        refuse_clash(s, values["name"], values["birthYear"], exclude=p.id)
+    if (values["name"], values["birthDate"]) != (p.name, p.birthDate):
+        refuse_clash(s, values["name"], values["birthDate"], exclude=p.id)
     if body.private != p.private and _local_user(s, p.id):
         # Every user is a person the household sees (S10.10.1), whoever added them first.
         raise refuse("private", "person-is-user")

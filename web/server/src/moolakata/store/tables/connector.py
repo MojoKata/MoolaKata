@@ -38,7 +38,6 @@ Connector = record(
     # the connector from wherever it went (S18.2.4.4); Accept makes the new one known.
     Column("lastAddress", Text),
     Column("knownAddress", Text),
-    Column("protocol", Integer),
     # An address it reported from that no admin has accepted: kept, and alerted, until one
     # accepts it or unpairs, whatever the connector reports from next (S18.5.4).
     Column("newAddress", Text),

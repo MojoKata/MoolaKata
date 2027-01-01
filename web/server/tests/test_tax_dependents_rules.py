@@ -93,9 +93,11 @@ def test_a_due_date_moves_past_weekends_and_legal_holidays(due, moved):
 
 
 def test_the_age_on_dec_31_is_the_year_less_the_birth_year():
-    lisa = Person(ownerId=SYSTEM, id="Persn_x", name="Lisa", sex="female", birthYear=2010)
+    lisa = Person(
+        ownerId=SYSTEM, id="Persn_x", name="Lisa", sex="female", birthDate=dt.date(2010, 1, 1)
+    )
     assert dependents.age_on_dec_31(lisa, 2026) == 16
-    lisa.birthYear = None
+    lisa.birthDate = None
     assert dependents.age_on_dec_31(lisa, 2026) is None
 
 
@@ -307,7 +309,12 @@ class Home:
 
     def person(self, name: str, born=None, died=None, sex="female", deleted=False) -> Person:
         p = Person(
-            ownerId=SYSTEM, id=ids.new_id("Persn"), name=name, sex=sex, birthYear=born, diedOn=died
+            ownerId=SYSTEM,
+            id=ids.new_id("Persn"),
+            name=name,
+            sex=sex,
+            birthDate=born and dt.date(born, 1, 1),
+            diedOn=died,
         )
         if deleted:
             p.mark_deleted(SYSTEM)

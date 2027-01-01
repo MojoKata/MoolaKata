@@ -8,7 +8,7 @@ import json
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy import false, select
 
-from .. import said
+from .. import said, tandem
 from ..connector import manage
 from ..connector.manage import ConnectorError
 from ..errors import Problem, passed_on
@@ -78,8 +78,9 @@ class ConnectorOut(Model):
     page: str | None  # the connector's own page, from its reports (S18.11.1)
     silentForSeconds: int | None  # from 15 minutes unheard on (S18.5.2)
     connectorVersion: str | None
-    # The connector protocol it last spoke (connector/protocol.md §5).
-    connectorProtocol: int | None = None
+    # While it runs another release than this server's, which it speaks to alone (S18.4.3):
+    # both, and which to update.
+    versionOther: SaidText | None = None
     # While a pairing code is out: the one waiting, or a replacement beside the paired one.
     codeExpiresAt: dt.datetime | None
     connections: list[ConnectionOut]
@@ -200,10 +201,17 @@ def view(s, srv) -> ConnectorOut:
         page=row.pageAddress,
         silentForSeconds=int(silent.total_seconds()) if silent else None,
         connectorVersion=row.connectorVersion,
-        connectorProtocol=row.protocol,
+        versionOther=version_other(row.connectorVersion),
         codeExpiresAt=code.codeExpiresAt if code else None,
         connections=[connection_out(s, c) for c in connections],
     )
+
+
+def version_other(version: str | None) -> said.Said | None:
+    """The connector's release when it is another than this server's (S18.4.3), in words."""
+    if version is None or tandem.same(version):
+        return None
+    return said.Said("connector-version-other", tandem.values("connector", version))
 
 
 @router.get("/settings/connector", response_model=ConnectorOut)

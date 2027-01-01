@@ -466,7 +466,6 @@ def upgrade() -> None:
         sa.Column("connectorVersion", sa.Text(), nullable=True),
         sa.Column("lastAddress", sa.Text(), nullable=True),
         sa.Column("knownAddress", sa.Text(), nullable=True),
-        sa.Column("protocol", sa.Integer(), nullable=True),
         sa.Column("newAddress", sa.Text(), nullable=True),
         sa.Column("sealingSignature", sa.Text(), nullable=True),
         sa.Column("pageAddress", sa.Text(), nullable=True),
@@ -544,7 +543,6 @@ def upgrade() -> None:
         sa.Column("lastHeardAt", moolakata.store.types.UtcTimestamp(), nullable=True),
         sa.Column("locked", sa.Boolean(), server_default=sa.text("1"), nullable=False),
         sa.Column("courierVersion", sa.Text(), nullable=True),
-        sa.Column("protocol", sa.Integer(), nullable=True),
         sa.Column("jobs", sa.Text(), server_default=sa.text("'{}'"), nullable=False),
         sa.Column("keyHandedAt", moolakata.store.types.UtcTimestamp(), nullable=True),
         sa.Column("wrongKey", sa.Boolean(), server_default=sa.text("0"), nullable=False),
@@ -1095,10 +1093,9 @@ def upgrade() -> None:
         sa.Column("ownerId", sa.Text(), nullable=False),
         sa.Column("name", sa.Text(), nullable=False),
         sa.Column("sex", sa.Text(), nullable=False),
-        sa.Column("birthMonth", sa.Integer(), nullable=True),
-        sa.Column("birthDay", sa.Integer(), nullable=True),
-        sa.Column("birthYear", sa.Integer(), nullable=True),
+        sa.Column("birthDate", moolakata.store.types.Day(), nullable=True),
         sa.Column("diedOn", moolakata.store.types.Day(), nullable=True),
+        sa.Column("notes", sa.Text(), nullable=True),
         sa.Column("private", sa.Boolean(), server_default=sa.text("0"), nullable=False),
         sa.Column("version", sa.Integer(), server_default=sa.text("1"), nullable=False),
         sa.Column("createdAt", moolakata.store.types.UtcTimestamp(), nullable=False),
@@ -1109,13 +1106,6 @@ def upgrade() -> None:
         sa.Column("changeSeq", sa.Integer(), server_default=sa.text("0"), nullable=False),
         sa.CheckConstraint("id GLOB 'Persn_*' AND length(id) = 32", name=op.f("ck_Person_id")),
         sa.CheckConstraint("sex IN ('male', 'female')", name=op.f("ck_Person_sex")),
-        sa.CheckConstraint(
-            '"birthDay" IS NULL OR "birthDay" BETWEEN 1 AND 31', name=op.f("ck_Person_birth_day")
-        ),
-        sa.CheckConstraint(
-            '"birthMonth" IS NULL OR "birthMonth" BETWEEN 1 AND 12',
-            name=op.f("ck_Person_birth_month"),
-        ),
         sa.CheckConstraint(
             '("deletedAt" IS NULL) = ("deletedById" IS NULL)', name=op.f("ck_Person_deleted_by")
         ),

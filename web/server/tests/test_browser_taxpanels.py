@@ -237,10 +237,10 @@ def build(h) -> World:
     profile = c.get("/ui/api/profile").json()
     w.person = c.get(f"/ui/api/persons/{profile['personId']}").json()
     # A son turning 13 in the year.
-    leo = made(make(c, "Persn", name="TP Leo", sex="male", birthYear=y - 13))["id"]
+    leo = made(make(c, "Persn", name="TP Leo", sex="male", birthDate=f"{y - 13}-01-01"))["id"]
     w.persons.append(leo)
     made(make(c, "Rltn", person1Id=w.person["id"], person2Id=leo, relation="child"))
-    saved(change(c, "Persn", w.person, birthYear=1947))
+    saved(change(c, "Persn", w.person, birthDate="1947-01-01"))
     # Last year's book: everything that would show in it left out; its federal return
     # carries the figures this year's starts from.
     w.books[EMPTY] = made(make(c, "TaxBk", year=EMPTY, filers=[w.me]))
@@ -292,7 +292,7 @@ def world(household):
     finally:
         if w.person:
             person = w.c.get(f"/ui/api/persons/{w.person['id']}").json()
-            saved(change(w.c, "Persn", person, birthYear=w.person["birthYear"]))
+            saved(change(w.c, "Persn", person, birthDate=w.person["birthDate"]))
         for b in w.books.values():
             have = w.c.get(f"/ui/api/tax-books/{b['id']}")
             if have.status_code == 200:
@@ -680,7 +680,7 @@ def test_the_summary_shows_the_years_figures_and_exports(browser, world):
         "Lisa Doe qualifying child · 12 months · student Age 3 on Dec 31, 2021: under 13 "
         "and under 17"
     ) in deps
-    assert "TP Candace qualifying relative · 7 months Age unknown: no birth year" in deps
+    assert "TP Candace qualifying relative · 7 months Age unknown: no birth date" in deps
     assert (
         "TP Leo Son · qualifying child · 12 months turns 13: no longer under 13 for the childcare "
         "credit Age 13 on Dec 31, 2021: under 17"

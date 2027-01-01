@@ -375,36 +375,28 @@ def list_holidays(request: Request, c: Caller = Depends(caller)):
 
 
 def check_person_fields(body) -> dict:
-    """A person's own fields (S10.10.1): name, sex and birthday."""
+    """A person's own fields (S10.10.1): name, sex, birth date, death date and notes."""
     e: list[FieldError] = []
     name = (body.name or "").strip()
     e += people.name_problems("name", "name", body.name)
     if body.sex not in people.SEXES:
         e.append(FieldError("sex", "sex-invalid"))
-    e += people.birthday_problems(body.birthMonth, body.birthDay, body.birthYear)
-    year = clock.today().year
-    if body.birthYear is not None and not year - 120 <= body.birthYear <= year:
-        e.append(FieldError("birthYear", "birth-year-invalid"))
-    died = body.diedOn
-    if died is not None and (
-        died > clock.today() or (body.birthYear is not None and died.year < body.birthYear)
-    ):
-        e.append(FieldError("diedOn", "died-on-invalid"))
+    e += people.birth_problems(body.birthDate, body.diedOn)
+    e += people.notes_problems(body.notes)
     refuse_all(e)
     return {
         "name": name,
         "sex": body.sex,
-        "birthMonth": body.birthMonth,
-        "birthDay": body.birthDay,
-        "birthYear": body.birthYear,
-        "diedOn": died,
+        "birthDate": body.birthDate,
+        "diedOn": body.diedOn,
+        "notes": body.notes or None,  # blank is none
     }
 
 
-def refuse_clash(s, name: str, birth_year: int | None, exclude=None) -> None:
+def refuse_clash(s, name: str, birth_date: dt.date | None, exclude=None) -> None:
     """One person, once (S10.10.3): a name already here is refused at the name; the dialog
     asks `/persons/clash` who it is, and shows that person instead."""
-    other = people.clash(s, name, birth_year, exclude)
+    other = people.clash(s, name, birth_date, exclude)
     if other is not None:
         raise refuse("name", "person-exists", 409, name=other.name)
 

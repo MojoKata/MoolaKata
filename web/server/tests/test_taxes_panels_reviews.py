@@ -274,7 +274,7 @@ def test_the_days_a_marriage_began_in_the_year_are_the_two_users_own(db):  # noq
         a, b = people.of_user(s, ann), people.of_user(s, bob)
         # Made after Bob, so Bob's id sorts first and he is person1 of their marriage: the one
         # a relationship not Ann's names as hers (`people.other`), were it read.
-        cat = people.make(s, "Cat", "female", birth_year=1980, owner_id=SYSTEM)
+        cat = people.make(s, "Cat", "female", birth_date=dt.date(1980, 1, 1), owner_id=SYSTEM)
         assert b.id < cat.id
         for one, two, began, ended in (
             (a, b, d(2026, 1, 1), d(2026, 3, 1)),

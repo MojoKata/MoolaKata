@@ -29,27 +29,18 @@ Person = record(
     Column("ownerId", Text, ForeignKey("User.id"), nullable=False),
     Column("name", Text, nullable=False),
     Column("sex", Text, nullable=False),
-    # The birthday: the year is optional, for their age.
-    Column("birthMonth", Integer),
-    Column("birthDay", Integer),
-    Column("birthYear", Integer),
+    # The birth date, a full date when given: their age, RMDs and birthday (S10.10.2).
+    Column("birthDate", Day),
     Column("diedOn", Day),
+    Column("notes", Text),  # whatever the household keeps of them (S10.10.1)
     Column("private", Boolean, nullable=False, server_default=text("0")),
     CheckConstraint("sex IN ('male', 'female')", name="sex"),
-    CheckConstraint('"birthMonth" IS NULL OR "birthMonth" BETWEEN 1 AND 12', name="birth_month"),
-    CheckConstraint('"birthDay" IS NULL OR "birthDay" BETWEEN 1 AND 31', name="birth_day"),
     Index("ix_Person_name", "name"),
     seen=Seen.rule("person", "PnShr"),
     sortings={
         "default": (folded("name"), "id"),
         "couple": (ranked("sex", "male", "female"), folded("name"), "id"),
-        "oldest first": (
-            unknown_last("birthYear"),
-            unknown_last("birthMonth"),
-            unknown_last("birthDay"),
-            folded("name"),
-            "id",
-        ),
+        "oldest first": (unknown_last("birthDate"), folded("name"), "id"),
     },
 )
 

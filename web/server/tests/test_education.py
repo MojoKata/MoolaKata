@@ -27,9 +27,7 @@ def jane(server, frozen):
 
 
 def plan(c, **kw):
-    made = make(
-        c, "Persn", name="Lisa Doe", sex="female", birthYear=2018, birthMonth=10, birthDay=20
-    ).json()
+    made = make(c, "Persn", name="Lisa Doe", sex="female", birthDate="2018-10-20").json()
     lisa = c.get(f"/ui/api/persons/{made['id']}").json()
     acct = new_account(c, name="Lisa's 529", type="529", institution="my529")
     r = plan529(c, acct["id"], planState="Utah", planName="my529", beneficiaryId=lisa["id"],
@@ -38,13 +36,13 @@ def plan(c, **kw):
 
 
 def test_a_person_one_user_adds_is_the_households_and_refused_at_their_fields(server, jane):
-    make(jane, "Persn", name="Lisa", sex="female", birthYear=2018)
+    make(jane, "Persn", name="Lisa", sex="female", birthDate="2018-01-01")
     make_user(server, "john")
     john = sign_in(server, "john")
     assert john.get("/ui/api/gift-plans").json()["items"] == []
     assert "Lisa" in {p["name"] for p in john.get("/ui/api/persons").json()["items"]}
-    bad = make(jane, "Persn", name=" ", birthMonth=13)
-    assert {e["field"] for e in bad.json()["errors"]} >= {"name", "sex", "birthMonth"}
+    bad = make(jane, "Persn", name=" ", birthDate="1800-01-01")
+    assert {e["field"] for e in bad.json()["errors"]} >= {"name", "sex", "birthDate"}
 
 
 def test_the_plan_and_its_beneficiary(jane):
@@ -53,7 +51,7 @@ def test_the_plan_and_its_beneficiary(jane):
         "kind": "person",
         "id": lisa["id"],
         "name": "Lisa Doe",
-        "birthYear": 2018,
+        "birthDate": "2018-10-20",
         "deleted": False,
     }
     assert p["planState"] == "Utah" and p["stateDeduction"] == "2410.00"

@@ -1,7 +1,7 @@
 /// <reference lib="deno.ns" />
 // The warnings that show only while their condition holds (requirements R3.12), at each data
 // point of their condition.
-import { ackNeeded, birthYearDiffers, keptUnderSeven, transferLotsLine } from '../app/warnings.js';
+import { ackNeeded, birthDateDiffers, keptUnderSeven, transferLotsLine } from '../app/warnings.js';
 import { Dec } from '../kit/dec.js';
 import { equal } from '../kit/tests/assert.js';
 
@@ -44,7 +44,7 @@ Deno.test('the lots moved in say what is missing: none typed, or a cost (S2.2)',
   equal(transferLotsLine([{ costBasis: Dec.parse('2400.00') }]), null, 'a cost as read');
 });
 
-Deno.test('the birth year differs only for A Different Person beside one here (S10.10.3)', () => {
+Deno.test('the birth date differs only for A Different Person beside one here (S10.10.3)', () => {
   const lisa = { id: 'Prsn_1', name: 'Lisa Doe' };
   /** @type {[unknown, boolean, boolean | null | undefined, boolean][]} */
   const cases = [
@@ -61,7 +61,7 @@ Deno.test('the birth year differs only for A Different Person beside one here (S
   ];
   for (const [clash, using, different, shown] of cases) {
     equal(
-      birthYearDiffers(clash, using, different),
+      birthDateDiffers(clash, using, different),
       shown,
       JSON.stringify([clash, using, different]),
     );

@@ -106,7 +106,7 @@ def test_the_gifts_line_is_the_years_budgets_of_every_plan_given_in(server, froz
     from edits import change
 
     c, _, _, b = setup_budget(server)
-    bob = make(c, "GfPln", name="Bob Lee", sex="male", birthMonth=5, birthDay=1,
+    bob = make(c, "GfPln", name="Bob Lee", sex="male", birthDate="2000-05-01",
                budget="60", budgetYear=2025).json()  # fmt: skip
     make(c, "GfPln", name="Emma Lee", sex="female", occasion="holiday", holiday="christmas",
          budget="130")  # fmt: skip

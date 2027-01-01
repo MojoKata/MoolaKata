@@ -574,9 +574,7 @@ def gift_plans(h: Household) -> dict:
             "GfPln",
             name="Lisa Doe",
             sex="female",
-            birthMonth=10,
-            birthDay=20,
-            birthYear=2018,
+            birthDate="2018-10-20",
             budget="600",
             notes="likes paints",
         )
@@ -715,9 +713,9 @@ def transactions(h: Household) -> dict:
         edit(c, "Docmt", f"/ui/api/documents/{document['id']}", date=f"{months_back(1)}-12",
              amount="6.40", payee="Blue Bottle", notes="with Lisa", tagIds=coffee, keep=True)
     )  # fmt: skip
-    # The admin's own person, born in 1979, retires: their birth year read from them (S10.10).
+    # The admin's own person, born in 1979, retires: their birth date read from them (S10.10).
     me = c.get("/ui/api/profile").json()["personId"]
-    saved(change(c, "Persn", c.get(f"/ui/api/persons/{me}").json(), birthYear=1979))
+    saved(change(c, "Persn", c.get(f"/ui/api/persons/{me}").json(), birthDate="1979-01-01"))
     retire = made(
         make(
             c,

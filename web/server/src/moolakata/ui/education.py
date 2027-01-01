@@ -37,7 +37,7 @@ class BeneficiaryOut(Model):
     kind: str  # person
     id: str
     name: str
-    birthYear: int | None
+    birthDate: dt.date | None
     deleted: bool = False
 
 
@@ -74,7 +74,7 @@ def _beneficiary_out(b: education.Beneficiary | None) -> BeneficiaryOut | None:
     if b is None:
         return None
     return BeneficiaryOut(
-        kind=b.kind, id=b.id, name=b.name, birthYear=b.birthYear, deleted=b.deleted
+        kind=b.kind, id=b.id, name=b.name, birthDate=b.birthDate, deleted=b.deleted
     )
 
 

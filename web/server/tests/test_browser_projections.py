@@ -371,7 +371,7 @@ def test_a_retirements_contributions_stop_at_an_age_or_a_date(browser, household
         assert choices(page, "#f-until") == [
             "At retirement", "At Admin's age", "On a date"]  # fmt: skip
         hint = page.locator(".field:has(#f-retirement-age) .hint")
-        assert hint.inner_text().startswith("Admin, born 1979")
+        assert hint.inner_text().startswith("Admin, born Jan 1, 1979")
         assert hint.locator("a").get_attribute("href") == "/ui/profile"
         choose(page, "#f-until", "age:0")
         _run(page, problems, refused="input-age-invalid")
@@ -525,11 +525,11 @@ def test_a_savings_target_and_an_education_goal_save_until_earlier(browser, hous
         assert options[0] == "When school starts" and options[1].endswith("'s age")
         choose(page, "#f-saving-until", "age")
         page.fill("#f-saving-until-age", "10")
-        # Their birth year isn't set: an age would be reached in no known year.
+        # Their birth date isn't set: an age would be reached in no known year.
         _run(
             page,
             problems,
-            refused="date-required-without-birth-year",
+            refused="date-required-without-birth-date",
             values={"name": "School kid"},
         )
         choose(page, "#f-saving-until", "date")
@@ -542,32 +542,32 @@ def test_a_savings_target_and_an_education_goal_save_until_earlier(browser, hous
         made(remove(h.c, "Persn", h.c.get(f"/ui/api/persons/{kid['id']}").json(), confirm=True))
 
 
-def test_a_new_retirement_without_a_birth_year_is_refused_at_who(browser, household):
-    """S6.2.1, S10.10, R3.11: a person's birth year is theirs in Profile: a new retirement
+def test_a_new_retirement_without_a_birth_date_is_refused_at_who(browser, household):
+    """S6.2.1, S10.10, R3.11: a person's birth date is theirs in Profile: a new retirement
     projection for one without it is refused at Who, naming them, never given another's."""
     h = household
     me = h.c.get("/ui/api/profile").json()
     person = h.c.get(f"/ui/api/persons/{me['personId']}").json()
-    born = person["birthYear"]
-    person = saved(change(h.c, "Persn", person, birthYear=None))
+    born = person["birthDate"]
+    person = saved(change(h.c, "Persn", person, birthDate=None))
     try:
         page, problems = signed_in(browser, h, "/ui/projections",
                                    'button:has-text("New Projection")')  # fmt: skip
         page.click('button:has-text("New Projection")')
         page.fill(".dialog #f-name", "No birth year")
         page.click('.dialog footer button:has-text("Save")')
-        words = msg.text("birth-year-unset", {"name": person["name"], "where": "profile"})
+        words = msg.text("birth-date-unset", {"name": person["name"], "where": "profile"})
         wait(page, f'.dialog .err:has-text("{words}")', problems)
         names = [x["name"] for x in h.c.get("/ui/api/projections").json()["items"]]
         assert "No birth year" not in names
         assert [x for x in problems if "422" not in x] == []
         page.close()
     finally:
-        saved(change(h.c, "Persn", person, birthYear=born))
+        saved(change(h.c, "Persn", person, birthDate=born))
 
 
-def test_a_birth_year_changed_in_profile_shows_in_the_projections_ages(browser, household):
-    """S6.2.1, S10.10: a projection names its people; their birth years are read from them,
+def test_a_birth_date_changed_in_profile_shows_in_the_projections_ages(browser, household):
+    """S6.2.1, S10.10: a projection names its people; their birth dates are read from them,
     so one changed shows in its ages without the projection being edited."""
     h = household
     p = _retire(h, "Live ages", 62)
@@ -576,17 +576,17 @@ def test_a_birth_year_changed_in_profile_shows_in_the_projections_ages(browser, 
     try:
         page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#f-until")
         hint = page.locator(".field:has(#f-retirement-age) .hint")
-        assert ", born 1979" in hint.inner_text()
+        assert ", born Jan 1, 1979" in hint.inner_text()
         assert "(2041)" in page.locator(".kpi").first.inner_text()
-        person = saved(change(h.c, "Persn", person, birthYear=1981))
+        person = saved(change(h.c, "Persn", person, birthDate="1981-01-01"))
         page.reload()
-        wait(page, ".field:has(#f-retirement-age) .hint:has-text(', born 1981')", problems)
+        wait(page, ".field:has(#f-retirement-age) .hint:has-text(', born Jan 1, 1981')", problems)
         assert "(2043)" in page.locator(".kpi").first.inner_text()
         assert _inputs(h, p) == p["inputs"], "the projection itself unchanged"
         assert problems == []
         page.close()
     finally:
-        saved(change(h.c, "Persn", person, birthYear=1979))
+        saved(change(h.c, "Persn", person, birthDate="1979-01-01"))
         _drop(h, p)
 
 
@@ -611,17 +611,17 @@ def test_a_blank_retirement_age_is_refused_and_default_fills_in_65(browser, hous
 
 def test_a_savings_target_saves_until_a_household_persons_age(browser, household):
     """S6.1.2: a savings target's saving stops at a household person's age (until Lisa is
-    10); one without a birth year is refused by name, and an age past the date is refused."""
+    10); one without a birth date is refused by name, and an age past the date is refused."""
     h = household
     p = _target(h, "Until Lisa", 100)
-    plan = made(make(h.c, "GfPln", name="Until Lisa", sex="female", birthYear=2018))
+    plan = made(make(h.c, "GfPln", name="Until Lisa", sex="female", birthDate="2018-01-01"))
     lisa = plan["receivers"][0]
     sam = made(make(h.c, "Persn", name="Until Sam", sex="male"))
     try:
         page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#f-saving-until")
         choose(page, "#f-saving-until", f"who:{sam['id']}")
         page.fill("#f-saving-until-age", "50")
-        _run(page, problems, refused="date-or-birth-year-required", values={"name": "Until Sam"})
+        _run(page, problems, refused="date-or-birth-date-required", values={"name": "Until Sam"})
         choose(page, "#f-saving-until", f"who:{lisa}")
         page.fill("#f-saving-until-age", "13")
         _run(page, problems, refused="until-after-target")
@@ -731,7 +731,7 @@ def test_a_couples_typed_tax_deferred_money_is_whose_it_is_chosen(browser, house
     """S6.5.1: for a couple, a typed amount's tax-deferred money has a Whose, the first
     person's at first; one person's has none."""
     h = household
-    partner = made(make(h.c, "Persn", name="Whose partner", sex="male", birthYear=1975))
+    partner = made(make(h.c, "Persn", name="Whose partner", sex="male", birthDate="1975-01-01"))
     p = _retire(h, "Whose", 62)
     me = h.c.get("/ui/api/profile").json()["personId"]
     couple = [{"personId": me, "retireAge": 62}, {"personId": partner["id"], "retireAge": 62}]

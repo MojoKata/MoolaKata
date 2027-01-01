@@ -20,7 +20,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from . import PROTOCOL, VERSION, signing, texts
+from . import VERSION, signing, tandem, texts
 from .keys import Pairing, fingerprint, unb64
 
 
@@ -32,8 +32,8 @@ class SlowAnswer(texts.Coded, TimeoutError):
     """An answer past the call's deadline, by its code and values."""
 
 
-# Where every call goes: the path carries the protocol (protocol §5).
-PATH = f"/connector/v{PROTOCOL}"
+# Where every call goes: no version in the path, each call naming its release (protocol §5).
+PATH = "/connector"
 MAX_ANSWER = 25 * 1024 * 1024  # what one answer may hold (S18.1.2)
 DEADLINE = 60  # seconds a whole call may take, an answer that trickles in included (S18.2.2)
 LOOPBACK_OK = os.environ.get("MOOLAKATA_CONNECTOR_DEV") == "1"  # a dev MoolaKata on localhost
@@ -250,8 +250,7 @@ class Server:
         call = signing.body_hash(payload)
         headers |= {
             "Content-Type": ctype or "application/json",
-            "MK-Conn-Protocol": str(PROTOCOL),
-            "MK-Conn-Version": VERSION,
+            tandem.HEADER: VERSION,
             # The hash the signature covers, so MoolaKata checks the signature before it reads
             # the body (protocol §3.1).
             "MK-Conn-Body-SHA256": call,
@@ -264,6 +263,9 @@ class Server:
         if not _signed(r.headers):
             raise _unsigned(r)
         signing.verify_answer(self.server_public, r.status, r.body, nonce, r.headers, me, call)
+        # MoolaKata of another release is answered no further, its refusal of this connector's
+        # calls too: they speak only to their own (protocol §5).
+        _release(r)
         if r.cert is not None and r.cert == p.cert_next and self.on_cert:
             self.on_cert(r.cert, None)  # the announced key is in use now
         if r.body and not r.typed_json():
@@ -283,6 +285,18 @@ class Server:
                 int(retry) if retry.isdigit() else 0,
             )
         return out
+
+
+def _release(r: Answer) -> None:
+    theirs = next((v for k, v in r.headers.items() if k.lower() == "mk-version"), None)
+    if tandem.same(theirs, VERSION):
+        return
+    theirs = (theirs or "none")[:40]
+    newer = "server" if tandem.newer(theirs, VERSION) else "connector"
+    said = texts.text(
+        "server-version-other", {"server": theirs, "connector": VERSION, "newer": newer}
+    )
+    raise ServerError("version-other", said, r.status)
 
 
 def _signed(headers) -> bool:
@@ -312,7 +326,9 @@ def _unsigned(r: Answer) -> ServerError:
 
 def hello(transport: Transport, address: str, pins=None) -> dict:
     try:
-        r = transport.request("GET", address.rstrip("/") + f"{PATH}/hello", {}, b"", pins=pins)
+        r = transport.request(
+            "GET", address.rstrip("/") + f"{PATH}/hello", {tandem.HEADER: VERSION}, b"", pins=pins
+        )
     except CertificateRefused as e:
         raise ServerError("certificate-changed", str(e)) from None
     try:
