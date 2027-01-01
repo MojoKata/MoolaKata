@@ -111,9 +111,9 @@ export function QuestionsHost() {
   const answer = one.answers.length === 1 ? one.answers[0].code : chosen[key];
   const { back, go } = buttonsOf(at, n);
   const [change, means] = split(one);
+  // Only while the question is answered: its button is off until then.
   const next = () => {
-    if (!answer) return;
-    const now = { ...chosen, [key]: answer };
+    const now = { ...chosen, [key]: /** @type {string} */ (answer) };
     setChosen(now);
     if (at < n - 1) return setAt(at + 1);
     finish(q.qs.map((x) => ({

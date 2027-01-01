@@ -66,6 +66,81 @@ Deno.test('the pieces carry each money value with its style, inside tags, plural
   );
 });
 
+// The project's other types, each style, as the server's words.py writes them (S17.3.11).
+const typed = formatter({
+  day: 'On {d, date, day}.',
+  month: 'In {d, date, month}.',
+  took: 'For {s, duration}.',
+  typed: 'Every {s, duration, typed}.',
+  longer: 'For {s, duration, long}.',
+  share: '{p, percent} of it.',
+  signedShare: '{p, percent, signed} of it.',
+  name: '{name}',
+  listed: 'Held: {l, list}.',
+  semicolon: 'Held: {l, list, semicolon}.',
+  spaced: 'Held: {l, list, spaced}.',
+});
+
+Deno.test('a day is written in its styles, as the server writes it', () => {
+  equal(typed.text('day', { d: '2026-10-14' }), 'On Oct 14.');
+  equal(typed.text('month', { d: '2026-10-14' }), 'In Oct 2026.');
+});
+
+Deno.test('a duration is said by the largest unit counting it twice, or as it is typed', () => {
+  equal(
+    [1, 119, 120, 7199, 7200, 172800].map((s) => typed.text('took', { s })),
+    [
+      'For 1 second.',
+      'For 119 seconds.',
+      'For 2 minutes.',
+      'For 119 minutes.',
+      'For 2 hours.',
+      'For 2 days.',
+    ],
+  );
+  equal(
+    [90061, 10080 * 60 + 60, 59, 0].map((s) => typed.text('typed', { s })),
+    ['Every 1d 1h 1m.', 'Every 1w 1m.', 'Every 0m.', 'Every 0m.'],
+  );
+  equal(refused(() => typed.text('longer', { s: 60 })) !== 'none', true, 'a style it has not');
+  for (const s of [-1, true, NaN, Infinity, 'soon']) {
+    equal(refused(() => typed.text('took', { s })) !== 'none', true, `${s} is no duration`);
+  }
+});
+
+Deno.test('a fraction is a whole percent, rounded half to even on its decimal digits', () => {
+  equal(
+    [0.405, 0.125, 0.135, 1, -0.05, 1e-7, '0.999'].map((p) => typed.text('share', { p })),
+    [
+      '40% of it.',
+      '12% of it.',
+      '14% of it.',
+      '100% of it.',
+      '−5% of it.',
+      '0% of it.',
+      '100% of it.',
+    ],
+  );
+  equal(refused(() => typed.text('signedShare', { p: 0.5 })) !== 'none', true, 'a style');
+  for (const p of [true, Infinity, 'half']) {
+    equal(refused(() => typed.text('share', { p })) !== 'none', true, `${p} is no fraction`);
+  }
+});
+
+Deno.test("a list's entries are said in the table's words, or from their pieces", () => {
+  const l = [
+    { code: 'name', values: { name: 'Ada' } },
+    { code: 'name', values: { name: 'Bo' } },
+    // An entry the server made, its words in pieces: a tag's words kept, a value's text.
+    { parts: ['Cy ', { tag: 'b', parts: ['and'] }, ' ', { value: 'n', text: 'Di' }] },
+  ];
+  equal(typed.text('listed', { l }), 'Held: Ada, Bo and Cy and Di.');
+  equal(typed.text('semicolon', { l }), 'Held: Ada; Bo; Cy and Di.');
+  equal(typed.text('listed', { l: l.slice(0, 1) }), 'Held: Ada.');
+  equal(typed.text('listed', { l: [] }), 'Held: .');
+  equal(refused(() => typed.text('spaced', { l })) !== 'none', true, 'a style it has not');
+});
+
 Deno.test("the browser's own table loads", () => {
   equal(typeof MESSAGES, 'object');
 });
