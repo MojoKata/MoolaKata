@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import Field
 from sqlalchemy import false, func, select
 
-from .. import access, activity, clock, exactjson, figures, valuation
+from .. import access, activity, clock, exactjson, figures, user_zones, valuation
 from ..access import Perms
 from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all, text_problems
 from ..ledger import expected, holdingcheck, reconcile
@@ -333,9 +333,10 @@ class NewReconciliation(Model):
 # ---------- shaping ----------
 
 
-def _check(body: AccountRecord, sent: set[str] | None = None) -> list[FieldError]:
+def _check(body: AccountRecord, today: dt.date, sent: set[str] | None = None) -> list[FieldError]:
     """A record's refusals: every field of a new account (`sent` None); of one changed, its
-    values, with its name and opening balance only when the change touches them."""
+    values, with its name and opening balance only when the change touches them. `today` is
+    the user's own, in their time zone (S14.9.5)."""
     errors = []
     new = sent is None
     named = new or "name" in sent
@@ -349,8 +350,10 @@ def _check(body: AccountRecord, sent: set[str] | None = None) -> list[FieldError
         errors.append(FieldError("lotMethod", "lot-method-invalid"))
     if body.keptBy is not None and (not body.keptBy or any(k not in KEPT_BY for k in body.keptBy)):
         errors.append(FieldError("keptBy", "kept-by-invalid"))
+    # An account is never closed on a day not come, in the closer's own today (R3.11,
+    # S14.9.5), as a return's filing date is judged.
     closed = body.closedOn
-    if closed is not None and closed > clock.today():
+    if closed is not None and closed > today:
         errors.append(FieldError("closedOn", "closed-in-future"))
     every = body.statementInterval
     if every is not None and every not in expected.INTERVALS:
@@ -950,10 +953,10 @@ def _anchor_create(ctx, record_id: str, body: AnchorRecord) -> None:
 def _anchor_editable(ctx, record_id: str) -> Anchor:
     an = ctx.s.get(Anchor, record_id)
     if an is None or an.deleted:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     access.account(ctx.s, ctx.caller.id, an.accountId, "write")
     if an.source != "typed":
-        raise refuse(None, "anchor-imported")
+        raise refuse(None, "balance-from-file-fixed")
     return an
 
 
@@ -1021,7 +1024,7 @@ def _recon_create(ctx, record_id: str, body: ReconciliationRecord) -> None:
 def _recon_editable(ctx, record_id: str) -> Reconciliation:
     r = ctx.s.get(Reconciliation, record_id)
     if r is None or r.deleted:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     access.account(ctx.s, ctx.caller.id, r.accountId, "write")
     return r
 
@@ -1039,7 +1042,7 @@ def _finish(ctx, r: Reconciliation) -> None:
     """The ticked transactions up to the statement's date are reconciled with it."""
     s, c = ctx.s, ctx.caller
     if _reconciliation_row(s, r).difference != 0:
-        raise refuse("finished", "not-balanced")
+        raise refuse("finished", "reconciliation-not-balanced")
     for t in s.scalars(
         ordered(
             select(Transaction).where(
@@ -1062,7 +1065,7 @@ def _finish(ctx, r: Reconciliation) -> None:
 def _recon_update(ctx, r: Reconciliation, body: ReconciliationRecord) -> None:
     current = _recon_current(ctx, r)
     if current["finished"]:
-        raise refuse(None, "reconciled")
+        raise refuse(None, "period-reconciled-fixed")
     if body.accountId != r.accountId:
         raise refuse("accountId", "reconciliation-fixed")
     r.statementDate, r.statementBalance = body.statementDate, body.statementBalance
@@ -1073,7 +1076,7 @@ def _recon_update(ctx, r: Reconciliation, body: ReconciliationRecord) -> None:
 
 def _recon_delete(ctx, r: Reconciliation) -> None:
     if r.finishedAt is not None:
-        raise refuse(None, "reconciled")
+        raise refuse(None, "period-reconciled-fixed")
     r.mark_deleted(ctx.caller.id)
 
 
@@ -1098,7 +1101,7 @@ save.register(
 
 
 def _account_create(ctx, record_id: str, body: AccountRecord) -> None:
-    refuse_all(_check(body))
+    refuse_all(_check(body, user_zones.today_of(ctx.s, ctx.caller.id)))
     a = _make(ctx.s, ctx.caller, body, record_id)
     # Every field `_make` doesn't set goes through the change's checks, so none sent is dropped.
     later = {
@@ -1143,7 +1146,7 @@ def _account_update(ctx, a: Account, body: AccountRecord) -> None:
     sent = {f for f in AccountRecord.model_fields if getattr(body, f) != current[f]}
     if "type" in sent:
         raise refuse("type", "type-fixed")
-    refuse_all(_check(body, sent))
+    refuse_all(_check(body, user_zones.today_of(ctx.s, ctx.caller.id), sent))
     p = access.account(ctx.s, ctx.caller.id, a.id, "write")[1]
     _change(ctx.s, ctx.caller, a, p, body, sent - set(WALLET_FIELDS))
     if "closedOn" in sent and body.closedOn is not None:
