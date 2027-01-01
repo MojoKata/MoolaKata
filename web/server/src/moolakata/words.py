@@ -17,10 +17,9 @@ The project's own types, written alike by the browser's `kit/words.js` (S12.3, S
     {d, date, day}           its day, no year: Oct 14
     {l, list}                entries, each a code and its values, joined: a, b and c
     {l, list, semicolon}     joined by semicolons: a; b; c
-    {s, duration}            a length of time, given in seconds, in words by its largest unit
-                             that counts it at least twice: 45 seconds, 15 minutes, 2 hours,
-                             3 days (`DURATION_UNITS`), the rest dropped
-    {s, duration, typed}     as it would be typed (S12.13): 1w 2d
+    {s, duration}            a length of time, given in seconds, in words exactly, in whole
+                             units largest first (`DURATION_UNITS`): 1 hour, 1 hour 30
+                             minutes, 2 days 4 hours, 52 weeks; a part of a second dropped
     {p, percent}             a fraction as a whole percent, half to even: 0.405 is 40%
 A reason a message gives as a value of its own (why a fetch failed, why a host is refused) is a
 list of one entry, `{why, list}`, so its words are the table's too (S17.3.11).
@@ -33,7 +32,7 @@ import json
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from . import duration, money, paths
+from . import money, paths
 from .messages import Messages, format_template, parse
 
 # The one message file of the four programs (S17.3.11).
@@ -91,10 +90,15 @@ def _list(value: Any, style: str | None) -> str:
     return joined_list([MESSAGES.format(e["code"], _given(e["values"])) for e in value], style)
 
 
-# A duration in words by the largest unit that counts it at least twice, from the largest:
-# (unit, its seconds). Below two minutes it is said in seconds.
-DURATION_UNITS = (("day", 86400), ("hour", 3600), ("minute", 60))
-DURATION_STYLES = (None, "typed")
+# A duration in words, exactly, in whole units largest first, each with its count (J4):
+# (unit, its seconds). None is *0 seconds*.
+DURATION_UNITS = (
+    ("week", 604800),
+    ("day", 86400),
+    ("hour", 3600),
+    ("minute", 60),
+    ("second", 1),
+)
 
 
 def _seconds(value: Any) -> Decimal:
@@ -107,17 +111,15 @@ def _seconds(value: Any) -> Decimal:
 
 
 def _duration(value: Any, style: str | None) -> str:
-    if style not in DURATION_STYLES:
+    if style is not None:
         raise ValueError(f"no duration style {style!r}")
-    s = _seconds(value)
-    if style == "typed":
-        return duration.format(dt.timedelta(minutes=int(s // 60)))
-    n, unit = int(s), "second"
+    left, said = int(_seconds(value)), []
     for name, size in DURATION_UNITS:
-        if s >= 2 * size:
-            n, unit = int(s // size), name
-            break
-    return f"{format_template('{n, number}', {'n': n})} {unit}{'' if n == 1 else 's'}"
+        if left >= size or (name == "second" and not said):
+            n, left = divmod(left, size)
+            shown = format_template("{n, number}", {"n": n})
+            said.append(f"{shown} {name}{'' if n == 1 else 's'}")
+    return " ".join(said)
 
 
 def _percent(value: Any, style: str | None) -> str:

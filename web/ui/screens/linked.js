@@ -196,7 +196,7 @@ function Frame({ id, st, reload, sub, subId, tab }) {
             : null}<span class="dim">synced ${ago(h.syncedAt)}</span> <span class="dim"
           >${msg.text('label.linked-unlocked', {
             by: st.unlockedBy,
-            locks: st.locksInSeconds || 0,
+            locks: st.locksAfterSeconds || 0,
           })}</span><span class="spacer"></span><button type="button" class="btn sm"
             disabled=${lock.busy} onClick=${() => lock.run().catch(() => {})}><${Icon}
               name="lock" /> Lock Now</button></div>

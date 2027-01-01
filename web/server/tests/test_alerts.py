@@ -95,7 +95,8 @@ def test_a_failing_source_alerts_admins_after_the_threshold(server, admin_client
     assert listed(admin_client)["open"] == [], "not before 48 hours"
     at(hours=39)
     opened = alerts.evaluate(server)
-    assert titles(opened) == [("alert.price-source-title", {"label": "Tiingo", "ago": 49 * 3600})]
+    # 49 hours, counted down to whole days (S12.11.1.1).
+    assert titles(opened) == [("alert.price-source-title", {"label": "Tiingo", "ago": 2 * 86400})]
     rows = listed(admin_client)["open"]
     assert rows[0]["forAdmins"] and rows[0]["link"] == "/ui/settings/prices"
     assert admin_client.get("/ui/api/badges").json() == {"alerts": 1}
@@ -438,7 +439,7 @@ def test_a_failing_check_holds_back_no_other_checks_source_alert(server, admin_c
     the price sources' check raised, still resolves when Tiingo answers again."""
     failing_source(server, ok_hours_ago=50)
     assert titles(alerts.evaluate(server)) == [
-        ("alert.price-source-title", {"label": "Tiingo", "ago": 50 * 3600})
+        ("alert.price-source-title", {"label": "Tiingo", "ago": 2 * 86400})
     ]
     set_source_error(server, None)
     with broken_check("linked_servers"):
@@ -704,20 +705,16 @@ def test_a_share_asked_90_days_ago_is_no_longer_raised(server, frozen):
 
 
 def test_a_failure_is_told_in_hours_below_two_days_and_in_whole_days_from_then():
-    """S12.11.1.1: *not reached for 30 hours*, *for 2 days*: hours below 48, whole days from
-    48 on, each counted down to the last one begun: a duration's value, its seconds, said
-    by the table's type."""
-    hours = [47, 47.99, 48, 71.99, 72]
+    """S12.11.1.1: *not reached for 1 day 6 hours*, *for 2 days*: whole hours below 48, whole
+    days from 48 on, each counted down to the last one begun: a duration's value, its seconds,
+    said exactly by the table's type."""
+    hours = [1.99, 2.5, 47, 47.99, 48, 71.99, 72]
     ago = [alerts._ago(dt.timedelta(hours=h)) for h in hours]
-    assert ago == [int(dt.timedelta(hours=h).total_seconds()) for h in hours]
-    assert [words.text("alert.price-source-title", {"label": "Tiingo", "ago": a})
-            for a in ago] == [
-        "Tiingo failing for 47 hours",
-        "Tiingo failing for 47 hours",
-        "Tiingo failing for 2 days",
-        "Tiingo failing for 2 days",
-        "Tiingo failing for 3 days",
-    ]  # fmt: skip
+    assert ago == [7140, 7200, 47 * 3600, 47 * 3600, 2 * 86400, 2 * 86400, 3 * 86400]
+    assert alerts._ago(dt.timedelta(seconds=119.5)) == 119, "seconds below 2 minutes"
+    assert words.text("alert.price-source-title", {"label": "Tiingo", "ago": ago[2]}) == (
+        "Tiingo failing for 1 day 23 hours"
+    )
 
 
 def test_clearing_a_cause_resolves_its_open_alert_only(server, frozen):
@@ -976,7 +973,7 @@ def test_a_cause_with_a_delay_opens_its_alert_once_it_has_held_that_long(server,
     assert alerts.evaluate(server) == []
     (a,) = _stored(server)
     assert (told(alerts.title_of(a)), a.openedAt) == (
-        ("alert.price-source-title", {"label": "Tiingo", "ago": 47 * 3600 + 59 * 60}),
+        ("alert.price-source-title", {"label": "Tiingo", "ago": 47 * 3600}),
         None,
     )
     at(hours=38)

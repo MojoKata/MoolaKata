@@ -75,9 +75,10 @@ export const KINDS = {
     numeric: true,
     read: (t) => (/^-?\d+$/.test(t) ? null : text('whole-unread')),
   },
+  // Digits and the units' names, with spaces, commas or "and" between them (S12.13).
   duration: {
-    chars: /[0-9dwhm ]/i,
-    takes: ['Digits', 'w', 'd', 'h', 'm', 'spaces'],
+    chars: /[0-9a-z ,]/i,
+    takes: ['Digits', 'letters', 'commas', 'spaces'],
     read: (t) => {
       const d = parseDuration(t);
       return 'error' in d ? d.error : null;
@@ -212,14 +213,18 @@ function bounded(k, b, t, format, now) {
     return null;
   }
   if (k.minutes) {
-    // A duration's bounds are durations, named as they are typed: "At most 1w." (S12.13).
+    // A duration's bounds are durations, said in words (*Value must be at most 1 week*) as
+    // the server's settings refuse them (settings.py), so a field says one thing however it
+    // is caught (S12.13, S16).
     const v = Number(k.minutes(t));
-    if (b.min != null && v < Number(k.minutes(String(b.min)))) {
-      return text('value-below-min', { min: String(b.min) });
+    const least = b.min != null ? Number(k.minutes(String(b.min))) : null;
+    if (least != null && v < least) {
+      return text('setting-duration-too-small', { least: least * 60 });
     }
     const most = b.max ?? b.atMost;
-    if (most != null && v > Number(k.minutes(String(most)))) {
-      return text('value-above-max', { max: String(most) });
+    const longest = most != null ? Number(k.minutes(String(most))) : null;
+    if (longest != null && v > longest) {
+      return text('setting-duration-too-large', { most: longest * 60 });
     }
     return null;
   }

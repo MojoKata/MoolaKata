@@ -6,9 +6,9 @@
 // types are written as the server's words.py writes them, so both make the same words:
 // {a, money} ($1,234.50; styles whole, signed, signed-whole), {d, date} (Oct 14, 2026; style
 // month, Oct 2026; style day, Oct 14), {l, list} (entries, each a code and its values: a, b
-// and c; style semicolon, a; b; c), {s, duration} (seconds in words by their largest unit
-// counted at least twice: 15 minutes, 2 hours, 3 days; style typed, 1w 2d) and {p, percent}
-// (a fraction as a whole percent: 0.4 is 40%).
+// and c; style semicolon, a; b; c), {s, duration} (seconds in words exactly, in whole units
+// largest first: 1 hour, 1 hour 30 minutes, 2 days 4 hours) and {p, percent} (a fraction as a
+// whole percent: 0.4 is 40%).
 import './messages.js';
 import TABLE from './messages.json' with { type: 'json' };
 import { date, money } from './format.js';
@@ -37,11 +37,15 @@ function dateText(value, style) {
   return style === 'month' ? text.replace(/ \d+,/, '') : text;
 }
 
-// A duration in words by the largest unit that counts it at least twice, as the server's
-// DURATION_UNITS: below two minutes it is said in seconds.
-const DURATION_UNITS = /** @type {const} */ ([['day', 86400], ['hour', 3600], ['minute', 60]]);
-// A duration as it is typed (S12.13), as kit/duration.js writes it, by its units' minutes.
-const TYPED = /** @type {const} */ ([['w', 10080], ['d', 1440], ['h', 60], ['m', 1]]);
+// A duration in words, exactly, in whole units largest first, each with its count, as the
+// server's DURATION_UNITS (J4). None is "0 seconds".
+const DURATION_UNITS = /** @type {const} */ ([
+  ['week', 604800],
+  ['day', 86400],
+  ['hour', 3600],
+  ['minute', 60],
+  ['second', 1],
+]);
 
 /** @param {any} value @returns {number} */
 function seconds(value) {
@@ -54,30 +58,19 @@ function seconds(value) {
 
 /** @param {any} value @param {string | undefined} style */
 function durationText(value, style) {
-  if (style !== undefined && style !== 'typed') {
+  if (style !== undefined) {
     throw new lib.MessageError(`no duration style ${JSON.stringify(style)}`);
   }
-  const s = seconds(value);
-  if (style === 'typed') {
-    let left = Math.floor(s / 60);
-    const parts = [];
-    for (const [unit, size] of TYPED) {
-      if (left >= size) {
-        parts.push(`${Math.floor(left / size)}${unit}`);
-        left %= size;
-      }
-    }
-    return parts.join(' ') || '0m';
-  }
-  let n = Math.trunc(s), unit = 'second';
+  let left = Math.trunc(seconds(value));
+  const said = [];
   for (const [name, size] of DURATION_UNITS) {
-    if (s >= 2 * size) {
-      n = Math.floor(s / size);
-      unit = name;
-      break;
+    if (left >= size || (name === 'second' && !said.length)) {
+      const n = Math.floor(left / size);
+      left %= size;
+      said.push(`${lib.formatTemplate('{n, number}', { n })} ${name}${n === 1 ? '' : 's'}`);
     }
   }
-  return `${lib.formatTemplate('{n, number}', { n })} ${unit}${n === 1 ? '' : 's'}`;
+  return said.join(' ');
 }
 
 /**

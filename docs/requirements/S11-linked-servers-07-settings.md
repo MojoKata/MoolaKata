@@ -48,7 +48,8 @@
       (S12.11.1), the changes waiting to be applied (*inbox full* at the inbox's cap, with
       each step applying them still needs, an unlock and a worker for the source's release, or
       that its worker couldn't apply them, S11.9.5.4), when its access key was made and by
-      whom, whether it is unlocked (by whom, and when it will lock), and the source's release
+      whom, whether it is unlocked (by whom, and when it will lock, counted down to the minute:
+      *by Jane · locks in 29 minutes unused*, S12.13.1), and the source's release
       with whether this server can draw it (*Version 1.6.0 · ready*, or what's missing, and
       the notice for a release more than 12 months old, S11.10.4, S11.10.5, and a **dev**
       pill for a copy an unattested build draws, S11.10.2.3). The copy's release is checked

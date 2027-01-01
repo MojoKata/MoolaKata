@@ -44,6 +44,8 @@ def test_a_locked_copy_refuses_words_that_arent_its_key_then_opens(page, link):
     page.fill("#f-access-key", words())
     open_.click()
     page.wait_for_selector(".peer-strip")
+    # The words are the point here: the setting it locks after, in words (S11.9.4.5, J2).
+    expect(page.locator(".peer-strip")).to_contain_text("locks after 1 hour unused")
     page.problems[:] = [p for p in page.problems if "/unlock" not in p]
     assert page.problems == []
 
@@ -374,9 +376,7 @@ def test_a_person_shared_on_their_own_shows_their_birth_date_or_who_shared_them(
     try:
         visit(page, f"/ui/linked/{link}/gifts")
         card = page.locator(".content .card", has=page.locator("h3", has_text="People Shared"))
-        expect(card.locator(".list-item", has_text="Ada Doe")).to_contain_text(
-            "born Mar 14, 1950"
-        )
+        expect(card.locator(".list-item", has_text="Ada Doe")).to_contain_text("born Mar 14, 1950")
         expect(card.locator(".list-item", has_text="Bo Doe")).to_contain_text(
             "shared by Candace Doe"
         )

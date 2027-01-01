@@ -5556,6 +5556,17 @@
             ],
             "title": "Inboxfull"
           },
+          "locksAfterSeconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locksafterseconds"
+          },
           "locksInSeconds": {
             "anyOf": [
               {

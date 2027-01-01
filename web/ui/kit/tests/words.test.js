@@ -3,6 +3,7 @@
 // types written as the server writes them ({a, money} in its styles, {d, date}), and the words
 // in pieces, each money piece with its style, through tags, plurals and selects alike.
 import { equal } from './assert.js';
+import DURATIONS from '../duration-cases.json' with { type: 'json' };
 import { formatter, MESSAGES } from '../words.js';
 
 const f = formatter({
@@ -86,23 +87,13 @@ Deno.test('a day is written in its styles, as the server writes it', () => {
   equal(typed.text('month', { d: '2026-10-14' }), 'In Oct 2026.');
 });
 
-Deno.test('a duration is said by the largest unit counting it twice, or as it is typed', () => {
-  equal(
-    [1, 119, 120, 7199, 7200, 172800].map((s) => typed.text('took', { s })),
-    [
-      'For 1 second.',
-      'For 119 seconds.',
-      'For 2 minutes.',
-      'For 119 minutes.',
-      'For 2 hours.',
-      'For 2 days.',
-    ],
-  );
-  equal(
-    [90061, 10080 * 60 + 60, 59, 0].map((s) => typed.text('typed', { s })),
-    ['Every 1d 1h 1m.', 'Every 1w 1m.', 'Every 0m.', 'Every 0m.'],
-  );
-  equal(refused(() => typed.text('longer', { s: 60 })) !== 'none', true, 'a style it has not');
+Deno.test('a duration is said exactly, in whole units largest first, as the server says it', () => {
+  for (const c of DURATIONS.words) {
+    equal(typed.text('took', { s: c.seconds }), `For ${c.words}.`);
+  }
+  for (const style of ['typed', 'longer']) {
+    equal(refused(() => typed.text(style, { s: 60 })) !== 'none', true, `no ${style} style`);
+  }
   for (const s of [-1, true, NaN, Infinity, 'soon']) {
     equal(refused(() => typed.text('took', { s })) !== 'none', true, `${s} is no duration`);
   }
