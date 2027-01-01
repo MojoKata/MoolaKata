@@ -11,9 +11,10 @@ import time
 import pytest
 from conftest import ADMIN_PW, NUDGES, ORIGIN, make_user, new_client, sign_in, stale
 from edits import save_settings
+from kept_words import told
 from sqlalchemy import select
 
-from moolakata import alerts, clock, exactjson, ids, settings
+from moolakata import alerts, clock, exactjson, ids, said, settings
 from moolakata import words as msg
 from moolakata.connector import PROTOCOL, manage
 from moolakata.ids import SYSTEM
@@ -410,7 +411,7 @@ def test_the_status_key_says_only_that_the_connector_is_locked(server, paired, a
     assert view["locked"] is True and view["page"] == "https://c.lan:37374"
     with server.db.read(unscoped="test") as s:
         c = s.get(Connection, cid)
-        assert c.state == "new" and c.message is None and c.signInAddress is None
+        assert c.state == "new" and c.messageCode is None and c.signInAddress is None
     for path, body in (
         (f"/connector/v1/connections/{cid}/credential/taken", {}),
         (f"/connector/v1/connections/{cid}/sign-in",
@@ -874,7 +875,8 @@ def test_a_report_updates_connections_and_answers_with_the_work_waiting(server, 
     view = admin.get("/ui/api/settings/connector").json()
     assert view["locked"] is False and view["lastReportAt"]
     (shown,) = view["connections"]
-    assert shown["state"] == "ok" and shown["message"] == "14 new" and shown["lastRunAdded"] == 14
+    assert shown["state"] == "ok" and shown["lastRunAdded"] == 14
+    assert told(shown["message"]) == ("said-words", {"words": "14 new"})
     assert shown["institutionAccounts"] == [
         {"name": "Individual", "last4": "4417"},
         {"name": "Rollover IRA", "last4": "0921"},
@@ -1025,6 +1027,7 @@ def test_settings_connector_shows_who_paired_it_and_its_live_connections_whole_i
     assert _when(shown.pop("createdAt")) == made[later]
     assert shown.pop("version") >= 1
     assert _when(shown.pop("lastRunAt")) == dt.datetime(2026, 10, 15, 5, 40, 12, tzinfo=dt.UTC)
+    assert told(shown.pop("message")) == ("said-words", {"words": "Sign in again"})
     assert shown == {
         "id": later,
         "ownerId": jane,
@@ -1032,7 +1035,6 @@ def test_settings_connector_shows_who_paired_it_and_its_live_connections_whole_i
         "driver": "schwab",
         "label": "Jane's Schwab login",
         "state": "needs-sign-in",
-        "message": "Sign in again",
         "lastRunAdded": 3,
         "institutionAccounts": [{"name": "Individual", "last4": "4417"}],
         "accounts": [
@@ -1224,7 +1226,9 @@ def test_a_posted_loan_file_leaves_out_and_keeps_rows_before_the_loan_starts(ser
         imp = s.query(Import).filter_by(accountId=aid).one()
         [kept] = s.query(ImportLeftOut).filter_by(importId=imp.id).all()
     assert (kept.date, kept.amount, kept.payee) == (dt.date(2025, 12, 15), 500, "SERVICER")
-    assert kept.reason == msg.text("date-before-loan", {"what": "payment", "start": "2026-01-01"})
+    assert told(said.read(kept, "reason")) == (
+        "date-before-loan", {"what": "payment", "start": "2026-01-01"}
+    )  # fmt: skip
     alerts.evaluate(server)
     c = sign_in(server, "jane")
     got = [a for a in c.get("/ui/api/alerts").json()["open"] if a["kind"] == "import-left-out"]
@@ -1505,18 +1509,22 @@ def test_pairing_and_unpairing_need_the_password_again(server, admin, monkeypatc
 def test_the_connector_alerts_admins_when_locked_or_silent(server, paired, admin, frozen_clock):
     paired.call("/connector/v1/report", {"locked": True, "connections": []})
     alerts.evaluate(server)
-    titles = [a["title"] for a in admin.get("/ui/api/alerts").json()["open"]]
-    assert "The connector is locked" in titles
+    titles = [told(a["title"]) for a in admin.get("/ui/api/alerts").json()["open"]]
+    assert ("alert-connector-locked-title", {}) in titles
     paired.call("/connector/v1/report", {"locked": False, "connections": []})
     alerts.evaluate(server)
     open_ = admin.get("/ui/api/alerts").json()["open"]
-    assert not any("Connector" in a["title"] for a in open_)
+    assert not any(a["title"]["code"].startswith("alert-connector-") for a in open_)
     clock.fix(clock.now() + dt.timedelta(minutes=16))
     alerts.evaluate(server)
     open_ = admin.get("/ui/api/alerts").json()["open"]
-    assert any(a["title"] == "The connector has not been heard from" for a in open_)
+    assert ("alert-connector-silent-title", {}) in [told(a["title"]) for a in open_]
     view = admin.get("/ui/api/settings/connector").json()
     assert view["silentForSeconds"] and view["silentForSeconds"] >= 60
+
+
+# The alert of Jane's Connection needing a sign-in, by its title's code and values (S12.11).
+NEEDS_SIGN_IN = ("alert-connection-title", {"label": "Jane's Schwab login", "needs": "yes"})
 
 
 def test_a_connection_that_needs_a_sign_in_alerts_its_owner_and_admins(server, paired, admin):
@@ -1532,12 +1540,13 @@ def test_a_connection_that_needs_a_sign_in_alerts_its_owner_and_admins(server, p
     alerts.evaluate(server)
     c = sign_in(server, "jane")
     mine = c.get("/ui/api/alerts").json()["open"]
-    assert [a["title"] for a in mine] == ["Jane's Schwab login needs a sign-in"]
-    assert mine[0]["fix"] == "Sign In Again" and mine[0]["about"] == "Connection · weekly"
+    assert [told(a["title"]) for a in mine] == [NEEDS_SIGN_IN]
+    assert mine[0]["fix"] == "Sign In Again"
+    assert told(mine[0]["about"]) == ("alert-connection-about", {"why": "weekly"})
     # S12.11.1.1: the admins' copy names whose Connection it is.
     theirs = admin.get("/ui/api/alerts").json()["open"]
-    (a,) = [a for a in theirs if a["title"] == "Jane's Schwab login needs a sign-in"]
-    assert a["about"] == "Connection · Jane's · weekly"
+    (a,) = [a for a in theirs if told(a["title"]) == NEEDS_SIGN_IN]
+    assert told(a["about"]) == ("alert-connection-admins-about", {"owner": "Jane", "why": "weekly"})
 
 
 def test_an_admin_who_owns_the_connection_is_alerted_once(server, paired, admin):
@@ -1554,16 +1563,18 @@ def test_an_admin_who_owns_the_connection_is_alerted_once(server, paired, admin)
         },
     )
     opened = alerts.evaluate(server)
-    mine = [a for a in admin.get("/ui/api/alerts").json()["open"] if "sign-in" in a["title"]]
-    assert [(a["title"], a["fix"]) for a in mine] == [
-        ("Jane's Schwab login needs a sign-in", "Sign In Again")
-    ]
+
+    def sign_ins(alerts_):
+        return [a for a in alerts_ if told(a["title"]) == NEEDS_SIGN_IN]
+
+    mine = sign_ins(admin.get("/ui/api/alerts").json()["open"])
+    assert [a["fix"] for a in mine] == ["Sign In Again"]
     other = sign_in(server, "root2")
-    theirs = [a for a in other.get("/ui/api/alerts").json()["open"] if "sign-in" in a["title"]]
+    theirs = sign_ins(other.get("/ui/api/alerts").json()["open"])
     assert [a["fix"] for a in theirs] == ["Connector Settings"]
     with server.db.read(unscoped="test") as s:
-        told = sorted(u.username for a in opened for u in alerts.recipients(s, a))
-    assert told == sorted([me["username"], "root2"])
+        reached = sorted(u.username for a in opened for u in alerts.recipients(s, a))
+    assert reached == sorted([me["username"], "root2"])
 
 
 @pytest.fixture
@@ -1940,7 +1951,10 @@ def test_a_reports_entries_are_each_read_on_their_own_and_each_live_one_answered
     out = paired.call("/connector/v1/report", {"locked": False, "connections": reps}).json()
     with server.db.read(unscoped="test") as s:
         c = s.get(Connection, live)
-        assert (c.state, c.message) == ("failing", "no")
+        assert (c.state, told(said.read(c, "message"))) == (
+            "failing",
+            ("said-words", {"words": "no"}),
+        )
         at = c.sealedAt.isoformat()
         assert s.get(Connection, gone).state == "removed"
     assert out == {
@@ -1972,7 +1986,7 @@ def test_a_reported_message_keeps_200_characters_and_a_sign_in_address_under_200
         paired.call("/connector/v1/report", {"locked": False, "connections": [rep]})
         with server.db.read(unscoped="test") as s:
             c = s.get(Connection, cid)
-            assert c.message == "w" * 200
+            assert said.read_text(c, "message") == "w" * 200
             assert c.signInAddress == (address if kept else None), length
 
 
@@ -2080,22 +2094,25 @@ def test_credentials_taken_drop_the_box_and_a_connection_waiting_on_them_is_ok(s
     assert r.status_code == 200, r.text
     with server.db.tx(unscoped="test") as s:
         c = s.get(Connection, failing)
-        c.state, c.message = "failing", "bad password"
+        c.state = "failing"
+        said.keep(c, "message", said.given("bad password"))
 
     def kept(cid: str) -> tuple:
         with server.db.read(unscoped="test") as s:
             c = s.get(Connection, cid)
-            return c.state, c.message, c.sealedCredential, c.sealedAt, c.signInAddress
+            message = told(said.read(c, "message"))
+            return c.state, message, c.sealedCredential, c.sealedAt, c.signInAddress
 
     state, message, _, at, address = kept(waiting)
-    assert (state, message, address) == ("needs-sign-in", "sign in at the institution's page", page)
+    assert (state, message, address) == ("needs-sign-in", ("said-connection-sign-in", {}), page)
     for cid in (new, waiting, failing):
         at = kept(cid)[3].isoformat()
         r = paired.call(f"/connector/v1/connections/{cid}/credential/taken", {"sealedAt": at})
         assert r.status_code == 200 and r.json() == {"ok": True}, r.text
-    assert kept(new) == ("ok", "credentials received", None, None, None)
-    assert kept(waiting) == ("ok", "credentials received", None, None, None)
-    assert kept(failing) == ("failing", "bad password", None, None, None)
+    received = ("said-connection-credentials", {})
+    assert kept(new) == ("ok", received, None, None, None)
+    assert kept(waiting) == ("ok", received, None, None, None)
+    assert kept(failing) == ("failing", ("said-words", {"words": "bad password"}), None, None, None)
 
 
 def test_a_connector_reaches_only_its_own_live_connections(server, paired):

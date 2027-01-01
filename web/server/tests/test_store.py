@@ -344,13 +344,13 @@ def _a_price_source(s):
     from moolakata.store.entities.prices import PriceSource
 
     src = PriceSource(createdById=SYSTEM, id=ids.new_id("Src"), name="counted-test", enabled=True)
-    return src, "lastError", ("refused", "timed out")
+    return src, "lastErrorText", ("refused", "timed out")
 
 
 def _a_link_row(s):
     from moolakata.store.entities.links import Link
 
-    return s.get(Link, _a_link(s)), "lastError", ("unreachable", "refused")
+    return s.get(Link, _a_link(s)), "lastErrorText", ("unreachable", "refused")
 
 
 def _a_connector(s):
@@ -570,7 +570,7 @@ def _persons(s, owner: str, prefix: str):
     if prefix == "Src":
         return PriceSource(
             createdById=SYSTEM, id=ids.new_id("Src"), name="tiingo", enabled=True
-        ), "lastError"
+        ), "lastErrorText"
     if prefix == "Setng":
         return Setting(
             updatedById=SYSTEM, id=ids.new_id("Setng"), key="householdName", value='"Home"'
@@ -585,7 +585,7 @@ def _persons(s, owner: str, prefix: str):
             id=ids.new_id("Conn"), ownerId=owner, connectorId=connector.id, driver="folder",
             label="Bank", state="ok",
         )  # fmt: skip
-        return row, "message"
+        return row, "messageText"
     acct = Account(id=ids.new_id("Acct"), ownerId=owner, name="Checking", type="checking")
     s.add(acct)
     s.flush()

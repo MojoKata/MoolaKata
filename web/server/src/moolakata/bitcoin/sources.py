@@ -20,7 +20,8 @@ from dataclasses import dataclass, field
 
 import httpx
 
-from .. import clock
+from .. import clock, words
+from ..said import Reason, Said, entry_of
 from ..tasks import TaskError
 
 SAT = 100_000_000
@@ -42,17 +43,18 @@ FINGERPRINT = re.compile(r"[0-9a-f]{64}")
 CREDENTIAL = "bitcoinPassword"
 
 
-class SourceError(TaskError):
+class SourceError(Reason, TaskError):
     """The explorer or node, or Courier, couldn't answer: the message says what to fix, and
-    never names an address or an amount."""
+    never names an address or an amount; a reason of the table's, by its code and values
+    (S17.3.11)."""
 
 
 class CertificateChanged(SourceError):
     """An Electrum server presented a certificate other than the one trusted (S1.6.2.4), or
     none is trusted yet: refused until an admin confirms the one it shows."""
 
-    def __init__(self, message: str, sha256: str):
-        super().__init__(message)
+    def __init__(self, sha256: str, code: str = "said-bitcoin-certificate-changed", **values):
+        super().__init__(code, **values)
         self.sha256 = sha256
 
 
@@ -61,7 +63,7 @@ class WaitsForCourier(SourceError):
     (S19.10.3)."""
 
     def __init__(self) -> None:
-        super().__init__("Courier is not paired: pair it in Settings › Courier.")
+        super().__init__("said-bitcoin-courier-unpaired")
 
 
 @dataclass
@@ -129,31 +131,32 @@ def norm(address: str) -> str:
 # ---------- Courier's answer, checked
 
 
-def _invalid(why: str) -> SourceError:
-    return SourceError(f"Courier's answer could not be used: {why}.")
+def _invalid(code: str, **values) -> SourceError:
+    """Courier's answer that fails a check, the check's reason an entry of the table's."""
+    return SourceError("said-bitcoin-answer-unusable", why=[words.entry(code, **values)])
 
 
-def _int(v, low: int, high: int, what: str) -> int:
+def _int(v, low: int, high: int, code: str) -> int:
     if isinstance(v, bool) or not isinstance(v, int) or not low <= v <= high:
-        raise _invalid(what)
+        raise _invalid(code)
     return v
 
 
 def _side(items, what: str, inputs: bool) -> list[tuple[str | None, int | None]]:
     if not isinstance(items, list) or len(items) > 100_000:
-        raise _invalid(f"a transaction's {what} are not a list")
+        raise _invalid("said-bitcoin-side-not-list", side=what)
     out = []
     for x in items:
         if not isinstance(x, dict):
-            raise _invalid(f"a transaction's {what} are not a list")
+            raise _invalid("said-bitcoin-side-not-list", side=what)
         a, sats = x.get("address"), x.get("sats")
         if a is not None and not (isinstance(a, str) and 0 < len(a) <= 100):
-            raise _invalid("an address is not text")
+            raise _invalid("said-bitcoin-address-not-text")
         if sats is None and (not inputs or a is not None):
             # An output always says its amount; an input that names its address does too.
-            raise _invalid("an amount is missing")
+            raise _invalid("said-bitcoin-amount-missing")
         if sats is not None:
-            _int(sats, 0, MAX_SATS, "an amount is not whole sats of at most 21 million bitcoin")
+            _int(sats, 0, MAX_SATS, "said-bitcoin-amount")
         out.append((norm(a) if a is not None else None, sats))
     return out
 
@@ -177,13 +180,13 @@ class Read:
 
         def side(a: list, b: list) -> list:
             if len(a) != len(b):
-                raise _invalid("a transaction read twice is not the same")
+                raise _invalid("said-bitcoin-read-twice")
             out = []
             for (x_addr, x_sats), (y_addr, y_sats) in zip(a, b, strict=True):
                 if None not in (x_addr, y_addr) and x_addr != y_addr:
-                    raise _invalid("a transaction read twice is not the same")
+                    raise _invalid("said-bitcoin-read-twice")
                 if None not in (x_sats, y_sats) and x_sats != y_sats:
-                    raise _invalid("a transaction read twice is not the same")
+                    raise _invalid("said-bitcoin-read-twice")
                 out.append((x_addr or y_addr, x_sats if x_sats is not None else y_sats))
             return out
 
@@ -202,25 +205,25 @@ def check(answer: dict, asked: list[str]) -> tuple[int, dict[str, Read], set[str
     """Courier's answer to one batch, checked field by field (S19.7.2): the chain's height,
     each transaction by its txid, and the addresses asked that it found used."""
     if not isinstance(answer, dict):
-        raise _invalid("it is not an object")
-    height = _int(answer.get("height"), 0, 10**8, "the chain's height is not a number")
+        raise _invalid("said-bitcoin-not-object")
+    height = _int(answer.get("height"), 0, 10**8, "said-bitcoin-height")
     by_address, txs = answer.get("addresses"), answer.get("transactions")
     if not isinstance(by_address, dict) or not isinstance(txs, dict):
-        raise _invalid("it does not list addresses and transactions")
+        raise _invalid("said-bitcoin-unlisted")
     wanted = {norm(a) for a in asked}
     latest = clock.now().timestamp() + 2 * 3600
     out: dict[str, Read] = {}
     for txid, t in txs.items():
         if not isinstance(txid, str) or not TXID.fullmatch(txid) or not isinstance(t, dict):
-            raise _invalid("a txid is not 64 hex digits")
+            raise _invalid("said-bitcoin-txid")
         h, when = t.get("height"), t.get("time")
         if h is not None:
-            h = _int(h, 0, height, "a block is past the chain's height")
+            h = _int(h, 0, height, "said-bitcoin-block-past")
         if when is not None:
-            when = _int(when, GENESIS, int(latest), "a block's time is not one of the chain's")
+            when = _int(when, GENESIS, int(latest), "said-bitcoin-block-time")
         fee = t.get("fee")
         if fee is not None:
-            fee = _int(fee, 0, MAX_SATS, "a fee is not whole sats")
+            fee = _int(fee, 0, MAX_SATS, "said-bitcoin-fee")
         out[txid] = Read(
             h,
             when,
@@ -232,16 +235,16 @@ def check(answer: dict, asked: list[str]) -> tuple[int, dict[str, Read], set[str
     used: set[str] = set()
     for a, ids in by_address.items():
         if not isinstance(a, str) or norm(a) not in wanted:
-            raise _invalid("it names an address that was not asked about")
+            raise _invalid("said-bitcoin-address-unasked")
         if not isinstance(ids, list):
-            raise _invalid("an address's transactions are not a list")
+            raise _invalid("said-bitcoin-address-txs")
         for txid in ids:
             if txid not in out or norm(a) not in out[txid].names():
-                raise _invalid("an address is listed with a transaction that does not touch it")
+                raise _invalid("said-bitcoin-tx-untouched")
             listed.add(txid)
             used.add(norm(a))
     if set(out) - listed:
-        raise _invalid("a transaction is listed under none of the addresses asked about")
+        raise _invalid("said-bitcoin-tx-unlisted")
     return height, out, used
 
 
@@ -302,28 +305,25 @@ class CourierSource:
             raise _refused(e) from None
         return out
 
-    def test(self) -> str:
+    def test(self) -> Said:
         """Settings › Bitcoin's **Test**: the chain's height, and an Electrum server's
-        certificate (S1.6.2.4, S1.6.2.5)."""
+        certificate (S1.6.2.4, S1.6.2.5), in the table's words (S17.3.11)."""
         out = self._call({"source": self.cfg.body(self.wallet), "test": True})
         if not isinstance(out, dict):
-            raise _invalid("it is not an object")
-        height = _int(out.get("height"), 0, 10**8, "the chain's height is not a number")
+            raise _invalid("said-bitcoin-not-object")
+        height = _int(out.get("height"), 0, 10**8, "said-bitcoin-height")
+        kind = {"electrum": "electrum", "esplora": "esplora", "bitcoinNode": "node"}
+        values = {"server": kind.get(self.cfg.kind, "stub"), "height": height, "named": "no",
+                  "name": "", "certificate": "none", "sha": ""}  # fmt: skip
         if self.cfg.kind == "electrum":
             name = out.get("server")
-            name = name[:100] if isinstance(name, str) and name.isprintable() else None
-            text = f"{name or 'The Electrum server'} answered: block {height:,}"
+            if isinstance(name, str) and name.isprintable() and name[:100]:
+                values |= {"named": "yes", "name": name[:100]}  # as it names itself
             seen = out.get("certificate")
             if self.cfg.tls and isinstance(seen, str) and FINGERPRINT.fullmatch(seen):
                 trusted = seen == (self.cfg.certSha256 or "").lower()
-                text += f" · certificate SHA-256 {seen}" + (
-                    "" if trusted else " (not trusted yet: confirm it)"
-                )
-            return text
-        name = {"esplora": "Esplora", "bitcoinNode": "The Bitcoin node"}.get(
-            self.cfg.kind, "The stub source"
-        )
-        return f"{name} answered: block {height:,}"
+                values |= {"certificate": "trusted" if trusted else "untrusted", "sha": seen}
+        return Said("said-bitcoin-answered", values)
 
     def history(self, addresses: list[str]) -> list[Tx]:
         """The transactions of a wallet whose addresses are these: those not yet sent are
@@ -348,17 +348,17 @@ def _refused(e) -> SourceError:
     if e.code == "certificate-changed":
         seen = detail.get("certificate")
         seen = seen if isinstance(seen, str) and FINGERPRINT.fullmatch(seen) else ""
-        return CertificateChanged(
-            e.message[:300] or "The Electrum server's certificate changed.", seen
-        )
+        if e.message[:300]:
+            return CertificateChanged(seen, "said-words", words=e.message[:300])
+        return CertificateChanged(seen)
     if e.code == "source-failed":
-        return SourceError(e.message[:300] or "The explorer or node did not answer.")
+        if e.message[:300]:
+            return SourceError("said-words", words=e.message[:300])
+        return SourceError("said-bitcoin-no-answer")
     if e.code == "needs-credential":
-        return SourceError(
-            "The Bitcoin node's password is not set for its host: enter it in Settings › Bitcoin."
-        )
+        return SourceError("said-bitcoin-password-unset")
     if e.code == "locked":
-        return SourceError("Courier is locked: it is unlocked at the server's next check.")
+        return SourceError("said-bitcoin-courier-locked")
     if e.code in ("unreachable", "certificate-mismatch", "answer-unsigned", "answer-invalid"):
-        return SourceError(f"Courier could not be reached: {e.message[:300]}")
-    return SourceError(f"Courier refused the read ({e.code}): {e.message[:300]}")
+        return SourceError("said-bitcoin-courier-unreached", why=[entry_of(e)])
+    return SourceError("said-bitcoin-courier-refused", code=e.code, why=[entry_of(e)])

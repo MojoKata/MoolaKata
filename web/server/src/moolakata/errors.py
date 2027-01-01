@@ -119,6 +119,20 @@ def relay(
     return Problem(status, code, values, [e], said=said, parts=parts)
 
 
+def reasoned(status: int, code: str, reason: str, values: dict[str, Any] | None = None) -> Problem:
+    """An answer by its route's own code, which an interface names (S13.8.3), whose words are
+    a reason's: the table's, by the reason's code and values, sent with them and in pieces
+    (S17.3.11)."""
+    values = values or {}
+    return Problem(
+        status,
+        code,
+        words.wire(reason, values),
+        said=words.text(reason, values),
+        parts=words.wire_parts(reason, values),
+    )
+
+
 def passed_on(field_name: str | None, e: Exception, status: int = 422) -> Problem:
     """An error of a part that speaks to another program (this server's Courier and link
     clients, the connector's routes) answered with its code, which an interface names: its words

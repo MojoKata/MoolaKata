@@ -13,8 +13,8 @@ from moolakata.ui.conventions import SaidOut, said_out
 
 
 def test_words_are_the_tables_by_their_code_and_values():
-    s = said("said-giving-behind", behind=D("1250.4"), share=D("62.5"))
-    assert s == Said("said-giving-behind", {"behind": D("1250.4"), "share": D("62.5")})
+    s = said("said-giving-behind", behind=D("1250.4"), share=D("0.625"))
+    assert s == Said("said-giving-behind", {"behind": D("1250.4"), "share": D("0.625")})
     assert s.plain() == s.text == "Giving is $1,250 behind pace · 62% of the target"
 
 

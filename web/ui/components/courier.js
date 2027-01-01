@@ -18,6 +18,7 @@ import { confirmAction } from '../kit/confirm.js';
 import { DraftForm } from './draft-form.js';
 import { useSettingsDraft } from './settings-draft.js';
 import { Attention, Empty, StatePill } from '../kit/state.js';
+import { plainSaid } from '../kit/amount.js';
 import { ListGrid } from './listgrid.js';
 
 /** Courier's state as its pill (S19.9): paired and unlocked, locked, or not heard from.
@@ -182,9 +183,9 @@ export function CourierSection() {
           `}
           <div class="list-item"><span class="grow dim">Last heard from</span>${v.lastHeardAt
             ? ago(v.lastHeardAt)
-            : 'never'}${v.lastError
+            : 'never'}${v.lastFailure
             ? html`${' '}<span data-help="courier-error">${
-              errorPill(v.lastError, v.lastErrorText, v.address)
+              errorPill(v.lastFailure, plainSaid(v.lastError), v.address)
             }</span>`
             : null}</div>
         `
@@ -196,10 +197,10 @@ export function CourierSection() {
               fmt.moment(v.codeExpiresAt)
             }: give it to Courier on its page, then compare the fingerprint both sides show.`}>code
             out</${StatePill}>
-          ${v.lastError
+          ${v.lastFailure
             ? html`
               <div class="list-item" data-help="courier-error"><span class="grow dim"
-                >Courier</span>${errorPill(v.lastError, v.lastErrorText, v.address)}</div>
+                >Courier</span>${errorPill(v.lastFailure, plainSaid(v.lastError), v.address)}</div>
             `
             : null}
           <div class="list-item"><span class="grow dim">This server</span><code>${v

@@ -4,8 +4,10 @@ over its method, path, body, time and nonce, and the answer signed back."""
 import json
 import time
 
+import kept_words as stored
 import pytest
 from copyview import copy_engine
+from kept_words import told
 from linkpair import Wire, make_server
 from sqlalchemy import select
 
@@ -54,13 +56,23 @@ def link(srv, peer_url, peer_key, state="active", role="inviter") -> str:
         return row.id
 
 
+def peer_titled(alert: dict) -> tuple:
+    """A linked server's alert title as an answer sends it: its code, the server it names
+    (entries of the table, by code and values), and the refusal it names (S17.3.11)."""
+    code, values = told(alert["title"])
+    return code, [told(e) for e in values["name"]], values["refusal"]
+
+
 def refusing_shown(srv, why: str) -> bool:
     """Whether an open alert says a link with no name yet refused what it sent for `why`, in
     the words the Alerts screen reads from its code and values (S12.11.1, S17.3.11)."""
-    said = msg.text("alert-link-refusing-title", {"name": "A linked server", "refusal": why})
+    said = (
+        "alert-link-refusing-title",
+        {"name": [msg.entry("said-linked-server")], "refusal": why},
+    )
     with srv.db.read(unscoped="test") as s:
         rows = s.scalars(select(Alert).where(Alert.resolvedAt.is_(None)))
-        return said in {alerts.title_of(a) for a in rows}
+        return said in [told(alerts.title_of(a)) for a in rows]
 
 
 def test_a_linked_server_answers_a_signed_call_and_signs_its_answer(pair):
@@ -289,12 +301,8 @@ def test_a_directory_that_doesnt_fit_is_refused_whole_and_said_on_the_link(admin
     make_user(b, "dave")
     out = ca.post(f"/ui/api/settings/links/{a_id}/pull").json()
     # Refusing, never unreachable: it answered (S11.7).
-    why = (
-        "its household's avatar is refused: "
-        + msg.text("setting-avatar-kind")
-        + ", so the household and users kept before stay"
-    )
-    assert out["refusal"] == why
+    why = "its household's avatar is refused: " + msg.text("setting-avatar-kind")
+    assert stored.told(out["refusal"]) == ("link-directory-refused", {"why": why})
     assert out["failingSince"] is None and out["lastError"] is None, "it was reached"
     after = links_of(ca)["links"][0]  # answered, not a 500
     assert after["householdAvatar"] == before["householdAvatar"]
@@ -304,8 +312,12 @@ def test_a_directory_that_doesnt_fit_is_refused_whole_and_said_on_the_link(admin
     # Alerted at once, in its own words (S12.11.1.1).
     alerts.evaluate(a)
     (alert,) = [x for x in ca.get("/ui/api/alerts").json()["open"] if x["kind"] == "link-refusing"]
-    assert alert["title"] == f"{after['peerName']} answered, but what it sent was refused: {why}"
-    assert not [x for x in ca.get("/ui/api/alerts").json()["open"] if "not reached" in x["title"]]
+    refusal = msg.text("link-directory-refused", {"why": why})
+    assert peer_titled(alert) == (
+        "alert-link-refusing-title", [("said-name", {"name": after["peerName"]})], refusal
+    )  # fmt: skip
+    opened = ca.get("/ui/api/alerts").json()["open"]
+    assert not [x for x in opened if x["title"]["code"] == "alert-link-unreached-title"]
     with b.db.tx(unscoped="test") as s:
         s.query(Setting).filter(Setting.key == "householdAvatar").delete()
     out = ca.post(f"/ui/api/settings/links/{a_id}/pull").json()
@@ -476,8 +488,8 @@ def test_any_failure_of_one_links_exchange_is_recorded_on_it_and_the_next_goes_o
     with server.db.read(unscoped="test") as s:
         for link_id in ids_:
             row = s.get(Link, link_id)
-            assert row.refusal == why
-            assert row.failingSince is None and row.lastError is None, "it answered"
+            assert stored.text_of(row, "refusal") == why
+            assert row.failingSince is None and row.lastErrorCode is None, "it answered"
     with pytest.raises(client.LinkError) as e:
         manage.exchange(server, ids_[0])  # Pull now's
     assert (e.value.code, e.value.message) == ("refused", why)
@@ -493,21 +505,29 @@ def test_a_refusing_link_is_alerted_even_while_paused_and_never_as_unreachable(s
     with server.db.tx(unscoped="test") as s:
         row = s.get(Link, paused)
         row.state, row.peerName = "paused", "doe-parents"
-        row.refusal = "change 3 is not in the shape of a change"
-        row.failingSince, row.lastError = clock.now(), "doe-parents did not answer"
+        stored.put(row, "refusal", "change 3 is not in the shape of a change")
+        row.failingSince = clock.now()
+        stored.put(row, "lastError", "doe-parents did not answer")
         row = s.get(Link, failing)
         row.peerName = "ortiz-cpa"
-        row.failingSince, row.lastError = clock.now(), "ortiz-cpa did not answer"
+        row.failingSince = clock.now()
+        stored.put(row, "lastError", "ortiz-cpa did not answer")
     with server.db.read(unscoped="test") as s:
         causes = {c.kind: c for c in alerts.linked_servers(s, server)}
     assert set(causes) == {"link-refusing", "source-failing"}
     assert causes["link-refusing"].title == Said(
         "alert-link-refusing-title",
-        {"name": "doe-parents", "refusal": "change 3 is not in the shape of a change"},
+        {
+            "name": [msg.entry("said-name", name="doe-parents")],
+            "refusal": "change 3 is not in the shape of a change",
+        },
     )
     assert causes["link-refusing"].key == f"link-refused:{paused}"
     unreached = causes["source-failing"].title
-    assert (unreached.code, unreached.values["name"]) == ("alert-link-unreached-title", "ortiz-cpa")
+    assert (unreached.code, unreached.values["name"]) == (
+        "alert-link-unreached-title",
+        [msg.entry("said-name", name="ortiz-cpa")],
+    )
 
 
 def test_a_pause_is_told_to_the_peer_and_ending_reaches_the_other_side(admins):
@@ -521,7 +541,7 @@ def test_a_pause_is_told_to_the_peer_and_ending_reaches_the_other_side(admins):
     paused = ca.post(f"/ui/api/settings/links/{a_id}/pause", json={"for": "1d"})
     assert paused.json()["state"] == "paused"
     out = cb.post(f"/ui/api/settings/links/{b_id}/pull").json()
-    assert out["lastError"] and "paused" in out["lastError"]
+    assert stored.shown(out["lastError"]) and "paused" in stored.shown(out["lastError"])
     assert ca.post(f"/ui/api/settings/links/{a_id}/resume").json()["state"] == "active"
     assert cb.post(f"/ui/api/settings/links/{b_id}/pull").json()["lastError"] is None
     wire.down.add("b.test")
@@ -538,7 +558,7 @@ def test_an_unreachable_peer_is_recorded_on_the_link(admins):
     a_id, _ = linked(ca, cb)
     wire.down.add("b.test")
     out = ca.post(f"/ui/api/settings/links/{a_id}/pull").json()
-    assert out["state"] == "active" and "did not answer" in out["lastError"]
+    assert out["state"] == "active" and "did not answer" in stored.shown(out["lastError"])
     assert out["failingSince"]
 
 
@@ -835,7 +855,9 @@ def test_a_pause_lasts_its_duration_and_the_peer_isnt_alerted(admins):
     out = ca.post(f"/ui/api/settings/links/{a_id}/pause", json={"for": "2d"}).json()
     assert out["state"] == "paused" and out["pausedUntil"]
     pulled = cb.post(f"/ui/api/settings/links/{b_id}/pull").json()
-    assert "paused" in pulled["lastError"] and pulled["failingSince"] is None, "not alerted"
+    assert "paused" in stored.shown(pulled["lastError"]) and pulled["failingSince"] is None, (
+        "not alerted"
+    )
     assert manage.resume_due(a) == 0
     clock.fix(clock.now() + dt.timedelta(days=2, minutes=1))
     try:
@@ -963,7 +985,7 @@ def test_only_link_ended_ends_a_link_and_not_linked_marks_it_broken(admins):
     with b.db.tx(unscoped="test") as s:  # b has no link with a's key, as an older backup wouldn't
         s.query(Link).update({Link.peerKey: other})
     out = ca.post(f"/ui/api/settings/links/{a_id}/pull").json()
-    assert out["state"] == "active" and "no link with this one" in out["lastError"]
+    assert out["state"] == "active" and "no link with this one" in stored.shown(out["lastError"])
     with a.db.read(unscoped="test") as s:
         assert s.get(Link, a_id).brokenAt is not None
     alerts.evaluate(a)
@@ -1037,14 +1059,16 @@ def test_a_malformed_change_is_set_aside_and_everything_asked_for(admins, monkey
     assert changes.waiting(b.config.data_dir, b_id) == []
     with b.db.read(unscoped="test") as s:
         link = s.get(Link, b_id)
-        assert link.needsFull and link.refusal.endswith("is not in the shape of a change")
+        assert link.needsFull and stored.text_of(link, "refusal").endswith(
+            "is not in the shape of a change"
+        )
     # Told at the next exchange: the source shows refused by, with the copy's reason; the
     # copy, asking for everything once, takes the next change whole.
     cb.post(f"/ui/api/settings/links/{b_id}/pull")
-    assert links_of(ca)["links"][0]["peerRefusal"] == link.refusal
+    assert links_of(ca)["links"][0]["peerRefusal"] == stored.text_of(link, "refusal")
     with b.db.read(unscoped="test") as s:
         link = s.get(Link, b_id)
-        assert link.refusal is None and link.refusedRelease is None, "everything applied"
+        assert link.refusalCode is None and link.refusedRelease is None, "everything applied"
 
 
 def test_a_peers_own_certificate_is_pinned_announced_and_accepted(admins):
@@ -1201,7 +1225,7 @@ def test_a_change_put_back_in_the_inbox_is_taken_as_applied_and_brings_nothing_b
     assert changes.waiting(b.config.data_dir, b_id) == []
     with b.db.read(unscoped="test") as s:
         link = s.get(Link, b_id)
-        assert link.refusal is None and not link.needsFull
+        assert link.refusalCode is None and not link.needsFull
     with copy_engine(b, b_id).connect() as conn:
         held = conn.execute(select(copydb.Item.c.id)).scalars().all()
     assert held == [stays["id"]], "nothing brought back"
@@ -1440,7 +1464,7 @@ def test_a_document_that_cant_be_fetched_holds_nothing_back_and_comes_later(admi
     assert link["lastError"] is None and link["failingSince"] is None, "the link is fine"
     with b.db.read(unscoped="test") as s:
         (row,) = s.query(LinkFile).all()
-        assert row.missedAt is not None and row.tries == 1 and row.error
+        assert row.missedAt is not None and row.tries == 1 and stored.text_of(row, "error")
     # The next exchange asks for it again, and it reaches the open copy.
     wire.fail = None
     cb.post(f"/ui/api/settings/links/{b_id}/pull")
@@ -1450,7 +1474,7 @@ def test_a_document_that_cant_be_fetched_holds_nothing_back_and_comes_later(admi
     assert got.status_code == 200 and got.content == image
     with b.db.read(unscoped="test") as s:
         (row,) = s.query(LinkFile).all()
-        assert (row.missedAt, row.tries, row.error) == (None, 0, None), "staged"
+        assert (row.missedAt, row.tries, stored.text_of(row, "error")) == (None, 0, None), "staged"
 
 
 def test_a_document_fetched_while_the_copy_is_locked_reaches_it_at_the_unlock(admins):
@@ -1681,7 +1705,7 @@ def test_a_paused_link_takes_removals_both_ways_and_never_data_or_files(admins):
     assert share(jane, "account", ira, users=gone_bart).status_code == 200
     bart.post(f"/ui/api/linked/{b_id}/lock")
     out = cb.post(f"/ui/api/settings/links/{b_id}/pull").json()
-    assert "paused" in out["lastError"] and out["failingSince"] is None
+    assert "paused" in stored.shown(out["lastError"]) and out["failingSince"] is None
     assert bart.get(f"/ui/api/linked/{b_id}").json()["waiting"] == 1
     assert bart.post(f"/ui/api/linked/{b_id}/unlock", json={"words": " ".join(words_b)}).is_success
     assert set(docs_in(b, b_id)[0]) == {checking}
@@ -1833,15 +1857,17 @@ def test_a_peer_whose_change_is_refused_shows_refusing_on_either_side(admins, mo
     )
     out = cb.post(f"/ui/api/settings/links/{b_id}/pull").json()
     why = msg.text("change-paused-refused", {"seq": "0"})
-    assert out["refusal"] == why
+    assert stored.shown(out["refusal"]) == why
     assert out["failingSince"] is None and out["state"] == "active"
     # The side that answers refuses a delivered change that doesn't check, and says so too.
     with pytest.raises(client.LinkError) as e:
         manage.call(b, b_id, "/link/v1/deliver", {"change": {"upTo": 4, "removed": []}})
     assert e.value.code == "change-refused"
     with a.db.read(unscoped="test") as s:
-        assert s.get(Link, a_id).refusal == msg.text("change-unsigned", {"seq": "4"})
-    assert links_of(ca)["links"][0]["refusal"] == msg.text("change-unsigned", {"seq": "4"})
+        assert stored.text_of(s.get(Link, a_id), "refusal") == msg.text(
+            "change-unsigned", {"seq": "4"}
+        )
+    assert stored.told(links_of(ca)["links"][0]["refusal"]) == ("change-unsigned", {"seq": "4"})
 
 
 def test_a_refused_change_shows_refusing_here_when_the_peer_cant_be_told_of_it(admins, monkeypatch):
@@ -1869,7 +1895,7 @@ def test_a_refused_change_shows_refusing_here_when_the_peer_cant_be_told_of_it(a
     monkeypatch.setattr(manage, "call", call)
     out = cb.post(f"/ui/api/settings/links/{b_id}/pull").json()
     why = msg.text("change-paused-refused", {"seq": "0"})
-    assert out["refusal"] == why and out["state"] == "active"
+    assert stored.shown(out["refusal"]) == why and out["state"] == "active"
     with a.db.read(unscoped="test") as s:
         assert s.get(Link, a_id).peerRefusal is None, "not told"
 
@@ -1889,7 +1915,7 @@ def test_a_value_the_peer_sent_reaches_the_refusing_alert_only_as_shown(server):
         with pytest.raises(changes.ChangeError, match=r"^Change"):
             manage.answer_deliver(server, row, {"change": {"upTo": seq, "removed": []}})
         with server.db.read(unscoped="test") as s:
-            assert s.get(Link, link_id).refusal == why
+            assert stored.text_of(s.get(Link, link_id), "refusal") == why
         alerts.evaluate(server)
         assert refusing_shown(server, why)
 
@@ -1966,7 +1992,9 @@ def test_a_change_the_peer_refuses_shows_refused_by_it_never_unreachable_or_refu
     assert out["state"] == "active"
     alerts.evaluate(b)
     (alert,) = [x for x in cb.get("/ui/api/alerts").json()["open"] if x["kind"] == "link-refused"]
-    assert alert["title"] == f"{out['peerName']} refused what this server sent: {why}"
+    assert peer_titled(alert) == (
+        "alert-link-refused-title", [("said-name", {"name": out["peerName"]})], why
+    )  # fmt: skip
     assert not [x for x in cb.get("/ui/api/alerts").json()["open"] if "not reached" in x["title"]]
     # Paused, it is alerted all the same: what crosses a paused link can be refused too.
     with b.db.tx(unscoped="test") as s:
@@ -1999,7 +2027,9 @@ def test_a_change_refused_from_an_answer_shows_refused_by_on_the_side_that_answe
     )
     out = cb.post(f"/ui/api/settings/links/{b_id}/pull").json()
     why = msg.text("change-unsigned", {"seq": "7"})
-    assert out["refusal"] == why or why in (out["refusal"] or ""), "refused on the calling side"
+    assert stored.shown(out["refusal"]) == why or why in (stored.shown(out["refusal"]) or ""), (
+        "refused on the calling side"
+    )
     there = ca.get("/ui/api/settings/links").json()["links"]
     (mine,) = [x for x in there if x["id"] == a_id]
     assert mine["peerRefusal"] == why and mine["state"] == "active"

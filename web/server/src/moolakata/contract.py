@@ -88,6 +88,7 @@ PROBLEM_CALLS = {
     "Problem",
     "refuse",
     "relay",
+    "reasoned",
     "FieldError",
     "_send_problem",
     "problem_response",
@@ -112,10 +113,10 @@ FIELD_CODE = "^invalid-[a-z0-9-]+$"
 
 def problem_codes() -> list[str]:
     """Every stable code the server answers a problem with (S13.8.3), read from its source:
-    the second argument of Problem(), refuse(), relay(), FieldError() and the middleware's
-    problems, the codes text_problems() and name_problems() make after the subject they are
-    given, the code each character a text may not have is refused with, the `CODES` an error
-    class declares, which a route passes on through a variable, the request model's
+    the second argument of Problem(), refuse(), relay(), reasoned(), FieldError() and the
+    middleware's problems, the codes text_problems() and name_problems() make after the subject
+    they are given, the code each character a text may not have is refused with, the `CODES` an
+    error class declares, which a route passes on through a variable, the request model's
     (`invalid-<kind>`), and each code of the message table (S17.3.11) the source names, as a
     helper that returns the code of a refusal does."""
     import ast

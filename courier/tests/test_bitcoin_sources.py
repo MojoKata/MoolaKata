@@ -546,7 +546,12 @@ def test_an_electrum_server_without_tls_is_read_and_tested_on_connections_of_the
     cfg = server.Config(kind="electrum", host="node.lan", tls=False)
     said = {"height": 900_105, "server": "Fulcrum 1.11", "certificate": None}
     monkeypatch.setattr(server.CourierSource, "_call", lambda s, body, *a: said)
-    assert server.CourierSource(None, cfg).test() == "Fulcrum 1.11 answered: block 900,105"
+    got = server.CourierSource(None, cfg).test()
+    assert (got.code, got.values) == (
+        "said-bitcoin-answered",
+        {"server": "electrum", "height": 900_105, "named": "yes", "name": "Fulcrum 1.11",
+         "certificate": "none", "sha": ""},
+    )  # fmt: skip
 
 
 def test_an_electrum_servers_version_may_be_one_string(monkeypatch):

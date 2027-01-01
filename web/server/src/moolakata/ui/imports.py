@@ -21,7 +21,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import Field, StringConstraints
 from sqlalchemy import false, select
 
-from .. import access, clock, documents, exactjson, ids, parsing, settings
+from .. import access, clock, documents, exactjson, ids, parsing, said, settings
 from ..errors import FieldError, Problem, refuse, refuse_all
 from ..importers import brokerage, csvfile, ofx, statements
 from ..importers.parsed import ParsedFile, ReadError, Row, Security
@@ -56,6 +56,7 @@ from .conventions import (
     Money,
     Quantity,
     Ratio,
+    SaidText,
     said_out,
 )
 from .deps import Caller, caller, server
@@ -106,7 +107,7 @@ class LeftOutRecord(Model):
     kind: str
     amount: Money
     payee: str | None = None
-    reason: str  # why it was left out
+    reason: SaidText  # why it was left out (S17.3.11)
 
 
 class LeftOutRow(LeftOutRecord):
@@ -1486,7 +1487,7 @@ def _left_out_row(x: ImportLeftOut, start: dt.date | None, p) -> LeftOutRow:
         kind=x.kind,
         amount=x.amount,
         payee=x.payee,
-        reason=x.reason,
+        reason=said.read(x, "reason"),
         fits=start is None or x.date >= start,
         access=Access.of(p),
     )
@@ -1516,7 +1517,7 @@ class LeftOutIn(Model):
     rows: list[str] = Field(max_length=1000)
 
 
-def _cleared(s, imp: Import, resolution: str) -> None:
+def _cleared(s, imp: Import, resolution: Said) -> None:
     """With none of its rows left, the import's alert ends at once, whoever cleared them: the
     alert is the account owner's, which only the server reads (S12.11.2)."""
     from .. import alerts
@@ -1538,7 +1539,7 @@ def add_left_out(import_id: str, body: LeftOutIn, request: Request, c: Caller = 
     with srv.db.tx(user=c.id) as s:
         imp, account = _kept_import(s, c, import_id)
         repo.add_left_out(s, account, c.id, imp, body.rows)
-        _cleared(s, imp, "the rows were added")
+        _cleared(s, imp, Said("alert-resolved-added"))
         out = _left_out_rows(s, c, imp, account)
     srv.events.publish("import", {"accountId": account.id}, users=[c.id])
     return out
@@ -1565,7 +1566,7 @@ def _left_out_delete(ctx, x: ImportLeftOut) -> None:
     ends (S1.9.3)."""
     x.mark_deleted(ctx.caller.id)
     imp = ctx.s.get(Import, x.importId)
-    ctx.verify(f"left-out:{imp.id}", lambda: _cleared(ctx.s, imp, "the rows were left out"))
+    ctx.verify(f"left-out:{imp.id}", lambda: _cleared(ctx.s, imp, Said("alert-resolved-left-out")))
     srv, account_id, user_id = server(ctx.request), imp.accountId, ctx.caller.id
     ctx.after(
         f"left-out:{imp.id}",
@@ -1594,7 +1595,7 @@ save.register(
             "kind": x.kind,
             "amount": x.amount,
             "payee": x.payee,
-            "reason": x.reason,
+            "reason": said.read(x, "reason"),
         },
         update=_left_out_unchanged,
         delete=_left_out_delete,

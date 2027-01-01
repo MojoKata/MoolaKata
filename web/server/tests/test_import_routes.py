@@ -811,9 +811,9 @@ def test_leaving_out_two_loans_rows_in_one_save_ends_each_alert_and_tells_each_a
     with server.db.read(unscoped="test: rows let go") as s:
         assert {s.get(ImportLeftOut, x["id"]).deletedById for x in rows} == {me}
     resolved = c.get("/ui/api/alerts").json()["resolved"]
-    assert sorted((a["title"].split(":")[0], a["resolution"]) for a in resolved) == [
-        ("Cabin", "the rows were left out"),
-        ("Home", "the rows were left out"),
+    assert sorted((a["title"]["values"]["account"], a["resolution"]["code"]) for a in resolved) == [
+        ("Cabin", "alert-resolved-left-out"),
+        ("Home", "alert-resolved-left-out"),
     ]
     assert [(a, kw) for a, kw in told if a[0] == "import"] == [
         (("import", {"accountId": a["id"]}), {"users": [me]}) for a in (home, cabin)
@@ -840,7 +840,13 @@ def test_a_row_left_out_reads_in_its_current_form_for_whoever_reads_its_loan(ser
     with server.db.read(user=john_id) as s:
         ctx = save.Ctx(s, Caller(s.get(User, john_id), s, False), None, frozenset())
         got = imports._left_out_read(ctx, seen["id"])
-    assert (got.id, got.version, got.date.isoformat(), str(got.amount), got.reason) == (
+    assert (
+        got.id,
+        got.version,
+        got.date.isoformat(),
+        str(got.amount),
+        got.reason.model_dump(),
+    ) == (
         seen["id"],
         seen["version"],
         seen["date"],

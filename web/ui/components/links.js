@@ -7,6 +7,7 @@ import { api } from '../api/client.js';
 import { send } from '../api/send.js';
 import { finished } from '../api/jobs.js';
 import { useApi, useSubmit } from '../app/hooks.js';
+import { plainSaid, said } from '../kit/amount.js';
 import { ago } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
 import { formatDuration, parseDuration } from '../kit/duration.js';
@@ -85,7 +86,7 @@ function linkState(l, fmt) {
     : l.failingSince
     ? `Unreachable since ${fmt.day(l.failingSince)}.`
     : l.refusal
-    ? `It answered, but what it sent was refused: ${l.refusal}.`
+    ? `It answered, but what it sent was refused: ${plainSaid(l.refusal)}.`
     : l.peerRefusal
     ? `It refused what this server sent: ${l.peerRefusal}.`
     : l.state === 'paused' && l.pausedUntil
@@ -159,7 +160,7 @@ const linkColumns = (rows, fmt, act, pause, pick) => [
     cell: (/** @type {any} */ l) =>
       html`<div>${linkState(l, fmt)}${
         l.syncRecordsTotal != null ? html`<${SyncProgress} l=${l} />` : null
-      }${l.lastError ? html`<div class="small dim">${l.lastError}</div>` : null}${
+      }${l.lastError ? html`<div class="small dim">${said(l.lastError)}</div>` : null}${
         l
             .certificateOffered
           ? html`<div class="small" data-help="certificate-changed">Its certificate changed to <code
@@ -535,15 +536,15 @@ export function LinksSection() {
     toast(
       what === 'pull'
         ? out.refusal && !out.failingSince
-          ? `${
-            out.peerName || 'The linked server'
-          } answered, but what it sent was refused: ${out.refusal}`
+          ? `${out.peerName || 'The linked server'} answered, but what it sent was refused: ${
+            plainSaid(out.refusal)
+          }`
           : out.peerRefusal && !out.failingSince
           ? `${
             out.peerName || 'The linked server'
           } refused what this server sent: ${out.peerRefusal}`
           : out.lastError
-          ? `Not reached: ${out.lastError}`
+          ? `Not reached: ${plainSaid(out.lastError)}`
           : 'Exchanged now'
         : what === 'accept-certificate'
         ? 'Its new certificate is accepted'

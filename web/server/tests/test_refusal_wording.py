@@ -111,9 +111,12 @@ RULES = {"Via", "ByKind"}
 # A typed duration's refusal, handed on as its words (S12.13), and a file that cannot be read,
 # its words said as they are (an import's, a document's), and a linked server's change or
 # file refused, its words recorded on the link and told to its source (S11.7).
-WORDS_FIRST = {"DurationError", "ReadError", "ChangeError"}
+# A reason another message gives (said.Reason: why a release could not be fetched, why a host
+# is refused, why a source failed), its code first.
+WORDS_FIRST = {"DurationError", "ReadError", "ChangeError", "AttestError", "BundleError",
+               "FetchError", "EgressRefused", "SourceError", "NotListed"}  # fmt: skip
 # A problem's detail, its third: (status, code, detail, …), the words of every other rejection.
-DETAIL = {"Problem"}
+DETAIL = {"Problem", "WindowError"}
 SAID = {"said", "Said"}
 
 
@@ -522,13 +525,18 @@ PROGRAM_STATEMENTS = {
 }
 
 
+# Each program's statements by their codes' first words: Courier's emails, each sentence of
+# them a code (S19.7.3).
+PROGRAM_STATEMENT_HEADS = {"courier": ("email-",), "connector": ()}
+
+
 def program_words(program: str):
     """(code, values, words) of each template of a program's table, rendered for every plural
     category and select case."""
     from test_messages import _samples
 
     data = json.loads(PROGRAMS[program].read_text())
-    table = messages.Messages(data["messages"], tags=data.get("tags", ()))
+    table = messages.Messages(data["messages"], types=words.TYPES, tags=data.get("tags", ()))
     for code, template in sorted(data["messages"].items()):
         for values in _samples(code, template):
             yield code, values, table.format(code, values), (table, data["messages"])
@@ -542,7 +550,7 @@ def test_every_template_of_each_program_keeps_its_form(program):
     for code, values, said, table in program_words(program):
         if PRODUCT in said:
             wrong.append(f"{code} {said!r}: names the product")
-        if code in PROGRAM_STATEMENTS[program]:
+        if code in PROGRAM_STATEMENTS[program] or code.startswith(PROGRAM_STATEMENT_HEADS[program]):
             continue
         if why := form_fault(code, said, values, table) or fault(said):
             wrong.append(f"{code} {said!r}: {why}")

@@ -71,7 +71,7 @@ def source(server, s, account_id: str | None = None):
     chain (S17.7)."""
     cfg = config(s)
     if cfg.kind == "stub" and not server.config.stubs:
-        raise SourceError("The stub source is dev mode's: choose an explorer or a node.")
+        raise SourceError("said-bitcoin-stub")
     name = s.get(Account, account_id).bitcoinNodeWallet if account_id else None
     return sources.CourierSource(server, cfg, name)
 
@@ -102,7 +102,7 @@ def sync_account(server, account_id: str) -> Recorded:
     """Read one wallet now; returns what it recorded. Raises SourceError."""
     with server.db.read(unscoped="bitcoin.sync: sync account") as s:
         if not chosen(s):
-            raise SourceError("no wallet is read until an admin saves Settings › Bitcoin")
+            raise SourceError("said-bitcoin-unset")
         if not courier_ready(s):
             raise sources.WaitsForCourier()
         src = source(server, s, account_id)
@@ -399,7 +399,8 @@ def sync_all(server, ctx=None) -> str | None:
                 )
             )
         )
-    error = None
+    # The first wallet's failure, by its code and values (S17.3.11).
+    error: tuple[str, dict] | None = None
     for account_id in wallets:
         if ctx is not None and ctx.stop.is_set():
             break
@@ -409,15 +410,15 @@ def sync_all(server, ctx=None) -> str | None:
             # Kept for an admin to confirm, and alerted (S1.6.2.4).
             with server.db.tx(unscoped="bitcoin.sync: sync all") as s:
                 settings.put(s, "bitcoinNodeCertOffered", e.sha256, ids.SYSTEM)
-            error = error or str(e)
+            error = error or (e.code, e.values)
             log.warning("bitcoin: %s", e)
         except SourceError as e:
-            error = error or str(e)
+            error = error or (e.code, e.values)
             log.warning("bitcoin: %s", e)
         except Exception:
             # One wallet's failure is its own: the others are still read.
             log.exception("bitcoin: reading wallet %s failed", account_id)
-            error = error or "a wallet could not be read; the server's log says why"
+            error = error or ("said-bitcoin-wallet-unread", {})
     if error:
-        raise SourceError(error)
+        raise SourceError(error[0], **error[1])
     return None

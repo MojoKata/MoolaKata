@@ -40,9 +40,10 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from .. import clock, exactjson
+from .. import clock, exactjson, words
 from ..documents.reading import Worker as _Pipe
 from ..releases import catalog, machine_arch, published_kind, this_arch
+from ..said import Said
 from .changes import MAX_BYTES, MAX_CHANGES, waiting
 from .copy import folders as copy_folders
 
@@ -75,6 +76,27 @@ NO_BUILD = "no-build"
 # No release is built for this server's architecture: only an upload built for it draws it.
 NO_ARCH = "no-arch"
 
+# Each state's words as the window says them (S12.10.6), and as the sync line names what is
+# missing at the inbox's cap (S11.10.4): codes of the table (S17.3.11).
+MISSING = {
+    DOWNLOADS_OFF: "said-release-downloads-off",
+    DOWNLOADING: "said-release-downloading",
+    UNPUBLISHED: "said-release-unpublished",
+    FAILED: "said-release-failed",
+    OTHER_BUILD: "said-release-other-build",
+    NO_BUILD: "said-release-no-build",
+    NO_ARCH: "said-release-no-arch",
+}
+STEPS = {
+    DOWNLOADS_OFF: "said-step-downloads-off",
+    DOWNLOADING: "said-step-downloading",
+    UNPUBLISHED: "said-step-unpublished",
+    FAILED: "said-step-failed",
+    OTHER_BUILD: "said-step-other-build",
+    NO_BUILD: "said-step-no-build",
+    NO_ARCH: "said-step-no-arch",
+}
+
 
 @dataclass(frozen=True)
 class Release:
@@ -82,7 +104,7 @@ class Release:
 
     version: str | None
     state: str
-    why: str | None = None  # for a failed fetch, its reason
+    why: dict | None = None  # for a failed fetch, its reason: an entry of the table's
     # Its date, when its attestation entered the transparency log (S11.10.3), once known.
     published: dt.datetime | None = None
     # Drawn by an unattested build an admin uploaded (S11.10.2.3): who, and when.
@@ -108,58 +130,47 @@ class Release:
             return "uploaded" if self.uploaded is not None and self.dev is None else None
         return None if self.state == DOWNLOADING else "missing"
 
-    def missing(self, peer_name: str | None = None) -> str | None:
+    def missing(self, peer_name: str | None = None) -> Said | None:
         """What the window says while no worker can run it (S12.10.6), whole: one problem and
         its one action, upload named wherever a download is not (S11.10.2.2); None when it is
-        ready."""
-        peer, v = peer_name or "The linked server", self.version
-        where = "in Settings › Linked Servers"
-        return {
-            READY: None,
-            DOWNLOADS_OFF: f"{peer} runs version {v}, which this server does not have: upload "
-            f"it, or turn on downloads, {where}.",
-            DOWNLOADING: f"{peer} runs version {v}, which this server is downloading: it shows "
-            "once it is here.",
-            UNPUBLISHED: f"{peer} runs version {v}, which is not a published release: upload "
-            f"its build {where}.",
-            OTHER_BUILD: f"{peer} runs a build of version {v} this server does not have: "
-            f"upload that build {where}.",
-            NO_BUILD: f"{peer} reports no build: upload its build in Releases and choose it "
-            "from its version's (missing) menu.",
-            NO_ARCH: f"{peer} runs version {v}, and no release is built for {machine_arch()}, "
-            f"this server's architecture: upload a build made for it {where}.",
-            FAILED: f"{peer} runs version {v}, which could not be fetched{self._why()}: upload "
-            f"it {where}.",
-        }[self.state]
+        ready. Its words are the table's, by the release's state (S17.3.11)."""
+        if self.ready:
+            return None
+        return Said(MISSING[self.state], {"peer": peer(peer_name), **self._values()})
 
-    def _why(self) -> str:
-        return f" ({self.why})" if self.why else ""
+    def _values(self) -> dict:
+        """The values its state's words name: its version, this server's architecture, and why
+        a fetch failed, a list of one entry or none."""
+        values: dict = {"version": self.version or "", "arch": machine_arch()}
+        if self.state == FAILED:
+            values |= {"known": "yes" if self.why else "no", "why": [self.why] if self.why else []}
+        return values
 
-    def step(self) -> str | None:
+    def step(self) -> Said | None:
         """What the sync line names as missing at the inbox's cap (S11.10.4), in the window's
         form, its release by its version: *version 1.6.0 is not here: upload it, or turn on
         downloads, in Settings › Linked Servers*."""
-        v, where = self.version, "in Settings › Linked Servers"
-        return {
-            READY: None,
-            DOWNLOADS_OFF: f"version {v} is not here: upload it, or turn on downloads, {where}",
-            DOWNLOADING: f"downloading version {v}",
-            UNPUBLISHED: f"version {v} is not a published release: upload its build {where}",
-            OTHER_BUILD: f"its build of version {v} is not here: upload that build {where}",
-            NO_BUILD: "it reports no build: upload its build in Releases and choose it from "
-            "its version's (missing) menu",
-            NO_ARCH: f"no release is built for {machine_arch()}, this server's architecture: "
-            f"upload a build made for it {where}",
-            FAILED: f"version {v} could not be fetched{self._why()}: upload it {where}",
-        }[self.state]
+        if self.ready:
+            return None
+        return Said(STEPS[self.state], self._values())
 
-    def notice(self, peer_name: str | None) -> str | None:
+    def notice(self, peer_name: str | None) -> Said | None:
         """A source on a release published more than 12 months ago, counted back from today:
         still drawn, its window and Settings asking it to update (S11.10.5); None otherwise."""
         if self.published is None or not catalog.too_old(self.published, clock.today()):
             return None
-        when = self.published.strftime("%B %Y")
-        return f"{peer_name or 'It'} runs version {self.version} from {when}: ask them to update"
+        when = words.entry("said-month", month=self.published.month,
+                           year=self.published.year, now="no")  # fmt: skip
+        return Said(
+            "said-release-old",
+            {"peer": peer(peer_name), "version": self.version or "", "when": [when]},
+        )
+
+
+def peer(name: str | None) -> list:
+    """A linked server as its window names it: its name, or *The linked server* while it has
+    none, both the table's (a list of one entry, S17.3.11)."""
+    return [words.entry("said-name", name=name) if name else words.entry("said-the-linked-server")]
 
 
 def own_release(srv, version: str | None, build: str | None) -> bool:
@@ -240,7 +251,7 @@ def at_cap(data_dir: Path, link_id: str) -> bool:
     return sum(p.stat().st_size for p in have) >= MAX_BYTES
 
 
-def blocked(srv, link) -> str | None:
+def blocked(srv, link) -> Said | None:
     """Why this link's copy takes no data now, as its sync state says it, or None when it does:
     its exchanges then send `registryOnly` (link-protocol.md §4.3.2). Only an inbox at its cap
     does (S11.9.5.4), until it is applied, which needs the copy unlocked and a worker for its
@@ -251,15 +262,16 @@ def blocked(srv, link) -> str | None:
     blocked: a pull without a copy key keeps the registry alone anyway (§4.4.4)."""
     if not link.copyPublicKey or not at_cap(srv.config.data_dir, link.id):
         return None
-    steps = []
-    if srv.copies.get(link.id, for_person=False) is None:
-        steps.append("waiting for an unlock")
-    r = release_of(srv, link)
-    if not r.ready:
-        steps.append(r.step())
-    if steps:
-        return "inbox full: " + ", and ".join(steps)
-    return "inbox full: its worker could not apply it"
+    locked = srv.copies.get(link.id, for_person=False) is None
+    step = release_of(srv, link).step()
+    return Said(
+        "said-inbox-full",
+        {
+            "locked": "yes" if locked else "no",
+            "missing": "yes" if step else "no",
+            "step": [words.entry(step.code, **step.values)] if step else [],
+        },
+    )
 
 
 def ahead(srv, link) -> bool:
@@ -489,7 +501,8 @@ def workers(srv) -> Workers:
 class WindowError(Exception):
     """Why the linked window can't be drawn, or what its worker refused, in this server's own
     codes: the routes answer them, so the OpenAPI document lists them (S13.8.3). A worker's own
-    code is one of these or `worker`, never passed on as it came (`own_code`)."""
+    code is one of these or `worker`, never passed on as it came (`own_code`). Its words are
+    the table's, by their own code and values (`said`, S17.3.11)."""
 
     CODES = (
         "cant-show",
@@ -504,9 +517,13 @@ class WindowError(Exception):
         "worker",
     )
 
-    def __init__(self, status: int, code: str, message: str) -> None:
-        super().__init__(message)
-        self.status, self.code, self.message = status, code, message
+    def __init__(self, status: int, code: str, said: Said) -> None:
+        super().__init__(said.plain())
+        self.status, self.code, self.said = status, code, said
+
+    @property
+    def message(self) -> str:
+        return self.said.plain()
 
 
 def opened(srv, link) -> Worker:
@@ -516,16 +533,16 @@ def opened(srv, link) -> Worker:
     run here yet (S11.10.4), the copy is locked, or its worker couldn't open it."""
     r = release(srv, link)
     if not r.ready:
-        raise WindowError(409, "cant-show", r.missing(getattr(link, "peerName", None)) or "")
+        raise WindowError(409, "cant-show", r.missing(getattr(link, "peerName", None)))  # type: ignore[arg-type]
     o = srv.copies.get(link.id, for_person=False)
     if o is None or o.db_key is None:
-        raise WindowError(423, "copy-locked", "This household's copy is locked.")
+        raise WindowError(423, "copy-locked", Said("copy-locked"))
     w = workers(srv).get(srv, r.version or srv.version, link.id, r.entry)
     if w is None:
         raise WindowError(
             409,
             "cant-show",
-            Release(r.version, DOWNLOADING).missing(getattr(link, "peerName", None)) or "",
+            Release(r.version, DOWNLOADING).missing(getattr(link, "peerName", None)),  # type: ignore[arg-type]
         )
     if link.id not in w.opened:
         from .copy import private_raw
@@ -534,21 +551,18 @@ def opened(srv, link) -> Worker:
             key = o.db_key.text()
             private = private_raw(bytes(o.key)).hex()
         except Exception:
-            raise WindowError(423, "copy-locked", "This household's copy is locked.") from None
+            raise WindowError(423, "copy-locked", Said("copy-locked")) from None
         out = w.job("open", link=link.id, key=key, private=private, way=way_of(srv, link))
         if out.get("error") == "later":
             # Written by a later release than its source now runs: its worker's folder starts
             # over, and everything is asked for (S11.9.11), at the link's next exchange, as no
             # read of the window writes (`started_over`).
             LATER.add(link.id)
-            raise WindowError(
-                409,
-                "copy-later",
-                "The copy was written by a later release than its source now runs: it is "
-                "pulled again in full.",
-            )
+            raise WindowError(409, "copy-later", Said("window-copy-later"))
         if "error" in out:
-            raise WindowError(503, "worker", f"The copy could not be opened: {out['error']}")
+            # The worker's words, of its own release: one value said as it came.
+            error = str(out["error"])
+            raise WindowError(503, "worker", Said("window-copy-unopened", {"error": error}))
         w.opened.add(link.id)
     if r.entry is not None:
         # The entry drew a copy: its unused alert may come once it draws none (S11.7.5).
@@ -678,7 +692,8 @@ def forward(
         body=base64.b64encode(body).decode(),
     )
     if "error" in out:
-        raise WindowError(503, "worker", f"The window could not be drawn: {out['error']}")
+        error = str(out["error"])
+        raise WindowError(503, "worker", Said("window-undrawn", {"error": error}))
     with contextlib.suppress(ValueError, TypeError):
         status = int(out.get("status"))
         headers = [
@@ -686,9 +701,7 @@ def forward(
         ]
         first = base64.b64decode(out.get("body") or "")
         return status, headers, _pieces(w, first, out.get("more"))
-    raise WindowError(
-        503, "worker", "The window answered in no shape this server reads: try again."
-    )
+    raise WindowError(503, "worker", Said("worker"))
 
 
 def _pieces(w: Worker, first: bytes, more):

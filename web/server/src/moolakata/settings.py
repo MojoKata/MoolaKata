@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from sqlalchemy import false, select
 from sqlalchemy.orm import Session
 
-from . import duration, ids, palette
+from . import ids, palette
 from .errors import FieldError, Problem
 from .store import scoping
 from .store.entities.core import Setting
@@ -28,6 +28,8 @@ class Invalid(ValueError):
     CODES = (
         "setting-avatar-image", "setting-avatar-kind", "setting-choice", "setting-color",
         "setting-domain", "setting-domains", "setting-duration", "setting-email", "setting-host",
+        "setting-duration-not-in-steps", "setting-duration-too-large",
+        "setting-duration-too-small",
         "setting-initials", "setting-link-url", "setting-no-ipv6", "setting-not-in-steps",
         "setting-on-off", "setting-range", "setting-ranges", "setting-required", "setting-text",
         "setting-time", "setting-time-zone", "setting-too-large", "setting-too-long",
@@ -65,14 +67,11 @@ def _minutes(lo: int, hi: int, step: int = 1) -> Callable[[Any], int]:
         if isinstance(v, bool) or not isinstance(v, int):
             raise Invalid("setting-duration")
         if v < lo:
-            least = duration.format(dt.timedelta(minutes=lo))
-            raise Invalid("setting-too-small", least=least)
+            raise Invalid("setting-duration-too-small", least=lo * 60)
         if v > hi:
-            most = duration.format(dt.timedelta(minutes=hi))
-            raise Invalid("setting-too-large", most=most)
+            raise Invalid("setting-duration-too-large", most=hi * 60)
         if v % step:
-            each = duration.format(dt.timedelta(minutes=step))
-            raise Invalid("setting-not-in-steps", each=each)
+            raise Invalid("setting-duration-not-in-steps", each=step * 60)
         return v
 
     return check

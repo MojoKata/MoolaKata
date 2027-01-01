@@ -15,7 +15,7 @@ AGENTS = PACKAGE.parents[1] / "agents" / "messages"
 # The calls that name a code, by the place of the code among their arguments: the words' code,
 # or `reason=` where the protocol's code (Refused's first) names several problems.
 FIRST = {"text", "parts", "Failed", "SourceError", "NotListed", "Coded", "TooLarge",
-         "EncodingRefused", "_failed", "_invalid", "_why", "home"}  # fmt: skip
+         "EncodingRefused", "_failed", "_invalid", "_why", "home", "_w", "_p"}  # fmt: skip
 SECOND = {"Invalid", "_said"}
 
 
@@ -83,6 +83,8 @@ def test_every_template_makes_words():
     for code in texts.TABLE:
         values = dict.fromkeys(texts.MESSAGES.names(code), "x")
         for name in values:
-            if name in ("n", "minutes", "most", "cap"):
+            if name in ("n", "minutes", "most", "cap", "hours", "days", "revoked", "left"):
                 values[name] = 2
+            if name == "until":
+                values[name] = "2026-12-28"
         assert texts.text(code, values), code

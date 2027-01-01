@@ -4,6 +4,7 @@ S11.4, S11.9)."""
 import datetime as dt
 import hashlib
 
+import kept_words as stored
 import pytest
 from conftest import make_user
 from sqlalchemy import select
@@ -12,6 +13,7 @@ from moolakata import clock, ids
 from moolakata import words as msg
 from moolakata.ids import SYSTEM
 from moolakata.links import changes, client, copy, keys, receive, sealed, signing
+from moolakata.said import Said
 from moolakata.store.entities.links import Link, LinkedItem, LinkFile
 from moolakata.store.entities.users import User
 
@@ -140,7 +142,11 @@ def _waiting(srv, link_id: str) -> dict[str, tuple]:
     """The link's documents not yet arrived: each id with its tries, why, and since when."""
     with srv.db.read(unscoped="test") as s:
         return {
-            f.fileId: (f.tries, f.error, f.missedAt and f.missedAt.replace(tzinfo=None))
+            f.fileId: (
+                f.tries,
+                stored.text_of(f, "error"),
+                f.missedAt and f.missedAt.replace(tzinfo=None),
+            )
             for f in s.scalars(select(LinkFile).where(LinkFile.linkId == link_id))
         }
 
@@ -363,7 +369,15 @@ def test_a_file_taken_stops_waiting_and_one_that_cant_be_fetched_waits_once_more
     with server.db.tx(unscoped="test") as s:
         for link_id in (a, b):
             s.add(LinkFile(linkId=link_id, fileId="Docmt_1", missedAt=EARLIER, tries=1))
-            s.add(LinkFile(linkId=link_id, fileId="Docmt_2", missedAt=EARLIER, tries=2, error="x"))
+            s.add(
+                LinkFile(
+                    linkId=link_id,
+                    fileId="Docmt_2",
+                    missedAt=EARLIER,
+                    tries=2,
+                    **stored.columns("error", "x"),
+                )
+            )
 
     def iter_file(srv, address, peer_key, file_id, digest_out, pins=None):
         raise client.LinkError("unreachable", said="peer.test did not answer.")
@@ -653,7 +667,7 @@ def _files(srv, link_id: str) -> dict[str, tuple]:
             f.fileId: (
                 sealed.staged_name(f.fileId) if f.missedAt is None else None,
                 f.tries,
-                f.error,
+                stored.text_of(f, "error"),
             )
             for f in s.scalars(select(LinkFile).where(LinkFile.linkId == link_id))
         }
@@ -711,7 +725,7 @@ def test_a_file_that_does_not_match_its_registry_is_fetched_again_by_its_name(
     assert (blob, tries, why) == (None, 1, said)
     assert _staged(server, link_id) == []
     if answer != "unsigned":
-        assert _row(server, link_id).refusal == said
+        assert stored.text_of(_row(server, link_id), "refusal") == said
     _peer_files(monkeypatch, {})
     assert receive.fetch_missing(server, link_id) == 1
     assert _files(server, link_id)["Docmt_1"][1:] == (0, None)
@@ -837,7 +851,7 @@ def test_files_not_yet_arrived_are_asked_again_the_longest_waiting_first_a_few_a
             sealedSha256=e["sealedSha256"],
             missedAt=at(minute),
             tries=1,
-            error="x",
+            **stored.columns("error", "x"),
             **more,
         )
 
@@ -905,7 +919,9 @@ def test_files_staged_wait_while_no_worker_can_run_and_a_bad_one_named_by_no_rec
     monkeypatch.setattr(server.copies, "get", lambda lid, for_person=True: object())
 
     def cannot(srv, link):
-        raise workers.WindowError(409, "cant-show", "downloading it")
+        raise workers.WindowError(
+            409, "cant-show", Said("said-release-downloading", {"peer": [], "version": "1"})
+        )
 
     monkeypatch.setattr(workers, "opened", cannot)
     receive.place_arrived(server, link_id)

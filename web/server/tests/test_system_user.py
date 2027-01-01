@@ -246,7 +246,7 @@ def test_activity_names_system_as_system_and_a_user_through_what_they_acted_by(s
 def test_an_entry_names_who_did_it_or_is_refused(server):
     """schema.md §2: an Activity entry without who did it is refused by the database."""
     with pytest.raises(IntegrityError, match="actorId"), server.db.tx(unscoped="test") as s:
-        s.add(Activity(id=ids.new_id("Actv"), kind="keys.tested", actorId=None,
+        s.add(Activity(id=ids.new_id("Actv"), kind="keys.tested", actorId=None, text="",
                        detail=json.dumps({})))  # fmt: skip
         s.flush()
 

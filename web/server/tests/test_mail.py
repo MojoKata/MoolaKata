@@ -2,18 +2,21 @@
 which sends every email, is stood in for (standin_courier.py); courier/tests/ sends through a real
 one."""
 
+import json
 import re
 
 import courier_words
+import kept_words as kept
 import pytest
 from conftest import make_user, new_client
 from devmode import set_public_url
 from edits import make, save_settings
+from kept_words import told
 from sqlalchemy import select
 from standin_courier import HOST, paired_courier, sealed, set_up_smtp, stand_in, written_or_sent
 from told import kinds, mails
 
-from moolakata import settings
+from moolakata import said, settings
 from moolakata import words as msg
 from moolakata.courier.client import CourierError
 from moolakata.ids import SYSTEM
@@ -160,11 +163,13 @@ def test_a_try_again_is_counted_and_shown_with_its_next_and_a_refusal_fails_it(
     assert server.services.mailer.send_waiting(server) == 0
     out = {e["recipient"]: e for e in admin_client.get("/ui/api/settings/email").json()["outbox"]}
     dave, erin = out["dave@x.lan"], out["erin@x.lan"]
-    assert (dave["state"], dave["tries"], dave["error"]) == ("waiting", 1, "put off: busy")
+    assert (dave["state"], dave["tries"], told(dave["error"])) == (
+        "waiting", 1, ("said-words", {"words": "put off: busy"})
+    )  # fmt: skip
     assert dave["triedAt"] and dave["nextAt"] > dave["triedAt"]
-    assert (erin["state"], erin["error"], erin["reply"]) == (
+    assert (erin["state"], told(erin["error"]), erin["reply"]) == (
         "failed",
-        "refused it: no",
+        ("said-words", {"words": "refused it: no"}),
         "550 5.1.1 no",
     )
     assert erin["failedAt"] and erin["nextAt"] is None
@@ -205,28 +210,30 @@ def test_with_courier_away_emails_wait_for_it_untried(admin_client, server, smtp
     assert server.services.mailer.send_waiting(server) == 0
     (w,) = server.services.mailer.waiting()
     assert (w.tries, w.error) == (0, None)
-    assert admin_client.get("/ui/api/settings/email").json()["courier"] == (
-        "Courier cannot be reached"
+    assert told(admin_client.get("/ui/api/settings/email").json()["courier"]) == (
+        "said-courier-unreached",
+        {},
     )
     # Courier saying it is locked is taken as so at once, for the next check to unlock it.
     from moolakata.courier import manage
 
-    paired_courier(server, lastError=None)
+    paired_courier(server, lastFailure=None)
     smtp.answer = lambda body: CourierError(
         "locked", said="Courier is locked: the server unlocks it."
     )
     assert server.services.mailer.send_waiting(server) == 0
     with server.db.read(unscoped="test") as s:
         row = manage.paired(s)
-        assert (row.locked, row.lastError) == (True, "locked")
-        assert row.lastErrorText == "Courier is locked: the server unlocks it"
-    paired_courier(server, lastError=None, locked=True)
-    assert admin_client.get("/ui/api/settings/email").json()["courier"] == "Courier is locked"
+        assert (row.locked, row.lastFailure) == (True, "locked")
+        assert kept.text_of(row, "lastError") == "Courier is locked: the server unlocks it"
+    paired_courier(server, lastFailure=None, locked=True)
+    courier = admin_client.get("/ui/api/settings/email").json()["courier"]
+    assert told(courier) == ("said-courier-locked", {})
     calls = len(smtp.calls)
     assert server.services.mailer.send_waiting(server) == 0 and len(smtp.calls) == calls
     paired_courier(server, confirmedAt=None, confirmedById=None)
     v = admin_client.get("/ui/api/settings/email").json()
-    assert v["courier"] == "Courier's pairing is not confirmed" and v["sealable"] is False
+    assert told(v["courier"]) == ("said-courier-unconfirmed", {}) and v["sealable"] is False
 
 
 @pytest.mark.parametrize(
@@ -234,21 +241,24 @@ def test_with_courier_away_emails_wait_for_it_untried(admin_client, server, smtp
     [
         (CourierError("needs-credential", said="The SMTP password is set for a.lan: enter it again "
                       "for smtp.home.lan."), "waiting",
-         "The SMTP password is set for a.lan: enter it again for smtp.home.lan."),
+         ("said-words",
+          {"words": "The SMTP password is set for a.lan: enter it again for smtp.home.lan."})),
         (CourierError("too-large", said="The message is larger than 1 MB."), "failed",
-         "Courier refused it: The message is larger than 1 MB."),
+         ("mail-refused-by-courier", {"why": "The message is larger than 1 MB."})),
         # Values its template does not take, or links elsewhere, fail at once (S19.7.3).
         (CourierError("mail-link-elsewhere", said="Must be a link at https://a.lan: link is not."),
-         "failed", "Courier refused it: Must be a link at https://a.lan: link is not."),
+         "failed",
+         ("mail-refused-by-courier", {"why": "Must be a link at https://a.lan: link is not."})),
         # Courier paired with another address waits, untried, for its pairing again
         # (S19.7.3.2).
         (CourierError("mail-address-changed", said="Must be the address Courier was paired with, "
                       "https://a.lan: pair Courier again to mail links to https://b.lan."),
          "waiting", None),
         (CourierError("mail-template-unknown", said="No such email: 'x' is not a template."),
-         "failed", "Courier refused it: No such email: 'x' is not a template."),
+         "failed",
+         ("mail-refused-by-courier", {"why": "No such email: 'x' is not a template."})),
         (CourierError("failed", said="Courier failed on the call: OSError."), "waiting",
-         "Courier failed on the call: OSError."),
+         ("said-words", {"words": "Courier failed on the call: OSError."})),
     ],
 )  # fmt: skip
 def test_a_refusal_of_couriers_own_is_a_try_or_fails_the_email_by_its_code(
@@ -263,7 +273,7 @@ def test_a_refusal_of_couriers_own_is_a_try_or_fails_the_email_by_its_code(
     smtp.answer = lambda body: refusal
     server.services.mailer.send_waiting(server)
     (e,) = admin_client.get("/ui/api/settings/email").json()["outbox"]
-    assert (e["state"], e["error"]) == (state, words)
+    assert (e["state"], told(e["error"])) == (state, words)
 
 
 def test_an_answer_for_another_email_or_of_no_result_is_not_taken(
@@ -306,13 +316,15 @@ def test_an_email_that_stopped_waiting_while_courier_had_it_is_left_as_it_is(
         with server.db.tx(unscoped="test") as s:
             row = s.get(QueuedEmail, body["id"])
             row.state, row.failedAt, row.templateValues = "failed", clock.now(), None
-            row.error = "its link expired"
+            kept.put(row, "error", "its link expired")
         return {"status": "sent", "reply": "250 2.0.0 queued"}
 
     smtp.answer = meanwhile
     assert server.services.mailer.send_waiting(server) == 0
     (e,) = admin_client.get("/ui/api/settings/email").json()["outbox"]
-    assert (e["state"], e["error"], e["reply"]) == ("failed", "its link expired", None)
+    assert (e["state"], told(e["error"]), e["reply"]) == (
+        "failed", ("said-words", {"words": "its link expired"}), None
+    )  # fmt: skip
 
 
 def test_in_dev_mode_an_email_for_courier_also_prints_its_links(server, monkeypatch, caplog):
@@ -374,7 +386,7 @@ def test_the_daily_cap_raises_its_alert_once_a_day_with_the_emails_waiting(
         with server.db.read(unscoped="test") as s:
             return sorted(
                 {
-                    (a.causeKey, alerts.about_of(a))
+                    (a.causeKey, json.dumps(told(alerts.about_of(a))))
                     for a in s.scalars(
                         select(Alert).where(Alert.kind == "courier-cap", Alert.resolvedAt.is_(None))
                     )
@@ -389,12 +401,12 @@ def test_the_daily_cap_raises_its_alert_once_a_day_with_the_emails_waiting(
     with server.db.read(unscoped="test") as s:
         assert manage.paired(s).capReachedAt == reached
     [(key, about)] = open_caps()
-    assert key == f"courier:cap:{reached:%Y-%m-%d}" and "2 waiting in the outbox" in about
-    assert about.startswith("Courier · 200 emails sent in a day")
+    assert key == f"courier:cap:{reached:%Y-%m-%d}"
+    assert json.loads(about) == ["alert-courier-cap-about", {"most": 200, "waiting": 2}]
     # The cap in force is the most emails a day set, lower than Courier's own (S16.2).
     assert save_settings(admin_client, {"mailDailyMost": 50}).status_code == 200
     [(_, about)] = open_caps()
-    assert about.startswith("Courier · 50 emails sent in a day")
+    assert json.loads(about)[1]["most"] == 50
     # Courier's status says the cap is lifted: the alert resolves.
     assert manage._cap({"limits": {"mail": {"capped": False}}}, reached) is None
     assert manage._cap({"limits": {"mail": {"capped": True}}}, reached) == reached
@@ -432,8 +444,11 @@ def test_emails_wait_in_the_database_until_sent_or_failed_and_go_a_week_after(
         assert server.services.mailer.expire() == 2
         out = {e.recipient: e for e in server.services.mailer.outbox()}
         assert out["dave@x.lan"].state == "failed"
-        assert out["dave@x.lan"].error == "not sent before its time ran out: did not answer"
-        assert out["erin@x.lan"].error == "not sent before its time ran out"
+        assert told(out["dave@x.lan"].error) == (
+            "mail-time-ran-out-after",
+            {"error": "did not answer"},
+        )
+        assert told(out["erin@x.lan"].error) == ("mail-time-ran-out", {})
         clock.fix(later + dt.timedelta(days=7))
         assert server.services.mailer.expire() == 2
         assert server.services.mailer.outbox() == []
@@ -1010,7 +1025,9 @@ def test_the_queue_lists_what_waits_oldest_first_until_the_instant_its_link_expi
             templateValues=None,
             state="failed",
             failedAt=now - hour,
-            error="550 no such user",
+            errorCode="said-words",
+            errorValues='{"words": "550 no such user"}',
+            errorText="550 no such user",
         ),
     ]
     clock.fix(now)
@@ -1069,7 +1086,9 @@ def test_queued_emails_fail_from_the_instant_their_links_expire_and_are_counted(
             templateValues=None,
             state="failed",
             failedAt=now - LISTED,
-            error="550",
+            errorCode="said-words",
+            errorValues='{"words": "550"}',
+            errorText="550",
         ),
         dict(
             recipient="e@x.lan",
@@ -1141,7 +1160,9 @@ def test_the_mail_task_counts_what_it_sent_and_fails_a_refused_one_with_why(serv
     assert fake.sent == ["a@x.lan", "b@x.lan", "c@x.lan"]
     rows = {r.id: r for r in _queued(server)}
     assert (rows[b].templateValues, rows[b].state, rows[b].failedAt) == (None, "failed", now)
-    assert (rows[b].error, rows[b].reply) == ("refused it: no such user", "550 5.1.1 no such user")
+    assert (kept.text_of(rows[b], "error"), rows[b].reply) == (
+        "refused it: no such user", "550 5.1.1 no such user"
+    )  # fmt: skip
     assert [r.state for r in rows.values()].count("sent") == 2
 
 
@@ -1225,9 +1246,11 @@ def test_a_kept_email_courier_refuses_shows_its_values_and_courier_away_ends_the
     assert [b["id"] for b in fake.calls] == [first, second], "the run ends at Courier away"
     with server.db.read(unscoped="test") as s:
         row = s.get(QueuedEmail, first)
-        assert (row.eml, row.error) == (None, "Courier refused it: Must be text: by is not.")
+        assert (row.eml, told(said.read(row, "error"))) == (
+            None, ("mail-unwritten", {"why": "Must be text: by is not."})
+        )  # fmt: skip
         assert opened(row).startswith("To: dave@x.lan\nEmail: Account active again\n")
-        assert s.get(QueuedEmail, second).error is None
+        assert s.get(QueuedEmail, second).errorCode is None
     fake.calls.clear()
     fake.answer = lambda body: {"status": "maybe"}
     assert server.services.mailer.write_kept(server) == 0

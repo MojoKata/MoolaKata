@@ -15,6 +15,13 @@ The project's own types, written alike by the browser's `kit/words.js` (S12.3, S
     {d, date, day}           its day, no year: Oct 14
     {l, list}                entries, each a code and its values, joined: a, b and c
     {l, list, semicolon}     joined by semicolons: a; b; c
+    {s, duration}            a length of time, given in seconds, in words by its largest unit
+                             that counts it at least twice: 45 seconds, 15 minutes, 2 hours,
+                             3 days (`DURATION_UNITS`), the rest dropped
+    {s, duration, typed}     as it would be typed (S12.13): 1w 2d
+    {p, percent}             a fraction as a whole percent, half to even: 0.405 is 40%
+A reason a message gives as a value of its own (why a fetch failed, why a host is refused) is a
+list of one entry, `{why, list}`, so its words are the table's too (S17.3.11).
 A screen draws an amount as one (blurred in privacy mode), so the answer carries it as data,
 rounded to the cent (`wire`), and a list's entries each in their pieces."""
 
@@ -24,8 +31,8 @@ import json
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from . import money, paths
-from .messages import Messages, parse
+from . import duration, money, paths
+from .messages import Messages, format_template, parse
 
 # The browser's own codes, then the server's: one table in two files, no code in both.
 TABLE_FILES = (paths.UI / "kit" / "messages.json", paths.PACKAGE / "messages.json")
@@ -79,7 +86,54 @@ def _list(value: Any, style: str | None) -> str:
     return joined_list([MESSAGES.format(e["code"], _given(e["values"])) for e in value], style)
 
 
-TYPES = {"money": _money, "date": _date, "list": _list}
+# A duration in words by the largest unit that counts it at least twice, from the largest:
+# (unit, its seconds). Below two minutes it is said in seconds.
+DURATION_UNITS = (("day", 86400), ("hour", 3600), ("minute", 60))
+DURATION_STYLES = (None, "typed")
+
+
+def _seconds(value: Any) -> Decimal:
+    if isinstance(value, bool):
+        raise ValueError(f"a duration is a number of seconds, not {value!r}")
+    s = value if isinstance(value, Decimal) else Decimal(str(value))
+    if not s.is_finite() or s < 0:
+        raise ValueError(f"a duration is a number of seconds, not {value!r}")
+    return s
+
+
+def _duration(value: Any, style: str | None) -> str:
+    if style not in DURATION_STYLES:
+        raise ValueError(f"no duration style {style!r}")
+    s = _seconds(value)
+    if style == "typed":
+        return duration.format(dt.timedelta(minutes=int(s // 60)))
+    n, unit = int(s), "second"
+    for name, size in DURATION_UNITS:
+        if s >= 2 * size:
+            n, unit = int(s // size), name
+            break
+    return f"{format_template('{n, number}', {'n': n})} {unit}{'' if n == 1 else 's'}"
+
+
+def _percent(value: Any, style: str | None) -> str:
+    if style is not None:
+        raise ValueError(f"no percent style {style!r}")
+    if isinstance(value, bool):
+        raise ValueError(f"a percent is a fraction, not {value!r}")
+    d = value if isinstance(value, Decimal) else Decimal(str(value))
+    if not d.is_finite():
+        raise ValueError(f"a percent is a fraction, not {value!r}")
+    shown = format_template("{n, number, ::precision-integer}", {"n": format(d.scaleb(2), "f")})
+    return shown.replace("-", "−") + "%"
+
+
+TYPES = {
+    "money": _money,
+    "date": _date,
+    "list": _list,
+    "duration": _duration,
+    "percent": _percent,
+}
 
 
 def _load() -> tuple[dict[str, str], Messages]:

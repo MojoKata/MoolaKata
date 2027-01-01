@@ -1328,8 +1328,18 @@
         "additionalProperties": false,
         "properties": {
           "about": {
-            "title": "About",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/SaidOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "About"
           },
           "act": {
             "anyOf": [
@@ -1402,6 +1412,9 @@
                 "type": "string"
               },
               {
+                "$ref": "#/components/schemas/SaidOut"
+              },
+              {
                 "type": "null"
               }
             ],
@@ -1420,8 +1433,15 @@
             "title": "Resolvedat"
           },
           "title": {
-            "title": "Title",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/SaidOut"
+              }
+            ],
+            "title": "Title"
           }
         },
         "required": [
@@ -4877,6 +4897,9 @@
                 "type": "string"
               },
               {
+                "$ref": "#/components/schemas/SaidOut"
+              },
+              {
                 "type": "null"
               }
             ],
@@ -6056,12 +6079,15 @@
                 "type": "string"
               },
               {
+                "$ref": "#/components/schemas/SaidOut"
+              },
+              {
                 "type": "null"
               }
             ],
             "title": "Lasterror"
           },
-          "lastErrorText": {
+          "lastFailure": {
             "anyOf": [
               {
                 "type": "string"
@@ -6070,7 +6096,7 @@
                 "type": "null"
               }
             ],
-            "title": "Lasterrortext"
+            "title": "Lastfailure"
           },
           "lastHeardAt": {
             "anyOf": [
@@ -6214,8 +6240,8 @@
           "confirmedBy",
           "lastHeardAt",
           "silentForSeconds",
+          "lastFailure",
           "lastError",
-          "lastErrorText",
           "courierVersion",
           "protocol",
           "codeExpiresAt",
@@ -8504,6 +8530,9 @@
             "anyOf": [
               {
                 "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/SaidOut"
               },
               {
                 "type": "null"
@@ -14161,8 +14190,15 @@
             "title": "Payee"
           },
           "reason": {
-            "title": "Reason",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/SaidOut"
+              }
+            ],
+            "title": "Reason"
           }
         },
         "required": [
@@ -14229,8 +14265,15 @@
             "title": "Payee"
           },
           "reason": {
-            "title": "Reason",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/SaidOut"
+              }
+            ],
+            "title": "Reason"
           },
           "version": {
             "title": "Version",
@@ -18171,6 +18214,9 @@
             "anyOf": [
               {
                 "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/SaidOut"
               },
               {
                 "type": "null"
@@ -23582,6 +23628,7 @@
               "change-unsigned",
               "change-worker-refused",
               "change-worker-stopped",
+              "change-worker-unexplained",
               "change-write-failed",
               "choice-invalid",
               "claimed-as-invalid",
@@ -23948,9 +23995,11 @@
               "link-clocks-disagree",
               "link-code-damaged",
               "link-code-not-one",
+              "link-directory-refused",
               "link-ended",
               "link-exchange-failed",
               "link-file-unnamed",
+              "link-file-unopened",
               "link-gone-there",
               "link-in-state",
               "link-invalid",
@@ -23997,10 +24046,14 @@
               "mail-link-address-other",
               "mail-link-address-unset",
               "mail-link-invalid",
+              "mail-refused-by-courier",
               "mail-template-unknown",
               "mail-text-above-maximum",
               "mail-text-invalid",
               "mail-text-line-break",
+              "mail-time-ran-out",
+              "mail-time-ran-out-after",
+              "mail-unwritten",
               "mail-values-extra",
               "mail-values-invalid",
               "mail-values-missing",
@@ -24319,6 +24372,9 @@
               "setting-domain",
               "setting-domains",
               "setting-duration",
+              "setting-duration-not-in-steps",
+              "setting-duration-too-large",
+              "setting-duration-too-small",
               "setting-email",
               "setting-fixed",
               "setting-host",
@@ -24506,6 +24562,9 @@
               "weight-not-positive",
               "weight-required",
               "window-answer-unread",
+              "window-copy-later",
+              "window-copy-unopened",
+              "window-undrawn",
               "word-wrong",
               "words-wrong",
               "worker",
@@ -24708,6 +24767,7 @@
                   "change-unsigned",
                   "change-worker-refused",
                   "change-worker-stopped",
+                  "change-worker-unexplained",
                   "change-write-failed",
                   "choice-invalid",
                   "claimed-as-invalid",
@@ -25074,9 +25134,11 @@
                   "link-clocks-disagree",
                   "link-code-damaged",
                   "link-code-not-one",
+                  "link-directory-refused",
                   "link-ended",
                   "link-exchange-failed",
                   "link-file-unnamed",
+                  "link-file-unopened",
                   "link-gone-there",
                   "link-in-state",
                   "link-invalid",
@@ -25123,10 +25185,14 @@
                   "mail-link-address-other",
                   "mail-link-address-unset",
                   "mail-link-invalid",
+                  "mail-refused-by-courier",
                   "mail-template-unknown",
                   "mail-text-above-maximum",
                   "mail-text-invalid",
                   "mail-text-line-break",
+                  "mail-time-ran-out",
+                  "mail-time-ran-out-after",
+                  "mail-unwritten",
                   "mail-values-extra",
                   "mail-values-invalid",
                   "mail-values-missing",
@@ -25445,6 +25511,9 @@
                   "setting-domain",
                   "setting-domains",
                   "setting-duration",
+                  "setting-duration-not-in-steps",
+                  "setting-duration-too-large",
+                  "setting-duration-too-small",
                   "setting-email",
                   "setting-fixed",
                   "setting-host",
@@ -25632,6 +25701,9 @@
                   "weight-not-positive",
                   "weight-required",
                   "window-answer-unread",
+                  "window-copy-later",
+                  "window-copy-unopened",
+                  "window-undrawn",
                   "word-wrong",
                   "words-wrong",
                   "worker",
@@ -35971,6 +36043,9 @@
                 "type": "string"
               },
               {
+                "$ref": "#/components/schemas/SaidOut"
+              },
+              {
                 "type": "null"
               }
             ],
@@ -36065,6 +36140,9 @@
             "anyOf": [
               {
                 "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/SaidOut"
               },
               {
                 "type": "null"

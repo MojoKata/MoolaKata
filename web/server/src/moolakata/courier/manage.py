@@ -58,12 +58,15 @@ REFUSAL_TEXT = 500  # the most of Courier's words kept
 
 
 def failed(row: Courier, e: CourierError | None) -> None:
-    """The last call's failure on the row (None: it answered): its code, and Courier's own
-    words for a refusal."""
-    row.lastError = e.code if e is not None else None
-    row.lastErrorText = (
-        e.message[:REFUSAL_TEXT] if e is not None and e.code not in NOT_ITS_OWN else None
-    )
+    """The last call's failure on the row (None: it answered): its code, and why, by the
+    table's code and values, or for a refusal Courier's own words, as they came (S17.3.11)."""
+    from .. import said
+
+    row.lastFailure = e.code if e is not None else None
+    why = said.of(e) if e is not None else None
+    if why is not None and why.code == said.GIVEN:
+        why = said.given(why.values["words"][:REFUSAL_TEXT])
+    said.keep(row, "lastError", why)
 
 
 def named_host(s, setting: str) -> str | None:
@@ -513,7 +516,7 @@ def _pairing_error(srv, e: CourierError | None) -> None:
     Courier to show while it cannot reach Courier (S19.9)."""
     with srv.db.tx(unscoped="courier.manage: pairing tried") as s:
         row = code_out(s)
-        if row is not None and row.lastError != (e.code if e is not None else None):
+        if row is not None and row.lastFailure != (e.code if e is not None else None):
             failed(row, e)
 
 

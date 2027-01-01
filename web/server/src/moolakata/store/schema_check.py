@@ -9,7 +9,7 @@ from sqlalchemy import MetaData, Table
 
 from .. import paths
 from . import access_views, sortings, views
-from .tables._base import COUNTER, DELETED, DELETED_BY, Seen
+from .tables._base import COUNTER, DELETED, DELETED_BY, SAID, SAID_BY, Seen
 
 SCHEMA_MD = paths.ROOT / "docs" / "schema.md"
 INFRA = {"SchemaRevision"}
@@ -58,6 +58,7 @@ def check_metadata(metadata: MetaData, text: str | None = None) -> list[str]:
             problems.append(f"schema.md §3: prefix {r.prefix} is listed twice")
         seen.add(r.prefix)
     documented = {r.table: r.prefix for r in rows}
+    exempt = not_said(text)
 
     for t in metadata.sorted_tables:
         problems += _check_names(t)
@@ -78,6 +79,7 @@ def check_metadata(metadata: MetaData, text: str | None = None) -> list[str]:
                 problems.append(f"{t.name} lacks {sorted(KEPT - set(t.c.keys()))} (schema.md §2)")
         problems += _check_soft_delete(t)
         problems += _check_who(t)
+        problems += _check_messages(t, exempt)
         problems += _check_seen(t)
         problems += _check_counters(t)
         problems += check_sortings(t)
@@ -91,6 +93,10 @@ def check_metadata(metadata: MetaData, text: str | None = None) -> list[str]:
     for name in sorted(theirs):
         if sum(name in names for names in elsewhere.values()) > 1:
             problems.append(f"schema.md §10 names {name} in more than one database")
+    for table, column in sorted(exempt):
+        t = metadata.tables.get(table)
+        if t is None or column not in t.c or {SAID, SAID_BY} & t.c[column].info.keys():
+            problems.append(f"schema.md §11 lists {table}.{column}, which holds no words")
     problems += _check_defaults_written(metadata, text)
     return problems
 
@@ -360,6 +366,62 @@ def _check_soft_delete(t: Table) -> list[str]:
         texts = {str(getattr(c, "sqltext", "")) for c in t.constraints}
         if DELETED_BY not in texts:
             out.append(f"{t.name} lacks the soft-delete CHECK")
+    return out
+
+
+# A column whose name says it holds words (schema.md §11).
+WORDS_IN = "Error|Message|Reason|Refusal|Resolution|Why|Problem|Text|Words|Reply|Failure"
+WORDY = re.compile(f"^(?:{WORDS_IN.lower()})$|[a-z0-9](?:{WORDS_IN})$")
+MESSAGES = "## 11. Stored messages"
+
+
+def not_said(text: str | None = None) -> set[tuple[str, str]]:
+    """The columns schema.md §11 lists as named for words yet holding none of MoolaKata's."""
+    text = text if text is not None else SCHEMA_MD.read_text()
+    section = text.split(MESSAGES, 1)[1].split("\n## ", 1)[0] if MESSAGES in text else ""
+    return set(re.findall(r"^\|\s*`([A-Z][A-Za-z]*)\.([a-z][A-Za-z]*)`\s*\|", section, re.M))
+
+
+def _check_messages(t: Table, exempt: set[tuple[str, str]]) -> list[str]:
+    """schema.md §11: words kept beside their code and values, as `said` declares the three,
+    or `said_by` the words of a code and values the row has as columns of its own; any other
+    column named for words is one §11 lists."""
+    out = []
+    # Declared by `said`, or the three by their names however declared.
+    names = {c.info[SAID] for c in t.columns if SAID in c.info} | {
+        c.name.removesuffix("Code")
+        for c in t.columns
+        if c.name.endswith("Code")
+        and {f"{c.name[:-4]}Values", f"{c.name[:-4]}Text"} <= set(t.c.keys())
+    }  # fmt: skip
+    found = []
+    for n in sorted(names):
+        code, values, words = (t.c.get(f"{n}{part}") for part in ("Code", "Values", "Text"))
+        if any(c is None for c in (code, values, words)):
+            out.append(f"{t.name}.{n}: a stored message is {n}Code, {n}Values and {n}Text")
+            continue
+        found.append((code, values, words))
+    for words in (c for c in t.columns if SAID_BY in c.info):
+        code, values = (t.c.get(name) for name in words.info[SAID_BY])
+        if code is None or values is None:
+            out.append(
+                f"{t.name}.{words.name}: its code and values are {words.info[SAID_BY]}, "
+                "columns of its table"
+            )
+            continue
+        found.append((code, values, words))
+    # A column declared part of a message is named once, above, when the message is amiss.
+    parts = {c.name for c in t.columns if {SAID, SAID_BY} & c.info.keys()}
+    for code, values, words in found:
+        parts |= {code.name, values.name, words.name}
+        if values.nullable or str(getattr(values.server_default, "arg", "")) != "'{}'":
+            out.append(f"{t.name}.{values.name}: NOT NULL, '{{}}' by default")
+        elif code.nullable != words.nullable:
+            out.append(f"{t.name}.{words.name}: set exactly when {code.name} is")
+    for c in t.columns:
+        if c.name in parts or (t.name, c.name) in exempt or not WORDY.search(c.name):
+            continue
+        out.append(f"{t.name}.{c.name} holds words: its code, values and words (schema.md §11)")
     return out
 
 

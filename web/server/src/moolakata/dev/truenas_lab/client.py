@@ -97,5 +97,5 @@ def paired(via: str):
 
 
 def summary(v: dict) -> dict:
-    keys = ("state", "via", "address", "locked", "fingerprint", "serverFingerprint", "lastError")
+    keys = ("state", "via", "address", "locked", "fingerprint", "serverFingerprint", "lastFailure")
     return {k: v.get(k) for k in keys}

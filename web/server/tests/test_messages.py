@@ -170,7 +170,9 @@ def test_every_code_answered_or_refused_with_is_in_the_table():
 
 def test_every_code_in_the_table_is_used():
     """A code is used where the server names it (a call, a helper that returns it, a rule) or
-    the browser formats it, or as the request model's or a typed text's code."""
+    the browser formats it, or as the request model's or a typed text's code. Only those: a
+    code the code no longer raises leaves the table, as a row that stored it reads the words
+    it kept (S17.3.11, schema.md §11), so none stays for the rows' sake."""
     used = _server_literals() | {c for _, src in _ui_sources() for c in UI_CALL.findall(src)}
     used |= {errors.refused_code(k) for k in errors.REFUSED} | {"invalid-value", "http-error"}
     used |= set(contract.problem_codes())
@@ -319,6 +321,14 @@ def test_each_listed_place_still_makes_its_own_words():
 # ---------- both formatters alike ----------
 
 
+# A duration's and a percent's values at their edges: each unit's first and last, a fraction of
+# a second, a tie, a negative, a value written with an exponent.
+TYPE_TURNS = {
+    "duration": (0, 1, 59, 119, 120, 7199, 7200, 172799, 172800, 1_000_000, Decimal("90.7")),
+    "percent": (0, 0.005, 0.015, Decimal("0.125"), 1, -0.05, 12.345, 1e-7, "0.999"),
+}
+
+
 def _samples(code: str, template: str | None = None) -> list[dict]:
     """Values for a code's template (the server's table's, or the one given: another program's,
     S17.3.11): one of each kind, then each plural category and each select case in turn, so
@@ -343,8 +353,12 @@ def _samples(code: str, template: str | None = None) -> list[dict]:
                             {"code": "said-name", "values": {"name": "a"}},
                             {"code": "said-year-move", "values": {"year": 2026, "move": "-5"}},
                         ],
+                        "duration": 7200,
+                        "percent": 0.405,
                     }[kind],
                 )
+                # Each unit's edges, both formatters alike (S17.3.11).
+                turns.extend((n[1], v) for v in TYPE_TURNS.get(kind, ()))
             elif n[0] == "plural":
                 base.setdefault(n[1], 3)
                 turns.extend(
@@ -477,6 +491,25 @@ def test_the_projects_types_write_each_style_and_refuse_any_other():
     assert words._date("2026-10-14T09:00:00", None) == "Oct 14, 2026"
     with pytest.raises(ValueError, match="no date style"):
         words._date("2026-10-14", "long")
+    # A duration in seconds, by the largest unit counting it at least twice; as typed
+    assert [words._duration(s, None) for s in (1, 119, 120, 7199, 7200, 172800)] == [
+        "1 second", "119 seconds", "2 minutes", "119 minutes", "2 hours", "2 days"
+    ]  # fmt: skip
+    assert words._duration(90061, "typed") == "1d 1h 1m"
+    with pytest.raises(ValueError, match="no duration style"):
+        words._duration(60, "long")
+    for wrong in (-1, True, float("nan")):
+        with pytest.raises(ValueError, match="number of seconds"):
+            words._duration(wrong, None)
+    # A fraction as a whole percent, half to even, on its decimal digits
+    assert [words._percent(p, None) for p in (0.405, 0.125, 0.135, 1, -0.05)] == [
+        "40%", "12%", "14%", "100%", "−5%"
+    ]  # fmt: skip
+    with pytest.raises(ValueError, match="no percent style"):
+        words._percent(0.5, "signed")
+    for wrong in (True, float("inf")):
+        with pytest.raises(ValueError, match="a fraction"):
+            words._percent(wrong, None)
 
 
 def _styles_by_name(template: str) -> dict[str, set[tuple[str, str | None]]]:
@@ -601,3 +634,52 @@ def test_a_question_says_what_will_change_then_what_it_means_its_values_as_parts
         for name, kind in TYPED_NAMES.items():
             if name in words.MESSAGES.names(code):
                 assert typed.get(name, ("",))[0] == kind, (code, name)
+
+
+@pytest.mark.parametrize(
+    ("entity", "name"),
+    [("Alert", "title"), ("Alert", "about"), ("Alert", "resolution"), ("Link", "lastError"),
+     ("Link", "refusal"), ("LinkFile", "error"),
+     ("QueuedEmail", "error"), ("Connection", "message"), ("Courier", "lastError"),
+     ("ImportLeftOut", "reason"), ("Document", "readError")],
+)  # fmt: skip
+def test_a_rows_message_retired_or_no_longer_fitting_reads_by_its_stored_words(
+    entity, name, monkeypatch
+):
+    """S17.3.11, schema.md §11: each stored message keeps its three columns; read by the table
+    while it makes them, by the words stored once its code leaves the table or its template
+    takes a value the row lacks, and none once cleared."""
+    from types import SimpleNamespace
+
+    from moolakata import said
+    from moolakata.store.tables import metadata
+
+    assert {f"{name}Code", f"{name}Values", f"{name}Text"} <= set(metadata.tables[entity].c.keys())
+    row = SimpleNamespace()
+    said.keep(row, name, said.Said("file-column-missing", {"column": "Date"}))
+    assert said.read(row, name) == said.Said("file-column-missing", {"column": "Date"})
+    stored = getattr(row, f"{name}Text")
+    assert stored == words.text("file-column-missing", {"column": "Date"})
+    monkeypatch.setattr(words.MESSAGES, "names", lambda code: {"column", "more"})
+    assert said.read(row, name) == stored, "its template now takes a value the row lacks"
+    monkeypatch.undo()
+    monkeypatch.delitem(words.TABLE, "file-column-missing")
+    assert said.read(row, name) == stored, "its code retired from the table"
+    assert said.read_text(row, name) == stored
+    said.keep(row, name, None)
+    assert said.read(row, name) is None and getattr(row, f"{name}Values") == "{}"
+
+
+def test_words_from_outside_the_table_are_kept_as_they_came():
+    """S17.3.11: a linked server's, Courier's or a library's words are one value, verbatim; an
+    error is kept by its own code and values, or by the words it came with."""
+    from moolakata import said
+    from moolakata.links.changes import ChangeError
+
+    assert said.given("it said so").plain() == "it said so"
+    assert said.of(ChangeError("change-worker-stopped", deaths=3)) == said.Said(
+        "change-worker-stopped", {"deaths": 3}
+    )
+    assert said.of(ChangeError("change-worker-refused", said="its own")) == said.given("its own")
+    assert said.of(ValueError("a library's words")) == said.given("a library's words")
+    assert said.written(None) is None and said.written("kept") == "kept"

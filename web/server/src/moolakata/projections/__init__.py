@@ -1088,17 +1088,15 @@ def headline(result: dict) -> Said | str:
     if answer["kind"] == "education":
         return said(
             "said-education-funded",
-            funded=answer["funded"],
+            funded=answer["funded"] / 100,
             name=answer["name"],
             years=answer["years"],
         )
     if answer["kind"] == "retirement":
-        return said(
-            "said-retirement-chance", chance=answer["chance"] * 100, age=answer["horizonAge"]
-        )
+        return said("said-retirement-chance", chance=answer["chance"], age=answer["horizonAge"])
     return said(
         "said-savings-chance",
-        chance=answer["chance"] * 100,
+        chance=answer["chance"],
         target=Decimal(str(answer["target"])),
         date=answer["date"],
     )

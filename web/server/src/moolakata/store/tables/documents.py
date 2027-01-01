@@ -15,7 +15,7 @@ from sqlalchemy import (
 )
 
 from ..types import Cents, Day, Dec, UtcTimestamp
-from ._base import AllOf, ByKind, Seen, Via, done_by, pairs, record, unique_live, versioned
+from ._base import AllOf, ByKind, Seen, Via, done_by, pairs, record, said, unique_live, versioned
 
 BACK_END = versioned("versionBackEnd")
 
@@ -66,9 +66,7 @@ Document = record(
     Column("readStatus", Text, nullable=False, server_default=text("'waiting'"), info=BACK_END),
     # Why its reading failed, by its code, its values (JSON) and the words made then, read when
     # the table no longer makes them (S17.3.11).
-    Column("readErrorCode", Text, info=BACK_END),
-    Column("readErrorValues", Text, nullable=False, server_default=text("'{}'"), info=BACK_END),
-    Column("readErrorText", Text, info=BACK_END),
+    *said("readError", info=BACK_END),
     Column("readMethod", Text, info=BACK_END),
     Column("readEngine", Text, info=BACK_END),
     Column("readAt", UtcTimestamp, info=BACK_END),

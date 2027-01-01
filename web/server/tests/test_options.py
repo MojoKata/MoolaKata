@@ -1093,9 +1093,9 @@ def test_a_file_that_opens_against_a_contract_held_the_other_way_is_refused(serv
                      "1", "2.00", "0")  # fmt: skip
     assert r.status_code == 200, r.text
     job = upload(jane, a, "options.ofx", (FIX / "options.ofx").read_bytes())
-    assert (job["state"], job["error"]["message"]) == (
-        "failed", "AAPL 18 Sep 26 150 P cannot be sold to open on Aug 3, 2026 while the account is "
-        "long 1 of it: fix the file, or record it on Positions.")  # fmt: skip
+    assert (job["state"], job["error"]["code"], job["error"]["values"]) == (
+        "failed", "trade-held-other-way", {"symbol": "AAPL 18 Sep 26 150 P", "did": "sold",
+        "date": "2026-08-03", "side": "long", "count": "1"})  # fmt: skip
     items = jane.get("/ui/api/transactions", params={"account": a}).json()["items"]
     assert [t["kind"] for t in items] == ["buy-to-open"]
 

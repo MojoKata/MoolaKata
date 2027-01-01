@@ -289,9 +289,15 @@
        (`moolakata/words.py` loads the table) and `kit/messages.js` in the browser
        (`kit/words.js`), a test holding each copy to its pin and both to agents' cases. The
        project's own types, `{a, money}` (with the styles `whole`, `signed` and `signed-whole`),
-       `{d, date}` (with `month`, *Oct 2026*, and `day`, *Oct 14*) and `{l, list}`, entries each
-       a code and its values (*2024 by +$5.00 and 2025 by −$7.00*, or with `semicolon`), are
-       written alike by both; an answer carries a list's entries each in its own pieces, so the
+       `{d, date}` (with `month`, *Oct 2026*, and `day`, *Oct 14*), `{l, list}`, entries each
+       a code and its values (*2024 by +$5.00 and 2025 by −$7.00*, or with `semicolon`),
+       `{s, duration}`, seconds in words by the largest unit that counts them at least twice
+       (*45 seconds*, *90 minutes*, *2 hours*, *3 days*; with `typed`, as S12.13 types one:
+       *1w 2d*), and `{p, percent}`, a fraction as a whole percent (*40%*), are written alike
+       by both. A reason a message names (why a release could not be fetched, why a host is
+       refused, why a price source failed) is a list of one entry, so its words are the
+       table's too; words from elsewhere (a worker's, Courier's) are one value said as they
+       came. An answer carries a list's entries each in its own pieces, so the
        screen draws each amount in it as one, and words a screen shows that name amounts (a
        tax issue, a headline, a Dashboard line) come the same way, as their code, values and
        pieces (`said`, S12.3.1). A field's message opens with its subject,
@@ -344,3 +350,13 @@
           and a test holds that no HTML sink (`innerHTML =`, `outerHTML =`,
           `insertAdjacentHTML(`, `dangerouslySetInnerHTML`) appears in the browser app's code
           outside its vendored libraries.
+       6. **A stored message keeps its code, its values and the words made when it was
+          stored** (an alert's title, why a link's last exchange failed, why an email failed,
+          an Activity entry's sentence (S10.8), docs/schema.md §11), and is read from its code
+          and values while the table has the code and the values give every name its template
+          takes, else by the words kept: a
+          code the code no longer raises leaves the table, and its rows read as they did.
+          Words from outside the table (a linked server's, Courier's, the connector's, a
+          library's) are one value, kept as they came. An email's words are Courier's table's,
+          each sentence a code named with the email's values (S19.7.3), its subject starting
+          *MoolaKata · *.

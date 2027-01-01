@@ -34,7 +34,7 @@ from email.message import EmailMessage
 from sqlalchemy import event, false
 from sqlalchemy.orm import Session
 
-from . import clock, ids, mailcheck, settings
+from . import clock, ids, mailcheck, said, settings
 from .config import Config
 from .errors import refuse
 from .store.sortings import ordered
@@ -154,7 +154,7 @@ class Waiting:
     values: dict
     tries: int = 0
     triedAt: dt.datetime | None = None
-    error: str | None = None
+    error: str | None = None  # the last try's, in words
 
 
 @dataclass
@@ -171,15 +171,17 @@ class InOutbox:
     sentAt: dt.datetime | None
     failedAt: dt.datetime | None
     reply: str | None
-    error: str | None
+    error: said.Said | str | None  # by its code and values, else as kept (S17.3.11)
     written: bool = False  # kept and written by Courier: Open shows it as it would go
 
 
-def _out_of_time(row) -> str:
+def _out_of_time(row) -> said.Said:
     """Why a waiting email failed when its time ran out: its link expired, or a day passed for
     one with no link (S16.2), with the last try's error when there was one."""
-    why = "not sent before its time ran out"
-    return f"{why}: {row.error}" if row.error else why
+    last = said.read_text(row, "error")
+    if last:
+        return said.Said("mail-time-ran-out-after", {"error": last})
+    return said.Said("mail-time-ran-out")
 
 
 def opened(row) -> str:
@@ -258,7 +260,7 @@ class Mailer:
         )
         if state == "kept":
             # Not written yet, nor refused by Courier, which no try changes.
-            q = q.where(QueuedEmail.eml.is_(None), QueuedEmail.error.is_(None))
+            q = q.where(QueuedEmail.eml.is_(None), QueuedEmail.errorCode.is_(None))
         with db.read(unscoped="mail: the emails waiting") as s:
             rows = s.scalars(ordered(q, "default")).all()
             return [
@@ -271,7 +273,7 @@ class Mailer:
                     json.loads(r.templateValues or "{}"),
                     r.tries,
                     r.triedAt,
-                    r.error,
+                    said.read_text(r, "error"),
                 )
                 for r in rows
             ]
@@ -309,7 +311,7 @@ class Mailer:
                     r.sentAt,
                     r.failedAt,
                     r.reply,
-                    r.error,
+                    said.read(r, "error"),
                     r.eml is not None,
                 )
                 for r in reversed(rows)
@@ -338,7 +340,7 @@ class Mailer:
                     "default",
                 )
             ):
-                row.error = _out_of_time(row)
+                said.keep(row, "error", _out_of_time(row))
                 row.state, row.failedAt, row.templateValues = "failed", now, None
                 n += 1
             gone = or_(
@@ -384,12 +386,14 @@ class Mailer:
                 log.info("Courier cannot write the kept emails now: %s", e.code)
                 break
             except CourierError as e:
-                eml, why = None, f"Courier refused it: {e.message or e.code}"[:500]
+                eml = None
+                why = said.Said("mail-unwritten", {"why": courier_mail._why(e).plain()[:500]})
             with db.tx(unscoped="mail: a kept email written") as s:
                 row = s.get(QueuedEmail, w.id)
                 if row is None or row.deleted or row.state != "kept":
                     continue
-                row.eml, row.error = eml, why
+                row.eml = eml
+                said.keep(row, "error", why)
             n += eml is not None
         return n
 
@@ -425,16 +429,21 @@ class Mailer:
                 row = s.get(QueuedEmail, w.id)
                 if row is None or row.state != "waiting":
                     continue
+                # Why it failed: Courier's words, else the SMTP server's reply, as they came.
+                why = answer.why or (said.given(answer.reply) if answer.reply else None)
                 if answer.result == "sent":
                     row.state, row.sentAt, row.templateValues = "sent", now, None
-                    row.reply, row.error = answer.reply, None
+                    row.reply = answer.reply
+                    said.keep(row, "error", None)
                     sent += 1
                 elif answer.result == "refused":
                     row.state, row.failedAt, row.templateValues = "failed", now, None
-                    row.reply, row.error = answer.reply, answer.why or answer.reply
+                    row.reply = answer.reply
+                    said.keep(row, "error", why)
                 else:
                     row.tries, row.triedAt = row.tries + 1, now
-                    row.reply, row.error = answer.reply, answer.why or answer.reply
+                    row.reply = answer.reply
+                    said.keep(row, "error", why)
             if answer.capped:
                 courier_mail.capped(srv)
             if answer.result == "try-again" and answer.every:

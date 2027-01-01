@@ -224,8 +224,8 @@
  * @typedef {Object} AlertRow
  * @property {string} id
  * @property {string} kind
- * @property {string} title
- * @property {string} about
+ * @property {(string | SaidOut)} title
+ * @property {(string | SaidOut | null)} about
  * @property {(string | null)} link
  * @property {(string | null)} fix
  * @property {(string | null)} act
@@ -233,7 +233,7 @@
  * @property {string} icon
  * @property {string} openedAt
  * @property {(string | null)} resolvedAt
- * @property {(string | null)} resolution
+ * @property {(string | SaidOut | null)} resolution
  * @property {boolean} forAdmins
  */
 
@@ -860,7 +860,7 @@
  * @property {string} driver
  * @property {string} label
  * @property {string} state
- * @property {(string | null)} message
+ * @property {(string | SaidOut | null)} message
  * @property {(string | null)} lastRunAt
  * @property {(number | null)} lastRunAdded
  * @property {Array<InstitutionAccount>} institutionAccounts
@@ -1068,8 +1068,8 @@
  * @property {(string | null)} confirmedBy
  * @property {(string | null)} lastHeardAt
  * @property {(number | null)} silentForSeconds
- * @property {(string | null)} lastError
- * @property {(string | null)} lastErrorText
+ * @property {(string | null)} lastFailure
+ * @property {(string | SaidOut | null)} lastError
  * @property {(string | null)} courierVersion
  * @property {(number | null)} protocol
  * @property {(string | null)} codeExpiresAt
@@ -1469,7 +1469,7 @@
  * @typedef {Object} EmailView
  * @property {(SealedFor | null)} password
  * @property {boolean} sealable
- * @property {(string | null)} courier
+ * @property {(string | SaidOut | null)} courier
  * @property {Array<OutboxEmail>} outbox
  */
 
@@ -2370,7 +2370,7 @@
  * @property {string} kind
  * @property {import('../kit/dec.js').Dec} amount
  * @property {(string | null)} [payee]
- * @property {string} reason
+ * @property {(string | SaidOut)} reason
  */
 
 /**
@@ -2380,7 +2380,7 @@
  * @property {string} kind
  * @property {import('../kit/dec.js').Dec} amount
  * @property {(string | null)} [payee]
- * @property {string} reason
+ * @property {(string | SaidOut)} reason
  * @property {string} id
  * @property {number} version
  * @property {boolean} fits
@@ -3043,7 +3043,7 @@
  * @property {(string | null)} sentAt
  * @property {(string | null)} failedAt
  * @property {(string | null)} reply
- * @property {(string | null)} error
+ * @property {(string | SaidOut | null)} error
  */
 
 /**
@@ -4202,6 +4202,7 @@
  *   | "change-unsigned"
  *   | "change-worker-refused"
  *   | "change-worker-stopped"
+ *   | "change-worker-unexplained"
  *   | "change-write-failed"
  *   | "choice-invalid"
  *   | "claimed-as-invalid"
@@ -4568,9 +4569,11 @@
  *   | "link-clocks-disagree"
  *   | "link-code-damaged"
  *   | "link-code-not-one"
+ *   | "link-directory-refused"
  *   | "link-ended"
  *   | "link-exchange-failed"
  *   | "link-file-unnamed"
+ *   | "link-file-unopened"
  *   | "link-gone-there"
  *   | "link-in-state"
  *   | "link-invalid"
@@ -4617,10 +4620,14 @@
  *   | "mail-link-address-other"
  *   | "mail-link-address-unset"
  *   | "mail-link-invalid"
+ *   | "mail-refused-by-courier"
  *   | "mail-template-unknown"
  *   | "mail-text-above-maximum"
  *   | "mail-text-invalid"
  *   | "mail-text-line-break"
+ *   | "mail-time-ran-out"
+ *   | "mail-time-ran-out-after"
+ *   | "mail-unwritten"
  *   | "mail-values-extra"
  *   | "mail-values-invalid"
  *   | "mail-values-missing"
@@ -4939,6 +4946,9 @@
  *   | "setting-domain"
  *   | "setting-domains"
  *   | "setting-duration"
+ *   | "setting-duration-not-in-steps"
+ *   | "setting-duration-too-large"
+ *   | "setting-duration-too-small"
  *   | "setting-email"
  *   | "setting-fixed"
  *   | "setting-host"
@@ -5126,6 +5136,9 @@
  *   | "weight-not-positive"
  *   | "weight-required"
  *   | "window-answer-unread"
+ *   | "window-copy-later"
+ *   | "window-copy-unopened"
+ *   | "window-undrawn"
  *   | "word-wrong"
  *   | "words-wrong"
  *   | "worker"
@@ -5290,6 +5303,7 @@
  *       | "change-unsigned"
  *       | "change-worker-refused"
  *       | "change-worker-stopped"
+ *       | "change-worker-unexplained"
  *       | "change-write-failed"
  *       | "choice-invalid"
  *       | "claimed-as-invalid"
@@ -5656,9 +5670,11 @@
  *       | "link-clocks-disagree"
  *       | "link-code-damaged"
  *       | "link-code-not-one"
+ *       | "link-directory-refused"
  *       | "link-ended"
  *       | "link-exchange-failed"
  *       | "link-file-unnamed"
+ *       | "link-file-unopened"
  *       | "link-gone-there"
  *       | "link-in-state"
  *       | "link-invalid"
@@ -5705,10 +5721,14 @@
  *       | "mail-link-address-other"
  *       | "mail-link-address-unset"
  *       | "mail-link-invalid"
+ *       | "mail-refused-by-courier"
  *       | "mail-template-unknown"
  *       | "mail-text-above-maximum"
  *       | "mail-text-invalid"
  *       | "mail-text-line-break"
+ *       | "mail-time-ran-out"
+ *       | "mail-time-ran-out-after"
+ *       | "mail-unwritten"
  *       | "mail-values-extra"
  *       | "mail-values-invalid"
  *       | "mail-values-missing"
@@ -6027,6 +6047,9 @@
  *       | "setting-domain"
  *       | "setting-domains"
  *       | "setting-duration"
+ *       | "setting-duration-not-in-steps"
+ *       | "setting-duration-too-large"
+ *       | "setting-duration-too-small"
  *       | "setting-email"
  *       | "setting-fixed"
  *       | "setting-host"
@@ -6214,6 +6237,9 @@
  *       | "weight-not-positive"
  *       | "weight-required"
  *       | "window-answer-unread"
+ *       | "window-copy-later"
+ *       | "window-copy-unopened"
+ *       | "window-undrawn"
  *       | "word-wrong"
  *       | "words-wrong"
  *       | "worker"
@@ -8144,9 +8170,9 @@
  * @property {(number | null)} [peerProtocol]
  * @property {(string | null)} codeExpiresAt
  * @property {(string | null)} lastOkAt
- * @property {(string | null)} lastError
+ * @property {(string | SaidOut | null)} lastError
  * @property {(string | null)} failingSince
- * @property {(string | null)} [refusal]
+ * @property {(string | SaidOut | null)} [refusal]
  * @property {(string | null)} [peerRefusal]
  * @property {string} createdAt
  * @property {(string | null)} endedAt

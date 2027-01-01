@@ -133,4 +133,4 @@ def test_the_loop_answers_each_job_on_its_files_bytes_at_a_lower_priority(monkey
     assert (code, niced) == (0, [10])
     assert got[0] == {"ready": True, "seccomp": True}
     assert got[1]["proposal"]["headers"] == ["Date", "Amount"]
-    assert got[2:] == [{"error": "The file is empty."}] * 2
+    assert got[2:] == [{"error": {"code": "file-rows-missing", "values": {}}}] * 2
