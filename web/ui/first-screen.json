@@ -1,6 +1,6 @@
 {
   "frame": {
-    "total": 84809,
+    "total": 84836,
     "modules": [
       "api/client.js",
       "app/config.js",

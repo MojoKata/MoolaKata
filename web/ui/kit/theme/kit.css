@@ -863,6 +863,12 @@
     gap: 6px;
     margin-top: 10px;
   }
+  /* An answer: its radio, then its words, on one line. */
+  .dialog-ask-box.question .answer {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
   /* One mask, the top one's: a dialog under another, and any dialog under the question, lets
      the mask above it do the darkening, so stacked masks never darken more. */
   .dialog-layer:has(~ .dialog-layer) .scrim,

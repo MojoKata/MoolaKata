@@ -140,7 +140,7 @@ export function QuestionsHost() {
             ${
             one.answers.map((a) =>
               html`
-                <label class="row"><input type="radio" name="question-answer" value=${a.code}
+                <label class="answer"><input type="radio" name="question-answer" value=${a.code}
                   data-code=${a.code} checked=${chosen[key] === a.code}
                   onChange=${() => setChosen({ ...chosen, [key]: a.code })} />${a.text}</label>
               `

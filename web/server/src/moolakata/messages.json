@@ -1026,7 +1026,7 @@
     "question.reconciled-changed": "Change a transaction in a reconciled period of {account} (statement of {statement, date})? The account may no longer match that statement",
     "question.reserve-ended": "{kept, select, yes {Take the target off {label} while it holds {held, money}? The money stays in the envelope, now an ordinary line} other {Stop keeping the balance of {label}, {held, money}? It is no longer carried from month to month}}",
     "question.reserves-ended": "Take every target off from {month, date, month}? {envelope, select, yes {The balances stay in their envelopes} other {The balances stop being kept}}: {balances, list}",
-    "question.set-deleted": "Delete an assumption set {n, plural, one {a projection uses} other {# projections use}}, {names, list}? {n, plural, one {It follows} other {They follow}} your default, {default}",
+    "question.set-deleted": "Delete {set}? {names, list} {n, plural, one {uses it, and follows} other {use it, and follow}} your default, {default}",
     "range-invalid": "<subject>Most</subject> must be at least the amount it starts from",
     "rate-invalid": "<subject>Rate</subject> must be a yearly percentage",
     "rate-limited": "{what, select, failed-sign-ins {Sign-in refused: too many failed sign-ins from this address (wait a moment)} sign-ins {Sign-in refused: too many sign-ins at once from this address (wait a moment)} passwords {Password not checked: too many passwords checked at once (wait a moment)} calls {Call refused: too many calls (wait a moment)} uploads {Upload refused: too many uploads (wait a moment)} other {Request refused: too many requests (wait a moment)}}",

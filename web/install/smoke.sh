@@ -307,8 +307,16 @@ connector_stop() {
   docker rm mkc-smoke >/dev/null
   echo "   stopped cleanly"
 }
+# One field of its status, as its own status command gives its fields (`--json`), never its words,
+# which are its table's (S17.3.11); a field it leaves out, or null, is empty. Read whole before it
+# is looked at: under pipefail a reader that stops early fails the pipe.
+connector_field() {
+  docker exec mkc-smoke moolakata-connector status --json | python3 -c 'import json, sys
+v = json.load(sys.stdin).get(sys.argv[1])
+print("" if v is None else v)' "$1"
+}
 connector_up
-docker exec mkc-smoke moolakata-connector status | grep -q "vault: None" || { echo "FAILED: a vault before the welcome"; exit 1; }
+[[ -z "$(connector_field vault)" ]] || { echo "FAILED: a vault before the welcome"; exit 1; }
 # The welcome as a browser goes through it, over HTTPS against the page's own certificate.
 WORDS="$(docker exec mkc-smoke python -c '
 import re, ssl, urllib.error, urllib.parse, urllib.request
@@ -334,14 +342,14 @@ picks = [int(n) for n in re.findall(r"name=\"word(\d+)\"", text)]
 status, text = post("/welcome/vault", {"token": token, **{f"word{n}": words[n - 1] for n in picks}})
 assert status == 303 and len(words) == 12 and len(picks) == 3, (status, text[:300])
 print(" ".join(words))')"
-docker exec mkc-smoke moolakata-connector status | grep -q "locked: False" || { echo "FAILED: the welcome left it locked"; exit 1; }
+[[ "$(connector_field locked)" == False ]] || { echo "FAILED: the welcome left it locked"; exit 1; }
 echo "   its page made the vault, unlocked"
 connector_stop
 echo "== the connector: locked after a restart, unlocked with its words"
 connector_up
-docker exec mkc-smoke moolakata-connector status | grep -q "locked: True" || { echo "FAILED: not locked"; exit 1; }
+[[ "$(connector_field locked)" == True ]] || { echo "FAILED: not locked"; exit 1; }
 echo "$WORDS" | docker exec -i mkc-smoke moolakata-connector unlock >/dev/null 2>&1
-docker exec mkc-smoke moolakata-connector status | grep -q "locked: False" || { echo "FAILED: not unlocked"; exit 1; }
+[[ "$(connector_field locked)" == False ]] || { echo "FAILED: not unlocked"; exit 1; }
 echo "   unlocked"
 connector_stop
 echo "smoke passed for ${PLATFORM:-this host}: moolakata:$TAG, moolakata-connector:$TAG, moolakata-courier:$TAG"

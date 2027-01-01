@@ -79,6 +79,7 @@
     "said-ask-words-unpair": "the vault's 12 words, to delete its credentials now (Enter: at the next unlock): ",
     "said-help-connect": "type a Connection's credentials here",
     "said-help-init": "make the vault and show its words",
+    "said-help-json": "its fields, as JSON",
     "said-help-lock": "lock the vault",
     "said-help-pair": "pair with a server, with the code its Settings shows",
     "said-help-reset": "a new vault with new words (the old one is lost)",

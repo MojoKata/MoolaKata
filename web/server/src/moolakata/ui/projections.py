@@ -1209,6 +1209,7 @@ def _assumptions_delete(ctx, row: AssumptionSet) -> None:
     if using:
         ctx.ask(
             "question.set-deleted",
+            set=row.name,
             n=len(using),
             names=[words.entry("said-name", name=x) for x in sorted(p.name for p in using)],
             default=assumptions.name_of(s, c.id),
