@@ -871,10 +871,11 @@ def test_an_occasions_alert_says_today_tomorrow_or_in_so_many_days(doe, server):
         plan(doe.jane, [doe.lisa], "custom", name=name, month=10, day=day)
     assert [u["days"] for u in _upcoming(doe.jane)] == [0, 1, 2]
     alerts.evaluate(server)
-    assert sorted(occasions(server)[doe.jane_id]) == [
-        "Match: Lisa Doe in 2 days: no gift yet",
-        "Play: Lisa Doe tomorrow: no gift yet",
-        "Recital: Lisa Doe today: no gift yet",
+    # By code and values (S17.3.11), by the days to go; the words are test_messages' to check.
+    missing = ("alert.gift-about", {"missing": "no gift yet"})
+    assert sorted(occasions(server)[doe.jane_id], key=lambda a: a[0][1]["days"]) == [
+        (("headline.gift-title", {"name": f"{name}: Lisa Doe", "days": days}), missing)
+        for name, days in (("Recital", 0), ("Play", 1), ("Match", 2))
     ]
 
 
