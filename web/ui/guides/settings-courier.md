@@ -37,8 +37,9 @@ Courier's address: Courier is stopped, or it listens at another address than **T
 reaches Courier at** names. **invalid**: what answers is not the Courier paired, its tooltip
 says which: not Courier at all (check the address), another certificate, or an answer not
 signed by Courier's key or that cannot be read; for another certificate or an unsigned answer,
-unpair it and pair the Courier there again. **refused**: Courier refused the call, in its own
-words in the pill's tooltip.
+unpair it and pair the Courier there again. **another release**: Courier runs another release
+than this server's, the two versions and which to update in the pill's tooltip and in the
+notice above it. **refused**: Courier refused the call, in its own words in the pill's tooltip.
 
 ## Links pinned to {#courier-address-moved}
 
