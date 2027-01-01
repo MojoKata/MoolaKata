@@ -84,13 +84,14 @@ def test_a_part_grows_at_most_2_kb_over_its_record(label):
 def test_the_backstops_are_the_ones_s17_3_4_names():
     """The requirement and the code name the same three backstops, so raising one in either
     fails until the other follows."""
-    text = " ".join((paths.ROOT / "docs/requirements/S17-implementation-03-browser-app.md")
-                    .read_text().split())
-    named = re.search(r"its own backstop: the frame (\d+) KB, the grid (\d+) KB, "
-                      r"a screen's own (\d+) KB\.", text)
+    req = paths.ROOT / "docs" / "requirements" / "S17-implementation-03-browser-app.md"
+    text = " ".join(req.read_text().split())
+    named = re.search(
+        r"its own backstop: the frame (\d+) KB, the grid (\d+) KB, a screen's own (\d+) KB\.", text
+    )
     assert named, "S17.3.4 no longer names the three backstops"
     frame, grid, screen = (int(n) * 1000 for n in named.groups())
-    assert fs.BACKSTOP == {"frame": frame, "grid": grid, "screen": screen}
+    assert {"frame": frame, "grid": grid, "screen": screen} == fs.BACKSTOP
 
 
 @pytest.mark.parametrize("label", [*fs.PARTS, *SCREENS])
