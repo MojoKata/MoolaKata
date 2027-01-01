@@ -52,8 +52,7 @@ def _worded(a: dict) -> dict:
 
 
 def _behind(a: dict) -> tuple:
-    """A giving-behind headline: its code, how far behind, and its share as a number (a share
-    of nothing may come as 0 or 0E+2)."""
+    """A giving-behind headline: its code, how far behind, and its share as a number."""
     code, values = told(a["text"])
     return code, values["behind"], Decimal(values["share"])
 
@@ -499,6 +498,8 @@ def test_giving_behind_its_even_pace_needs_attention(jane):
     (a,) = [x for x in dash(jane)["attention"] if x["kind"] == "giving-behind"]
     # Sep 20 is day 263 of 365: the pace is $865, and nothing given is 0% of the target.
     assert _behind(a) == ("headline.giving-behind", "865.00", 0)
+    # Sent as its digits, never a Decimal's exponent form: 0/1200 is 0E+2 to str() (S14.3).
+    assert a["text"]["values"]["share"] == "0"
     # Its words by their code, the amount as data and its own piece, never formatted (S12.3).
     assert a["text"]["code"] == "headline.giving-behind"
     behind = a["text"]["values"]["behind"]
