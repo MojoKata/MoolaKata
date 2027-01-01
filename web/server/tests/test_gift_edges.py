@@ -4,12 +4,12 @@ plan's linked readers (S7.8.5, S11.5)."""
 
 import pytest
 from conftest import make_user, sign_in
-from edits import change, make, plain, remove, saved
+from edits import change, make, remove, saved
+from kept_words import told
 from sqlalchemy import select
 from test_gift_plan_save import doe, frozen, gift, person, plan, read, refused
 
 from moolakata import alerts, ids
-from moolakata import said as kept
 from moolakata.ids import SYSTEM
 from moolakata.store.entities.users import User
 
@@ -20,8 +20,9 @@ def upcoming(c) -> list[dict]:
     return c.get("/ui/api/gifts/upcoming").json()["items"]
 
 
-def occasions(server) -> dict[str, list[str]]:
-    """The open occasion alerts, by user, as their titles."""
+def occasions(server) -> dict[str, list[tuple]]:
+    """The open occasion alerts, by user, as their titles' and abouts' codes and values
+    (S17.3.11): the words are test_messages' to check."""
     from moolakata.store.entities.alerts import Alert
 
     out: dict[str, list[str]] = {}
@@ -29,7 +30,7 @@ def occasions(server) -> dict[str, list[str]]:
         for a in s.scalars(select(Alert).where(Alert.kind == "occasion")):
             if a.resolvedAt is None:
                 out.setdefault(a.userId, []).append(
-                    f"{kept.written(alerts.title_of(a))}: {kept.written(alerts.about_of(a))}"
+                    (told(alerts.title_of(a)), told(alerts.about_of(a)))
                 )
     return out
 
@@ -77,20 +78,27 @@ def test_a_plans_lead_time_alerts_each_giver_and_shows_on_their_dashboard(doe, s
     for each receiver ends it."""
     p = plan(doe.jane, [doe.lisa], givers=[doe.jane_id, doe.john_id], leadDays=10)
     alerts.evaluate(server)
-    title = "Lisa Doe's birthday in 9 days: no gift yet"
-    assert occasions(server) == {doe.jane_id: [title], doe.john_id: [title]}
+    title = ("headline.gift-title", {"name": "Lisa Doe's birthday", "days": 9})
+    alert = (title, ("alert.gift-about", {"missing": "no gift yet"}))
+    assert occasions(server) == {doe.jane_id: [alert], doe.john_id: [alert]}
     for c in (doe.jane, doe.john):
         dash = [
             a for a in c.get("/ui/api/dashboard").json()["attention"] if a["kind"] == "occasion"
         ]
-        assert [(plain(a["text"]), a["link"]) for a in dash] == [
-            ("Lisa Doe's birthday in 9 days, no gift yet", f"/ui/gifts/plans/{p['id']}")
+        assert [(told(a["text"]), a["link"]) for a in dash] == [
+            (
+                (
+                    "headline.gift-due",
+                    {"days": 9, "missing": "no gift yet", "name": "Lisa Doe's birthday"},
+                ),
+                f"/ui/gifts/plans/{p['id']}",
+            )
         ]
         assert c.get("/ui/api/badges").json().get("gifts") == 1
     g = gift(doe.john, planId=p["id"], people=[doe.lisa], status="planned", occasionYear=2026)
     alerts.evaluate(server)
     assert occasions(server)[doe.jane_id] == [
-        "Lisa Doe's birthday in 9 days: 1 planned, nothing bought"
+        (title, ("alert.gift-about", {"missing": "1 planned, nothing bought"}))
     ]
     saved(change(doe.john, "Gift", g, status="bought", cost="35"))
     alerts.evaluate(server)

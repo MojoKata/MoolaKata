@@ -769,6 +769,56 @@ def test_the_projects_types_write_each_style_and_refuse_any_other():
             words._percent(wrong, None)
 
 
+# The words of the templates the tests elsewhere check by code and values (D5, N6, E3.5): the
+# giving, gift and loan alerts, the Dashboard's Needs Attention headlines, a field's bound.
+def _month(month: int, now: str = "yes") -> list:
+    return [{"code": "entry.month", "values": {"month": month, "year": 2026, "now": now}}]
+
+
+WORDS = [
+    ("alert.pledge-title", {"name": "Food Bank"}, "Your pledge to Food Bank is due"),
+    ("alert.pledge-about", {"first": _month(9), "last": _month(9), "range": "no"},
+     "for September"),
+    ("alert.pledge-about", {"first": _month(9), "last": _month(10), "range": "yes"},
+     "for September to October"),
+    ("alert.pledge-about", {"first": [{"code": "entry.pledge-year", "values": {"year": 2025}}],
+                            "last": [], "range": "no"}, "for 2025"),
+    ("headline.gift-title", {"name": "Lisa Doe's birthday", "days": 9},
+     "Lisa Doe's birthday in 9 days"),
+    ("alert.gift-about", {"missing": "no gift yet"}, "no gift yet"),
+    ("alert.balance-mismatch-title", {"account": "Car"},
+     "Car: the balance disagrees with the institution's"),
+    ("alert.balance-mismatch-about", {"since": "2026-10-12"}, "since Oct 12, 2026"),
+    ("headline.gift-due", {"name": "Lisa Doe's birthday", "days": 9, "missing": "no gift yet"},
+     "Lisa Doe's birthday in 9 days, no gift yet"),
+    ("headline.giving-behind", {"behind": "865.00", "share": "0"},
+     "Giving is $865 behind pace · 0% of the target"),
+    ("headline.giving-behind", {"behind": "1.00", "share": "0.72"},
+     "Giving is $1 behind pace · 72% of the target"),
+    ("headline.uncategorized", {"n": 1}, "1 transaction to categorize"),
+    ("headline.basis-missing", {"n": 2}, "2 lots without a cost basis"),
+    ("headline.connection-failing", {"label": "A bank", "needs": "yes"}, "A bank needs a sign-in"),
+    ("headline.connection-failing", {"label": "B bank", "needs": "no"}, "B bank is failing"),
+    ("headline.anchor-overdue", {"account": "C Late", "statement": "the August statement"},
+     "C Late: the August statement is overdue"),
+    ("headline.valuation-old", {"account": "F Coins", "n": 1},
+     "F Coins: 1 valuation over a year old"),
+    ("headline.filing-overdue", {"where": "state", "place": "Ohio", "year": 2025},
+     "Ohio return for 2025 is past its due date"),
+    ("headline.source-failing", {"source": "Tiingo"}, "Tiingo is failing"),
+    ("value-above-max", {"max": "500"}, "Value must be at most 500"),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("code", "values", "said"), WORDS, ids=[f"{w[0]}-{i}" for i, w in enumerate(WORDS)]
+)
+def test_the_words_of_each_template_tests_check_by_code(code, values, said):
+    """Each once, here: the tests of the alerts, the Dashboard and the kit's fields check these
+    by their code and values."""
+    assert words.text(code, values) == said
+
+
 def test_a_template_names_each_value_in_one_style():
     """Both formatters key a code's money style by its value's name (`words._typed`, the
     browser's pieces), so `{a, money}` in one branch and `{a, money, signed}` in another would

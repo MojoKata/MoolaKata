@@ -8,7 +8,8 @@ from decimal import Decimal
 
 import pytest
 from conftest import make_user, sign_in
-from edits import giving_plan, make, plain, saved, share
+from edits import giving_plan, make, saved, share
+from kept_words import told
 from test_accounts import add, new_account
 
 from moolakata import clock, ids
@@ -45,9 +46,16 @@ def made(r) -> dict:
 
 
 def _worded(a: dict) -> dict:
-    """A Needs Attention line with its words, as the card shows them (its code and values
-    are the table's, S17.3.11)."""
-    return {**a, "text": plain(a["text"])}
+    """A Needs Attention line with its headline by its code and values (N6, S17.3.11): the
+    words are test_messages' to check."""
+    return {**a, "text": told(a["text"])}
+
+
+def _behind(a: dict) -> tuple:
+    """A giving-behind headline: its code, how far behind, and its share as a number (a share
+    of nothing may come as 0 or 0E+2)."""
+    code, values = told(a["text"])
+    return code, values["behind"], Decimal(values["share"])
 
 
 def attention(c, kind: str) -> list[dict]:
@@ -267,12 +275,12 @@ def test_to_categorize_counts_each_money_in_or_out_left_without_a_category(serve
     assert _kinds(jane, "uncategorized") == []
     add(jane, bank["id"], "-12.00", "2026-09-05", payee="Kiosk")
     assert _kinds(jane, "uncategorized") == [
-        {"kind": "uncategorized", "count": 1, "text": "1 transaction to categorize",
+        {"kind": "uncategorized", "count": 1, "text": ("headline.uncategorized", {"n": 1}),
          "link": "/ui/transactions?category=none"},
     ]  # fmt: skip
     add(jane, bank["id"], "25.00", "2026-09-06", kind="deposit", payee="Refund")
     assert _kinds(jane, "uncategorized") == [
-        {"kind": "uncategorized", "count": 2, "text": "2 transactions to categorize",
+        {"kind": "uncategorized", "count": 2, "text": ("headline.uncategorized", {"n": 2}),
          "link": "/ui/transactions?category=none"},
     ]  # fmt: skip
 
@@ -391,9 +399,11 @@ def test_each_open_checked_account_out_of_step_needs_its_reconcile_tab(server, j
                      fileName="jul.ofx", fileHash="x", coveredFrom=dt.date(2026, 6, 26),
                      coveredTo=dt.date(2026, 7, 25)))  # fmt: skip
     assert _kinds(jane, "mismatch", "anchor") == [
-        {"kind": "mismatch", "count": 1, "text": "B Off: a reported balance does not match",
+        {"kind": "mismatch", "count": 1, "text": ("headline.mismatch", {"account": "B Off"}),
          "link": f"/ui/accounts/{off}/reconcile"},
-        {"kind": "anchor", "count": 1, "text": "C Late: the August statement is overdue",
+        {"kind": "anchor", "count": 1,
+         "text": ("headline.anchor-overdue",
+                  {"account": "C Late", "statement": "the August statement"}),
          "link": f"/ui/accounts/{late}/reconcile"},
     ]  # fmt: skip
 
@@ -420,8 +430,10 @@ def test_an_occasion_inside_its_reminder_with_nothing_bought_needs_a_gift(jane):
     gift(ann)
     gift(plan("Cy Lee", "male", 28), status="bought", cost="35")
     plan("Bob Ray", "male", 1, month=11)  # 42 days off: not yet
-    assert [{**a, "text": plain(a["text"])} for a in _kinds(jane, "occasion")] == [
-        {"kind": "occasion", "count": 1, "text": f"{who}'s birthday in {n} days, {missing}",
+    assert _kinds(jane, "occasion") == [
+        {"kind": "occasion", "count": 1,
+         "text": ("headline.gift-due", {"name": f"{who}'s birthday", "days": n,
+                                        "missing": missing}),
          "link": f"/ui/gifts/plans/{p['id']}"}
         for who, n, missing, p in (("Ann Roe", 7, "1 planned, nothing bought", ann),
                                    ("Lisa Doe", 9, "no gift yet", lisa))
@@ -464,12 +476,14 @@ def test_a_return_past_its_due_date_and_gains_changed_after_filing_need_the_book
     assert change(jane, "Txn", sale, confirm=True, amount="1600.00").status_code == 200
     assert _kinds(jane, "filing-overdue", "changed-after-filing") == [
         {"kind": "filing-overdue", "count": 1,
-         "text": "Ohio return for 2025 is past its due date", "link": "/ui/taxes/filings"},
+         "text": ("headline.filing-overdue", {"place": "Ohio", "where": "state", "year": 2025}),
+         "link": "/ui/taxes/filings"},
         {"kind": "changed-after-filing", "count": 1,
-         "text": "2025's realized gains changed after the federal return was filed",
+         "text": ("headline.changed-after-filing", {"year": 2025}),
          "link": "/ui/taxes/issues"},
         {"kind": "filing-overdue", "count": 1,
-         "text": "Federal return for 2024 is past its due date", "link": "/ui/taxes/filings"},
+         "text": ("headline.filing-overdue", {"place": "", "where": "federal", "year": 2024}),
+         "link": "/ui/taxes/filings"},
     ]  # fmt: skip
 
 
@@ -484,7 +498,7 @@ def test_giving_behind_its_even_pace_needs_attention(jane):
     _plan(jane)
     (a,) = [x for x in dash(jane)["attention"] if x["kind"] == "giving-behind"]
     # Sep 20 is day 263 of 365: the pace is $865, and nothing given is 0% of the target.
-    assert plain(a["text"]) == "Giving is $865 behind pace · 0% of the target"
+    assert _behind(a) == ("headline.giving-behind", "865.00", 0)
     # Its words by their code, the amount as data and its own piece, never formatted (S12.3).
     assert a["text"]["code"] == "headline.giving-behind"
     behind = a["text"]["values"]["behind"]
@@ -516,8 +530,8 @@ def test_giving_a_dollar_behind_its_pace_needs_attention_and_on_it_nothing(jane)
 
     give("864")  # the pace on Sep 20 is $865
     (a,) = attention(jane, "giving-behind")
-    assert (a["count"], plain(a["text"]), a["link"]) == (
-        1, "Giving is $1 behind pace · 72% of the target", "/ui/giving"
+    assert (a["count"], a["text"], a["link"]) == (
+        1, ("headline.giving-behind", {"behind": "1.00", "share": "0.72"}), "/ui/giving"
     )  # fmt: skip
     give("1")
     assert attention(jane, "giving-behind") == []
@@ -527,7 +541,7 @@ def test_a_target_of_one_dollar_is_a_target(jane):
     """S7.9.6: any target above $0 is paced: $1 by Sep 20 is a dollar due."""
     _plan(jane, amount="1")
     (a,) = attention(jane, "giving-behind")
-    assert plain(a["text"]) == "Giving is $1 behind pace · 0% of the target"
+    assert _behind(a) == ("headline.giving-behind", "1.00", 0)
 
 
 def test_giving_behind_counts_a_fund_as_its_plan_says(jane):
@@ -538,7 +552,7 @@ def test_giving_behind_counts_a_fund_as_its_plan_says(jane):
     made(make(jane, "Dnatn", date="2026-03-01", kind="daf-contribution", dafAccountId=fund["id"],
               amount="864"))  # fmt: skip
     (a,) = attention(jane, "giving-behind")
-    assert plain(a["text"]) == "Giving is $865 behind pace · 0% of the target"
+    assert _behind(a) == ("headline.giving-behind", "865.00", 0)
 
 
 def test_a_percentage_target_is_of_the_income_the_plan_types(jane):
@@ -547,7 +561,7 @@ def test_a_percentage_target_is_of_the_income_the_plan_types(jane):
     saved(giving_plan(jane, 2026, targetKind="percent", percent="10", incomeBasis="gross",
                       income="12000"))  # fmt: skip
     (a,) = attention(jane, "giving-behind")
-    assert plain(a["text"]) == "Giving is $865 behind pace · 0% of the target"
+    assert _behind(a) == ("headline.giving-behind", "865.00", 0)
 
 
 # ---- A lot without a cost basis ----
@@ -561,7 +575,7 @@ def test_a_lot_moved_in_without_its_basis_needs_its_accounts_writer(jane):
     assert upload(jane, a["id"], "transfer.ofx", data)["state"] == "done"
     (got,) = attention(jane, "basis-missing")
     assert (got["text"], got["count"], got["link"]) == (
-        "1 lot without a cost basis", 1, "/ui/positions?basis=none"
+        ("headline.basis-missing", {"n": 1}), 1, "/ui/positions?basis=none"
     )  # fmt: skip
 
 
@@ -596,7 +610,7 @@ def test_a_holding_valued_from_a_stale_statement_needs_its_owner(server, jane):
         s.add(Holding(id=ids.new_id("Hold"), accountId=acct["id"], instrumentId=fund.id,
                       asOf=dt.date(2025, 7, 1), quantity=10, marketValue=1000))  # fmt: skip
     (a,) = attention(jane, "statement-value-old")
-    assert a["text"] == "Kept: a holding is still valued from an old statement"
+    assert a["text"] == ("headline.statement-value-old", {"account": "Kept"})
     assert a["link"] == f"/ui/accounts/{acct['id']}/holdings"
 
 
@@ -607,7 +621,10 @@ def test_items_valued_over_a_year_ago_need_their_owner(jane):
                         costBasis="1000"))  # fmt: skip
         made(make(jane, "Valtn", itemId=it["id"], date=day, value="1200", source="appraisal"))
     (a,) = attention(jane, "valuation-old")
-    assert a["text"] == "Collectibles: 2 valuations over a year old" and a["count"] == 2
+    assert (
+        a["text"] == ("headline.valuation-old", {"account": "Collectibles", "n": 2})
+        and a["count"] == 2
+    )
     assert a["link"] == f"/ui/accounts/{coll['id']}/items"
 
 
@@ -660,9 +677,10 @@ def test_stale_valuations_need_the_owner_of_an_open_account_each_once(server, ja
             _statement_to(s, aid, jane_id, dt.date(2026, 8, 31))
     assert _kinds(jane, "statement-value-old", "valuation-old") == [
         {"kind": "statement-value-old", "count": 1,
-         "text": "E Kept: a holding is still valued from an old statement",
+         "text": ("headline.statement-value-old", {"account": "E Kept"}),
          "link": f"/ui/accounts/{kept}/holdings"},
-        {"kind": "valuation-old", "count": 1, "text": "F Coins: 1 valuation over a year old",
+        {"kind": "valuation-old", "count": 1,
+         "text": ("headline.valuation-old", {"account": "F Coins", "n": 1}),
          "link": f"/ui/accounts/{coins['id']}/items"},
     ]  # fmt: skip
 
@@ -711,13 +729,13 @@ def test_stale_prices_of_what_the_reader_holds_lead_an_admin_to_prices_and_other
     assert _kinds(jane, "stale-prices") == [] and _kinds(admin_client, "stale-prices") == []
     _held_from_an_old_statement(server, jane, "XJANEZ")
     assert _kinds(jane, "stale-prices") == [
-        {"kind": "stale-prices", "count": 1, "text": "Some prices are stale",
+        {"kind": "stale-prices", "count": 1, "text": ("headline.prices-stale", {}),
          "link": "/ui/accounts"}
     ]  # fmt: skip
     assert _kinds(admin_client, "stale-prices") == [], "the admin holds none of it"
     _held_from_an_old_statement(server, admin_client, "XADMINZ")
     assert _kinds(admin_client, "stale-prices") == [
-        {"kind": "stale-prices", "count": 1, "text": "Some prices are stale",
+        {"kind": "stale-prices", "count": 1, "text": ("headline.prices-stale", {}),
          "link": "/ui/settings/prices"}
     ]  # fmt: skip
 
@@ -766,13 +784,16 @@ def test_a_connection_failing_needs_its_owner_and_the_owner_of_an_account_it_kee
     conn = _connection(server, john.id, "needs-sign-in", "John's bank login")
     johns = sign_in(server, "john")
     (a,) = attention(johns, "connection-failing")
-    assert a["text"] == "John's bank login needs a sign-in" and a["link"] == "/ui/profile"
+    assert (
+        a["text"] == ("headline.connection-failing", {"label": "John's bank login", "needs": "yes"})
+        and a["link"] == "/ui/profile"
+    )
     assert attention(jane, "connection-failing") == []
     with server.db.tx(unscoped="test") as s:
         s.get(Account, mine["id"]).connectionId = conn
         s.get(Connection, conn).state = "failing"
     assert [a["text"] for a in attention(jane, "connection-failing")] == [
-        "John's bank login is failing"
+        ("headline.connection-failing", {"label": "John's bank login", "needs": "no"})
     ]
     with server.db.tx(unscoped="test") as s:
         s.get(Connection, conn).state = "ok"
@@ -790,7 +811,10 @@ def test_a_price_source_failing_past_the_threshold_needs_the_admins(server, admi
     assert attention(admin_client, "source-failing") == []
     clock.fix(T0 + dt.timedelta(hours=2))
     (a,) = attention(admin_client, "source-failing")
-    assert a["text"] == "Tiingo is failing" and a["link"] == "/ui/settings/prices"
+    assert (
+        a["text"] == ("headline.source-failing", {"source": "Tiingo"})
+        and a["link"] == "/ui/settings/prices"
+    )
     assert attention(jane, "source-failing") == []
 
 
@@ -807,7 +831,8 @@ def test_a_price_source_failing_for_exactly_the_threshold_needs_nothing_yet(
     assert attention(admin_client, "source-failing") == []
     clock.fix(T0 + dt.timedelta(seconds=1))
     assert attention(admin_client, "source-failing") == [
-        {"kind": "source-failing", "count": 1, "text": "Tiingo is failing",
+        {"kind": "source-failing", "count": 1,
+         "text": ("headline.source-failing", {"source": "Tiingo"}),
          "link": "/ui/settings/prices"}
     ]  # fmt: skip
 
@@ -845,8 +870,10 @@ def test_connections_needing_attention_are_the_readers_live_ones_by_label(server
     finally:
         event.remove(server.db.engine, "begin", order)
     assert got == [
-        {"kind": "connection-failing", "count": 1, "text": "A bank needs a sign-in",
+        {"kind": "connection-failing", "count": 1,
+         "text": ("headline.connection-failing", {"label": "A bank", "needs": "yes"}),
          "link": "/ui/profile"},
-        {"kind": "connection-failing", "count": 1, "text": "B bank is failing",
+        {"kind": "connection-failing", "count": 1,
+         "text": ("headline.connection-failing", {"label": "B bank", "needs": "no"}),
          "link": "/ui/profile"},
     ]  # fmt: skip

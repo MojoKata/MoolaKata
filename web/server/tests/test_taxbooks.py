@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from conftest import make_user, sign_in
 from edits import asked, change, create, make, new_id, plain, remove, saved, share
+from kept_words import told
 from test_accounts import add, new_account, upload
 from test_save import made_at
 
@@ -102,7 +103,8 @@ def test_filings_due_dates_overdue_and_results(couple):
     f = r.parent()["filings"][0]
     assert f["dueDate"] == "2026-04-15" and f["overdue"]
     dash = jane.get("/ui/api/dashboard").json()["attention"]
-    assert any(plain(a["text"]) == "Federal return for 2025 is past its due date" for a in dash)
+    filed = ("headline.filing-overdue", {"where": "federal", "place": "", "year": 2025})
+    assert any(told(a["text"]) == filed for a in dash)
     bad = change(jane, "Filng", f, progress="filed")
     assert bad.json()["errors"][0]["field"] == "filedOn"
     fields = {
@@ -498,7 +500,7 @@ def test_an_edit_made_anyway_stays_on_the_book_until_amended_or_waved(server, co
 
     def attention():
         d = jane.get("/ui/api/dashboard").json()
-        return [plain(a["text"]) for a in d["attention"] if a["kind"] == "changed-after-filing"]
+        return [told(a["text"]) for a in d["attention"] if a["kind"] == "changed-after-filing"]
 
     def edit(amount, confirm):
         nonlocal sale
@@ -513,7 +515,7 @@ def test_an_edit_made_anyway_stays_on_the_book_until_amended_or_waved(server, co
     assert issues() == [
         "Realized gains changed by +$150.00 after the federal return was filed: Brokerage, 2 edits"
     ]
-    assert attention() == ["2025's realized gains changed after the federal return was filed"]
+    assert attention() == [("headline.changed-after-filing", {"year": 2025})]
     # An amended return, being prepared: the changes are settled and the year is open.
     r = make(
         jane,
