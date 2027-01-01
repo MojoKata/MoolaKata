@@ -375,19 +375,21 @@ def list_holidays(request: Request, c: Caller = Depends(caller)):
 
 
 def check_person_fields(body) -> dict:
-    """A person's own fields (S10.10.1): name, sex, birth date and death date."""
+    """A person's own fields (S10.10.1): name, sex, birth date, death date and notes."""
     e: list[FieldError] = []
     name = (body.name or "").strip()
     e += people.name_problems("name", "name", body.name)
     if body.sex not in people.SEXES:
         e.append(FieldError("sex", "sex-invalid"))
     e += people.birth_problems(body.birthDate, body.diedOn)
+    e += people.notes_problems(body.notes)
     refuse_all(e)
     return {
         "name": name,
         "sex": body.sex,
         "birthDate": body.birthDate,
         "diedOn": body.diedOn,
+        "notes": body.notes or None,  # blank is none
     }
 
 

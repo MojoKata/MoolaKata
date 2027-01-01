@@ -155,6 +155,7 @@ export default function Profile() {
             <${RecField} rec=${rec} name="birthDate" label="Birth date" id="birth-date"
               type="date" />
           </div>
+          <${RecField} rec=${rec} name="notes" label="Notes" rows=${3} />
           <${RecField} rec=${rec} name="alertEmails" label="Alert emails" options=${[
             ['each', 'Each alert'],
             ['daily', 'A daily summary'],

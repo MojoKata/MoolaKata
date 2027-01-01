@@ -3776,6 +3776,7 @@
  * @property {(string | null)} [sex]
  * @property {(string | null)} [birthDate]
  * @property {(string | null)} [diedOn]
+ * @property {(string | null)} [notes]
  * @property {boolean} [private]
  * @property {boolean} [differentPerson]
  */
@@ -3795,6 +3796,7 @@
  * @property {string} sex
  * @property {(string | null)} birthDate
  * @property {(string | null)} diedOn
+ * @property {(string | null)} notes
  * @property {boolean} private
  * @property {(string | null)} userId
  * @property {(string | null)} relation
@@ -6242,6 +6244,7 @@
  * @property {string} personId
  * @property {string} sex
  * @property {(string | null)} birthDate
+ * @property {(string | null)} notes
  * @property {string} alertEmails
  * @property {string} bitcoinUnit
  * @property {Array<string>} shownProjectionIds
@@ -7760,7 +7763,7 @@
 /**
  * A user as a draft saves them: an admin's (S10.1), invited when made, their email
  * changed only while the invitation is pending; and the user's own Profile (S12.2.16),
- * theirs alone, their sex and birth date their person's (S10.10.1).
+ * theirs alone, their sex, birth date and notes their person's (S10.10.1).
  * @typedef {Object} UserRecord
  * @property {string} displayName
  * @property {string} username
@@ -7770,6 +7773,7 @@
  * @property {Array<string>} [groupIds]
  * @property {(string | null)} [avatar]
  * @property {(string | null)} [birthDate]
+ * @property {(string | null)} [notes]
  * @property {string} [alertEmails]
  * @property {string} [bitcoinUnit]
  * @property {Array<string>} [shownProjectionIds]

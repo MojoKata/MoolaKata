@@ -1337,7 +1337,7 @@ def _profile(server, user_id: str) -> dict:
 
 
 EVERY = {"displayName": "Vicky", "avatar": PNG + "iVBORw0KGgo=", "sex": "male",
-         "birthDate": dt.date(1980, 4, 12), "alertEmails": "none",
+         "birthDate": dt.date(1980, 4, 12), "notes": "Size 8 shoes.", "alertEmails": "none",
          "bitcoinUnit": "sats"}  # fmt: skip
 
 
@@ -1345,9 +1345,10 @@ EVERY = {"displayName": "Vicky", "avatar": PNG + "iVBORw0KGgo=", "sex": "male",
     ("sent", "values", "fields"),
     [
         (EVERY, EVERY,
-         ["displayName", "avatar", "sex", "birthDate", "alertEmails", "bitcoinUnit"]),
+         ["displayName", "avatar", "sex", "birthDate", "notes", "alertEmails", "bitcoinUnit"]),
         ({"sex"}, {"sex": "male", "birthDate": dt.date(2000, 4, 12)}, ["sex"]),
         ({"birthDate"}, {"birthDate": dt.date(2000, 4, 12)}, ["birthDate"]),
+        ({"notes"}, {"notes": "Size 8 shoes."}, ["notes"]),
         (set(), EVERY, []),
     ],
 )  # fmt: skip
@@ -1399,6 +1400,7 @@ def test_a_profile_takes_each_value_on_its_bounds(server, frozen, values):
          table.text("birth-date-invalid")),
         ({"birthDate": dt.date(2026, 10, 14)}, "birthDate", "birth-date-invalid",
          table.text("birth-date-invalid")),
+        ({"notes": "x" * 20001}, "notes", "notes-too-long", table.text("notes-too-long")),
         ({"activeBudgetId": None}, "activeBudgetId", "budget-required",
          table.text("budget-required")),
     ],

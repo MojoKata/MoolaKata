@@ -38,6 +38,11 @@ Chooses the words for the family tree: wife or husband, mother-in-law or father-
 The day you were born: Apr 12, 1979. For retirement contribution catch-up limits, required minimum
 distributions, your age in projections, and your birthday in the household's gift plans.
 
+## Notes
+
+Anything worth keeping about you for the household, free text of up to 20,000 characters: sizes,
+what you collect, what to avoid. Seen by the household, and shown on your page in Gifts.
+
 ## Alert emails
 
 Whether alerts reach you by email: each one, a daily summary, or none. Alerts always show in

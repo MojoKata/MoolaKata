@@ -266,8 +266,10 @@
        projections, S6) and their birthday (gift plans, S7.7.1); one whose year is not known is
        given any year, and then its age is that year's, so where the age counts the year given
        is the real one. It is a date field, in Profile and in a person's dialog, refused as any
-       date is, and within the last 120 years, not ahead. **Every
-       user is a person**: a user's display name and birth date are their person's, edited in
+       date is, and within the last 120 years, not ahead. A person also has optional **notes**,
+       free text of up to 20,000 characters (sizes, what they collect, what to avoid), edited in
+       the same places and shown on their page, seen by whoever sees the person. **Every
+       user is a person**: a user's display name, birth date and notes are their person's, edited in
        Profile (the name by an admin in Edit user too). A remote user's person is filled from its server (S10.3.3.1) and is used only
        for gifts, its page also showing, read only, the documents its server shares about
        them (S11.5.1.2). A new local user whose name is already that of a person here who isn't a user

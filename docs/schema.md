@@ -191,7 +191,7 @@ and any id names its table and the database it is in.
 | OTTkn  | OneTimeToken     | An emailed link's token, as its hash: an invitation, a reset, an email change.                        |
 | OptCt  | OptionContract   | An option's contract: underlying, call or put, strike, expiry, multiplier, root and deliverable.      |
 | Orgzn  | Organization     | An organization given to: its EIN, whether gifts to it are deductible, causes, pledges.               |
-| Persn  | Person           | Someone in the household's life: every user, and people who never sign in.                            |
+| Persn  | Person           | Someone in the household's life, with birth date and notes: every user, and people who never sign in. |
 | PfShr  | PortfolioShare   | A grant of a portfolio to a user or a group, at an access class.                                      |
 | PjShr  | ProjectionShare  | A grant of a projection to a user or a group, at an access class.                                     |
 | PnShr  | PersonShare      | A grant of a private person to a user or a group, at an access class.                                 |

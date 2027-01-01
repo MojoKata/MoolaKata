@@ -141,6 +141,23 @@ def test_a_persons_fields_take_their_edges(two):
     assert (sam["birthDate"], sam["diedOn"]) == ("2026-10-13", "2026-10-13")
 
 
+@pytest.mark.parametrize("notes", [None, "", "Size 8 shoes.\nCollects blue glass.", "x" * 20000])
+def test_a_persons_notes_are_kept_as_typed_and_blank_is_none(two, notes):
+    """S10.10.1: a person's notes are free text of up to 20,000 characters, kept as typed,
+    line breaks and all; a blank is none."""
+    jane, _ = two
+    ruth = add(jane, "Ruth Doe", notes=notes)
+    assert ruth["notes"] == (notes or None)
+    again = saved(change(jane, "Persn", ruth, notes=notes))
+    assert again["notes"] == (notes or None)
+
+
+def test_a_persons_notes_past_20000_characters_are_refused_at_their_field(two):
+    jane, _ = two
+    refused(make(jane, "Persn", name="Ruth Doe", sex="female", notes="x" * 20001), "notes",
+            "notes-too-long", msg.text("notes-too-long"))  # fmt: skip
+
+
 def test_only_whoever_added_a_person_makes_them_private(two, admin_client):
     """S10.10.2: an admin changes anyone's person, but making them private is their creator's."""
     jane, _ = two

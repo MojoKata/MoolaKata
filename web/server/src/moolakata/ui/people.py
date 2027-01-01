@@ -29,6 +29,7 @@ class PersonIn(Model):
     sex: str | None = None
     birthDate: dt.date | None = None
     diedOn: dt.date | None = None
+    notes: str | None = None
     private: bool = False
     differentPerson: bool = False  # the same name as someone here, told apart by birth date
 
@@ -39,6 +40,7 @@ class PersonRow(Model):
     sex: str
     birthDate: dt.date | None
     diedOn: dt.date | None
+    notes: str | None
     private: bool
     userId: str | None  # when they are a user
     relation: str | None  # to the caller (S10.10.5)
@@ -69,6 +71,7 @@ def _rows(s, c: Caller, listed) -> list[PersonRow]:
                 sex=p.sex,
                 birthDate=p.birthDate,
                 diedOn=p.diedOn,
+                notes=p.notes,
                 private=p.private,
                 userId=u.id if u else None,
                 relation=rel.word if rel else ("you" if p.id == me.personId else None),
@@ -454,6 +457,7 @@ class PersonRecord(Model):
     sex: str | None = None
     birthDate: dt.date | None = None
     diedOn: dt.date | None = None
+    notes: str | None = None
     private: bool = False
     differentPerson: bool = False
 
@@ -477,6 +481,7 @@ def _person_current(ctx, p: Person) -> dict:
     return {
         **{f: getattr(p, f) for f in ("name", "sex", "birthDate")},
         "diedOn": p.diedOn,
+        "notes": p.notes,
         "private": p.private,
     }
 

@@ -1097,6 +1097,7 @@ def upgrade() -> None:
         sa.Column("sex", sa.Text(), nullable=False),
         sa.Column("birthDate", moolakata.store.types.Day(), nullable=True),
         sa.Column("diedOn", moolakata.store.types.Day(), nullable=True),
+        sa.Column("notes", sa.Text(), nullable=True),
         sa.Column("private", sa.Boolean(), server_default=sa.text("0"), nullable=False),
         sa.Column("version", sa.Integer(), server_default=sa.text("1"), nullable=False),
         sa.Column("createdAt", moolakata.store.types.UtcTimestamp(), nullable=False),

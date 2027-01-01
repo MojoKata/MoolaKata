@@ -150,6 +150,7 @@ def seed_family(s, people: dict[str, User]) -> None:
     lisa = person("Lisa Doe", "female", dt.date(2018, 10, 20))
     bart = person("Bart Doe", "male", dt.date(2012, 3, 3))
     candace = person("Candace Doe", "female", dt.date(1952, 3, 14))
+    candace.notes = "Allergic to lilies. Reads mysteries, large print."
     jeremy = person("Jeremy Doe", "male", dt.date(1950, 8, 30))
     jsmith = person("John Smith", "male", dt.date(1978, 2, 9), private=True)
     s.flush()

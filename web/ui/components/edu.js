@@ -50,6 +50,7 @@ class Beneficiary extends Record {
     sex: null,
     birthDate: null,
     diedOn: null,
+    notes: null,
     private: false,
     differentPerson: false,
   };

@@ -36,6 +36,11 @@ Listed only for you and those you share them with: nobody else is offered them f
 gift, plan or 529 that already names them still shows their name, and nothing more of them. Only
 whoever added them makes them private, and never someone who uses this server.
 
+## Notes
+
+Anything worth keeping about them, free text of up to 20,000 characters: sizes, what they collect,
+what to avoid. Seen by whoever sees the person, and shown on their page.
+
 ## Their relationships {#their-relationships}
 
 Their family and friends, entered and worked out, as of today. How they are related to you is worked

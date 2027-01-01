@@ -86,6 +86,7 @@ class Profile(Model):
     personId: str
     sex: str
     birthDate: dt.date | None
+    notes: str | None
     alertEmails: str
     bitcoinUnit: str  # how bitcoin amounts are shown: btc or sats (S1.6.4)
     shownProjectionIds: list[str]  # shared projections shown on their Dashboard (S6.8.3)
@@ -138,6 +139,7 @@ def profile(s, u: User) -> Profile:
         personId=me.id,
         sex=me.sex,
         birthDate=me.birthDate,
+        notes=me.notes,
         alertEmails=u.alertEmails,
         bitcoinUnit=u.bitcoinUnit,
         shownProjectionIds=shown(s, u.id),
@@ -213,6 +215,7 @@ PROFILE_FIELDS = (
     "avatar",
     "sex",
     "birthDate",
+    "notes",
     "alertEmails",
     "bitcoinUnit",
     "activeBudgetId",
@@ -239,7 +242,7 @@ def current(s, u: User) -> dict:
     """The profile's fields as a draft holds them."""
     me = people.of_user(s, u.id)
     return {"displayName": u.displayName, "avatar": u.avatar, "sex": me.sex,
-            "birthDate": me.birthDate,
+            "birthDate": me.birthDate, "notes": me.notes,
             "alertEmails": u.alertEmails,
             "bitcoinUnit": u.bitcoinUnit, "shownProjectionIds": shown(s, u.id),
             "activeBudgetId": u.activeBudgetId}  # fmt: skip
@@ -274,6 +277,10 @@ def change(s, u: User, body, sent: set[str]) -> None:
         refuse_all(people.birth_problems(body.birthDate, me.diedOn))
         people.change(s, me, {"birthDate": body.birthDate})
         fields.append("birthDate")
+    if "notes" in sent:
+        refuse_all(people.notes_problems(body.notes))
+        people.change(s, me, {"notes": body.notes or None})
+        fields.append("notes")
     if "alertEmails" in sent:
         if body.alertEmails not in ("each", "daily", "none"):
             raise refuse("alertEmails", "choice-invalid")

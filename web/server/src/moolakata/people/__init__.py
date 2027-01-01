@@ -39,6 +39,15 @@ def name_problems(field: str, subject: str, name: str | None, most: int = 80) ->
     return e
 
 
+# The most a person's notes hold (S10.10.1), as an account's do.
+NOTES_MOST = 20000
+
+
+def notes_problems(notes: str | None) -> list[FieldError]:
+    """A person's notes, free text: none, or at most `NOTES_MOST` characters (S10.10.1)."""
+    return [FieldError("notes", "notes-too-long")] if len(notes or "") > NOTES_MOST else []
+
+
 def birth_problems(born: dt.date | None, died: dt.date | None) -> list[FieldError]:
     """Every problem a person's birth date and death date have (S10.10.1, R3.11), each at its
     own field: a birth date, when given, is in one of the last 120 years and not ahead; a

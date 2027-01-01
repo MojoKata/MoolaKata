@@ -67,12 +67,13 @@ def test_a_birth_date_typed_otherwise_is_refused_at_its_field(browser, household
     wait(page, err, problems)
     assert page.locator(err).inner_text() == msg.text("draft-date-unread")
     page.fill("#f-birth-date", "May 6, 1990")
+    page.fill("#f-notes", "Collects blue glass.")
     page.click(f"{form} button.primary")
     wait(page, f'{SAVED_TOAST}:has-text("Saved")', problems)
     c = their_client(h, "prue")
     me = c.get(f"/ui/api/persons/{person_of(c)}").json()
     c.close()
-    assert me["birthDate"] == "1990-05-06"
+    assert (me["birthDate"], me["notes"]) == ("1990-05-06", "Collects blue glass.")
     assert problems == []
     page.close()
 

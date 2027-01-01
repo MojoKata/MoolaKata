@@ -200,7 +200,7 @@ def list_groups(request: Request, c: Caller = Depends(admin)):
 class UserRecord(Model):
     """A user as a draft saves them: an admin's (S10.1), invited when made, their email
     changed only while the invitation is pending; and the user's own Profile (S12.2.16),
-    theirs alone, their sex and birth date their person's (S10.10.1)."""
+    theirs alone, their sex, birth date and notes their person's (S10.10.1)."""
 
     displayName: str
     username: str
@@ -212,6 +212,7 @@ class UserRecord(Model):
     )
     avatar: str | None = None
     birthDate: dt.date | None = None
+    notes: str | None = None
     alertEmails: str = "each"
     bitcoinUnit: str = "btc"
     shownProjectionIds: list[IdOf("Prjct")] = Field(  # type: ignore[valid-type]

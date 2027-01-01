@@ -32,6 +32,7 @@ Person = record(
     # The birth date, a full date when given: their age, RMDs and birthday (S10.10.2).
     Column("birthDate", Day),
     Column("diedOn", Day),
+    Column("notes", Text),  # whatever the household keeps of them (S10.10.1)
     Column("private", Boolean, nullable=False, server_default=text("0")),
     CheckConstraint("sex IN ('male', 'female')", name="sex"),
     Index("ix_Person_name", "name"),

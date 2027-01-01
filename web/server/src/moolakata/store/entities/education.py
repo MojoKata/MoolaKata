@@ -13,6 +13,7 @@ class Person(Record):
     ownerId: str
     birthDate: dt.date | None = None
     diedOn: dt.date | None = None
+    notes: str | None = None
     private: bool = False
 
 

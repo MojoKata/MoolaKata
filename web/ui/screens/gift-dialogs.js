@@ -55,6 +55,7 @@ class PersonRec extends Rec {
     sex: null,
     birthDate: null,
     diedOn: null,
+    notes: null,
     private: false,
     differentPerson: false,
   };
@@ -182,6 +183,7 @@ export function PersonDialog({ close, person: p }) {
                   ? html`<${RecField} rec=${who} name="private" label="Private" />`
                   : null}
               </div>
+              <${RecField} rec=${who} name="notes" label="Notes" rows=${3} />
               ${p?.relation
                 ? html`<div class="small"><b>${
                   p.relation[0].toUpperCase() + p.relation.slice(1)

@@ -645,6 +645,15 @@ function PersonPage({ id }) {
         )
         : html`<${Empty}>No ideas yet</${Empty}>`}</div>
     </div>
+    ${x.notes
+      ? html`
+        <div class="card mt">
+          <h3 data-help="notes">Notes</h3>
+          <div class="small"
+            style=${{ whiteSpace: 'pre-wrap' }}>${x.notes}</div>
+        </div>
+      `
+      : null}
     <div class="card mt" style=${{ padding: '4px 8px' }}>
       <h3 style=${{ padding: '8px 8px 0' }}>Given over the Years</h3>
       <${ListGrid} label="Given over the years" name="gift-person-given" rows=${given}

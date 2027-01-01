@@ -21843,6 +21843,18 @@
             "title": "Name",
             "type": "string"
           },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Notes"
+          },
           "private": {
             "default": false,
             "title": "Private",
@@ -21959,6 +21971,17 @@
             "title": "Name",
             "type": "string"
           },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
           "private": {
             "title": "Private",
             "type": "boolean"
@@ -22019,6 +22042,7 @@
           "sex",
           "birthDate",
           "diedOn",
+          "notes",
           "private",
           "userId",
           "relation",
@@ -25744,6 +25768,17 @@
             "title": "Id",
             "type": "string"
           },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
           "partner": {
             "anyOf": [
               {
@@ -25829,6 +25864,7 @@
           "personId",
           "sex",
           "birthDate",
+          "notes",
           "alertEmails",
           "bitcoinUnit",
           "shownProjectionIds",
@@ -33737,7 +33773,7 @@
       },
       "UserRecord": {
         "additionalProperties": false,
-        "description": "A user as a draft saves them: an admin's (S10.1), invited when made, their email\nchanged only while the invitation is pending; and the user's own Profile (S12.2.16),\ntheirs alone, their sex and birth date their person's (S10.10.1).",
+        "description": "A user as a draft saves them: an admin's (S10.1), invited when made, their email\nchanged only while the invitation is pending; and the user's own Profile (S12.2.16),\ntheirs alone, their sex, birth date and notes their person's (S10.10.1).",
         "properties": {
           "active": {
             "default": true,
@@ -33818,6 +33854,18 @@
             "title": "Groupids",
             "type": "array",
             "uniqueItems": true
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Notes"
           },
           "sex": {
             "anyOf": [
