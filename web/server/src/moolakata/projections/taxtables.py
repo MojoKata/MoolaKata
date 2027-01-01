@@ -36,10 +36,13 @@ class Figure:
 # which runs on into years no table ships, this year's. The age they start at, by birth date:
 # 70½ through 2019 (IRC §401(a)(9)(C) before the SECURE Act); from 2020, 72 for those born
 # July 1, 1949 or later (SECURE Act §114); from 2023, 73 born 1951 to 1959 and 75 born 1960 or
-# later (SECURE 2.0 Act §107). And the Uniform Lifetime Table: Treas. Reg. §1.401(a)(9)-9's of
-# 2002 for distribution years through 2021, ages 70 to "115 and over" (IRS Publication 590-B
-# (2019), Table III), its 2022 revision from then on, ages 72 to "120 and over" (Publication
-# 590-B (2025), Table III).
+# later (SECURE 2.0 Act §107, whose text gives those born in 1959 both 73 and 75; the IRS's
+# 2024 regulations settle it as 73: T.D. 10001, 89 FR 58886, sets Treas. Reg.
+# §1.401(a)(9)-2(b)(2)(iv) and (vi) and reserves (v) for 1959, which REG-103529-23, 89 FR 58644,
+# proposes as 73; both read in Internal Revenue Bulletin 2024-33). And the Uniform Lifetime
+# Table: Treas. Reg. §1.401(a)(9)-9's of 2002 for distribution years through 2021, ages 70 to
+# "115 and over" (IRS Publication 590-B (2019), Table III), its 2022 revision from then on, ages
+# 72 to "120 and over" (Publication 590-B (2025), Table III).
 RMD_GROUP = "Required minimum distributions"
 RMD_SPANS = (
     ("BeforeJuly1949", "before July 1, 1949"),
@@ -47,12 +50,20 @@ RMD_SPANS = (
     ("1951To1959", "1951 to 1959"),
     ("From1960", "1960 or later"),
 )
-# By the first tax year each held from: the ages of RMD_SPANS, in order, and their source.
+# By the first tax year each held from: the ages of RMD_SPANS, in order, and their source, one
+# for them all or one each.
+_SECURE2 = "SECURE 2.0 Act §107"
 _RMD_AGES = (
     (2016, (70.5, 70.5, 70.5, 70.5), "IRS Publication 590-B (2019)"),
     (2020, (70.5, 72, 72, 72), "SECURE Act §114"),
-    (2023, (70.5, 72, 73, 75), "SECURE 2.0 Act §107"),
-)
+    (2023, (70.5, 72, 73, 75), (
+        _SECURE2,
+        _SECURE2,
+        f"{_SECURE2}; Treas. Reg. §1.401(a)(9)-2(b)(2)(iv) (T.D. 10001, 2024); born 1959: Prop."
+        " Treas. Reg. §1.401(a)(9)-2(b)(2)(v) (REG-103529-23, 2024)",
+        f"{_SECURE2}; Treas. Reg. §1.401(a)(9)-2(b)(2)(vi) (T.D. 10001, 2024)",
+    )),
+)  # fmt: skip
 # The Uniform Lifetime Table by the first tax year it held from: its first age, its periods
 # from that age on (the last one's "and over"), and its source.
 _UNIFORM = (
@@ -360,7 +371,8 @@ def of_year(year: int) -> list[Figure]:
         if f.key == "rmdWaived":
             f = replace(f, source=_WAIVED.get(y, WAIVED_SOURCE))
         elif f.key.startswith("rmdAge"):
-            f = replace(f, source=ages)
+            span = [f"rmdAge{key}" for key, _ in RMD_SPANS].index(f.key)
+            f = replace(f, source=ages if isinstance(ages, str) else ages[span])
         elif f.key.startswith("rmdPeriod"):
             f = replace(f, source=table, label=f.label + (" and over" if f.key == last else ""))
         out.append(f)
