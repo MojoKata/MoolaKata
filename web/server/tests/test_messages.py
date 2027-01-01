@@ -132,7 +132,7 @@ SAID = {
 SAID_CODES = set().union(*SAID.values())
 
 # A call of the browser's formatter: text('code', …) or msg.text('code', …).
-UI_CALL = re.compile(r"\btext\(\s*'([a-z0-9-]+)'")
+UI_CALL = re.compile(r"(?:\btext|\bmsg\.said)\(\s*'([a-z0-9.-]+)'")
 # Each browser module that makes its words itself, with why: none does (S17.3.11).
 UI_WORDS: dict[str, str] = {}
 
@@ -170,13 +170,219 @@ def test_every_code_answered_or_refused_with_is_in_the_table():
 
 def test_every_code_in_the_table_is_used():
     """A code is used where the server names it (a call, a helper that returns it, a rule) or
-    the browser formats it, or as the request model's or a typed text's code."""
+    the browser formats it, or as the request model's or a typed text's code. Only those: a
+    code the code no longer raises leaves the table, as a row that stored it reads the words
+    it kept (S17.3.11, schema.md §11), so none stays for the rows' sake."""
     used = _server_literals() | {c for _, src in _ui_sources() for c in UI_CALL.findall(src)}
-    used |= {errors.refused_code(k) for k in errors.REFUSED} | {"invalid-value", "http-error"}
+    used |= {errors.refused_code(k) for k in errors.REFUSED} | {
+        "input.value-invalid",
+        "request-http-failed",
+    }
     used |= set(contract.problem_codes())
     # Activity's sentences, each its kind's code (S10.8).
     used |= {activity.code_of(k) for k in activity.KINDS}
     assert not set(words.TABLE) - used, sorted(set(words.TABLE) - used)
+
+
+# ---------- the codes' shape ----------
+
+# The four tables of one universe (S17.3.11), each with its statements' families: the server's
+# and the browser's (words.FAMILIES), Courier's and the connector's (their pages, commands,
+# emails and Connections' states).
+FOUR = {
+    "server": (SERVER / "messages.json", set(words.FAMILIES)),
+    "browser": (UI / "kit" / "messages.json", set(words.FAMILIES)),
+    "courier": (paths.ROOT / "courier" / "moolakata_courier" / "messages.json",
+                {"page", "command", "mail"}),
+    "connector": (paths.ROOT / "connector" / "moolakata_connector" / "messages.json",
+                  {"page", "command", "connection"}),
+}  # fmt: skip
+# A problem's last word, after its subject: what is wrong with it.
+PROBLEMS = set(
+    [
+        "invalid",
+        "missing",
+        "required",
+        "unknown",
+        "unread",
+        "unreadable",
+        "refused",
+        "failed",
+        "fixed",
+        "taken",
+        "exists",
+        "negative",
+        "twice",
+        "wrong",
+        "needed",
+        "mismatch",
+        "unreached",
+        "unset",
+        "unnamed",
+        "unsupported",
+        "locked",
+        "unsigned",
+        "unopened",
+        "inactive",
+        "unconfirmed",
+        "damaged",
+        "stale",
+        "expired",
+        "gone",
+        "forged",
+        "used",
+        "empty",
+        "stopped",
+        "unpaired",
+        "unshared",
+        "busy",
+        "replayed",
+        "repeated",
+        "unbalanced",
+        "incomplete",
+        "extra",
+        "overlap",
+        "differ",
+        "differs",
+        "partial",
+        "exceeded",
+        "pruned",
+        "blank",
+        "older",
+        "silent",
+        "closed",
+        "changed",
+        "disabled",
+        "unusable",
+        "limited",
+        "pending",
+        "only",
+        "elsewhere",
+        "already",
+        "off",
+        "kept",
+        "unchanged",
+        "backwards",
+        "cut",
+        "unwritten",
+        "unkept",
+        "unstarted",
+        "unexplained",
+        "unresolved",
+        "unsendable",
+        "unlistened",
+        "unheard",
+        "untrusted",
+        "unsealed",
+        "capped",
+        "unwatchable",
+        "unseen",
+        "undrawn",
+        "unassigned",
+        "awaited",
+        "other",
+        "cancelled",
+    ]
+)
+# The words that open a problem's phrase after its subject: `amount-not-positive`,
+# `name-too-long`, `host-no-ipv4`, `date-before-acquired`, `user-cannot-join`.
+PROBLEM_HEADS = set(
+    [
+        "not",
+        "too",
+        "no",
+        "out",
+        "in",
+        "before",
+        "after",
+        "above",
+        "below",
+        "over",
+        "outside",
+        "has",
+        "needs",
+        "is",
+        "without",
+        "cannot",
+    ]
+)
+# A problem's word never opens its code: its subject does (`invalid-x` is `x-invalid`).
+NEVER_FIRST = {
+    "invalid",
+    "missing",
+    "unknown",
+    "bad",
+    "not",
+    "no",
+    "too",
+    "cannot",
+    "already",
+    "nothing",
+}
+# The codes kept as they are, by why: the link protocol's refusals span releases (link-protocol.md
+# §7), and Courier's and the connector's protocols speak the same signed calls, so a signed
+# call's refusal has one code in every table that says it (their `not-paired` is the link's
+# `not-linked`, their `not-found` the server's route not found).
+INTERFACE = {
+    "the link protocol's, spanning releases": {
+        "already-linked", "busy", "locked", "not-linked", "not-shared", "server-error",
+        "too-large",
+    },
+    "a signed call's, as the link protocol's": {
+        "bad-signature", "clock-skew", "replayed", "unsigned", "not-paired", "not-found",
+    },
+}  # fmt: skip
+INTERFACE_CODES = set().union(*INTERFACE.values())
+KEBAB = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+
+
+def shape_fault(code: str, statements: set[str]) -> str | None:
+    """Why a code is not in its kind's shape (S17.3.11): a problem `[<family>.]<subject>-<problem>`,
+    any other message `<family>.<subject>`; None when it is."""
+    family, dot, rest = code.rpartition(".")
+    if dot and family in statements:
+        return None if KEBAB.fullmatch(rest) else "a subject in words joined by hyphens"
+    if dot and family not in words.PROBLEM_FAMILIES:
+        return f"{family!r} is no family of this table's"
+    if code in INTERFACE_CODES:
+        return None
+    w = rest.split("-")
+    if not KEBAB.fullmatch(rest) or len(w) < 2:
+        return "a subject, then its problem"
+    if w[0] in NEVER_FIRST:
+        return f"its problem first ({w[0]!r}): the subject comes first"
+    if w[-1] not in PROBLEMS and not PROBLEM_HEADS & set(w[1:]):
+        return "no problem from the list at its end"
+    return None
+
+
+@pytest.mark.parametrize("table", sorted(FOUR))
+def test_every_code_takes_its_kinds_shape(table):
+    """A code's shape says its kind, in every table of the universe (S17.3.11): a problem is
+    `[<family>.]<subject>-<problem>`, its problem a listed word, its subject first, so dropping
+    words from the left generalizes it; a question, an answer or any other message is
+    `<family>.<subject>`, its family where it is shown. Only the listed interface codes keep a
+    shape of their own."""
+    path, statements = FOUR[table]
+    codes = json.loads(path.read_text())["messages"]
+    wrong = [f"{c}: {why}" for c in sorted(codes) if (why := shape_fault(c, statements))]
+    assert not wrong, "\n".join(wrong)
+    assert not [c for c in codes if c.startswith("said-")], "a statement takes its family"
+
+
+def test_the_shape_rule_refuses_each_fault_and_keeps_its_interface_codes():
+    statements = set(words.FAMILIES)
+    for code, why in [
+        ("invalid-amount", "problem first"),
+        ("amount-photo", "no problem"),
+        ("said.amount", "no family"),
+        ("note.Amount", "hyphens"),
+        ("amount", "a subject"),
+    ]:
+        assert why in (shape_fault(code, statements) or ""), code
+    for code in ("amount-invalid", "input.value-not-bool", "note.rmd-counted", "not-linked"):
+        assert shape_fault(code, statements) is None, code
+    assert set(words.PROBLEM_FAMILIES).isdisjoint(words.FAMILIES)
 
 
 # ---------- no words at a call site ----------
@@ -319,6 +525,14 @@ def test_each_listed_place_still_makes_its_own_words():
 # ---------- both formatters alike ----------
 
 
+# A duration's and a percent's values at their edges: each unit's first and last, a fraction of
+# a second, a tie, a negative, a value written with an exponent.
+TYPE_TURNS = {
+    "duration": (0, 1, 59, 119, 120, 7199, 7200, 172799, 172800, 1_000_000, Decimal("90.7")),
+    "percent": (0, 0.005, 0.015, Decimal("0.125"), 1, -0.05, 12.345, 1e-7, "0.999"),
+}
+
+
 def _samples(code: str, template: str | None = None) -> list[dict]:
     """Values for a code's template (the server's table's, or the one given: another program's,
     S17.3.11): one of each kind, then each plural category and each select case in turn, so
@@ -340,11 +554,15 @@ def _samples(code: str, template: str | None = None) -> list[dict]:
                         "money": Decimal("-1234.5"),
                         "date": "2026-10-14",
                         "list": [
-                            {"code": "said-name", "values": {"name": "a"}},
-                            {"code": "said-year-move", "values": {"year": 2026, "move": "-5"}},
+                            {"code": "entry.name", "values": {"name": "a"}},
+                            {"code": "entry.year-move", "values": {"year": 2026, "move": "-5"}},
                         ],
+                        "duration": 7200,
+                        "percent": 0.405,
                     }[kind],
                 )
+                # Each unit's edges, both formatters alike (S17.3.11).
+                turns.extend((n[1], v) for v in TYPE_TURNS.get(kind, ()))
             elif n[0] == "plural":
                 base.setdefault(n[1], 3)
                 turns.extend(
@@ -477,44 +695,35 @@ def test_the_projects_types_write_each_style_and_refuse_any_other():
     assert words._date("2026-10-14T09:00:00", None) == "Oct 14, 2026"
     with pytest.raises(ValueError, match="no date style"):
         words._date("2026-10-14", "long")
-
-
-def _styles_by_name(template: str) -> dict[str, set[tuple[str, str | None]]]:
-    """Each typed value's types and styles, every branch of the template's included."""
-    out: dict[str, set[tuple[str, str | None]]] = {}
-
-    def walk(nodes):
-        for n in nodes:
-            if not isinstance(n, tuple):
-                continue
-            if n[0] == "typed":
-                out.setdefault(n[1], set()).add((n[2], n[3]))
-            elif n[0] == "tag":
-                walk(n[2])
-            elif n[0] in ("plural", "select"):
-                for sub in n[2].values():
-                    walk(sub)
-
-    walk(messages.parse(template))
-    return out
-
-
-def _two_styles(table: dict[str, str]) -> list[str]:
-    return [
-        f"{code}: {name} as {sorted(map(str, forms))}"
-        for code, template in sorted(table.items())
-        for name, forms in _styles_by_name(template).items()
-        if len(forms) > 1
-    ]
+    # A duration in seconds, by the largest unit counting it at least twice; as typed
+    assert [words._duration(s, None) for s in (1, 119, 120, 7199, 7200, 172800)] == [
+        "1 second", "119 seconds", "2 minutes", "119 minutes", "2 hours", "2 days"
+    ]  # fmt: skip
+    assert words._duration(90061, "typed") == "1d 1h 1m"
+    with pytest.raises(ValueError, match="no duration style"):
+        words._duration(60, "long")
+    for wrong in (-1, True, float("nan")):
+        with pytest.raises(ValueError, match="number of seconds"):
+            words._duration(wrong, None)
+    # A fraction as a whole percent, half to even, on its decimal digits
+    assert [words._percent(p, None) for p in (0.405, 0.125, 0.135, 1, -0.05)] == [
+        "40%", "12%", "14%", "100%", "−5%"
+    ]  # fmt: skip
+    with pytest.raises(ValueError, match="no percent style"):
+        words._percent(0.5, "signed")
+    for wrong in (True, float("inf")):
+        with pytest.raises(ValueError, match="a fraction"):
+            words._percent(wrong, None)
 
 
 def test_a_template_names_each_value_in_one_style():
     """Both formatters key a code's money style by its value's name (`words._typed`, the
     browser's pieces), so `{a, money}` in one branch and `{a, money, signed}` in another would
-    draw one of them in the other's style: a template names each value in one type and style."""
-    assert not _two_styles(words.TABLE), _two_styles(words.TABLE)
+    draw one of them in the other's style: agents' formatter refuses such a table when it loads,
+    so every table here loads only while each value has one type and style."""
     sample = {"zz-two": "{n, plural, one {{a, money}} other {{a, money, signed}}}"}
-    assert [w.split(" as ")[0] for w in _two_styles(sample)] == ["zz-two: a"]
+    with pytest.raises(messages.MessageError, match="two styles"):
+        messages.Messages(sample, types=words.TYPES)
 
 
 def test_a_code_in_both_of_the_tables_files_is_refused(tmp_path, monkeypatch):
@@ -548,7 +757,7 @@ def test_a_model_refusal_without_its_bound_is_said_as_any_other(kind, ctx):
     """A bound that is no number, or one its words name and the library did not give, is not
     said: the refusal is the plain one, never words with a value missing."""
     got = errors.model_refusal("name", kind, ctx)
-    assert (got.field, got.code, got.values) == ("name", "invalid-value", {})
+    assert (got.field, got.code, got.values) == ("name", "input.value-invalid", {})
 
 
 def test_a_stored_message_is_made_again_while_it_fits_else_read_by_its_stored_words():
@@ -563,3 +772,119 @@ def test_a_stored_message_is_made_again_while_it_fits_else_read_by_its_stored_wo
     assert said.stored("zz-retired", values, text) == text, "a code the table no longer has"
     assert said.stored(code, "{}", text) == text, "values that no longer fit its template"
     assert said.stored(None, "{}", None) is None
+
+
+# ---------- the questions a change asks ----------
+
+# A value a question names that is an amount or a date is typed, so the screen draws it as one
+# (S12.3): by the names those values take.
+TYPED_NAMES = {"held": "money", "statement": "date", "date": "date", "month": "date"}
+
+
+def test_every_question_is_in_the_table_with_answers_it_offers_and_each_answer_is_used():
+    from moolakata import questions
+
+    asked = {c for c in words.TABLE if c.startswith("question.")}
+    assert asked == set(questions.ANSWERS), sorted(asked ^ set(questions.ANSWERS))
+    offered = {a for answers in questions.ANSWERS.values() for a in answers}
+    shared = {c for c in words.TABLE if c.startswith("answer.")}
+    assert offered == shared, sorted(offered ^ shared)
+    for code, answers in questions.ANSWERS.items():
+        assert answers and len(set(answers)) == len(answers), code
+        assert re.fullmatch(r"question\.[a-z]+(-[a-z]+)+", code), code
+    for a in shared:
+        # An answer reads as its button: a command in Title Case (R3.13).
+        assert re.fullmatch(r"([A-Z][a-z]+)( [A-Z][a-z]+)*", words.text(a)), a
+
+
+def test_a_question_says_what_will_change_then_what_it_means_its_values_as_parts():
+    """*<what will change>? <what it means>* (S12.15.4): one question mark, ending the first part,
+    words after it, no final period; an amount or a date a value of its type."""
+    for code in sorted(c for c in words.TABLE if c.startswith("question.")):
+        for v in _samples(code):
+            said = words.text(code, v)
+            change, _, means = said.partition("? ")
+            assert change and means and "?" not in means, (code, said)
+            assert not said.endswith("."), (code, said)
+        typed = words._typed(code)
+        for name, kind in TYPED_NAMES.items():
+            if name in words.MESSAGES.names(code):
+                assert typed.get(name, ("",))[0] == kind, (code, name)
+
+
+@pytest.mark.parametrize(
+    ("entity", "name"),
+    [("Alert", "title"), ("Alert", "about"), ("Alert", "resolution"), ("Link", "lastError"),
+     ("Link", "refusal"), ("LinkFile", "error"),
+     ("QueuedEmail", "error"), ("Connection", "message"), ("Courier", "lastError"),
+     ("ImportLeftOut", "reason"), ("Document", "readError")],
+)  # fmt: skip
+def test_a_rows_message_retired_or_no_longer_fitting_reads_by_its_stored_words(
+    entity, name, monkeypatch
+):
+    """S17.3.11, schema.md §11: each stored message keeps its three columns; read by the table
+    while it makes them, by the words stored once its code leaves the table or its template
+    takes a value the row lacks, and none once cleared."""
+    from types import SimpleNamespace
+
+    from moolakata import said
+    from moolakata.store.tables import metadata
+
+    assert {f"{name}Code", f"{name}Values", f"{name}Text"} <= set(metadata.tables[entity].c.keys())
+    row = SimpleNamespace()
+    said.keep(row, name, said.Said("file-column-missing", {"column": "Date"}))
+    assert said.read(row, name) == said.Said("file-column-missing", {"column": "Date"})
+    stored = getattr(row, f"{name}Text")
+    assert stored == words.text("file-column-missing", {"column": "Date"})
+    monkeypatch.setattr(words.MESSAGES, "names", lambda code: {"column", "more"})
+    assert said.read(row, name) == stored, "its template now takes a value the row lacks"
+    monkeypatch.undo()
+    monkeypatch.delitem(words.TABLE, "file-column-missing")
+    assert said.read(row, name) == stored, "its code retired from the table"
+    assert said.read_text(row, name) == stored
+    said.keep(row, name, None)
+    assert said.read(row, name) is None and getattr(row, f"{name}Values") == "{}"
+
+
+def test_words_from_outside_the_table_are_kept_as_they_came():
+    """S17.3.11: a linked server's, Courier's or a library's words are one value, verbatim; an
+    error is kept by its own code and values, or by the words it came with."""
+    from moolakata import said
+    from moolakata.links.changes import ChangeError
+
+    assert said.given("it said so").plain() == "it said so"
+    assert said.of(ChangeError("change-worker-stopped", deaths=3)) == said.Said(
+        "change-worker-stopped", {"deaths": 3}
+    )
+    assert said.of(ChangeError("change-worker-refused", said="its own")) == said.given("its own")
+    assert said.of(ValueError("a library's words")) == said.given("a library's words")
+    assert said.written(None) is None and said.written("kept") == "kept"
+
+
+def test_an_errors_words_are_read_one_way_as_a_row_keeps_them_and_as_a_lists_entry():
+    """S17.3.11: `entry_of` is `of` as an entry of a list value, for every kind of error: the
+    table's by its reason, else its code; words it came with; its `message`; its text. A code
+    that is no string never reaches the table."""
+    from moolakata import said
+    from moolakata.courier.client import CourierError
+    from moolakata.links.changes import ChangeError
+
+    class Numbered(Exception):
+        code, message = 404, "Not Found"
+
+    class Reasoned(Exception):
+        def __init__(self) -> None:
+            self.reason, self.code, self.values = "change-worker-stopped", "ignored", {"deaths": 2}
+
+    cases = [
+        (ChangeError("change-worker-stopped", deaths=3),
+         said.Said("change-worker-stopped", {"deaths": 3})),
+        (Reasoned(), said.Said("change-worker-stopped", {"deaths": 2})),
+        (ChangeError("change-worker-refused", said="its own"), said.given("its own")),
+        (CourierError("refused", said="Courier's own"), said.given("Courier's own")),
+        (Numbered("ignored"), said.given("Not Found")),
+        (ValueError("a library's words"), said.given("a library's words")),
+    ]  # fmt: skip
+    for e, want in cases:
+        assert said.of(e) == want, e
+        assert said.entry_of(e) == words.entry(want.code, **want.values), e

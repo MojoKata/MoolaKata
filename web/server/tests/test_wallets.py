@@ -6,11 +6,13 @@ import logging
 import pytest
 from conftest import make_user, sign_in
 from edits import edit, save_settings, saved, wallet
+from kept_words import told
 from test_accounts import new_account
 
 from moolakata import words as msg
 from moolakata.bitcoin import keys
 from moolakata.ids import SYSTEM
+from moolakata.said import Said
 
 # The BIP84, BIP49 and BIP44 test wallets ("abandon abandon … about"), whose addresses are
 # published with those standards.
@@ -52,7 +54,7 @@ def test_addresses_are_checked():
     assert keys.address_script(tr) == "p2tr"
     for bad, code in (
         ("1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN3", "bitcoin-address-invalid"),  # checksum
-        ("tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx", "testnet"),
+        ("tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx", "keys-not-mainnet"),
         ("hello", "bitcoin-address-invalid"),
     ):
         with pytest.raises(keys.Refused) as e:
@@ -63,20 +65,20 @@ def test_addresses_are_checked():
 @pytest.mark.parametrize(
     "text,what",
     [
-        (SEED, "seed phrase"),
-        (SEED.upper(), "seed phrase"),
-        (" ".join(["zoo"] * 23 + ["wrong"]), "seed phrase"),
-        (WIF, "private key (WIF)"),
-        ("KwdMAjGmerYanjeui5SHS7JkmpZvVipYvB2LJGU1ZxJwYvP98617", "private key (WIF)"),
-        (HEX, "private key (64 hex digits)"),
-        (XPRV, "extended private key"),
-        (ZPUB + "\n" + WIF, "private key (WIF)"),
-        ("\n".join(f"{i}. {w}" for i, w in enumerate(SEED.split(), 1)), "seed phrase"),
-        (" ".join(f"{i}) {w}" for i, w in enumerate(SEED.split(), 1)), "seed phrase"),
-        (",".join(SEED.split()), "seed phrase"),
-        (f"wpkh({WIF})", "private key (WIF)"),
-        (f"wpkh([d34db33f/84h/0h/0h]{XPRV}/0/*)#qwer1234", "extended private key"),
-        (f"tr({HEX})", "private key (64 hex digits)"),
+        (SEED, "seed-phrase"),
+        (SEED.upper(), "seed-phrase"),
+        (" ".join(["zoo"] * 23 + ["wrong"]), "seed-phrase"),
+        (WIF, "private-key-wif"),
+        ("KwdMAjGmerYanjeui5SHS7JkmpZvVipYvB2LJGU1ZxJwYvP98617", "private-key-wif"),
+        (HEX, "private-key-hex"),
+        (XPRV, "extended-private-key"),
+        (ZPUB + "\n" + WIF, "private-key-wif"),
+        ("\n".join(f"{i}. {w}" for i, w in enumerate(SEED.split(), 1)), "seed-phrase"),
+        (" ".join(f"{i}) {w}" for i, w in enumerate(SEED.split(), 1)), "seed-phrase"),
+        (",".join(SEED.split()), "seed-phrase"),
+        (f"wpkh({WIF})", "private-key-wif"),
+        (f"wpkh([d34db33f/84h/0h/0h]{XPRV}/0/*)#qwer1234", "extended-private-key"),
+        (f"tr({HEX})", "private-key-hex"),
     ],
 )
 def test_secrets_are_recognized(text, what):
@@ -110,15 +112,15 @@ def _many_addresses(n: int) -> str:
             lambda: "x" * 200_001,
             20,
             "walletKeys",
-            "too-long",
-            msg.text("too-long"),
+            "keys-too-long",
+            msg.text("keys-too-long"),
         ),
         (
             lambda: SEED,
             20,
             "walletKeys",
             "secret-refused",
-            msg.text("secret-refused", {"what": "seed phrase"}),
+            msg.text("secret-refused", {"what": "seed-phrase"}),
         ),
         (
             lambda: _many_addresses(1001),
@@ -142,7 +144,7 @@ def _many_addresses(n: int) -> str:
             msg.text("gap-invalid"),
         ),
     ],
-    ids=["too-long", "secret", "too-many", "gap-0", "gap-201"],
+    ids=["keys-too-long", "secret", "rows-too-many", "gap-0", "gap-201"],
 )
 def test_a_wallets_form_is_refused_at_its_field_in_its_own_words(text, gap, field, code, message):
     """S1.6.1, S1.6.3: each refusal is shown at the field that holds the problem (R3.7), in
@@ -254,8 +256,8 @@ def test_only_a_wallet_holds_keys(jane):
     err = r.json()["errors"][0]
     assert (err["field"], err["code"], err["message"]) == (
         "walletKeys",
-        "not-of-kind",
-        msg.text("not-of-kind"),
+        "field-not-of-kind",
+        msg.text("field-not-of-kind"),
     )
     w = new_account(jane, name="Cold storage", type="crypto-wallet")
     r = wallet(jane, w["id"], ZPUB[:-1] + "a")
@@ -329,7 +331,7 @@ class Fake:
         self.asked: list[list[str]] = []
 
     def test(self):
-        return "Fake answered: block 1"
+        return Said("entry.words", {"words": "Fake answered: block 1"})
 
     def history(self, addresses):
         self.asked.append(addresses)
@@ -417,7 +419,9 @@ def test_a_failing_source_says_what_to_fix_without_naming_an_address(server, jan
 
     class Down:
         def history(self, addresses):
-            raise sources.SourceError("https://mempool.space/api did not answer (ConnectTimeout).")
+            raise sources.SourceError(
+                "entry.words", words="https://mempool.space/api did not answer (ConnectTimeout)."
+            )
 
     monkeypatch.setattr(sync, "source", lambda srv, s, a=None: Down())
     r = jane.post(f"/ui/api/accounts/{w['id']}/wallet/sync")
@@ -740,8 +744,8 @@ def test_a_transaction_that_leaves_the_chain_is_marked_and_kept_or_deleted(
     from moolakata import alerts
 
     alerts.evaluate(server)
-    titles = [a["title"] for a in jane.get("/ui/api/alerts").json()["open"]]
-    assert "Cold storage: a bitcoin transaction is no longer on the chain" in titles
+    titles = [told(a["title"]) for a in jane.get("/ui/api/alerts").json()["open"]]
+    assert ("alert.off-chain-title", {"name": "Cold storage"}) in titles
     t = jane.get("/ui/api/transactions", params={"account": w["id"]}).json()["items"]
     t = next(x for x in t if x["offChainAt"])
     r = jane.post(f"/ui/api/transactions/{t['id']}/keep", headers={"If-Match": f'"{t["version"]}"'})
@@ -823,15 +827,15 @@ def test_a_node_certificate_is_trusted_once_confirmed(server, admin_client):
     with server.db.tx(unscoped="test") as s:
         settings.put(s, "bitcoinNodeCertOffered", "ab" * 32, SYSTEM)
     alerts.evaluate(server)
-    titles = [a["title"] for a in admin_client.get("/ui/api/alerts").json()["open"]]
-    assert "The bitcoin node's certificate changed" in titles
+    titles = [told(a["title"]) for a in admin_client.get("/ui/api/alerts").json()["open"]]
+    assert ("alert.bitcoin-certificate-title", {}) in titles
     r = admin_client.post("/ui/api/settings/bitcoin/certificate", json={"sha256": "nope"})
     assert r.json()["code"] == "fingerprint-invalid"
     v = admin_client.post("/ui/api/settings/bitcoin/certificate", json={"sha256": "AB" * 32}).json()
     assert (v["certificate"], v["certificateOffered"]) == ("ab" * 32, None)
     alerts.evaluate(server)
-    titles = [a["title"] for a in admin_client.get("/ui/api/alerts").json()["open"]]
-    assert "The bitcoin node's certificate changed" not in titles
+    titles = [told(a["title"]) for a in admin_client.get("/ui/api/alerts").json()["open"]]
+    assert ("alert.bitcoin-certificate-title", {}) not in titles
 
 
 @pytest.mark.parametrize("key", ["bitcoinNodeCert", "bitcoinNodeCertOffered"])
@@ -841,17 +845,17 @@ def test_what_the_server_keeps_for_itself_is_no_setting_a_save_writes(server, ad
     from moolakata import settings
 
     r = save_settings(admin_client, {key: "ab" * 32})
-    assert (r.status_code, r.json()["errors"][0]["code"]) == (422, "setting-internal"), r.text
+    assert (r.status_code, r.json()["errors"][0]["code"]) == (422, "setting-internal-fixed"), r.text
     with server.db.tx(unscoped="test") as s:
         settings.put(s, key, "cd" * 32, SYSTEM)
         s.flush()
         row = settings.row_of(s, key)
         ref = {"id": row.id, "version": row.version}
     r = save_settings(admin_client, {key: "ab" * 32})
-    assert (r.status_code, r.json()["errors"][0]["code"]) == (422, "setting-internal"), r.text
+    assert (r.status_code, r.json()["errors"][0]["code"]) == (422, "setting-internal-fixed"), r.text
     op = {"op": "update", "entity": "Setng", **ref, "fields": {"value": "ab" * 32}}
     r = admin_client.post("/ui/api/save", json={"ops": [op]})
-    assert (r.status_code, r.json()["errors"][0]["code"]) == (422, "setting-internal"), r.text
+    assert (r.status_code, r.json()["errors"][0]["code"]) == (422, "setting-internal-fixed"), r.text
     with server.db.read(unscoped="test") as s:
         assert settings.get(s, key) == "cd" * 32
     v = admin_client.get("/ui/api/settings").json()
@@ -897,7 +901,7 @@ def test_a_wallets_keys_are_bounded(jane):
     # server (S1.6.1).
     w = new_account(jane, name="Huge", type="crypto-wallet")
     r = wallet(jane, w["id"], "x" * 200_001)
-    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "too-long"
+    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "keys-too-long"
     from moolakata.ui import wallets
 
     # Distinct, valid addresses, made by encoding rather than derived: deriving a thousand from
@@ -1296,18 +1300,18 @@ def test_the_table_holds_a_gap_limit_from_1_to_200_as_the_form_does(server, jane
 def test_only_a_wallet_is_read_or_synced_and_the_refusal_says_so(server, jane):
     """S1.6.1: a wallet's keys and addresses are a self-custody wallet's alone."""
     b = new_account(jane, name="Brokerage", type="brokerage")
-    words = msg.text("not-a-wallet")
+    words = msg.text("account-not-wallet")
     for r in (
         jane.get(f"/ui/api/accounts/{b['id']}/wallet"),
         jane.post(f"/ui/api/accounts/{b['id']}/wallet/sync"),
     ):
         assert r.status_code == 422
         assert (r.json()["code"], r.json()["errors"]) == (
-            "not-a-wallet",
+            "account-not-wallet",
             [
                 {
                     "field": None,
-                    "code": "not-a-wallet",
+                    "code": "account-not-wallet",
                     "message": words,
                     "values": {},
                     "parts": [words],

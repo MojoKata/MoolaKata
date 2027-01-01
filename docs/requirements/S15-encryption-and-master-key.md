@@ -145,7 +145,9 @@ replica holds only the right-hand side, and a backup can be made of the whole ho
       hands the phrase to the server over its Unix socket (`/run/moolakata/sock`, in a
       directory only the server's account can open, S13.6), never over the network. The phrase
       is the authentication, since no user can be checked before the database opens: a wrong
-      phrase is refused, wrong phrases count toward the sign-in lockout (S13.7.5.1), and every
+      phrase is refused at its field, outlined (*Recovery phrase must be this server's key*, as
+      Verify Key and the host's `keys unlock` say it too), wrong phrases count toward the
+      sign-in lockout (S13.7.5.1), and every
       attempt is logged with the caller's address. The locked screen's field turns off the
       browser's autocorrect, autocapitalize, spellcheck and autocomplete, and masks the words
       in every supported browser, with the eye to show them (S12.14).

@@ -156,8 +156,8 @@ def test_a_valuation_and_an_improvement_refused_show_why_on_their_lines(browser,
     page.click(".dialog footer button.primary")
     wait(page, '.dialog [role=tab][aria-selected=true]:has-text("Valuation")', problems)
     wait(page, '.dialog .list-item:has-text("Appraisal") .err', problems)
-    assert row.locator(".err").inner_text() == msg.text("date-ahead")
-    assert roof.locator(".err").inner_text() == msg.text("date-ahead")
+    assert row.locator(".err").inner_text() == msg.text("date-today-or-earlier-required")
+    assert roof.locator(".err").inner_text() == msg.text("date-today-or-earlier-required")
     # Each taken out of the draft, the item saves as it was.
     page.click('.dialog button[aria-label="Remove New roof"]')
     page.click('.dialog button[aria-label^="Remove the "][aria-label$=" valuation"]')

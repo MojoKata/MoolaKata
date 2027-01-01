@@ -44,8 +44,14 @@ def made(r) -> dict:
     return r.json()
 
 
+def _worded(a: dict) -> dict:
+    """A Needs Attention line with its words, as the card shows them (its code and values
+    are the table's, S17.3.11)."""
+    return {**a, "text": plain(a["text"])}
+
+
 def attention(c, kind: str) -> list[dict]:
-    return [a for a in dash(c)["attention"] if a["kind"] == kind]
+    return [_worded(a) for a in dash(c)["attention"] if a["kind"] == kind]
 
 
 # ---- Allocation (S5.2.4) ----
@@ -231,7 +237,7 @@ def test_upcoming_finds_a_series_in_the_last_fifteen_months_of_live_transactions
 
 
 def _kinds(c, *kinds: str) -> list[dict]:
-    return [a for a in dash(c)["attention"] if a["kind"] in kinds]
+    return [_worded(a) for a in dash(c)["attention"] if a["kind"] in kinds]
 
 
 def test_to_categorize_counts_each_money_in_or_out_left_without_a_category(server, jane):
@@ -476,11 +482,11 @@ def _plan(c, **fields):
 
 def test_giving_behind_its_even_pace_needs_attention(jane):
     _plan(jane)
-    (a,) = attention(jane, "giving-behind")
+    (a,) = [x for x in dash(jane)["attention"] if x["kind"] == "giving-behind"]
     # Sep 20 is day 263 of 365: the pace is $865, and nothing given is 0% of the target.
     assert plain(a["text"]) == "Giving is $865 behind pace · 0% of the target"
     # Its words by their code, the amount as data and its own piece, never formatted (S12.3).
-    assert a["text"]["code"] == "said-giving-behind"
+    assert a["text"]["code"] == "headline.giving-behind"
     behind = a["text"]["values"]["behind"]
     assert "$" not in str(behind) and round(Decimal(str(behind))) == 865
     assert {"value": "behind", "text": "$865", "type": "money", "style": "whole"} in a["text"][
@@ -728,15 +734,16 @@ def test_a_failing_dev_only_source_needs_the_admins_of_a_dev_server(server, admi
         ok = clock.now() - dt.timedelta(days=3)
         s.add(PriceSource(createdById=SYSTEM,
                           id=ids.new_id("Src"), name="stub", enabled=True, lastOkAt=ok,
-                          lastError="refused"))  # fmt: skip
+                          lastErrorText="refused"))  # fmt: skip
     with server.db.read(user=admin_id) as s:
         admin = SimpleNamespace(id=admin_id, admin=True)
         got = {
-            dev: [(a.kind, a.text) for a in dashboard._attention(s, admin, [], [], T0.date(), dev)
+            dev: [(a.text.code, a.text.values)
+                  for a in dashboard._attention(s, admin, [], [], T0.date(), dev)
                   if a.kind == "source-failing"]
             for dev in (True, False)
         }  # fmt: skip
-    assert got == {True: [("source-failing", "Dev stub is failing")], False: []}
+    assert got == {True: [("headline.source-failing", {"source": "Dev stub"})], False: []}
 
 
 # ---- Sources that need attention (S18.5.3, S16.16) ----
@@ -779,7 +786,7 @@ def test_a_price_source_failing_past_the_threshold_needs_the_admins(server, admi
         ok = clock.now() - dt.timedelta(hours=47)
         s.add(PriceSource(createdById=SYSTEM,
                           id=ids.new_id("Src"), name="tiingo", enabled=True, lastOkAt=ok,
-                          lastError="HTTP 401"))  # fmt: skip
+                          lastErrorText="HTTP 401"))  # fmt: skip
     assert attention(admin_client, "source-failing") == []
     clock.fix(T0 + dt.timedelta(hours=2))
     (a,) = attention(admin_client, "source-failing")
@@ -795,7 +802,8 @@ def test_a_price_source_failing_for_exactly_the_threshold_needs_nothing_yet(
     does, once."""
     with server.db.tx(unscoped="test") as s:
         s.add(PriceSource(createdById=SYSTEM, id=ids.new_id("Src"), name="tiingo", enabled=True,
-                          lastOkAt=T0 - dt.timedelta(days=2), lastError="HTTP 401"))  # fmt: skip
+                          lastOkAt=T0 - dt.timedelta(days=2),
+                          lastErrorText="HTTP 401"))  # fmt: skip
     assert attention(admin_client, "source-failing") == []
     clock.fix(T0 + dt.timedelta(seconds=1))
     assert attention(admin_client, "source-failing") == [

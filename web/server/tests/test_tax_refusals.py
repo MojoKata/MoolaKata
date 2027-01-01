@@ -19,7 +19,7 @@ UNKNOWN_FILING = "Filng_" + "0" * 26
 FEDERAL = {"jurisdiction": "federal", "form": "1040", "progress": "in progress"}
 
 FILINGS = [
-    ({"jurisdiction": "city"}, "invalid-literal-error"),  # the model refuses it first
+    ({"jurisdiction": "city"}, "input.value-not-offered"),  # the model refuses it first
     ({"jurisdiction": "state", "place": ""}, "place-missing"),
     ({"form": " "}, "form-missing"),
     ({"progress": "done"}, "progress-invalid"),
@@ -31,7 +31,7 @@ FILINGS = [
     ({"payments": [{"quarter": 1, "amount": "-1"}]}, "amount-invalid"),
     ({"amendsId": UNKNOWN_FILING}, "filing-unknown"),
     ({"resultKind": "refund", "resultTransactionId": UNKNOWN_TXN}, "transaction-not-found"),
-    ({"resultTransactionId": UNKNOWN_TXN}, "not-of-kind"),  # no refund or amount owed: none
+    ({"resultTransactionId": UNKNOWN_TXN}, "field-not-of-kind"),  # no refund or amount owed: none
 ]
 BOOKS = [
     ({"year": 1990}, "tax-year-invalid"),
@@ -73,6 +73,36 @@ def test_a_filing_refuses_each_wrong_field(jane, fields, code):
     assert jane.get(f"/ui/api/tax-books/{b['id']}").json()["filings"] == []
 
 
+def test_a_return_or_an_extension_is_never_filed_on_a_day_not_come(server, jane):
+    """S8.15.3, R3.11: the date filed and the extension's are today or earlier, today as the
+    filer's own time zone has it (S14.9.5): 15:00 UTC on Mar 2 is Mar 2 in Chicago and Mar 3
+    in Auckland."""
+    from moolakata.store.entities.users import User
+
+    b = _book(jane)
+    filed = {**FEDERAL, "progress": "filed", "extendedDue": "2026-10-15"}
+
+    def refused(**fields) -> list[tuple[str, str]]:
+        r = make(jane, "Filng", bookId=b["id"], **{**filed, **fields})
+        return [(e["field"], e["code"]) for e in r.json().get("errors", [])]
+
+    def zone(name: str) -> None:
+        with server.db.tx(unscoped="test") as s:
+            s.get(User, _me(jane)).timeZone = name
+
+    zone("America/Chicago")
+    assert refused(filedOn="2026-03-03", extensionFiledOn="2026-03-03") == [
+        ("filedOn", "filed-in-future"),
+        ("extensionFiledOn", "extension-filed-in-future"),
+    ]
+    assert msg.text("filed-in-future") == "Filed on must be today or earlier"
+    assert jane.get(f"/ui/api/tax-books/{b['id']}").json()["filings"] == []
+    assert refused(filedOn="2026-03-02", extensionFiledOn="2026-03-02") == []
+    zone("Pacific/Auckland")
+    assert refused(filedOn="2026-03-03", extensionFiledOn="2026-03-03") == []
+    assert refused(filedOn="2026-03-04") == [("filedOn", "filed-in-future")]
+
+
 @pytest.mark.parametrize(("fields", "code"), BOOKS, ids=[c for _, c in BOOKS])
 def test_a_book_refuses_each_wrong_field(jane, fields, code):
     if fields.get("filers") == "nobody":
@@ -94,7 +124,7 @@ def test_a_filing_stays_in_its_book_and_never_amends_itself(jane):
     r = make(jane, "Filng", bookId=b["id"], **FEDERAL)
     f = next(x for x in r.parent()["filings"])
     record = {"id": f["id"], "version": f["version"]}
-    _refused(change(jane, "Filng", record, amendsId=f["id"]), "amends-itself")
+    _refused(change(jane, "Filng", record, amendsId=f["id"]), "amended-filing-is-itself")
     other = make(jane, "TaxBk", year=2026, filers=[_me(jane)]).json()
     _refused(change(jane, "Filng", record, bookId=other["id"]), "filing-fixed")
 
@@ -180,7 +210,7 @@ def test_only_a_named_filer_accepts_or_declines(server, jane):
     bart = sign_in(server, "bart")
     for how in ("accept", "decline"):
         r = bart.post(f"/ui/api/tax-books/{b['id']}/{how}")
-        assert (r.status_code, r.json()["code"]) == (404, "not-found")
+        assert (r.status_code, r.json()["code"]) == (404, "resource-not-found")
 
 
 def test_only_its_filers_add_an_account_and_each_once(server, jane):
@@ -194,7 +224,7 @@ def test_only_its_filers_add_an_account_and_each_once(server, jane):
     assert share(jane, "tax-book", b["id"], users={_me(dave): "write"}).status_code == 200
     share(jane, "account", acct["id"], users={_me(dave): "read"})
     _said(make(dave, "TxBkA", bookId=b["id"], accountId=acct["id"], counted=False), "bookId",
-          "filers-only-accounts", msg.text("filers-only-accounts"), 403)  # fmt: skip
+          "book-accounts-filers-only", msg.text("book-accounts-filers-only"), 403)  # fmt: skip
     assert (
         make(jane, "TxBkA", bookId=b["id"], accountId=acct["id"], counted=False).status_code == 200
     )
@@ -208,8 +238,8 @@ def test_only_its_filers_add_an_account_and_each_once(server, jane):
           "tax-book-account-fixed",
           msg.text("tax-book-account-fixed"))  # fmt: skip
     assert change(jane, "TxBkA", _unknown("TxBkA"), counted=True).status_code == 404
-    _said(change(dave, "TxBkA", record, counted=True), None, "filers-only-accounts",
-          msg.text("filers-only-accounts"), 403)  # fmt: skip
+    _said(change(dave, "TxBkA", record, counted=True), None, "book-accounts-filers-only",
+          msg.text("book-accounts-filers-only"), 403)  # fmt: skip
     assert saved(change(jane, "TxBkA", record, counted=True))
     d = jane.get(f"/ui/api/tax-books/{b['id']}").json()
     assert d["leftOut"] == [] and "Brokerage" in [a["name"] for a in d["accounts"]]

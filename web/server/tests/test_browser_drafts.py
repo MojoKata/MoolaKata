@@ -541,7 +541,7 @@ def test_save_in_the_question_saves_and_closes(browser, household):
     page.click('.dialog-ask-buttons button:has-text("Save")')
     wait(page, ".dialog .info-bar", problems)
     assert page.locator(".dialog-ask").count() == 0, "a refusal shows in the dialog"
-    assert msg.text("draft-marked") in page.inner_text(".dialog")
+    assert msg.text("draft-fields-invalid") in page.inner_text(".dialog")
     typed_in(page, "Amount", "12.00")
     page.keyboard.press("Escape")
     wait(page, "text=Save your changes?", problems)
@@ -576,7 +576,7 @@ def test_back_asks_and_text_that_doesnt_read_counts_as_a_change(browser, househo
     typed_in(page, "Amount", "1.2.3")
     page.click(".dialog footer button.primary")
     wait(page, ".dialog .info-bar", problems)
-    assert msg.text("draft-marked") in page.inner_text(".dialog")
+    assert msg.text("draft-fields-invalid") in page.inner_text(".dialog")
     page.go_back()
     wait(page, "text=Save your changes?", problems)
     asked_discard(page).click()
@@ -586,18 +586,27 @@ def test_back_asks_and_text_that_doesnt_read_counts_as_a_change(browser, househo
     page.close()
 
 
-def test_a_question_is_listed_and_save_anyway_confirms_it(browser, household):
-    """S12.15.4: a reserve that stops being kept while it holds money asks first; the
-    question shows above the buttons, the button becomes Save anyway, and that saves."""
+QUESTION = ".dialog-ask-box.question"
+
+
+def test_a_question_is_asked_in_its_own_box_and_confirm_saves(browser, household):
+    """S12.15.4: a reserve that stops being kept while it holds money asks first, in a box of
+    its own over the dialog: Cancel keeps the dialog as it was, unsaved; Confirm saves."""
     h = household
     b = fresh_budget(h, "Asked")
     page, problems = opened(browser, h, b)
     typed_in(page, "Target", "", has_text="Car maintenance")
     page.click(".dialog footer button.primary")
-    wait(page, ".dialog .notice ol.asks li", problems)
-    assert "stops being kept" in page.inner_text(".dialog .notice")
-    assert page.inner_text(".dialog footer button.primary") == "Save anyway"
+    box = f'{QUESTION}[data-code="question.reserve-ended"]'
+    wait(page, box, problems)
+    assert page.inner_text(".dialog footer button.primary") == "Save"
+    buttons = page.locator(f"{box} .dialog-ask-buttons button").all_inner_texts()
+    assert buttons == ["Cancel", "Confirm"], "a single question"
+    page.click(f'{box} button:has-text("Cancel")')
+    wait(page, QUESTION, problems, state="detached")
+    assert page.locator(".dialog").count() == 1, "the dialog stays, nothing saved"
     page.click(".dialog footer button.primary")
+    page.click(f'{box} button:has-text("Confirm")')
     wait(page, ".dialog", problems, state="detached")
     repair = h.cats["Transportation › Car maintenance"]
     line = next(x for x in plan_of(h, b) if x["categoryId"] == repair)
@@ -623,11 +632,10 @@ def test_turning_reserves_off_asks_about_their_balances_then_takes_the_targets_o
     wait(page, switch, problems)
     page.click(switch)
     page.click(".dialog footer button.primary")
-    wait(page, ".dialog .notice ol.asks li", problems)
-    asked = page.inner_text(".dialog .notice")
-    assert "Every target comes off from" in asked and "Car maintenance holds" in asked
-    assert page.inner_text(".dialog footer button.primary") == "Save anyway"
-    page.click(".dialog footer button.primary")
+    box = f'{QUESTION}[data-code="question.reserves-ended"]'
+    wait(page, box, problems)
+    assert "Car maintenance holds" in page.inner_text(box)
+    page.click(f'{box} button:has-text("Confirm")')
     wait(page, ".dialog", problems, state="detached")
     assert [x["target"] for x in plan_of(h, b)] == [None, None]
     assert h.c.get(f"/ui/api/budgets/{b['id']}").json()["reserves"] is False
@@ -988,7 +996,7 @@ def test_a_residence_periods_refusal_shows_on_its_line_on_the_general_tab(browse
     wait(page, '.dialog [role=tab][aria-selected=true]:has-text("General")', problems)
     line = page.locator('.dialog .list-item:has-text("You, Jan 1, 2019")')
     wait(page, '.dialog .list-item:has-text("You, Jan 1, 2019") .err', problems)
-    assert line.locator(".err").inner_text() == msg.text("before-acquired")
+    assert line.locator(".err").inner_text() == msg.text("date-before-acquired")
     assert [p for p in problems if not p.startswith("422 for")] == []
     page.close()
 
@@ -1408,7 +1416,7 @@ def test_a_donations_acknowledgment_is_kept_with_save(browser, household):
     # The household is shared with other tests, which add and acknowledge donations of their
     # own: this one makes its own, by an amount no other has, and judges that one alone.
     church = next(o for o in giving_of(h)[1] if o["name"].startswith("St. Mark"))
-    mine = made(make(h.c, "Dnatn", date=f"{months_back(1)}-03", kind="cash",
+    mine = made(make(h.c, "Dnatn", date=f"{months_back(0)}-01", kind="cash",
                      organizationId=church["id"], amount="417.23"))  # fmt: skip
     assert not mine["acknowledged"]
     page, problems = signed_in(browser, h, "/ui/giving/donations", DONATIONS)
@@ -1520,7 +1528,7 @@ def test_a_projections_blank_figures_are_refused_and_their_words_fill_them_in(br
     page.click(f"{form} button.primary")
     wait(page, '.dialog:has-text("Re-baseline?")', problems)
     page.click('.dialog button:has-text("Keep Baseline")')
-    wait(page, f'{form} .field:has(#f-fees) .err:has-text(" is required")', problems)
+    wait(page, f'{form} .field:has(#f-fees) .err[data-code="input-required"]', problems)
     fees.click()
     assert page.input_value("#f-fees") == "0.1" and fees.is_disabled()
     page.click(f"{form} button.primary")
@@ -1549,7 +1557,7 @@ def test_a_blank_contribution_growth_is_refused_and_min_or_default_fills_it_in(b
         page.fill("#f-contribution-growth", "")
         page.click(f"{form} button.primary")
         growth = f"{form} .field:has(#f-contribution-growth) .err"
-        wait(page, f'{growth}:has-text(" is required")', problems)
+        wait(page, f'{growth}[data-code="input-required"]', problems)
         least.click()
         assert page.input_value("#f-contribution-growth") == "-20" and least.is_disabled()
         usual.click()
@@ -1866,7 +1874,9 @@ def test_a_choice_that_takes_effect_when_made_saves_its_record(browser, househol
     until(page, lambda: page.input_value("#f-link-release") == "1h 30m", what="shown back")
     page.fill("#f-link-release", "2m")
     page.press("#f-link-release", "Enter")
-    wait(page, f'#f-link-release[data-tip="{msg.text("below-min", {"min": "5m"})}"]', problems)
+    wait(
+        page, f'#f-link-release[data-tip="{msg.text("value-below-min", {"min": "5m"})}"]', problems
+    )
     assert h.c.get("/ui/api/settings").json()["values"]["linkReleaseMinutes"] == 90
     r = save_settings(h.c, {"linkReleaseMinutes": 60})
     assert r.status_code == 200, r.text
@@ -1893,10 +1903,16 @@ def test_the_timings_are_durations_in_their_ranges(browser, household):
     # Text that doesn't read as a duration never reaches the server.
     page.fill("#f-idle-timeout", "3d 2w")
     page.click(f"{form} button.primary")
-    wait(page, f'#f-idle-timeout-err:has-text("{msg.text("duration-order")}")', problems)
+    wait(
+        page, f'#f-idle-timeout-err:has-text("{msg.text("duration-units-out-of-order")}")', problems
+    )
     page.fill("#f-idle-timeout", "2w")
     page.click(f"{form} button.primary")
-    wait(page, f'#f-idle-timeout-err:has-text("{msg.text("above-max", {"max": "1w"})}")', problems)
+    wait(
+        page,
+        f'#f-idle-timeout-err:has-text("{msg.text("value-above-max", {"max": "1w"})}")',
+        problems,
+    )
     assert [p.split(" http")[0] for p in problems] == ["422 for"], "the server's refusal"
     problems.clear()
     # The server's refusal is the value's: a new value clears it, as at any other field.

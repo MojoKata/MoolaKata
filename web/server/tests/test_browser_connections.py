@@ -24,7 +24,7 @@ def connector_for(base: str) -> FakeConnector:
     fake = FakeConnector.__new__(FakeConnector)
     fake.key, fake.status = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()
     fake.client = httpx.Client(base_url=base, timeout=30)
-    fake.server_key = keys.unb64(fake.client.get("/connector/v1/hello").json()["key"])
+    fake.server_key = keys.unb64(fake.client.get("/connector/v2/hello").json()["key"])
     fake.fp = keys.fingerprint(fake.server_key)
     fake.sealing_private = X25519PrivateKey.generate()
     return fake
@@ -45,7 +45,7 @@ def test_change_credentials_shows_and_seals_the_host_and_takes_a_new_address(tmp
         fake = connector_for(base)
         code = made(c.post("/ui/api/settings/connector/pairings"))["code"]
         raw = fake.sealing_private.public_key().public_bytes_raw()
-        assert fake.call("/connector/v1/pair", fake.pair_body(code, raw)).status_code == 200
+        assert fake.call("/connector/v2/pair", fake.pair_body(code, raw)).status_code == 200
         made(c.post("/ui/api/settings/connector/confirm"))
         settings = {"url": "https://ofx.cu.example/ofx", "org": "CU", "fid": "1",
                     "accountType": "CHECKING", "accountId": "4417"}  # fmt: skip
@@ -80,7 +80,7 @@ def test_change_credentials_shows_and_seals_the_host_and_takes_a_new_address(tmp
         assert mine[0]["address"] == "https://ofx2.cu.example/ofx"
         assert mine[0]["host"] == "ofx2.cu.example" and mine[0]["credentialWaiting"]
         # The connector gets the new address and a box sealed for its host alone.
-        out = fake.call("/connector/v1/report", {"locked": False, "connections": []}).json()
+        out = fake.call("/connector/v2/report", {"locked": False, "connections": []}).json()
         (got,) = out["connections"]
         assert got["settings"]["url"] == "https://ofx2.cu.example/ofx"
         box = json.loads(
@@ -130,7 +130,7 @@ def test_pairing_a_replacement_warns_only_while_a_connector_is_paired(tmp_path, 
         fake = connector_for(base)
         code = made(c.post("/ui/api/settings/connector/pairings"))["code"]
         raw = fake.sealing_private.public_key().public_bytes_raw()
-        assert fake.call("/connector/v1/pair", fake.pair_body(code, raw)).status_code == 200
+        assert fake.call("/connector/v2/pair", fake.pair_body(code, raw)).status_code == 200
         made(c.post("/ui/api/settings/connector/confirm"))
         page.reload()
         wait(page, 'button:has-text("Pair Replacement…")', problems)

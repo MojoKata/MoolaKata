@@ -24,6 +24,8 @@ import httpx
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 
+from .said import Reason
+
 TIMEOUT = httpx.Timeout(20.0, connect=10.0)
 MAX_RESPONSE = 20 * 1024 * 1024
 # Cloud metadata services' IPv4 addresses: an IPv6 one is never reached (S13.5).
@@ -33,8 +35,9 @@ METADATA = {
 }
 
 
-class EgressRefused(httpx.TransportError):
-    pass
+class EgressRefused(Reason, httpx.TransportError):
+    """A host or an address the guard refuses (S13.5): a reason of the table's, by its code and
+    values (S17.3.11)."""
 
 
 class ResponseTooLarge(httpx.TransportError):
@@ -60,14 +63,15 @@ def key_fingerprint(der: bytes) -> str:
 
 
 def _forbidden(addr: ipaddress.IPv4Address) -> str | None:
+    """The kind of address the guard never reaches unless allowed by name, or None."""
     if addr in METADATA:
-        return "a cloud metadata address"
+        return "metadata"
     if addr.is_loopback:
-        return "a loopback address"
+        return "loopback"
     if addr.is_link_local:
-        return "a link-local address"
+        return "link-local"
     if addr.is_unspecified or addr.is_multicast or addr.is_reserved:
-        return "not a host address"
+        return "other"
     return None
 
 
@@ -113,7 +117,7 @@ class Guard:
         with self._lock:
             allowed, named = host in self._hosts, host in self._named.get(use or "", ())
         if not allowed:
-            raise EgressRefused(f"{host} is not a host this server is set up to reach")
+            raise EgressRefused("reason.egress-host-unset", host=host)
         try:
             literal = ipaddress.ip_address(host.strip("[]").split("%")[0])
         except ValueError:
@@ -123,7 +127,7 @@ class Guard:
                 raise httpx.ConnectError(f"cannot resolve {host}: {e}") from None
         else:
             if literal.version != 4:
-                raise EgressRefused(f"{host} is an IPv6 address: only IPv4 addresses are reached")
+                raise EgressRefused("reason.egress-ipv6", host=host)
             answers = [str(literal)]
         if not answers:
             raise httpx.ConnectError(f"cannot resolve {host}")
@@ -138,11 +142,11 @@ class Guard:
             if addr.version == 4:
                 addrs.append(addr)
         if not addrs:
-            raise EgressRefused(f"{host} has no IPv4 address: only IPv4 addresses are reached")
+            raise EgressRefused("reason.egress-no-ipv4", host=host)
         for a in addrs if not named else ():
             why = _forbidden(a)
             if why:
-                raise EgressRefused(f"{host} resolves to {why}; an admin can allow it by name")
+                raise EgressRefused("reason.egress-forbidden", host=host, kind=why)
         return [str(a) for a in addrs]
 
     def using(self, use: str | None) -> Using:
@@ -324,7 +328,7 @@ class _Transport(httpx.BaseTransport):
     def handle_request(self, request: httpx.Request) -> httpx.Response:
         url = request.url
         if url.scheme not in ("https", "http"):
-            raise EgressRefused(f"{url.scheme} is not allowed")
+            raise EgressRefused("reason.egress-scheme", scheme=url.scheme)
         response = self._inner.handle_request(request)
         coding = response.headers.get("content-encoding", "identity").strip().lower() or "identity"
         if coding not in CODINGS:

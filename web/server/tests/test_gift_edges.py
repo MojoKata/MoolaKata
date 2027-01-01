@@ -9,6 +9,7 @@ from sqlalchemy import select
 from test_gift_plan_save import doe, frozen, gift, person, plan, read, refused
 
 from moolakata import alerts, ids
+from moolakata import said as kept
 from moolakata.ids import SYSTEM
 from moolakata.store.entities.users import User
 
@@ -27,7 +28,9 @@ def occasions(server) -> dict[str, list[str]]:
     with server.db.read(unscoped="test: the alerts") as s:
         for a in s.scalars(select(Alert).where(Alert.kind == "occasion")):
             if a.resolvedAt is None:
-                out.setdefault(a.userId, []).append(f"{alerts.title_of(a)}: {alerts.about_of(a)}")
+                out.setdefault(a.userId, []).append(
+                    f"{kept.written(alerts.title_of(a))}: {kept.written(alerts.about_of(a))}"
+                )
     return out
 
 
@@ -252,12 +255,12 @@ def test_a_plan_never_goes_to_a_server_one_of_its_receivers_is_a_user_of(doe):
     with doe.server.db.tx(unscoped="test: Lisa is their user") as s:
         s.get(User, there["lisa"]).personId = doe.lisa
     r = make(doe.jane, "GfPln", occasion="birthday", receivers=[doe.lisa], readers=[there["ann"]])
-    assert refused(r) == [("readers", "reader-receives")]
+    assert refused(r) == [("readers", "reader-is-receiver")]
     p = plan(doe.jane, [doe.bart], readers=[there["ann"]])
     assert p["id"] in _sent(doe.server, there["link"])[0]
     r = change(doe.jane, "GfPln", p, receivers={"add": [doe.lisa], "remove": []},
                occasion="holiday", holiday="christmas")  # fmt: skip
-    assert refused(r) == [("readers", "reader-receives")]
+    assert refused(r) == [("readers", "reader-is-receiver")]
     with doe.server.db.tx(unscoped="test: Bart joins as their user") as s:
         s.get(User, there["bart"]).personId = doe.bart
     assert p["id"] not in _sent(doe.server, there["link"])[0]

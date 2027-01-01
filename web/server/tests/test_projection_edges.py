@@ -304,12 +304,12 @@ def test_a_users_birth_year_not_set_is_set_in_their_profile(server, jane):
          msg.text("until-invalid")),
         ("savings", {"until": {"age": 50, "personId": "Prsn_none"}}, "inputs.until.personId",
          "person-unknown", msg.text("person-unknown")),
-        ("savings", {"until": {"date": "2030-01-01"}}, "inputs.until.date", "until-past-target",
-         msg.text("until-past-target")),
-        ("education", {"until": {"age": 18}}, "inputs.until.age", "until-past-school",
-         msg.text("until-past-school")),
-        ("education", {"until": {"date": "2045-09-01"}}, "inputs.until.date", "until-past-school",
-         msg.text("until-past-school")),
+        ("savings", {"until": {"date": "2030-01-01"}}, "inputs.until.date", "until-after-target",
+         msg.text("until-after-target")),
+        ("education", {"until": {"age": 18}}, "inputs.until.age", "until-after-school",
+         msg.text("until-after-school")),
+        ("education", {"until": {"date": "2045-09-01"}}, "inputs.until.date", "until-after-school",
+         msg.text("until-after-school")),
         ("education", {"until": {"age": 10, "person": 0}}, "inputs.until", "until-invalid",
          msg.text("until-invalid")),
     ],
@@ -349,8 +349,8 @@ def test_an_education_plans_saving_stops_before_its_own_school_start(jane, input
     if field is None:
         made(r)
     else:
-        refused(r, field, "until-past-school")
-        assert r.json()["errors"][0]["message"] == msg.text("until-past-school")
+        refused(r, field, "until-after-school")
+        assert r.json()["errors"][0]["message"] == msg.text("until-after-school")
 
 
 def test_a_savings_target_saves_until_a_household_persons_age(jane):
@@ -367,14 +367,14 @@ def test_a_savings_target_saves_until_a_household_persons_age(jane):
                     inputs={**target, "until": until})  # fmt: skip
 
     r = car({"age": 13, "personId": lisa})
-    refused(r, "inputs.until.age", "until-past-target")
-    assert r.json()["errors"][0]["message"] == msg.text("until-past-target")
+    refused(r, "inputs.until.age", "until-after-target")
+    assert r.json()["errors"][0]["message"] == msg.text("until-after-target")
     # An age is placed by its year: one reached in the target date's own year is taken.
     made(car({"age": 12, "personId": lisa}))
     r = car({"age": 10, "personId": sam})
-    refused(r, "inputs.until.personId", "birth-year-unset-or-date")
+    refused(r, "inputs.until.personId", "date-or-birth-year-required")
     assert r.json()["errors"][0]["message"] == (
-        msg.text("birth-year-unset-or-date", {"name": "Sam Roe"})
+        msg.text("date-or-birth-year-required", {"name": "Sam Roe"})
     )
     full = _median(jane, "savings", target, cash)
     # Lisa is 10 in 2028: nothing goes in from then.
@@ -426,7 +426,7 @@ def test_saving_to_a_date_already_reached_saves_nothing_more():
         ("", "date-invalid", msg.text("date-invalid")),
         (2030, "date-invalid", msg.text("date-invalid")),
         ("someday", "date-invalid", msg.text("date-invalid")),
-        ("2026-10-13", "date-past", msg.text("date-past")),
+        ("2026-10-13", "date-in-past", msg.text("date-in-past")),
         ("2127-01-01", "date-too-far", msg.text("date-too-far")),
         ("2200-01-01", "date-too-far", msg.text("date-too-far")),
     ],
@@ -479,9 +479,9 @@ def test_an_input_no_goal_reads_is_refused_at_its_field(jane, goal, key):
     extra = [e for e in r.json()["errors"] if e["field"] == f"inputs.{key}"]
     unknown = key in ("targetDate", "nonsense")
     assert extra and (extra[0]["code"], extra[0]["message"]) == (
-        ("invalid-extra-forbidden", msg.text("invalid-extra-forbidden"))
+        ("input.field-unknown", msg.text("input.field-unknown"))
         if unknown
-        else ("not-of-kind", msg.text("not-of-kind"))
+        else ("field-not-of-kind", msg.text("field-not-of-kind"))
     )
 
 
@@ -524,9 +524,9 @@ def test_an_education_goal_saving_to_an_age_needs_their_birth_year(jane):
     r = make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
              inputs={"beneficiary": {"kind": "person", "id": kid["id"]}, **SCHOOLING,
                      **SPENT, "firstYear": 2040, "until": {"age": 10}})  # fmt: skip
-    refused(r, "inputs.until.age", "birth-year-unset-date")
+    refused(r, "inputs.until.age", "date-required-without-birth-year")
     assert r.json()["errors"][0]["message"] == msg.text(
-        "birth-year-unset-date", {"name": "Kid Doe"}
+        "date-required-without-birth-year", {"name": "Kid Doe"}
     )
 
 
@@ -1755,8 +1755,8 @@ def test_one_active_education_plan_per_beneficiary(jane):
     # Making it active asks about the same one, for every goal (S6.7.1).
     r = jane.post(f"/ui/api/projections/{b['id']}/activate")
     assert r.status_code == 409
-    assert [x["message"] for x in r.json()["asks"]] == [
-        "College is the active plan for the same beneficiary."
+    assert [x["values"] for x in r.json()["confirm"]] == [
+        {"name": "College", "shared": "no", "accounts": [], "goal": "education"}
     ]
 
 
@@ -1768,12 +1768,9 @@ def test_a_savings_answer_gives_its_median_by_the_date(jane):
     assert r["answer"]["atTarget"] == r["percentiles"]["50"][-1] > 0
 
 
-@pytest.mark.parametrize(
-    ("names", "listed"), [(("A", "B"), "A and B"), (("A", "B", "C"), "A, B, and C")]
-)
-def test_a_savings_target_names_every_account_it_shares(jane, names, listed):
-    """S6.7.1: the question names each account the two share, as a list: two joined by "and",
-    more with commas and a last "and" (as the dialog's English list)."""
+@pytest.mark.parametrize("names", [("A", "B"), ("A", "B", "C")])
+def test_a_savings_target_names_every_account_it_shares(jane, names):
+    """S6.7.1: the question names each account the two share, as a list."""
     from test_accounts import add, new_account
 
     accts = [new_account(jane, name=n, type="savings") for n in names]
@@ -1783,7 +1780,9 @@ def test_a_savings_target_names_every_account_it_shares(jane, names, listed):
     first, second = _saving(jane, "First", on), _saving(jane, "Second", on)
     assert jane.post(f"/ui/api/projections/{first['id']}/activate").status_code == 200
     r = jane.post(f"/ui/api/projections/{second['id']}/activate")
-    assert r.json()["asks"][0]["message"] == f"First is active on {listed}."
+    values = r.json()["confirm"][0]["values"]
+    assert (values["name"], values["shared"]) == ("First", "yes")
+    assert [x["values"]["name"] for x in values["accounts"]] == list(names)
 
 
 def test_an_education_goal_is_for_a_person_never_a_user(server, jane):
@@ -2495,18 +2494,34 @@ def test_an_account_backs_at_most_one_active_savings_target(jane):
         {"id": car["id"], "name": "Car", "accounts": ["Joint Savings"]},
         {"id": trip["id"], "name": "Trip", "accounts": ["Brokerage"]},
     ]
+
     # Asked first, each by name with the accounts they share; a confirm for one of them is
     # not a confirm for both (S13.8.11.5).
-    asks = [
-        {"code": "replaces-active", "id": car["id"], "message": "Car is active on Joint Savings."},
-        {"code": "replaces-active", "id": trip["id"], "message": "Trip is active on Brokerage."},
-    ]
+    def asked(p, account):
+        return {"recordId": p["id"], "code": "question.active-replaced",
+                "answer": "answer.replace-it", "name": p["name"], "account": account}  # fmt: skip
+
+    asks = [asked(car, "Joint Savings"), asked(trip, "Brokerage")]
     for confirm in ([], asks[:1]):
-        body = {"confirm": [{"code": a["code"], "id": a["id"]} for a in confirm]}
+        body = {
+            "confirmation": [
+                {"recordId": a["recordId"], "code": a["code"], "answer": a["answer"]}
+                for a in confirm
+            ]
+        }
         r = jane.post(f"/ui/api/projections/{house['id']}/activate", json=body)
-        assert r.status_code == 409 and r.json()["asks"] == asks[len(confirm) :]
+        assert r.status_code == 409, r.text
+        got = [
+            (x["recordId"], x["values"]["name"], x["values"]["accounts"][0]["values"]["name"])
+            for x in r.json()["confirm"]
+        ]
+        assert got == [(a["recordId"], a["name"], a["account"]) for a in asks[len(confirm) :]]
         assert _active(jane) == {"Car", "Trip", "What if"}
-    both = {"confirm": [{"code": a["code"], "id": a["id"]} for a in asks]}
+    both = {
+        "confirmation": [
+            {"recordId": a["recordId"], "code": a["code"], "answer": a["answer"]} for a in asks
+        ]
+    }
     assert jane.post(f"/ui/api/projections/{house['id']}/activate", json=both).json() == {
         "replaced": ["Car", "Trip"]
     }
@@ -2580,7 +2595,7 @@ def test_a_retirements_contribution_is_three_amounts_a_blank_none(jane, server, 
     [
         ({"growth": 3, "deferred": -1}, "contribution.deferred", "input-negative"),
         ({"growth": 3, "free": "lots"}, "contribution.free", "input-negative"),
-        ({"growth": 3, "amount": 1000}, "contribution.amount", "invalid-extra-forbidden"),
+        ({"growth": 3, "amount": 1000}, "contribution.amount", "input.field-unknown"),
     ],
     ids=["negative", "words", "one-amount"],
 )
@@ -3041,7 +3056,7 @@ SCHOOL = {"costBasis", "startAge", "schoolYears", "cost", "firstYear"}  # an edu
          msg.text("input-rule-invalid")),
         ({"people": [{"name": "A"}] * 3}, "people", "people-invalid",
          msg.text("people-invalid")),
-        ({"date": "2026-10-13"}, "date", "date-past", msg.text("date-past")),
+        ({"date": "2026-10-13"}, "date", "date-in-past", msg.text("date-in-past")),
         ({"date": "3000-01-01"}, "date", "date-too-far", msg.text("date-too-far")),
         # Each figure just past a bound of its own, low or high.
         ({"contribution": {"taxable": 10_000_001, "growth": 3}}, "contribution.taxable",
@@ -3214,7 +3229,7 @@ def test_people_that_arent_a_list_are_refused_whole_at_people(jane, people):
     assert got == [("inputs.people", "people-invalid", msg.text("people-invalid"))]
 
 
-EXTRA = ("not-of-kind", msg.text("not-of-kind"))
+EXTRA = ("field-not-of-kind", msg.text("field-not-of-kind"))
 
 
 @pytest.mark.parametrize(
@@ -3265,7 +3280,7 @@ def test_a_projection_not_there_is_not_found_and_only_its_owner_turns_it_off(ser
     owner's, and drops its baseline."""
     from edits import share
 
-    gone = (404, "not-found", msg.text("not-found"))
+    gone = (404, "resource-not-found", msg.text("resource-not-found"))
     r = jane.get(f"/ui/api/projections/{new_id('Prjct')}")
     assert (r.status_code, r.json()["code"], r.json()["detail"]) == gone
     p = made(_retire(jane))
@@ -3301,8 +3316,8 @@ def test_a_projection_not_shared_is_not_found_whatever_the_session_shows(server,
         _get(s, john.id, p["id"])
     assert (e.value.status, e.value.code, e.value.detail) == (
         404,
-        "not-found",
-        msg.text("not-found"),
+        "resource-not-found",
+        msg.text("resource-not-found"),
     )
 
 
@@ -3846,11 +3861,11 @@ def test_a_school_that_costs_nothing_is_funded_whole(jane, held, until):
     ("answer", "text", "code"),
     [
         ({"kind": "retirement", "chance": 0.73, "horizonAge": 95},
-         "73% chance the money lasts to 95", "said-retirement-chance"),
+         "73% chance the money lasts to 95", "headline.retirement-chance"),
         ({"kind": "savings", "chance": 0.73, "target": Decimal("50000.00"), "date": "2029-06-30"},
-         "73% chance of $50,000 by Jun 30, 2029", "said-savings-chance"),
+         "73% chance of $50,000 by Jun 30, 2029", "headline.savings-chance"),
         ({"kind": "education", "funded": 62.4, "name": "Lisa Doe", "years": 4},
-         "62% funded for Lisa Doe's 4 years", "said-education-funded"),
+         "62% funded for Lisa Doe's 4 years", "headline.education-funded"),
     ],
     ids=["retirement", "savings", "education"],
 )  # fmt: skip

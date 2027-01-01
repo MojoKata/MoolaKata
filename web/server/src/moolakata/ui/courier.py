@@ -8,6 +8,7 @@ import json
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy import false, select
 
+from .. import said
 from ..courier import client, manage
 from ..courier.client import CourierError
 from ..errors import Problem, passed_on, refuse
@@ -15,7 +16,7 @@ from ..links import keys
 from ..people import owners
 from ..store.entities.courier import CourierCredential
 from ..store.sortings import ordered
-from .conventions import ExactRoute, Model
+from .conventions import ExactRoute, Model, SaidText
 from .deps import Caller, admin, recent_auth, server
 
 router = APIRouter(prefix="/ui/api", route_class=ExactRoute, tags=["courier"])
@@ -77,9 +78,10 @@ class CourierOut(Model):
     confirmedBy: str | None
     lastHeardAt: dt.datetime | None
     silentForSeconds: int | None  # from 15 minutes unheard on (S19.8.2)
-    lastError: str | None
-    # A refusal's words, as Courier said them, for the refused pill's tooltip (S19.9).
-    lastErrorText: str | None
+    lastFailure: str | None  # how the last call failed, by the protocol's code (S19.9)
+    # Why: for a refusal Courier's words, as it said them, for the refused pill's tooltip
+    # (S19.9), else the table's (S17.3.11).
+    lastError: SaidText | None
     courierVersion: str | None
     protocol: int | None
     # While a pairing code is out: the one waiting, or a replacement beside the paired one.
@@ -135,8 +137,8 @@ def last_call(s, job: str) -> tuple[str | None, str | None]:
     """A job's last call and its outcome, as Courier's status said them, for its hosts'
     rows (S19.9)."""
     row = manage.paired(s)
-    said = json.loads(row.jobs or "{}").get(job) if row is not None else None
-    return (said["at"], said["outcome"]) if said else (None, None)
+    told = json.loads(row.jobs or "{}").get(job) if row is not None else None
+    return (told["at"], told["outcome"]) if told else (None, None)
 
 
 def _releases(s, srv) -> list[CourierHost]:
@@ -150,9 +152,9 @@ HOSTS.append(_releases)
 
 
 def _jobs(row) -> list[CourierJob]:
-    said = json.loads(row.jobs or "{}")
+    told = json.loads(row.jobs or "{}")
     return [
-        CourierJob(name=k, lastAt=v["at"], outcome=v["outcome"]) for k, v in sorted(said.items())
+        CourierJob(name=k, lastAt=v["at"], outcome=v["outcome"]) for k, v in sorted(told.items())
     ]
 
 
@@ -211,8 +213,8 @@ def view(s, srv) -> CourierOut:
             lastHeardAt=None,
             silentForSeconds=None,
             # A waiting pairing's last call to Courier, failed, by its code (S19.9).
-            lastError=row.lastError if row is not None else None,
-            lastErrorText=row.lastErrorText if row is not None else None,
+            lastFailure=row.lastFailure if row is not None else None,
+            lastError=said.read(row, "lastError") if row is not None else None,
             courierVersion=None,
             protocol=None,
             jobs=[],
@@ -238,8 +240,8 @@ def view(s, srv) -> CourierOut:
         confirmedBy=owners.name(s, row.confirmedById) if row.confirmedById else None,
         lastHeardAt=row.lastHeardAt,
         silentForSeconds=int(silent.total_seconds()) if silent else None,
-        lastError=row.lastError,
-        lastErrorText=row.lastErrorText,
+        lastFailure=row.lastFailure,
+        lastError=said.read(row, "lastError"),
         courierVersion=row.courierVersion,
         protocol=row.protocol,
         jobs=_jobs(row),
@@ -248,19 +250,18 @@ def view(s, srv) -> CourierOut:
     )
 
 
-STATUS = {"not-found": 404, "not-confirmed": 409, "host-changed": 422, "box-invalid": 422}
+STATUS = {"resource-not-found": 404, "not-confirmed": 409, "host-changed": 422, "box-invalid": 422}
 # Courier's refusals of what a box holds, at the dialog's field that typed it: a price source's
 # key (S4.2.3), in the words of the browser's own check (`keyProblem`).
-AT_FIELD = {"key-invalid": "apiKey"}
+AT_FIELD = {"price-key-invalid": "apiKey"}
 
 
 def _problem(e: CourierError) -> Problem:
-    """The server's own codes as they are; a refusal of Courier's own, which its protocol
-    names (courier/protocol.md §7), as `courier-refused` with Courier's words."""
-    if e.code in CourierError.CODES or e.code == "not-found" or e.parts is not None:
-        # The server's own, or Courier's with the values and pieces it made them from.
-        return passed_on(None, e, STATUS.get(e.code, 502))
-    return refuse(None, "courier-refused", 502, why=e.message)
+    """The server's own codes as they are, and a refusal of Courier's own by its code, which its
+    protocol names (courier/protocol.md §7), with the words, values and pieces it made them
+    from: a Courier of another release is refused by the protocol's header before it answers
+    (S19.5.4)."""
+    return passed_on(None, e, STATUS.get(e.code, 502))
 
 
 @router.get("/settings/courier", response_model=CourierOut)

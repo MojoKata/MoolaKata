@@ -51,7 +51,7 @@ def record(
     held = repo.load(s, account).replay(day).quantity(inst.id)
     if held == 0 and not (kind == "split" and _options_on(s, account, inst, day)):
         # A split reaches the options on the stock too, held without its shares (S3.10.1).
-        e.append(FieldError("instrumentId", "nothing-held"))
+        e.append(FieldError("instrumentId", "instrument-not-held"))
     new_symbol = (new_symbol or "").strip().upper() or None
     all_cash = kind == "merger" and new_symbol is None
     needs_ratio = kind in ("split", "spin-off") or (kind == "merger" and not all_cash)

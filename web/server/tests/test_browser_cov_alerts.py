@@ -47,7 +47,7 @@ def left_out(household):
         return [
             x
             for x in h.c.get("/ui/api/alerts").json()["open"]
-            if x["kind"] == "import-left-out" and x["title"].startswith(name + ":")
+            if x["kind"] == "import-left-out" and x["title"]["text"].startswith(name + ":")
         ]
 
     eventually(alerted, what="the left-out alert open")
@@ -58,7 +58,7 @@ def left_out(household):
 
 def test_leave_them_out_from_the_alert_resolves_it(browser, household, left_out):
     h = household
-    row = f'{OPEN} .list-item:has-text("{left_out["title"]}")'
+    row = f'{OPEN} .list-item:has-text("{left_out["title"]["text"]}")'
     page, problems = signed_in(browser, h, "/ui/alerts", row)
     assert (
         page.locator(f"{row} .row-more")
@@ -72,7 +72,7 @@ def test_leave_them_out_from_the_alert_resolves_it(browser, household, left_out)
     wait(page, row, problems)
     page.locator(row).get_by_role("button", name="Leave Them Out").click()
     wait(page, '.toast:has-text("Done")', problems)
-    done = f'{RESOLVED} .list-item:has-text("{left_out["title"]}")'
+    done = f'{RESOLVED} .list-item:has-text("{left_out["title"]["text"]}")'
     wait(page, done, problems)
     assert page.locator(f"{done} .pill.ok").inner_text() == "resolved"
     assert ": the rows were left out" in page.locator(f"{done} .row-more").inner_text()
@@ -84,7 +84,7 @@ def test_leave_them_out_from_the_alert_resolves_it(browser, household, left_out)
 
 def test_dismiss_hides_an_alert_for_the_one_who_dismissed_it(browser, household, left_out):
     h = household
-    row = f'{OPEN} .list-item:has-text("{left_out["title"]}")'
+    row = f'{OPEN} .list-item:has-text("{left_out["title"]["text"]}")'
     page, problems = signed_in(browser, h, "/ui/alerts", row)
     page.locator(row).get_by_role("button", name="Dismiss").click()
     wait(page, '.toast:has-text("Dismissed for you")', problems)

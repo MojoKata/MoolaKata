@@ -10,10 +10,11 @@ from pydantic import Field
 from sqlalchemy import false, select
 
 from .. import activity, exactjson, palette, settings, words
-from ..errors import Problem, refuse
+from ..errors import Problem, reasoned, refuse
 from ..links import copies
 from ..links.changes import waiting
 from ..links.copy import CopyError
+from ..said import text_of
 from ..store.entities.links import Link, LinkedItem
 from ..store.entities.users import User
 from ..store.rows import by_key
@@ -169,7 +170,7 @@ def _state(srv, s, c: Caller, link_id: str) -> CopyState:
         or link.id not in mine
         or link.state not in ("active", "paused")
     ):
-        raise Problem(404, "nothing-shared")
+        raise Problem(404, "household-unshared")
     from ..links import workers
 
     o = srv.copies.get(link_id, for_person=False)
@@ -179,10 +180,10 @@ def _state(srv, s, c: Caller, link_id: str) -> CopyState:
     return CopyState(
         release=r.version,
         releaseMark=r.mark,
-        releaseMissing=r.missing(link.peerName),
-        releaseNotice=r.notice(link.peerName),
+        releaseMissing=text_of(r.missing(link.peerName)),
+        releaseNotice=text_of(r.notice(link.peerName)),
         devBuild=dev_build_out(s, r.dev),
-        inboxFull=workers.blocked(srv, link),
+        inboxFull=text_of(workers.blocked(srv, link)),
         household=_household(
             srv,
             link,
@@ -251,7 +252,7 @@ def _color_create(ctx, record_id: str, body: ColorRecord) -> None:
     _color_check(ctx, body)
     have = by_key(ctx.s, LinkColor, userId=ctx.caller.id, linkId=body.linkId)
     if have is not None and not have.deleted:
-        raise refuse("linkId", "color-chosen", 409)
+        raise refuse("linkId", "color-chosen-already", 409)
     ctx.s.add(LinkColor(id=record_id, userId=ctx.caller.id, linkId=body.linkId, color=body.color))
 
 
@@ -260,7 +261,7 @@ def _color_editable(ctx, record_id: str):
 
     row = ctx.s.get(LinkColor, record_id)
     if row is None or row.deleted or row.userId != ctx.caller.id:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     return row
 
 
@@ -381,13 +382,19 @@ def _window(request: Request, c: Caller, link_id: str, stream: bool = False) -> 
             srv, link, c.id, request.method, request.url.path, request.url.query, items=named
         )
     except workers.WindowError as e:
-        raise Problem(e.status, e.code, said=e.message) from None
+        raise _refused_window(e) from None
     if status >= 400:
         raise _refused(status, workers.body_of(pieces))
     passed = dict(workers.guarded(headers))
     if stream:
         return StreamingResponse(pieces, status_code=status, headers=passed)
     return Response(workers.body_of(pieces), status_code=status, headers=passed)
+
+
+def _refused_window(e) -> Problem:
+    """The window's refusal by its own code, which the routes answer (S13.8.3), its words the
+    table's, by their own code and values (S17.3.11)."""
+    return reasoned(e.status, e.code, e.said.code, e.said.values)
 
 
 def _named_for(s, link_id: str, user_id: str) -> list[str]:
@@ -408,8 +415,8 @@ def _named_for(s, link_id: str, user_id: str) -> list[str]:
 
 def _refused(status: int, body: bytes) -> Problem:
     """A worker's refusal as this server's own problem: its code one this server declares,
-    else `worker` (`workers.own_code`), and its words as `shown` keeps a text it didn't
-    write (S13.7.9)."""
+    else `window-answer-unread` (`workers.own_code`), and its words as `shown` keeps a text it
+    didn't write (S13.7.9)."""
     from ..links import workers
     from ..links.client import shown
 
@@ -504,13 +511,13 @@ def release_file(request: Request, link_id: str, version: str, rel: str) -> Resp
     c = caller_of_files(request)
     drawn = _drawn(request, link_id, c)
     if drawn is None or drawn[1] != version:
-        raise Problem(404, "old-release", headers={"Cache-Control": "no-store"})
+        raise Problem(404, "page-release-stale", headers={"Cache-Control": "no-store"})
     try:
         status, headers, pieces = workers.forward(
             server(request), drawn[0], c.id, "GET", request.url.path, "", accept="*/*"
         )
     except workers.WindowError as e:
-        raise Problem(e.status, e.code, said=e.message) from None
+        raise _refused_window(e) from None
     passed = {k: v for k, v in headers if k.lower() in ("content-type", "cache-control")}
     passed["X-Content-Type-Options"] = "nosniff"
     return Response(workers.body_of(pieces), status_code=status, headers=passed)
@@ -524,7 +531,7 @@ def _listed(answer: Response) -> list:
     except ValueError:
         got = None
     if answer.status_code != 200 or not isinstance(got, list):
-        raise Problem(503, "worker")
+        raise Problem(503, "window-answer-unread")
     return exactjson.marked(got)
 
 
@@ -650,7 +657,7 @@ def person_files(person_id: str, request: Request, c: Caller = Depends(caller)):
                     srv, link, c.id, "GET", f"/ui/api/linked/{link.id}/files", "", items=named
                 )
             except workers.WindowError as e:
-                raise Problem(e.status, e.code, said=e.message) from None
+                raise _refused_window(e) from None
             if status >= 400:
                 raise _refused(status, workers.body_of(pieces))
             listed = _listed(Response(workers.body_of(pieces), status_code=status))

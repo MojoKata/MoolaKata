@@ -56,7 +56,7 @@ def test_every_state_and_event(state, broken, event):
     if state not in allowed:
         with pytest.raises(LinkError) as e:
             lifecycle.step(state, broken, event)
-        assert e.value.code in ("state-invalid", "not-requested", "already-linked")
+        assert e.value.code in ("state-invalid", "link-not-requested", "already-linked")
         if event == "link-again":
             assert e.value.code == "already-linked", "the link the two already have"
         return

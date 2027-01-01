@@ -484,7 +484,7 @@ def test_a_readers_projection_shows_its_inputs_read_and_run_off(browser, househo
     assert card.locator("#f-retirement-age").inner_text() == "62"
     # Its contributions are three amounts (S6.1.2), each read; a blank one reads as none.
     assert card.locator("#x-contribution-taxable").inner_text() == "$30,000.00"
-    assert card.locator("#x-contribution-deferred").inner_text() == "—"
+    assert card.locator("#x-contribution-deferred").inner_text() == "None"
     # Its other income's taxed share too (S6.5.2).
     assert card.locator("#x-income-taxed-0").inner_text() == "85"
     # The portfolio it is built on isn't shared with the reader: named all the same, never by

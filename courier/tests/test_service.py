@@ -144,12 +144,31 @@ def running(courier, tmp_path, monkeypatch):
     s.close()
 
 
+@pytest.mark.parametrize("args", [["status"], ["status", "--json"]])
+def test_status_read_by_a_reader_that_stops_early_breaks_no_pipe(running, args):
+    """The release's smoke run reads status under pipefail, in an image that writes unbuffered:
+    a reader that stops at the first line it wants must not fail the command, so status is one
+    write, its line breaks in it, plain and JSON alike."""
+    import subprocess
+    import sys
+
+    env = {**os.environ, "PYTHONUNBUFFERED": "1",
+           "PYTHONPATH": str(Path(main.__file__).parents[1])}  # fmt: skip
+    command = [sys.executable, "-m", "moolakata_courier.main", *args]
+    for _ in range(20):
+        # This interpreter, on the test's own code.
+        p = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)  # noqa: S603
+        assert p.stdout.read(1)  # the first byte, then the reader is gone
+        p.stdout.close()
+        assert p.wait(timeout=60) == 0, p.stderr.read().decode()
+
+
 def test_the_commands_reach_the_running_courier(running, capsys):
     server = Server()
     assert main.main(["status"]) == 0
     out = capsys.readouterr().out
     said = {"version": VERSION, "protocol": PROTOCOL, "state": "unpaired", "locked": "yes"}
-    assert out.splitlines()[0] == texts.text("status-line", said) and "MoolaKata" not in out
+    assert out.splitlines()[0] == texts.text("command.status-line", said) and "MoolaKata" not in out
     # No command pairs it: its page or the folder it shares with the server does (S19.5.2).
     with pytest.raises(SystemExit):
         main.main(["pair", server.code])
@@ -162,19 +181,19 @@ def test_the_commands_reach_the_running_courier(running, capsys):
     assert main.main(["status"]) == 0
     out = capsys.readouterr().out
     said |= {"state": "paired", "locked": "no"}
-    assert out.splitlines()[0] == texts.text("status-line", said) and "prices: ok" in out
-    assert texts.text("status-wrong-key") in out
+    assert out.splitlines()[0] == texts.text("command.status-line", said) and "prices: ok" in out
+    assert texts.text("status-key-wrong") in out
     # Its fields for a script, whatever the table's words.
     assert main.main(["status", "--json"]) == 0
     got = json.loads(capsys.readouterr().out)
     assert (got["state"], got["locked"], got["wrongKey"]) == ("paired", False, True)
     assert got["fingerprint"] and got["server"] and got["jobs"]["prices"]["outcome"] == "ok"
     assert main.main(["lock"]) == 0 and running.store.open is False
-    assert capsys.readouterr().out == texts.text("command-locked") + "\n"
+    assert capsys.readouterr().out == texts.text("command.locked") + "\n"
     assert main.main(["reset"]) == 1
-    assert capsys.readouterr().err == texts.text("reset-running") + "\n"
+    assert capsys.readouterr().err == texts.text("reset-busy") + "\n"
     assert main.main(["unpair"]) == 0
-    assert capsys.readouterr().out == texts.text("command-unpaired") + "\n"
+    assert capsys.readouterr().out == texts.text("command.unpaired") + "\n"
     assert main.main(["unpair"]) == 0
     assert capsys.readouterr().out == texts.text("command-not-paired") + "\n"
     assert sock.handle(running, {"command": "dance"}) == {"error": "no command 'dance'"}
@@ -218,19 +237,36 @@ def test_an_asker_gone_before_its_answer_or_a_read_that_fails_leaves_the_socket_
     monkeypatch.setattr(sock, "handle", real)
     assert sock.ask(path, {"command": "status"})["state"] == "unpaired"
     # A request that cannot be read is dropped, the connection closed with no answer: the
-    # asker sees it reset (its request unread) or closed.
-    failed, recv = [], sock._recv
+    # asker sees it reset (its request unread), closed, or, when the drop comes before the
+    # asker has written (a busy machine), its write refused (a broken pipe). Each order is
+    # made here, never left to the scheduler; the next request is served after each.
+    failed, armed, dropped, recv = [], [True], threading.Event(), sock._recv
 
     def broken(conn):
-        if threading.current_thread().name == "courier-socket" and not failed:
+        if threading.current_thread().name == "courier-socket" and armed:
+            armed.pop()  # one drop for each case
             failed.append(1)
+            dropped.set()
             raise ConnectionResetError(104, "Connection reset by peer")
         return recv(conn)
 
     monkeypatch.setattr(sock, "_recv", broken)
-    with pytest.raises((ConnectionResetError, ValueError)):
+    # The command line says a dropped request in its words, never a traceback (S17.3.11).
+    with pytest.raises(SystemExit) as e:
         sock.ask(path, {"command": "status"})
-    assert failed and sock.ask(path, {"command": "status"})["state"] == "unpaired"
+    assert str(e.value) == texts.text("courier-answer-missing")
+    assert failed == [1] and sock.ask(path, {"command": "status"})["state"] == "unpaired"
+    dropped.clear()
+    armed.append(True)
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as c:
+        c.connect(str(path))
+        assert dropped.wait(5), "the socket dropped the request before it was written"
+        with pytest.raises((ConnectionError, ValueError)):
+            # The write refused, or, were it taken before the close, no answer but the close.
+            c.sendall(b'{"command": "status"}\n')
+            if not c.recv(1):
+                raise ValueError("closed with no answer")
+    assert failed == [1, 1] and sock.ask(path, {"command": "status"})["state"] == "unpaired"
 
 
 def test_the_socket_stops_serving_once_it_is_shut(courier, tmp_path):
@@ -249,7 +285,7 @@ def test_a_command_with_no_courier_running_says_so(tmp_path, monkeypatch):
     monkeypatch.setenv("MOOLAKATA_COURIER_SOCKET", str(tmp_path / "nothing"))
     with pytest.raises(SystemExit) as e:
         main.main(["status"])
-    assert str(e.value) == texts.text("not-running", {"path": str(tmp_path / "nothing")})
+    assert str(e.value) == texts.text("courier-not-running", {"path": str(tmp_path / "nothing")})
 
 
 def test_reset_clears_the_volume_of_a_stopped_courier(courier, tmp_path, monkeypatch, capsys):
@@ -315,7 +351,7 @@ def test_serve_refuses_to_start_with_a_name_its_certificate_cannot_carry(
     monkeypatch.setenv("MOOLAKATA_COURIER_NAMES", "money.lan,not a name")
     assert main.main(["serve"]) == 78
     said = {"variable": "MOOLAKATA_COURIER_NAMES", "name": "not a name"}
-    assert capsys.readouterr().err == texts.text("start-refused-name", said) + "\n"
+    assert capsys.readouterr().err == texts.text("start-host-name-invalid", said) + "\n"
     assert not (tmp_path / "data").exists()
 
 

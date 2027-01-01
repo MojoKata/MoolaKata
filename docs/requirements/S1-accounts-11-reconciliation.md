@@ -15,8 +15,9 @@
        balance being its last row's; a newest-first file, told by its dates, or by its running
        balances when they are all one day, is read from the bottom up), an OFX file's ledger
        balance, a statement's closing balance (S1.3.3), or a balance the
-       user **types** from the institution's site. When an account's next statement or
-       import is overdue (S1.11.7), it asks for one.
+       user **types** from the institution's site, on a day no later than their today in their
+       time zone (S14.9.5). When an account's next statement or import is overdue (S1.11.7), it
+       asks for one.
     3. **The check**: at each anchor, MoolaKata's balance for that day is compared with the
        anchor. A match stays quiet. A **mismatch** shows the difference, the window between
        the last matching anchor and this one, and what is suspect inside it: likely

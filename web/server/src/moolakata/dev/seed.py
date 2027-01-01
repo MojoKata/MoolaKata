@@ -208,20 +208,22 @@ def seed_watchlist(s, people: dict[str, User]) -> None:
 def seed_alerts(s) -> None:
     """A resolved alert for the admins; open ones come from the seed's own causes."""
 
+    from ..said import Said, keep
+
     now = clock.now()
-    s.add(
-        Alert(
-            id=ids.new_id("Alert"),
-            kind="backup-failed",
-            causeKey="backups",
-            titleCode="alert-backup-title",
-            aboutCode="alert-backup-about",
-            aboutValues='{"error": "the backup directory was full"}',
-            link="/ui/settings/backups",
-            fix="Backups",
-            seenSince=now - dt.timedelta(days=6),
-            openedAt=now - dt.timedelta(days=6),
-            resolvedAt=now - dt.timedelta(days=5),
-            resolution="the next backup succeeded",
-        )
+    a = Alert(
+        id=ids.new_id("Alert"),
+        kind="backup-failed",
+        causeKey="backups",
+        titleCode="",
+        titleText="",
+        link="/ui/settings/backups",
+        fix="Backups",
+        seenSince=now - dt.timedelta(days=6),
+        openedAt=now - dt.timedelta(days=6),
+        resolvedAt=now - dt.timedelta(days=5),
     )
+    keep(a, "title", Said("alert.backup-title"))
+    keep(a, "about", Said("alert.backup-about", {"error": "the backup directory was full"}))
+    keep(a, "resolution", Said("alert.resolved-cleared"))
+    s.add(a)

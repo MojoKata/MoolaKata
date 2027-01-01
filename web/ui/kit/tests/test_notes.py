@@ -162,7 +162,7 @@ def test_an_address_typed_becomes_a_link_and_the_popover_makes_changes_and_refus
     expect(field).to_be_focused()
     field.fill("javascript:alert(1)")
     page.keyboard.press("Enter")
-    expect(page.locator(f"{d} .note-pop")).to_contain_text(msg.text("note-link-scheme"))
+    expect(page.locator(f"{d} .note-pop")).to_contain_text(msg.text("note-link-scheme-unsupported"))
     # This server's address: kept as the page alone.
     field.fill("https://moolakata.loco/ui/budgets/Bud_3K9")
     page.keyboard.press("Enter")

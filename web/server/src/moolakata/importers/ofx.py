@@ -158,7 +158,7 @@ def read(data: bytes) -> ParsedFile:
     if not statements:
         raise ReadError("file-statement-missing")
     if len(statements) > 1:
-        raise ReadError("file-statements-several")
+        raise ReadError("file-accounts-too-many")
     st = statements[0]
     out = ParsedFile(format="ofx")
     try:

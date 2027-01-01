@@ -43,10 +43,10 @@ Resolver = Callable[[str], list[str]]
 class Coded(httpx.TransportError):
     """A call the guard stops: its code and values, its words Courier's table's (S17.3.11)."""
 
-    def __init__(self, reason: str, **values) -> None:
-        self.reason = reason
+    def __init__(self, code: str, **values) -> None:
+        self.code = code
         self.values = values
-        super().__init__(texts.text(reason, values))
+        super().__init__(texts.text(code, values))
 
 
 class Refused(Coded):
@@ -59,6 +59,12 @@ class TooLarge(Coded):
 
 class EncodingRefused(Coded):
     """An answer in an encoding Courier does not read."""
+
+
+# Every code the guard stops a call with, one problem each: a job that passes one on refuses
+# with it (courier/protocol.md §7), and a test holds the list to the guard's refusals.
+CODES = frozenset({"host-not-the-jobs", "host-is-ipv6", "host-no-ipv4", "host-refused",
+                   "scheme-refused", "encoding-refused", "answer-too-large"})  # fmt: skip
 
 
 def system_resolver(host: str) -> list[str]:
@@ -135,7 +141,7 @@ class Guard:
                 raise httpx.ConnectError(f"cannot resolve {host}: {e}") from None
         else:
             if literal.version != 4:
-                raise Refused("host-ipv6", host=host)
+                raise Refused("host-is-ipv6", host=host)
             answers = [str(literal)]
         if not answers:
             raise httpx.ConnectError(f"cannot resolve {host}")

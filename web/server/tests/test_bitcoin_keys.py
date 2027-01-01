@@ -88,7 +88,7 @@ def test_a_segwit_version_not_read_is_refused_saying_so(version, length):
     with pytest.raises(bk.Refused) as e:
         bk.address_script(bk.segwit_encode(version, bytes(length)))
     assert (e.value.code, e.value.values) == (
-        "address-segwit-version",
+        "address-version-unsupported",
         {},
     )
 
@@ -96,7 +96,7 @@ def test_a_segwit_version_not_read_is_refused_saying_so(version, length):
 KEYS = {
     "a key not copied whole": (ZPUB[:-1], "wallet-key-unread",
                                {}),
-    "a testnet key": (_with(ZPUB, "043587cf"), "testnet",
+    "a testnet key": (_with(ZPUB, "043587cf"), "keys-not-mainnet",
                       {"what": "keys"}),
     "a multisig Zpub": (_with(ZPUB, "02aa7ed3"), "wallet-key-not-public", {}),
     "a key not compressed": (_with(ZPUB, at=45, byte=4), "wallet-key-invalid",
@@ -124,7 +124,7 @@ def test_an_extended_private_key_is_refused_even_past_the_secret_check():
     with pytest.raises(bk.Refused) as e:
         bk.extended(xprv)
     assert (e.value.code, e.value.values) == (
-        "private-key",
+        "keys-not-public",
         {"where": "key"},
     )
 
@@ -132,19 +132,36 @@ def test_an_extended_private_key_is_refused_even_past_the_secret_check():
 def test_a_secret_in_a_wallets_text_is_refused_naming_its_kind():
     with pytest.raises(bk.Refused) as e:
         bk.parse("abandon " * 11 + "about")
-    assert (e.value.code, e.value.values) == ("secret-refused", {"what": "seed phrase"})
+    assert (e.value.code, e.value.values) == ("secret-refused", {"what": "seed-phrase"})
+
+
+@pytest.mark.parametrize(
+    ("what", "words"),
+    [
+        ("seed-phrase", "a seed phrase"),
+        ("extended-private-key", "an extended private key"),
+        ("private-key-hex", "a private key (64 hex digits)"),
+        ("private-key-wif", "a private key (WIF)"),
+    ],
+)
+def test_each_kind_of_secret_is_worded_by_the_table(what, words):
+    """The words are the point: each kind the refusal names by its code reads as itself, its
+    article its own (S17.3.11)."""
+    from moolakata import words as table
+
+    assert f"that looks like {words}, and" in table.text("secret-refused", {"what": what})
 
 
 @pytest.mark.parametrize(
     ("text", "kind"),
     [
-        (" ".join(["abandon"] * 5 + ["abandonn"] + ["abandon"] * 6), "seed phrase"),
-        ("xprv1234", "extended private key"),
+        (" ".join(["abandon"] * 5 + ["abandonn"] + ["abandon"] * 6), "seed-phrase"),
+        ("xprv1234", "extended-private-key"),
         ("5" * 51, None),  # a WIF's length and first character, but no WIF
         (" ".join(["abandon"] * 11), None),
         (" ".join(["abandon"] * 5 + ["abandonn"] + ["abandon"] * 5), None),
         # A word not on the list before the twelve doesn't use up their one mistyped word.
-        (" ".join(["xyzzy"] + ["abandon"] * 5 + ["abandonn"] + ["abandon"] * 6), "seed phrase"),
+        (" ".join(["xyzzy"] + ["abandon"] * 5 + ["abandonn"] + ["abandon"] * 6), "seed-phrase"),
     ],
     ids=[
         "one word mistyped",
@@ -162,22 +179,22 @@ def test_secrets_are_recognized_at_their_edges(text, kind):
 def test_a_seed_phrase_whose_first_word_is_mistyped_is_one():
     """Twelve words in a row, one of them perhaps mistyped (S1.6.3): the first as any other,
     and twelve that start right after a second mistyped word (#709)."""
-    assert bk.secret_kind(" ".join(["abandonn"] + ["abandon"] * 10 + ["about"])) == "seed phrase"
+    assert bk.secret_kind(" ".join(["abandonn"] + ["abandon"] * 10 + ["about"])) == "seed-phrase"
     after_two = ["abandon"] * 3 + ["abandonn", "abandon", "abandonx"] + ["abandon"] * 10 + ["about"]
-    assert bk.secret_kind(" ".join(after_two)) == "seed phrase"
+    assert bk.secret_kind(" ".join(after_two)) == "seed-phrase"
     assert bk.secret_kind(" ".join(["abandonn", "abandonx"] + ["abandon"] * 10)) is None
 
 
 _KEY = bytes(range(1, 33))
 PRIVATE_KEYS = {
-    "WIF, mainnet": (bk.b58check_encode(b"\x80" + _KEY), "5", "private key (WIF)"),
+    "WIF, mainnet": (bk.b58check_encode(b"\x80" + _KEY), "5", "private-key-wif"),
     "WIF, mainnet compressed": (
-        bk.b58check_encode(b"\x80" + _KEY + b"\x01"), "K", "private key (WIF)"),
-    "WIF, testnet": (bk.b58check_encode(b"\xef" + _KEY), "9", "private key (WIF)"),
+        bk.b58check_encode(b"\x80" + _KEY + b"\x01"), "K", "private-key-wif"),
+    "WIF, testnet": (bk.b58check_encode(b"\xef" + _KEY), "9", "private-key-wif"),
     "WIF, testnet compressed": (
-        bk.b58check_encode(b"\xef" + _KEY + b"\x01"), "c", "private key (WIF)"),
-    "hex": (_KEY.hex(), "0", "private key (64 hex digits)"),
-    "hex in capitals": (_KEY.hex().upper(), "0", "private key (64 hex digits)"),
+        bk.b58check_encode(b"\xef" + _KEY + b"\x01"), "c", "private-key-wif"),
+    "hex": (_KEY.hex(), "0", "private-key-hex"),
+    "hex in capitals": (_KEY.hex().upper(), "0", "private-key-hex"),
 }  # fmt: skip
 
 
@@ -191,13 +208,13 @@ def test_a_private_key_in_each_form_and_network_is_a_secret(what):
 @pytest.mark.parametrize("prefix", ["xprv", "yprv", "zprv", "tprv", "uprv", "vprv"])
 def test_an_extended_private_key_cut_short_is_a_secret_by_its_prefix(prefix):
     """A part of one is still refused (S1.6.3): too short for the pattern of a whole key."""
-    assert bk.secret_kind(prefix + "9s21ZrQH143K") == "extended private key"
+    assert bk.secret_kind(prefix + "9s21ZrQH143K") == "extended-private-key"
 
 
 def test_an_extended_private_key_run_into_other_text_is_a_secret():
     """Found inside a word, not only as a word of its own (S1.6.3)."""
     xprv = _with(ZPUB, "0488ade4")
-    assert bk.secret_kind(f"mykey{xprv}") == "extended private key"
+    assert bk.secret_kind(f"mykey{xprv}") == "extended-private-key"
 
 
 def test_64_characters_not_all_hex_digits_are_no_private_key():
@@ -250,17 +267,35 @@ def test_each_kind_of_mainnet_address_reads_as_its_script(address, script):
 
 TESTNET_WORDS = {"what": "addresses"}
 OTHER_NETWORKS = {
-    "testnet P2PKH, m": (bk.b58check_encode(b"\x6f" + bytes(20)), "testnet", TESTNET_WORDS),
-    "testnet P2PKH, n": (bk.b58check_encode(b"\x6f" + b"\xff" * 20), "testnet", TESTNET_WORDS),
-    "testnet P2SH, 2": (bk.b58check_encode(b"\xc4" + bytes(20)), "testnet", TESTNET_WORDS),
-    "testnet segwit, tb1": (bk.segwit_encode(0, bytes(20), "tb"), "testnet", TESTNET_WORDS),
-    "regtest segwit, bcrt1": (bk.segwit_encode(0, bytes(20), "bcrt"), "testnet", TESTNET_WORDS),
-    "regtest in capitals": (bk.segwit_encode(0, bytes(20), "bcrt").upper(), "testnet",
-                            TESTNET_WORDS),
+    "testnet P2PKH, m": (
+        bk.b58check_encode(b"\x6f" + bytes(20)),
+        "keys-not-mainnet",
+        TESTNET_WORDS,
+    ),
+    "testnet P2PKH, n": (
+        bk.b58check_encode(b"\x6f" + b"\xff" * 20),
+        "keys-not-mainnet",
+        TESTNET_WORDS,
+    ),
+    "testnet P2SH, 2": (bk.b58check_encode(b"\xc4" + bytes(20)), "keys-not-mainnet", TESTNET_WORDS),
+    "testnet segwit, tb1": (
+        bk.segwit_encode(0, bytes(20), "tb"),
+        "keys-not-mainnet",
+        TESTNET_WORDS,
+    ),
+    "regtest segwit, bcrt1": (
+        bk.segwit_encode(0, bytes(20), "bcrt"),
+        "keys-not-mainnet",
+        TESTNET_WORDS,
+    ),
+    "regtest in capitals": (
+        bk.segwit_encode(0, bytes(20), "bcrt").upper(),
+        "keys-not-mainnet",
+        TESTNET_WORDS,
+    ),
     # Another coin's Base58Check: a Dash address starts with X.
-    "another coin's": (bk.b58check_encode(b"\x4c" + bytes(20)), "bitcoin-address-invalid",
-                       {}),
-}  # fmt: skip
+    "another coin's": (bk.b58check_encode(b"\x4c" + bytes(20)), "bitcoin-address-invalid", {}),
+}
 
 
 @pytest.mark.parametrize("what", OTHER_NETWORKS)

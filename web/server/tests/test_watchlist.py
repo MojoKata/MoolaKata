@@ -146,7 +146,9 @@ def test_what_has_no_price_of_its_own_is_refused(admin_client, server):
 def test_a_symbol_on_the_list_is_refused_again(admin_client):
     saved(add(admin_client, "AAPL"))
     r = add(admin_client, "aapl")
-    assert refused(r, "symbol-watched", 409) == msg.text("symbol-watched", {"symbol": "AAPL"})
+    assert refused(r, "symbol-watched-already", 409) == msg.text(
+        "symbol-watched-already", {"symbol": "AAPL"}
+    )
     assert len(items(admin_client)) == 1
 
 
@@ -174,7 +176,7 @@ def not_found(r) -> None:
     """The save answered that the entry isn't there to change (S13.8.11)."""
     assert r.status_code == 404, r.text
     assert [(e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("not-found", msg.text("not-found"))
+        ("resource-not-found", msg.text("resource-not-found"))
     ]
 
 
@@ -211,7 +213,7 @@ def test_only_its_adders_live_entry_is_theirs_to_remove_even_read_as_the_server(
             with pytest.raises(Problem) as refused:
                 watchlist._editable(ctx, other["id"])
             assert (refused.value.status, refused.value.code, refused.value.detail) == (
-                404, "not-found", msg.text("not-found"))  # fmt: skip
+                404, "resource-not-found", msg.text("resource-not-found"))  # fmt: skip
 
 
 def test_adding_asks_the_refresh_and_the_quotes_for_it(admin_client, server, monkeypatch):
@@ -397,11 +399,11 @@ def test_settings_names_only_the_viewers_own_watchlist_among_symbols_priced(admi
 @pytest.mark.parametrize(
     ("minutes", "code", "values"),
     [
-        (0, "setting-too-small", {"least": "15m"}),
-        (10, "setting-too-small", {"least": "15m"}),
-        (50, "setting-not-in-steps", {"each": "15m"}),
-        (1455, "setting-too-large", {"most": "1d"}),
-        (True, "setting-duration", {}),
+        (0, "setting-duration-too-small", {"least": 900}),
+        (10, "setting-duration-too-small", {"least": 900}),
+        (50, "setting-duration-not-in-steps", {"each": 900}),
+        (1455, "setting-duration-too-large", {"most": 86400}),
+        (True, "setting-duration-invalid", {}),
     ],
 )
 def test_the_quote_interval_is_refused_out_of_range_or_between_steps(

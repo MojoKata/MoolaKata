@@ -433,9 +433,9 @@ def way(monkeypatch):
 @pytest.mark.parametrize(
     "answers,status,code",
     [
-        ([{"error": "boom"}], 503, "worker"),
-        ([{"revision": 1}, {"error": "the worker stopped"}], 503, "worker"),
-        ([{"revision": 1}, {"status": "x", "headers": []}], 503, "worker"),
+        ([{"error": "boom"}], 503, "window-answer-unread"),
+        ([{"revision": 1}, {"error": "the worker stopped"}], 503, "window-answer-unread"),
+        ([{"revision": 1}, {"status": "x", "headers": []}], 503, "window-answer-unread"),
     ],
 )
 def test_the_window_refuses_what_its_worker_couldnt_do(
@@ -463,10 +463,7 @@ def test_a_copy_a_later_release_wrote_starts_over_and_asks_for_everything(
     with pytest.raises(workers.WindowError) as e:
         workers.forward(srv, LINK, "User_jane", "GET", "/", "")
     assert (e.value.status, e.value.code) == (409, "copy-later")
-    assert e.value.message == (
-        "The copy was written by a later release than its source now runs: it is pulled "
-        "again in full."
-    )
+    assert (e.value.said.code, e.value.said.values) == ("window-copy-too-new", {})
     assert started == [], "a read of the window writes nothing (#1008): its exchange starts over"
     assert workers.started_over(srv, "Link_9") is False, "another copy: nothing to start over"
     assert workers.started_over(srv, "Link_1") is True and started == ["Link_1"]
@@ -751,15 +748,15 @@ def test_opening_a_copy_waits_for_a_worker_of_its_release(tmp_path, monkeypatch)
     with pytest.raises(workers.WindowError) as e:
         workers.opened(srv, LINK)
     assert e.value.code == "cant-show"
-    assert e.value.message.endswith("which this server is downloading: it shows once it is here.")
+    assert e.value.said.code == "notice.release-downloading"
 
 
 def test_a_workers_own_code_is_kept_only_when_this_server_declares_it():
     """#157, S13.8.3: a worker's refusal answers in this server's own codes."""
     assert workers.own_code("copy-locked") == "copy-locked"
     assert workers.own_code("not-arrived") == "not-arrived"
-    assert workers.own_code("made-up") == "worker"
-    assert workers.own_code(None) == "worker"
+    assert workers.own_code("made-up") == "window-answer-unread"
+    assert workers.own_code(None) == "window-answer-unread"
 
 
 # --- the window's routes, in the worker ---------------------------------------------------------

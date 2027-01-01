@@ -18,8 +18,9 @@ The call is `{source, addresses}`, or `{source, test: true}` for Settings › Bi
 addresses: {address: [txid, …]}, transactions: {txid: {height, time, inputs, outputs, fee}}}`:
 each input and output an `{address, sats}`, an address null where its script pays none, an
 input's sats null where the source does not say. Every answer of the source's is read here and
-checked as it is read; what does not read is the source's failure, answered `source-failed` in
-words that never name an address or an amount (docs/courier/protocol.md §4.7)."""
+checked as it is read; what does not read is the source's failure, refused by the code of the
+one problem it is, in words that never name an address or an amount (docs/courier/protocol.md
+§4.7)."""
 
 import base64
 import datetime as dt
@@ -65,10 +66,24 @@ class Failed(Exception):
     words and their values (S17.3.11), which name the source and the kind of failure, never an
     address or an amount."""
 
-    def __init__(self, reason: str, **values) -> None:
-        self.reason = reason
+    def __init__(self, code: str, **values) -> None:
+        self.code = code
         self.values = values
-        super().__init__(texts.text(reason, values))
+        super().__init__(texts.text(code, values))
+
+
+# Every code the source's failure is refused with, one problem each (courier/protocol.md §7):
+# what it answered or did not, and the guard's refusal of where it is. The server reads these
+# as the source's failure (S19.7.2), and a test holds the two lists alike.
+SOURCE_FAILED = frozenset({
+    "bitcoin-unread", "bitcoin-batch-too-many", "source-address-too-many", "source-silent",
+    "source-limited", "bitcoin-source-http-refused", "node-silent", "electrum-closed",
+    "electrum-not-asked",
+    "electrum-request-other", "electrum-refused", "electrum-stopped", "electrum-too-large",
+    "electrum-unread", "rpc-not-imported", "rpc-not-mainnet", "rpc-refused",
+    "rpc-sign-in-refused", "rpc-silent", "rpc-http-refused", "rpc-unread", "rpc-wallet-too-many",
+    *egress.CODES,
+})  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -99,12 +114,12 @@ class Source:
         return frozenset(), frozenset()
 
 
-def _invalid(reason: str, **values) -> Refused:
-    return Refused("bitcoin-invalid", reason=reason, **values)
+def _invalid(code: str, **values) -> Refused:
+    return Refused(code, **values)
 
 
 def source(body: dict) -> Source:
-    """The call's source, every field checked: refused `bitcoin-invalid` otherwise."""
+    """The call's source, every field checked: refused by the field's own code otherwise."""
     src = body.get("source")
     if not isinstance(src, dict) or src.get("kind") not in KINDS:
         raise _invalid("bitcoin-source-missing")
@@ -166,7 +181,7 @@ def addresses(body: dict) -> list[str]:
     out = []
     for x in a:
         if not isinstance(x, str) or not bs.is_address(x):
-            raise _invalid("bitcoin-addresses-mainnet")
+            raise _invalid("bitcoin-addresses-not-mainnet")
         # A bech32 address in lower case, as every source writes it, whichever case it was
         # typed in: the answer names it so.
         x = x.lower() if x[:3].lower() == "bc1" else x
@@ -290,9 +305,9 @@ class Esplora:
             # The error's kind only: its text may carry the URL, which names an address.
             raise Failed("source-silent", error=type(e).__name__, **self.src.said()) from None
         if r.status_code == 429:
-            raise Failed("source-slow-down", **self.src.said())
+            raise Failed("source-limited", **self.src.said())
         if r.status_code >= 400:
-            raise Failed("source-status", status=r.status_code, **self.src.said())
+            raise Failed("bitcoin-source-http-refused", status=r.status_code, **self.src.said())
         if "json" in r.headers.get("content-type", ""):
             return json.loads(r.text, parse_float=Decimal)
         return r.text
@@ -371,7 +386,7 @@ class Electrum:
         try:
             s = egress.connect(self.guard, self.src.host, self.src.port, hosts, typed)
         except egress.Coded as e:
-            raise Failed(e.reason, **e.values) from None
+            raise Failed(e.code, **e.values) from None
         except (OSError, httpx.HTTPError) as e:
             raise Failed(
                 "node-silent", host=self.src.host, port=self.src.port, error=type(e).__name__
@@ -395,10 +410,7 @@ class Electrum:
             if not self.testing and self.seen != self.src.certificate:
                 s.close()
                 raise Refused(
-                    "certificate-changed",
-                    reason="certificate-untrusted"
-                    if self.src.certificate
-                    else "certificate-unconfirmed",
+                    "certificate-untrusted" if self.src.certificate else "certificate-unconfirmed",
                     extra={"certificate": self.seen},
                 )
         self.sock = s
@@ -439,7 +451,7 @@ class Electrum:
             if out.get("id") is None and "method" in out:
                 continue
             if out.get("id") != self.n:
-                raise Failed("electrum-other-request", method=method)
+                raise Failed("electrum-request-other", method=method)
             break
         if out.get("error"):
             raise Failed("electrum-refused", method=method)
@@ -572,7 +584,7 @@ class BitcoinNode:
             # Amounts in BTC, read as decimals: a float would lose a sat (S1.6.4).
             out = json.loads(r.text, parse_float=Decimal)
         except ValueError:
-            raise Failed("rpc-status", status=r.status_code) from None
+            raise Failed("rpc-http-refused", status=r.status_code) from None
         if not isinstance(out, dict):
             raise Failed("rpc-unread", method=method)
         if out.get("error"):
@@ -686,15 +698,13 @@ def _node_password(courier, src: Source) -> str:
     held = courier.store.credential(CREDENTIAL)
     if held is None:
         raise Refused(
-            "needs-credential",
-            reason="node-password-unset",
+            "node-password-unset",
             extra={"host": src.host, "bound": None},
             host=src.host,
         )
     if held.host != src.host:
         raise Refused(
-            "needs-credential",
-            reason="node-password-elsewhere",
+            "node-password-elsewhere",
             extra={"host": src.host, "bound": held.host},
             host=src.host,
             bound=held.host,
@@ -724,14 +734,12 @@ def run(courier, body: dict) -> dict:
     try:
         return r.test() if test else r.read(wanted)
     except Failed as e:
-        raise Refused("source-failed", reason=e.reason, **e.values) from None
+        raise Refused(e.code, **e.values) from None
     except (ArithmeticError, AttributeError, LookupError, TypeError, ValueError) as e:
         # By the error's kind alone, as its text may name an address.
-        raise Refused(
-            "source-failed", reason="bitcoin-unread", error=type(e).__name__, **src.said()
-        ) from None
+        raise Refused("bitcoin-unread", error=type(e).__name__, **src.said()) from None
     except egress.Coded as e:
-        raise Refused("source-failed", reason=e.reason, **e.values) from None
+        raise Refused(e.code, **e.values) from None
 
 
 def _hosts(body: dict) -> frozenset[str]:

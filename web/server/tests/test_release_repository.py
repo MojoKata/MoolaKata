@@ -78,7 +78,7 @@ def test_an_entry_in_use_is_not_removed_and_one_unused_is_alerted_until_removed(
     _set(server, link_id, peerVersion="1.7.0-dev", peerBuild="c" * 64)
     assert _entry(server, "1.6.0-dev").id == entry.id
     said = {"release": "1.6.0-dev", "build": entry.build[:8]}
-    assert _unused(server) == [Said("alert-release-unused-title", said)]
+    assert _unused(server) == [Said("alert.release-unused-title", said)]
     r = _remove(admin, entry, entry.version + 1)
     assert (r.status_code, r.json()["code"]) == (412, "release-stale"), "made against its version"
     r = _remove(admin, entry)
@@ -160,7 +160,7 @@ def test_an_entry_that_never_drew_a_copy_raises_no_alert(
     assert _entry(server, "1.7.0-dev").drewAt == first
     catalog.drew(server, "Rels_none")  # gone meanwhile: nothing to mark
     said = {"release": "1.7.0-dev", "build": _entry(server, "1.7.0-dev").build[:8]}
-    assert _unused(server) == [Said("alert-release-unused-title", said)]
+    assert _unused(server) == [Said("alert.release-unused-title", said)]
 
 
 def test_an_attested_entry_replacing_one_that_drew_a_copy_keeps_that_it_drew(

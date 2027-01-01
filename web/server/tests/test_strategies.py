@@ -135,7 +135,7 @@ def test_legs_opened_together_are_proposed_grouped_rolled_and_undone(jane):
     )
     assert st["capitalAtRiskAtOpen"] == 920 and st["breakevens"] == [539.2]
     again = create(jane, "Strat", accountId=a, legs=legs[:1])
-    assert again.json()["errors"][0]["code"] == "leg-grouped"
+    assert again.json()["errors"][0]["code"] == "legs-grouped-already"
     # A roll: the short leg closed and a new one opened the same day.
     option(jane, a, "buy-to-close", "2026-10-10", "1.00", strike="540", fees="0")
     option(jane, a, "sell-to-open", "2026-10-10", "1.50", strike="535", fees="0")
@@ -1262,7 +1262,7 @@ def _refused(r):
         (("put", "put"), {}, ("legs", "legs-twice", msg.text("legs-twice"))),
         (("put", "other"), {}, ("legs", "leg-not-held", msg.text("leg-not-held"))),
         (("put", "aapl"), {}, ("legs", "legs-differ", msg.text("legs-differ"))),
-        (("shares",), {}, ("legs", "no-option", msg.text("no-option"))),
+        (("shares",), {}, ("legs", "legs-option-missing", msg.text("legs-option-missing"))),
         (("put",), {"marginRequirement": "-0.01"},
          ("marginRequirement", "margin-invalid", msg.text("margin-invalid"))),
     ],
@@ -1279,7 +1279,7 @@ def test_an_option_leg_is_in_one_strategy_and_shares_in_any(server, jane):
     a, held = _book_of_legs(jane)
     saved(create(jane, "Strat", accountId=a, legs=_legs(held, "shares", "call")))
     r = create(jane, "Strat", accountId=a, legs=_legs(held, "put", "call"))
-    assert _refused(r) == [("legs", "leg-grouped", msg.text("leg-grouped"))]
+    assert _refused(r) == [("legs", "legs-grouped-already", msg.text("legs-grouped-already"))]
     st = saved(create(jane, "Strat", accountId=a, legs=_legs(held, "shares", "put")))
     assert [x["symbol"] for x in st["legs"]] == ["MSFT", "MSFT 20NOV26 480 P"]
     saved(create(jane, "Strat", accountId=a, legs=_legs(held, "put", "call"), dismissed=True))

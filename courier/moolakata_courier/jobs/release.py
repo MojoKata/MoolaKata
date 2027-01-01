@@ -44,8 +44,8 @@ def bundle_name(version: str, arch: str) -> str:
     return f"moolakata-{version}-{arch}.bundle.tar"
 
 
-def _failed(reason: str, **values) -> Refused:
-    return Refused("github-failed", 502, reason=reason, **values)
+def _failed(code: str, **values) -> Refused:
+    return Refused(code, 502, **values)
 
 
 def _get(client: httpx.Client, url: str) -> httpx.Response:
@@ -58,7 +58,7 @@ def _get(client: httpx.Client, url: str) -> httpx.Response:
         try:
             r = client.send(client.build_request("GET", url), stream=True)
         except egress.Refused as e:
-            raise _failed(e.reason, **e.values) from None
+            raise _failed(e.code, **e.values) from None
         except httpx.HTTPError as e:
             raise _failed("github-unreached", kind=type(e).__name__) from None
         if r.status_code in (301, 302, 303, 307, 308) and "location" in r.headers:
@@ -66,31 +66,31 @@ def _get(client: httpx.Client, url: str) -> httpx.Response:
             url = str(httpx.URL(url).join(r.headers["location"]))
             continue
         return r
-    raise _failed("github-redirects", most=REDIRECTS)
+    raise _failed("github-redirects-too-many", most=REDIRECTS)
 
 
 def _assets(courier, version: str) -> dict[str, int]:
-    """The release's files by name, each with the size GitHub lists: `not-published` when
+    """The release's files by name, each with the size GitHub lists: `release-not-published` when
     GitHub has no published release of that tag."""
     with egress.Client(courier.guard, HOSTS) as client:
         r = _get(client, API.format(version=version))
         try:
             if r.status_code == 404:
-                raise Refused("not-published", version=version)
+                raise Refused("release-not-published", version=version)
             if r.status_code != 200:
-                raise _failed("github-release-status", status=r.status_code)
+                raise _failed("github-release-http-refused", status=r.status_code)
             try:
                 doc = json.loads(r.read())
             except egress.TooLarge as e:
-                raise _failed(e.reason, **e.values) from None
+                raise _failed(e.code, **e.values) from None
             except (httpx.HTTPError, ValueError) as e:
                 raise _failed("github-release-unread", kind=type(e).__name__) from None
         finally:
             r.close()
     if not isinstance(doc, dict) or not isinstance(doc.get("assets"), list):
-        raise _failed("github-release-shape")
+        raise _failed("github-release-shape-invalid")
     if doc.get("draft") is not False or not doc.get("published_at"):
-        raise Refused("not-published", version=version)
+        raise Refused("release-not-published", version=version)
     out = {}
     for a in doc["assets"]:
         if isinstance(a, dict) and isinstance(a.get("name"), str):
@@ -114,8 +114,8 @@ def _opened(courier, url: str, size: int, limit: int) -> tuple[httpx.Client, htt
         r.close()
         client.close()
         if r.status_code != 200:
-            raise _failed("github-download-status", status=r.status_code)
-        raise _failed("github-download-size")
+            raise _failed("github-download-http-refused", status=r.status_code)
+        raise _failed("github-download-size-mismatch")
     return client, r
 
 
@@ -126,10 +126,10 @@ def _exactly(r: httpx.Response, size: int):
     for chunk in r.iter_bytes():
         n += len(chunk)
         if n > size:
-            raise ValueError("github-download-size")  # the code of its words
+            raise ValueError("github-download-size-mismatch")  # the code of its words
         yield chunk
     if n != size:
-        raise ValueError("github-download-short")
+        raise ValueError("github-download-too-short")
 
 
 def _release(courier, call: dict) -> Streamed:
@@ -140,9 +140,9 @@ def _release(courier, call: dict) -> Streamed:
     proof = name + ".sigstore.json"
     assets = _assets(courier, version)
     if name not in assets:
-        raise Refused("not-built", version=version, arch=arch)
+        raise Refused("release-bundle-not-built", version=version, arch=arch)
     if proof not in assets:
-        raise Refused("no-attestation", version=version)
+        raise Refused("release-attestation-missing", version=version)
     if assets[name] > MAX_BUNDLE or assets[proof] > MAX_ATTESTATION:
         raise Refused(
             "release-too-large", bundle=MAX_BUNDLE >> 30, attestation=MAX_ATTESTATION >> 20
@@ -152,7 +152,7 @@ def _release(courier, call: dict) -> Streamed:
     try:
         attestation = b"".join(_exactly(r, assets[proof]))
     except egress.TooLarge as e:
-        raise _failed(e.reason, **e.values) from None
+        raise _failed(e.code, **e.values) from None
     except ValueError as e:
         raise _failed(str(e)) from None
     except httpx.HTTPError as e:

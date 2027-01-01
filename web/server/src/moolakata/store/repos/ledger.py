@@ -561,7 +561,7 @@ def _option(s: Session, account: Account, sec, result) -> Instrument | None:
         if under is not None and under.symbol == base:
             result.warnings.append(
                 said(
-                    "said-import-option-adjusted",
+                    "note.import-option-adjusted",
                     option=shown(name),
                     of=shown(s.get(Instrument, iid).symbol),
                 )
@@ -701,7 +701,7 @@ def _apply_import(
             # Its stock trade came in with an earlier file, so settling would make it twice.
             result.warnings.append(
                 said(
-                    "said-import-stock-before",
+                    "note.import-stock-before",
                     option=shown(instruments[row.security].symbol),
                     date=row.date.isoformat(),
                 )
@@ -741,7 +741,7 @@ def _apply_import(
     for pos in parsed.positions:
         inst = instruments.get(pos.security)
         if inst is None:
-            result.warnings.append(said("said-import-position-undescribed"))
+            result.warnings.append(said("note.import-position-undescribed"))
             continue
         keep_position(
             s,
@@ -817,10 +817,13 @@ def loan_start(s: Session, account: Account) -> dt.date | None:
     return row.startDate if row is not None else None
 
 
-def _before_start(amount: Decimal, start: dt.date) -> str:
-    from ... import loans
+def _before_start(amount: Decimal, start: dt.date) -> dict:
+    """Why a row is left out, as the transaction save refuses it (S1.9.3), as its row keeps
+    it: its code, values and words (S17.3.11)."""
+    from ... import loans, said
 
-    return loans.before_start("payment" if amount > 0 else "draw", start)
+    why = loans.before_start("payment" if amount > 0 else "draw", start)
+    return dict(zip(("reasonCode", "reasonValues", "reasonText"), said.kept(why), strict=True))
 
 
 def left_out(imp: Import, row, start: dt.date) -> ImportLeftOut:
@@ -835,19 +838,21 @@ def left_out(imp: Import, row, start: dt.date) -> ImportLeftOut:
         payee=row.payee,
         memo=row.memo,
         fitId=row.fitId,
-        reason=_before_start(row.amount, start),
+        **_before_start(row.amount, start),
     )
 
 
 def left_shown(x: ImportLeftOut) -> dict:
     """A kept row as an import's result names it, its amount written exactly (R1.9)."""
+    from ... import said
+
     return {
         "id": x.id,
         "date": x.date.isoformat(),
         "kind": x.kind,
         "amount": str(x.amount),
         "payee": x.payee,
-        "reason": x.reason,
+        "reason": said.read_text(x, "reason"),
     }
 
 
@@ -1009,7 +1014,7 @@ def _held_one_way(s: Session, account: Account, added: list[Transaction]) -> Non
     x = next(x for x in led.transactions if x.id == tid)
     count, side = against_words(held)
     raise ReadError(
-        "trade-held-other-way",
+        "import-trade-side-other",
         symbol=shown(s.get(Instrument, x.instrumentId).symbol),
         did="bought" if x.kind == "buy-to-open" else "sold",
         date=x.date,
@@ -1079,10 +1084,10 @@ def _settle(s, account, user_id, imp, row, instruments, leg, result) -> list[Tra
     if inst is None or why is not None:
         on = {"end": row.kind, "date": row.date.isoformat()}
         result.warnings.append(
-            said("said-import-option-undescribed", **on)
+            said("note.import-option-undescribed", **on)
             if inst is None
             else said(
-                "said-import-end-unrecorded",
+                "note.import-end-unrecorded",
                 option=shown(inst.symbol),
                 why=[words.entry(why.code, **why.values)],
                 **on,

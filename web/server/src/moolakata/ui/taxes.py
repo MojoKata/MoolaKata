@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from pydantic import Field
 from sqlalchemy import false, func, select
 
-from .. import access, activity, clock, documents, exactjson, people
+from .. import access, activity, clock, documents, exactjson, people, user_zones
 from ..access import Perms
 from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all
 from ..store import scoping
@@ -172,7 +172,7 @@ def _make_book(s, c: Caller, body, book_id: str) -> tuple[TaxBook, list[str]]:
     if len(who) > 2:
         raise refuse("filers", "filers-invalid")
     if len(who) == 2 and not people.joint_filers(s, who[0], who[1], body.year):
-        raise refuse("filers", "not-married")
+        raise refuse("filers", "filers-not-married")
     _one_a_year(s, c.id, body.year, "filers")
     # One save, one moment: the book, its filers, what it copies and its Activity entry.
     now = clock.now()
@@ -269,7 +269,7 @@ def accept(book_id: str, request: Request, c: Caller = Depends(caller)):
             )
         ).first()
         if f is None:
-            raise Problem(404, "not-found")
+            raise Problem(404, "resource-not-found")
         book = s.scalars(
             scoping.unscoped(select(TaxBook.year).where(TaxBook.id == book_id), "its year")
         ).first()
@@ -298,7 +298,7 @@ def decline(book_id: str, request: Request, c: Caller = Depends(caller)):
             )
         ).first()
         if f is None:
-            raise Problem(404, "not-found")
+            raise Problem(404, "resource-not-found")
         with scoping.as_server(s, "a filer declines a tax book") as srv:
             row = srv.get(TaxBookFiler, f.id)
             book = srv.get(TaxBook, book_id)
@@ -685,7 +685,7 @@ class BookAccountRecord(Model):
 def _book_account_filer(ctx, book_id: str):
     b, held = books.get(ctx.s, ctx.caller.id, book_id, "read")
     if not held.configurable:  # a helper edits filings, never what the book counts (S8.14.3)
-        raise refuse(None, "filers-only-accounts", 403)
+        raise refuse(None, "book-accounts-filers-only", 403)
     return b
 
 
@@ -710,7 +710,7 @@ def _book_account_create(ctx, record_id: str, body: BookAccountRecord) -> None:
 def _book_account_editable(ctx, record_id: str) -> TaxBookAccount:
     row = ctx.s.get(TaxBookAccount, record_id)
     if row is None or row.deleted:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     _book_account_filer(ctx, row.bookId)
     return row
 
@@ -800,7 +800,7 @@ def _dependent_values(s, c: Caller, b: TaxBook, body: DependentIn, row_id: str |
     kept = [d.personId for d in dependents.of_book(s, b) if d.id == row_id]
     refuse_all(people.unchoosable(s, "personId", [p.id], kept))
     if p.id in dependents.filer_people(s, b):
-        raise refuse("personId", "dependent-filer")
+        raise refuse("personId", "dependent-is-filer")
     for d in dependents.of_book(s, b):
         if d.personId == p.id and d.id != row_id:
             raise refuse("personId", "dependent-twice")
@@ -818,7 +818,7 @@ def _dependent_values(s, c: Caller, b: TaxBook, body: DependentIn, row_id: str |
 def _own_dependent(s, c: Caller, dep_id: str) -> tuple[TaxBookDependent, TaxBook, str]:
     d = s.get(TaxBookDependent, dep_id)
     if d is None or d.deleted:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     b, held = books.get(s, c.id, d.bookId, "write")
     return d, b, held
 
@@ -867,6 +867,13 @@ def _filing_values(s, c: Caller, b: TaxBook, body: FilingRecord) -> dict:
     )
     if body.progress in ("filed", "accepted") and not body.filedOn:
         e.append(FieldError("filedOn", "filed-on-missing"))
+    # A return or an extension is never filed on a day not come, in the filer's own today
+    # (S8.15.3, R3.11, S14.9.5).
+    today = user_zones.today_of(s, c.id)
+    if body.filedOn and body.filedOn > today:
+        e.append(FieldError("filedOn", "filed-in-future"))
+    if body.extensionFiledOn and body.extensionFiledOn > today:
+        e.append(FieldError("extensionFiledOn", "extension-filed-in-future"))
     # An extension is judged by its new due date, which is typed, never read from a blank
     # (R3.11, S8.15.3): a federal filing's field offers the default.
     if body.extensionFiledOn and not body.extendedDue:
@@ -927,7 +934,7 @@ def _amending(s, c: Caller, b: TaxBook, f: Filing) -> None:
 def _own_filing(s, c: Caller, filing_id: str) -> tuple[Filing, TaxBook, str]:
     f = s.get(Filing, filing_id)
     if f is None or f.deleted:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     b, held = books.get(s, c.id, f.bookId, "write")
     return f, b, held
 
@@ -980,7 +987,7 @@ def _doc_values(s, c: Caller, b: TaxBook, body: DocumentIn, had: str | None = No
 def _own_doc(s, c: Caller, doc_id: str) -> tuple[TaxDocument, TaxBook, str]:
     d = s.get(TaxDocument, doc_id)
     if d is None or d.deleted:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     b, held = books.get(s, c.id, d.bookId, "write")
     return d, b, held
 
@@ -1060,7 +1067,7 @@ def _filing_update(ctx, f: Filing, body: FilingRecord) -> None:
     if body.bookId != f.bookId:
         raise refuse("bookId", "filing-fixed")
     if body.amendsId == f.id:
-        raise refuse("amendsId", "amends-itself")
+        raise refuse("amendsId", "amended-filing-is-itself")
     b, _ = books.get(s, c.id, f.bookId, "write")
     was = f.jurisdiction == "federal" and f.amendsId is not None
     values = _filing_values(s, c, b, body)
@@ -1116,7 +1123,7 @@ def _payment_create(ctx, record_id: str, body: PaymentRecord) -> None:
 def _payment_editable(ctx, record_id: str) -> EstimatedPayment:
     p = ctx.s.get(EstimatedPayment, record_id)
     if p is None or p.deleted:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     _own_filing(ctx.s, ctx.caller, p.filingId)
     return p
 

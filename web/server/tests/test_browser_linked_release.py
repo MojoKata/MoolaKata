@@ -94,13 +94,14 @@ def release(server, monkeypatch):
     return entry
 
 
-def _served_by(client, stall=()):
-    """A route handler answering every request from `client`, as the server would, but the
-    page's reload of itself (S11.10.1) while `answer.hold` is set: that is answered 204, so its
-    document stays for the test to take what it ran (`_reloaded_itself`); and a request for a
-    path in `stall`, which waits until `answer.let_go()`. Nothing of the page can be read from
-    here: a page's call made in the handler of its own navigation waits on that navigation,
-    which waits on the handler."""
+def _served_by(page, client, stall=()):
+    """A route handler of `page` answering every request from `client`, as the server would,
+    but the page's reload of itself (S11.10.1) while `answer.hold` is set: that is answered
+    204, so its document stays for the test to take what it ran (`_reloaded_itself`); and a
+    request for a path in `stall`, which waits until `answer.let_go()`. Nothing of the page can
+    be read from here: a page's call made in the handler of its own navigation waits on that
+    navigation, which waits on the handler. A request the browser is done with, finished or
+    failed (a navigation answered 204 is aborted), is in `answer.ended`."""
     pages, stalled = [], []
 
     def answer(route):
@@ -112,7 +113,7 @@ def _served_by(client, stall=()):
         if req.is_navigation_request():
             if pages and answer.hold:
                 answer.hold = False
-                answer.held.append(url.path)
+                answer.held.append(req)
                 route.fulfill(status=204)
                 return
             pages.append(url.path)
@@ -142,14 +143,22 @@ def _served_by(client, stall=()):
             answer(stalled.pop(0))
 
     answer.hold, answer.held, answer.stall, answer.let_go = False, [], set(stall), let_go
+    answer.ended = []
+    page.on("requestfinished", lambda r: answer.ended.append(r))
+    page.on("requestfailed", lambda r: answer.ended.append(r))
+    page.route("**/*", answer)
     return answer
 
 
 def _reloaded_itself(page, answer, documents=None) -> None:
-    """Once the page asked to reload itself, held by `answer`: what its document ran taken
-    (the reload's own wrapper, `jscoverage`), and the reload made, the next document's files
-    told apart from then on."""
+    """Once the page asked to reload itself, held by `answer`, and the browser is done with
+    that navigation: what its document ran taken (the reload's own wrapper, `jscoverage`), and
+    the reload made, the next document's files told apart from then on. A reload made while
+    the held navigation is still ending is aborted by its end (`ERR_ABORTED`), which Playwright
+    reads as the reload's own."""
     until(page, lambda: answer.held, timeout=30, what="the page reloads itself")
+    held = answer.held[-1]
+    until(page, lambda: held in answer.ended, timeout=30, what="its held reload ends")
     if documents:
         documents.expect_next()
     page.reload()
@@ -168,8 +177,7 @@ def test_an_opened_window_is_drawn_by_its_sources_release(server, setup, release
     documents = Documents(page)
     # This server's own page draws its help pane, whose Markdown (and term.js, which it
     # imports) comes after the access key is asked for: late, but its own page's.
-    served = _served_by(jane, stall={own + "markdown.js"})
-    page.route("**/*", served)
+    served = _served_by(page, jane, stall={own + "markdown.js"})
     try:
         page.goto(f"{ORIGIN}/ui/linked/{link_id}/")
         card = page.locator(".locked-card")
@@ -219,9 +227,8 @@ def test_a_window_its_release_couldnt_draw_says_so(server, setup, release, brows
     problems, asked = [], []
     page.on("pageerror", lambda e: problems.append(f"page error: {e}"))
     page.on("request", lambda r: "/items" in r.url and asked.append(r.url))
-    served = _served_by(jane)
+    served = _served_by(page, jane)
     served.hold = True
-    page.route("**/*", served)
     try:
         page.goto(f"{ORIGIN}/ui/linked/{link_id}/")
         _reloaded_itself(page, served)

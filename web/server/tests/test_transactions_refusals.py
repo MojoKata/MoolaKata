@@ -77,5 +77,5 @@ def test_who_owes_spending_not_marked_to_be_paid_back_is_refused_with_every_othe
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [
         ("owedBy", "owed-by-too-long"),
-        ("owedBy", "not-of-kind"),
+        ("owedBy", "field-not-of-kind"),
     ]

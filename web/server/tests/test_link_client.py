@@ -137,7 +137,7 @@ def test_a_peer_that_doesnt_answer_this_protocol_says_which_it_speaks_and_which_
     # link-protocol.md §7: the list a `protocol-unsupported` answer gives is quoted, with what
     # to do; no list, or one that isn't a list, is said in this server's words alone.
     assert client.refusal("protocol-unsupported", 426, [2, 3]) == (
-        "peer-protocols",
+        "link-peer-protocol-other",
         {"spoken": "2, 3", "own": PROTOCOL},
     )
     assert client.refusal("protocol-unsupported", 426) == ALONE
@@ -151,7 +151,10 @@ def test_only_a_protocol_refusal_quotes_the_protocols_a_peer_lists():
         "peer-refused",
         {"peer": "busy", "sent": "busy", "status": 409},
     )
-    assert client.refusal("link-paused", 403, [2]) == ("peer-link-state", {"state": "paused"})
+    assert client.refusal("link-paused", 403, [2]) == (
+        "link-peer-state-refused",
+        {"state": "paused"},
+    )
 
 
 # A signed call and its answer (link-protocol.md §3.3, §7).
@@ -298,7 +301,7 @@ def test_a_peers_link_code_of_no_state_is_quoted_never_read_as_this_servers_word
         client.call(srv, ADDRESS, PEER_PUBLIC, "/link/v1/ping")
     assert (e.value.code, e.value.reason, e.value.values) == (
         "link-paused",
-        "peer-link-state",
+        "link-peer-state-refused",
         {"state": "paused"},
     )
 
@@ -328,7 +331,7 @@ def test_a_signed_answer_that_isnt_json_is_a_refusal_in_this_servers_words(linke
     with pytest.raises(client.LinkError) as e:
         client.call(srv, ADDRESS, PEER_PUBLIC, "/link/v1/ping")
     assert (e.value.code, e.value.reason, e.value.values) == (
-        "not-moolakata",
+        "linked-server-not-moolakata",
         "link-not-json",
         {"address": ADDRESS},
     )
@@ -342,7 +345,7 @@ def test_a_signed_answer_of_a_type_other_than_json_is_refused(linked, ctype):
     answer(200, b"{}", ctype=ctype)
     with pytest.raises(client.LinkError) as e:
         client.call(srv, ADDRESS, PEER_PUBLIC, "/link/v1/ping")
-    assert e.value.code == "not-moolakata"
+    assert e.value.code == "linked-server-not-moolakata"
     answer(200, b'{"a":1}', ctype="Application/JSON; charset=utf-8")
     assert client.call(srv, ADDRESS, PEER_PUBLIC, "/link/v1/ping") == {"a": 1}
 
@@ -594,7 +597,7 @@ def test_a_signed_refusal_of_a_delivered_document_that_isnt_json_names_the_peers
     with pytest.raises(client.LinkError) as e:
         client.send_file(srv, ADDRESS, PEER_PUBLIC, DOCUMENT_ID, path, digest)
     assert (e.value.code, e.value.reason, e.value.values) == (
-        "not-moolakata",
+        "linked-server-not-moolakata",
         "link-not-json",
         {"address": ADDRESS},
     )

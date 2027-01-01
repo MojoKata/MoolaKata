@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 from sqlalchemy import false, select
 
-from .. import activity, clock, ids, settings
+from .. import activity, clock, ids, said, settings, words
 from ..links import keys
 from ..store.entities.accounts import Account
 from ..store.entities.connector import Connection, Connector
@@ -25,7 +25,7 @@ VIA = "the connector"
 class ConnectorError(Exception):
     # Every code it is made with: the routes answer them, so the OpenAPI document lists them
     # (S13.8.3).
-    CODES = ("certificate-unread", "no-address")
+    CODES = ("certificate-unread", "link-address-unset")
 
     def __init__(self, code: str, message: str):
         super().__init__(message)
@@ -106,7 +106,7 @@ def pair_code(srv, by: str) -> tuple[Connector, str]:
         address = own_address(s)
         if not address:
             raise ConnectorError(
-                "no-address",
+                "link-address-unset",
                 "Set the address the connector reaches this server at (Settings › Connector), or "
                 "the public URL, first.",
             )
@@ -382,7 +382,8 @@ def apply_report(
             state = rep.get("state")
             if state in STATES:
                 c.state = state
-            c.message = _short(rep.get("message"))
+            # The connector's code and values, in the server's words for it (S17.3.11).
+            said.keep(c, "message", told(rep))
             c.lastRunAt = _when(rep.get("lastRunAt")) or c.lastRunAt
             added = rep.get("lastRunAdded")
             # A count, or unknown: what a column holds and the page shows whole.
@@ -476,6 +477,59 @@ def apply_locked(
     return {"ok": True}
 
 
+# Every state a Connection reports, by the server's code for the connector's (protocol §4.2):
+# the `connection.` family's (words.FAMILIES), the connector's words in the server's table, a
+# test holding the two alike. A problem the connector reports has no family there, and takes
+# this one here; a state it reports is of that family already.
+REPORTED = frozenset({
+    "connection.credentials-received", "connection.credentials-waited",
+    "connection.credentials-host-changed", "connection.box-connector-other",
+    "connection.box-server-other", "connection.box-older", "connection.driver-failed",
+    "connection.file-refused", "connection.files-waiting", "connection.files-dropped",
+    "connection.statements", "connection.statements-left-out",
+    "connection.ofx-no-account", "connection.ofx-not-https", "connection.ofx-http-refused",
+    "connection.ofx-sign-in-refused", "connection.ofx-second-factor-unsupported",
+    "connection.ofx-refused",
+    "connection.ofx-statement-refused", "connection.ofx-value-unsendable",
+    "connection.ofx-value-not-one-line", "connection.schwab-http-refused",
+    "connection.schwab-no-code", "connection.schwab-sign-in-other",
+    "connection.schwab-sign-in-expired", "connection.schwab-sign-in-refused",
+    "connection.schwab-token-refused", "connection.host-unresolved",
+    "connection.host-refused", "connection.host-no-ipv4",
+    "connection.host-not-reached", "connection.address-not-https",
+    "connection.answer-too-slow", "connection.answer-too-large",
+})  # fmt: skip
+VALUE_MOST = 300  # a value's text, as a report may carry it: outside words are cut, not refused
+
+
+def ours_of(code: str) -> str:
+    """The server's code for a state the connector reports by its own code."""
+    return "connection." + code.removeprefix("connection.")
+
+
+def told(rep: dict) -> said.Said | None:
+    """A Connection's state as its report names it (protocol §4.2): the connector's code and
+    values, in the server's words for that code (S17.3.11). None for a code the server does not
+    know, or values its words cannot be made from: the state is still kept."""
+    code, values = rep.get("messageCode"), rep.get("messageValues")
+    ours = ours_of(code) if isinstance(code, str) else None
+    if ours not in REPORTED or not isinstance(values, dict) or len(values) > 10:
+        return None
+    given = {
+        str(k)[:40]: (v[:VALUE_MOST] if isinstance(v, str) else v)
+        for k, v in values.items()
+        if isinstance(v, (str, int)) and not isinstance(v, bool)
+    }
+    if not words.fits(ours, given):
+        return None
+    x = said.Said(ours, given)
+    try:
+        x.plain()
+    except ValueError:  # a value of another kind than its words take (a count as text)
+        return None
+    return x
+
+
 def _short(v) -> str | None:
     return v.strip()[:200] if isinstance(v, str) and v.strip() else None
 
@@ -537,7 +591,7 @@ def credential_taken(srv, row: Connector, connection_id: str, at: str | None = N
         c.signInAddress = None
         if c.state in ("new", "needs-sign-in"):
             c.state = "ok"
-            c.message = "credentials received"
+            said.keep(c, "message", said.Said("connection.credentials"))
         return True
 
 
@@ -588,7 +642,7 @@ def sign_in_address(srv, row: Connector, connection_id: str, address: str) -> bo
             return None
         c.signInAddress = address
         c.state = "needs-sign-in"
-        c.message = "sign in at the institution's page"
+        said.keep(c, "message", said.Said("connection.sign-in"))
         return True
 
 

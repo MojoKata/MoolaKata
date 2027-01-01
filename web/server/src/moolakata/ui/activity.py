@@ -5,14 +5,13 @@ with, and admins for users, groups and Settings. Amounts are never named (R3.8).
 import datetime as dt
 import json
 import re
-import string
 from types import SimpleNamespace
 
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import and_, exists, false, func, or_, select
 from sqlalchemy.sql.elements import ColumnElement
 
-from .. import ids, user_zones, words
+from .. import ids, messages, user_zones, words
 from ..releases.catalog import named
 from ..store import access_views, scoping
 from ..store.entities.accounts import Account
@@ -207,31 +206,11 @@ KINDS = (
 
 def code_of(kind: str) -> str:
     """The code of a kind's words."""
-    return "activity-" + re.sub(r"[^a-z0-9]+", "-", kind.lower())
+    return "activity." + re.sub(r"[^a-z0-9]+", "-", kind.lower())
 
 
 # Each kind's template, as the table holds it.
 TEXT = {kind: words.TABLE[code_of(kind)] for kind in KINDS}
-FIELD_NAMES = {
-    "displayName": "the name",
-    "reimbursable": "what is to be paid back",
-    "owedBy": "who pays it back",
-    "categoryId": "the category",
-    "category": "the category",
-    "amount": "the amount",
-    "date": "the date",
-    "payee": "the payee",
-    "memo": "the memo",
-    "timeZone": "the time zone",
-    "lotMethod": "the lot method",
-    "keptBy": "how it is kept current",
-    "apiKey": "the key",
-    "enabled": "on or off",
-    "preference": "the order",
-    "name": "the name",
-    "active": "the active switch",
-    "closedOn": "the closed date",
-}
 
 
 class ActivityItem(Model):
@@ -253,57 +232,98 @@ class ActivityItem(Model):
     text: str
 
 
-def _fields(detail: dict) -> str:
-    names = [FIELD_NAMES.get(f, f) for f in detail.get("fields", [])]
-    if not names:
-        return "details"
-    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+def _fields(detail: dict) -> list[dict]:
+    """The fields a change names, each an entry of the table's (`entry.field`)."""
+    names = detail.get("fields") or ["details"]
+    return [words.entry("entry.field", field=f) for f in names]
 
 
-def _count(n: int, noun: str) -> str:
-    """A count and its noun, one of it said singular."""
-    return f"{n} {noun}" + ("" if n == 1 else "s")
-
-
-def _txns(n: int, adjective: str = "") -> str:
-    return _count(n, f"{adjective}transaction")
-
-
-def _children(rows: list[dict]) -> str:
+def _children(rows: list[dict]) -> list[dict]:
     """A merged category's own categories: each merged into one of the target's, or moved."""
-    if not rows:
-        return ""
-    said = [
-        f"{r['name']} into {r['into']}" if r.get("into") else f"{r['name']} moved" for r in rows
+    return [
+        words.entry("entry.category-into", name=r["name"], into=r["into"])
+        if r.get("into")
+        else words.entry("entry.category-moved", name=r["name"])
+        for r in rows
     ]
-    return " (" + "; ".join(said) + ")"
 
 
 def render(a: Activity, names: dict[tuple[str, str], str]) -> str:
-    """An entry's words: its kind's template, each value it names worked out from the entry.
-    Only the values the template names are worked out, each from what every writer of a kind
-    that names it records, so none needs a default."""
+    """An entry's words: made from its kind's template while the table has it and the entry
+    gives every value it names, so the words follow the table as it is now; else the words
+    made when it was recorded, so a kind retired from the table still reads as it did
+    (S10.8, S17.3.11, docs/schema.md §11)."""
+    made = _made(a, names)
+    return a.text if made is None else made
+
+
+def sentence(a: Activity, names: dict[tuple[str, str], str]) -> str:
+    """An entry's words as it is recorded, in the server's language, kept as its `text`: a kind
+    the table has no words for says who and what (`activity.unknown`)."""
+    made = _made(a, names)
+    if made is not None:
+        return made
+    return words.text("activity.unknown", {"actor": _actor(a, names), "kind": a.kind})
+
+
+def recorded(s, a: Activity) -> str:
+    """The words an entry keeps as it is recorded: its sentence, naming what it names as it is
+    named now."""
+    return sentence(a, _names(s, [a]))
+
+
+def _actor(a: Activity, names: dict[tuple[str, str], str]) -> str:
+    return names[("user", a.actorId)]
+
+
+def _made(a: Activity, names: dict[tuple[str, str], str]) -> str | None:
+    """An entry's words from its kind's template, each value it names worked out from the
+    entry, or None when the table no longer has the kind or the entry lacks a value it names
+    (`words.fits`). Only the values the template names are worked out, each from what every
+    writer of a kind that names it records, so none needs a default."""
+    if a.kind not in TEXT:
+        return None
+    code = code_of(a.kind)
+    values = _values(a, names)
+    worked = {}
+    for k in words.MESSAGES.names(code):
+        try:
+            worked[k] = values[k]()
+        except KeyError:  # a value the entry does not record
+            continue
+    return words.text(code, worked) if words.fits(code, worked) else None
+
+
+def _values(a: Activity, names: dict[tuple[str, str], str]) -> dict:
+    """How each value a kind's template may name is worked out from an entry."""
     detail = json.loads(a.detail)
-    values = {
-        "actor": lambda: names[("user", a.actorId)],
+    return {
+        "actor": lambda: _actor(a, names),
         # A gift plan's entries name it as it was named then (S7.8.8).
         "subject": lambda: names.get(
-            (a.subjectKind or "", a.subjectId or ""), detail.get("plan") or "something"
+            (a.subjectKind or "", a.subjectId or ""),
+            detail.get("plan") or words.text("entry.something"),
         ),
         "gift": lambda: detail["gift"],
         "budget": lambda: detail["budget"],
-        "within": lambda: f" in {detail['plan']}" if detail.get("plan") else "",
+        "inPlan": lambda: "yes" if detail.get("plan") else "no",
+        "plan": lambda: detail.get("plan") or "",
         "changes": lambda: _changes(detail.get("changes") or []),
-        "grantee": lambda: names.get((detail["granteeKind"], detail["granteeId"]), "someone"),
+        "grantee": lambda: names.get(
+            (detail["granteeKind"], detail["granteeId"]), words.text("entry.someone")
+        ),
         "fields": lambda: _fields(detail),
         "count": lambda: detail["count"],
         "allow": lambda: detail["allow"],
-        "count_txns": lambda: _txns(detail["count"]),
-        "added_txns": lambda: _txns(detail["added"], "new "),
+        "count_txns": lambda: detail["count"],
+        "added_txns": lambda: detail["added"],
         "source": lambda: detail["source"],
         "fingerprint": lambda: detail["fingerprint"],
         "from": lambda: detail["from"],
         "to": lambda: detail["to"],
+        # How long a category keeps its documents, entries of the table's (S17.3.11).
+        "keptFrom": lambda: detail["keptFrom"],
+        "keptTo": lambda: detail["keptTo"],
         "email_kind": lambda: detail["emailKind"],
         "name": lambda: detail["name"],
         "tool": lambda: detail["tool"].replace("_", " "),
@@ -313,29 +333,34 @@ def render(a: Activity, names: dict[tuple[str, str], str]) -> str:
             detail["version"], bool(detail.get("attested")), detail.get("build")
         ),
         "note": lambda: detail["note"],
-        "files": lambda: f"{detail['files']:,}",
+        "files": lambda: detail["files"],
         "key": lambda: detail["key"],
-        "documents": lambda: _count(detail["documents"], "document"),
-        "secrets": lambda: _count(detail["secrets"], "secret"),
-        "shares": lambda: (": " + "; ".join(detail["shares"])) if detail.get("shares") else "",
+        "documents": lambda: detail["documents"],
+        "secrets": lambda: detail["secrets"],
+        "shared": lambda: "yes" if detail.get("shares") else "no",
+        "shares": lambda: [words.entry("entry.words", words=x) for x in detail.get("shares") or []],
+        "merged": lambda: "yes" if detail.get("children") else "no",
         "children": lambda: _children(detail.get("children") or []),
     }
-    if a.kind not in TEXT:
-        return words.text("activity-unknown", {"actor": values["actor"](), "kind": a.kind})
-    code = code_of(a.kind)
-    return words.text(code, {k: values[k]() for k in words.MESSAGES.names(code)})
 
 
-def _changes(said: list) -> str:
+def _changes(said: list) -> list[dict]:
     """What a change made of each field (S7.8.8): its label, and what it was and became unless
-    it is an amount (R3.8)."""
-    parts = [
-        label if was is None and now is None else f"{label} from {was or 'none'} to {now or 'none'}"
+    it is an amount (R3.8), each an entry of the table's."""
+    out = [
+        words.entry("entry.change", label=label)
+        if was is None and now is None
+        else words.entry(
+            "entry.change-from-to",
+            label=label,
+            wasSet="yes" if was else "no",
+            was=was or "",
+            nowSet="yes" if now else "no",
+            now=now or "",
+        )
         for label, was, now in said
     ]
-    if not parts:
-        return "nothing"
-    return parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} and {parts[-1]}"
+    return out or [words.entry("entry.nothing")]
 
 
 def _visible(s, c: Caller):
@@ -463,14 +488,17 @@ def _names(s, rows: list[Activity], every: bool = False) -> dict[tuple[str, str]
     for i, h, p in read(Link.id, Link.householdName, Link.peerName, where=among(Link, "link")):
         # A link is named as its server, unique among them, as Settings › Linked Servers
         # lists it (S11.8); before its first directory, "another server".
-        names[("link", i)] = p or h or "another server"
+        names[("link", i)] = p or h or words.text("entry.another-server")
     # The other kinds that are shared (S10.3), named as the Share dialog names them; one
     # deleted since is "something". A gift plan's entry names it itself (`detail.plan`).
     for kind, e in (("giving-plan", GivingPlan), ("tax-book", TaxBook)):
         live = e.deletedAt.is_(None)
         which = among(e, kind)
         for i, year in read(e.id, e.year, where=live if which is None else and_(which, live)):
-            names[(kind, i)] = f"the {kind.replace('-', ' ')} for {year}"
+            names[(kind, i)] = words.text(
+                "entry.plan-of-year",
+                {"kind": "givingPlan" if kind == "giving-plan" else "taxBook", "year": year},
+            )
     return names
 
 
@@ -479,7 +507,7 @@ def _names(s, rows: list[Activity], every: bool = False) -> dict[tuple[str, str]
 
 def _fixed_words(template: str) -> str:
     """A template's own words, without the values it names: `{actor} signed in` is `signed in`."""
-    said = "".join(literal for literal, *_ in string.Formatter().parse(template))
+    said = "".join(n if isinstance(n, str) else " " for n in messages.parse(template))
     return " ".join(said.split()).strip(" :")
 
 
@@ -490,7 +518,8 @@ WORDS = {kind: _fixed_words(t) for kind, t in TEXT.items()}
 def _columns(s, c: Caller, q, text: str | None):
     """The list's column filters (S12.2.13): When by the day in the reader's time zone,
     Affected by what an entry is about (a kind, or one of a kind), and Action by its kind's own
-    words or the name of what it is about."""
+    words or the name of what it is about, or, for a kind retired from the table, by the words
+    it was recorded with."""
     if not text:
         return q
 
@@ -515,6 +544,12 @@ def _columns(s, c: Caller, q, text: str | None):
         plan = func.json_extract(Activity.detail, "$.plan")  # a gift plan as named then
         return or_(
             Activity.kind.in_(kinds),
+            # A kind retired from the table has no words of its own left: its entry reads as
+            # recorded (`render`), so Action matches those words (S12.2.13, S17.3.11).
+            and_(
+                Activity.kind.not_in(sorted(WORDS)),
+                listfilter.text_sql(Activity.text, op, words, exact),
+            ),
             *(
                 and_(Activity.subjectKind == k, Activity.subjectId.in_(v))
                 for k, v in sorted(named.items())

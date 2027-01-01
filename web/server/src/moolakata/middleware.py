@@ -231,7 +231,7 @@ class AddressRanges:
             path = scope["path"]
             client = scope.get("client")
             if client and self._plain(client[0]) in self.refused():
-                await _send_problem(404, "not-found")(send)
+                await _send_problem(404, "resource-not-found")(send)
                 return
             which = next((w for p, w in self.PATHS if path == p or path.startswith(p + "/")), None)
             if which is not None:
@@ -240,7 +240,7 @@ class AddressRanges:
                 # range, so it is outside them: the check fails closed.
                 client = scope.get("client")
                 if not self._allowed(client[0] if client else "", ranges):
-                    await _send_problem(404, "not-found")(send)
+                    await _send_problem(404, "resource-not-found")(send)
                     return
         await self.app(scope, receive, send)
 
@@ -374,7 +374,7 @@ class BodyLimit:
         )
         who = self._caller(scope, headers) if upload or big else ""
         if who is None:
-            await _send_problem(401, "not-signed-in")(send)
+            await _send_problem(401, "request-not-signed-in")(send)
             return
         # What it says it carries is held for it before the app runs, so a caller past the
         # cap is answered at once; a body without a length is counted as it arrives, and so are
@@ -532,11 +532,14 @@ class Locked:
     """While the server is locked or uninitialized (S13.6, S15.4), only what unlocking or the
     welcome needs answers: the app's page and files, the health check, the demo, the unlock
     route and the welcome's phrase and key. Everything else, the API, the link, connector and
-    MCP listeners included, answers 503 `locked`; and 503 `starting` once the store is open
-    and until the server is ready, so nothing is served half built (S13.6, S13.8.4)."""
+    MCP listeners included, answers 503 `locked`; and 503 `server-not-started` once the store
+    is open and until the server is ready, so nothing is served half built (S13.6, S13.8.4)."""
 
-    # Each state's Retry-After: its words are its code's.
-    ANSWERS: ClassVar[dict[str, bytes]] = {"locked": b"30", "starting": b"5"}
+    # Each state's code and Retry-After: the words are its code's.
+    ANSWERS: ClassVar[dict[str, tuple[str, bytes]]] = {
+        "locked": ("locked", b"30"),
+        "starting": ("server-not-started", b"5"),
+    }
 
     OPEN = frozenset(
         {
@@ -566,10 +569,10 @@ class Locked:
             and (state := self.state()) is not None
             and not self.allowed(scope["path"])
         ):
-            retry = self.ANSWERS[state]
+            code, retry = self.ANSWERS[state]
             await _send_problem(
                 503,
-                state,
+                code,
                 {"at": "gate"},
                 [(b"retry-after", retry), (b"cache-control", b"no-store")],
             )(send)

@@ -194,9 +194,10 @@ function Frame({ id, st, reload, sub, subId, tab }) {
             }: uploaded by ${st.devBuild.by} on ${fmt.day(st.devBuild.at)}`}
               >dev</${StatePill}></span>`
             : null}<span class="dim">synced ${ago(h.syncedAt)}</span> <span class="dim"
-          >unlocked by ${st.unlockedBy} · locks after ${Math.round(
-            (st.locksInSeconds || 0) / 60,
-          )} min unused</span><span class="spacer"></span><button type="button" class="btn sm"
+          >${msg.text('label.linked-unlocked', {
+            by: st.unlockedBy,
+            locks: st.locksInSeconds || 0,
+          })}</span><span class="spacer"></span><button type="button" class="btn sm"
             disabled=${lock.busy} onClick=${() => lock.run().catch(() => {})}><${Icon}
               name="lock" /> Lock Now</button></div>
         ${st.releaseNotice

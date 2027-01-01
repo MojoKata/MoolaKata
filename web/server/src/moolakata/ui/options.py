@@ -39,7 +39,7 @@ def make_trade(ctx, record_id: str, body) -> Transaction:
         inst = s.get(Instrument, body.instrumentId)
         given = options.contract_of(s, inst.id) if inst is not None and not inst.deleted else None
         if given is None:
-            raise refuse("instrumentId", "not-an-option")
+            raise refuse("instrumentId", "value-not-option")
     else:
         if body.right not in ("call", "put"):
             e.append(FieldError("right", "right-invalid"))
@@ -74,7 +74,7 @@ def make_trade(ctx, record_id: str, body) -> Transaction:
     if expiry is None:
         e.append(FieldError("expiry", "expiry-required"))
     elif body.kind.endswith("to-open") and expiry < body.date:
-        e.append(FieldError("expiry", "expired"))
+        e.append(FieldError("expiry", "option-expired"))
     # None is a trade that names no multiplier: 100. A 0 typed is refused, never read as 100
     # (R3.11).
     multiplier = 100 if body.multiplier is None else body.multiplier
@@ -105,7 +105,7 @@ def make_trade(ctx, record_id: str, body) -> Transaction:
         if (want_long and held < contracts) or (not want_long and -held < contracts):
             raise refuse(
                 "quantity",
-                "nothing-to-close",
+                "close-contracts-not-held",
                 held=abs(held),
                 side="long" if held >= 0 else "short",
             )
@@ -159,7 +159,7 @@ def held_one_way(ctx, t: Transaction, field: str = "kind") -> None:
         count, side = options.against_words(held)
         if tid == t.id:
             close = "Buy to Close" if held < 0 else "Sell to Close"
-            raise refuse(field, "held-other-way", side=side, count=count, close=close)
+            raise refuse(field, "side-held-other", side=side, count=count, close=close)
         raise _left_against(field, led, tid, held)
 
     ctx.verify(f"held-one-way:{t.id}", check)
@@ -214,7 +214,7 @@ def moved(ctx, t: Transaction) -> None:
             if held < contracts:
                 raise refuse(
                     "quantity",
-                    "more-than-held",
+                    "contracts-above-held",
                     held=abs(held),
                     side="long" if held >= 0 else "short",
                 )
@@ -544,7 +544,7 @@ def _action_create(ctx, record_id: str, body: CorporateActionRecord) -> None:
 def _action_editable(ctx, record_id: str) -> CorporateAction:
     action = ctx.s.get(CorporateAction, record_id)
     if action is None or action.deleted:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     access.account(ctx.s, ctx.caller.id, action.accountId, "write")
     return action
 

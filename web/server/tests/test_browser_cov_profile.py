@@ -177,7 +177,7 @@ def test_an_email_address_and_a_password_are_refused_then_changed(browser, house
     email.get_by_role("button", name="Send Confirmation Link").click()
     err = ".field:has(#f-new-email-address) .err"
     wait(page, err, problems)
-    assert page.locator(err).inner_text() == msg.text("email-taken-user")
+    assert page.locator(err).inner_text() == msg.text("user-email-taken")
     # Asked for the password again, then sent.
     asked = asks_once(page, "**/ui/api/profile/email")
     page.fill("#f-new-email-address", "eve@new.lan")

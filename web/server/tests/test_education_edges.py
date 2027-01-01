@@ -69,12 +69,16 @@ def test_a_529s_plan_is_changed_through_its_save_and_stays_with_its_account(serv
     other = new_account(jane, name="Max's 529", type="529", institution="my529")
     refused(change(jane, "EdPln", p, accountId=other["id"]), "accountId", "plan-fixed",
             msg.text("plan-fixed"))  # fmt: skip
-    refused(remove(jane, "EdPln", p), None, "plan-delete",
-            msg.text("plan-delete"))  # fmt: skip
+    refused(remove(jane, "EdPln", p), None, "plan-delete-refused",
+            msg.text("plan-delete-refused"))  # fmt: skip
     refused(change(jane, "EdPln", p, stateDeduction="-1"), "stateDeduction", "amount-invalid",
             msg.text("amount-invalid"))  # fmt: skip
-    refused(change(jane, "EdPln", p, openedOn="2026-10-14"), "openedOn", "date-ahead",
-            msg.text("date-ahead"))  # fmt: skip
+    refused(
+        change(jane, "EdPln", p, openedOn="2026-10-14"),
+        "openedOn",
+        "date-today-or-earlier-required",
+        msg.text("date-today-or-earlier-required"),
+    )
     assert saved(change(jane, "EdPln", p, openedOn="2026-10-13"))["openedOn"] == "2026-10-13"
 
 
@@ -96,8 +100,8 @@ def test_a_529s_beneficiary_is_one_of_the_household_the_owner_sees(server, jane)
     r = jane.post(f"/ui/api/accounts/{acct['id']}/goal")
     assert (r.status_code, r.json()["code"], r.json()["detail"]) == (
         409,
-        "no-beneficiary",
-        msg.text("no-beneficiary"),
+        "projection-beneficiary-unset",
+        msg.text("projection-beneficiary-unset"),
     )
 
 
@@ -125,12 +129,12 @@ def test_only_a_529_has_a_plan(jane):
     r = jane.get(f"/ui/api/accounts/{bank['id']}/plan529")
     assert (r.status_code, r.json()["code"], r.json()["detail"]) == (
         409,
-        "not-a-529",
-        msg.text("not-a-529"),
+        "account-not-529",
+        msg.text("account-not-529"),
     )
     op = {"op": "create", "entity": "EdPln", "id": new_id("EdPln"),
           "fields": {"accountId": bank["id"]}}  # fmt: skip
-    refused(_save(jane, op, False), None, "not-a-529", msg.text("not-a-529"), 409)
+    refused(_save(jane, op, False), None, "account-not-529", msg.text("account-not-529"), 409)
 
 
 def test_a_contribution_names_the_owner_a_person_or_a_users_person(server, jane):
@@ -175,11 +179,16 @@ def test_a_contribution_is_a_deposit_in_its_529_tagged_once(jane):
     assert remove(jane, "Txn", gone).status_code == 200
     for missing in (gone["id"], new_id("Txn")):
         refused(make(jane, "Cntrb", accountId=acct["id"], transactionId=missing), None,
-                "not-found", msg.text("not-found"), 404)  # fmt: skip
+                "resource-not-found", msg.text("resource-not-found"), 404)  # fmt: skip
     dep = add(jane, acct["id"], "80.00", "2026-03-02")
     made(make(jane, "Cntrb", accountId=acct["id"], transactionId=dep["id"]))
-    refused(make(jane, "Cntrb", accountId=acct["id"], transactionId=dep["id"]),
-            "transactionId", "tagged", msg.text("tagged"), 409)  # fmt: skip
+    refused(
+        make(jane, "Cntrb", accountId=acct["id"], transactionId=dep["id"]),
+        "transactionId",
+        "transaction-tagged-already",
+        msg.text("transaction-tagged-already"),
+        409,
+    )
 
 
 def test_a_qualified_expense_counts_in_the_year_paid_unless_another_is_given(jane):
@@ -401,7 +410,11 @@ def test_a_plan_or_contribution_no_longer_there_is_not_found(jane):
             msg.text("contribution-not-found"), 404)  # fmt: skip
     ghost = {**p, "id": new_id("EdPln")}
     refused(
-        change(jane, "EdPln", ghost, planName="x"), None, "not-found", msg.text("not-found"), 404
+        change(jane, "EdPln", ghost, planName="x"),
+        None,
+        "resource-not-found",
+        msg.text("resource-not-found"),
+        404,
     )
 
 

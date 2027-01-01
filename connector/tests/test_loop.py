@@ -86,7 +86,7 @@ def test_after_a_restart_it_attaches_to_the_server_paired_with_and_no_other(tmp_
     assert core.server is None, "nothing is called before the loop runs"
     core.tick()
     assert core.server is not None and moola.hellos == 1
-    assert moola.calls == [("/connector/v1/report", {"locked": True}, core.pairing.status_public)]
+    assert moola.calls == [("/connector/v2/report", {"locked": True}, core.pairing.status_public)]
     core.tick()
     assert moola.hellos == 1, "attached once"
     # Restarted, and the address answers with another key: nothing is sent (S18.4.2).
@@ -209,7 +209,7 @@ def test_what_an_answer_adds_changes_and_removes(tmp_path):
     assert one.label == "Credit union" and one.settings == {"url": "https://ofx.cu.example/ofx"}
     assert one.accounts == []
     assert core.vault.ids() == ["Conn_3"], "the removed one's credentials are deleted"
-    assert [p for p in moola.paths()] == ["/connector/v1/report"] * 2
+    assert [p for p in moola.paths()] == ["/connector/v2/report"] * 2
 
 
 def test_a_lock_that_lands_mid_round_collects_runs_and_posts_nothing(tmp_path):
@@ -224,7 +224,7 @@ def test_a_lock_that_lands_mid_round_collects_runs_and_posts_nothing(tmp_path):
 
         def run(self, settings, credentials, accounts, http):
             ran.append(credentials)
-            return Result("ok", "1 statement")
+            return Result("ok", "connection.statements", {"n": 1})
 
     core = None
     answer_with = {}
@@ -258,8 +258,8 @@ def test_a_lock_that_lands_mid_round_collects_runs_and_posts_nothing(tmp_path):
     assert core.vault.locked and ran == []
     assert [f.name for f in c.backlog] == ["old.ofx"]
     said = {"n": 1, "why": "unposted", "kind": "VaultError", "said": texts.text("vault-locked")}
-    assert c.message == texts.text("files-waiting", said)
-    assert moola.paths() == ["/connector/v1/report"], "nothing taken, posted or reported after"
+    assert (c.message_code, c.message_values) == ("connection.files-waiting", said)
+    assert moola.paths() == ["/connector/v2/report"], "nothing taken, posted or reported after"
     core.unlock(phrase)
     assert core.vault.get("Conn_1") == {"token": "t"}, "the box waits for an unlocked report"
 
@@ -275,19 +275,19 @@ def test_an_answer_not_sent_as_json_is_refused_as_not_moolakatas(tmp_path):
     for ctype in ("application/json", "Application/JSON; charset=utf-8"):
         moola.ctype = ctype
         assert client.hello(moola, ADDRESS)["key"] == keys.b64(moola.public)
-        assert server.call("/connector/v1/report", {}, key=key) == {"connections": []}
+        assert server.call("/connector/v2/report", {}, key=key) == {"connections": []}
     for ctype in ("text/html", "application/problem+json", ""):
         moola.ctype = ctype
         with pytest.raises(client.ServerError) as e:
             client.hello(moola, ADDRESS)
         assert (e.value.code, str(e.value)) == (
-            "not-moolakata",
+            "server-not-moolakata",
             texts.text("server-not-ours", {"address": ADDRESS}),
         )
         with pytest.raises(client.ServerError) as e:
-            server.call("/connector/v1/report", {}, key=key)
+            server.call("/connector/v2/report", {}, key=key)
         assert (e.value.code, str(e.value), e.value.status) == (
-            "not-moolakata",
+            "server-not-moolakata",
             texts.text("server-not-json", {"address": ADDRESS}),
             200,
         )
@@ -311,9 +311,10 @@ def test_a_box_that_doesnt_open_here_is_named_and_files_nothing(tmp_path):
         _seal(b'["a", "list"]', mine, "Conn_1"),
         _seal(b"not json", mine, "Conn_1"),
     ):
-        c.state = c.message = None
+        c.state = None
+        c.report(None)
         core._collect(c, box, "t")
-        assert (c.state, c.message) == ("failing", texts.text("box-other-connector"))
+        assert (c.state, c.message_code) == ("failing", "box-connector-other")
     assert core.vault.ids() == [] and moola.calls == []
 
 
@@ -348,9 +349,9 @@ def test_a_run_that_fails_asks_for_a_sign_in_or_keeps_new_credentials(tmp_path, 
     c = ConnectionState("Conn_1", "asking", "Bank", {"signIn": "https://bank.example/s"}, [])
     caplog.set_level(logging.WARNING, logger="connector")
     core._run(c)
-    assert (c.state, c.message, c.sign_in) == (
+    assert (c.state, c.message_code, c.sign_in) == (
         "new",
-        texts.text("credentials-waited"),
+        "connection.credentials-waited",
         "https://bank.example/s",
     )
     assert "The server was not told of a sign-in; the report carries it" in caplog.text
@@ -364,8 +365,8 @@ def test_a_run_that_fails_asks_for_a_sign_in_or_keeps_new_credentials(tmp_path, 
     asking.outcome = KeyError("accounts")
     core._run(c)
     said = {"kind": "KeyError", "why": "'accounts'"}
-    assert (c.state, c.message) == ("failing", texts.text("driver-failed", said))
-    asking.outcome = Result("ok", "1 statement", credentials={"token": "fresh"})
+    assert (c.state, c.message_code, c.message_values) == ("failing", "driver-failed", said)
+    asking.outcome = Result("ok", "connection.statements", {"n": 1}, credentials={"token": "fresh"})
     core._run(c)
     assert c.state == "ok" and core.vault.get("Conn_1") == {"token": "fresh"}
     assert core.vault.host("Conn_1") is None and c.sign_in is None
@@ -379,7 +380,7 @@ def test_unpair_and_reset_reach_moolakata_after_a_restart_or_say_they_couldnt(tm
     core.vault.put("Conn_1", {"password": "pw"}, "ofx.cu.example")
     status_key = core.pairing.status_public
     assert core.unpair() is True
-    assert moola.calls[-1][0] == "/connector/v1/unpaired" and moola.hellos == 1
+    assert moola.calls[-1][0] == "/connector/v2/unpaired" and moola.hellos == 1
     assert moola.calls[-1][2] != status_key, "unlocked: the action key's"
     assert core.vault.ids() == [] and core.pairing is None
 

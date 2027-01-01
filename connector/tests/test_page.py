@@ -361,7 +361,7 @@ def test_each_address_answers_as_the_vault_allows(running, caplog):
     # Unlocked already: Unlock just goes home. Reset with wrong words: refused, nothing made.
     assert call(running, "POST", "/unlock", {"words": "x"})[0] == 303
     status, _, text = call(running, "POST", "/reset", {"words": "x y", "confirm": "RESET"})
-    assert status == 403 and texts.text("phrase-count", {"n": 2}) in text
+    assert status == 403 and texts.text("phrase-count-invalid", {"n": 2}) in text
     # A form whose length isn't a number.
     status, _, _ = call(running, "POST", "/lock", {"words": "x"}, headers={"Content-Length": "x"})
     assert status == 413
@@ -442,7 +442,8 @@ def test_the_status_names_no_institution_connection_or_account(running, monkeypa
             {},
             [],
             state="failing",
-            message="the institution refused the password",
+            message_code="ofx-sign-in-refused",
+            message_values={"why": "password"},
         ),
         "Conn_3": ConnectionState("Conn_3", "ofx-direct", "Joint", {}, [], state="new"),
     }
@@ -463,7 +464,7 @@ def test_the_status_names_no_institution_connection_or_account(running, monkeypa
     _, _, text = call(running, "GET", "/")
     assert "https://money.doe.home" in text and "confirmed" in text
     assert "1 working, 1 needs attention, 1 starting" in text
-    for private in ("Schwab", "Credit union", "Joint", "refused the password", "schwab", "ofx"):
+    for private in ("Schwab", "Credit union", "Joint", "new password", "schwab", "ofx"):
         assert private not in text
 
 
@@ -573,3 +574,11 @@ def test_its_stylesheet_keeps_moolakatas_colors_and_type():
     assert light == {k: their_light[k] for k in light}
     used = set(re.findall(r"var\(--([a-z0-9-]+)\)", ours))
     assert used <= set(dark), used - set(dark)
+
+
+def test_words_drawn_as_markup_escape_each_value_and_stress_a_tag():
+    """S17.3.11: the page draws the table's pieces, a value escaped as text, a tag in bold."""
+    assert page.shown_html("page.unpair-about", {"server": "<b>x</b>"}) == (
+        "Forget &lt;b&gt;x&lt;/b&gt;, and the sign-ins kept for it."
+    )
+    assert "<b>12 words</b>" in page.shown_html("page.welcome-words")

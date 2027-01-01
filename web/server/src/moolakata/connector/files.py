@@ -35,7 +35,7 @@ class Refused(Exception):
 
 class Limit(Refused):
     def __init__(self, wait: float):
-        super().__init__("limit", "upload-limit")
+        super().__init__("limit", "upload-limit-exceeded")
         self.retry_after = str(max(1, math.ceil(wait)))
 
 
@@ -58,7 +58,7 @@ def parts(request: Request, body: bytes) -> tuple[bytes, dict]:
             except ValueError:
                 raise ValueError("file-meta-not-json") from None
     if not data or not isinstance(meta, dict):
-        raise ValueError("file-post-parts")
+        raise ValueError("file-post-parts-missing")
     return data, meta
 
 

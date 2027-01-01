@@ -14,7 +14,7 @@ import os
 
 from sqlalchemy import delete, select
 
-from .. import activity, clock, exactjson, ids
+from .. import activity, clock, exactjson, ids, said
 from ..checkpoints import checkpoint
 from ..people import one_line
 from ..store.entities.links import Link, LinkedItem, LinkFile
@@ -421,19 +421,21 @@ def _recorded(srv, link_id: str, stored: list[str], failed: dict) -> None:
             if row is None:
                 _drop(srv, link_id, fid)
                 continue
-            row.missedAt, row.error, row.tries = None, None, 0
+            row.missedAt, row.tries = None, 0
+            said.keep(row, "error", None)
         for fid, why in failed.items():
             row = _row(s, link_id, fid)
             if row is None:
                 continue
-            row.tries, row.error = row.tries + 1, str(why)
+            row.tries = row.tries + 1
+            said.keep(row, "error", said.of(why))
             row.missedAt = row.missedAt or clock.now()
             if why.code == "file-damaged":
-                damaged = str(why)
+                damaged = said.of(why)
         if damaged is not None:
             link = s.get(Link, link_id)
             if link.refusedRelease is None:
-                link.refusal = damaged
+                said.keep(link, "refusal", damaged)
 
 
 def _checked(f: dict, path) -> None:
@@ -641,7 +643,10 @@ def place_arrived(srv, link_id: str) -> None:
                 continue
             gone.append(row.fileId)
             row.tries = row.tries + 1
-            row.error = changes.shown(str(why), "The file does not open as its change signed it.")
+            quoted = changes.shown(str(why), "")
+            said.keep(
+                row, "error", said.given(quoted) if quoted else said.Said("link-file-unopened")
+            )
             row.missedAt = row.missedAt or clock.now()
     for fid in gone:
         _drop(srv, link_id, fid)

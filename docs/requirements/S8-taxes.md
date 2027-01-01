@@ -181,7 +181,9 @@ produces worksheets and exports. It never files, and says so (R1.16).
        (federal from Settings › Tax Tables, moved past a Saturday, a Sunday or a legal
        holiday, federal or the District of Columbia's Emancipation Day as observed, IRC
        §7503; others typed), an **extension** (date filed, new due date), the date filed,
-       and the confirmation or submission number;
+       and the confirmation or submission number. A return or an extension is never filed
+       on a day not come: a date filed after the filer's today (in their time zone, S14.9.5)
+       is refused (R3.11);
     4. the **result**: the refund or the amount owed, matched to the transaction that paid or
        received it (nothing due, or not known yet, has neither), and any overpayment applied
        to the next year;

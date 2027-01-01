@@ -428,18 +428,18 @@ def test_an_upload_refused_says_so_at_the_file(page):
         "body": json.dumps(
             {
                 "status": 422,
-                "code": "own-release",
-                "detail": msg.text("own-release"),
+                "code": "bundle-is-own-release",
+                "detail": msg.text("bundle-is-own-release"),
                 "errors": [
                     {
                         "field": "bundle",
-                        "code": "own-release",
-                        "message": msg.text("own-release"),
+                        "code": "bundle-is-own-release",
+                        "message": msg.text("bundle-is-own-release"),
                     },
                     {
                         "field": "bundle",
-                        "code": "bundle-arch",
-                        "message": msg.text("bundle-arch", {"arch": "amd64"}),
+                        "code": "bundle-arch-other",
+                        "message": msg.text("bundle-arch-other", {"arch": "amd64"}),
                     },
                 ],
             }
@@ -455,8 +455,8 @@ def test_an_upload_refused_says_so_at_the_file(page):
         dialog.get_by_role("button", name="Upload").click()
         page.get_by_role("button", name="Upload Build").click()
         err = dialog.locator("#f-release-bundle-err")
-        expect(err).to_contain_text(msg.text("own-release"))
-        expect(err).to_contain_text(msg.text("bundle-arch", {"arch": "amd64"}))
+        expect(err).to_contain_text(msg.text("bundle-is-own-release"))
+        expect(err).to_contain_text(msg.text("bundle-arch-other", {"arch": "amd64"}))
         assert [x for x in page.problems if "422" not in x] == []
         page.problems.clear()  # the refusal asked for
     finally:

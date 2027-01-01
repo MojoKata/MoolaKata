@@ -67,7 +67,7 @@ def test_a_linked_servers_user_is_not_one_an_admin_manages(server, admin_client)
         ann_id = ann.id
     for path in (f"/ui/api/users/{ann_id}/invitation", f"/ui/api/users/{ann_id}/two-step/reset"):
         r = admin_client.post(path)
-        assert (r.status_code, r.json()["code"]) == (404, "not-found"), path
+        assert (r.status_code, r.json()["code"]) == (404, "resource-not-found"), path
 
 
 def test_a_group_not_there_is_refused_as_not_found_in_its_words(admin_client):
@@ -75,7 +75,7 @@ def test_a_group_not_there_is_refused_as_not_found_in_its_words(admin_client):
     r = change(admin_client, "Group", gone, name="Family")
     assert r.status_code == 404, r.text
     assert [(e["field"], e["code"], e["message"], e["id"]) for e in r.json()["errors"]] == [
-        (None, "not-found", msg.text("not-found"), gone["id"])
+        (None, "resource-not-found", msg.text("resource-not-found"), gone["id"])
     ]
 
 
@@ -133,7 +133,7 @@ def test_an_admin_is_refused_another_users_profile_at_the_first_field_they_may_n
     make_user(server, "amy")
     r = change(admin_client, "User", _row(admin_client, "amy"), **fields)
     assert r.status_code == 403, r.text
-    assert _errors(r) == [(at, "own-profile", msg.text("own-profile"))]
+    assert _errors(r) == [(at, "profile-user-only", msg.text("profile-user-only"))]
 
 
 def test_each_user_switched_off_in_one_save_has_their_pages_told(server, admin_client, monkeypatch):

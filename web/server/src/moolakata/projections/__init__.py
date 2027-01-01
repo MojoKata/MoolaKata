@@ -1032,15 +1032,62 @@ def basis_note(result: dict) -> Said | None:
     if not unknown:
         return None
     return said(
-        "said-basis-unknown",
+        "note.basis-unknown",
         holdings=[
-            words.entry("said-ticker-in", holding=u["holding"], ticker=u["ticker"],
+            words.entry("entry.ticker-in", holding=u["holding"], ticker=u["ticker"],
                         account=u["account"])
             if u.get("ticker")
-            else words.entry("said-holding-in", holding=u["holding"], account=u["account"])
+            else words.entry("entry.holding-in", holding=u["holding"], account=u["account"])
             for u in unknown
         ],
     )  # fmt: skip
+
+
+def rmd_note(result: dict) -> Said | None:
+    """The note under a retirement's chart naming each account of none of its people, counted
+    with the first person's RMDs (S6.5.1); None when there is none."""
+    elsewhere = result.get("rmdElsewhere") or []
+    if not elsewhere:
+        return None
+    return said(
+        "entry.notes",
+        notes=[
+            words.entry("note.rmd-counted", account=x["account"], person=x["person"])
+            for x in elsewhere
+        ],
+    )
+
+
+def drawn_note(result: dict, mine: bool, owner: str) -> Said | None:
+    """The note under the chart naming each class not drawn from whole past years in every year
+    of its span, and what it is drawn from then (S6.4.2.5.1, S6.4.2.5.2): its bitcoin model, or
+    its owner's assumptions, before the span's first year it has, after its last, or in every
+    year; None when there is none."""
+    drawn = result.get("drawnOtherwise") or []
+    if not drawn:
+        return None
+
+    def when(x) -> str:
+        if x.get("before") and x.get("after"):
+            return "both"
+        return "before" if x.get("before") else "after" if x.get("after") else "every"
+
+    return said(
+        "entry.notes",
+        notes=[
+            words.entry(
+                "note.drawn-from",
+                assetClass=x["assetClass"],
+                by=x["by"],
+                mine="yes" if mine else "no",
+                owner=owner,
+                when=when(x),
+                before=x.get("before") or "",
+                after=x.get("after") or "",
+            )
+            for x in drawn
+        ],
+    )
 
 
 def headline(result: dict) -> Said | str:
@@ -1052,18 +1099,16 @@ def headline(result: dict) -> Said | str:
         return away_from(first["field"], first["code"], first["values"], UNREADY_LABELS)
     if answer["kind"] == "education":
         return said(
-            "said-education-funded",
-            funded=answer["funded"],
+            "headline.education-funded",
+            funded=answer["funded"] / 100,
             name=answer["name"],
             years=answer["years"],
         )
     if answer["kind"] == "retirement":
-        return said(
-            "said-retirement-chance", chance=answer["chance"] * 100, age=answer["horizonAge"]
-        )
+        return said("headline.retirement-chance", chance=answer["chance"], age=answer["horizonAge"])
     return said(
-        "said-savings-chance",
-        chance=answer["chance"] * 100,
+        "headline.savings-chance",
+        chance=answer["chance"],
         target=Decimal(str(answer["target"])),
         date=answer["date"],
     )

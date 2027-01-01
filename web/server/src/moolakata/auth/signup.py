@@ -107,7 +107,7 @@ def request(
     if not EMAIL.fullmatch(email):
         errors.append(FieldError("email", "email-invalid"))
     elif domains and email.rsplit("@", 1)[1] not in domains:
-        errors.append(FieldError("email", "email-domain", {"domains": ", ".join(domains)}))
+        errors.append(FieldError("email", "email-domain-other", {"domains": ", ".join(domains)}))
     if password.problem:
         errors.append(FieldError("password", *password.problem))
     if sex not in people.SEXES:
@@ -221,7 +221,7 @@ def approve(s: Db, svc: Services, by: User, request_id: str, group_ids: list[str
     req = _waiting_request(s, request_id)
     errors = _username_problems(s, req.username)
     if errors:
-        raise refuse(None, "username-taken-since", 409, username=req.username)
+        raise refuse(None, "request-username-taken", 409, username=req.username)
     if by_login(s, req.email) is not None:
         raise refuse(None, "email-taken", 409, email=req.email)
     known = {

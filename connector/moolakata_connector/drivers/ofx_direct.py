@@ -9,8 +9,7 @@ import re
 import uuid
 from urllib.parse import urlsplit
 
-from .. import texts
-from . import Account, Driver, File, Result
+from . import Account, Driver, Failed, File, Result
 
 BANK_TYPES = ("CHECKING", "SAVINGS", "MONEYMRKT", "CREDITLINE")
 HEADER = (
@@ -30,7 +29,7 @@ def _stamp(d: dt.datetime) -> str:
     return d.strftime("%Y%m%d%H%M%S")
 
 
-class Unsendable(ValueError):
+class Unsendable(Failed, ValueError):
     """A value the request can't carry as typed: never altered to fit."""
 
 
@@ -41,9 +40,9 @@ def _v(value, what: str) -> str:
     try:
         text.encode("cp1252")
     except UnicodeEncodeError:
-        raise Unsendable(texts.text("ofx-value-unsendable", {"what": what})) from None
+        raise Unsendable("ofx-value-unsendable", what=what) from None
     if any(ch in text for ch in "\r\n"):
-        raise Unsendable(texts.text("ofx-value-line-break", {"what": what}))
+        raise Unsendable("ofx-value-not-one-line", what=what)
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
@@ -123,7 +122,7 @@ class OfxDirect(Driver):
     ) -> Result:
         url = str(settings.get("url") or "")
         if not url.startswith("https://"):
-            return Result("failing", texts.text("ofx-not-https"))
+            return Result("failing", "ofx-not-https")
         since = dt.date.today() - dt.timedelta(days=90)
         for a in accounts:
             if a.last4 and a.last4 == str(settings.get("accountId", ""))[-4:]:
@@ -133,20 +132,21 @@ class OfxDirect(Driver):
         try:
             body = request(settings, credentials or {}, since)
         except Unsendable as e:
-            return Result("failing", str(e))
+            return Result("failing", e.code, e.values)
         headers = {"Content-Type": "application/x-ofx", "Accept": "*/*, application/x-ofx"}
         r = http.request("POST", url, headers, body)
         text = r.body.decode("latin-1", "replace")
         code = SIGNON_CODE.search(text)
         if r.status != 200 or not code:
-            return Result("failing", texts.text("ofx-answered", {"status": r.status}))
+            return Result("failing", "ofx-http-refused", {"status": r.status})
         if code.group(1) != "0":
             if code.group(1) in SIGN_IN_AGAIN:
-                said = {"why": SIGN_IN_AGAIN[code.group(1)]}
-                return Result("needs-sign-in", texts.text("ofx-sign-in", said))
+                return Result(
+                    "needs-sign-in", "ofx-sign-in-refused", {"why": SIGN_IN_AGAIN[code.group(1)]}
+                )
             if code.group(1) == "3000":
-                return Result("failing", texts.text("ofx-second-factor"))
-            return Result("failing", texts.text("ofx-refused", {"code": code.group(1)}))
+                return Result("failing", "ofx-second-factor-unsupported")
+            return Result("failing", "ofx-refused", {"code": code.group(1)})
         last4 = str(settings.get("accountId", ""))[-4:]
         found = [
             {"name": settings.get("accountType", "").title(), "last4": m.strip()[-4:]}
@@ -154,13 +154,12 @@ class OfxDirect(Driver):
         ]
         body, refused = _only(r.body, last4)
         if refused:
-            return Result("failing", texts.text("ofx-statement-refused", {"code": refused}))
+            return Result("failing", "ofx-statement-refused", {"code": refused})
         files = [
             File(a.id, f"ofx-{dt.date.today():%Y-%m-%d}.ofx", body, "ofx")
             for a in accounts
             if a.last4 == last4
         ]
-        message = texts.text("statements", {"n": len(files)})
         if not files:
-            message = texts.text("ofx-no-account")
-        return Result("ok", message, found=found, files=files)
+            return Result("ok", "connection.ofx-no-account", found=found, files=files)
+        return Result("ok", "connection.statements", {"n": len(files)}, found=found, files=files)

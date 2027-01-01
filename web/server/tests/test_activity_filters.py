@@ -57,6 +57,24 @@ def test_action_matches_its_kinds_words_or_the_name_of_what_it_is_about(server):
     assert len(_read(c, {"action": {"$not": {"$eq": None}}})) == total
 
 
+def test_action_matches_a_retired_kinds_words_as_recorded_and_no_other_kinds(server):
+    """S12.2.13, S17.3.11: a kind the table no longer has reads as it was recorded, so Action
+    matches those words; a kind the table still words is matched by its words now, never by
+    the words it keeps."""
+    jane = make_user(server, "jane")
+    with server.db.tx(unscoped="test") as s:
+        gone = activity.record(s, "ledger.mended", actor=jane.id, owner=jane.id)
+        gone.text = "Jane mended the ledger of Checking"
+        kept = activity.record(s, "profile.assumptions", actor=jane.id, owner=jane.id)
+        kept.text = "Jane mended the ledger of Savings"  # words the table no longer makes
+    c = sign_in(server, "jane")
+    found = _read(c, {"action": {"$contains": "MENDED the ledger"}})
+    assert [(x["id"], x["text"]) for x in found] == [(gone.id, gone.text)]
+    assert _read(c, {"action": {"$contains": "MENDED", "$exactCase": True}}) == []
+    assert [x["id"] for x in _read(c, {"action": {"$endsWith": "of Checking"}})] == [gone.id]
+    assert _read(c, {"action": {"$eq": "no such words"}}) == []
+
+
 def test_when_is_the_day_in_the_readers_time_zone(server):
     jane = make_user(server, "jane")
     with server.db.tx(unscoped="test") as s:

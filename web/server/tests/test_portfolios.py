@@ -393,7 +393,7 @@ def test_a_portfolio_is_deleted_by_its_owner_alone_and_recorded_as_theirs(server
     r = remove(johns, "Portf", johns.get(f"/ui/api/portfolios/{p['id']}").json())
     assert r.status_code == 403, r.text
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        (None, "owner-only-record", msg.text("owner-only-record", {"what": "portfolio"}))
+        (None, "record-owner-only", msg.text("record-owner-only", {"what": "portfolio"}))
     ]
     assert (
         remove(janes, "Portf", janes.get(f"/ui/api/portfolios/{p['id']}").json()).status_code == 200

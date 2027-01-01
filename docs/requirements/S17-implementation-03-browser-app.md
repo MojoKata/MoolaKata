@@ -36,14 +36,23 @@
       own static import graph. Everything else is loaded by a native `import()` after the
       screen renders, at the first quiet moment, so it is usually there before its first use;
       a use that comes sooner loads it at once and waits for it: the kit's fields, dialogs,
-      menus and pickers, the question asked before a destructive action, the help pane's
+      menus and pickers, the question asked before a destructive action and a save's
+      questions, the help pane's
       Markdown, sign-in once signed in, and a screen's dialogs, forms and other tabs' bodies.
       A part drawn at first paint is static, with every card it draws, so none pops in after
       it; one not drawn until it is chosen (a dialog, a tab other than the first) loads on its
       first use, whole, its cards with it: an account's Overview cards are in the account
-      page's static graph (with them its Items tab, whose module draws an Overview card), and
-      its Payoff, Positions, Goal and Settings tabs load when opened, the Settings tab with its
-      sync card and a 529's Goal tab with its education projection's cards.
+      page's static graph, with them the tabs whose modules draw an Overview card (Items, a
+      loan's Schedule, a 529's Contributions and Withdrawals), and its other tabs (Holdings,
+      Positions, Transactions, Reconcile, Documents, Sharing, Payoff, Goal and Settings) load
+      when opened, the Settings tab with its sync card and a 529's Goal tab with its education
+      projection's cards.
+      While a part waits for its module, or for what it reads, it draws its **loading
+      skeleton** (`kit/skeleton.js`), which is its busy marker: drawn at once at the part's
+      size, transparent and `aria-busy="true"`, so a page waiting to settle waits for it; it
+      fades in by a CSS animation delayed 300 ms, never a script's timer, so a part that
+      comes sooner is never seen to load. Its shape is its kind's: a grid's header and rows, a
+      card's title and lines, a dialog's title and fields in a dialog's frame.
       The entry point imports none of the kit's fields, dialogs, menus or pickers; the frame's
       own menu loads the kit's at its first open; a screen that draws a form at once imports
       its fields. Every screen is a module of its own, loaded by `import()` on its first visit,
@@ -282,9 +291,17 @@
        (`moolakata/words.py` loads the table) and `kit/messages.js` in the browser
        (`kit/words.js`), a test holding each copy to its pin and both to agents' cases. The
        project's own types, `{a, money}` (with the styles `whole`, `signed` and `signed-whole`),
-       `{d, date}` (with `month`, *Oct 2026*, and `day`, *Oct 14*) and `{l, list}`, entries each
-       a code and its values (*2024 by +$5.00 and 2025 by −$7.00*, or with `semicolon`), are
-       written alike by both; an answer carries a list's entries each in its own pieces, so the
+       `{d, date}` (with `month`, *Oct 2026*, and `day`, *Oct 14*), `{l, list}`, entries each
+       a code and its values (*2024 by +$5.00 and 2025 by −$7.00*, or with `semicolon`),
+       `{s, duration}`, seconds in words by the largest unit that counts them at least twice
+       (*45 seconds*, *90 minutes*, *2 hours*, *3 days*; with `typed`, as S12.13 types one:
+       *1w 2d*), and `{p, percent}`, a fraction as a whole percent (*40%*), are written alike
+       by both; a template writes each value in one type and style, in every case of a plural
+       or select, and a table that does not is refused when it loads. A reason a message names
+       (why a release could not be fetched, why a host is refused, why a price source failed)
+       is a list of one entry, so its words are the
+       table's too; words from elsewhere (a worker's, Courier's) are one value said as they
+       came. An answer carries a list's entries each in its own pieces, so the
        screen draws each amount in it as one, and words a screen shows that name amounts (a
        tax issue, a headline, a Dashboard line) come the same way, as their code, values and
        pieces (`said`, S12.3.1). A field's message opens with its subject,
@@ -296,7 +313,7 @@
        1. **A call site names a code and its values**, never words: `refuse(field, code,
           **values)`, `FieldError(field, code, values)`, `Problem(status, code, values)` on the
           server, `text(code, values)` in the browser. A code names one problem, and one
-          template; a code an interface names (`confirm-needed`, `locked`, `filter-invalid`)
+          template; a code an interface names (`confirmation-needed`, `locked`, `filter-invalid`)
           keeps it, its cases a `select` over a value.
        2. **The words are made in one place on the server**: where a problem becomes its answer
           (`problem_body`). The answer carries the words (`detail`, each refusal's `message`)
@@ -324,8 +341,49 @@
           Each exception is listed with its reason. Activity's sentences and alerts' words are
           statements, held to R3.15 and R3.16 but not to a refusal's forms. A test holds that
           no call site passes words, that every code the server answers or the browser refuses
-          with is in the table, and that every code in the table is used.
+          with is in the table, and that every code in the table is used. A refusal on the page
+          carries its code on its element (`data-code`, each code of a list of them, and
+          `data-values`, one refusal's values), and a browser test reads them there, never a
+          substring of its words that other refusals share (*is required*, *must be a date*).
+          A screen builds no sentence of its own around a value (`${o.account}: counted with
+          ${o.person}'s RMDs`): the server makes it from the table, as the notes under a
+          projection's chart are; a test finds words joined to an interpolation in the screens
+          and components, the files that still join some listed with how many, so none is
+          added.
        5. **Text, never markup**: every piece goes to the page as text (Preact's own escaping),
           and a test holds that no HTML sink (`innerHTML =`, `outerHTML =`,
           `insertAdjacentHTML(`, `dangerouslySetInnerHTML`) appears in the browser app's code
           outside its vendored libraries.
+       6. **A stored message keeps its code, its values and the words made when it was
+          stored** (an alert's title, why a link's last exchange failed, why an email failed,
+          an Activity entry's sentence (S10.8), docs/schema.md §11), and is read from its code
+          and values while the table has the code and the values give every name its template
+          takes, else by the words kept: a
+          code the code no longer raises leaves the table, and its rows read as they did.
+          Words from outside the table (a linked server's, Courier's, the connector's, a
+          library's) are one value, kept as they came. An email's words are Courier's table's,
+          each sentence a code named with the email's values (S19.7.3), its subject starting
+          *MoolaKata · *.
+       7. **A code's shape says its kind**, in all four tables (the server's, the browser's,
+          Courier's and the connector's): a problem is `[<family>.]<subject>-<problem>`, its
+          subject first, so dropping words from the left generalizes it
+          (`bitcoin-address-invalid` is an `address-invalid`), and its problem a word from a
+          listed vocabulary (`invalid`, `required`, `taken`, `unknown`…) or a phrase opened by
+          one of a listed few (`not-`, `too-`, `no-`, `before-`, `is-`…): `name-too-long`,
+          `account-not-529`, `date-before-acquired`. The request model's own checks are the one
+          family of problems, `input.` (`input.value-not-whole`), one code for the kinds of
+          check that are one problem to the reader. Any other message is
+          `<family>.<subject>`, its family where it is shown: `activity.` an Activity entry's
+          sentence, `alert.` an alert's title and about, `question.` and `answer.` a change's
+          questions and their answers, `note.` a note beside a screen's figures, `headline.` a
+          headline naming figures, `state.` a thing's state as a screen shows it (Courier's, a
+          wallet's sync, a price source's), `notice.` a linked server's release notice and its
+          window's inbox, `connection.` a Connection's state, `reason.` a cause another message
+          names, `entry.` a value's words inside another message, and `label.` a screen's own
+          words around a value; Courier's and the connector's `page.` (their page's words) and
+          `command.` (what their commands print and ask), Courier's `mail.` (an email's
+          sentences). The link protocol's refusals span releases and keep their names
+          (docs/link-protocol.md §7), as do the signed calls' refusals Courier's and the
+          connector's protocols share with it (`bad-signature`, `not-paired`). A test holds
+          every code of every table to its kind's shape. A stored message keeps the code it was
+          stored with: a code renamed later reads its old rows by the words they kept (6).

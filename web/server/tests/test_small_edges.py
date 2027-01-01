@@ -138,7 +138,7 @@ def test_a_kind_that_isnt_shared_is_not_found(unscoped, kind):
     for find in (lambda: sharing.share_entity(kind), lambda: sharing.item(s, kind, "x")):
         with pytest.raises(Problem) as e:
             find()
-        assert (e.value.status, e.value.code) == (404, "not-found")
+        assert (e.value.status, e.value.code) == (404, "resource-not-found")
 
 
 def test_a_shared_item_gone_or_never_made_is_not_found(unscoped):
@@ -147,4 +147,4 @@ def test_a_shared_item_gone_or_never_made_is_not_found(unscoped):
     s, _ = unscoped
     with pytest.raises(Problem) as e:
         sharing.item(s, "budget", "Bdgt_never")
-    assert (e.value.status, e.value.code) == (404, "not-found")
+    assert (e.value.status, e.value.code) == (404, "resource-not-found")

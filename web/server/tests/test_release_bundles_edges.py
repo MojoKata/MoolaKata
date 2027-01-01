@@ -19,6 +19,7 @@ from test_release_bundles import (  # noqa: F401 - the fixtures
     signer,
 )
 
+from moolakata import words
 from moolakata.releases import attest, bundle, catalog
 
 
@@ -32,24 +33,31 @@ def test_an_attestation_naming_its_certificate_in_a_chain_checks(signer):  # noq
 @pytest.mark.parametrize(
     "spoil,why",
     [
-        (lambda b: b.pop("verificationMaterial"), "shape"),
-        (lambda b: b["dsseEnvelope"].update(payloadType="text/plain"), "shape"),
-        (lambda b: b["dsseEnvelope"].update(payload="not base64!"), "shape"),
-        (lambda b: b.update(mediaType="application/json"), "shape"),
-        (lambda b: b["dsseEnvelope"].update(payload=7), "shape"),
-        (lambda b: b["dsseEnvelope"].update(payload=base64.b64encode(b"[]").decode()), "shape"),
-        (lambda b: b["dsseEnvelope"].update(payload=base64.b64encode(b"{x").decode()), "shape"),
+        (lambda b: b.pop("verificationMaterial"), "reason.attest-shape"),
+        (lambda b: b["dsseEnvelope"].update(payloadType="text/plain"), "reason.attest-shape"),
+        (lambda b: b["dsseEnvelope"].update(payload="not base64!"), "reason.attest-shape"),
+        (lambda b: b.update(mediaType="application/json"), "reason.attest-shape"),
+        (lambda b: b["dsseEnvelope"].update(payload=7), "reason.attest-shape"),
+        (
+            lambda b: b["dsseEnvelope"].update(payload=base64.b64encode(b"[]").decode()),
+            "reason.attest-shape",
+        ),
+        (
+            lambda b: b["dsseEnvelope"].update(payload=base64.b64encode(b"{x").decode()),
+            "reason.attest-shape",
+        ),
         (
             lambda b: b["verificationMaterial"]["tlogEntries"][0].pop("inclusionPromise"),
-            "is not in a transparency log",
+            "reason.attest-unlogged",
         ),
     ],
 )
 def test_an_attestation_out_of_shape_is_refused(signer, spoil, why):  # noqa: F811
     b = signer.attest(NAME, DIGEST)
     spoil(b)
-    with pytest.raises(attest.AttestError, match=why):
+    with pytest.raises(attest.AttestError) as e:
         attest.verify(b, DIGEST, NAME, VERSION, signer.trust)
+    assert e.value.code == why
 
 
 def test_a_certificate_that_doesnt_name_its_runner_is_refused():
@@ -57,8 +65,9 @@ def test_a_certificate_that_doesnt_name_its_runner_is_refused():
     out the runner it ran on wasn't made by the release workflow as it must be."""
     s = Signer()
     s.identity = {k: v for k, v in s.identity.items() if k != attest.OID_RUNNER.dotted_string}
-    with pytest.raises(attest.AttestError, match="release workflow"):
+    with pytest.raises(attest.AttestError) as e:
         attest.verify(s.attest(NAME, DIGEST), DIGEST, NAME, VERSION, s.trust)
+    assert e.value.code == "reason.attest-workflow"
 
 
 def test_an_attestation_whose_certificate_holds_another_kind_of_key_is_refused(signer):  # noqa: F811
@@ -71,8 +80,9 @@ def test_an_attestation_whose_certificate_holds_another_kind_of_key_is_refused(s
     other = signer.leaf(ed25519.Ed25519PrivateKey.generate())
     der = other.public_bytes(serialization.Encoding.DER)
     b["verificationMaterial"]["certificate"]["rawBytes"] = base64.b64encode(der).decode()
-    with pytest.raises(attest.AttestError, match="is not signed by a key Sigstore issues"):
+    with pytest.raises(attest.AttestError) as e:
         attest.verify(b, DIGEST, NAME, VERSION, signer.trust)
+    assert e.value.code == "reason.attest-key"
 
 
 def _resigned(signer, b: dict, body: dict) -> dict:  # noqa: F811
@@ -102,22 +112,23 @@ def _body(b: dict) -> dict:
 @pytest.mark.parametrize(
     "change,why",
     [
-        (lambda body: {**body, "kind": "hashedrekord"}, "is not for a signed statement"),
-        (lambda body: {"kind": "dsse"}, "is not for a signed statement"),
+        (lambda body: {**body, "kind": "hashedrekord"}, "reason.attest-entry-unsigned"),
+        (lambda body: {"kind": "dsse"}, "reason.attest-entry-unsigned"),
         (
             lambda body: {
                 **body,
                 "spec": {**body["spec"], "payloadHash": {"value": "0" * 64}},
             },
-            "another signature",
+            "reason.attest-entry-other",
         ),
     ],
 )
 def test_a_log_entry_for_another_kind_or_signature_is_refused(signer, change, why):  # noqa: F811
     b = signer.attest(NAME, DIGEST)
     spoilt = _resigned(signer, b, change(_body(b)))
-    with pytest.raises(attest.AttestError, match=why):
+    with pytest.raises(attest.AttestError) as e:
         attest.verify(spoilt, DIGEST, NAME, VERSION, signer.trust)
+    assert e.value.code == why
 
 
 def test_an_attestation_in_rekor_v2_is_refused_until_it_can_be_checked(signer):  # noqa: F811
@@ -129,23 +140,26 @@ def test_an_attestation_in_rekor_v2_is_refused_until_it_can_be_checked(signer): 
     entry["integratedTime"] = "0"
     entry["kindVersion"] = {"kind": "dsse", "version": "0.0.2"}
     entry["inclusionProof"] = {"logIndex": "7", "treeSize": "8", "hashes": [], "checkpoint": {}}
-    with pytest.raises(attest.AttestError, match="of a kind this server cannot check yet"):
+    with pytest.raises(attest.AttestError) as e:
         attest.verify(b, DIGEST, NAME, VERSION, signer.trust)
+    assert e.value.code == "reason.attest-log-kind"
 
 
 def test_a_statement_that_isnt_provenance_is_refused(signer, monkeypatch):  # noqa: F811
     b = signer.attest(NAME, DIGEST)
     monkeypatch.setattr(attest, "SLSA", "https://example/other")
-    with pytest.raises(attest.AttestError, match="provenance"):
+    with pytest.raises(attest.AttestError) as e:
         attest.verify(b, DIGEST, NAME, VERSION, signer.trust)
+    assert e.value.code == "reason.attest-not-provenance"
 
 
 def test_an_authority_is_trusted_only_within_its_time(signer):  # noqa: F811
     doc = json.loads(json.dumps(signer.trust_doc))
     doc["certificateAuthorities"][0]["validFor"]["end"] = "2022-01-01T00:00:00Z"
     trust = attest.Trust.from_json(doc)
-    with pytest.raises(attest.AttestError, match="issued by Sigstore"):
+    with pytest.raises(attest.AttestError) as e:
         attest.verify(signer.attest(NAME, DIGEST), DIGEST, NAME, VERSION, trust)
+    assert e.value.code == "reason.attest-issuer"
 
 
 @pytest.mark.parametrize(
@@ -158,8 +172,9 @@ def test_a_certificates_names_are_read_short_or_long(raw, text):
 
 @pytest.mark.parametrize("raw", [b"", bytes([0x04, 1, 0]), bytes([0x0C, 5]) + b"ab"])
 def test_a_name_that_isnt_one_names_no_workflow(raw):
-    with pytest.raises(attest.AttestError, match="names no workflow"):
+    with pytest.raises(attest.AttestError) as e:
         attest._utf8(raw)
+    assert e.value.code == "reason.attest-no-workflow"
 
 
 def test_a_wheels_programs_keep_their_mode_and_its_other_data_stays_out(tmp_path):
@@ -177,25 +192,27 @@ def test_a_wheels_programs_keep_their_mode_and_its_other_data_stays_out(tmp_path
     bad = tmp_path / "bad.whl"
     with zipfile.ZipFile(bad, "w") as z:
         z.writestr("../escape.py", b"")
-    with pytest.raises(bundle.BundleError, match="outside its folder"):
+    with pytest.raises(bundle.BundleError) as e:
         bundle._wheel_into(bad.read_bytes(), tmp_path / "site")
+    assert e.value.code == "reason.bundle-wheel-outside"
 
 
 def test_no_release_is_fetched_for_an_architecture_none_is_built_for(server, monkeypatch):
     monkeypatch.setattr(catalog, "this_arch", lambda: None)
-    with pytest.raises(catalog.FetchError, match="architecture"):
+    with pytest.raises(catalog.FetchError) as e:
         catalog.fetch(server, VERSION)
+    assert e.value.code == "reason.fetch-no-arch"
 
 
 @pytest.mark.parametrize(
     ("error", "said"),
     [
-        (OSError("disk full"), "it could not be downloaded (OSError)"),
-        (catalog.Refused("release-attested", "Version 1.7.0 (attested) is here."), "Version "
-         "1.7.0 (attested) is here"),
+        (OSError("disk full"), {"code": "reason.fetch-download-failed", "values": {}}),
+        (catalog.Refused("release-attested-already", version="1.7.0"),
+         {"code": "release-attested-already", "values": {"version": "1.7.0"}}),
     ],
 )  # fmt: skip
-def test_a_background_fetch_says_an_unexpected_failure_by_its_kind(
+def test_a_background_fetch_keeps_an_unexpected_failure_by_its_code_its_kind_logged_alone(
     server, monkeypatch, error, said
 ):
     def broken(srv, version, trust=None, build=None):
@@ -232,25 +249,35 @@ def _courier(server, confirmed: bool) -> None:
 
 
 def test_a_release_is_asked_of_a_paired_and_confirmed_courier_only(server, tmp_path):
-    with pytest.raises(catalog.FetchError, match=r"^Courier is not paired$"):
+    with pytest.raises(catalog.FetchError) as e:
         catalog.ask_courier(server, VERSION, ARCH, tmp_path)
+    assert e.value.code == "state.courier-unpaired"
     _courier(server, confirmed=False)
-    with pytest.raises(catalog.FetchError, match=r"^Courier is not confirmed$"):
+    with pytest.raises(catalog.FetchError) as e:
         catalog.ask_courier(server, VERSION, ARCH, tmp_path)
+    assert e.value.code == "state.courier-unconfirmed"
 
 
 @pytest.mark.parametrize(
     "code,message,why",
     [
-        ("not-built", "", "the release has no bundle for this architecture"),
-        ("no-attestation", "", "its attestation is missing"),
-        ("release-too-large", "", "the release lists a file larger than one can be"),
-        ("locked", "Courier is locked: the server unlocks it.", "Courier is locked"),
-        ("unreachable", "Courier's answer was cut off: try again.", "Courier's answer was cut off"),
+        ("release-bundle-not-built", "", ("reason.fetch-unbuilt", {})),
+        ("release-attestation-missing", "", ("reason.attest-missing", {})),
+        ("release-too-large", "", ("reason.fetch-too-large", {})),
+        ("locked", "Courier is locked: the server unlocks it.", ("state.courier-locked", {})),
+        # Cut off part-way, or another failure of Courier's: its own words, as one value.
+        (
+            "unreachable",
+            "Courier's answer was cut off: try again.",
+            ("entry.words", {"words": "Courier's answer was cut off: try again"}),
+        ),
         (
             "github-failed",
             "GitHub answered 500 for the release.",
-            "Courier could not fetch it: GitHub answered 500",
+            (
+                "state.fetch-courier-refused",
+                {"why": [words.entry("entry.words", words="GitHub answered 500 for the release.")]},
+            ),
         ),
     ],
 )
@@ -266,19 +293,22 @@ def test_courier_refusing_a_release_is_said_in_this_servers_words(
     monkeypatch.setattr(client, "files", refused)
     with pytest.raises(catalog.FetchError) as e:
         catalog.ask_courier(server, VERSION, ARCH, tmp_path)
-    assert str(e.value).startswith(why)
+    assert (e.value.code, e.value.values) == why
 
 
 def test_courier_saying_a_release_is_not_published_is_kept_a_day(server, tmp_path, monkeypatch):
     from moolakata.courier import client
 
     def refused(*a, **kw):
-        raise client.CourierError("not-published", said="Version 1.6.0 is not a published release.")
+        raise client.CourierError(
+            "release-not-published", said="Version 1.6.0 is not a published release."
+        )
 
     _courier(server, confirmed=True)
     monkeypatch.setattr(client, "files", refused)
-    with pytest.raises(catalog.FetchError, match="not a published release"):
+    with pytest.raises(catalog.FetchError) as e:
         catalog.ask_courier(server, VERSION, ARCH, tmp_path)
+    assert e.value.code == "reason.fetch-unpublished"
     assert catalog.known_date(server.config.data_dir, VERSION) == (None, True)
 
 

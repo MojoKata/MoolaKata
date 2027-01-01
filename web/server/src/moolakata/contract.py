@@ -88,6 +88,7 @@ PROBLEM_CALLS = {
     "Problem",
     "refuse",
     "relay",
+    "reasoned",
     "FieldError",
     "_send_problem",
     "problem_response",
@@ -106,16 +107,22 @@ def _subject_calls() -> dict[str, tuple[str, ...]]:
 # What the error handlers answer beyond the calls above: an HTTP error by its status
 # (errors.py's on_http), the gate while the server is locked or starting (middleware.py's
 # Locked), and a field refused by its validation type, `invalid-<type>`.
-HANDLER_CODES = ("http-error", "locked", "method-not-allowed", "not-found", "starting")
+HANDLER_CODES = (
+    "request-http-failed",
+    "locked",
+    "method-not-allowed",
+    "resource-not-found",
+    "server-not-started",
+)
 FIELD_CODE = "^invalid-[a-z0-9-]+$"
 
 
 def problem_codes() -> list[str]:
     """Every stable code the server answers a problem with (S13.8.3), read from its source:
-    the second argument of Problem(), refuse(), relay(), FieldError() and the middleware's
-    problems, the codes text_problems() and name_problems() make after the subject they are
-    given, the code each character a text may not have is refused with, the `CODES` an error
-    class declares, which a route passes on through a variable, the request model's
+    the second argument of Problem(), refuse(), relay(), reasoned(), FieldError() and the
+    middleware's problems, the codes text_problems() and name_problems() make after the subject
+    they are given, the code each character a text may not have is refused with, the `CODES` an
+    error class declares, which a route passes on through a variable, the request model's
     (`invalid-<kind>`), and each code of the message table (S17.3.11) the source names, as a
     helper that returns the code of a refusal does."""
     import ast
@@ -123,7 +130,7 @@ def problem_codes() -> list[str]:
     from . import errors, words
 
     subjects = _subject_calls()
-    codes: set[str] = {errors.refused_code(k) for k in errors.REFUSED} | {"invalid-value"}
+    codes: set[str] = {errors.refused_code(k) for k in errors.REFUSED} | {"input.value-invalid"}
     literals: set[str] = set()
     for path in paths.PACKAGE.rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text())):

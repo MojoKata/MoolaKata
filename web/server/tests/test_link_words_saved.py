@@ -61,7 +61,7 @@ def test_words_saved_for_a_copy_with_no_key_or_no_link_are_refused(admins):  # n
     _, _, _, cb, _ = admins
     b_id, _ = _shared(admins)
     r = cb.post(f"/ui/api/settings/links/{b_id}/copy-key/saved")
-    assert (r.status_code, r.json()["code"]) == (409, "no-key")
+    assert (r.status_code, r.json()["code"]) == (409, "copy-access-key-unset")
     r = cb.post("/ui/api/settings/links/Link_none/copy-key/saved")
     assert (r.status_code, r.json()["code"]) == (404, "link-not-found")
 

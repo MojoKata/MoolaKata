@@ -425,4 +425,4 @@ def test_a_deposit_tagged_as_it_is_refuses_a_new_ones_fields_at_each(server, jan
         value = new_account(jane, name="Checking")["id"]
     r = make(jane, "Cntrb", accountId=acct["id"], transactionId=t["id"], **{field: value})
     assert r.status_code == 422, r.text
-    assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [(field, "not-of-kind")]
+    assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [(field, "field-not-of-kind")]

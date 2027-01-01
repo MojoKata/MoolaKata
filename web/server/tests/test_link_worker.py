@@ -13,6 +13,7 @@ from sqlalchemy import insert
 from test_copies import setup  # noqa: F401 - the fixture
 
 from moolakata import clock
+from moolakata import words as msg
 from moolakata.links import copydb, workers
 from moolakata.links.copy import handoff
 from moolakata.releases import catalog, this_arch
@@ -260,10 +261,12 @@ def test_a_worker_answer_in_no_shape_is_refused(server, setup, monkeypatch):  # 
 
     answers(200, b'{"not": "a list"}')
     r = jane.get(f"/ui/api/linked/{link_id}/items")
-    assert r.status_code == 503 and r.json()["code"] == "worker"
+    assert r.status_code == 503 and r.json()["code"] == "window-answer-unread"
     answers(200, b"[not json")
     r = jane.get(f"/ui/api/linked/{link_id}/files")
-    assert r.status_code == 503 and r.json()["code"] == "worker", "nor one that is not JSON"
+    assert r.status_code == 503 and r.json()["code"] == "window-answer-unread", (
+        "nor one that is not JSON"
+    )
     # #157: a worker's refusal answers in this server's own codes, its own code only when this
     # server declares it, and its words only as `shown` keeps them.
     answers(423, b'{"code": "copy-locked", "detail": "x"}')
@@ -271,10 +274,14 @@ def test_a_worker_answer_in_no_shape_is_refused(server, setup, monkeypatch):  # 
     assert (got.status_code, got.json()["code"]) == (423, "copy-locked")
     answers(404, b'{"code": "made-up", "detail": "<b>gone</b>"}')
     got = jane.get(f"/ui/api/linked/{link_id}/doc?path=/x")
-    assert (got.status_code, got.json()["code"], got.json()["detail"]) == (404, "worker", "gone")
+    assert (got.status_code, got.json()["code"], got.json()["detail"]) == (
+        404,
+        "window-answer-unread",
+        "gone",
+    )
     answers(418, b"not json")
     got = jane.get(f"/ui/api/linked/{link_id}/files/F1")
-    assert (got.status_code, got.json()["code"]) == (418, "worker")
+    assert (got.status_code, got.json()["code"]) == (418, "window-answer-unread")
 
 
 # --- migrating the copy forward ------------------------------------------------------------------
@@ -356,11 +363,11 @@ def test_a_copys_release_runs_only_when_it_may(server, setup, dated):  # noqa: F
     _set(server, link_id, peerVersion="1.6.0", peerBuild=BUILD)
     _downloads(server, False)
     assert look().state == workers.DOWNLOADS_OFF
-    assert look().missing("doe-parents") == OFF
+    assert look().missing("doe-parents").plain() == OFF
     _downloads(server, True)
     assert look().state == workers.DOWNLOADING
-    catalog.fetches(dated).failed["1.6.0"] = "its attestation is missing"
-    assert look().missing("doe-parents") == (
+    catalog.fetches(dated).failed["1.6.0"] = msg.entry("reason.attest-missing")
+    assert look().missing("doe-parents").plain() == (
         "doe-parents runs version 1.6.0, which could not be fetched (its attestation is "
         "missing): upload it in Settings › Linked Servers."
     )
@@ -372,7 +379,7 @@ def test_a_copys_release_runs_only_when_it_may(server, setup, dated):  # noqa: F
     assert look().state == workers.UNPUBLISHED, "GitHub has no such release"
     _date(dated, "1.6.0", dt.datetime(2025, 3, 1, tzinfo=dt.UTC))
     assert look().state == workers.DOWNLOADING, "however old, a published release is fetched"
-    assert look().notice("doe-parents") == (
+    assert look().notice("doe-parents").plain() == (
         "doe-parents runs version 1.6.0 from March 2025: ask them to update"
     )
     _date(dated, "1.6.0", dt.datetime(2025, 12, 23, tzinfo=dt.UTC))
@@ -403,7 +410,7 @@ def test_an_old_release_is_still_drawn_with_its_notice(server, setup, dated):  #
     clock.fix(dt.datetime(2027, 1, 11, 9, 0, tzinfo=dt.UTC))
     assert look().state == workers.READY, "counted back from today, and still drawn"
     notice = "doe-parents runs version 1.6.0 from January 2026: ask them to update"
-    assert look().notice("doe-parents") == notice
+    assert look().notice("doe-parents").plain() == notice
     assert workers.command(server, "1.7.0", "Rels_none") is None
     _set(server, link_id, peerBuild="c" * 64)
     assert look().state == workers.OTHER_BUILD, "another build of it: only an upload draws it"
@@ -437,7 +444,7 @@ def test_a_copy_that_cant_take_data_pulls_the_registry_alone(server, setup):  # 
     inbox.mkdir(parents=True, exist_ok=True)
     for n in range(workers.MAX_CHANGES):
         (inbox / f"{n:010d}.mkc").write_bytes(b"")
-    assert workers.blocked(server, link()) == "inbox full: waiting for an unlock"
+    assert workers.blocked(server, link()).plain() == "inbox full: waiting for an unlock"
     settings = admin.get("/ui/api/settings/links").json()["links"][0]["linkedCopy"]
     assert settings["inboxFull"] == "inbox full: waiting for an unlock"
     jane.post(f"/ui/api/linked/{link_id}/unlock", json={"words": words})

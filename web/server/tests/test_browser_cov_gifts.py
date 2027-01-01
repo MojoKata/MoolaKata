@@ -258,7 +258,7 @@ def test_a_new_receiver_kept_private_by_another_is_asked_to_be_shared(browser, h
 
 def test_a_giver_leaving_with_gifts_of_their_own_is_asked_first(browser, household):
     """S7.7.5: the admin takes herself off a plan she made a gift in: the save asks first,
-    naming it; Save anyway leaves the plan, and the gift with it."""
+    naming it; Confirm leaves the plan, and the gift with it."""
     h = household
     zed = join(h, "zedg", "Zed Gifts")
     plan = made(make(h.c, "GfPln", name="Yan Gifts", sex="male", givers=[me(h.c), zed["id"]]))
@@ -268,9 +268,9 @@ def test_a_giver_leaving_with_gifts_of_their_own_is_asked_first(browser, househo
     wait(page, f"{SAVE}:enabled", problems)
     page.click(f'{DIALOG} button[aria-label="Remove Admin"]')
     page.click(SAVE)
-    wait(page, f'{DIALOG} .notice ol.asks li:has-text("Kazoo")', problems)
-    assert page.inner_text(SAVE) == "Save anyway"
-    page.click(SAVE)
+    box = '.dialog-ask-box.question[data-code="question.gifts-left"]'
+    wait(page, f'{box}:has-text("Kazoo")', problems)
+    page.click(f'{box} button:has-text("Confirm")')
     wait(page, f'{SAVED_TOAST}:has-text("Saved")', problems)
     page.wait_for_url("**/ui/gifts/plans")
     assert h.c.get(f"/ui/api/gift-plans/{plan['id']}").status_code == 404
@@ -309,7 +309,9 @@ def test_a_custom_date_and_a_birthdays_receivers_are_refused_at_their_field(brow
     page.click(SAVE)
     err = f"{DIALOG} .field:has(#f-receivers) .err"
     wait(page, err, problems)
-    assert page.locator(err).inner_text() == msg.text("receivers-count", {"occasion": "birthday"})
+    assert page.locator(err).inner_text() == msg.text(
+        "receivers-count-invalid", {"occasion": "birthday"}
+    )
     # A custom occasion's date is typed as its month and day.
     choose(page, f"{DIALOG} #f-occasion", "custom")
     page.fill(f"{DIALOG} #f-occasion-name", "Graduation")
@@ -447,9 +449,9 @@ def test_deleting_a_plan_asks_and_its_gifts_go_with_it(browser, household):
     page.get_by_role("button", name="No", exact=True).click()
     page.locator(DIALOG).get_by_role("button", name="Delete Plan").click()
     page.get_by_role("button", name="Yes", exact=True).click()
-    wait(page, f'{DIALOG} .notice:has-text("1 gift is in this plan: it is deleted with it.")',
-         problems)  # fmt: skip
-    page.click(SAVE)
+    box = '.dialog-ask-box.question[data-code="question.plan-gifts-deleted"]'
+    wait(page, box, problems)
+    page.click(f'{box} button:has-text("Confirm")')
     wait(page, f'{SAVED_TOAST}:has-text("Gift plan deleted")', problems)
     page.wait_for_url("**/ui/gifts/plans")
     assert h.c.get(f"/ui/api/gift-plans/{plan['id']}").status_code == 404

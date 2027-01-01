@@ -59,7 +59,7 @@ the one host it may ever be sent to. Requirements S19 defines them in full.
 4. Calls are `POST`s of `application/json`, UTF-8, at most 2 MB (a 1 MB message, encoded,
    S19.7.3); `hello` is a `GET`. Answers are `application/json`, but a release's files
    (section 4.7.4). Courier answers a call of any other type with `type-unsupported`, and one
-   past 2 MB with `too-large` before reading it.
+   past 2 MB with `call-too-large` before reading it.
 
 ## 2. Keys and fingerprints
 
@@ -179,9 +179,9 @@ It reaches Courier one of two ways:
    with `{version, address}`, signed by the link key for that key's fingerprint, with the header
    `MK-Courier-Code`, the HMAC of the call's signed text (section 3.1). `address` is the
    server's public URL (S16.1), or null with none. Courier refuses a link key that does not hash
-   to the code's fingerprint, or a missing or wrong HMAC (`code-mismatch`), an `address` that is
-   not one (`call-invalid`: http or https, a host and a path at most, 500 characters), and with
-   no code waiting `code-used`.
+   to the code's fingerprint (`code-server-other`), a missing or wrong HMAC
+   (`code-secret-missing`), an `address` that is not one (`pairing-address-invalid`: http or
+   https, a host and a path at most, 500 characters), and with no code waiting `code-used`.
 3. Courier keeps the link key and the address, in `pairing.json`, as the one every link an
    email carries must be at (section 4.7.3), and answers `{key, certificate, version, protocol}`, signed by
    the Courier key, with `MK-Courier-Code`, the HMAC of the answer's signed text (section 3.3).
@@ -193,7 +193,7 @@ It reaches Courier one of two ways:
    at once, as Pair leaves one; a Courier on its own is shown needing a code (S19.7.3.2). A pairing before it ends, as Unpair ends one, but Courier is not told:
    a new pairing at the same address is the Courier that was told already.
 4. Until the first unlock, Courier answers the same server's `pair` again, an answer it lost;
-   another server's it refuses (`code-mismatch`). From the first unlock the code is gone.
+   another server's it refuses (`code-server-other`). From the first unlock the code is gone.
 5. **A pairing from the page is not trusted until an admin confirms it** (Settings › Courier ›
    Confirm, the password again, S19.5.2): until then the server calls nothing but `hello`,
    `pair` and `status`, and hands over no key, no box and no job. **A pairing from the shared
@@ -212,7 +212,7 @@ It reaches Courier one of two ways:
    `unlock` and `unpair`. The server's status call every minute (section 4.4) answers a locked
    Courier at once with `unlock`; Courier opens the store and keeps the key in memory only.
    `moolakata-courier lock` on its host locks it at once.
-3. A key that opens no store is refused `wrong-key`; no store at all, with `make: false`,
+3. A key that opens no store is refused `store-key-wrong`; no store at all, with `make: false`,
    `store-missing`. Either leaves Courier locked and the server marks it, raising the alert of
    S19.8.1, until a key opens it or an admin pairs again.
 
@@ -255,10 +255,9 @@ anything (S19.7). To add one:
    explorer or node), which may be private addresses. `run(courier, body)` makes the call through
    `egress.Client(courier.guard, hosts, typed)` (with `plain=`, the typed hosts an admin chose
    plain HTTP for, the only ones reached without TLS), or `egress.connect` for a plain socket, and
-   answers a JSON object, or raises `Refused(code, reason=…, **values)` with the job's own code
-   and, where that code names several problems, the code of the one it is: its words are made
-   from Courier's message table (section 7). A test holds each job's module to the hosts it
-   declares.
+   answers a JSON object, or raises `Refused(code, **values)` with the code of the one problem
+   it is: its words are made from Courier's message table (section 7). A test holds each job's
+   module to the hosts it declares.
 2. This document: the job's call and answer in section 4.7, its codes in section 7.
 3. The server: the call made with `courier.client.call(srv, peer, name, body)`, its answer
    checked field by field; the setting whose credential it needs registered in
@@ -283,12 +282,13 @@ Prices are 4.7.1, bitcoin 4.7.2, mail 4.7.3 and a release's files 4.7.4.
    latest close, from the last ten days) or `quote` (its price through the day, for a source
    that quotes, S4.4.1). Each symbol names its class (S2.1); an option is named by its OCC
    ticker in the source's own form (`O:MSFT261120P00480000`). A call that names them otherwise
-   is refused `call-invalid`, and one for a source Courier has no provider of
-   `source-unknown`.
+   is refused `prices-want-invalid` (what is wanted), `source-no-quotes` (a quote of a source
+   that does not quote) or `prices-symbols-invalid` (its symbols), and one for a source Courier
+   has no provider of `source-unknown`.
 2. The job reaches the provider's hosts alone (the call's `hosts`), with its key, when it needs
    one, from the credential `priceKey:<source>`, sent only to the host it is bound to; one not
-   held, or bound to another host, is refused `needs-credential`, naming `host` and `bound`,
-   the host it is set for, or null (section 5.4).
+   held is refused `price-key-unset`, and one bound to another host `price-key-elsewhere`, each
+   naming `host` and `bound`, the host it is set for, or null (section 5.4).
 3. Each call the provider makes is counted against its rate limits in the store before it is
    made (S19.4.1). Courier never waits on a limit, and starts no call 25 seconds into the job,
    so it answers within a minute.
@@ -306,7 +306,7 @@ Prices are 4.7.1, bitcoin 4.7.2, mail 4.7.3 and a release's files 4.7.4.
    | `ok` | `prices`: each `price` exact decimal text, each `time` a close's market day (an ISO date) or, for a quote, the moment it traded (ISO, UTC), with the source's `delay` in minutes |
    | `not-listed` | the source does not list the symbol, or does not serve its class (S4.2.2) |
    | `no-close` | the source lists it and has no close of it in the days asked, or no quote now |
-   | `failed` | the source failed for it: `error`, worded for Settings (never a key), and `reason` and `values`, its words' code and values (section 7) |
+   | `failed` | the source failed for it: `error`, worded for Settings (never a key), and `code` and `values`, its words' code and values (section 7) |
    | `limited` | the source's limits held it back: `until`, the moment they allow more (ISO, UTC); every symbol after it is answered the same |
    | `unasked` | the job's time ran out before it: asked again in another call |
 
@@ -384,19 +384,28 @@ bitcoin.py` reads the explorer or node; the server's side is `bitcoin/sources.py
    one may know an input's address and amount the other did not, and its place in the chain is
    the later read's. Anything else fails the whole answer, and the wallet's read with it.
 
-The job's codes: `bitcoin-invalid` (the call's source or addresses are not whole),
-`source-failed` (the explorer or node did not answer, refused, or answered what does not read:
-its words name the source and the kind of failure, never an address or an amount),
-`certificate-changed` (with `certificate`, the one presented) and `needs-credential` (with
-`host`, the node's, and `bound`, the host the password is set for, or null).
+The job's codes, one problem each: a call whose source or addresses are not whole
+(`bitcoin-source-missing`, `esplora-address-missing`, `explorer-https-only`,
+`node-host-missing`, `node-port-missing`, `node-tls-missing`, `node-user-invalid`,
+`node-wallet-invalid`, `node-wallet-missing`, `certificate-not-sha256`, `stub-moment-missing`,
+`bitcoin-addresses-not-mainnet`, `bitcoin-addresses-too-many`); the source's failure, what it did
+not answer, refused or answered that does not read, or the guard's refusal of where it is
+(`bitcoin-unread`, `bitcoin-batch-too-many`, `source-*`, `node-silent`, `electrum-*`, `rpc-*`,
+and the guard's codes of section 7: its words name the source and the kind of failure, never an
+address or an amount); an Electrum server presenting a certificate other than the one confirmed
+(`certificate-untrusted`) or with none confirmed yet (`certificate-unconfirmed`), each with
+`certificate`, the one presented; and the node's password not held (`node-password-unset`) or
+held for another host (`node-password-elsewhere`), with `host`, the node's, and `bound`, the
+host the password is set for, or null.
 
 #### 4.7.3 `mail` (S19.7.3)
 
 One email a call, from the outbox or Settings › Email's **Send Test Email**, as one of Courier's
-templates and its values. Its words are `courier/moolakata_courier/mail_templates.py`; what each
-template takes, its kind and its values with each key's kind and limit, is
-`courier/moolakata_courier/mail_schema.json`, which the server's image carries too, and the
-server checks every email against it as it makes it (S19.7.3.4):
+templates and its values. Its words are codes of Courier's message table
+(`courier/moolakata_courier/messages.json`, S17.3.11), which `mail_templates.py` names with
+the email's values; what each template takes, its kind and its values with each key's kind
+and limit, is `courier/moolakata_courier/mail_schema.json`, which the server's image carries
+too, and the server checks every email against it as it makes it (S19.7.3.4):
 
 ```
 {id, host, port, security, username, address, most,
@@ -452,17 +461,21 @@ TLS against the system's roots, signs in only over STARTTLS or TLS with the pass
 | `{id, status: "try-again", why, every: true, capped: true, cap}` | the daily send cap is reached: `cap`, the lower of 200 and the call's `most`, messages in a rolling 24 hours, kept in the store; nothing is sent until the day's count allows |
 | `{id, status: "refused", reply, why}` | a refusal the SMTP server marks as lasting (a 5xx reply) |
 
-Each `why` comes with `reason` and `values`, its words' code and values (section 7).
+Each `why` comes with `code` and `values`, its words' code and values (section 7).
 
 `why` says it in words an admin can act on (*the SMTP server did not answer*). Courier keeps the
 ids of the emails sent in the last day, and logs each one sent with its recipient, its
 `Message-ID` and its time, never its subject or body, in `mail-sent.log` beside the store, for
-30 days. Its refusals: `mail-invalid` (a call that does not make one email: its id, host, port,
-security, username, address, most or headers), `mail-template-unknown`, `mail-value-missing`,
-`mail-value-extra`, `mail-value-too-long`, `mail-value-invalid` (a value of another kind, out of
-its range, or holding a line break), `mail-link-elsewhere`, `mail-address-changed`, `too-large`,
-`sign-in-needs-tls` (a username with `security` none) and `needs-credential` (no password set
-for `host`, or one bound to another: `host` and `bound` name both). The server fails an email
+30 days. Its refusals, one problem each: a call that does not make one email
+(`mail-id-missing`, `mail-host-missing`, `mail-port-invalid`, `mail-security-invalid`,
+`mail-most-invalid`, `mail-text-invalid` for its username or a header, `mail-address-invalid`,
+`mail-message-missing`, `mail-not-an-email`, `mail-addresses-missing`, `mail-too-large`); its
+template and values (`mail-template-unknown`, `mail-value-missing`, `mail-value-extra`,
+`mail-value-too-long`, `mail-list-too-long`, `mail-value-not-text`, `mail-value-not-one-line`,
+`mail-value-not-link`, `mail-value-not-count`, `mail-value-not-day`, `mail-value-not-list`,
+`mail-values-not-keyed`, `mail-link-elsewhere`); `mail-address-changed`; `sign-in-needs-tls` (a
+username with `security` none); and the password not set for `host` (`smtp-password-unset`) or
+bound to another (`smtp-password-elsewhere`), `host` and `bound` naming both. The server fails an email
 Courier refuses for its call's shape or values, without another try, but for
 `mail-address-changed`, which waits. Dev mode's Courier (S19.10.2) never sends: it answers
 every email `rendered`, as with no host.
@@ -487,17 +500,20 @@ alone: `api.github.com`, `github.com`, and those GitHub sends a release's file o
 
 1. Courier asks GitHub for the release by its tag (`GET
    https://api.github.com/repos/MojoKata/MoolaKata/releases/tags/v<version>`): none, or a draft,
-   is refused `not-published`. Among the release's files it finds the bundle,
+   is refused `release-not-published`. Among the release's files it finds the bundle,
    `moolakata-<version>-<arch>.bundle.tar`, and its attestation beside it,
    `<bundle>.sigstore.json` (S17.10.2), with the size GitHub lists for each: no bundle is refused
-   `not-built`, no attestation `no-attestation`, and a bundle listed past 1 GB or an attestation
+   `release-bundle-not-built`, no attestation `release-attestation-missing`, and a bundle listed past 1 GB or an attestation
    past 1 MB `release-too-large`.
 2. It downloads each from `https://github.com/MojoKata/MoolaKata/releases/download/v<version>/
    <name>`, following GitHub's redirects to the host that serves it, at most three, each to one of
    those hosts over https (S19.3.4). The attestation is read whole; the bundle's answer is opened,
    and its status and length checked against what GitHub listed, before anything is answered. An
    answer of GitHub's that is an error, not in the shape GitHub gives, sent elsewhere or not the
-   size listed is refused `github-failed` (502), with what went wrong.
+   size listed is refused (502) by the code of what went wrong: `github-unreached`,
+   `github-release-http-refused`, `github-release-unread`, `github-release-shape-invalid`,
+   `github-download-http-refused`, `github-download-size-mismatch`, `github-download-too-short`,
+   `github-elsewhere`, `github-redirects-too-many`, `attestation-unread`, or the guard's codes.
 3. **The answer is the files**, passed on as they arrive, never kept: HTTP 200 with
    `Content-Type: application/vnd.moolakata.courier-files`, chunked, and `MK-Courier-Time`. Its
    body is frames and files, each frame an 8-byte big-endian length and that many bytes:
@@ -541,17 +557,18 @@ alone: `api.github.com`, `github.com`, and those GitHub sends a release's file o
    or else at its next check of an unlocked, confirmed Courier, the server calls `credential`
    with `{setting, box, sealedAt, by}`, `by` the admin who sealed it. Courier opens the box with
    the sealing key, refuses one that does not open (`box-unopened`: sealed for another Courier
-   or another setting), one whose setting is not the call's or whose time is another moment
-   than the call's (`credential-invalid`; the same moment written another way, `Z` for
+   or another setting), one that names no setting (`credential-unnamed`) or is no box with its time
+   (`credential-unsealed`), one whose setting is not the call's or whose time is another moment
+   than the call's (`credential-other`; the same moment written another way, `Z` for
    `+00:00` or another offset, is the same), a price source's key (`priceKey:<source>`) that is
-   not 8 to 200 characters with no spaces, the browser's own rule (`key-invalid`, S4.2.3), and
+   not 8 to 200 characters with no spaces, the browser's own rule (`price-key-invalid`, S4.2.3), and
    one older than the credential it holds for that setting (`credential-older`), and files the
    value
    in the store **bound to the host sealed with it**, with who set it and when. It answers
    `{setting, host, sealedAt, filed: true}`. The server deletes that box, and only that one (a
    newer one sealed meanwhile waits for the next check), and records the credential as set, by
    whom and for which host; a refused box is deleted too, and the section names the refusal. A
-   refusal in the request that sealed it is that request's answer: `key-invalid` at the Set
+   refusal in the request that sealed it is that request's answer: `price-key-invalid` at the Set
    Key dialog's field (`apiKey`), in the browser's words.
 3. `{setting, forget: true}` deletes the credential held for a setting, as a host changed in
    Settings asks (S19.6.3): answered `{setting, forgotten}`. The server sends it once the save
@@ -560,18 +577,21 @@ alone: `api.github.com`, `github.com`, and those GitHub sends a release's file o
    (section 4.4) that its section no longer names the host of, or that was cleared there, but
    one whose box it handed over in the same check.
 4. **Bound to one host** (S19.6.3): a job sends a credential only to the host it was filed for;
-   a job that names another host for that setting gets none, and is refused `needs-credential`
-   naming both hosts.
+   a job that names another host for that setting gets none, and is refused by its job's code
+   for a credential set elsewhere (`price-key-elsewhere`, `node-password-elsewhere`,
+   `smtp-password-elsewhere`) naming both hosts.
 5. No answer of Courier's carries a credential, none is written to its log, and the server never
    sends one back to a browser.
 
 ## 6. Versions
 
 1. The protocol has one number, `1`, in the path (`/courier/v1/`) and in `MK-Courier-Protocol`.
-   Courier answers the versions it lists in `hello`'s `protocols`, and refuses a call that names
-   any other, in its path or its header, with `protocol-unsupported` and HTTP 426, naming them
-   in `protocols`. A newer Courier keeps answering the older protocol for at least one release
-   after it adds a new one.
+   Courier ships with the server, in an image of the same version (S19.1), so the protocol is
+   the release's: a release that changes it changes its number, and Courier answers its own
+   alone. It refuses a call that names another, in its path or its header, with
+   `protocol-unsupported` and HTTP 426, naming the one it speaks in `protocols`, so the admin
+   learns which side needs updating. Only the link protocol spans releases
+   (`link-protocol.md` §5).
 2. Within a version, a message may gain fields: a receiver ignores fields it does not know, and
    a sender never relies on a new field being understood.
 3. Settings › Courier shows Courier's version and, beside it, the protocol its last status
@@ -579,15 +599,13 @@ alone: `api.github.com`, `github.com`, and those GitHub sends a release's file o
 
 ## 7. Refusals
 
-A refusal is JSON `{code, message, reason, values, parts}` with HTTP 403 unless the table says
-otherwise, signed as section 3.3 says. `code` is the table's below; `message` is its words, made
-from Courier's own message table (`moolakata_courier/messages.json`, agents' formatter copied at
-its pin, requirements S17.3.11) by `reason`, the code of the one problem it is (the code itself,
-unless the code names several, such as `call-invalid`), with `values`; `parts` are the words in
-pieces, each value its own. The server tells admins of a refusal in its own words, by its code;
-Settings › Courier's routes answer a refusal of Courier's own with Courier's code, words, values
-and pieces as they came, and one from a Courier that sends no `values` as `courier-refused`, with
-its message.
+A refusal is JSON `{code, message, values, parts}` with HTTP 403 unless the table says
+otherwise, signed as section 3.3 says. `code` is the one problem it is, of the table below;
+`message` is its words, made by that code and `values` from Courier's own message table
+(`moolakata_courier/messages.json`, agents' formatter copied at its pin, requirements
+S17.3.11); `parts` are the words in pieces, each value its own. The server tells admins of a
+refusal in its own words, by its code, and Settings › Courier's routes answer a refusal of
+Courier's own with Courier's code, words, values and pieces as they came.
 
 | Code | When |
 |---|---|
@@ -595,42 +613,52 @@ its message.
 | `clock-skew` | the call's time is more than 60 seconds off Courier's |
 | `bad-signature` | the signature does not match the key, method, path, body, time, nonce and Courier |
 | `replayed` | the nonce was seen from that key in the last two minutes |
-| `not-paired` | Courier is not paired, or the key is not the paired server's |
+| `not-paired` | Courier is not paired |
+| `paired-elsewhere` | the key is not the paired server's |
 | `code-used` | a `pair` with no code waiting |
-| `code-mismatch` | a `pair` from a key the code does not name, or without the code's HMAC |
-| `call-invalid` | the body is not a JSON object, or a job's call does not name what it asks as its section says |
+| `code-server-other` | a `pair` from a key the code does not name |
+| `code-secret-missing` | a `pair` without the code's HMAC |
+| `pairing-address-invalid` | a `pair` whose `address` is not a server's |
+| `call-not-object` | the body is not a JSON object |
 | `locked` | (423) the call needs the store, which is shut until the server's next unlock |
-| `wrong-key` | the store does not open with the key |
+| `store-key-wrong` | the store does not open with the key |
 | `store-missing` | there is no store, and the unlock does not make it |
-| `credential-invalid` | a credential call that names no setting, no box or no time, or a box holding another setting or time |
+| `credential-unnamed` | a credential call that names no setting |
+| `credential-unsealed` | a credential call with no box or no time |
+| `credential-other` | a box holding another setting or time than the call's |
 | `box-unopened` | the box does not open with the sealing key |
 | `credential-older` | Courier holds a newer credential for the setting |
-| `key-invalid` | a price source's key that is not 8 to 200 characters with no spaces (section 5.2) |
-| `needs-credential` | a job needs a credential Courier does not hold, or names a host its setting's credential is not bound to: `host`, the one named, and `bound`, the host it is set for, or null |
+| `price-key-invalid` | a price source's key that is not 8 to 200 characters with no spaces (section 5.2) |
+| `price-key-unset`, `node-password-unset`, `smtp-password-unset` | a job needs a credential Courier does not hold: `host`, the one named, and `bound` null |
+| `price-key-elsewhere`, `node-password-elsewhere`, `smtp-password-elsewhere` | a job names a host its setting's credential is not bound to: `host`, the one named, and `bound`, the host it is set for |
 | `source-unknown` | a `prices` call names a source Courier has no provider for (section 4.7.1) |
-| `bitcoin-invalid` | a `bitcoin` call whose source or addresses are not whole (section 4.7.2) |
-| `source-failed` | the explorer or node did not answer, refused, or answered what does not read |
-| `certificate-changed` | an Electrum server presented a certificate other than the one confirmed; `certificate` names it |
+| `prices-want-invalid`, `source-no-quotes`, `prices-symbols-invalid` | a `prices` call that does not want closes, the latest close or a quote; a quote of a source that does not quote; symbols not named whole (section 4.7.1) |
+| `bitcoin-source-missing`, `esplora-address-missing`, `explorer-https-only`, `node-host-missing`, `node-port-missing`, `node-tls-missing`, `node-user-invalid`, `node-wallet-invalid`, `node-wallet-missing`, `certificate-not-sha256`, `stub-moment-missing`, `bitcoin-addresses-not-mainnet`, `bitcoin-addresses-too-many` | a `bitcoin` call whose source or addresses are not whole, each field by its own (section 4.7.2) |
+| `bitcoin-unread`, `bitcoin-batch-too-many`, `source-address-too-many`, `source-silent`, `source-limited`, `bitcoin-source-http-refused`, `node-silent`, `electrum-closed`, `electrum-not-asked`, `electrum-request-other`, `electrum-refused`, `electrum-stopped`, `electrum-too-large`, `electrum-unread`, `rpc-not-imported`, `rpc-not-mainnet`, `rpc-refused`, `rpc-sign-in-refused`, `rpc-silent`, `rpc-http-refused`, `rpc-unread`, `rpc-wallet-too-many` | the explorer or node did not answer, refused, or answered what does not read |
+| `certificate-untrusted`, `certificate-unconfirmed` | an Electrum server presented a certificate other than the one confirmed, or none is confirmed yet; `certificate` names the one presented |
+| `host-not-the-jobs`, `host-is-ipv6`, `host-no-ipv4`, `host-refused`, `scheme-refused`, `encoding-refused`, `answer-too-large` | the guard stopped a job's call (S19.3.4): a host the job does not reach, an address it never reaches, a scheme other than https, an answer in an encoding it does not read or past its limit; a job passes the code on as its own refusal |
 | `release-invalid` | a `release` that names no published version or no architecture a release is built for |
-| `not-published` | GitHub has no published release of that version |
-| `not-built` | the release has no bundle for that architecture |
-| `no-attestation` | the release's bundle has no attestation beside it |
+| `release-not-published` | GitHub has no published release of that version |
+| `release-bundle-not-built` | the release has no bundle for that architecture |
+| `release-attestation-missing` | the release's bundle has no attestation beside it |
 | `release-too-large` | GitHub lists a bundle past 1 GB or an attestation past 1 MB |
-| `github-failed` | (502) GitHub answered with an error, in a shape it does not give, elsewhere than its own hosts, or not with the size it listed |
-| `mail-invalid` | a `mail` call that does not make one email (section 4.7.3) |
+| `github-unreached`, `github-release-http-refused`, `github-release-unread`, `github-release-shape-invalid`, `github-download-http-refused`, `github-download-size-mismatch`, `github-download-too-short`, `github-elsewhere`, `github-redirects-too-many`, `attestation-unread` | (502) GitHub could not be reached, answered with an error, in a shape it does not give, elsewhere than its own hosts, or not with the size it listed |
+| `mail-id-missing`, `mail-host-missing`, `mail-port-invalid`, `mail-security-invalid`, `mail-most-invalid`, `mail-text-invalid`, `mail-address-invalid`, `mail-message-missing`, `mail-not-an-email`, `mail-addresses-missing` | a `mail` call that does not make one email, each part by its own (section 4.7.3) |
+| `mail-too-large` | a message past 1 MB |
 | `mail-template-unknown` | a `mail` call naming a template Courier does not have |
 | `mail-value-missing` | a `mail` call's values lacking a key its template takes |
 | `mail-value-extra` | a `mail` call's values holding a key its template does not take |
-| `mail-value-too-long` | a value past its limit, or a list of more entries than it takes |
-| `mail-value-invalid` | a value of another kind than its template's, out of its range, or holding a line break |
+| `mail-value-too-long`, `mail-list-too-long` | a value past its limit, or a list of more entries than it takes |
+| `mail-value-not-text`, `mail-value-not-one-line`, `mail-value-not-link`, `mail-value-not-count`, `mail-value-not-day`, `mail-value-not-list`, `mail-values-not-keyed` | a value of another kind than its template's, out of its range, or holding a line break |
 | `mail-link-elsewhere` | a link not at the server's address Courier holds |
 | `mail-address-changed` | a `mail` call naming an address other than the one Courier's pairing carried; `held` names it, null for none |
-| `too-large` | (413, unsigned) a body past 2 MB, refused before it is read; (403) a message past 1 MB |
+| `call-too-large` | (413, unsigned) a body past 2 MB, refused before it is read |
 | `sign-in-needs-tls` | a `mail` call with a username and security `none` |
-| `not-found` | (404) no such call, or a method other than the call's |
+| `not-found` | (404) a method other than the call's, or a path outside `/courier/v1/` |
+| `call-unknown` | (404) no such call; `call` names it |
 | `protocol-unsupported` | (426) the call's protocol is not one Courier answers; `protocols` lists those it does |
 | `type-unsupported` | (415) the call's body is not `application/json` |
-| `failed` | (500) Courier could not answer the call; its log says why, and its answer names only the kind of failure |
+| `call-failed` | (500) Courier could not answer the call; its log says why, and its answer names only the kind of failure |
 
 The server refuses on its own side, calling nothing further: `unreachable` (Courier did not
 answer at its address), `not-moolakata-courier` (the address does not answer `hello` as

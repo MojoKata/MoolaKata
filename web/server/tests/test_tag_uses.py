@@ -172,7 +172,7 @@ def test_a_tag_name_is_its_owners_once_and_only_its_owner_changes_it(server):
     for r in (change(john, "Tag", have["work"], name="mine"), remove(john, "Tag", have["work"])):
         assert r.status_code == 404, r.text
         assert [(e["code"], e["message"]) for e in r.json()["errors"]] == [
-            ("not-found", msg.text("not-found"))
+            ("resource-not-found", msg.text("resource-not-found"))
         ]
     assert set(_mine(jane)) == {"coffee", "work"}
     # Renamed, it is kept as typed in lower case, and the change recorded.
@@ -245,7 +245,7 @@ def test_only_its_owner_changes_a_live_tag_even_read_as_the_server(server):
             with pytest.raises(Problem) as refused:
                 tag_routes._editable(ctx, tag_id)
             assert (refused.value.status, refused.value.code, refused.value.detail) == (
-                404, "not-found", msg.text("not-found"))  # fmt: skip
+                404, "resource-not-found", msg.text("resource-not-found"))  # fmt: skip
 
 
 def test_a_renamed_tags_save_answer_counts_what_carries_it(server):

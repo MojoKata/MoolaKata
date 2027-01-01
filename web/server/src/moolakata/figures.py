@@ -19,9 +19,16 @@ ZERO = Decimal(0)
 RANGE_DAYS = {"1M": 31, "3M": 92, "1Y": 366, "3Y": 3 * 366, "5Y": 1827}
 
 
+def year_start(today: dt.date) -> dt.date:
+    """The year to date's first point: last year's last day, the value the year began with, as
+    a month's return runs from the same day a month back. From January 1 itself the year to
+    date would have one point and no return on its first day (S5.2.2)."""
+    return dt.date(today.year - 1, 12, 31)
+
+
 def first_day(range_: str, today: dt.date, earliest: dt.date | None) -> dt.date:
     if range_ == "YTD":
-        return dt.date(today.year, 1, 1)
+        return year_start(today)
     if range_ == "All":
         return earliest or today
     return today - dt.timedelta(days=RANGE_DAYS[range_])

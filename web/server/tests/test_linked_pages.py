@@ -18,6 +18,7 @@ from test_link_worker import _jane_id, _set, _shared, _unlocked
 from moolakata import pages, paths
 from moolakata.links import window, worker, workers
 from moolakata.releases import catalog, this_arch
+from moolakata.said import Said
 from moolakata.static import YEAR, page_csp, release_csp
 from moolakata.ui import linked
 
@@ -121,7 +122,7 @@ def test_its_files_come_from_its_release_kept_a_year(server, setup, release):  #
     assert jane.get(f"{base}/kit/tests/x.js").status_code == 404, "by its own rules"
     assert jane.get(f"{base}/app/none.js").status_code == 404
     gone = jane.get(f"/ui/linked/{link_id}/v/1.5.0/app/main.js")
-    assert (gone.status_code, gone.json()["code"]) == (404, "old-release"), "reloaded"
+    assert (gone.status_code, gone.json()["code"]) == (404, "page-release-stale"), "reloaded"
     assert gone.headers["cache-control"] == "no-store"
     assert john.get(f"{base}/app/main.js").status_code == 404, "named people only"
     own = jane.get(f"/ui/v/{paths.version()}/app/main.js")
@@ -167,7 +168,7 @@ def test_this_servers_own_page_draws_the_rest(server, setup, release, client):  
     _on(server, link_id, server.version)
     assert _own(jane.get(path)), "this server's own release: its own code draws it"
     r = jane.get(f"/ui/linked/{link_id}/v/{server.version}/app/main.js")
-    assert r.json()["code"] == "old-release", "its files are this server's own, at /ui/v/"
+    assert r.json()["code"] == "page-release-stale", "its files are this server's own, at /ui/v/"
 
 
 @needs_arch
@@ -179,12 +180,14 @@ def test_a_page_its_worker_couldnt_give_is_this_servers_own(server, setup, relea
     assert _own(jane.get(path))
 
     def broken(*a, **k):
-        raise workers.WindowError(503, "worker", "Its window could not be drawn")
+        raise workers.WindowError(
+            503, "window-answer-unread", Said("window-undrawn", {"error": "gone"})
+        )
 
     monkeypatch.setattr(workers, "forward", broken)
     assert _own(jane.get(path))
     r = jane.get(f"/ui/linked/{link_id}/v/{FIXTURE}/app/main.js")
-    assert (r.status_code, r.json()["code"]) == (503, "worker")
+    assert (r.status_code, r.json()["code"]) == (503, "window-answer-unread")
 
 
 def test_a_host_a_policy_can_name(server):
@@ -239,7 +242,7 @@ def test_the_worker_serves_its_releases_page_and_files(tmp_path):
     assert f.status_code == 200 and f.headers["cache-control"] == YEAR
     assert f.headers["content-type"].startswith("text/javascript")
     assert c.get("/ui/linked/L/v/1.6.0/kit/tests/x.js").status_code == 404
-    assert c.get("/ui/linked/L/v/1.5.0/app/main.js").json()["code"] == "old-version"
+    assert c.get("/ui/linked/L/v/1.5.0/app/main.js").json()["code"] == "page-version-stale"
     dev = TestClient(window.app({"ui": str(ui), "version": "1.6.1-dev"}))
     assert dev.get("/ui/linked/L/v/1.6.1-dev/app/main.js").headers["cache-control"] == "no-cache"
 
@@ -251,7 +254,7 @@ def test_a_worker_with_no_pages_serves_none(tmp_path):
     assert window.app().state.ui is None
     head = {"mk-base": "/b", "mk-nonce": "n"}
     assert c.get("/ui/linked/L/", headers=head).status_code == 404
-    assert c.get("/ui/linked/L/v/1.6.0/app/main.js").json()["code"] == "old-version"
+    assert c.get("/ui/linked/L/v/1.6.0/app/main.js").json()["code"] == "page-version-stale"
     empty = TestClient(window.app({"ui": str(tmp_path), "version": FIXTURE}))
     assert empty.get("/ui/linked/L/", headers=head).status_code == 404, "no index.html"
     assert empty.get("/ui/linked/L/v/1.6.0/app/main.js").status_code == 404
@@ -393,4 +396,4 @@ def test_the_first_window_get_that_draws_a_copy_records_it_and_a_restart_loses_n
     workers.workers(server).stop_all()
     catalog.drawn_of(server.config.data_dir).seen.clear()
     alerts.evaluate(server)
-    assert unused() and unused()[0] == "alert-release-unused-title"
+    assert unused() and unused()[0] == "alert.release-unused-title"

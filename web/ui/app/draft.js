@@ -22,7 +22,7 @@ import { CREATES } from '../api/fields.js';
 /**
  * What a type does with a value: read typed text, show a value in an input, compare two values
  * as values, and write the API's form.
- * @typedef {{ parse: (text: string, spec: FieldSpec) => { value: any } | { error: string },
+ * @typedef {{ parse: (text: string, spec: FieldSpec) => { value: any } | { error: import('../kit/amount.js').Words },
  *   format: (value: any, spec: FieldSpec) => string, equal: (a: any, b: any, spec: FieldSpec) =>
  *   boolean, wire: (value: any, spec: FieldSpec) => any }} FieldType
  */
@@ -31,7 +31,7 @@ const same = (/** @type {any} */ a, /** @type {any} */ b) => a === b;
 const asIs = (/** @type {any} */ v) => v;
 const text = (/** @type {any} */ v) => (v == null ? '' : String(v));
 
-/** @param {RegExp} shape @param {string} hint @param {(t: string) => any} [read] */
+/** @param {RegExp} shape @param {import('../kit/amount.js').Words} hint @param {(t: string) => any} [read] */
 function shaped(shape, hint, read = asIs) {
   return /** @type {FieldType} */ ({
     parse: (t) => (shape.test(t.trim()) ? { value: read(t.trim()) } : { error: hint }),
@@ -51,7 +51,7 @@ function decimal(places) {
       const m = /^[+-]?\d+(?:\.(\d*))?$/.exec(s);
       if (!m) {
         return {
-          error: places === 2 ? msg.text('draft-amount-unread') : msg.text('draft-number-unread'),
+          error: places === 2 ? msg.said('draft-amount-unread') : msg.said('draft-number-unread'),
         };
       }
       if (places !== null && (m[1] || '').length > places) {
@@ -95,16 +95,16 @@ export const TYPES = {
       t,
     ) => (t === 'true' || t === 'false'
       ? { value: t === 'true' }
-      : { error: msg.text('draft-bool-unread') }),
+      : { error: msg.said('draft-bool-unread') }),
     format: (v) => (v ? 'true' : 'false'),
     equal: same,
     wire: asIs,
   },
-  date: shaped(/^\d{4}-\d{2}-\d{2}$/, msg.text('draft-date-unread')),
-  month: shaped(/^\d{4}-\d{2}$/, msg.text('draft-month-unread')),
+  date: shaped(/^\d{4}-\d{2}-\d{2}$/, msg.said('draft-date-unread')),
+  month: shaped(/^\d{4}-\d{2}$/, msg.said('draft-month-unread')),
   choice: {
     parse: (t, spec) =>
-      (spec.choices || []).includes(t) ? { value: t } : { error: msg.text('draft-not-listed') },
+      (spec.choices || []).includes(t) ? { value: t } : { error: msg.said('draft-not-listed') },
     format: text,
     equal: same,
     wire: asIs,
@@ -113,7 +113,7 @@ export const TYPES = {
     parse: (t, spec) =>
       isId(t.trim(), spec.prefix || '')
         ? { value: t.trim() }
-        : { error: msg.text('draft-not-an-id') },
+        : { error: msg.said('draft-not-an-id') },
     format: text,
     equal: same,
     wire: asIs,
@@ -123,7 +123,7 @@ export const TYPES = {
     parse: (t, spec) =>
       spec.items?.type === 'text'
         ? { value: t.split(',').map((x) => x.trim()).filter(Boolean) }
-        : { error: msg.text('draft-not-typed') },
+        : { error: msg.said('draft-not-typed') },
     format: (v) => (v || []).join(', '),
     equal(a, b, spec) {
       const item = typeOf(spec.items || { type: 'json' });
@@ -145,7 +145,7 @@ export const TYPES = {
       try {
         return { value: JSON.parse(t) };
       } catch {
-        return { error: msg.text('draft-invalid') };
+        return { error: msg.said('draft-invalid') };
       }
     },
     format: (v) => (v == null ? '' : JSON.stringify(v)),
@@ -160,7 +160,7 @@ export function typeOf(spec) {
   return /** @type {FieldType} */ ({
     parse(input, s) {
       if (String(input ?? '').trim() === '' && (spec.type !== 'text' || s.nullable)) {
-        return s.nullable ? { value: null } : { error: msg.text('draft-required') };
+        return s.nullable ? { value: null } : { error: msg.said('draft-required') };
       }
       return t.parse(String(input), s);
     },
@@ -769,6 +769,9 @@ export class Draft {
   #tick = signal(0);
   /** The questions the last save asked (S12.15.4). @type {any[]} */
   asks = [];
+  /** The questions answered, `{recordId, code, answer}`, and the changes they answered. */
+  #answers = /** @type {any[]} */ ([]);
+  #answeredAt = '';
   /** A refusal that belongs to no record. @type {import('../kit/amount.js').Words | null} */
   formError = null;
   /** Whether the last save was refused for want of the password again (S13.7.2). */
@@ -967,24 +970,34 @@ export class Draft {
     return canonical(this.ops());
   }
 
+  /** A round's answers, beside the earlier ones (S12.15.4). @param {any[]} given */
+  answer(given) {
+    this.#answers = [...this.answers(), ...given];
+    this.#answeredAt = this.fingerprint();
+  }
+
+  /** The answers given: dropped once the draft changes, as they answered other changes. */
+  answers() {
+    if (this.#answeredAt !== this.fingerprint()) this.#answers = [];
+    return this.#answers;
+  }
+
   /**
-   * Save the draft. `confirmAsks` confirms the questions the last save asked, by name.
-   * @param {{ confirmAsks?: boolean }} [o]
+   * Save the draft, with the answers given so far.
    * @returns {Promise<Outcome>}
    */
-  async save(o = {}) {
+  async save() {
     // Nothing is sent while a field holds text that doesn't read: its reason is at the field.
     if (this.records.some((r) => !r.removed && r.unread)) {
       for (const r of this.records) if (!r.removed && r.unread) r.refuseUnread();
-      this.formError = msg.text('draft-marked');
+      this.formError = msg.text('draft-fields-invalid');
       this.refusedSaves++;
       this.#tick.value++;
       return { status: 'refused', message: this.formError };
     }
     const ops = this.ops();
     if (!ops.length) return { status: 'saved', saved: [] };
-    const confirm = o.confirmAsks ? this.asks.map((a) => ({ code: a.code, id: a.id })) : [];
-    const body = { ops, confirm };
+    const body = { ops, confirmation: this.answers() };
     // A retry of the same ops keeps its key, so a lost answer can't save twice (S13.8.8).
     const text = canonical(body);
     if (text !== this.#lastBody || !this.#key) {
@@ -996,12 +1009,13 @@ export class Draft {
     try {
       const answer = await this.post(body, this.#key);
       this.asks = [];
+      this.#answers = [];
       return { status: 'saved', saved: answer?.saved || [] };
     } catch (e) {
       const err = /** @type {any} */ (e);
       if (err?.status === 412) return { status: 'stale' };
-      if (err?.status === 409 && err.code === 'confirm-needed') {
-        this.asks = err.body?.asks || [];
+      if (err?.status === 409 && err.code === 'confirmation-needed') {
+        this.asks = err.body?.confirm || [];
         this.#tick.value++;
         return { status: 'asks', asks: this.asks };
       }

@@ -140,7 +140,7 @@ export function says(k, b) {
   if (!k.chars) return '';
   if (!k.takes.length) return text('chars-no-spaces');
   const w = andWords([...k.takes, ...(b.negative && k.numeric ? ['-'] : [])]);
-  return text('chars-allowed', { allowed: w[0].toLowerCase() + w.slice(1) });
+  return text('value-chars-not-allowed', { allowed: w[0].toLowerCase() + w.slice(1) });
 }
 
 /**
@@ -215,23 +215,23 @@ function bounded(k, b, t, format, now) {
     // A duration's bounds are durations, named as they are typed: "At most 1w." (S12.13).
     const v = Number(k.minutes(t));
     if (b.min != null && v < Number(k.minutes(String(b.min)))) {
-      return text('below-min', { min: String(b.min) });
+      return text('value-below-min', { min: String(b.min) });
     }
     const most = b.max ?? b.atMost;
     if (most != null && v > Number(k.minutes(String(most)))) {
-      return text('above-max', { max: String(most) });
+      return text('value-above-max', { max: String(most) });
     }
     return null;
   }
-  if (t.startsWith('-') && !b.negative) return text('below-min', { min: format(0) });
+  if (t.startsWith('-') && !b.negative) return text('value-below-min', { min: format(0) });
   if (!k.numeric) return null;
   const v = Dec.parse(t.replace('%', ''));
   if (b.above != null && !v.gt(bound(b.above))) {
-    return text('not-above', { above: format(b.above) });
+    return text('value-not-above', { above: format(b.above) });
   }
-  if (b.min != null && v.lt(bound(b.min))) return text('below-min', { min: format(b.min) });
+  if (b.min != null && v.lt(bound(b.min))) return text('value-below-min', { min: format(b.min) });
   const most = b.max ?? b.atMost;
-  if (most != null && v.gt(bound(most))) return text('above-max', { max: format(most) });
+  if (most != null && v.gt(bound(most))) return text('value-above-max', { max: format(most) });
   return null;
 }
 

@@ -109,13 +109,13 @@ def test_closes_are_answered_per_symbol_in_the_plain_shape_with_the_key_in_its_h
         "symbol": "GONE",
         "class": "equity",
         "outcome": "failed",
-        "error": texts.text("source-answered", {"source": "Tiingo", "status": 500}),
-        "reason": "source-answered",
+        "error": texts.text("source-http-refused", {"source": "Tiingo", "status": 500}),
+        "code": "source-http-refused",
         "values": {"source": "Tiingo", "status": 500},
     }
     # An answer its parser cannot read fails that symbol, never the call.
     assert odd["outcome"] == "failed"
-    assert (odd["reason"], odd["values"]) == ("source-unread", {"source": "Tiingo"})
+    assert (odd["code"], odd["values"]) == ("source-unread", {"source": "Tiingo"})
     # A class the source does not serve is one it does not list, and nothing is asked.
     assert btc == {"symbol": "BTC", "class": "crypto", "outcome": "not-listed"}
     assert len(o.asked) == 4
@@ -185,17 +185,17 @@ def test_a_key_is_sent_only_to_the_host_it_is_bound_to(courier, ready, monkeypat
         "symbols": [{"symbol": "VTI", "class": "etf", "from": "2026-10-13", "to": "2026-10-13"}],
     }
     status, out, _ = ask(ready, courier, body)
-    assert status == 403 and out["code"] == "needs-credential" and out["host"] == "api.tiingo.com"
-    assert (out["reason"], out["values"]) == ("price-key-unset", {"source": "Tiingo"})
+    assert status == 403 and out["host"] == "api.tiingo.com"
+    assert (out["code"], out["values"]) == ("price-key-unset", {"source": "Tiingo"})
     courier.store.file("priceKey:tiingo", "api.tiingo.example", "k", SEALED, None)
     status, out, _ = ask(ready, courier, body)
-    assert status == 403 and out["code"] == "needs-credential"
-    assert (out["reason"], out["values"]) == (
+    assert status == 403
+    assert (out["code"], out["values"]) == (
         "price-key-elsewhere",
         {"source": "Tiingo", "bound": "api.tiingo.example", "host": "api.tiingo.com"},
     )
     assert out["bound"] == "api.tiingo.example" and o.asked == []
-    assert courier.last["prices"]["outcome"] == "needs-credential"
+    assert courier.last["prices"]["outcome"] == "price-key-elsewhere"
 
 
 @pytest.mark.parametrize(
@@ -203,18 +203,18 @@ def test_a_key_is_sent_only_to_the_host_it_is_bound_to(courier, ready, monkeypat
     [
         ({"source": "nowhere", "want": "closes", "symbols": []}, "source-unknown"),
         ({"source": 5, "want": "closes"}, "source-unknown"),
-        ({"source": "coinbase", "want": "everything"}, "call-invalid"),
-        ({"source": "tiingo", "want": "quote", "symbols": []}, "call-invalid"),
-        ({"source": "coinbase", "want": "quote", "symbols": []}, "call-invalid"),
-        ({"source": "coinbase", "want": "quote", "symbols": "BTC"}, "call-invalid"),
-        ({"source": "coinbase", "want": "quote", "symbols": ["BTC"]}, "call-invalid"),
+        ({"source": "coinbase", "want": "everything"}, "prices-want-invalid"),
+        ({"source": "tiingo", "want": "quote", "symbols": []}, "source-no-quotes"),
+        ({"source": "coinbase", "want": "quote", "symbols": []}, "prices-symbols-invalid"),
+        ({"source": "coinbase", "want": "quote", "symbols": "BTC"}, "prices-symbols-invalid"),
+        ({"source": "coinbase", "want": "quote", "symbols": ["BTC"]}, "prices-symbols-invalid"),
         (
             {
                 "source": "coinbase",
                 "want": "quote",
                 "symbols": [{"symbol": "x" * 41, "class": "crypto"}],
             },
-            "call-invalid",
+            "prices-symbols-invalid",
         ),
         (
             {
@@ -222,16 +222,19 @@ def test_a_key_is_sent_only_to_the_host_it_is_bound_to(courier, ready, monkeypat
                 "want": "quote",
                 "symbols": [{"symbol": "BTC\n", "class": "crypto"}],
             },
-            "call-invalid",
+            "prices-symbols-invalid",
         ),
-        ({"source": "coinbase", "want": "quote", "symbols": [{"symbol": "BTC"}]}, "call-invalid"),
+        (
+            {"source": "coinbase", "want": "quote", "symbols": [{"symbol": "BTC"}]},
+            "prices-symbols-invalid",
+        ),
         (
             {
                 "source": "coinbase",
                 "want": "quote",
                 "symbols": [{"symbol": "BTC", "class": "Crypto!"}],
             },
-            "call-invalid",
+            "prices-symbols-invalid",
         ),
         (
             {
@@ -239,7 +242,7 @@ def test_a_key_is_sent_only_to_the_host_it_is_bound_to(courier, ready, monkeypat
                 "want": "closes",
                 "symbols": [{"symbol": "BTC", "class": "crypto"}],
             },
-            "call-invalid",
+            "prices-symbols-invalid",
         ),
         (
             {
@@ -249,7 +252,7 @@ def test_a_key_is_sent_only_to_the_host_it_is_bound_to(courier, ready, monkeypat
                     {"symbol": "BTC", "class": "crypto", "from": "2026-10-14", "to": "2026-10-13"}
                 ],
             },
-            "call-invalid",
+            "prices-symbols-invalid",
         ),
         (
             {
@@ -259,7 +262,7 @@ def test_a_key_is_sent_only_to_the_host_it_is_bound_to(courier, ready, monkeypat
                     {"symbol": "BTC", "class": "crypto", "from": "soon", "to": "2026-10-13"}
                 ],
             },
-            "call-invalid",
+            "prices-symbols-invalid",
         ),
         (
             {
@@ -267,7 +270,7 @@ def test_a_key_is_sent_only_to_the_host_it_is_bound_to(courier, ready, monkeypat
                 "want": "quote",
                 "symbols": [{"symbol": "BTC", "class": "crypto"}] * 201,
             },
-            "call-invalid",
+            "prices-symbols-invalid",
         ),
     ],
 )
@@ -347,7 +350,7 @@ def test_an_answer_too_large_or_from_elsewhere_fails_and_is_never_read(courier, 
         {"source": "coinbase", "want": "quote", "symbols": [{"symbol": "btc", "class": "crypto"}]},
     )
     assert out["answers"][0]["outcome"] == "failed"
-    assert (out["answers"][0]["reason"], out["answers"][0]["values"]) == (
+    assert (out["answers"][0]["code"], out["answers"][0]["values"]) == (
         "source-unreached",
         {"source": "Coinbase", "kind": "TooLarge"},
     )
@@ -362,7 +365,7 @@ def test_each_provider_reaches_its_own_hosts_alone(courier, ready, monkeypatch):
         courier,
         {"source": "coinbase", "want": "quote", "symbols": [{"symbol": "btc", "class": "crypto"}]},
     )
-    assert (out["answers"][0]["reason"], out["answers"][0]["values"]) == (
+    assert (out["answers"][0]["code"], out["answers"][0]["values"]) == (
         "source-unreached",
         {"source": "Coinbase", "kind": "Refused"},
     )

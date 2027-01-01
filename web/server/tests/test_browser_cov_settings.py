@@ -326,7 +326,7 @@ def test_a_tax_figure_is_corrected_refused_and_put_back(browser, household):
         wait(page, f'main tr:has(input[aria-label="{one["label"]}"]) .err', problems)
         assert page.locator(
             f'main tr:has(input[aria-label="{one["label"]}"]) .err'
-        ).inner_text() == table.text("invalid-decimal-parsing")
+        ).inner_text() == table.text("input.value-not-number")
         # The year can't change while a change waits.
         expect(page.locator("#f-year")).to_be_disabled()
         box.fill(str(float(one["shipped"]) + 1))
@@ -773,7 +773,7 @@ def test_key_storage_is_tested_and_wrong_phrases_are_refused(browser, household)
     assert page.url.endswith("/ui/settings/keys")
     page.fill(f"{DIALOG} #f-recovery-phrase", WRONG)
     page.locator(DIALOG).get_by_role("button", name="Verify", exact=True).click()
-    wait(page, f'{DIALOG}:has-text("{msg.text("phrase-words-wrong")}")', problems)
+    wait(page, f'{DIALOG} .field:has(#f-recovery-phrase) .err[data-code="phrase-wrong"]', problems)
     page.click(".dialog-x")
     wait(page, DIALOG, problems, state="detached")
     page.get_by_role("button", name="Test", exact=True).click()
@@ -806,7 +806,7 @@ def test_key_storage_is_tested_and_wrong_phrases_are_refused(browser, household)
     page.locator(DIALOG).get_by_role("button", name="Continue", exact=True).click()
     page.fill(f"#f-rotate-word-{numbers[0]}", words[numbers[0] - 1])
     page.get_by_role("button", name="Rotate and Restart").click()
-    wait(page, f'{DIALOG} .notice.bad:has-text("{msg.text("phrase-wrong")}")',
+    wait(page, f'{DIALOG} .notice.bad[data-code~="phrase-wrong"]',
          problems)  # fmt: skip
     # Back goes to the phrase, refused at its field.
     page.get_by_role("button", name="Back").click()

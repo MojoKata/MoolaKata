@@ -8,9 +8,9 @@ writes one way. The invariant:
 
 - a year **closed** (a return filed or accepted, an amended one filed, or the changes waived
   with *No amendment needed*): a write a person makes is refused, the year's gains as they
-  were, until confirmed (`closed-year`); confirmed, or made by no one who can be asked (a file
-  imported in the background), the book lists by how much the gains moved since filing,
-  exactly the move;
+  were, until confirmed (`question.filed-gains-changed`); confirmed, or made by no one who can
+  be asked (a file imported in the background), the book lists by how much the gains moved
+  since filing, exactly the move;
 - a year **open** (no return filed, or an amended one being prepared): nothing is asked and
   nothing is listed.
 
@@ -28,7 +28,7 @@ from conftest import make_user, sign_in
 from edits import change, create, make, plain, remove, saved
 from test_accounts import upload
 
-from moolakata import clock, words
+from moolakata import clock, questions, words
 from moolakata.ids import SYSTEM
 
 T0 = dt.datetime(2026, 6, 15, 15, 0, tzinfo=dt.UTC)
@@ -133,9 +133,9 @@ def _asked(r) -> bool:
     if r.status_code != 409:
         return False
     body = r.json()
-    if body.get("code") == "confirm-needed":
-        return any(a["code"] == "closed-year" for a in body["asks"])
-    return body.get("code") == "closed-year"
+    if body.get("code") == "confirmation-needed":
+        return any(a["code"] == "question.filed-gains-changed" for a in body["confirm"])
+    return body.get("code") == "question.filed-gains-changed"
 
 
 # ---------- the ways of writing: each makes its change, confirmed or not ----------
@@ -259,8 +259,8 @@ def test_a_filed_years_gains_move_only_asked_and_recorded(world, way, state):
         assert _asked(r), (r.status_code, r.text)
         j = r.json()
         said = (
-            plain({"text": j["asks"][0]["message"]})
-            if "asks" in j
+            plain({"text": j["confirm"][0]["text"]})
+            if "confirm" in j
             else plain({"text": j["detail"]})
         )
         assert "realized gains of 2025 by " in said, said
@@ -301,8 +301,9 @@ def test_a_difference_no_write_made_is_listed(world):
 
 def test_a_route_outside_the_save_refuses_until_its_request_confirms(server):
     # S2.8.2 for a route outside the save: John accepting a joint 2025 book whose return was
-    # filed brings his sales into it. Refused with 409 closed-year, naming the year, until the
-    # request says it is confirmed (the browser sends it again so once the person agrees).
+    # filed brings his sales into it. Refused with 409 confirmation-needed, its question
+    # naming the year, until the request answers it by its header (the browser sends it again
+    # so once the person confirms).
     from moolakata.store.commit_checks import HEADER
 
     clock.fix(T0)
@@ -324,9 +325,17 @@ def test_a_route_outside_the_save_refuses_until_its_request_confirms(server):
         _ok(make(a, "Filng", bookId=book["id"], jurisdiction="federal", form="1040",
                  progress="filed", filedOn="2026-04-10"))  # fmt: skip
         r = b.post(f"/ui/api/tax-books/{book['id']}/accept")
-        assert r.status_code == 409 and r.json()["code"] == "closed-year", r.text
-        assert r.json()["years"] == [2025] and r.json()["confirm"] == "Change it anyway"
-        r = b.post(f"/ui/api/tax-books/{book['id']}/accept", headers={HEADER: "closed-year"})
+        assert r.status_code == 409 and r.json()["code"] == "confirmation-needed", r.text
+        (ask,) = r.json()["confirm"]
+        assert (ask["code"], ask["answers"][0]["code"]) == (
+            "question.filed-gains-changed",
+            "answer.change-them",
+        )
+        assert r.json()["years"] == [2025]
+        r = b.post(
+            f"/ui/api/tax-books/{book['id']}/accept",
+            headers={HEADER: "question.filed-gains-changed"},
+        )
         assert r.status_code == 200, r.text
         p = _ok(a.get(f"/ui/api/tax-books/{book['id']}/panels")).json()
         (listed,) = [plain(i["text"]) for i in p["issues"] if i["kind"] == "changed-after-filing"]
@@ -387,22 +396,28 @@ def test_a_closed_years_question_is_asked_of_the_whole_save_once_its_others_are_
     ]  # fmt: skip
 
     def send(confirm=()):
-        return w.a.post("/ui/api/save", json={"ops": ops, "confirm": list(confirm)})
+        return w.a.post("/ui/api/save", json={"ops": ops, "confirmation": list(confirm)})
 
     r = send()
-    assert asked(r) == ["reconciled-period"]
-    confirm = [{"code": x["code"], "id": x["id"]} for x in r.json()["asks"]]
+    assert asked(r) == ["question.reconciled-changed"]
+    confirm = [
+        {"recordId": x["recordId"], "code": x["code"], "answer": x["answers"][0]["code"]}
+        for x in r.json()["confirm"]
+    ]
     r = send(confirm)
-    assert asked(r) == ["closed-year"]
+    assert asked(r) == ["question.filed-gains-changed"]
     # IBM's sale gains $10 more and MSFT's $50: the question names both.
-    ask = r.json()["asks"][0]
-    assert "realized gains of 2025 by +$60.00" in ask["message"], r.text
+    ask = r.json()["confirm"][0]
+    assert "realized gains of 2025 by +$60.00" in ask["text"], r.text
     # The year's move is data beside the words, its own piece of an entry of the list, which
     # the screen draws as an amount (S12.3, S17.3.11).
     [move] = ask["values"]["moves"]
-    assert (move["code"], move["values"]) == ("said-year-move", {"year": 2025, "move": 60})
+    assert (move["code"], move["values"]) == ("entry.year-move", {"year": 2025, "move": 60})
     assert {"value": "move", "text": "+$60.00", "type": "money", "style": "signed"} in move["parts"]
-    confirm += [{"code": x["code"], "id": x["id"]} for x in r.json()["asks"]]
+    confirm += [
+        {"recordId": x["recordId"], "code": x["code"], "answer": x["answers"][0]["code"]}
+        for x in r.json()["confirm"]
+    ]
     _ok(send(confirm))
     assert w.gains() - before == w.listed() == Decimal(60)
 
@@ -465,27 +480,22 @@ def test_a_book_closes_its_year_by_a_live_federal_return_filed_and_no_amendment_
 
 
 def test_a_closed_years_question_names_each_years_move_and_why_to_close_an_account_instead():
-    """S2.8.2: the save's question and a route's refusal name each year's move, in year order,
-    its amount as data (S12.3), and, only when the write deletes an account, that closing it
-    keeps its history."""
-    from moolakata.said import Said
+    """S2.8.2: the question names each year's move, in year order, its amount as data (S12.3),
+    and, only when the write deletes an account, that closing it keeps its history."""
+    from moolakata.errors import Problem
     from moolakata.taxes import closed
 
-    moves = {2025: Decimal("60"), 2024: Decimal("-50")}
     entries = [
-        words.entry("said-year-move", year=2024, move=Decimal(-50)),
-        words.entry("said-year-move", year=2025, move=Decimal(60)),
+        words.entry("entry.year-move", year=2024, move=Decimal(-50)),
+        words.entry("entry.year-move", year=2025, move=Decimal(60)),
     ]
     for deleted in (False, True):
         values = {"moves": entries, "n": 2, "deleted": "yes" if deleted else "no"}
-        assert closed.question(moves, deleted) == Said("said-closed-question", values)
-        assert closed.refusal(moves, deleted) == values
-    said = closed.question(moves, True).plain()
-    assert said.startswith("It changes the realized gains of 2024 by −$50.00 and 2025 by +$60.00")
-    assert said.endswith(
-        "To keep them, close the account instead: a closed account keeps its history."
-    )
-    assert "close the account" not in closed.question(moves, False).plain()
+        extra = {"moves": {"2025": "60", "2024": "-50"}, "accountDeleted": deleted}
+        assert closed.values_of(Problem(409, "confirmation-needed", extra=extra)) == values
+        said = words.text(closed.CODE, values)
+        assert said.startswith("Change the realized gains of 2024 by −$50.00 and 2025 by +$60.00")
+        assert ("close the account instead" in said) == deleted
 
 
 def test_a_books_closing_return_is_its_latest_amendment_filed_else_its_latest_original(unscoped):
@@ -683,9 +693,9 @@ def test_a_difference_from_the_gains_as_filed_is_by_account_after_the_books_own_
         s.rollback()
 
 
-def test_a_closed_years_question_offers_the_button_its_write_named(world):
-    """S2.8.2: the dialog offers to make the change anyway, *Change it anyway*, or the words
-    the write named (a statement's review: *Import anyway*)."""
+def test_a_closed_years_question_offers_the_answer_its_write_named(world):
+    """S2.8.2: the question offers to make the change, `answer.change-them`, or the answer the
+    write named (a statement's review: `answer.import-it`)."""
     from moolakata.errors import Problem
     from moolakata.store.entities.accounts import Transaction
     from moolakata.taxes import closed
@@ -693,23 +703,26 @@ def test_a_closed_years_question_offers_the_button_its_write_named(world):
     w = world
     w.state("filed")
     jane = w.a.get("/ui/api/session").json()["user"]["id"]
-    for named, offered in ((None, "Change it anyway"), ("Import anyway", "Import anyway")):
+    for named, offered in ((None, "answer.change-them"), ("answer.import-it", "answer.import-it")):
         with pytest.raises(Problem) as e, w.server.db.tx(user=jane) as s:
             if named:
                 closed.label(s, named)
             s.get(Transaction, w.sale["MSFT"]["id"]).amount = Decimal("800.00")
-        assert (e.value.status, e.value.code) == (409, "closed-year")
-        assert e.value.extra["confirm"] == offered
+        assert (e.value.status, e.value.code) == (409, "confirmation-needed")
+        (ask,) = e.value.extra["confirm"]
+        assert [a["code"] for a in ask["answers"]] == [offered]
 
 
 def test_a_routes_refusal_names_the_move_its_amounts_and_to_close_a_deleted_account_instead(
     world,
 ):
     """S2.8.2: a write outside the save that moves a filed year's gains is refused with 409
-    `closed-year`: its words, the years and each one's move, the amounts as data (S12.3), the
-    button, and, as the write deletes an account, that closing it keeps its history."""
+    `confirmation-needed`: its question's words, the years and each one's move, the amounts as
+    data (S12.3), its answer, and, as the write deletes an account, that closing it keeps its
+    history."""
     from moolakata.errors import Problem
     from moolakata.store.entities.accounts import Account
+    from moolakata.taxes import closed
 
     w = world
     w.state("filed")
@@ -717,17 +730,13 @@ def test_a_routes_refusal_names_the_move_its_amounts_and_to_close_a_deleted_acco
     with pytest.raises(Problem) as e, w.server.db.tx(user=jane) as s:
         s.get(Account, w.acct["Second"]["id"]).mark_deleted(jane)
     p = e.value
-    assert (p.status, p.code) == (409, "closed-year")
-    moves = [words.entry("said-year-move", year=2025, move=Decimal("-200.00"))]
-    assert p.values == {"moves": moves, "n": 1, "deleted": "yes"}
-    assert p.detail == words.text("closed-year", p.values)
-    assert p.detail.startswith("This changes the realized gains of 2025 by −$200.00, a year")
-    assert p.extra == {
-        "years": [2025],
-        "moves": {"2025": "-200.00"},
-        "accountDeleted": True,
-        "confirm": "Change it anyway",
-    }
+    assert (p.status, p.code) == (409, "confirmation-needed")
+    moves = [words.entry("entry.year-move", year=2025, move=Decimal("-200.00"))]
+    values = {"moves": moves, "n": 1, "deleted": "yes"}
+    (ask,) = p.extra.pop("confirm")
+    assert ask == questions.asked("", closed.CODE, values, ("answer.change-them",))
+    assert ask["text"].startswith("Change the realized gains of 2025 by −$200.00, a year")
+    assert p.extra == {"years": [2025], "moves": {"2025": "-200.00"}, "accountDeleted": True}
 
 
 def test_a_confirmed_move_is_recorded_on_each_book_it_moved_by_its_writer(world):

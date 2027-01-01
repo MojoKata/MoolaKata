@@ -83,7 +83,7 @@ class Couple:
                        "basis8606": {self.uid[owner]: f"{k * 50}.00"}}  # fmt: skip
             c = self.c[owner]
             _ok(make(c, "Filng", bookId=b["id"], jurisdiction="federal", form="1040",
-                     progress="filed", filedOn="2026-04-10", carried=figures))  # fmt: skip
+                     progress="filed", filedOn="2026-02-27", carried=figures))  # fmt: skip
             issuer = f"Issuer {k}"
             _ok(make(c, "TxDoc", bookId=b["id"], form="1099-INT", issuer=issuer))
             # A child of the book's own, copied a year older when the next book starts from it.
@@ -198,7 +198,7 @@ def test_a_joint_return_carries_each_filers_8606_basis_and_no_one_elses(server, 
     c = w.c["jane"]
     a_id, b_id = w.uid["jane"], w.uid["john"]
     _ok(make(c, "Filng", bookId=b["id"], jurisdiction="federal", form="1040", progress="filed",
-             filedOn="2026-04-10", carried={"basis8606": {a_id: "6500", b_id: "0"}}))  # fmt: skip
+             filedOn="2026-02-27", carried={"basis8606": {a_id: "6500", b_id: "0"}}))  # fmt: skip
     make_user(server, "bart")
     bart = sign_in(server, "bart").get("/ui/api/session").json()["user"]["id"]
     r = make(c, "Filng", bookId=b["id"], jurisdiction="state", place="Utah", form="TC-40",

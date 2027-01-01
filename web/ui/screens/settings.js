@@ -3,7 +3,7 @@
 import * as msg from '../kit/words.js';
 import { useEffect, useState } from 'preact/hooks';
 import { html } from '../app/html.js';
-import { said } from '../kit/amount.js';
+import { plainSaid, said } from '../kit/amount.js';
 import { dev } from '../app/config.js';
 import { api } from '../api/client.js';
 import { useApi, useSubmit } from '../app/hooks.js';
@@ -24,6 +24,7 @@ import {
   FormError,
   Input,
   KEPT_FIRST,
+  Refusal,
   Select,
   SpinInput,
   Switch,
@@ -258,7 +259,7 @@ function Plain({ section }) {
                   ? html`<button type="button" class="btn sm" onClick=${remove}>Remove</button>`
                   : null}</div>
               ${pickErr || (image && avErr)
-                ? html`<div class="err">${said(pickErr || avErr)}</div>`
+                ? html`<${Refusal} error=${pickErr || avErr} />`
                 : null}</div>
             ${image ? null : html`
               <div class="row">
@@ -328,7 +329,7 @@ function Plain({ section }) {
         <${SwitchRow} label="Sign-up" on=${f.signupEnabled}
           onChange=${(/** @type {boolean} */ x) => setF({ ...f, signupEnabled: x })} />
         ${errAt(e, 'signupEnabled')
-          ? html`<div class="err">${said(errAt(e, 'signupEnabled'))}</div>`
+          ? html`<${Refusal} error=${errAt(e, 'signupEnabled')} />`
           : null}
         <${Field} label="Allowed email domains" id="signup-domains" error=${errAt(
           e,
@@ -586,7 +587,9 @@ const sourceColumns = (rows, fmt, change, remove, reload, courier) => [
     width: 200,
     cell: (/** @type {any} */ src) =>
       html`<span class="small dim">${src.lastRunAt ? ago(src.lastRunAt) : 'not yet'}${
-        src.lastError ? html`<div style=${{ color: 'var(--deny)' }}>${src.lastError}</div>` : null
+        src.lastError
+          ? html`<div style=${{ color: 'var(--deny)' }}>${said(src.lastError)}</div>`
+          : null
       }</span>`,
   },
   {
@@ -889,7 +892,7 @@ function FigureTable({ rows, f, help, label = (r) => r.label }) {
                 <input class="in num" style=${{ maxWidth: '200px' }} data-help=${help}
                   aria-label=${label(r)} value=${f.shown(r)}
                   onInput=${(/** @type {any} */ ev) => f.type(r, ev.currentTarget.value)} />
-              `}${error ? html`<div class="err">${said(error)}</div>` : null}</td>
+              `}${error ? html`<${Refusal} error=${error} />` : null}</td>
           </tr>
         `;
       })}</tbody>
@@ -1191,7 +1194,7 @@ function EmailSection() {
           <h3 data-help="outbox">Outbox</h3>
           <${ListGrid} label="Outbox" name="outbox" rows=${v.outbox}
             rowKey=${(/** @type {any} */ m) => m.id} empty="Nothing in the outbox"
-            columns=${outboxColumns(fmt, v.courier, openKept)} />
+            columns=${outboxColumns(fmt, plainSaid(v.courier), openKept)} />
         </div>
       `
       : null}
@@ -1226,7 +1229,8 @@ function KeptEmailDialog({ close, m, text }) {
  * @param {(m: any) => Promise<void>} open
  */
 function outboxColumns(fmt, away, open) {
-  const state = (/** @type {any} */ m) => {
+  const state = (/** @type {any} */ row) => {
+    const m = { ...row, error: plainSaid(row.error) };
     if (m.state === 'kept') {
       const why = m.written
         ? 'Kept: no SMTP host is set. Courier wrote it, as it would go; open it to pass its link on.'

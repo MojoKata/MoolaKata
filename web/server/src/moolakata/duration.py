@@ -17,6 +17,9 @@ PART = re.compile(r"\s*(\d+)\s*([a-zA-Z]+)\s*")
 # The longest a duration is (S12.13): a pause, the one asked for, ends on its own within a
 # year (S11.7.2).
 LONGEST = dt.timedelta(weeks=52)
+# The bounds a refusal names, durations in seconds, said as they are typed (S17.3.11).
+TOO_SHORT = {"least": 60}
+TOO_LONG = {"most": int(LONGEST.total_seconds())}
 
 
 class DurationError(ValueError):
@@ -45,17 +48,17 @@ def parse(text: str) -> dt.timedelta:
         if at == last:
             raise DurationError("duration-unit-twice", {"unit": unit})
         if at < last:
-            raise DurationError("duration-order")
+            raise DurationError("duration-units-out-of-order")
         last = at
         try:
             total += int(m.group(1)) * UNITS[unit]
         except OverflowError, ValueError:  # past what a timedelta, or an int, holds
-            raise DurationError("duration-too-long") from None
+            raise DurationError("duration-too-long", TOO_LONG) from None
         pos = m.end()
     if total <= dt.timedelta(0):
-        raise DurationError("duration-too-short")
+        raise DurationError("duration-too-short", TOO_SHORT)
     if total > LONGEST:
-        raise DurationError("duration-too-long")
+        raise DurationError("duration-too-long", TOO_LONG)
     return total
 
 

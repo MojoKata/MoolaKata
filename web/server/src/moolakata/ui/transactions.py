@@ -549,9 +549,9 @@ def _check(
         # A difference accepted as an adjustment says why (S1.11.4).
         errors.append(FieldError("memo", "note-required"))
     elif kind_sent and kind in CORPORATE_KINDS:
-        errors.append(FieldError("kind", "corporate-kind"))
+        errors.append(FieldError("kind", "kind-corporate-elsewhere"))
     elif kind_sent and kind in OPTION_KINDS:
-        errors.append(FieldError("kind", "option-kind"))
+        errors.append(FieldError("kind", "kind-option-elsewhere"))
     if kind_sent:
         if (kind in INSTRUMENT_KINDS or kind == "foreign-tax") and not investing:
             errors.append(FieldError("kind", "kind-needs-investing-trades"))
@@ -561,7 +561,7 @@ def _check(
         elif kind != "transfer" and atypes.GROUPS[account_type] == "physical-assets":
             # An item carries its purchase, improvements and sale; the account takes only the
             # transfers that pay for or are paid by them (S1.10).
-            errors.append(FieldError("kind", "kind-on-item"))
+            errors.append(FieldError("kind", "kind-item-elsewhere"))
     if trade_sent and kind in QUANTITY_KINDS:
         # Each missing is refused at its own field, both when both are (R3.11, S12.15.4); a
         # symbol typed blank is the symbol's own refusal (`_instrument`), not a gap here.
@@ -581,7 +581,7 @@ def _check(
             [f for f, kinds in KIND_FIELDS.items() if kind in kinds],
         )
     if kind == "foreign-tax" and body.amount is not None and body.amount > 0:
-        errors.append(FieldError("amount", "amount-sign"))
+        errors.append(FieldError("amount", "amount-not-negative"))
     if body.categoryId:
         cat = s.get(Category, body.categoryId)
         if cat is None or cat.deleted:
@@ -713,13 +713,6 @@ def _write_lots(ctx, t: Transaction, rows: list[LotRow]) -> None:
         lot.mark_deleted(ctx.caller.id)
 
 
-# A sale's method as its question says it (S2.3); specific identification with nothing picked
-# goes first in.
-METHOD_WORDS = {"fifo": "first in, first out", "lifo": "last in, first out",
-                "hifo": "highest cost first", "average": "at their average cost",
-                "specific": "first in, first out"}  # fmt: skip
-
-
 def _picks_dropped(ctx, held: dict[str, Decimal], gone: set[str], t: Transaction) -> None:
     """Sales' picks of the trade's lots that a change can't keep, a lot `gone` or holding
     less than was picked (`held`, its shares to come): asked first, naming the sale and what
@@ -738,13 +731,12 @@ def _picks_dropped(ctx, held: dict[str, Decimal], gone: set[str], t: Transaction
         return
     sale = ctx.s.get(Transaction, dropped[0].saleId)
     inst = ctx.s.get(Instrument, sale.instrumentId)
-    when = f"{sale.date:%b} {sale.date.day}, {sale.date.year}"
-    method = METHOD_WORDS[sale.lotMethod]  # a sale carries its method (the table's check)
     ctx.ask(
-        "picks-dropped",
-        f"The sale of {abs(sale.quantity).normalize():f} {options.shown(inst.symbol)} on {when} "
-        "picks lots of"
-        f" this trade: its picks go, and it takes its lots {method}.",
+        "question.picks-dropped",
+        quantity=f"{abs(sale.quantity).normalize():f}",
+        symbol=options.shown(inst.symbol),
+        date=sale.date,
+        method=sale.lotMethod,
     )
     for p in dropped:
         p.mark_deleted(ctx.caller.id)
@@ -830,7 +822,7 @@ def _editable(s: Session, c: Caller, txn_id: str, version: int) -> tuple[Transac
     """A transaction the caller writes, at the version they read."""
     t = s.get(Transaction, txn_id)
     if t is None or t.deleted:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     a, held = access.account(s, c.id, t.accountId, "write")
     if t.version != version:
         raise stale(shape(s, c.id, [t], {a.id: held})[0])
@@ -843,7 +835,7 @@ def get_transaction(txn_id: str, request: Request, c: Caller = Depends(caller)):
     with server(request).db.read(user=c.id) as s:
         t = s.get(Transaction, txn_id)
         if t is None or t.deleted:
-            raise Problem(404, "not-found")
+            raise Problem(404, "resource-not-found")
         return _read_one(s, c, t)
 
 
@@ -901,15 +893,19 @@ def _fixed_refusal(s: Session, t: Transaction, what: str) -> tuple[str, dict] | 
     changed, of what, then why (R3.11), as its code and values; None for a transaction typed
     or read as it is."""
     if t.kind in CORPORATE_KINDS:
-        return "made-by-an-action", {"what": what}
+        return "transaction-from-action-fixed", {"what": what}
     if t.reinvestmentId:
         # The income row, named as the row the person sees: a dividend, or a sweep's interest
         # (`_reinvested`).
         row = "interest" if t.kind == "interest" else "dividend"
-        return "made-by-reinvestment", {"row": row, "what": what, "with": _reinvestment(s, t)}
+        return "row-from-reinvestment-fixed", {
+            "row": row,
+            "what": what,
+            "with": _reinvestment(s, t),
+        }
     end = s.get(Transaction, t.optionTransactionId) if t.optionTransactionId else None
     if end is not None and end.kind in ("assign", "exercise"):
-        return "made-by-an-ending", {"what": what, "with": _ending(s, end)}
+        return "trade-from-ending-fixed", {"what": what, "with": _ending(s, end)}
     return None
 
 
@@ -992,7 +988,7 @@ def _change(ctx, t: Transaction, a: Account, body: TxnRecord, sent: set[str]) ->
         if "costBasis" in sent:
             # Its basis is its lots' (S2.2): typed one by one, each takes its own.
             if len(live) != 1 or not live[0].acquiredMissing:
-                raise refuse("costBasis", "basis-on-lots")
+                raise refuse("costBasis", "basis-not-on-lots")
             live[0].costBasis, live[0].basisMissing = body.costBasis, body.costBasis is None
             changed.append("costBasis")
     if {"kind", "amount", "date", "dividendType"} & set(changed):
@@ -1055,7 +1051,7 @@ def delete_txn(ctx, t: Transaction, a: Account) -> None:
             action.mark_deleted(c.id)
     end = s.get(Transaction, t.optionTransactionId) if t.optionTransactionId else None
     if end is not None and end.kind in ("assign", "exercise") and not end.deleted:
-        raise refuse(None, "made-by-an-assignment", ending=_ending(s, end))
+        raise refuse(None, "trade-from-assignment-fixed", ending=_ending(s, end))
     if t.kind in ("assign", "exercise"):
         # Its stock trades and the deliverable's cash go with it (S3.4); the dialog asks.
         for leg in s.scalars(
@@ -1098,9 +1094,9 @@ def delete_txn(ctx, t: Transaction, a: Account) -> None:
 
 def _checked(body: Ticked) -> None:
     if body.result is not None and body.ids:
-        raise refuse("ids", "ids-or-result", 400)
+        raise refuse("ids", "rows-or-result-not-both", 400)
     if len(body.ids) > 1000:
-        raise refuse("ids", "too-many")
+        raise refuse("ids", "rows-too-many")
 
 
 def _ticked(s: Session, c: Caller, body: Ticked):
@@ -1203,7 +1199,7 @@ def both_real(txn_id: str, request: Request, c: Caller = Depends(caller)):
     with server(request).db.tx(user=c.id) as s:
         t = s.get(Transaction, txn_id)
         if t is None or t.deleted:
-            raise Problem(404, "not-found")
+            raise Problem(404, "resource-not-found")
         a, held = access.account(s, c.id, t.accountId, "write")
         txns = list(
             s.scalars(
@@ -1233,7 +1229,7 @@ def keep_off_chain(
         # Keeping it changes no figure, so a reconciled period isn't asked about.
         t, a, held = _editable(s, c, txn_id, version)
         if t.offChainAt is None:
-            raise refuse(None, "on-chain")
+            raise refuse(None, "transaction-on-chain-fixed")
         t.offChainAt, t.offChainMissedAt, t.offChainKeptAt = None, None, clock.now()
         s.flush()
         return shape(s, c.id, [t], {a.id: held})[0]
@@ -1356,7 +1352,7 @@ def _set_left_out(s: Session, c: Caller, t: Transaction, was: list[str], now: li
             errors.append(FieldError("leftOutOf", "budget-unknown"))
             continue
         if t.accountId not in budgets.account_ids(s, b, c.id, t.date):
-            errors.append(FieldError("leftOutOf", "not-in-budget", {"name": b.name}))
+            errors.append(FieldError("leftOutOf", "budget-not-counting", {"name": b.name}))
             continue
         row = s.get(BudgetLeaveOut, (b.id, t.id))
         if out and row is None:
@@ -1381,11 +1377,7 @@ def _reconciled(ctx, t: Transaction) -> None:
     r = ctx.s.get(Reconciliation, t.reconciliationId) if t.reconciliationId else None
     if r is not None and r.finishedAt is not None:
         a = ctx.s.get(Account, t.accountId)
-        when = f"{r.statementDate:%b} {r.statementDate.day}, {r.statementDate.year}"
-        ctx.ask(
-            "reconciled-period",
-            f"It is in a reconciled period of {a.name} (statement of {when}).",
-        )
+        ctx.ask("question.reconciled-changed", account=a.name, statement=r.statementDate)
 
 
 def _parts_add_up(ctx, t: Transaction) -> None:
@@ -1429,7 +1421,7 @@ def _deductible_fits(s: Session, t: Transaction, parts: list[Split]) -> None:
     if a.type != "ira" or moves.classify(s, t, a) != "employee":
         refuse_all(not_of_kind({"deductible": True}))
     if parts and t.deductible is not None:
-        raise refuse("deductible", "deductible-on-parts")
+        raise refuse("deductible", "deductible-not-on-parts")
 
 
 def _txn_create(ctx, record_id: str, body: TxnRecord) -> None:
@@ -1504,7 +1496,7 @@ def _stays_given(ctx, t: Transaction) -> None:
         with scoping.as_server(ctx.s, "whether a budget gives any of it (S7.10.5)", False) as srv:
             given = reserves.given_of(srv, t.id)
         if given:
-            raise refuse("amount", "amount-given")
+            raise refuse("amount", "amount-given-in-budget")
 
     ctx.verify(f"stays-given:{t.id}", check)
 
@@ -1523,7 +1515,7 @@ def _transfer_with(ctx, t: Transaction, other_id: str) -> None:
         if other.transferId not in (None, t.id) and other.id not in made:
             raise refuse("transferWithId", "transfer-taken")
         if other.accountId == t.accountId or other.instrumentId or t.instrumentId:
-            raise refuse("transferWithId", "not-a-transfer")
+            raise refuse("transferWithId", "transaction-not-transfer")
         if other.amount != -t.amount:
             raise refuse("amount", "halves-differ")
         repo.unlink_transfer(ctx.s, t)
@@ -1538,7 +1530,7 @@ def _txn_editable(ctx, record_id: str) -> Transaction:
     they write; anything else needs the account's write (checked by the update)."""
     t = ctx.s.get(Transaction, record_id)
     if t is None or t.deleted:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     access.account(ctx.s, ctx.caller.id, t.accountId)
     return t
 
@@ -1698,7 +1690,7 @@ def _reinvested(ctx, t: Transaction) -> None:
     if t.amount > 0:
         # The buy is money out, and the income what it spent: a reinvestment bringing cash in
         # would be income below none (R3.11).
-        raise refuse("amount", "reinvestment-sign")
+        raise refuse("amount", "reinvestment-amount-not-negative")
     inst = s.get(Instrument, t.instrumentId) if t.instrumentId else None
     interest = inst is not None and inst.instrumentClass == "cash"
     kind = "interest" if interest else "dividend"
@@ -1746,7 +1738,7 @@ def _split_txn(ctx, txn_id: str) -> tuple[Transaction, Account]:
     t = ctx.s.get(Transaction, txn_id)
     a, _ = access.account(ctx.s, ctx.caller.id, t.accountId, "write")
     if t.instrumentId:
-        raise refuse("transactionId", "split-trade")
+        raise refuse("transactionId", "split-transaction-is-trade")
     return t, a
 
 
@@ -1786,7 +1778,7 @@ def _split_create(ctx, record_id: str, body: SplitRecord) -> None:
 def _split_editable(ctx, record_id: str) -> Split:
     sp = ctx.s.get(Split, record_id)
     if sp is None or sp.deleted:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     _split_txn(ctx, sp.transactionId)
     return sp
 
@@ -1873,7 +1865,7 @@ def _picks_fit(ctx, t: Transaction, a: Account) -> None:
         )
         if picks and _rest_by(t.lotMethod, ctx.s.get(Instrument, t.instrumentId)) == "average":
             # A fund's or coin's shares sold at average cost are one pool: none to pick (S2.3).
-            raise refuse("lotId", "picks-averaged")
+            raise refuse("lotId", "lot-pick-unsupported")
         if sum((p.quantity for p in picks), Decimal(0)) > abs(t.quantity or 0):
             raise refuse("quantity", "picks-over")
         held = {c.lotId: c.quantity for c in lot_choices(ctx.s, a, t.date, t.id)}
@@ -1901,7 +1893,7 @@ def _pick_create(ctx, record_id: str, body: LotPickRecord) -> None:
 def _pick_editable(ctx, record_id: str) -> LotPick:
     p = ctx.s.get(LotPick, record_id)
     if p is None or p.deleted:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     _pick_sale(ctx, p.saleId)
     return p
 

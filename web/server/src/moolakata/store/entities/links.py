@@ -21,7 +21,9 @@ class Link(Record):
     approvedById: str | None = None
     approvedAt: dt.datetime | None = None
     lastOkAt: dt.datetime | None = None
-    lastError: str | None = None
+    lastErrorCode: str | None = None
+    lastErrorValues: str = "{}"
+    lastErrorText: str | None = None
     failingSince: dt.datetime | None = None
     peerVersion: str | None = None
     peerBuild: str | None = None
@@ -50,7 +52,9 @@ class Link(Record):
     peerCertOffered: str | None = None
     ownCertTold: str | None = None
     brokenAt: dt.datetime | None = None
-    refusal: str | None = None
+    refusalCode: str | None = None
+    refusalValues: str = "{}"
+    refusalText: str | None = None
     peerRefusal: str | None = None
     releasePickId: str | None = None
     releasePickedAt: dt.datetime | None = None
@@ -103,7 +107,9 @@ class LinkFile(Kept):
     listedUpTo: int | None = None
     missedAt: dt.datetime | None = None
     tries: int = 0
-    error: str | None = None
+    errorCode: str | None = None
+    errorValues: str = "{}"
+    errorText: str | None = None
 
 
 @dataclass(kw_only=True, eq=False)

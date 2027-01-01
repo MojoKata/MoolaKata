@@ -10,7 +10,7 @@ from decimal import Decimal
 
 from sqlalchemy import false, select
 
-from .. import clock
+from .. import clock, words
 from ..courier import client, manage
 from ..courier.client import CourierError
 from ..money import QUANTITY_PLACES
@@ -29,18 +29,22 @@ OLDEST_QUOTE = dt.timedelta(days=31)
 # against the column's (S14.3), so the pattern is the code's alone.
 PRICE = re.compile(r"(\d{1,15})(?:\.(\d+))?")
 LONGEST_HOLD = 86400.0  # a hold past a day is a day: the next daily run asks again
-FAILS_CHECK = "an answer that fails the server's checks"
+FAILS_CHECK = words.entry("reason.price-fails-check")
 OUTCOMES = ("ok", "not-listed", "no-close", "limited", "unasked", "failed")
 
-# Courier's refusals of the call as a whole, in the server's words for Settings (S19.8).
+# Courier's refusals of the call as a whole, by the table's codes for Settings (S19.8).
 WORDS = {
-    "unreachable": "Courier could not be reached",
-    "certificate-mismatch": "Courier shows another certificate than the one paired",
-    "answer-unsigned": "Courier's answer is not signed by its key",
-    "answer-invalid": "Courier's answer cannot be read",
-    "locked": "Courier is locked",
-    "source-unknown": "Courier has no provider for this source: update it",
+    "unreachable": "state.price-courier-unreachable",
+    "certificate-mismatch": "state.courier-certificate",
+    "answer-unsigned": "state.price-courier-unsigned",
+    "answer-invalid": "state.price-courier-invalid",
+    "locked": "state.courier-locked",
+    "source-unknown": "state.price-source-unknown",
 }
+
+
+# Courier holds no key for the source, or one set for another host (courier/protocol.md §7).
+NEEDS_KEY = ("price-key-unset", "price-key-elsewhere")
 
 
 def ready(s) -> bool:
@@ -144,11 +148,12 @@ def _quote(cls: type[TickerSource], entry: dict) -> Intraday | None:
     return Intraday(price, min(at, now))
 
 
-def _error(v) -> str:
-    """A failure as Courier words it, for Settings: one line of its words, kept short."""
+def _error(v) -> dict:
+    """A failure as Courier words it, for Settings: one line of its words, kept short, one
+    value said as it came (S17.3.11)."""
     if not isinstance(v, str) or not v.strip():
-        return "failed in Courier"
-    return " ".join(v.split())[:200]
+        return words.entry("state.price-courier-failed")
+    return words.entry("entry.words", words=" ".join(v.split())[:200])
 
 
 def check(cls: type[TickerSource], want: str, asks: list[Ask], out: dict) -> dict[str, Got]:
@@ -157,7 +162,7 @@ def check(cls: type[TickerSource], want: str, asks: list[Ask], out: dict) -> dic
     asked."""
     answers = out.get("answers")
     if out.get("source") != cls.name or out.get("want") != want or not isinstance(answers, list):
-        raise SourceError(f"Courier's answer for {cls.label} cannot be read")
+        raise SourceError("state.price-answer-unread", label=cls.label)
     by: dict[tuple[str, str], list[Ask]] = {}
     for a in asks:
         by.setdefault((a.symbol, a.cls), []).append(a)
@@ -210,7 +215,7 @@ class CourierAsk:
         with srv.db.read(unscoped="prices.courier: ask") as s:  # pragma: no mutate
             row = manage.paired(s)
             if row is None or row.confirmedAt is None:
-                raise SourceError("waiting for Courier")
+                raise SourceError("state.price-waiting")
             peer = manage.peer(s, row)
         symbols = []
         for a in asks:
@@ -223,7 +228,9 @@ class CourierAsk:
         try:
             out, _ = client.call(srv, peer, "prices", body, read_seconds=ANSWER_SECONDS)
         except CourierError as e:
-            if e.code == "needs-credential":
-                raise SourceError(f"{cls.label}'s key is not in Courier: set it again") from None
-            raise SourceError(WORDS.get(e.code, f"Courier refused ({e.code})")) from None
+            if e.code in NEEDS_KEY:
+                raise SourceError("state.price-key-missing", label=cls.label) from None
+            if e.code in WORDS:
+                raise SourceError(WORDS[e.code]) from None
+            raise SourceError("state.price-courier-refused", code=e.code) from None
         return check(cls, want, asks, out)

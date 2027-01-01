@@ -478,7 +478,7 @@ def stale(current: Any, version: int | None = None) -> Problem:
     if version is None and isinstance(body, dict):
         version = body.get("version")
     extra = {"current": body} if version is None else {"current": body, "version": version}
-    return Problem(412, "stale-version", extra=extra)
+    return Problem(412, "record-version-stale", extra=extra)
 
 
 class Gone(BaseModel):

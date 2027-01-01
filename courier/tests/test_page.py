@@ -128,7 +128,7 @@ def test_its_actions_close_15_minutes_after_it_starts(courier, listening, monkey
     listening.page.clock = lambda: now[0]
     listening.page.opened = 1000.0
     _, _, text = call(listening, "GET", "/")
-    assert texts.text("page-open-for", {"minutes": 15}) in text
+    assert texts.text("page.open-for", {"minutes": 15}) in text
     now[0] += page.WINDOW_SECONDS
     status, _, text = call(listening, "GET", "/")
     assert 'action="/pair"' not in text and "restart it on its host" in text
@@ -201,3 +201,10 @@ def test_each_state_reads_as_a_title(courier, listening, state):
     title = re.search(r"<h2>([^<]+)</h2>", text)[1]
     assert title in {"Courier is not paired", "Courier waits for its server", "Courier"}
     assert "paired · locked" in text if state == "paired" else True
+
+
+def test_words_drawn_as_markup_escape_each_value_and_bold_an_action():
+    """S17.3.11: the page draws the table's pieces, a value escaped as text, an action in bold."""
+    said = {"version": "<b>1</b>", "protocol": 1}
+    assert page.shown_html("page.version-is", said) == "&lt;b&gt;1&lt;/b&gt; · protocol 1"
+    assert "<b>Confirm</b>" in page.shown_html("page.took-next")

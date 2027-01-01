@@ -67,8 +67,8 @@ class Side:
         return {
             ("link", "json"): "/link/v1/ping",
             ("link", "file"): "/link/v1/deliver?file=" + DOCUMENT,
-            ("connector", "json"): "/connector/v1/report",
-            ("connector", "multipart"): "/connector/v1/accounts/Acct_x/files",
+            ("connector", "json"): "/connector/v2/report",
+            ("connector", "multipart"): "/connector/v2/accounts/Acct_x/files",
         }[(self.protocol, body_kind)]
 
     def content_type(self, body_kind: str) -> str:
@@ -91,7 +91,7 @@ class Side:
         h = {
             **signed.headers,
             self.scheme.h("Body-SHA256"): digest or signed.body_hash,
-            self.scheme.h("Protocol"): "1",
+            self.scheme.h("Protocol"): str(self.kind.protocol),
             "Content-Type": self.content_type(body_kind),
         }
         if named is not None:
@@ -351,7 +351,7 @@ def test_a_routes_work_never_holds_the_event_loop(protocol, request, monkeypatch
         path = "/link/v1/exchange"
     else:
         monkeypatch.setattr(connector_manage, "apply_report", held)
-        path = "/connector/v1/report"
+        path = "/connector/v2/report"
     body = b"{}"
     h = side.headers(path, body)
 
@@ -416,7 +416,7 @@ def test_an_address_past_its_limit_is_refused_unsigned_and_a_key_past_its_own_si
     r = link_side.client.post(path, content=body, headers=link_side.headers(path, body))
     assert r.status_code == 429 and not _signed(r, link_side)
     assert r.json()["code"] == "limit"
-    assert (r.json()["reason"], r.json()["values"]) == ("calls-from-address", {"seconds": 60})
+    assert (r.json()["reason"], r.json()["values"]) == ("address-calls-too-many", {"seconds": 60})
     assert r.headers["retry-after"] == "60"
 
 
@@ -593,15 +593,15 @@ def test_a_connectors_calls_record_the_protocol_they_spoke(connector_side):
 
     from moolakata.store.entities.connector import Connector
 
-    srv, path, body = connector_side.srv, "/connector/v1/report", b"{}"
+    srv, path, body = connector_side.srv, "/connector/v2/report", b"{}"
     with srv.db.read(unscoped="test") as s:
-        assert s.scalars(select(Connector.protocol)).one() == 1, "as paired"
+        assert s.scalars(select(Connector.protocol)).one() == 2, "as paired"
     with srv.db.tx(unscoped="test") as s:
         s.scalars(select(Connector)).one().protocol = None
     r = connector_side.client.post(path, content=body, headers=connector_side.headers(path, body))
     assert r.status_code == 200, r.text
     with srv.db.read(unscoped="test") as s:
-        assert s.scalars(select(Connector.protocol)).one() == 1, "as reported"
+        assert s.scalars(select(Connector.protocol)).one() == 2, "as reported"
 
 
 def test_a_delivery_not_sent_as_sealed_bytes_is_read_as_a_change_never_kept_as_a_file(link_side):
@@ -816,7 +816,7 @@ def test_a_call_naming_no_protocol_is_refused_never_read_as_this_servers_own(sid
     assert (r.status_code, r.json()["code"], r.json()["protocols"]) == (
         426,
         "protocol-unsupported",
-        [1],
+        [side.kind.protocol],
     )
     assert side.client.post(path, content=body, headers=side.headers(path, body)).status_code == 200
 

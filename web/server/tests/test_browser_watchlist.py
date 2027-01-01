@@ -77,7 +77,7 @@ def test_a_symbol_is_added_refused_at_its_field_and_removed(browser, emptied):
     page.fill("#f-symbol", "AAPL")
     add.click()
     expect(page.locator("#f-symbol-err")).to_have_text(
-        msg.text("symbol-watched", {"symbol": "AAPL"})
+        msg.text("symbol-watched-already", {"symbol": "AAPL"})
     )
     # A coin's ticker: the switch says so, and the same letters as a share are a coin.
     page.fill("#f-symbol", "aapl")
@@ -203,7 +203,7 @@ def test_the_quote_interval_is_saved_and_refused_between_its_steps(browser, hous
         field.fill("50m")
         save.click()
         expect(page.locator("#f-watchlist-quotes-every-err")).to_have_text(
-            msg.text("setting-not-in-steps", {"each": "15m"})
+            msg.text("setting-duration-not-in-steps", {"each": 900})
         )
         field.fill("45m")
         save.click()

@@ -57,8 +57,8 @@ def test_a_file_of_another_version_is_not_found_and_says_to_reload(bare_client):
     body = r.json()
     assert (r.status_code, body["code"], body["detail"]) == (
         404,
-        "old-version",
-        msg.text("old-version"),
+        "page-version-stale",
+        msg.text("page-version-stale"),
     )
     # Cache directives compare without case (RFC 9111 §5.2).
     assert r.headers["cache-control"].lower() == "no-store"
@@ -160,7 +160,7 @@ def test_a_file_outside_the_app_missing_or_of_no_served_type_is_not_found(tmp_pa
     for rel in ("app/out.js", "app/gone.js", "app/notes.txt"):
         with pytest.raises(Problem) as e:
             static.file("0.2.0", rel)
-        assert (e.value.status, e.value.code) == (404, "not-found"), rel
+        assert (e.value.status, e.value.code) == (404, "resource-not-found"), rel
 
 
 def test_an_installation_without_the_demo_says_so(tmp_path):
@@ -235,8 +235,8 @@ def test_a_path_not_the_apps_one_address_of_a_served_file_is_the_one_not_found(t
             static.file("0.2.0", rel)
         assert (e.value.status, e.value.code, e.value.detail, e.value.headers) == (
             404,
-            "not-found",
-            msg.text("not-found"),
+            "resource-not-found",
+            msg.text("resource-not-found"),
             {},
         ), rel
 

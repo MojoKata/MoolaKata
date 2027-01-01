@@ -9,15 +9,16 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import Field
 from sqlalchemy import false, select
 
-from .. import activity, clock, settings
+from .. import activity, clock, said, settings
 from ..errors import Problem, passed_on, refuse
 from ..links import keys, manage
 from ..links.client import LinkError
 from ..people import owners
+from ..said import text_of
 from ..store.entities.links import Link
 from ..store.entities.users import User
 from ..store.sortings import ordered
-from .conventions import Deleted, ExactRoute, Gone, Model, if_match
+from .conventions import Deleted, ExactRoute, Gone, Model, SaidText, if_match
 from .deps import Caller, admin, server
 from .imports import JobOut, accepted
 from .prices import apply_egress
@@ -181,10 +182,12 @@ class LinkOut(Model):
     peerProtocol: int | None = None  # the link protocol it last spoke (link-protocol.md §5.4)
     codeExpiresAt: dt.datetime | None
     lastOkAt: dt.datetime | None
-    lastError: str | None
+    # Words a row keeps, made from their code and values while the table makes them, else as
+    # they were made when kept (S17.3.11).
+    lastError: SaidText | None
     failingSince: dt.datetime | None  # no answer since then: unreachable (S11.7)
     # What the peer sent that was refused, and why: it answered, so refusing (S11.7).
-    refusal: str | None = None
+    refusal: SaidText | None = None
     # What this server sent that the peer refused, and its reason: refused by it (S11.7).
     peerRefusal: str | None = None
     createdAt: dt.datetime
@@ -261,10 +264,10 @@ def _copy(s, srv, link: Link) -> CopyOut | None:
         locksInSeconds=int(left) if left is not None else None,
         release=r.version,
         releaseState=r.state,
-        releaseMissing=r.missing(link.peerName),
-        releaseNotice=r.notice(link.peerName),
+        releaseMissing=text_of(r.missing(link.peerName)),
+        releaseNotice=text_of(r.notice(link.peerName)),
         devBuild=dev_build_out(s, r.dev),
-        inboxFull=workers.blocked(srv, link),
+        inboxFull=text_of(workers.blocked(srv, link)),
     )
 
 
@@ -333,9 +336,9 @@ def _out(s, link: Link, srv) -> LinkOut:
         peerProtocol=link.peerProtocol,
         codeExpiresAt=link.codeExpiresAt if link.state == "invited" else None,
         lastOkAt=link.lastOkAt,
-        lastError=link.lastError,
+        lastError=said.read(link, "lastError"),
         failingSince=link.failingSince,
-        refusal=link.refusal,
+        refusal=said.read(link, "refusal"),
         peerRefusal=link.peerRefusal,
         createdAt=link.createdAt,
         endedAt=link.endedAt,
@@ -360,7 +363,7 @@ def _out(s, link: Link, srv) -> LinkOut:
 
 
 def _problem(e: LinkError) -> Problem:
-    if e.code == "not-found":  # this server's own link, not there: its own refusal
+    if e.code == "resource-not-found":  # this server's own link, not there: its own refusal
         return refuse(None, "link-not-found", 404)
     status = 502 if e.code == "unreachable" else 422
     return passed_on("code" if e.code.startswith("code") else None, e, status)
@@ -423,7 +426,7 @@ def join(body: JoinIn, request: Request, c: Caller = Depends(admin)):
         return _out(s, s.get(Link, link.id), srv)
 
 
-LOCAL = ("not-found", "state-invalid", "not-requested")
+LOCAL = ("resource-not-found", "state-invalid", "link-not-requested")
 
 
 def _act(request: Request, c: Caller, link_id: str, fn) -> LinkOut:
@@ -724,7 +727,7 @@ def copy_key_saved(link_id: str, request: Request, c: Caller = Depends(admin)):
         if link is None or link.deleted:
             raise Problem(404, "link-not-found")
         if not link.copyPublicKey:
-            raise Problem(409, "no-key")
+            raise Problem(409, "copy-access-key-unset")
 
     def work(job) -> dict:
         # A failure is recorded on the link, and the next hourly exchange tries again.

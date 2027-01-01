@@ -155,7 +155,7 @@ def _row(s, src: PriceSource) -> SourceRow:
         key=_key(s, cls) if cls.needs_key else None,
         lastRunAt=src.lastRunAt,
         lastOkAt=src.lastOkAt,
-        lastError=src.lastError,
+        lastError=pricing.last_error(src),
         version=src.version,
     )
 
@@ -212,7 +212,7 @@ def _courier_hosts(s, srv) -> list:
             continue
         outcome = None
         if r.lastRunAt is not None:
-            outcome = "ok" if r.lastOkAt == r.lastRunAt else (r.lastError or "failed")
+            outcome = "ok" if r.lastOkAt == r.lastRunAt else (pricing.last_error(r) or "failed")
         for h in cls.hosts:
             out.append(
                 courier_ui.CourierHost(
@@ -306,7 +306,7 @@ def refresh_prices(request: Request, c: Caller = Depends(caller)):
     srv = server(request)
     job = srv.jobs.create("prices", c.id)
     if not srv.tasks.run_now("prices", srv.jobs.follow(job)):
-        raise Problem(503, "not-available")
+        raise Problem(503, "prices-refresh-not-available")
     return accepted(job)
 
 
@@ -324,7 +324,7 @@ def _add(s, srv, c: Caller, name: str, source_id: str) -> PriceSource:
     if s.scalars(
         select(PriceSource).where(PriceSource.name == name, PriceSource.deleted == false())
     ).first():
-        raise refuse("name", "source-added", 409, label=cls.label)
+        raise refuse("name", "source-added-already", 409, label=cls.label)
     taken = {}
     for r in s.scalars(
         ordered(select(PriceSource).where(PriceSource.deleted == false()), "default")
@@ -370,7 +370,7 @@ def _source_editable(ctx, record_id: str) -> PriceSource:
     _source_admin(ctx)
     src = ctx.s.get(PriceSource, record_id)
     if src is None or src.deleted or src.name not in SOURCES:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     return src
 
 
@@ -504,7 +504,7 @@ def _typed_create(ctx, record_id: str, body: TypedPriceRecord) -> None:
         )
     ).first()
     if have is not None:
-        raise refuse("date", "price-typed", 409)
+        raise refuse("date", "date-price-typed-already", 409)
     ctx.s.add(
         Typed(
             id=record_id,
@@ -520,7 +520,7 @@ def _typed_create(ctx, record_id: str, body: TypedPriceRecord) -> None:
 def _typed_editable(ctx, record_id: str) -> Typed:
     t = ctx.s.get(Typed, record_id)
     if t is None or t.deleted or t.userId != ctx.caller.id:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     return t
 
 
@@ -568,7 +568,7 @@ def closes(
     with server(request).db.read(user=c.id) as s:
         inst = s.get(Instrument, instrument_id)
         if inst is None or inst.deleted:
-            raise Problem(404, "not-found")
+            raise Problem(404, "resource-not-found")
         q = select(Price).where(Price.instrumentId == inst.id, Price.deleted == false())
         t = select(Typed).where(
             Typed.instrumentId == inst.id, Typed.userId == c.id, Typed.deleted == false()

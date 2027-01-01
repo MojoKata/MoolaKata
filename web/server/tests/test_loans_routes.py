@@ -8,6 +8,7 @@ from decimal import Decimal as D
 import pytest
 from conftest import make_user, sign_in
 from edits import change, default_set, edit, loan_payment, make, remove, saved, share, terms
+from kept_words import told
 from sqlalchemy import select
 from test_accounts import add, logged, new_account
 
@@ -96,8 +97,8 @@ def test_a_loans_screen_is_refused_on_an_account_that_is_not_a_loan(server, froz
     body = r.json()
     assert (r.status_code, body["code"], body["detail"]) == (
         409,
-        "not-a-loan",
-        msg.text("not-a-loan"),
+        "account-not-loan",
+        msg.text("account-not-loan"),
     )
 
 
@@ -322,8 +323,10 @@ def test_a_rate_is_0_to_40_percent_both_kept(rate, refusal):
 def test_points_on_a_loan_other_than_a_mortgage_are_refused_as_not_of_its_kind_alone():
     """S1.9.6, R3.11: points are a mortgage's; sent on another loan they are refused at each
     field as not of its kind, never also checked as a mortgage's points would be."""
-    words = msg.text("not-of-kind")
-    assert UL._check(_body(points=D(1000)), "auto-loan") == _refused("points", "not-of-kind", words)
+    words = msg.text("field-not-of-kind")
+    assert UL._check(_body(points=D(1000)), "auto-loan") == _refused(
+        "points", "field-not-of-kind", words
+    )
 
 
 def test_interest_is_amortized_monthly_or_accrued_daily_and_nothing_else():
@@ -427,7 +430,9 @@ def _points(**kw) -> UL.TermsIn:
                     **kw})  # fmt: skip
 
 
-NOT_FOR_LOAN = [FieldError(f, "not-of-kind") for f in ("points", "pointsPaidOn", "pointsPurpose")]
+NOT_FOR_LOAN = [
+    FieldError(f, "field-not-of-kind") for f in ("points", "pointsPaidOn", "pointsPurpose")
+]
 NO_POINTS = _refused("points", "points-missing", msg.text("points-missing"))
 NONE_PAID = _refused("points", "amount-not-positive", msg.text("amount-not-positive"))
 NO_DAY = _refused("pointsPaidOn", "paid-on-required", msg.text("paid-on-required"))
@@ -567,7 +572,7 @@ def test_a_split_payment_is_refused_a_budget_category(book):
     s, uid = book
     body = _body(budgetCounting="split", budgetCategoryId=_category(s).id)
     assert _terms_refused(s, uid, body) == _problem(
-        "budgetCategoryId", "not-of-kind", msg.text("not-of-kind")
+        "budgetCategoryId", "field-not-of-kind", msg.text("field-not-of-kind")
     )
     body = _body(budgetCounting="split", budgetCategoryId=None, **_parts(s))
     assert UL._terms(s, _caller(uid), _account(s, uid), body)["budgetCategoryId"] is None
@@ -675,8 +680,8 @@ def test_a_loan_without_terms_offers_no_split_and_no_debit(server, frozen):
     r = c.get(split, params={"date": "2026-10-01", "amount": "100.00"})
     assert (r.status_code, r.json()["code"], r.json()["detail"]) == (
         409,
-        "no-terms",
-        msg.text("no-terms"),
+        "loan-terms-unset",
+        msg.text("loan-terms-unset"),
     )
     r = c.get(split, params={"date": "2026-10-01", "amount": "0"})
     assert r.status_code == 422
@@ -773,8 +778,8 @@ def test_a_plan_for_a_loan_without_terms_is_refused_in_its_words(book):
         UL._compute(s, _caller(uid), _account(s, uid), P.Plan())
     assert (e.value.status, e.value.code, e.value.detail) == (
         409,
-        "no-terms",
-        msg.text("no-terms"),
+        "loan-terms-unset",
+        msg.text("loan-terms-unset"),
     )
 
 
@@ -1134,8 +1139,8 @@ def test_a_drafts_change_finds_only_a_live_loan_and_a_live_plan(book):
     for loan_id in (ids.new_id("Loan"), gone.id):
         assert _missing(UL._loan_editable, s, uid, loan_id) == (
             404,
-            "not-found",
-            msg.text("not-found"),
+            "resource-not-found",
+            msg.text("resource-not-found"),
         )
     p = _plan_row(s, a)
     assert UL._payoff_editable(_ctx(s, uid), p.id) is p
@@ -1194,12 +1199,12 @@ def test_a_loans_terms_are_never_deleted_on_their_own(book):
     # whole, saying to delete the account.
     s, uid = book
     row = _loan(s, _account(s, uid))
-    words = msg.text("loan-delete")
+    words = msg.text("loan-terms-delete-refused")
     assert _refusal(lambda: UL._loan_delete(_ctx(s, uid), row)) == (
         422,
-        "loan-delete",
+        "loan-terms-delete-refused",
         words,
-        [FieldError(None, "loan-delete")],
+        [FieldError(None, "loan-terms-delete-refused")],
     )
 
 
@@ -1437,8 +1442,9 @@ def test_rows_left_out_alert_the_owner_until_the_start_moves_and_they_are_added(
     assert job["state"] == "done", job["error"]
     imp = job["result"]["importId"]
     a = _left_out_alert(server, c)
-    assert a["title"] == (
-        "Home: 2 rows of the Oct 13 import left out, dated before the loan starts (Jan 1, 2026)"
+    assert told(a["title"]) == (
+        "alert.left-out-before-title",
+        {"account": "Home", "rows": 2, "made": "Oct 13", "start": "2026-01-01"},
     )
     assert (a["link"], a["fix"]) == (f"/ui/accounts/{loan['id']}/settings", "Move Start")
     assert (a["act"], a["actPath"]) == ("Leave Them Out", f"/imports/{imp}/left-out")
@@ -1480,14 +1486,16 @@ def test_rows_left_out_alert_the_owner_until_the_start_moves_and_they_are_added(
     assert (row["added"], row["leftOutRows"]) == (1, 1)
     saved(terms(c, loan["id"], startDate="2025-12-01"))
     a = _left_out_alert(server, c)
-    assert a["title"] == "Home: 1 row of the Oct 13 import can be added now"
+    assert told(a["title"]) == (
+        "alert.left-out-title", {"account": "Home", "rows": 1, "made": "Oct 13"}
+    )  # fmt: skip
     assert (a["link"], a["fix"]) == (f"/ui/accounts/{loan['id']}", "Add Them")
     assert c.post(path, json={"rows": [payment["id"]]}).json() == []
     got = c.get(f"/ui/api/transactions?account={loan['id']}").json()["items"]
     assert sorted(x["date"] for x in got) == ["2025-12-15", "2025-12-20"]
     assert _left_out_alert(server, c) is None
     resolved = c.get("/ui/api/alerts").json()["resolved"]
-    assert [x["resolution"] for x in resolved] == ["the rows were added"]
+    assert [told(x["resolution"]) for x in resolved] == [("alert.resolved-added", {})]
 
 
 def test_a_row_left_out_dated_after_the_loan_closed_is_refused_at_its_place(server, frozen):
@@ -1529,7 +1537,7 @@ def test_leave_them_out_lets_the_rows_go_and_ends_the_alert(server, frozen):
     assert _leave_out(john, _kept(john, imp)).status_code == 200
     assert _kept(c, imp) == []
     resolved = c.get("/ui/api/alerts").json()["resolved"]
-    assert [x["resolution"] for x in resolved] == ["the rows were left out"]
+    assert [told(x["resolution"]) for x in resolved] == [("alert.resolved-left-out", {})]
     assert _left_out_alert(server, c) is None
     assert c.get(f"/ui/api/transactions?account={loan['id']}").json()["items"] == []
     assert c.get(f"/ui/api/imports/{imp}x/left-out").status_code == 404

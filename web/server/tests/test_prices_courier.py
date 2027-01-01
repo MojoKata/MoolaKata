@@ -13,6 +13,7 @@ import pytest
 from couriers import confirmed
 
 from moolakata import clock
+from moolakata import words as msg
 from moolakata.courier.client import CourierError
 from moolakata.prices import asking
 from moolakata.prices import courier as via_courier
@@ -101,11 +102,11 @@ def test_what_was_not_asked_is_ignored_and_what_was_asked_and_not_answered_is_un
         (entry("not-listed"), "not-listed", None, 0),
         (entry("no-close"), "no-close", None, 0),
         (entry("unasked"), "unasked", None, 0),
-        (entry("failed", error="Tiingo answered\nHTTP 500"), "failed", "Tiingo answered HTTP 500",
-         0),
-        (entry("failed", error="x" * 300), "failed", "x" * 200, 0),
-        (entry("failed"), "failed", "failed in Courier", 0),
-        (entry("failed", error=5), "failed", "failed in Courier", 0),
+        (entry("failed", error="Tiingo answered\nHTTP 500"), "failed",
+         msg.entry("entry.words", words="Tiingo answered HTTP 500"), 0),
+        (entry("failed", error="x" * 300), "failed", msg.entry("entry.words", words="x" * 200), 0),
+        (entry("failed"), "failed", msg.entry("state.price-courier-failed"), 0),
+        (entry("failed", error=5), "failed", msg.entry("state.price-courier-failed"), 0),
         (entry("limited", until="2026-10-14T22:01:00+00:00"), "limited", None, 60),
         (entry("limited", until="2026-10-14T21:00:00+00:00"), "limited", None, 0),
         (entry("limited", until="3026-10-14T22:00:00+00:00"), "limited", None, 86400),
@@ -205,7 +206,8 @@ def test_the_call_names_the_source_what_is_wanted_and_each_symbol_with_its_days(
     [
         ("unreachable", "Courier could not be reached"),
         ("locked", "Courier is locked"),
-        ("needs-credential", "Tiingo's key is not in Courier: set it again"),
+        ("price-key-unset", "Tiingo's key is not in Courier: set it again"),
+        ("price-key-elsewhere", "Tiingo's key is not in Courier: set it again"),
         ("source-unknown", "Courier has no provider for this source: update it"),
         ("answer-unsigned", "Courier's answer is not signed by its key"),
         ("call-invalid", "Courier refused (call-invalid)"),
@@ -336,7 +338,7 @@ def test_a_source_held_back_longer_or_outside_a_task_is_set_aside_for_the_run():
 
 def test_a_call_that_fails_fails_the_source_for_the_rest_of_the_run():
     a, b = src("a"), src("b")
-    built = {a.id: Scripted(SourceError("Courier is locked")), b.id: Scripted()}
+    built = {a.id: Scripted(SourceError("state.courier-locked")), b.id: Scripted()}
     items = [(asking.Ask(k, "X", "etf"), [a, b]) for k in ("k1", "k2")]
     seen, _ = run(items, built)
     assert seen == [("k1", "a", "failed"), ("k2", "a", "failed"), ("k1", "b", "ok"),

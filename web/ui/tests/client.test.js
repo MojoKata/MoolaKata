@@ -1,7 +1,14 @@
 /// <reference lib="deno.ns" />
 // A route outside the save that would move a filed year's gains (requirements S2.8.2): the
 // client asks once, and sends the request again confirmed only if the person agrees.
-import { api, CONFIRM_HEADER, hold, readLinked, whenClosedYear } from '../api/client.js';
+import {
+  api,
+  CONFIRM_HEADER,
+  FILED_GAINS,
+  hold,
+  readLinked,
+  whenClosedYear,
+} from '../api/client.js';
 import { equal } from '../kit/tests/assert.js';
 
 /** @param {{ status: number, body: any }[]} answers */
@@ -18,7 +25,11 @@ function serving(answers) {
 
 const REFUSED = {
   status: 409,
-  body: { code: 'closed-year', detail: 'This changes the realized gains of 2025…', years: [2025] },
+  body: {
+    code: 'confirmation-needed',
+    years: [2025],
+    confirm: [{ recordId: '', code: FILED_GAINS, text: 'Change the realized gains of 2025…? …' }],
+  },
 };
 
 Deno.test('a refusal for a filed year is asked, and sent again confirmed on yes', async () => {
@@ -32,7 +43,7 @@ Deno.test('a refusal for a filed year is asked, and sent again confirmed on yes'
   const got = await api.post('/tax-books/TaxBk_1/accept', {});
   equal(got, { ok: true });
   equal(asked.map((p) => p.years), [[2025]]);
-  equal(sent.map((s) => s.headers[CONFIRM_HEADER] || null), [null, 'closed-year']);
+  equal(sent.map((s) => s.headers[CONFIRM_HEADER] || null), [null, FILED_GAINS]);
 });
 
 Deno.test('on no, nothing is sent again and the refusal stands', async () => {
@@ -44,7 +55,7 @@ Deno.test('on no, nothing is sent again and the refusal stands', async () => {
   } catch (e) {
     code = /** @type {any} */ (e).code;
   }
-  equal(code, 'closed-year');
+  equal(code, 'confirmation-needed');
   equal(sent.length, 1);
 });
 

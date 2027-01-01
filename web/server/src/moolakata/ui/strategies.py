@@ -201,7 +201,7 @@ def _check_legs(
             raise refuse("legs", "legs-differ")
         under = u
     if all(contract_of(s, x.instrumentId) is None for x in legs):
-        raise refuse("legs", "no-option")
+        raise refuse("legs", "legs-option-missing")
     # Each leg is open, so the book has the day its earliest lot was bought.
     return under, min(book.first[x.instrumentId] for x in legs)
 
@@ -228,7 +228,7 @@ class StrategyRecord(Model):
 def _own(s, c: Caller, strategy_id: str, dismissed: bool = False):
     st = s.get(Strategy, strategy_id)
     if st is None or st.deleted or (st.dismissed and not dismissed):
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     a, held = access.account(s, c.id, st.accountId, "write")
     return st, a, held
 
@@ -295,7 +295,7 @@ def _strategy_create(ctx, record_id: str, body: StrategyRecord) -> None:
             if contract_of(s, r.instrumentId) is not None
         }
         if any(x.instrumentId in taken for x in body.legs):
-            raise refuse("legs", "leg-grouped")
+            raise refuse("legs", "legs-grouped-already")
     under, opened = _check_legs(s, a, body.legs)
     _check_margin(body)
     st = Strategy(

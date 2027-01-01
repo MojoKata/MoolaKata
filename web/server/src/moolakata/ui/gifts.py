@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import Field
 from sqlalchemy import false, select
 
-from .. import access, activity, clock, documents, gifts, people, webaddress
+from .. import access, activity, clock, documents, gifts, people, webaddress, words
 from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all
 from ..gifts import holidays
 from ..people import owners, tree
@@ -878,9 +878,9 @@ def _plan_sets(ctx, body: PlanRecord, kept: dict[str, list[str]], plan_id: str |
     count = {"birthday": (1, 1), "wedding": (2, 2)}.get(body.occasion, (1, 50))
     if not count[0] <= len(rec) <= count[1]:
         occasion = body.occasion if body.occasion in ("birthday", "wedding") else "other"
-        e.append(FieldError("receivers", "receivers-count", {"occasion": occasion}))
+        e.append(FieldError("receivers", "receivers-count-invalid", {"occasion": occasion}))
     elif body.occasion == "wedding" and not _married(s, rec):
-        e.append(FieldError("receivers", "wedding-couple"))
+        e.append(FieldError("receivers", "receivers-not-couple"))
     # A receiver taken away who has gifts here keeps them for others first (S7.7.1).
     if plan_id is not None:
         gone = set(kept["receivers"]) - set(rec)
@@ -925,7 +925,7 @@ def _plan_sets(ctx, body: PlanRecord, kept: dict[str, list[str]], plan_id: str |
         if u is None or u.deleted or u.linkId is not None or not u.active:
             e.append(FieldError("givers", "giver-invalid"))
         elif u.personId in receiving:
-            e.append(FieldError("givers", "giver-receives", {"displayName": u.displayName}))
+            e.append(FieldError("givers", "giver-is-receiver", {"displayName": u.displayName}))
     for gid in body.giverGroups:
         g = s.get(Group, gid)
         if gid in kept.get("giverGroups", []):
@@ -940,7 +940,7 @@ def _plan_sets(ctx, body: PlanRecord, kept: dict[str, list[str]], plan_id: str |
         if u is None or u.deleted or u.linkId is None or not u.active:
             e.append(FieldError("readers", "reader-invalid"))
         elif _link_receives(s, u, receiving):
-            e.append(FieldError("readers", "reader-receives", {"displayName": u.displayName}))
+            e.append(FieldError("readers", "reader-is-receiver", {"displayName": u.displayName}))
     refuse_all(e)
     if not _givers_left(s, body.givers, body.giverGroups, receiving):
         raise refuse("givers", "givers-missing")
@@ -1031,7 +1031,7 @@ def _plan_create(ctx, record_id: str, body: PlanRecord) -> None:
     values = _plan_values(body)
     _plan_sets(ctx, body, {}, None)
     if c.id not in _givers_left(s, body.givers, body.giverGroups, set(body.receivers)):
-        raise refuse("givers", "giver-self")
+        raise refuse("givers", "givers-without-you")
     gp = GiftPlan(id=record_id, **values)
     s.add(gp)
     s.flush()
@@ -1091,13 +1091,10 @@ def _ask_leaving(ctx, gp: GiftPlan) -> None:
         )
     )
     if mine:
-        them = "them" if len(mine) > 1 else "it"
-        stay = "These gifts of yours stay" if len(mine) > 1 else "This gift of yours stays"
         ctx.ask(
-            "leave-gifts",
-            f"{stay} with the plan, and you no longer see {them}: "
-            f"{gifts._and([f'“{d}”' for d in mine])}. Take {them} out of the plan first to "
-            f"keep {them}.",
+            "question.gifts-left",
+            n=len(mine),
+            gifts=[words.entry("entry.quoted", name=d) for d in mine],
         )
 
 
@@ -1134,12 +1131,7 @@ def _plan_delete(ctx, gp: GiftPlan) -> None:
         )
     )
     if inside:
-        n = len(inside)
-        ctx.ask(
-            "plan-gifts",
-            f"{n} gift{'s are' if n > 1 else ' is'} in this plan: "
-            f"{'they are' if n > 1 else 'it is'} deleted with it.",
-        )
+        ctx.ask("question.plan-gifts-deleted", n=len(inside))
     title = _title_of(s, gp.id)
     now = clock.now()
     for g in inside:
@@ -1192,7 +1184,7 @@ def _budget_values(ctx, body: GiftBudgetRecord, current: GiftBudget | None = Non
     e: list[FieldError] = []
     x = gifts.plan_by_id(s, ctx.caller.id, body.planId, "write")
     if body.personId is not None and body.personId not in x.receivers:
-        e.append(FieldError("personId", "not-a-receiver"))
+        e.append(FieldError("personId", "receiver-not-in-plan"))
     last = clock.today().year + 100
     if not 1900 <= body.year <= last:
         e.append(FieldError("year", "year-invalid", {"last": last}))
@@ -1241,7 +1233,7 @@ def _budget_create(ctx, record_id: str, body: GiftBudgetRecord) -> None:
 def _budget_editable(ctx, record_id: str) -> GiftBudget:
     b = ctx.s.get(GiftBudget, record_id)
     if b is None or b.deleted:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     gifts.plan_by_id(ctx.s, ctx.caller.id, b.planId, "write")
     return b
 
@@ -1386,7 +1378,7 @@ def _check_gift(ctx, body: GiftRecord, g: Gift | None, kept: dict) -> dict:
         x = _plan_for_gift(ctx, body.planId)
         e += not_of_kind({"occasion": body.occasion, "occasionName": body.occasionName})
         if body.status == "received":
-            e.append(FieldError("status", "received-direct"))
+            e.append(FieldError("status", "received-gift-in-plan"))
         others = [p for p in body.people if p not in x.receivers]
         if others:
             names = gifts.named(s, others)
@@ -1457,7 +1449,7 @@ def _check_receivers(ctx, body: GiftRecord, g: Gift | None, kept: dict) -> None:
     s = ctx.s
     recorder = g.ownerId if g is not None else ctx.caller.id
     if recorder not in body.receivers:
-        raise refuse("receivers", "recorder-receives")
+        raise refuse("receivers", "receivers-without-recorder")
     for uid in body.receivers:
         if uid in kept.get("receivers", []):
             continue
@@ -1534,7 +1526,7 @@ def _gift_editable(ctx, gift_id: str) -> Gift:
     # Who reads a gift but neither writes it nor received it is a linked reader, who never
     # saves here.
     if g is None or g.deleted or not (perms.writable or _receiver(s, c, g)):
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     return g
 
 
@@ -1674,7 +1666,7 @@ def gift_lines(gift_id: str, request: Request, c: Caller = Depends(caller)):
     """The document lines its cost is made of (S7.8.9), each a record of its own."""
     with server(request).db.read(user=c.id) as s:
         if access.perms(s, Gift, gift_id, c.id) is None:
-            raise Problem(404, "not-found")
+            raise Problem(404, "resource-not-found")
         return [
             _gift_line_out(gl)
             for gl in s.scalars(
@@ -1742,7 +1734,7 @@ def _gift_line_create(ctx, record_id: str, body: GiftLineRecord) -> None:
 def _gift_line_editable(ctx, record_id: str) -> GiftLine:
     gl = ctx.s.get(GiftLine, record_id)
     if gl is None or gl.deleted:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     _gift_editable(ctx, gl.giftId)
     return gl
 

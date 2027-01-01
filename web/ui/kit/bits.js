@@ -3,6 +3,7 @@
 import { html } from './html.js';
 import { initials } from './format.js';
 import { Icon } from './icon.js';
+import { Skeleton } from './skeleton.js';
 
 /** What a screen reader hears of a tab marked as holding a refusal ("General, needs
  * correcting"). */
@@ -79,11 +80,12 @@ export function Avatar({ name, image, id, sm, title }) {
 // An empty card or list's line (S12.19.2), drawn where everything else is.
 export { Empty } from './state.js';
 
-/** @param {{ lines?: number }} p */
-export function Loading({ lines = 3 }) {
-  return html`<div aria-busy="true" aria-label="Loading">${
-    Array.from({ length: lines }, () => html`<div class="skeleton mt"></div>`)
-  }</div>`;
+/**
+ * The loading skeleton of a part read from the server (S17.3.4): its kind's shape, or lines.
+ * @param {{ lines?: number, kind?: import('./skeleton.js').Kind }} p
+ */
+export function Loading({ lines = 3, kind = 'lines' }) {
+  return html`<${Skeleton} kind=${kind} lines=${lines} />`;
 }
 
 /** @param {{ error: any }} p */

@@ -173,7 +173,9 @@ def test_the_pairing_code_is_shown_and_copied(page):
     page.unroute("**/ui/api/settings/connector/*")
     # Nothing paired: no warning; a code refused says why, and nothing can be copied.
     shown(page, state="none", fingerprint=None)
-    answered(page, "pairings", {"code": "no-address", "detail": "No address to put in it."}, 409)
+    answered(
+        page, "pairings", {"code": "link-address-unset", "detail": "No address to put in it."}, 409
+    )
     page.locator(CARD).get_by_role("button", name="Pair…").click()
     expect(dialog.locator(".notice.bad")).to_contain_text("No address to put in it.")
     expect(dialog).not_to_contain_text("Pairing replaces")

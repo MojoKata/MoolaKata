@@ -27,10 +27,53 @@ export function Amt({ v, signed = false, cents = true, cls = '', title }) {
 /**
  * Words as the server sends them: text, or words made from the message table in pieces
  * (`parts`, S17.3.11), each amount its own. Several problems at one place are a `list` of them,
- * drawn one an item (`problems`).
- * @typedef {string | { text: string, list?: Words[],
+ * drawn one an item (`problems`). A refusal keeps its `code`, which its element carries for
+ * a test to read (S17.3.11).
+ * @typedef {string | { text: string, list?: Words[], code?: string,
  *   parts?: import('./words.js').Piece[], values?: { [name: string]: any } }} Words
  */
+
+/**
+ * The codes of a refusal's words, as its element carries them (`data-code`): one, or each of a
+ * list's, a space between.
+ * @param {Words | null | undefined} w @returns {string | undefined}
+ */
+export function codeOf(w) {
+  if (w == null || typeof w === 'string') return undefined;
+  if (w.list) return w.list.map(codeOf).filter(Boolean).join(' ') || undefined;
+  return w.code;
+}
+
+/**
+ * A single refusal's values as its element carries them (`data-values`), as JSON; none for a
+ * list or a refusal without values.
+ * @param {Words | null | undefined} w @returns {string | undefined}
+ */
+export function valuesOf(w) {
+  if (w == null || typeof w === 'string' || w.list || !w.code || !w.values) return undefined;
+  return Object.keys(w.values).length ? JSON.stringify(w.values) : undefined;
+}
+
+/**
+ * The codes of an answer's refusals said together (an info bar's, `data-code`), else its own.
+ * @param {{ code?: string }[]} errs @param {{ code?: string }} error
+ */
+export function codesOf(errs, error) {
+  return errs.map((e) => e.code).filter(Boolean).join(' ') || error.code || undefined;
+}
+
+/**
+ * A refusal at its field, or beside what it is about: its words, and the code and values its
+ * element carries for a test to read (`data-code`, `data-values`, S17.3.11).
+ * @param {{ error: Words | null | undefined, id?: string }} p
+ */
+export function Refusal({ error, id }) {
+  if (!error) return null;
+  return html`
+    <div class="err" id=${id} role="alert" data-code=${codeOf(error)}
+      data-values=${valuesOf(error)}>${said(error)}</div>
+  `;
+}
 
 /**
  * The problems at one place, as one Words (R3.11, S12.15.4): one as it is; several drawn as a
@@ -138,15 +181,17 @@ const subjectFirst = (pieces) =>
  * table when one is an amount, each amount drawn as one (S17.3.11, S12.3), or when they open
  * with their subject, which a field's label takes the place of away from it (`awayFrom`); else
  * its text.
- * @param {{ message: string, values?: { [name: string]: any },
+ * its text. One that names its code keeps it, and its values (`codeOf`).
+ * @param {{ message: string, code?: string, values?: { [name: string]: any },
  *   parts?: import('./words.js').Piece[] }} e
  * @returns {Words}
  */
 export function refusal(e) {
+  const code = e.code ? { code: e.code } : {};
   if (e.parts && e.values && (hasMoney(e.parts) || subjectFirst(e.parts))) {
-    return { text: e.message, parts: e.parts, values: e.values };
+    return { text: e.message, parts: e.parts, values: e.values, ...code };
   }
-  return e.message;
+  return e.code ? { text: e.message, values: e.values, ...code } : e.message;
 }
 
 /**

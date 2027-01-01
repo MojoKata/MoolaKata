@@ -4,7 +4,6 @@ import { options, render } from 'preact';
 import { useEffect } from 'preact/hooks';
 import { lazy, LocationProvider, Route, Router, useLocation } from 'preact-iso';
 import { html } from './html.js';
-import { refusal, said } from '../kit/amount.js';
 import { Dec } from '../kit/dec.js';
 import { api, readLinked, whenClosedYear, whenSignedOut } from '../api/client.js';
 import { applyTheme, helpOpen, theme } from '../store/prefs.js';
@@ -65,7 +64,7 @@ const LockedScreen = lazy(() => import('../screens/locked.js'));
 // draws without them (S17.3.4). Each host is drawn once its module is here, whoever loaded it:
 // one used before the quiet moment (or in a linked window, which loads nothing ahead) loads at
 // its use and draws then.
-const HOSTS = ['dialog', 'confirm', 'menu', 'picker'];
+const HOSTS = ['dialog', 'confirm', 'questions', 'menu', 'picker'];
 function LaterHosts() {
   useEffect(() => loadLater([() => import('../kit/fields.js')]), []);
   const here = hostsHere.value;
@@ -161,16 +160,9 @@ installGuard();
 whenSignedOut((code) => signOutLocally(code === 'account-disabled' ? 'disabled' : 'expired'));
 // A route that would move a filed year's gains asks first (S2.8.2), as the save does.
 whenClosedYear((problem) =>
-  loadHosts().then(({ confirm }) =>
-    confirm.confirmAction({
-      title: 'Change a Filed Year?',
-      detail: said(
-        problem?.parts
-          ? refusal({ message: problem.detail, values: problem.values, parts: problem.parts })
-          : problem?.detail || '',
-      ),
-    })
-  )
+  loadHosts()
+    .then(({ questions }) => questions.askQuestions(problem.confirm))
+    .then((given) => !!given)
 );
 
 const root = document.getElementById('app');

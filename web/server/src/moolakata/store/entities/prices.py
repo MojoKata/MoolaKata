@@ -14,7 +14,10 @@ class PriceSource(Record):
     preference: str = "{}"
     lastRunAt: dt.datetime | None = None
     lastOkAt: dt.datetime | None = None
-    lastError: str | None = None
+    # Its last failure, a stored message (S17.3.11): code, values, the words made then.
+    lastErrorCode: str | None = None
+    lastErrorValues: str = "{}"
+    lastErrorText: str | None = None
     createdById: str
 
 

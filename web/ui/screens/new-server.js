@@ -33,7 +33,7 @@ export default function NewServer({ refresh }) {
       await api.post('/welcome/key', { token: offer.token, words: typed });
     } catch (e) {
       // Made meanwhile, here or on the host: the page becomes the locked screen.
-      if (/** @type {any} */ (e)?.code === 'initialized') await refresh();
+      if (/** @type {any} */ (e)?.code === 'setup-key-exists') await refresh();
       throw e;
     }
     await loadSession(); // nobody is signed in yet: the admin's account comes next

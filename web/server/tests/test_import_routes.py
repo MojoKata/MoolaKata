@@ -604,7 +604,7 @@ def test_a_brokerage_photo_is_offered_to_be_kept_and_a_bank_statement_read_as_on
     monkeypatch.setattr(imports, "_read", as_photo)
     job = _import(jane, a["id"], text_pdf(SCHWAB.splitlines()))
     err = job["error"]
-    assert (job["state"], err["code"]) == ("failed", "brokerage-photo")
+    assert (job["state"], err["code"]) == ("failed", "brokerage-photo-unsupported")
     assert (err["periodStart"], err["periodEnd"]) == ("2026-09-01", "2026-09-30")
     monkeypatch.setattr(imports, "_read", real)
     review = _import(jane, a["id"], text_pdf(UMB.splitlines()))["result"]
@@ -664,11 +664,11 @@ def test_a_brokerage_position_saved_without_its_name_is_refused_naming_it(server
     ]:
         r = jane.post(url, json={**body, "positions": positions})
         message = (
-            msg.text("position-unnamed-at", {"who": named})
+            msg.text("positions-each-unnamed", {"who": named})
             if named
             else msg.text("position-unnamed")
         )
-        code = "position-unnamed-at" if named else "position-unnamed"
+        code = "positions-each-unnamed" if named else "position-unnamed"
         assert _refused(r) == (422, "positions", code, message)
     r = jane.post(url, json={**body, "positions": sent})
     assert r.status_code == 200, r.text
@@ -740,13 +740,13 @@ def test_an_import_or_a_row_left_out_that_isnt_there_is_not_found(server):
     c, _, loan = _mortgage_and_checking(server)
     imp = upload(c, loan["id"], "home.ofx", loan_ofx(*BEFORE))["result"]["importId"]
     r = c.get(f"/ui/api/imports/{imp}x/left-out")
-    assert _refused(r) == (404, None, "not-found", msg.text("not-found"))
+    assert _refused(r) == (404, None, "resource-not-found", msg.text("resource-not-found"))
     payment, _ = _kept(c, imp)
     assert _leave_out(c, [payment]).status_code == 200
     r = _leave_out(c, [payment])
     assert r.status_code == 404
     assert [{k: e[k] for k in ("field", "code", "values", "id")} for e in r.json()["errors"]] == [
-        {"field": None, "code": "not-found", "values": {}, "id": payment["id"]}
+        {"field": None, "code": "resource-not-found", "values": {}, "id": payment["id"]}
     ]
 
 
@@ -811,9 +811,9 @@ def test_leaving_out_two_loans_rows_in_one_save_ends_each_alert_and_tells_each_a
     with server.db.read(unscoped="test: rows let go") as s:
         assert {s.get(ImportLeftOut, x["id"]).deletedById for x in rows} == {me}
     resolved = c.get("/ui/api/alerts").json()["resolved"]
-    assert sorted((a["title"].split(":")[0], a["resolution"]) for a in resolved) == [
-        ("Cabin", "the rows were left out"),
-        ("Home", "the rows were left out"),
+    assert sorted((a["title"]["values"]["account"], a["resolution"]["code"]) for a in resolved) == [
+        ("Cabin", "alert.resolved-left-out"),
+        ("Home", "alert.resolved-left-out"),
     ]
     assert [(a, kw) for a, kw in told if a[0] == "import"] == [
         (("import", {"accountId": a["id"]}), {"users": [me]}) for a in (home, cabin)
@@ -840,7 +840,13 @@ def test_a_row_left_out_reads_in_its_current_form_for_whoever_reads_its_loan(ser
     with server.db.read(user=john_id) as s:
         ctx = save.Ctx(s, Caller(s.get(User, john_id), s, False), None, frozenset())
         got = imports._left_out_read(ctx, seen["id"])
-    assert (got.id, got.version, got.date.isoformat(), str(got.amount), got.reason) == (
+    assert (
+        got.id,
+        got.version,
+        got.date.isoformat(),
+        str(got.amount),
+        got.reason.model_dump(),
+    ) == (
         seen["id"],
         seen["version"],
         seen["date"],
@@ -1755,7 +1761,7 @@ def test_a_brokerage_photo_is_held_to_be_kept_naming_its_period_or_none(server, 
     job, _ = statement(me, a["id"], "\n".join(lines), method="ocr")
     assert (job.state, job.progress, job.result) == ("failed", 0.1, None)
     assert {k: v for k, v in job.error.items() if k not in ("message", "parts")} == {
-        "code": "brokerage-photo",
+        "code": "brokerage-photo-unsupported",
         "values": {},
         "uploadId": job.error["uploadId"],
         "fileName": "s.pdf",

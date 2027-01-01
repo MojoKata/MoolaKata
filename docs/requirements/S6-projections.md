@@ -61,6 +61,8 @@
    2. **Education**, for one beneficiary, built on their 529 accounts (S1.8). The beneficiary's
       birth year and the age school starts give the first year of school, which starts on
       Sep 1; contributions go on until then. A birth year not set is refused at Save, by name,
+      at the person picker, saying where it is set (*Projection not run: Jane's birth year not
+      set (set it on Jane's page)*, a user's in their Profile),
       and while it is unset the projection says so in place of its figures. The user sets the
       age school starts, the years of school and the yearly cost in today's dollars:
       typed, or a shipped average of tuition, fees, room and board for public four-year

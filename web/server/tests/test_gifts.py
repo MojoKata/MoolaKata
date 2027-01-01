@@ -47,12 +47,12 @@ def test_the_nth_weekday_of_a_month_counts_from_one_and_minus_one_is_the_last():
         ({"status": "lost"}, [("status", "status-invalid")]),
         ({"people": []}, [("people", "people-missing")]),
         ({"cost": "-1"}, [("cost", "amount-invalid")]),
-        ({"occasionYear": 2026}, [("occasionYear", "not-of-kind")]),  # an idea has none
+        ({"occasionYear": 2026}, [("occasionYear", "field-not-of-kind")]),  # an idea has none
         ({"status": "planned"}, [("occasionYear", "year-missing")]),
         ({"status": "given", "occasionYear": 1899}, [("occasionYear", "year-invalid")]),
         ({"status": "given", "occasionYear": 2127}, [("occasionYear", "year-invalid")]),
-        ({"thankYou": True}, [("thankYou", "not-of-kind")]),
-        ({"receivers": ["me"]}, [("receivers", "not-of-kind")]),
+        ({"thankYou": True}, [("thankYou", "field-not-of-kind")]),
+        ({"receivers": ["me"]}, [("receivers", "field-not-of-kind")]),
         ({"occasion": "festivus"}, [("occasion", "occasion-invalid")]),
         ({"occasion": "holiday:festivus"}, [("occasion", "occasion-invalid")]),
         ({"occasion": "custom"}, [("occasion", "occasion-name-required")]),
@@ -60,7 +60,10 @@ def test_the_nth_weekday_of_a_month_counts_from_one_and_minus_one_is_the_last():
             {"occasion": "custom", "occasionName": "x" * 61},
             [("occasion", "occasion-name-too-long")],
         ),
-        ({"occasion": "birthday", "occasionName": "Party"}, [("occasionName", "not-of-kind")]),
+        (
+            {"occasion": "birthday", "occasionName": "Party"},
+            [("occasionName", "field-not-of-kind")],
+        ),
     ],
 )
 def test_a_direct_gifts_fields_are_refused_at_each(doe, fields, errors):
@@ -124,7 +127,7 @@ def test_choosing_a_year_for_an_idea_plans_it(doe):
     g = saved(change(doe.jane, "Gift", g, status="planned", occasionYear=2026))
     assert (g["status"], g["occasionYear"]) == ("planned", 2026)
     r = change(doe.jane, "Gift", g, status="idea")
-    assert refused(r) == [("occasionYear", "not-of-kind")]
+    assert refused(r) == [("occasionYear", "field-not-of-kind")]
 
 
 # ---- Within a plan, or direct (S7.8.1) ----
@@ -145,10 +148,10 @@ def test_a_gift_within_a_plan_is_for_its_receivers_alone_and_its_occasion_the_pl
     )
     r = make(doe.jane, "Gift", description="X", planId=p["id"], people=[doe.lisa],
              occasion="birthday")  # fmt: skip
-    assert refused(r) == [("occasion", "not-of-kind")]
+    assert refused(r) == [("occasion", "field-not-of-kind")]
     r = make(doe.jane, "Gift", description="X", planId=p["id"], people=[doe.lisa],
              status="received", occasionYear=2025, receivers=[doe.jane_id])  # fmt: skip
-    assert refused(r) == [("status", "received-direct")]
+    assert refused(r) == [("status", "received-gift-in-plan")]
 
 
 def test_a_gift_is_made_within_a_plan_only_by_one_of_its_givers(doe, server):
@@ -236,11 +239,9 @@ def test_a_giver_who_leaves_a_plan_loses_its_gifts_their_own_too_once_asked(doe)
     saved(change(doe.john, "Gift", book, planId=None))
     leave = {"givers": {"add": [], "remove": [doe.john_id]}}
     r = change(doe.john, "GfPln", read(doe.john, p["id"]), **leave)
-    assert asked(r) == ["leave-gifts"]
-    assert r.json()["asks"][0]["message"] == (
-        "This gift of yours stays with the plan, and you no longer see it: “Kite”. Take it "
-        "out of the plan first to keep it."
-    )
+    assert asked(r) == ["question.gifts-left"]
+    values = r.json()["confirm"][0]["values"]
+    assert values["n"] == 1 and [x["values"] for x in values["gifts"]] == [{"name": "Kite"}]
     assert (
         change(doe.john, "GfPln", read(doe.john, p["id"]), confirm=True, **leave).status_code == 200
     )
@@ -315,7 +316,7 @@ def test_a_received_gifts_receivers_are_its_recorder_and_local_users(doe):
     gran = person(doe.jane, "Candace Doe")
     base = {"description": "Scarf", "people": [gran], "status": "received", "occasionYear": 2025}
     r = make(doe.jane, "Gift", **base, receivers=[doe.john_id])
-    assert refused(r) == [("receivers", "recorder-receives")]
+    assert refused(r) == [("receivers", "receivers-without-recorder")]
     r = make(doe.jane, "Gift", **base, receivers=[doe.jane_id, doe.lisa])
     assert r.status_code == 422, r.text
 
@@ -1205,7 +1206,7 @@ def test_a_direct_gifts_activity_is_its_makers_alone(doe):
 def test_a_wedding_plans_couple_is_married_to_each_other_not_to_anyone(doe):
     """S7.7.1: John is married, to Jane: John and Bart are no couple."""
     r = make(doe.jane, "GfPln", occasion="wedding", receivers=[doe.john_p, doe.bart])
-    assert refused(r) == [("receivers", "wedding-couple")]
+    assert refused(r) == [("receivers", "receivers-not-couple")]
 
 
 def test_a_linked_reader_is_refused_only_for_a_receiver_who_is_a_user_on_their_server(doe):
@@ -1295,9 +1296,9 @@ def test_a_gift_within_a_plan_is_refused_at_each_field_another_kind_has(doe):
              occasionYear=2025, receivers=[doe.jane_id])  # fmt: skip
     assert _said_at(r) == [
         ("description", "description-missing", msg.text("description-missing")),
-        ("occasion", "not-of-kind", msg.text("not-of-kind")),
-        ("occasionName", "not-of-kind", msg.text("not-of-kind")),
-        ("status", "received-direct", msg.text("received-direct")),
+        ("occasion", "field-not-of-kind", msg.text("field-not-of-kind")),
+        ("occasionName", "field-not-of-kind", msg.text("field-not-of-kind")),
+        ("status", "received-gift-in-plan", msg.text("received-gift-in-plan")),
         (
             "people",
             "receivers-not-of-plan",
@@ -1399,7 +1400,7 @@ def test_a_gift_one_neither_writes_nor_received_is_not_found_to_change(doe, serv
     r = change(dave, "Gift", g, description="Mine now")
     assert r.status_code == 404, r.text
     assert [(e["field"], e["code"], e["message"], e["id"]) for e in r.json()["errors"]] == [
-        (None, "not-found", msg.text("not-found"), g["id"])
+        (None, "resource-not-found", msg.text("resource-not-found"), g["id"])
     ]
 
 
@@ -1414,7 +1415,9 @@ def test_a_received_gifts_receivers_are_its_recorder_and_active_local_users_with
     gran = person(doe.jane, "Candace Doe")
     base = {"description": "Scarf", "people": [gran], "status": "received", "occasionYear": 2025}
     r = make(doe.jane, "Gift", **base, receivers=[doe.john_id])
-    assert _said_at(r) == [("receivers", "recorder-receives", msg.text("recorder-receives"))]
+    assert _said_at(r) == [
+        ("receivers", "receivers-without-recorder", msg.text("receivers-without-recorder"))
+    ]
     r = make(doe.jane, "Gift", **base, receivers=[doe.jane_id, there["ann"]])
     assert _said_at(r) == [("receivers", "receiver-invalid", msg.text("receiver-invalid"))]
     g = gift(doe.jane, **base, receivers=[doe.jane_id])
@@ -1464,7 +1467,7 @@ def test_a_linked_reader_of_a_plan_changes_none_of_its_gifts(doe):
         ctx = SimpleNamespace(s=s, caller=SimpleNamespace(id=there["ann"]))
         with pytest.raises(Problem) as e:
             _gift_editable(ctx, g["id"])
-    assert (e.value.status, e.value.code) == (404, "not-found")
+    assert (e.value.status, e.value.code) == (404, "resource-not-found")
 
 
 # ---- What Activity keeps of a gift's changes (S7.8.8) ----

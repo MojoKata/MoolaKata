@@ -11,6 +11,7 @@ from sqlalchemy import false, select
 
 from .. import activity
 from .. import categories as cats
+from .. import words as text_words
 from ..errors import Problem, refuse, refuse_all, text_problems
 from ..store import scoping
 from ..store.entities.accounts import Account, Category
@@ -208,7 +209,7 @@ def _category_create(ctx, record_id: str, body: CategoryRecord) -> None:
 def _category_editable(ctx, record_id: str) -> Category:
     cat = ctx.s.get(Category, record_id)
     if cat is None or cat.deleted:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     return cat
 
 
@@ -226,14 +227,18 @@ def _retention(ctx, years: int | None) -> None:
 def _why_not(ctx, cat: Category) -> str:
     """Why only admins change it: the refusal's code."""
     if cat.builtIn:
-        return "admins-only-shipped"
+        return "category-shipped-admins-only"
     if cat.createdById != ctx.caller.id:
-        return "admins-only-others"
+        return "category-others-admins-only"
     return "admins-only-in-use"
 
 
-def _years(n: int | None) -> str:
-    return "its parent's, or for ever" if n is None else f"{n} year{'' if n == 1 else 's'}"
+def _years(n: int | None) -> list:
+    """How long a category keeps its documents, as its Activity's value: its years, or its
+    parent's when none is set, an entry of the table's (S17.3.11)."""
+    if n is None:
+        return [text_words.entry("entry.keep-parents")]
+    return [text_words.entry("entry.years", n=n)]
 
 
 def _category_update(ctx, cat: Category, body: CategoryRecord) -> None:
@@ -294,21 +299,22 @@ def _category_update(ctx, cat: Category, body: CategoryRecord) -> None:
             "retention",
             cat,
             name=now,
-            **{"from": _years(before["keepDocumentsYears"]), "to": _years(body.keepDocumentsYears)},
+            keptFrom=_years(before["keepDocumentsYears"]),
+            keptTo=_years(body.keepDocumentsYears),
         )
 
 
 def _category_delete(ctx, cat: Category) -> None:
     s = ctx.s
     if cats.server_named(cat):
-        raise refuse(None, "category-kept-delete", counted_in=cats.counted_in(cat))
+        raise refuse(None, "category-delete-in-use", counted_in=cats.counted_in(cat))
     if cat.id in _used(s, [cat.id]):
         mine, unseen = _counts(s, cat.id)
         raise refuse(None, "category-in-use", uses_words=uses_words(mine.count, unseen))
     maker = cat.createdById == ctx.caller.id and not cat.builtIn
     if not ctx.caller.admin and not maker:
         why = "a shipped category" if cat.builtIn else "another user's category"
-        raise refuse(None, "admins-only-delete", 403, why=why)
+        raise refuse(None, "delete-admins-only", 403, why=why)
     name = cats.paths(cats.live(s))[cat.id]
     cat.mark_deleted(ctx.caller.id)
     _record(ctx, "deleted", cat, name=name)
@@ -395,7 +401,7 @@ def category_uses(cat_id: str, request: Request, c: Caller = Depends(caller)):
     with server(request).db.read(user=c.id) as s:
         cat = s.get(Category, cat_id)
         if cat is None:
-            raise Problem(404, "not-found")
+            raise Problem(404, "resource-not-found")
         if cat.deleted:
             # A tour open on it hears that it went, and says so (S12.17.6).
             return UsesOut(gone=True, seen=0, unseen=0, transactions=0, rules=[], planLines=[],
@@ -457,10 +463,10 @@ class MergeOut(Model):
 
 def _merge_plan(s, c: Caller, cat_id: str, body: MergeIn) -> cats.Plan:
     if not c.admin:
-        raise refuse(None, "admins-only-merge", 403)
+        raise refuse(None, "category-merge-admins-only", 403)
     source = s.get(Category, cat_id)
     if source is None or source.deleted:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     target = s.get(Category, body.into)
     if target is None or target.deleted:
         raise refuse("into", "category-unknown")
@@ -507,7 +513,7 @@ def merge(
     with srv.db.tx(user=c.id) as s:
         p = _merge_plan(s, c, cat_id, body)
         if p.source.version != version:
-            raise Problem(412, "stale")
+            raise Problem(412, "category-stale")
         paths = cats.paths(cats.live(s))
         detail = {
             "name": paths[p.source.id],

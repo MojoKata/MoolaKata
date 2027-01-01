@@ -136,7 +136,7 @@ def test_a_funds_shares_sold_at_average_cost_take_no_picks(server, jane):
              picks=[{"lotId": lot["lotId"], "quantity": "4"}])  # fmt: skip
     assert r.status_code == 422, r.text
     assert [(e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("picks-averaged", msg.text("picks-averaged"))
+        ("lot-pick-unsupported", msg.text("lot-pick-unsupported"))
     ]
     items = jane.get("/ui/api/transactions", params={"account": brk}).json()["items"]
     assert [x["kind"] for x in items] == ["buy"]

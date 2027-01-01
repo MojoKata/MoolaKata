@@ -9,7 +9,7 @@ import { api } from '../api/client.js';
 import { useSubmit } from '../app/hooks.js';
 import { loadSession, lostChanges, restarting } from '../store/session.js';
 import { AuthCard } from '../components/auth.js';
-import { Field, FormError, Input } from '../kit/fields.js';
+import { errAt, Field, FormError, Input } from '../kit/fields.js';
 import { Icon } from '../kit/icon.js';
 import { Attention } from '../kit/state.js';
 import NewServer from './new-server.js';
@@ -118,14 +118,17 @@ export default function Locked() {
         e.preventDefault();
         unlock.run().catch(() => {});
       }}>
-        <${Field} label="Recovery phrase" id="recovery-phrase">
+        <${Field} label="Recovery phrase" id="recovery-phrase" error=${errAt(
+          unlock.error,
+          'phrase',
+        )}>
           <${Input} type="secret" value=${words} onInput=${setWords} required
             autocorrect="off" />
           </${Field}>
           ${lock?.error
             ? html`<div class="notice small bad" role="status">The last unlock failed: ${lock.error}</div>`
             : null}
-          <${FormError} error=${unlock.error} />
+          <${FormError} error=${unlock.error} shown=${['phrase']} />
           <button class="btn primary" style=${{ width: '100%', justifyContent: 'center' }}
             disabled=${unlock.busy}>${unlock.busy ? 'Opening…' : 'Unlock'}</button>
           </form>

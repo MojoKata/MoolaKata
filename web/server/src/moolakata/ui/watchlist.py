@@ -201,7 +201,7 @@ def _create(ctx, record_id: str, body: WatchRecord) -> None:
         )
     ).first()
     if taken is not None:
-        raise refuse("symbol", "symbol-watched", 409, symbol=symbol)
+        raise refuse("symbol", "symbol-watched-already", 409, symbol=symbol)
     ctx.s.add(WatchedInstrument(id=record_id, userId=ctx.caller.id, instrumentId=inst.id))
     srv = server(ctx.request)
     # Its closes and its quote come at once, from the sources an admin enabled (R3.5).
@@ -212,7 +212,7 @@ def _create(ctx, record_id: str, body: WatchRecord) -> None:
 def _editable(ctx, record_id: str) -> WatchedInstrument:
     w = ctx.s.get(WatchedInstrument, record_id)
     if w is None or w.deleted or w.userId != ctx.caller.id:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     return w
 
 

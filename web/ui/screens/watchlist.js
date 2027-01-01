@@ -13,7 +13,7 @@ import { saveNow } from '../components/draft-form.js';
 import { Pct } from '../kit/amount.js';
 import { Failed, Loading } from '../kit/bits.js';
 import { confirmAction } from '../kit/confirm.js';
-import { formatDuration } from '../kit/duration.js';
+import * as msg from '../kit/words.js';
 import { errAt, Field, Input, Switch } from '../kit/fields.js';
 import { date, price, symbol } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
@@ -194,7 +194,9 @@ export default function Watchlist() {
         <span class="spacer"></span>
         ${v
           ? html`<span class="small dim">${
-            v.quoting ? `Quotes every ${formatDuration(v.quoteMinutes)}` : 'Daily closes'
+            v.quoting
+              ? msg.text('label.watch-quotes-every', { every: v.quoteMinutes * 60 })
+              : 'Daily closes'
           }</span>`
           : null}
       </form>

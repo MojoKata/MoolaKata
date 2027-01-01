@@ -12,7 +12,7 @@ from fastapi.responses import Response
 from pydantic import Field
 from sqlalchemy import false, select
 
-from .. import access, activity, clock, exactjson, gifts, ids, projections
+from .. import access, activity, clock, exactjson, ids, projections, questions, words
 from ..access import Perms
 from ..errors import (
     FieldError,
@@ -78,8 +78,12 @@ class ProjectionDetail(ProjectionRow):
     inputs: dict
     assumptionSet: str  # the name of the set it runs on (S6.3.2.3)
     result: dict
-    # The note under a retirement's chart naming the holdings counted as all gain (S6.5.2).
+    # The notes under its chart, made from the table: the holdings counted as all gain
+    # (S6.5.2), the accounts counted with the first person's RMDs (S6.5.1), and the classes not
+    # drawn from past years in every year of the span (S6.4.2.5).
     basisNote: SaidText | None
+    rmdNote: SaidText | None
+    drawnNote: SaidText | None
     tracking: dict | None
     baselineAt: dt.datetime | None
 
@@ -96,29 +100,23 @@ class Activated(Model):
 
 
 class Confirm(Model):
-    """The questions a step asks first, answered (S13.8.11.5): each `{code, id}`."""
+    """The questions a step asks first, answered (S13.8.11.5): each `{recordId, code, answer}`."""
 
-    confirm: list[save.Confirmed] = Field(default_factory=list)
-
-
-REPLACES = "replaces-active"
+    confirmation: list[save.Confirmation] = Field(default_factory=list)
 
 
-def _replacing(other: Projection, shared: list[str], goal: str) -> str:
+REPLACES = "question.active-replaced"
+
+
+def _replacing(other: Projection, shared: list[str], goal: str) -> dict:
     """What making another active asks about one it turns off (S6.7.1): the accounts a savings
     target shares with it, or that it is the plan for the same people or beneficiary."""
-    if shared:
-        # Listed as the dialog lists them (Intl.ListFormat's English): A, B, and C.
-        names = (
-            shared[0]
-            if len(shared) == 1
-            else " and ".join(shared)
-            if len(shared) == 2
-            else ", ".join(shared[:-1]) + ", and " + shared[-1]
-        )
-        return f"{other.name} is active on {names}."
-    who = "beneficiary" if goal == "education" else "people"
-    return f"{other.name} is the active plan for the same {who}."
+    return {
+        "name": other.name,
+        "shared": "yes" if shared else "no",
+        "accounts": [words.entry("entry.name", name=x) for x in shared],
+        "goal": goal,
+    }
 
 
 class Replaced(Model):
@@ -169,6 +167,8 @@ def detail(s, c_id: str, p: Projection, held: Perms) -> ProjectionDetail:
         assumptionSet=named,
         result=exactjson.marked(result),
         basisNote=projections.basis_note(result),
+        rmdNote=projections.rmd_note(result),
+        drawnNote=projections.drawn_note(result, p.ownerId == c_id, base.ownerName),
         tracking=exactjson.marked(projections.tracking(s, p, c_id)),
         baselineAt=p.baselineAt,
     )
@@ -180,7 +180,7 @@ def _get(s, user_id: str, pid: str, need: str = "read") -> tuple[Projection, Per
     perms = access.perms(s, Projection, pid, user_id)
     p = s.get(Projection, pid) if perms is not None else None
     if p is None:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     want = {"read": None, "write": "writable"}.get(need, need)
     if want is not None and not getattr(perms, want):
         raise Problem(403, "projection-owner-only")
@@ -252,7 +252,7 @@ def _extra(field: str, others: Collection[str] = ()) -> FieldError:
     refuses one its model doesn't know."""
     if field.rsplit(".", 1)[-1] in others:
         return not_of_kind({field: True})[0]
-    return FieldError(field, "invalid-extra-forbidden")
+    return FieldError(field, "input.field-unknown")
 
 
 def _check_set(s, owner_id: str, set_id) -> list[FieldError]:
@@ -310,7 +310,7 @@ def _check(
         elif kind == "portfolio":
             try:
                 if not isinstance(built.get("id"), str):
-                    raise Problem(404, "not-found")
+                    raise Problem(404, "resource-not-found")
                 access.portfolio(s, user_id, built["id"])
             except Problem:
                 # A portfolio gone is none named: the field is blank again (R3.11).
@@ -429,10 +429,12 @@ def _check_saving_until(s, user_id: str, inputs: dict, kept_people=()) -> list[F
         return gone
     if p.birthYear is None:
         # An age is reached in a year only a birth year gives; nothing stands in (R3.11).
-        return [FieldError("inputs.until.personId", "birth-year-unset-or-date", {"name": p.name})]
+        return [
+            FieldError("inputs.until.personId", "date-or-birth-year-required", {"name": p.name})
+        ]
     # The target date is a date by now: the inputs' check refuses one that isn't.
     if p.birthYear + until["age"] > dt.date.fromisoformat(inputs["date"]).year:
-        return [FieldError("inputs.until.age", "until-past-target")]
+        return [FieldError("inputs.until.age", "until-after-target")]
     return []
 
 
@@ -449,12 +451,14 @@ def _check_school_until(s, inputs: dict) -> list[FieldError]:
         if school["birthYear"] is None:
             # An age is reached in a year only a birth year gives; nothing stands in (R3.11).
             return [
-                FieldError("inputs.until.age", "birth-year-unset-date", {"name": school["name"]})
+                FieldError(
+                    "inputs.until.age", "date-required-without-birth-year", {"name": school["name"]}
+                )
             ]
         if until["age"] >= int(inputs["startAge"]):
-            return [FieldError("inputs.until.age", "until-past-school")]
+            return [FieldError("inputs.until.age", "until-after-school")]
     elif dt.date.fromisoformat(until["date"]) >= dt.date(school["firstYear"], 9, 1):
-        return [FieldError("inputs.until.date", "until-past-school")]
+        return [FieldError("inputs.until.date", "until-after-school")]
     return []
 
 
@@ -645,14 +649,14 @@ def _check_until(inputs: dict, goal, people: list, e: list) -> None:
         e.append(FieldError(f"{at}.date", "date-invalid"))
         return
     if when <= clock.today():
-        e.append(FieldError(f"{at}.date", "date-past"))
+        e.append(FieldError(f"{at}.date", "date-in-past"))
     elif goal == "savings" and isinstance(inputs.get("date"), str):
         try:
             target = dt.date.fromisoformat(inputs["date"])
         except ValueError:
             return
         if when >= target:
-            e.append(FieldError(f"{at}.date", "until-past-target"))
+            e.append(FieldError(f"{at}.date", "until-after-target"))
     if when.year > year + 100:
         e.append(FieldError(f"{at}.date", "date-too-far"))
 
@@ -733,7 +737,7 @@ def _check_inputs(inputs: dict, goal=None) -> list[FieldError]:
                 raise ValueError
             when = dt.date.fromisoformat(inputs["date"])
             if when <= clock.today():
-                e.append(FieldError("inputs.date", "date-past"))
+                e.append(FieldError("inputs.date", "date-in-past"))
             elif when.year > clock.today().year + 100:
                 e.append(FieldError("inputs.date", "date-too-far"))
         except ValueError:
@@ -839,17 +843,17 @@ def activate(
     """At most one active per subject (S6.7.1): those it replaces go back to being scenarios,
     each asked about first as a question (S13.8.11.5) and turned off only once confirmed. Its
     median path and 10th–90th band as of today become its baseline (S6.7.2)."""
-    confirmed = {(a.code, a.id) for a in (body.confirm if body else [])}
+    given = save.answered(body.confirmation if body else [])
     with server(request).db.tx(user=c.id) as s:
         p, _ = _get(s, c.id, projection_id, "configurable")
         others = projections.replaces(s, c.id, p)
         asks = [
-            {"code": REPLACES, "id": o.id, "message": _replacing(o, shared, p.goal)}
+            questions.asked(o.id, REPLACES, _replacing(o, shared, p.goal))
             for o, shared in others
-            if (REPLACES, o.id) not in confirmed
+            if questions.answer(given, o.id, REPLACES) is None
         ]
         if asks:
-            raise Problem(409, "confirm-needed", {"of": "projection"}, extra={"asks": asks})
+            raise Problem(409, "confirmation-needed", {"of": "projection"}, extra={"confirm": asks})
         replaced = []
         for other, _shared in others:
             other.active, other.baseline, other.baselineAt = False, None, None
@@ -1178,7 +1182,7 @@ def _assumptions_create(ctx, record_id: str, body: AssumptionsRecord) -> None:
 def _assumptions_editable(ctx, record_id: str) -> AssumptionSet:
     row = ctx.s.get(AssumptionSet, record_id)
     if row is None or row.deleted or row.ownerId != ctx.caller.id:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     return row
 
 
@@ -1199,7 +1203,7 @@ def _assumptions_delete(ctx, row: AssumptionSet) -> None:
     default (S6.3.2.3)."""
     s, c = ctx.s, ctx.caller
     if row.isDefault:
-        raise refuse(None, "default-kept-delete", 409)
+        raise refuse(None, "default-set-delete-refused", 409)
     q = select(Projection).where(Projection.ownerId == c.id, Projection.deleted == false())
     using = [
         p
@@ -1207,11 +1211,13 @@ def _assumptions_delete(ctx, row: AssumptionSet) -> None:
         if json.loads(p.inputs).get("assumptionSetId") == row.id
     ]
     if using:
-        names = gifts._and(sorted(p.name for p in using))
-        them = "they will" if len(using) > 1 else "it will"
-        default = assumptions.name_of(s, c.id)
-        ctx.ask("set-in-use", f"{names} {'use' if len(using) > 1 else 'uses'} it: "
-                f"{them} follow your default, {default}.")  # fmt: skip
+        ctx.ask(
+            "question.set-deleted",
+            set=row.name,
+            n=len(using),
+            names=[words.entry("entry.name", name=x) for x in sorted(p.name for p in using)],
+            default=assumptions.name_of(s, c.id),
+        )
         for p in using:
             inputs = json.loads(p.inputs)
             inputs.pop("assumptionSetId")
@@ -1354,7 +1360,7 @@ def _figure_check(body: FigureRecord):
     except taxtables.Invalid as e:
         raise refuse(body.key, e.code) from None
     if value == taxtables.SHIPPED[body.year].get(body.key):
-        raise refuse(body.key, "figure-shipped")
+        raise refuse(body.key, "figure-shipped-unchanged")
     return value
 
 
@@ -1393,7 +1399,7 @@ def _figure_create(ctx, record_id: str, body: FigureRecord) -> None:
     _figure_admin(ctx)
     value = _figure_check(body)
     if body.key in taxtables.corrected(ctx.s, body.year):
-        raise refuse("key", "figure-corrected", 409)
+        raise refuse("key", "figure-corrected-already", 409)
     row = TaxFigure(
         id=record_id,
         year=body.year,
@@ -1409,7 +1415,7 @@ def _figure_editable(ctx, record_id: str) -> TaxFigure:
     _figure_admin(ctx)
     row = ctx.s.get(TaxFigure, record_id)
     if row is None or row.deleted:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     return row
 
 
@@ -1575,7 +1581,7 @@ def _model_figure_check(body: ModelFigureRecord) -> float:
     except modelfigures.Invalid as e:
         raise refuse(body.key, e.code) from None
     if value == modelfigures.SHIPPED[body.key]:
-        raise refuse(body.key, "figure-shipped")
+        raise refuse(body.key, "figure-shipped-unchanged")
     return value
 
 
@@ -1606,7 +1612,7 @@ def _model_figure_create(ctx, record_id: str, body: ModelFigureRecord) -> None:
     _figure_admin(ctx)
     value = _model_figure_check(body)
     if body.key in modelfigures.corrected(ctx.s):
-        raise refuse("key", "figure-corrected", 409)
+        raise refuse("key", "figure-corrected-already", 409)
     row = ModelFigure(
         id=record_id, key=body.key, value=exactjson.dumps(value), changedById=ctx.caller.id
     )
@@ -1618,7 +1624,7 @@ def _model_figure_editable(ctx, record_id: str) -> ModelFigure:
     _figure_admin(ctx)
     row = ctx.s.get(ModelFigure, record_id)
     if row is None or row.deleted:
-        raise Problem(404, "not-found")
+        raise Problem(404, "resource-not-found")
     return row
 
 

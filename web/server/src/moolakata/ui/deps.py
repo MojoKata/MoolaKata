@@ -45,7 +45,7 @@ def _resolve(request: Request, touch: bool, limited: bool = True) -> Caller:
         user = s.get(User, found.session.userId) if found else None
         admin = is_admin(s, user.id) if user is not None else False
     if found is None:
-        raise Problem(401, "not-signed-in")
+        raise Problem(401, "request-not-signed-in")
     row = found.session
     gone = user is None or user.deleted or not user.active
     rotate = not found.ended and not gone and admin != row.admin

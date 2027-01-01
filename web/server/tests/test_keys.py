@@ -296,12 +296,13 @@ def _host(monkeypatch, *answers):
 def test_keys_unlock_and_break_glass_say_why_the_server_refused(keyed_config, monkeypatch):
     words = " ".join(phrase.to_words(os.urandom(16)))
     said = []
-    _host(monkeypatch, _Answer(403, {"detail": msg.text("phrase-words-wrong")}))
+    wrong = {"field": "phrase", "code": "phrase-wrong", "message": msg.text("phrase-wrong")}
+    _host(monkeypatch, _Answer(403, {"detail": "Phrase must be this", "errors": [wrong]}))
     assert cli.unlock(keyed_config, ask=lambda _: words, say=said.append) == 1
     _host(monkeypatch, _Answer(503, "Service Unavailable"))
     assert cli.break_glass(keyed_config, say=said.append) == 1
     assert said == [
-        "refused: " + msg.text("phrase-words-wrong"),
+        "refused: " + msg.text("phrase-wrong"),
         "refused: Service Unavailable",
     ]
 

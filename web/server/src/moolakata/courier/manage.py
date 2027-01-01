@@ -30,12 +30,14 @@ LOCKED_MINUTES = 5  # still locked this long after the key was handed over: S19.
 STORE_KEY = "storeKey"  # the store key's secret, on the Courier's row (S14.4)
 # What the Courier key signs of the sealing key (S19.6.2), as Courier signs it.
 SEALING_LABEL = b"moolakata courier sealing key\x00"
-# The refusals of a box that end it: one sealed for another Courier, one older than the
-# credential Courier holds, one that holds another credential than it is sent as (S19.6.2),
-# and a price source's key not in the shape a source gives one (S4.2.3).
-BOX_ENDED = ("box-unopened", "credential-older", "credential-invalid", "key-invalid")
+# Courier's refusals of a box that end it, one problem each (courier/protocol.md §7): one
+# sealed for another Courier, one older than the credential Courier holds, one that names no
+# setting, no box or no time, or holds another credential than it is sent as (S19.6.2), and a
+# price source's key not in the shape a source gives one (S4.2.3).
+BOX_ENDED = ("box-unopened", "credential-older", "credential-unnamed", "credential-unsealed",
+             "credential-other", "price-key-invalid")  # fmt: skip
 # The store does not open with the key (S19.4.3).
-NO_STORE = ("wrong-key", "store-missing")
+NO_STORE = ("store-key-wrong", "store-missing")
 
 # The settings whose credentials Courier keeps (S19.6.1) and the credentials route takes, each
 # with the host its section names now, which a box must be sealed for: each job's change adds
@@ -58,12 +60,15 @@ REFUSAL_TEXT = 500  # the most of Courier's words kept
 
 
 def failed(row: Courier, e: CourierError | None) -> None:
-    """The last call's failure on the row (None: it answered): its code, and Courier's own
-    words for a refusal."""
-    row.lastError = e.code if e is not None else None
-    row.lastErrorText = (
-        e.message[:REFUSAL_TEXT] if e is not None and e.code not in NOT_ITS_OWN else None
-    )
+    """The last call's failure on the row (None: it answered): its code, and why, by the
+    table's code and values, or for a refusal Courier's own words, as they came (S17.3.11)."""
+    from .. import said
+
+    row.lastFailure = e.code if e is not None else None
+    why = said.of(e) if e is not None else None
+    if why is not None and why.code == said.GIVEN:
+        why = said.given(why.values["words"][:REFUSAL_TEXT])
+    said.keep(row, "lastError", why)
 
 
 def named_host(s, setting: str) -> str | None:
@@ -261,7 +266,7 @@ def poll_pairing(srv) -> bool:
         code_key,
     )
     if out.get("key") != said["key"] or not shown or out.get("certificate") != shown:
-        raise CourierError("certificate-mismatch", reason="courier-answer-other-key")
+        raise CourierError("certificate-mismatch", reason="courier-answer-key-other")
     now = clock.now()
     with srv.db.tx(unscoped="courier.manage: paired") as s:
         row = s.get(Courier, row_id)
@@ -513,7 +518,7 @@ def _pairing_error(srv, e: CourierError | None) -> None:
     Courier to show while it cannot reach Courier (S19.9)."""
     with srv.db.tx(unscoped="courier.manage: pairing tried") as s:
         row = code_out(s)
-        if row is not None and row.lastError != (e.code if e is not None else None):
+        if row is not None and row.lastFailure != (e.code if e is not None else None):
             failed(row, e)
 
 
@@ -626,7 +631,7 @@ def hand_credentials(srv, row: Courier) -> frozenset[str]:
                 c.problem = out["problem"]
                 continue
             if out.get("filed") is not True or out.get("sealedAt") != at:
-                c.problem = "credential-invalid"
+                c.problem = "answer-invalid"
                 continue
             c.setAt, c.setById, c.problem = clock.now(), by, None
             if isinstance(out.get("host"), str):
@@ -643,7 +648,9 @@ def seal(srv, setting: str, host: str, box: str, sealed_at: dt.datetime, by: str
     with srv.db.tx(unscoped="courier.manage: seal") as s:
         _confirmed(s)
         if setting not in CREDENTIALS:
-            raise CourierError("not-found", reason="courier-credential-unknown", setting=setting)
+            raise CourierError(
+                "resource-not-found", reason="courier-credential-unknown", setting=setting
+            )
         keep_box(s, setting, CREDENTIALS[setting](s), host, box, sealed_at, by)
     with srv.db.read(unscoped="courier.manage: seal") as s:
         row = paired(s)

@@ -5,9 +5,10 @@
 // paint (S17.3.4). A call site names a code and its values, never words. The project's own
 // types are written as the server's words.py writes them, so both make the same words:
 // {a, money} ($1,234.50; styles whole, signed, signed-whole), {d, date} (Oct 14, 2026; style
-// month, Oct 2026; style day, Oct 14) and {l, list} (entries, each a code and its values: a, b
-// and c; style
-// semicolon, a; b; c).
+// month, Oct 2026; style day, Oct 14), {l, list} (entries, each a code and its values: a, b
+// and c; style semicolon, a; b; c), {s, duration} (seconds in words by their largest unit
+// counted at least twice: 15 minutes, 2 hours, 3 days; style typed, 1w 2d) and {p, percent}
+// (a fraction as a whole percent: 0.4 is 40%).
 import './messages.js';
 import TABLE from './messages.json' with { type: 'json' };
 import { date, money } from './format.js';
@@ -34,6 +35,70 @@ function dateText(value, style) {
   if (style === 'day') return date(String(value), { year: false });
   const text = date(String(value));
   return style === 'month' ? text.replace(/ \d+,/, '') : text;
+}
+
+// A duration in words by the largest unit that counts it at least twice, as the server's
+// DURATION_UNITS: below two minutes it is said in seconds.
+const DURATION_UNITS = /** @type {const} */ ([['day', 86400], ['hour', 3600], ['minute', 60]]);
+// A duration as it is typed (S12.13), as kit/duration.js writes it, by its units' minutes.
+const TYPED = /** @type {const} */ ([['w', 10080], ['d', 1440], ['h', 60], ['m', 1]]);
+
+/** @param {any} value @returns {number} */
+function seconds(value) {
+  const s = typeof value === 'boolean' ? NaN : Number(value);
+  if (!Number.isFinite(s) || s < 0) {
+    throw new lib.MessageError(`a duration is a number of seconds, not ${JSON.stringify(value)}`);
+  }
+  return s;
+}
+
+/** @param {any} value @param {string | undefined} style */
+function durationText(value, style) {
+  if (style !== undefined && style !== 'typed') {
+    throw new lib.MessageError(`no duration style ${JSON.stringify(style)}`);
+  }
+  const s = seconds(value);
+  if (style === 'typed') {
+    let left = Math.floor(s / 60);
+    const parts = [];
+    for (const [unit, size] of TYPED) {
+      if (left >= size) {
+        parts.push(`${Math.floor(left / size)}${unit}`);
+        left %= size;
+      }
+    }
+    return parts.join(' ') || '0m';
+  }
+  let n = Math.trunc(s), unit = 'second';
+  for (const [name, size] of DURATION_UNITS) {
+    if (s >= 2 * size) {
+      n = Math.floor(s / size);
+      unit = name;
+      break;
+    }
+  }
+  return `${lib.formatTemplate('{n, number}', { n })} ${unit}${n === 1 ? '' : 's'}`;
+}
+
+/**
+ * A fraction as a whole percent, as the server's `_percent`: its digits moved two places, never
+ * multiplied as a float, then rounded half to even. @param {any} value @param {string | undefined} style
+ */
+function percentText(value, style) {
+  if (style !== undefined) throw new lib.MessageError(`no percent style ${JSON.stringify(style)}`);
+  if (typeof value === 'boolean') {
+    throw new lib.MessageError(`a percent is a fraction, not ${value}`);
+  }
+  let s = String(value);
+  if (/e/i.test(s)) s = Number(value).toFixed(20);
+  const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(s);
+  if (!m) throw new lib.MessageError(`a percent is a fraction, not ${JSON.stringify(value)}`);
+  const fraction = (m[3] || '').padEnd(2, '0');
+  const moved = `${m[1]}${m[2]}${fraction.slice(0, 2)}${
+    fraction.length > 2 ? '.' + fraction.slice(2) : ''
+  }`;
+  return lib.formatTemplate('{n, number, ::precision-integer}', { n: moved }).replace('-', '−') +
+    '%';
 }
 
 /**
@@ -72,7 +137,13 @@ export function formatter(messages, tags = []) {
       style,
     );
   const table = lib.messages(messages, {
-    types: { money: moneyText, date: dateText, list: listText },
+    types: {
+      money: moneyText,
+      date: dateText,
+      list: listText,
+      duration: durationText,
+      percent: percentText,
+    },
     tags,
   });
   /** @type {Map<string, Map<string, string | undefined>>} */
@@ -149,3 +220,6 @@ export const names = own.names;
 
 /** The words in pieces, each value its own, so a screen draws an amount as one (S12.3). */
 export const parts = own.parts;
+
+/** A refusal's words with its code, which its element carries (S17.3.11). @param {string} code */
+export const said = (code) => ({ text: own.text(code), code });

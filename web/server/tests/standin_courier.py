@@ -6,6 +6,7 @@ tests (courier/tests/) pair a real one with a real server."""
 import datetime as dt
 import os
 
+import kept_words as kept
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from edits import save_settings
 
@@ -43,7 +44,7 @@ def paired_courier(server, **kw) -> str:
             )
             s.add(row)
         for k, v in kw.items():
-            setattr(row, k, v)
+            kept.assign(row, k, v)
         return row.id
 
 

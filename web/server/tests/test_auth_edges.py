@@ -398,8 +398,8 @@ def test_two_step_refuses_steps_out_of_order(server):
         c.post("/ui/api/profile/two-step"),
         409,
         None,
-        "two-step-on",
-        table.text("two-step-on"),
+        "two-step-on-already",
+        table.text("two-step-on-already"),
     )
 
 
@@ -473,19 +473,19 @@ def test_a_joined_users_email_is_theirs_to_change(admin_client, server):
         change(admin_client, "User", _row(admin_client, u.id), email="val@else.lan"),
         409,
         "email",
-        "email-change-by-user",
-        table.text("email-change-by-user"),
+        "email-joined-user-only",
+        table.text("email-joined-user-only"),
     )
 
 
 def test_a_user_and_a_group_stay_made_inactive_not_deleted(admin_client, server):
     u = make_user(server, "wes")
     r = remove(admin_client, "User", _row(admin_client, u.id))
-    refused(r, 422, None, "user-delete", table.text("user-delete"))
+    refused(r, 422, None, "user-delete-refused", table.text("user-delete-refused"))
     g = make(admin_client, "Group", name="Lodgers", memberIds=[], active=False).json()
     assert g["active"] is False, "made inactive at once"
     r = remove(admin_client, "Group", g)
-    refused(r, 422, None, "group-delete", table.text("group-delete"))
+    refused(r, 422, None, "group-delete-refused", table.text("group-delete-refused"))
 
 
 def test_an_admin_sets_a_users_groups_from_their_row(admin_client, server):
@@ -570,12 +570,12 @@ def test_a_user_or_group_that_isnt_here_is_not_found(admin_client):
     problem(
         admin_client.post(f"/ui/api/users/{nobody}/invitation"),
         404,
-        "not-found",
-        table.text("not-found"),
+        "resource-not-found",
+        table.text("resource-not-found"),
     )
     r = change(admin_client, "Group", {"id": "Group_00000000000000000000000001", "version": 1},
                name="Gone")  # fmt: skip
-    assert r.status_code == 404 and r.json()["errors"][0]["code"] == "not-found"
+    assert r.status_code == 404 and r.json()["errors"][0]["code"] == "resource-not-found"
 
 
 # ---------- sign-up's approval (S10.1.4) ----------
@@ -737,8 +737,8 @@ def test_a_session_that_outlives_its_users_access_is_refused_and_ended(server):
         problem(
             x.get("/ui/api/profile"),
             401,
-            "not-signed-in",
-            table.text("not-signed-in"),
+            "request-not-signed-in",
+            table.text("request-not-signed-in"),
         )
 
 
@@ -938,8 +938,8 @@ USERNAME_SHAPE = table.text("username-invalid")
                 ("username", "username-invalid", USERNAME_SHAPE),
                 (
                     "email",
-                    "email-domain",
-                    table.text("email-domain", {"domains": "shaw.family, home.lan"}),
+                    "email-domain-other",
+                    table.text("email-domain-other", {"domains": "shaw.family, home.lan"}),
                 ),
                 ("sex", "sex-invalid", table.text("sex-invalid")),
             ],
@@ -1175,14 +1175,14 @@ def test_a_username_taken_since_the_request_is_refused_with_the_words_shown(serv
         req = _request(s, "erin@shaw.family", "waiting", T0)
         with pytest.raises(Problem) as taken:
             signup.approve(s, dev_services(server), _deciding(s), req.id, [])
-        words = table.text("username-taken-since", {"username": "erin"})
+        words = table.text("request-username-taken", {"username": "erin"})
         assert (taken.value.status, taken.value.code, taken.value.detail) == (
             409,
-            "username-taken-since",
+            "request-username-taken",
             words,
         )
         assert [(e.field, e.code, e.message) for e in taken.value.errors] == [
-            (None, "username-taken-since", words)
+            (None, "request-username-taken", words)
         ]
         assert req.status == "waiting"
     assert mails(server) == []

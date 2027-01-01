@@ -12,7 +12,6 @@ account's name or figures (S10.2).
 """
 
 import datetime as dt
-import json
 import logging
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
@@ -21,7 +20,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import and_, false, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
-from . import clock, ids, settings, timezones, words
+from . import clock, ids, said, settings, timezones, words
 from .said import Said
 from .store.entities.alerts import Alert, AlertState
 from .store.entities.users import User
@@ -61,24 +60,27 @@ def check(fn: Check) -> Check:
 
 
 def _kept(x: Said | None) -> tuple[str | None, str]:
-    """Words as an alert keeps them: their code and their values as JSON, a value no JSON holds
-    (a date, an amount) as its text, as the formatter takes it."""
-    if x is None:
-        return None, "{}"
-    return x.code, json.dumps(x.values, default=str, sort_keys=True, ensure_ascii=False)
+    """Words as an alert keeps them, but for the words made then: their code and values."""
+    return said.kept(x)[:2]
 
 
-def _words(code: str | None, values: str) -> str:
-    return words.text(code, json.loads(values)) if code else ""
+def title_of(a: Alert) -> Said | str:
+    """An alert's title, made from its code and values when it is read while the table makes
+    them, else as it was made when the alert was raised (S12.11, S17.3.11)."""
+    return said.read(a, "title")
 
 
-def title_of(a: Alert) -> str:
-    """An alert's title, made from its code and values when it is read (S12.11, S17.3.11)."""
-    return _words(a.titleCode, a.titleValues)
+def about_of(a: Alert) -> Said | str | None:
+    return said.read(a, "about")
 
 
-def about_of(a: Alert) -> str:
-    return _words(a.aboutCode, a.aboutValues)
+def resolution_of(a: Alert) -> Said | str | None:
+    return said.read(a, "resolution")
+
+
+def _text(x: Said | str | None) -> str:
+    """Words read back as one text, an email's value: none as none."""
+    return said.written(x) or ""
 
 
 def _shown(a: Alert) -> tuple:
@@ -86,16 +88,30 @@ def _shown(a: Alert) -> tuple:
 
 
 def _keep(a: Alert, cause: Cause) -> None:
-    a.titleCode, a.titleValues = _kept(cause.title)
-    a.aboutCode, a.aboutValues = _kept(cause.about)
+    said.keep(a, "title", cause.title)
+    said.keep(a, "about", cause.about)
     a.link, a.fix = cause.link, cause.fix
 
 
-def _ago(delta: dt.timedelta) -> str:
-    hours = int(delta.total_seconds() // 3600)
-    if hours < 48:
-        return f"{hours} hours"
-    return f"{hours // 24} days"
+def _ago(delta: dt.timedelta) -> int:
+    """How long something has failed, as a duration's value: its whole seconds, said in words
+    by the table's `duration` type (S17.3.11)."""
+    return int(delta.total_seconds())
+
+
+def _error_of(src) -> list:
+    """A price source's last failure as an alert names it, a list of one entry: by its code and
+    values while the table makes them, else the words kept with it (S17.3.11)."""
+    x = said.read(src, "lastError")
+    if isinstance(x, Said):
+        return [words.entry(x.code, **x.values)]
+    return [words.entry(said.GIVEN, words=x or "")]
+
+
+def _peer(name: str | None) -> list:
+    """A linked server as an alert names it: its name, or *A linked server* while it has
+    none, both the table's (a list of one entry, S17.3.11)."""
+    return [words.entry("entry.name", name=name) if name else words.entry("entry.linked-server")]
 
 
 # ---------- the causes this release has ----------
@@ -109,15 +125,15 @@ def price_sources(s: Session, server) -> Iterable[Cause]:
     limit = settings.span(s, "alertSourceMinutes")
     now = clock.now()
     for src in enabled(s, server.config.dev):
-        if not src.lastError:
+        if not src.lastErrorText:
             continue
         since = src.lastOkAt or src.createdAt
         label = SOURCES[src.name].label if src.name in SOURCES else src.name
         yield Cause(
             key=f"prices:{src.name}",
             kind="source-failing",
-            title=Said("alert-price-source-title", {"label": label, "ago": _ago(now - since)}),
-            about=Said("alert-price-source-about", {"error": src.lastError}),
+            title=Said("alert.price-source-title", {"label": label, "ago": _ago(now - since)}),
+            about=Said("alert.price-source-about", {"error": _error_of(src)}),
             link="/ui/settings/prices",
             fix="Prices Settings",
             icon="sync",
@@ -135,8 +151,8 @@ def bitcoin_certificate(s: Session, server) -> Iterable[Cause]:
         yield Cause(
             key="bitcoin-certificate",
             kind="node-certificate",
-            title=Said("alert-bitcoin-certificate-title"),
-            about=Said("alert-bitcoin-certificate-about"),
+            title=Said("alert.bitcoin-certificate-title"),
+            about=Said("alert.bitcoin-certificate-about"),
             user_id=None,
             link="/ui/settings/bitcoin",
             fix="Bitcoin Settings",
@@ -164,8 +180,8 @@ def bitcoin_off_chain(s: Session, server) -> Iterable[Cause]:
         yield Cause(
             key=f"off-chain:{account_id}",
             kind="off-chain",
-            title=Said("alert-off-chain-title", {"name": name}),
-            about=Said("alert-off-chain-about"),
+            title=Said("alert.off-chain-title", {"name": name}),
+            about=Said("alert.off-chain-about"),
             user_id=owner,
             link=f"/ui/accounts/{account_id}/transactions",
             fix="See It",
@@ -199,8 +215,8 @@ def bitcoin_source(s: Session, server) -> Iterable[Cause]:
         yield Cause(
             key="bitcoin" + (f":{who}" if who else ""),
             kind="source-failing",
-            title=Said("alert-bitcoin-unchecked-title", {"ago": _ago(now - since)}),
-            about=Said("alert-bitcoin-unchecked-about", {"error": run.error}),
+            title=Said("alert.bitcoin-unchecked-title", {"ago": _ago(now - since)}),
+            about=Said("alert.bitcoin-unchecked-about", {"error": run.error}),
             user_id=who,
             link="/ui/settings/bitcoin" if who is None else "/ui/accounts",
             fix="Bitcoin Settings" if who is None else "Your Accounts",
@@ -228,13 +244,16 @@ def linked_servers(s: Session, server) -> Iterable[Cause]:
             "default",
         )
     ):
-        name = link.peerName or "A linked server"
+        name = _peer(link.peerName)
         # At once: the same data is refused again at every exchange until its source changes.
         refusing = Cause(
             key=f"link-refused:{link.id}",
             kind="link-refusing",
-            title=Said("alert-link-refusing-title", {"name": name, "refusal": link.refusal}),
-            about=Said("alert-linked-server-about"),
+            title=Said(
+                "alert.link-refusing-title",
+                {"name": name, "refusal": said.read_text(link, "refusal")},
+            ),
+            about=Said("alert.linked-server-about"),
             link="/ui/settings/links",
             fix="Linked Servers",
             icon="link",
@@ -243,14 +262,14 @@ def linked_servers(s: Session, server) -> Iterable[Cause]:
         refused_by = Cause(
             key=f"link-refused-by:{link.id}",
             kind="link-refused",
-            title=Said("alert-link-refused-title", {"name": name, "refusal": link.peerRefusal}),
-            about=Said("alert-linked-server-about"),
+            title=Said("alert.link-refused-title", {"name": name, "refusal": link.peerRefusal}),
+            about=Said("alert.linked-server-about"),
             link="/ui/settings/links",
             fix="Linked Servers",
             icon="link",
         )
         if link.state == "paused":
-            if link.refusal:
+            if link.refusalCode:
                 yield refusing
             if link.peerRefusal:
                 yield refused_by
@@ -260,8 +279,8 @@ def linked_servers(s: Session, server) -> Iterable[Cause]:
             yield Cause(
                 key=f"link-broken:{link.id}",
                 kind="link-broken",
-                title=Said("alert-link-broken-title", {"name": name}),
-                about=Said("alert-link-broken-about"),
+                title=Said("alert.link-broken-title", {"name": name}),
+                about=Said("alert.link-broken-about"),
                 link="/ui/settings/links",
                 fix="Linked Servers",
                 icon="link",
@@ -272,26 +291,28 @@ def linked_servers(s: Session, server) -> Iterable[Cause]:
             yield Cause(
                 key=f"link-cert:{link.id}",
                 kind="link-certificate",
-                title=Said("alert-link-certificate-title", {"name": name}),
-                about=Said("alert-link-certificate-about"),
+                title=Said("alert.link-certificate-title", {"name": name}),
+                about=Said("alert.link-certificate-about"),
                 link="/ui/settings/links",
                 fix="Linked Servers",
                 icon="link",
             )
             continue
-        if link.refusal:
+        if link.refusalCode:
             yield refusing
         if link.peerRefusal:
             yield refused_by
-        if link.failingSince and link.lastError:
+        if link.failingSince and link.lastErrorCode:
             yield Cause(
                 key=f"link:{link.id}",
                 kind="source-failing",
                 title=Said(
-                    "alert-link-unreached-title",
+                    "alert.link-unreached-title",
                     {"name": name, "ago": _ago(now - link.failingSince)},
                 ),
-                about=Said("alert-link-unreached-about", {"error": link.lastError}),
+                about=Said(
+                    "alert.link-unreached-about", {"error": said.read_text(link, "lastError")}
+                ),
                 link="/ui/settings/links",
                 fix="Linked Servers",
                 icon="link",
@@ -310,10 +331,8 @@ def linked_servers(s: Session, server) -> Iterable[Cause]:
                 yield Cause(
                     key=f"link-worker:{link.id}",
                     kind="link-worker-large",
-                    title=Said(
-                        "alert-link-worker-title", {"name": name, "gb": f"{took / 1024**3:.1f}"}
-                    ),
-                    about=Said("alert-link-worker-about"),
+                    title=Said("alert.link-worker-title", {"name": name, "gb": took / 1024**3}),
+                    about=Said("alert.link-worker-about"),
                     link="/ui/settings/links",
                     fix="Linked Servers",
                     icon="link",
@@ -325,8 +344,8 @@ def linked_servers(s: Session, server) -> Iterable[Cause]:
             yield Cause(
                 key=f"link-key:{link.id}",
                 kind="link-key-waiting",
-                title=Said("alert-link-key-title", {"name": name}),
-                about=Said("alert-link-key-about"),
+                title=Said("alert.link-key-title", {"name": name}),
+                about=Said("alert.link-key-about"),
                 link="/ui/settings/links",
                 fix="Create Access Key",
                 icon="link",
@@ -349,9 +368,9 @@ def releases_unused(s: Session, server) -> Iterable[Cause]:
             key=f"release-unused:{e.id}",
             kind="release-unused",
             title=Said(
-                "alert-release-unused-title", {"release": e.release, "build": short_build(e.build)}
+                "alert.release-unused-title", {"release": e.release, "build": short_build(e.build)}
             ),
-            about=Said("alert-release-unused-about"),
+            about=Said("alert.release-unused-about"),
             link="/ui/settings/links",
             fix="Linked Servers",
             icon="link",
@@ -375,8 +394,8 @@ def connector(s: Session, server) -> Iterable[Cause]:
         yield Cause(
             key="connector:silent",
             kind="connector-silent",
-            title=Said("alert-connector-silent-title"),
-            about=Said("alert-connector-silent-about", {"at": f"{row.lastReportAt:%b %-d, %H:%M}"}),
+            title=Said("alert.connector-silent-title"),
+            about=Said("alert.connector-silent-about", {"at": f"{row.lastReportAt:%b %-d, %H:%M}"}),
             link="/ui/settings/connector",
             fix="Connector Settings",
             icon="sync",
@@ -388,9 +407,9 @@ def connector(s: Session, server) -> Iterable[Cause]:
         yield Cause(
             key="connector:moved",
             kind="connector-moved",
-            title=Said("alert-connector-moved-title"),
+            title=Said("alert.connector-moved-title"),
             about=Said(
-                "alert-connector-moved-about", {"was": row.knownAddress, "now": row.newAddress}
+                "alert.connector-moved-about", {"was": row.knownAddress, "now": row.newAddress}
             ),
             link="/ui/settings/connector",
             fix="Connector Settings",
@@ -401,8 +420,8 @@ def connector(s: Session, server) -> Iterable[Cause]:
         yield Cause(
             key="connector:locked",
             kind="connector-locked",
-            title=Said("alert-connector-locked-title"),
-            about=Said("alert-connector-locked-about"),
+            title=Said("alert.connector-locked-title"),
+            about=Said("alert.connector-locked-about"),
             link="/ui/settings/connector",
             fix="Connector Settings",
             icon="lock",
@@ -420,9 +439,9 @@ def connector(s: Session, server) -> Iterable[Cause]:
     ):
         needs = c.state == "needs-sign-in"
         title = Said(
-            "alert-connection-title", {"label": c.label, "needs": "yes" if needs else "no"}
+            "alert.connection-title", {"label": c.label, "needs": "yes" if needs else "no"}
         )
-        about = Said("alert-connection-about", {"why": c.message or c.driver})
+        about = Said("alert.connection-about", {"why": said.read_text(c, "message") or c.driver})
         # Admins, and the owner of each account it keeps current (S18.5.3).
         owners = {c.ownerId} | set(
             s.scalars(
@@ -450,8 +469,8 @@ def connector(s: Session, server) -> Iterable[Cause]:
             kind="connection-failing",
             title=title,
             about=Said(
-                "alert-connection-admins-about",
-                {"owner": owner.displayName, "why": c.message or c.driver},
+                "alert.connection-admins-about",
+                {"owner": owner.displayName, "why": said.read_text(c, "message") or c.driver},
             )
             if owner is not None
             else about,
@@ -478,8 +497,8 @@ def courier(s: Session, server) -> Iterable[Cause]:
         yield Cause(
             key="courier:silent",
             kind="courier-silent",
-            title=Said("alert-courier-silent-title"),
-            about=Said("alert-courier-silent-about", {"at": f"{since:%b %-d, %H:%M}"}),
+            title=Said("alert.courier-silent-title"),
+            about=Said("alert.courier-silent-about", {"at": f"{since:%b %-d, %H:%M}"}),
             link="/ui/settings/courier",
             fix="Courier Settings",
             icon="sync",
@@ -489,8 +508,8 @@ def courier(s: Session, server) -> Iterable[Cause]:
         yield Cause(
             key="courier:locked",
             kind="courier-locked",
-            title=Said("alert-courier-locked-title"),
-            about=Said("alert-courier-locked-about", {"wrong": "yes" if row.wrongKey else "no"}),
+            title=Said("alert.courier-locked-title"),
+            about=Said("alert.courier-locked-about", {"wrong": "yes" if row.wrongKey else "no"}),
             link="/ui/settings/courier",
             fix="Courier Settings",
             icon="lock",
@@ -504,8 +523,8 @@ def courier(s: Session, server) -> Iterable[Cause]:
         yield Cause(
             key=f"courier:cap:{row.capReachedAt:%Y-%m-%d}",
             kind="courier-cap",
-            title=Said("alert-courier-cap-title"),
-            about=Said("alert-courier-cap-about", {"most": most, "waiting": waiting}),
+            title=Said("alert.courier-cap-title"),
+            about=Said("alert.courier-cap-about", {"most": most, "waiting": waiting}),
             link="/ui/settings/email",
             fix="Email Settings",
             icon="alert",
@@ -522,8 +541,8 @@ def backups(s: Session, server) -> Iterable[Cause]:
         yield Cause(
             key="backups",
             kind="backup-failed",
-            title=Said("alert-backup-title"),
-            about=Said("alert-backup-about", {"error": run.error}),
+            title=Said("alert.backup-title"),
+            about=Said("alert.backup-about", {"error": run.error}),
             link="/ui/settings/backups",
             fix="Backups",
             icon="alert",
@@ -541,8 +560,8 @@ def reader_sandbox(s: Session, server) -> Iterable[Cause]:
         yield Cause(
             key="reader-sandbox",
             kind="reader-sandbox",
-            title=Said("alert-sandbox-title"),
-            about=Said("alert-sandbox-about"),
+            title=Said("alert.sandbox-title"),
+            about=Said("alert.sandbox-about"),
             link="/ui/settings/documents",
             fix="Documents Settings",
             icon="lock",
@@ -568,10 +587,10 @@ def email(s: Session, server) -> Iterable[Cause]:
     yield Cause(
         key="mail",
         kind="source-failing",
-        title=Said("alert-email-title", {"waiting": len(waiting)}),
-        about=Said("alert-email-courier-about", {"why": away})
+        title=Said("alert.email-title", {"waiting": len(waiting)}),
+        about=Said("alert.email-courier-about", {"why": away.plain()})
         if away
-        else Said("alert-email-smtp-about", {"why": latest}),
+        else Said("alert.email-smtp-about", {"why": latest}),
         link="/ui/settings/email",
         fix="Email Settings",
         icon="sync",
@@ -593,8 +612,8 @@ def key_rotation(s: Session, server) -> Iterable[Cause]:
         yield Cause(
             key="keys:rotation",
             kind="key-rotation",
-            title=Said("alert-rotate-title"),
-            about=Said("alert-rotate-about", {"months": months}),
+            title=Said("alert.rotate-title"),
+            about=Said("alert.rotate-about", {"months": months}),
             link="/ui/settings/keys",
             fix="Key Storage",
             icon="lock",
@@ -616,8 +635,8 @@ def break_glass(s: Session, server) -> Iterable[Cause]:
         yield Cause(
             key="keys:break-glass",
             kind="break-glass",
-            title=Said("alert-break-glass-title"),
-            about=Said("alert-break-glass-about"),
+            title=Said("alert.break-glass-title"),
+            about=Said("alert.break-glass-about"),
             link="/ui/activity",
             fix="Activity",
             icon="lock",
@@ -643,8 +662,8 @@ def recovery_phrase(s: Session, server) -> Iterable[Cause]:
         yield Cause(
             key="keys:phrase",
             kind="phrase-check",
-            title=Said("alert-phrase-check-title"),
-            about=Said("alert-phrase-check-about"),
+            title=Said("alert.phrase-check-title"),
+            about=Said("alert.phrase-check-about"),
             link="/ui/settings/keys?verify",
             fix="Verify Key",
             icon="lock",
@@ -679,10 +698,10 @@ def accounts(s: Session, server) -> Iterable[Cause]:
                 key=f"statement:{a.id}:{late.periodEnd.isoformat()}",
                 kind="statement-overdue",
                 title=Said(
-                    "alert-statement-overdue-title", {"account": a.name, "statement": late.name}
+                    "alert.statement-overdue-title", {"account": a.name, "statement": late.name}
                 ),
                 about=Said(
-                    "alert-statement-overdue-about",
+                    "alert.statement-overdue-about",
                     {
                         "interval": expected.interval(a),
                         "ended": f"{late.periodStart - dt.timedelta(days=1):%b %-d}",
@@ -700,8 +719,8 @@ def accounts(s: Session, server) -> Iterable[Cause]:
             yield Cause(
                 key=f"mismatch:{a.id}",
                 kind="reconcile-mismatch",
-                title=Said("alert-balance-mismatch-title", {"account": a.name}),
-                about=Said("alert-balance-mismatch-about", {"since": since}),
+                title=Said("alert.balance-mismatch-title", {"account": a.name}),
+                about=Said("alert.balance-mismatch-about", {"since": since}),
                 user_id=a.ownerId,
                 link=where,
                 fix="Reconcile" if where.endswith("/reconcile") else "See the Balance",
@@ -741,17 +760,17 @@ def imports_left_out(s: Session, server) -> Iterable[Cause]:
         made = imp.createdAt.astimezone(ZoneInfo(timezones.zone_for(owner.timeZone)))
         what = {"account": a.name, "rows": len(kept), "made": f"{made:%b %-d}"}
         if any(x.date < start for x in kept):
-            title = Said("alert-left-out-before-title", {**what, "start": start})
+            title = Said("alert.left-out-before-title", {**what, "start": start})
             link, fix = f"/ui/accounts/{a.id}/settings", "Move Start"
         else:
-            title = Said("alert-left-out-title", what)
+            title = Said("alert.left-out-title", what)
             link, fix = f"/ui/accounts/{a.id}", "Add Them"
         yield Cause(
             key=f"left-out:{imp.id}",
             kind="import-left-out",
             title=title,
             about=Said(
-                "alert-left-out-about",
+                "alert.left-out-about",
                 {"file": imp.fileName, "added": imp.added, "matched": imp.matched},
             ),
             user_id=a.ownerId,
@@ -770,13 +789,14 @@ def act(a: Alert) -> tuple[str | None, str | None]:
     return None, None
 
 
-def resolve(s: Session, key: str, resolution: str) -> None:
+def resolve(s: Session, key: str, resolution: Said) -> None:
     """The open alert of a cause a person just cleared, resolved at once rather than at the
     next run of the checks (S12.11.2)."""
     for a in s.scalars(
         ordered(select(Alert).where(Alert.causeKey == key, Alert.resolvedAt.is_(None)), "default")
     ):
-        a.resolvedAt, a.resolution = clock.now(), resolution
+        a.resolvedAt = clock.now()
+        said.keep(a, "resolution", resolution)
 
 
 @check
@@ -812,8 +832,8 @@ def statement_values(s: Session, server) -> Iterable[Cause]:
         yield Cause(
             key=f"statement-value:{a.id}",
             kind="statement-value-old",
-            title=Said("alert-stale-valuation-title", {"account": a.name}),
-            about=Said("alert-stale-valuation-about", {"old": old}),
+            title=Said("alert.stale-valuation-title", {"account": a.name}),
+            about=Said("alert.stale-valuation-about", {"old": old}),
             user_id=a.ownerId,
             link=f"/ui/accounts/{a.id}/holdings",
             fix="See the Holdings",
@@ -868,10 +888,10 @@ def cash_short(s: Session, server) -> Iterable[Cause]:
             yield Cause(
                 key=f"cash:{b.id}:{a.id}:{u.id}",
                 kind="cash-short",
-                title=Said("alert-cash-short-title", {"account": a.name, "day": _ordinal(dip.day)}),
+                title=Said("alert.cash-short-title", {"account": a.name, "day": dip.day}),
                 about=Said(
-                    "alert-cash-short-about",
-                    {"paid": "yes" if paid else "no", "horizon": f"{horizon:%b %-d}"},
+                    "alert.cash-short-about",
+                    {"paid": "yes" if paid else "no", "horizon": horizon},
                 ),
                 user_id=u.id,
                 link=f"/ui/budgets/{b.id}/recurring",
@@ -900,10 +920,6 @@ def _dips(series, balance, today: dt.date) -> tuple[dt.date, dt.date, bool] | No
     return None
 
 
-def _ordinal(n: int) -> str:
-    return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
-
-
 @check
 def projections_behind(s: Session, server) -> Iterable[Cause]:
     """An active projection whose actual balance fell below its baseline's band, as of the end
@@ -924,8 +940,8 @@ def projections_behind(s: Session, server) -> Iterable[Cause]:
             yield Cause(
                 key=f"behind:{p.id}",
                 kind="projection-behind",
-                title=Said("alert-behind-plan-title", {"name": p.name}),
-                about=Said("alert-behind-plan-about", {"at": p.baselineAt}),
+                title=Said("alert.behind-plan-title", {"name": p.name}),
+                about=Said("alert.behind-plan-about", {"at": p.baselineAt}),
                 user_id=p.ownerId,
                 link="/ui/projections",
                 fix="See the Plan",
@@ -954,8 +970,8 @@ def options_expired(s: Session, server) -> Iterable[Cause]:
             yield Cause(
                 key=f"option-expired:{a.id}:{iid}",
                 kind="option-expired",
-                title=Said("alert-option-expired-title", {"symbol": options.shown(inst.symbol)}),
-                about=Said("alert-option-expired-about", {"account": a.name}),
+                title=Said("alert.option-expired-title", {"symbol": options.shown(inst.symbol)}),
+                about=Said("alert.option-expired-about", {"account": a.name}),
                 user_id=a.ownerId,
                 link="/ui/positions/open",
                 fix="Record It",
@@ -989,11 +1005,11 @@ def options_expiring(s: Session, server) -> Iterable[Cause]:
                 key=f"option-expiring:{a.id}:{iid}",
                 kind="option-expiring",
                 title=Said(
-                    "alert-option-expiring-title",
+                    "alert.option-expiring-title",
                     {"symbol": options.shown(inst.symbol), "days": days},
                 ),
                 about=Said(
-                    "alert-option-expiring-about",
+                    "alert.option-expiring-about",
                     {
                         "quantity": f"{abs(qty).normalize():f}",
                         "side": "short" if qty < 0 else "long",
@@ -1033,15 +1049,12 @@ def pledges_due(s: Session, server) -> Iterable[Cause]:
         unmet = giving.pledge_unmet(o, given, today)
         if not unmet:
             continue
-        period = _period(o.pledgeEvery, unmet[0], today) + (
-            f" to {_period(o.pledgeEvery, unmet[-1], today)}" if len(unmet) > 1 else ""
-        )
         yield Cause(
             # One alert while the pledge stands as set: changing it starts the count again.
             key=f"pledge:{o.id}:{o.pledgeFrom.isoformat()}",
             kind="pledge-due",
-            title=Said("alert-pledge-title", {"name": o.name}),
-            about=Said("alert-pledge-about", {"period": period}),
+            title=Said("alert.pledge-title", {"name": o.name}),
+            about=Said("alert.pledge-about", _period(o.pledgeEvery, unmet[0], unmet[-1], today)),
             user_id=o.ownerId,
             link="/ui/giving/organizations",
             fix="Add Donation",
@@ -1049,11 +1062,18 @@ def pledges_due(s: Session, server) -> Iterable[Cause]:
         )
 
 
-def _period(every: str, first: dt.date, today: dt.date) -> str:
-    """A pledge's month or year as its alert names it: *September*, *December 2025*, *2025*."""
-    if every == "year":
-        return str(first.year)
-    return f"{first:%B}" if first.year == today.year else f"{first:%B %Y}"
+def _period(every: str, first: dt.date, last: dt.date, today: dt.date) -> dict:
+    """The months or years a pledge is due for, as its alert's values: *September*, *December
+    2025*, *2025*, and *… to …* when more than one is (S7.9.5), each period an entry of the
+    table's (S17.3.11)."""
+
+    def one(d: dt.date) -> list:
+        if every == "year":
+            return [words.entry("entry.pledge-year", year=d.year)]
+        now = "yes" if d.year == today.year else "no"
+        return [words.entry("entry.month", month=d.month, year=d.year, now=now)]
+
+    return {"first": one(first), "last": one(last), "range": "yes" if first != last else "no"}
 
 
 @check
@@ -1078,7 +1098,7 @@ def occasions(s: Session, server) -> Iterable[Cause]:
                 key=f"occasion:{u.id}:{up.plan.id}:{up.date.date.isoformat()}",
                 kind="occasion",
                 title=gifts.title(up),
-                about=Said("alert-gift-about", {"missing": gifts.what_is_missing(up)}),
+                about=Said("alert.gift-about", {"missing": gifts.what_is_missing(up)}),
                 user_id=u.id,
                 link=f"/ui/gifts/plans/{up.plan.id}",
                 fix="Plan a Gift",
@@ -1111,8 +1131,8 @@ def share_asked(s: Session, server) -> Iterable[Cause]:
             yield Cause(
                 key=f"share-asked:{p.id}:{asker.id}:{to or 'admins'}",
                 kind="share-asked",
-                title=Said("alert-person-asks-title", {"asker": asker.displayName, "name": p.name}),
-                about=Said("alert-person-asks-about"),
+                title=Said("alert.person-asks-title", {"asker": asker.displayName, "name": p.name}),
+                about=Said("alert.person-asks-about"),
                 user_id=to,
                 link="/ui/gifts/people",
                 fix="Share",
@@ -1195,7 +1215,8 @@ def evaluate(server) -> list[Alert]:
         for alert_id in resolve:
             a = s.get(Alert, alert_id)
             if a is not None and a.resolvedAt is None:
-                a.resolvedAt, a.resolution = now, "the cause cleared"
+                a.resolvedAt = now
+                said.keep(a, "resolution", Said("alert.resolved-cleared"))
         for alert_id, (cause, opens) in change.items():
             a = s.get(Alert, alert_id)
             if a is None or a.resolvedAt is not None:
@@ -1212,6 +1233,7 @@ def evaluate(server) -> list[Alert]:
                 causeKey=cause.key,
                 userId=cause.user_id,
                 titleCode="",
+                titleText="",
                 icon=cause.icon,
                 seenSince=since,
                 openedAt=now if since + cause.delay <= now else None,
@@ -1299,8 +1321,8 @@ def _announce(s: Session, server, a: Alert) -> None:
                 "alert",
                 {
                     "name": u.displayName,
-                    "title": title_of(a)[:200],
-                    "about": about_of(a)[:500],
+                    "title": _text(title_of(a))[:200],
+                    "about": _text(about_of(a))[:500],
                     "fix": a.fix or "See It",
                     "link": _where(s, server, a),
                 },
@@ -1431,7 +1453,8 @@ def daily_summaries(server) -> int:
             if not fresh:
                 continue
             listed = [
-                {"title": title_of(a)[:200], "about": about_of(a)[:500]} for a in fresh[:DIGEST]
+                {"title": _text(title_of(a))[:200], "about": _text(about_of(a))[:500]}
+                for a in fresh[:DIGEST]
             ]
             server.services.mailer.send(
                 s,

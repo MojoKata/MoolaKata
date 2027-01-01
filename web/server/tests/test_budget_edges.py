@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import pytest
 from conftest import make_user, sign_in
 from edits import budget_accounts, change, loan_payment, make, remove, saved, share, terms
+from kept_words import told
 from test_accounts import add, new_account
 from test_budgets import month, plan, row, save_plan, setup_budget
 from test_reserves import put_plan, reserves_on
@@ -202,15 +203,15 @@ def test_a_budget_followed_no_longer_once_its_share_ends(server, frozen):
 
     def dips(who):
         alerts.evaluate(server)
-        return [x["title"] for x in who.get("/ui/api/alerts").json()["open"]
+        return [told(x["title"]) for x in who.get("/ui/api/alerts").json()["open"]
                 if x["kind"] == "cash-short"]  # fmt: skip
 
     assert bob.get("/ui/api/dashboard").json()["budget"] is not None
-    assert dips(bob) == ["Checking dips below zero on the 25th"]
+    assert dips(bob) == [("alert.cash-short-title", {"account": "Checking", "day": 25})]
     share(c, "budget", b["id"], users={bob_id: "none"})
     assert bob.get("/ui/api/dashboard").json()["budget"] is None
     assert dips(bob) == []
-    assert dips(c) == ["Checking dips below zero on the 25th"]
+    assert dips(c) == [("alert.cash-short-title", {"account": "Checking", "day": 25})]
 
 
 # ---------- a loan payment the schedule doesn't place (S7.3.3) ----------

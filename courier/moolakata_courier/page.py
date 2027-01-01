@@ -93,7 +93,7 @@ class Page:
             return self._said(413, "form-too-large", most=BODY_LIMIT // 1024)
         form = {k: v[0] for k, v in parse_qs(body.decode("utf-8", "replace")).items()}
         if not self.may_try(peer):
-            return self.home("forms-refused-lately", 429)
+            return self.home("form-tries-too-many", 429)
         if not self.window():
             self.wrong(peer)
             return self.home(CLOSED, 403)
@@ -109,12 +109,11 @@ class Page:
             return self.home("code-invalid", 422)
         log.info("took a pairing code on its page, from %s", peer)
         return self.page(
-            "Paired",
-            "Compare this fingerprint with the one Settings › Courier shows.",
-            f'<div class="fingerprint">{e(shown)}</div><p class="small">If they match, '
-            "<b>Confirm</b> there, with your password. Until then Courier is handed no key, no "
-            "credential and no job. If they differ, another service answered the code: "
-            '<b>Unpair</b> there.</p><a class="btn primary wide" href="/">Done</a>',
+            texts.text("page.took"),
+            texts.text("page.took-about"),
+            f'<div class="fingerprint">{e(shown)}</div><p class="small">'
+            f'{shown_html("page.took-next")}</p><a class="btn primary wide" href="/">'
+            f"{e(texts.text('page.done'))}</a>",
         )
 
     def post_unpair(self, form: dict, peer: str) -> Answer:
@@ -132,28 +131,24 @@ class Page:
         c = self.courier
         state = c.state()
         p = c.pairing
-        titles = {
-            "unpaired": (
-                "Courier is not paired",
-                "Pair it with the code Settings › Courier shows.",
-            ),
-            "waiting": ("Courier waits for its server", "The server finishes the pairing."),
-            "paired": ("Courier", "Its server unlocks it after every start."),
-        }
-        title, sub = titles[state]
-        rows = [_row("State", _pill(state, c.store.open))]
+        title, sub = (texts.text(code) for code in TITLES[state])
+        rows = [_row("page.state", _pill(state, c.store.open))]
         if p is not None:
             rows.append(
                 _row(
-                    "This Courier",
+                    "page.this-courier",
                     f'<span class="mono small">{e(keys.short(p.fingerprint))}</span>',
                 )
             )
         if p is not None and p.server_fp:
             rows.append(
-                _row("Its server", f'<span class="mono small">{e(keys.short(p.server_fp))}</span>')
+                _row(
+                    "page.its-server",
+                    f'<span class="mono small">{e(keys.short(p.server_fp))}</span>',
+                )
             )
-        rows.append(_row("Version", f"{e(VERSION)} · protocol {PROTOCOL}"))
+        version = texts.text("page.version-is", {"version": VERSION, "protocol": PROTOCOL})
+        rows.append(_row("page.version", e(version)))
         notice = _notice(texts.text(refused)) if refused else ""
         return self.page(title, sub, notice + "".join(rows) + self._actions(state), status)
 
@@ -161,22 +156,23 @@ class Page:
         left = self.window()
         if not left:
             return f'<p class="small dim">{e(texts.text(CLOSED))}</p>'
-        until = texts.text("page-open-for", {"minutes": math.ceil(left / 60)})
+        until = texts.text("page.open-for", {"minutes": math.ceil(left / 60)})
+        said = {code.removeprefix("page."): e(texts.text(code)) for code in PAGE_WORDS}
+        # The placeholder is the code's form (mkc1.…), no words (S12.15.4).
         pair = (
-            '<form method="post" action="/pair"><label class="field"><span>Pairing code</span>'
-            '<input class="in" name="code" placeholder="mkc1.…" autocomplete="off" '
-            'spellcheck="false" required><small>From Settings › Courier › Pair, good for 24 '
-            "hours. Pairing again replaces the server Courier is paired with, and its "
-            'credentials are typed again.</small></label><div class="row"><span '
-            'class="spacer"></span><button class="btn primary">Pair</button></div></form>'
+            '<form method="post" action="/pair"><label class="field">'
+            f'<span>{said["code-label"]}</span><input class="in" name="code" '
+            'placeholder="mkc1.…" autocomplete="off" spellcheck="false" required>'
+            f'<small>{said["code-hint"]}</small></label><div class="row"><span '
+            f'class="spacer"></span><button class="btn primary">{said["pair"]}</button></div>'
+            "</form>"
         )
         unpair = (
-            '<form method="post" action="/unpair"><label class="field"><span>Type UNPAIR</span>'
-            '<input class="in" name="confirm" autocomplete="off" required><small>Deletes its '
-            "store, its credentials, its keys and the pairing, for a server that is gone. A "
-            "server still running unpairs it from Settings › Courier.</small></label><div "
-            'class="row"><span class="spacer"></span><button class="btn danger">Unpair</button>'
-            "</div></form>"
+            '<form method="post" action="/unpair"><label class="field">'
+            f'<span>{said["confirm-label"]}</span><input class="in" name="confirm" '
+            f'autocomplete="off" required><small>{said["confirm-hint"]}</small></label><div '
+            'class="row"><span class="spacer"></span><button class="btn danger">'
+            f"{said['unpair']}</button></div></form>"
         )
         forms = pair if state == "unpaired" else pair + unpair
         return f'{forms}<p class="small dim">{e(until)}</p>'
@@ -204,6 +200,33 @@ class Page:
 
 # Why its actions are not open, by its code: told on the page, and as a form's refusal.
 CLOSED = "page-closed"
+# The page's title and the line under it, by Courier's state, as codes of its table.
+TITLES = {
+    "unpaired": ("page.unpaired", "page.unpaired-about"),
+    "waiting": ("page.waiting", "page.waiting-about"),
+    "paired": ("page.paired", "page.paired-about"),
+}
+# The forms' words, by their codes of the table.
+PAGE_WORDS = ("page.code-label", "page.code-hint", "page.pair",
+              "page.confirm-label", "page.confirm-hint", "page.unpair")  # fmt: skip
+
+
+def shown_html(code: str, values: dict | None = None) -> str:
+    """Words of the table as the page's markup: each piece escaped, the name of an action
+    elsewhere (`<action>`) in bold, as a button's name is written."""
+
+    def drawn(pieces) -> str:
+        out = []
+        for p in pieces:
+            if isinstance(p, str):
+                out.append(e(p))
+            elif "tag" in p:
+                out.append(f"<b>{drawn(p['parts'])}</b>")
+            else:
+                out.append(e(p["text"]))
+        return "".join(out)
+
+    return drawn(texts.parts(code, values))
 
 
 def _same_origin(headers: dict) -> bool:
@@ -217,16 +240,15 @@ def _same_origin(headers: dict) -> bool:
 
 
 def _row(label: str, value: str) -> str:
-    return f'<div class="list-item"><span class="grow">{e(label)}</span>{value}</div>'
+    """A row of the status: its label, by its code of the table, and its value's markup."""
+    return f'<div class="list-item"><span class="grow">{e(texts.text(label))}</span>{value}</div>'
 
 
 def _pill(state: str, unlocked: bool) -> str:
-    if state != "paired":
-        words = {"unpaired": "not paired", "waiting": "waiting"}[state]
-        return f'<span class="pill">{words}</span>'
-    if unlocked:
-        return '<span class="pill ok">paired · unlocked</span>'
-    return '<span class="pill warn">paired · locked</span>'
+    shown = "unlocked" if state == "paired" and unlocked else state
+    words = e(texts.text("page.pill", {"state": shown}))
+    look = {"unlocked": " ok", "paired": " warn"}.get(shown, "")
+    return f'<span class="pill{look}">{words}</span>'
 
 
 def _notice(message: str | None) -> str:

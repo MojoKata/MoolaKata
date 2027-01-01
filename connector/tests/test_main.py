@@ -108,17 +108,17 @@ def test_unlock_lock_and_status_go_to_the_running_connector(running, monkeypatch
     prompts = typing(monkeypatch, secret=("abandon ability", another_phrase(core), phrase))
     # The words are checked before they go anywhere: a slip is named here, exit 1.
     assert main.main(["unlock"]) == 1
-    phrase_count = texts.text("phrase-count", {"n": 2})
+    phrase_count = texts.text("phrase-count-invalid", {"n": 2})
     assert capsys.readouterr().err == phrase_count + "\n"
     assert prompts == ["the vault's 12 words: "], "asked without echo"
     # A valid phrase that isn't this vault's: the connector refuses it.
     with pytest.raises(SystemExit) as e:
         main.main(["unlock"])
     assert e.value.code == 1 and core.vault.locked
-    other = texts.text("words-other-vault")
+    other = texts.text("words-vault-other")
     assert capsys.readouterr().err == other + "\n"
     assert main.main(["unlock"]) == 0 and not core.vault.locked
-    assert capsys.readouterr().out == texts.text("vault-unlocked") + "\n"
+    assert capsys.readouterr().out == texts.text("command.vault-unlocked") + "\n"
     # Status: one line a field (S18.3.2), what the health check reads.
     assert main.main(["status"]) == 0
     shown = dict(line.split(": ", 1) for line in capsys.readouterr().out.splitlines())
@@ -127,14 +127,50 @@ def test_unlock_lock_and_status_go_to_the_running_connector(running, monkeypatch
         "False",
         core.vault.fingerprint(),
     )
+    # Its fields for a script, the release's smoke run: read by their names, never its words,
+    # which are the table's (S17.3.11).
+    assert main.main(["status", "--json"]) == 0
+    fields = json.loads(capsys.readouterr().out)
+    assert (fields["locked"], fields["paired"], fields["vault"]) == (
+        False,
+        False,
+        core.vault.fingerprint(),
+    )
     assert main.main(["lock"]) == 0 and core.vault.locked
-    assert capsys.readouterr().out == texts.text("vault-locked-now") + "\n"
+    assert capsys.readouterr().out == texts.text("command.vault-locked") + "\n"
+    assert main.main(["status", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["locked"] is True
 
 
 def test_a_command_with_no_connector_running_says_so(at):
     with pytest.raises(SystemExit) as e:
         main.main(["status"])
-    assert str(e.value) == texts.text("not-running", {"path": str(main.SOCKET)})
+    assert str(e.value) == texts.text("connector-not-running", {"path": str(main.SOCKET)})
+
+
+def test_a_command_whose_request_is_dropped_says_so_in_words(tmp_path):
+    """S17.3.11: a request the connector closes with no answer is said in the command line's
+    words, never a traceback: whether the close reset the connection or ended it."""
+    import threading
+
+    path = tmp_path / "s"
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(str(path))
+    listener.listen(1)
+
+    def drop():
+        conn, _ = listener.accept()
+        conn.close()
+
+    t = threading.Thread(target=drop, daemon=True)
+    t.start()
+    try:
+        with pytest.raises(SystemExit) as e:
+            sock.ask(path, {"command": "status"})
+        assert str(e.value) == texts.text("connector-answer-missing")
+    finally:
+        t.join(5)
+        listener.close()
 
 
 def test_init_refuses_a_vault_already_there_or_made_meanwhile(running, capsys):
@@ -183,14 +219,14 @@ def test_reset_on_the_host_asks_twice_and_says_when_moolakata_wasnt_told(running
     assert capsys.readouterr().err == texts.text("reset-not-typed") + "\n"
     assert not any("vault words" in x for x in tty.shown), "no words made"
     assert main.cmd_reset(None, tty=Typist("RESET\n", wrong=True)) == 1
-    assert capsys.readouterr().err == texts.text("words-unconfirmed-reset") + "\n"
+    assert capsys.readouterr().err == texts.text("vault-reset-unconfirmed") + "\n"
     assert core.vault.fingerprint() == held and core.vault.locked
     # Not paired: the vault is made under the words shown, and MoolaKata couldn't be told.
     tty = Typist("  RESET \n")
     assert main.cmd_reset(None, tty=tty) == 0
     made = fingerprint(words.from_words(tty.phrase))
     out = capsys.readouterr()
-    assert out.out == texts.text("vault-remade", {"fingerprint": made}) + "\n"
+    assert out.out == texts.text("command.vault-remade", {"fingerprint": made}) + "\n"
     assert out.err == texts.text("server-not-told") + "\n"
     assert core.vault.fingerprint() == made and not core.vault.locked
     assert not any(w in out.out.split() for w in tty.phrase.split()), "the words stay on the tty"
@@ -212,20 +248,23 @@ def test_connect_shows_where_the_credentials_go_before_any_is_typed(running, mon
     assert main.main(["connect", "Conn_1"]) == 1
     goes = {"label": "CU", "driver": "ofx-direct", "hosts": "ofx.cu.example"}
     assert capsys.readouterr().out == (
-        texts.text("credentials-go-to", goes) + "\n" + texts.text("nothing-filed") + "\n"
+        texts.text("command.credentials-go-to", goes)
+        + "\n"
+        + texts.text("command.nothing-filed")
+        + "\n"
     )
     assert prompts == ["Is that the institution's own host? [y/N] "]
     assert core.vault.get("Conn_1") is None
     prompts = typing(monkeypatch, " Yes ", "username", " password ", "", secret=("jane", "pw"))
     assert main.main(["connect", "Conn_1"]) == 0
     assert capsys.readouterr().out.splitlines()[-2:] == [
-        texts.text("credentials-for", {"id": "Conn_1"}),
-        texts.text("credentials-filed", {"hosts": "ofx.cu.example"}),
+        texts.text("command.credentials-for", {"id": "Conn_1"}),
+        texts.text("command.credentials-filed", {"hosts": "ofx.cu.example"}),
     ]
     assert prompts[1:] == ["field: ", "username: ", "field: ", "password: ", "field: "]
     assert core.vault.get("Conn_1") == {"username": "jane", "password": "pw"}
     assert core.vault.host("Conn_1") == "ofx.cu.example"
-    assert core.connections["Conn_1"].message == texts.text("credentials-received")
+    assert core.connections["Conn_1"].message == texts.text("connection.credentials-received")
     # A blank credential, or none at all, is refused and nothing is filed (R3.11).
     for lines, secret, why in (
         (
@@ -233,7 +272,7 @@ def test_connect_shows_where_the_credentials_go_before_any_is_typed(running, mon
             ("jane", " "),
             texts.text("credential-blank", {"name": "password"}),
         ),
-        (("y", ""), (), texts.text("credentials-none")),
+        (("y", ""), (), texts.text("credentials-missing")),
     ):
         typing(monkeypatch, *lines, secret=secret)
         assert main.main(["connect", "Conn_1"]) == 1
@@ -268,21 +307,21 @@ def test_pair_connect_unpair_and_reset_against_moolakata(money, at, monkeypatch,
     tty = Typist()
     assert main.cmd_init(None, tty=tty) == 0
     phrase = tty.phrase
-    made = texts.text("vault-made", {"fingerprint": core.vault.fingerprint()})
+    made = texts.text("command.vault-made", {"fingerprint": core.vault.fingerprint()})
     assert capsys.readouterr().out == made + "\n"
     code = admin.post("/ui/api/settings/connector/pairings").json()["code"]
     # Locked, `pair` is refused: the sealing key goes into the vault (S18.4.2).
     with pytest.raises(SystemExit):
         main.main(["pair", code])
-    locked = texts.text("vault-locked-pairing")
+    locked = texts.text("pairing-vault-locked")
     assert capsys.readouterr().err == locked + "\n"
     typing(monkeypatch, secret=(phrase,))
     assert main.main(["unlock"]) == 0
     assert main.main(["pair", code]) == 0
     view = admin.get("/ui/api/settings/connector").json()
     assert capsys.readouterr().out.splitlines()[-2:] == [
-        texts.text("paired", {"fingerprint": view["fingerprint"]}),
-        texts.text("paired-compare"),
+        texts.text("command.paired", {"fingerprint": view["fingerprint"]}),
+        texts.text("command.paired-compare"),
     ]
     # The code is used: MoolaKata's refusal, in its words.
     with pytest.raises(SystemExit):
@@ -316,7 +355,9 @@ def test_pair_connect_unpair_and_reset_against_moolakata(money, at, monkeypatch,
     assert "not this vault's" in capsys.readouterr().err and core.pairing is not None
     typing(monkeypatch, secret=(phrase,))
     assert main.main(["unpair"]) == 0
-    assert capsys.readouterr().out.splitlines()[-1] == (texts.text("unpaired", {"cleared": "yes"}))
+    assert capsys.readouterr().out.splitlines()[-1] == (
+        texts.text("command.unpaired", {"cleared": "yes"})
+    )
     assert admin.get("/ui/api/settings/connector").json()["state"] == "none"
     assert core.pairing is None and core.vault.locked
     core.unlock(phrase)
@@ -331,7 +372,9 @@ def test_pair_connect_unpair_and_reset_against_moolakata(money, at, monkeypatch,
     assert prompts == [
         "the vault's 12 words, to delete its credentials now (Enter: at the next unlock): "
     ]
-    assert capsys.readouterr().out.splitlines()[-1] == (texts.text("unpaired", {"cleared": "no"}))
+    assert capsys.readouterr().out.splitlines()[-1] == (
+        texts.text("command.unpaired", {"cleared": "no"})
+    )
     typing(monkeypatch, secret=(phrase,))
     assert main.main(["unlock"]) == 0
     assert core.vault.action_key() is None
@@ -473,8 +516,28 @@ def test_every_command_is_listed_with_what_it_does(capsys):
     with pytest.raises(SystemExit):
         main.main(["--help"])
     shown = capsys.readouterr().out
-    for name, (text, _, _) in main.COMMANDS.items():
-        assert re.search(rf"^\s+{name}\s+{re.escape(text)}$", shown, re.M), name
+    for name, (about, _, _) in main.COMMANDS.items():
+        assert re.search(rf"^\s+{name}\s+{re.escape(texts.text(about))}$", shown, re.M), name
     assert main.parser().parse_args(["pair", "mkp1.x"]).code == "mkp1.x"
     assert main.parser().parse_args(["connect", "Conn_1"]).id == "Conn_1"
     assert json.dumps(main.parser().parse_args([]).command) == "null", "serve, by default"
+
+
+@pytest.mark.parametrize("args", [["status"], ["status", "--json"]])
+def test_status_read_by_a_reader_that_stops_early_breaks_no_pipe(running, args):
+    """The release's smoke run reads status under pipefail, in an image that writes unbuffered:
+    a reader that stops at the first line it wants must not fail the command, so status is one
+    write, its line breaks in it."""
+    import os
+    import subprocess
+    import sys
+
+    env = {**os.environ, "PYTHONUNBUFFERED": "1", "MOOLAKATA_CONNECTOR_SOCKET": str(main.SOCKET),
+           "PYTHONPATH": str(Path(main.__file__).parents[1])}  # fmt: skip
+    command = [sys.executable, "-m", "moolakata_connector.main", *args]
+    for _ in range(20):
+        # This interpreter, on the test's own code.
+        p = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)  # noqa: S603
+        assert p.stdout.read(1)  # the first byte, then the reader is gone
+        p.stdout.close()
+        assert p.wait(timeout=60) == 0, p.stderr.read().decode()

@@ -118,7 +118,7 @@ def test_the_last_admin_cant_be_switched_off(browser, household):
     page, problems = signed_in(browser, h, "/ui/users", USERS)
     drawn_row(page, USERS, "admin@home.lan")
     page.click("#x-active-admin")
-    words = msg.text("last-admin")
+    words = msg.text("admin-is-last")
     wait(page, f'{SAVED_TOAST}:has-text("{words}")', problems)
     assert page.get_attribute("#x-active-admin", "aria-checked") == "true"
     assert [p for p in problems if not p.startswith("409 for")] == []
@@ -287,7 +287,7 @@ def test_a_group_is_made_switched_off_and_the_admins_keep_an_admin(browser, hous
     expect(page.locator(DIALOG).get_by_role("switch", name="Active")).to_have_count(0)
     page.locator(f'{DIALOG} label:has(span.grow:text-is("Admin")) input').uncheck()
     page.click(f"{DIALOG} footer button.primary")
-    words = msg.text("last-admin-group")
+    words = msg.text("admins-group-admin-needed")
     wait(page, f'{DIALOG} fieldset .err:has-text("{words}")', problems)
     page.keyboard.press("Escape")
     assert [p for p in problems if not p.startswith("409 for")] == []
