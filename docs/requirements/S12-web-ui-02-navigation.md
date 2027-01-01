@@ -198,7 +198,9 @@
        the day in the reader's time zone; Affected by what the reader's entries are about, its
        checks grouped by kind (Accounts, People, Groups and the rest), a kind's check holding
        all of it; Action by text, matched against its kind of change's own words and the name
-       of what it is about, not its details (a count, a field's values); Who is not filtered;
+       of what it is about, not its details (a count, a field's values), and a change of a
+       kind the message table does not hold (S17.3.11) against the words it was recorded with;
+       Who is not filtered;
    14. **Alerts**: what needs the user's attention, with a live count on its badge (S12.11);
    15. **Users and Groups**, **Settings** (admins);
    16. the user tile's avatar and name are an entry of the navigation like the others (no
