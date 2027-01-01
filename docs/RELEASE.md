@@ -194,7 +194,10 @@ an earlier one between releases.
 ## 4. The release notes
 
 The notes tell a tester what changed, how to upgrade, and what was tried by hand. Write them
-before tagging, so the release page is complete the moment it appears. A starting point:
+before tagging, so the release page is complete the moment it appears. They are kept in the
+repository too, as `docs/release/notes-<version>.md` (`notes-0.2.0.md`), committed before the
+tag and completed there as the release's last pull requests land, so the notes never live only
+on one disk or on the release page. A starting point:
 
 ```markdown
 For testers. A new install follows docs/DEPLOY.md; a server you already run upgrades with

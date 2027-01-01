@@ -322,7 +322,16 @@ def test_each_years_rmd_rows_name_their_own_source_and_last_row():
     assert new["rmdPeriod72"].source == "Treas. Reg. §1.401(a)(9)-9 (2022)"
     assert ages2019["rmdAgeFrom1960"].source == "IRS Publication 590-B (2019)"
     assert old["rmdAgeFrom1960"].source == "SECURE Act §114"
-    assert new["rmdAgeFrom1960"].source == "SECURE 2.0 Act §107"
+    # From 2023 the 73 and 75 spans cite the IRS's 2024 regulations, 1959's as 73 (S8.6).
+    assert new["rmdAgeJuly1949To1950"].source == "SECURE 2.0 Act §107"
+    assert new["rmdAge1951To1959"].source == (
+        "SECURE 2.0 Act §107; Treas. Reg. §1.401(a)(9)-2(b)(2)(iv) (T.D. 10001, 2024); born 1959:"
+        " Prop. Treas. Reg. §1.401(a)(9)-2(b)(2)(v) (REG-103529-23, 2024)"
+    )
+    assert new["rmdAgeFrom1960"].source == (
+        "SECURE 2.0 Act §107; Treas. Reg. §1.401(a)(9)-2(b)(2)(vi) (T.D. 10001, 2024)"
+    )
+    assert rmd(2026)["rmdAge1951To1959"].source == new["rmdAge1951To1959"].source
     assert new["rmdAgeBeforeJuly1949"].label == "RMD age, born before July 1, 1949"
     waived = rmd(2020)["rmdWaived"]
     assert (waived.label, waived.kind, waived.source) == ("RMDs waived", "yesno", "CARES Act §2203")

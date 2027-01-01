@@ -4,7 +4,7 @@ TanStack modules every list screen shares), and each screen's own modules beyond
 to what web/ui/first-screen.json records for it. A part fails when it gains a module the file
 does not list (named, with the module that imports it), when it grows more than 2 KB over its
 recorded size, or when it passes its own backstop: the frame 100 KB, the grid 150 KB, a
-screen's own 200 KB. A screen whose first paint starts or stops drawing the grid fails until
+screen's own 300 KB. A screen whose first paint starts or stops drawing the grid fails until
 the file says so. `web/dev.sh first-screen` writes the file, in the change that adds to a first
 paint, so the growth shows in its diff. The first screen (sign-in, the Dashboard) stays under
 150 KB whole, ECharts is reached only through `import()`, and an account's tab loaded on its
@@ -14,6 +14,7 @@ import re
 
 import pytest
 
+from moolakata import paths
 from moolakata.dev import firstscreen as fs
 
 BUDGET = 150_000  # bytes, gzipped: the first screen (S17.3.4)
@@ -78,6 +79,19 @@ def test_a_part_grows_at_most_2_kb_over_its_record(label):
     files, record = _part(label)
     now, was = sum(fs.gz(f) for f in files), record["total"]
     assert now <= was + fs.GROWTH, f"{label}: {now} bytes, {now - was} over its record; {UPDATE}"
+
+
+def test_the_backstops_are_the_ones_s17_3_4_names():
+    """The requirement and the code name the same three backstops, so raising one in either
+    fails until the other follows."""
+    req = paths.ROOT / "docs" / "requirements" / "S17-implementation-03-browser-app.md"
+    text = " ".join(req.read_text().split())
+    named = re.search(
+        r"its own backstop: the frame (\d+) KB, the grid (\d+) KB, a screen's own (\d+) KB\.", text
+    )
+    assert named, "S17.3.4 no longer names the three backstops"
+    frame, grid, screen = (int(n) * 1000 for n in named.groups())
+    assert {"frame": frame, "grid": grid, "screen": screen} == fs.BACKSTOP
 
 
 @pytest.mark.parametrize("label", [*fs.PARTS, *SCREENS])

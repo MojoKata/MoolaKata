@@ -24,7 +24,7 @@ from playwright.sync_api import expect
 from test_accounts import upload, wait_job
 from test_browser_positions import brokerage
 from test_reading import text_pdf
-from test_statements import _import
+from test_statements import UMB, _import
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_account")]
 
@@ -342,22 +342,19 @@ def test_the_balance_checks_are_filtered_by_whether_each_matches(browser, househ
 
 def test_a_statement_overdue_offers_an_import_and_todays_balance(browser, household):
     """S1.11.2, S1.11.7.3: the next statement overdue, the tab says so with Import, which
-    opens the import dialog, and Type Today's Balance, which opens its own. The server's word
-    that it is overdue is stood in for."""
-    import json
-
-    from browser import pass_on
-
+    opens the import dialog, and Type Today's Balance, which opens its own. A monthly account's
+    last statement ended Sep 30, 2024, so the server finds the next one overdue itself."""
     h = household
-    acct = account(h, "Cov overdue", institution="Late CU")
-
-    def overdue(route):
-        got = pass_on(route)
-        route.fulfill(response=got, body=json.dumps({**got.json(), "needsAnchor": True}))
-
-    page, problems = signed_in(browser, h, "/ui/accounts", "main")
-    page.route(f"**/ui/api/accounts/{acct['id']}/reconcile*", overdue)
-    page.goto(h.base + f"/ui/accounts/{acct['id']}/reconcile")
+    acct = account(h, "Cov overdue", institution="UMB Bank", keptBy=["file"])
+    review = _import(h.c, acct["id"], text_pdf(UMB.replace("/26", "/24").splitlines()))["result"]
+    assert review["periodEnd"] == "2024-09-30", review
+    r = h.c.post(f"/ui/api/imports/{review['uploadId']}/statement", json={
+        **{k: review[k] for k in ("periodStart", "periodEnd", "opening", "closing")},
+        "rows": [{k: x[k] for k in ("date", "description", "amount")} for x in review["rows"]],
+    })  # fmt: skip
+    assert r.status_code == 200, r.text
+    assert h.c.get(f"/ui/api/accounts/{acct['id']}/reconcile").json()["needsAnchor"] is True
+    page, problems = signed_in(browser, h, f"/ui/accounts/{acct['id']}/reconcile", "main")
     notice = page.locator(".notice.attention", has_text="Statement overdue")
     notice.wait_for()
     notice.get_by_role("button", name="Import", exact=True).click()
@@ -369,7 +366,6 @@ def test_a_statement_overdue_offers_an_import_and_todays_balance(browser, househ
     page.locator(".dialog footer [data-cancel]").click()
     wait(page, ".dialog", problems, state="detached")
     assert problems == []
-    page.unroute_all(behavior="ignoreErrors")
     page.close()
 
 
