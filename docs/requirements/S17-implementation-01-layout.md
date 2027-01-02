@@ -5,7 +5,8 @@
    ```
    README.md             what MoolaKata is, its release, the dashboard (CI's, on the Pages site)
    DEVELOP.md            the build's status, the conventions, the stack, setting up
-   .github/workflows/    check.yml (web/check on every pull request), release.yml (S17.10)
+   .github/workflows/    check.yml (web/check on every pull request), release.yml (S17.10),
+                         mutate.yml (S17.10.4), base-image.yml (S17.8.5)
    docs/                 requirements/ (README.md and its sections), schema.md,
                          schema-review.md (what a review of the schema looks at), api.md,
                          link-protocol.md, connector/ and courier/ (each one's own
@@ -45,10 +46,12 @@
                          tables), giving/, taxes/ (8949, txf, limits tables), documents/
                          (storage, thumbnails, the reader and its worker, the field parser,
                          retention), links/, dev/ (dev mode, seed data, the wheel check,
-                         truenas_lab/: the TrueNAS lab, its QEMU image and its checks)
+                         truenas_lab/: the TrueNAS lab, its QEMU image and its checks;
+                         release/: web/release.sh's parts written in Python)
      install/            Dockerfile, compose.yaml, compose.tls.yaml, compose.truenas.yaml,
                          compose.connector-truenas.yaml, compose.courier.yaml (a Courier
-                         on its own host), moolakata.toml, smoke.sh, proxy/ (reverse-proxy
+                         on its own host), moolakata.toml, smoke.sh, images.json (the
+                         images a release publishes, S17.8.2), proxy/ (reverse-proxy
                          examples)
    connector/            the MoolaKata Connector (S18): its core, drivers, page and image
    courier/              MoolaKata Courier (S19): its core, its store, providers/ (one per

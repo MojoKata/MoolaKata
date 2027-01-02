@@ -45,7 +45,11 @@
       also on Docker Hub, as `docker.io/mojokata/moolakata`,
       `docker.io/mojokata/moolakata-connector` and `docker.io/mojokata/moolakata-courier`,
       copied with the same digests, so the same attestation and the same check cover those
-      copies.
+      copies. One list, `web/install/images.json`, names the images: each one's name on both
+      registries, its Dockerfile, and its Docker Hub repository's short description and
+      overview. The release workflow, its smoke run, `web/release.sh` and the base image's move
+      read it, so another image is one entry there, and `web/release.sh check-docker-hub` makes
+      its Docker Hub repository from it.
       The compose files name them, so a host pulls them. The image can still be built from
       the source, and carried to a host with no internet access (`docker save` and
       `docker load`). Catalogs make the install a form rather than a file: TrueNAS's apps
@@ -121,4 +125,8 @@
       move in `web/audit.json`, and prints the Debian packages that changed between the two
       for the commit message. `web/check` fails when the register's row and the recorded
       move disagree, and warns, without failing, when the pinned digest is older than 90
-      days, since the check needs the network and a release shouldn't fail on it.
+      days, since the check needs the network. Each week a workflow
+      (`.github/workflows/base-image.yml`) asks Docker Hub whether the tag moved
+      (`web/dev.sh base-update check`) and, when it has, moves it and opens a pull request
+      whose description lists the packages the move picked up. A release's pull request is
+      refused by `web/release.sh prepare` while the pinned digest is not the current one.

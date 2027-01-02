@@ -121,7 +121,9 @@ as ofxhome.com lists them), a routing and account number, and a sign-in.
 
 ## T10–T11: Proxmox and TrueNAS
 
-Follow `DEPLOY.md` §3 or §4 on the real host. Passing: the welcome makes the key and the
+Follow `DEPLOY.md` §3 or §4 on the real host; `web/release.sh deploy` runs them there with
+a published release's images, as `docs/RELEASE.md` §10 says, and counts as T10 or T11 for a
+host its hosts file names so. Passing: the welcome makes the key and the
 admin, and `/healthz` answers `ok`; a restart comes back locked and the phrase opens it with the data intact, a
 snapshot of the host holds no key (search it for the keyring's fingerprint and the phrase's
 words: neither is there), and the daily backup lands in `backups/`. Record what the page
@@ -141,6 +143,8 @@ Run it after a change to what a TrueNAS install runs or how Courier pairs: the i
 (`compose.truenas.yaml` and DEPLOY.md §4's copy of it, `publish/truenas/`), DEPLOY.md §9,
 Courier's pairing (S19.5) or its unlock (S19.4.2); and before a release, as T11's first
 pass. It needs Docker and `/dev/kvm`, about 9 GB of memory while the VM runs and 15 GB of disk.
+Once a release is published, `web/release.sh deploy <version> --lab` installs it there from
+DEPLOY.md's YAML with its published images, beside this machine's Docker (RELEASE.md §10).
 
     web/dev.sh truenas-lab up        # once: the VM, TrueNAS installed unattended, its pool and Apps
     web/dev.sh truenas-lab test      # the five checks below; --only 1,4 runs some of them

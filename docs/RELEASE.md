@@ -12,8 +12,43 @@ S17.10.2). Everything before the tag happens in an ordinary pull request.
 Everything after it is checking what was published.
 
 The steps were written from 0.1.0's release. Every release from then on has a tag its
-maintainer signs (§5). `web/release.sh` runs the steps done from a terminal, one command each
-(§5–§9), and the checks that keep the setup working (§12). Run alone, it lists them.
+maintainer signs (§5).
+
+## The release in calls
+
+A release is these calls to `web/release.sh`, in this order, from a checkout of the repository
+set up for development (§1). Run alone, the script lists them.
+
+```sh
+web/release.sh setup                                    # §12: the one-time setup still holds
+web/release.sh prepare 0.2.0                            # §3: the release's pull request made ready
+web/release.sh sign 0.2.0                               # §5: the tag signed and pushed
+web/release.sh watch 0.2.0                              # §6: the release run followed
+web/release.sh check 0.2.0                              # §7: what it published checked
+web/release.sh publish 0.2.0 docs/release/notes-0.2.0.md  # §8: the release published
+web/release.sh next 0.3.0                               # §9: main moved to 0.3.0-dev
+web/release.sh deploy 0.2.0                             # §10: DEPLOY.md run with the release
+```
+
+Each call prints one line for each thing it checks or does, then one verdict line, and its
+exit status repeats the verdict:
+
+```text
+ok    ghcr.io/mojokata/moolakata is public
+FAIL  ghcr.io/mojokata/moolakata-courier is private (https://github.com/orgs/MojoKata/packages/container/moolakata-courier/settings: Danger Zone › Change visibility › Public)
+release.sh check: FAILED: 1 problem
+```
+
+A `FAIL` line says what failed and, in brackets, how to fix it; each section below has a table
+of its call's failures and what to do about each. A `todo` line names a step the call cannot
+do alone, for a person to do. A call that refuses before it starts (a version not given, a
+question answered no) prints its `FAIL` line on standard error, then the verdict.
+
+Between the calls, some steps stay a person's: the release's documents brought up to date (§3
+step 5), its notes (§4), each pull request merged, a new image's package made public on
+ghcr.io once (§6), the tests of the test plan no host runs by itself (§10), and the upkeep
+(§12). The calls that come in only when something needs them are `copy` and `attach` (§11),
+and `check-docker-hub`, `check-ghcr` and `token` (§12).
 
 ## 1. Before you start
 
@@ -41,6 +76,12 @@ you see.
   the rulesets on release tags and on `main`, immutable releases, the packages made public
   on ghcr.io, and Docker Hub's account, repositories, token and `docker-hub` environment.
   `web/release.sh setup` checks it (§12).
+- **A Docker Hub token of `mojokata`'s with Read, Write, Delete**, kept in the maintainers'
+  password manager, for the calls that make or describe Docker Hub's repositories (`prepare`,
+  `publish` and `setup` run `check-docker-hub`, §12). It is asked for when one of them has
+  something to change, or read from `DOCKERHUB_TOKEN`, and never kept or printed. It is not the
+  `docker-hub` environment's token, which `release.yml` copies images with and which has no
+  Delete (GENESIS.md §5 step 3).
 
 ## 2. Pick the version
 
@@ -104,54 +145,47 @@ an earlier one between releases.
 
 1. **Branch from an up-to-date `main`**: `git switch -c release-0.2.0 main` once `main`
    matches MojoKata's.
-2. **Change the version everywhere it is written by hand.** `web/VERSION` (the server's
-   version, which the app, the API's document and the release workflow all read) and the
-   connector's `connector/pyproject.toml` and `connector/moolakata_connector/__init__.py`, and
-   Courier's `courier/pyproject.toml` and `courier/moolakata_courier/__init__.py`, go from the
-   `-dev` version (§9) to the release's. The image tags in every
-   `web/install/compose*.yaml` file, the two TrueNAS catalog apps' `ix_values.yaml` and
-   `app_version`s in `publish/truenas/`, `docs/DEPLOY.md`, `docs/operations.md` and the
-   README's **Release** line go from the last release to this one. The last release is read
-   from the compose file, which names it until this step (§2), so no tag is needed for it.
-   From the repository's root:
+2. **`web/release.sh prepare 0.2.0`** makes the branch ready, then checks it. It first sets
+   the version everywhere it is written by hand, when the tree does not say it yet:
+   `web/VERSION` (the server's version, which the app, the API's document and the release
+   workflow all read), the connector's `connector/pyproject.toml` and
+   `connector/moolakata_connector/__init__.py`, and Courier's `courier/pyproject.toml` and
+   `courier/moolakata_courier/__init__.py` go from the `-dev` version (§9) to the release's.
+   The image tags in every `web/install/compose*.yaml` file, the two TrueNAS catalog apps'
+   `ix_values.yaml` and `app_version`s in `publish/truenas/`, `docs/DEPLOY.md`,
+   `docs/operations.md` and the README's **Release** line go from the last release to this
+   one. The last release is read from the compose file, which names it until this step (§2),
+   so no tag is needed for it. `DEPLOY.md`'s second paragraph, which says the release its
+   steps were run with, keeps the last one until `deploy` runs them with this one (§10). Then
+   it regenerates the API's OpenAPI document (S13.8.9), which carries the version. A second run
+   sets nothing and only checks. Each of these is a line:
 
-   ```sh
-   dev=$(cat web/VERSION) new=0.2.0                                  # main's -dev version, and this release
-   old=$(sed -nE 's|.*ghcr\.io/mojokata/moolakata:([0-9]+\.[0-9]+\.[0-9]+)$|\1|p' web/install/compose.yaml)
-   echo "$old"                                                       # the last release, 0.1.0
-   sed -i "s/${dev//./\\.}/$new/" web/VERSION connector/pyproject.toml connector/moolakata_connector/__init__.py \
-     courier/pyproject.toml courier/moolakata_courier/__init__.py
-   git grep -lF "$old" -- web/install publish/truenas docs/DEPLOY.md docs/operations.md README.md |
-     xargs sed -i "s/${old//./\\.}/$new/g"
-   git diff --stat        # 17 files
-   ```
+   | Line | What it checks | On `FAIL` |
+   |---|---|---|
+   | `set 0.2.0 in <file>` | a file it moved to the release | (never fails) |
+   | the version not set | `web/VERSION` is a `-dev` version to move from | set `web/VERSION` to the release's `-dev` version (§9), or the release's, by hand |
+   | the versions say 0.2.0 | the five files above | set the version in each file it names |
+   | the install files and documents name 0.2.0 | every image tag, release tag and catalog version in the install files and documents | change each file it names to the release |
+   | the base image's digest | the pinned digest is Docker Hub's current one (S17.8.5) | merge the open pull request *The base image moves to its current digest*, which the weekly base image workflow opens whenever the digest moves; or run `web/dev.sh base-update --packages` on this branch and commit what it writes |
+   | the generated code is current | the API's document, the browser's types and its messages | `web/dev.sh codegen`, and commit what it writes |
+   | `docs/release/notes-0.2.0.md` | the notes are there, with *What's new*, *Tried by hand* and *Images* | write them from §4's starting point |
+   | `docker.io/mojokata/<image>` | each image's Docker Hub repository (§12's `check-docker-hub`) | its own bracket says; a repository that is missing is made once a token of the account's is given (§1) |
 
-   Then read the diff for the lines that need a person's judgment:
-   - `DEPLOY.md`'s second paragraph says which release its steps were run with. Put the old
-     version back there until §10 has run them with the new one.
-   - The README's **Release** line still says *a pre-release for testers*. Keep that
-     unless this release is meant for households to rely on.
-
-   The `0.1.0`s left in the dev seed (`seed_connector.py`), in the tests and
-   in the hand-written mockup are sample data, and stay as they are.
-3. **Move the base image** (S17.8.5). The three Dockerfiles pin `python:3.14-slim-bookworm`
-   by digest, and the digest moves with each release:
-
-   ```sh
-   web/dev.sh base-update --packages
-   ```
-
-   It writes the new digest into each Dockerfile, records the move in `web/audit.json` and
-   rewrites the base image's row in `docs/dependencies.md` (the date it last moved and what
-   the move picked up; `web/check` fails when the two disagree). It also prints the Debian
-   packages that changed, for the commit message and the release notes.
-4. **Regenerate what carries the version**: the API's OpenAPI document (S13.8.9), in a few
-   seconds. (The generated mockup isn't committed: CI builds it, with the version, on the
-   release's pull request.)
-
-   ```sh
-   web/dev.sh codegen                                                       # web/ui/api/openapi.json
-   ```
+   Then read the diff for the lines that need a person's judgment. The README's **Release**
+   line still says *a pre-release for testers*: keep that unless this release is meant for
+   households to rely on. The `0.1.0`s left in the dev seed (`seed_connector.py`), in the tests
+   and in the hand-written mockup are sample data, and stay as they are.
+3. **The base image** (S17.8.5). The three Dockerfiles pin `python:3.14-slim-bookworm` by
+   digest. Each week `.github/workflows/base-image.yml` asks Docker Hub whether the tag moved
+   (`web/dev.sh base-update check`). When it has, the workflow moves it (`web/dev.sh
+   base-update --packages`), which writes the new digest into each Dockerfile, records the
+   move in `web/audit.json` and rewrites the base image's row in `docs/dependencies.md` (the
+   date it last moved and what the move picked up; `web/check` fails when the two disagree),
+   and opens a pull request whose description lists the Debian packages that changed, for
+   the release notes. `prepare` refuses a release whose digest is not current (step 2).
+4. **The generated code.** `prepare` regenerates the API's document when it sets the version,
+   and checks it after (step 2). (The generated mockup isn't committed: CI builds it, with the
+   version, on the release's pull request.)
 5. **Bring every document that goes with the release up to date**, in this same pull
    request. Its documents describe the release from the moment it is tagged. Start from
    what changed since the last release, `git log --oneline "$last"..upstream/main` (§2), and
@@ -303,10 +337,22 @@ access are, since the tag carries the signature of whoever runs it.
    git push upstream v0.2.0
    ```
 
+| `FAIL` | What to do |
+|---|---|
+| `<commit> is not on MojoKata/MoolaKata's main` | tag the release's merged commit: its pull request's squash commit on `main` |
+| `web/VERSION at <commit> says …` | the release's pull request did not set the version: `prepare` it again (§3) and merge that |
+| `v0.2.0 is already on MojoKata/MoolaKata` | the version is tagged; a wrong tag is deleted as §11 says |
+| `v0.2.0 is already a tag here, never pushed` | `git tag -d v0.2.0`, then sign again |
+| `main's check has not passed on <commit>` | wait for `main`'s `check` on that commit, or rerun it; `release.yml` would refuse the tag |
+| `the tag not signed` or `its signature does not check` | gpg's words say why: a key that expired, or no `user.signingkey` (§12) |
+| `nothing done: answered no` | nothing was signed; run it again to sign |
+| `v0.2.0 is signed here, not pushed` | `git push upstream v0.2.0`, or `git tag -d v0.2.0` |
+
 ## 6. Watch the workflow
 
 **Actions › release** shows the tag's run. `web/release.sh watch 0.2.0` follows it in the
-terminal, names any job that failed, and then lists the draft's files. It runs:
+terminal, names any job that failed, then lists the draft's files, and last checks that each
+image's package on ghcr.io is public (§12's `check-ghcr`). It runs:
 
 ```sh
 gh run watch -R MojoKata/MoolaKata "$(gh run list -R MojoKata/MoolaKata --workflow release.yml \
@@ -338,7 +384,8 @@ request only, so it shows as skipped. The first three took about two minutes in 
    `docker-hub` environment, the only place Docker Hub's token can be read (GENESIS.md §5).
    If Docker Hub is not set up yet, the job copies nothing and leaves a warning on the run;
    an image whose repository is not on Docker Hub yet (GENESIS.md §5 step 2) is left out the
-   same way, with a warning naming it, and the others are copied. Make the repository, then
+   same way, with a warning naming it, and the others are copied. `web/release.sh
+   check-docker-hub` makes the repository (§12), then
    `web/release.sh copy 0.2.0` (§11).
 4. **the release drafted, with the tag's install files**, beside the copy. It drafts the
    release *MoolaKata 0.2.0* and attaches, from the tagged commit:
@@ -362,10 +409,19 @@ copy and the draft follow the joining job.
 A failure says which step failed in the run's annotations (the job's page, or
 `gh api repos/MojoKata/MoolaKata/check-runs/<job id>/annotations`). §11 says what to do next.
 
+| `FAIL` | What to do |
+|---|---|
+| `no release.yml run for v0.2.0 yet` | the tag was not pushed: `sign` pushes it (§5) |
+| `release.yml's run of v0.2.0 failed` | each failed job is listed below the line with its page; §11 says what to do for each job |
+| `no draft release for v0.2.0` | the drafting job did not finish: §11 |
+| `ghcr.io/mojokata/<image> is private` | an image's first release run makes its package private (GENESIS.md §4): on the package's settings page the line names, **Danger Zone › Change visibility › Public**, then run `watch` or `check` again. For 0.2.0 this is Courier's package, the first time |
+| `ghcr.io/mojokata/<image> is not on ghcr.io yet` | the run did not push it: its build job failed (§11) |
+
 ## 7. Check what was published
 
-`web/release.sh check 0.2.0` runs these checks and prints a line for each, `ok` or `FAIL`.
-If anything fails, don't publish the release (§11). It checks the Docker Hub copies'
+`web/release.sh check 0.2.0` runs these checks and prints a line for each, `ok` or `FAIL`,
+for every image of `web/install/images.json`, and checks last that each package on ghcr.io
+is public. If anything fails, don't publish the release (§11). It checks the Docker Hub copies'
 attestations at `registry-1.docker.io`, the address Docker Hub's registry answers on, because
 `gh` reads `docker.io` as `index.docker.io`, which some networks block. Its pulls use an empty
 Docker configuration, so they sign in nowhere and leave your own logins as they are. By hand:
@@ -408,6 +464,15 @@ docker logout docker.io && docker pull docker.io/mojokata/moolakata:0.2.0
        --source-ref refs/tags/v0.2.0 --deny-self-hosted-runners
    done
    ```
+
+| `FAIL` | What to do |
+|---|---|
+| `<ref>: both platforms` | the join did not make the index, or the copy is missing: §11's joining job or Docker Hub job |
+| `the same digest on both registries` | the Docker Hub copy is missing or another: `web/release.sh copy 0.2.0` (§11), which refuses a tag of another digest |
+| `<ref>: the strict attestation check` | the image was not built by this release's run: do not publish; §11's *something wrong with the joined images* |
+| `<bundle> is on the release` or its attestation check | the drafting job did not attach it, or attached another: §11's drafting job |
+| `<ref> pulled without signing in` | its repository is not public: `check-ghcr`, `check-docker-hub` (§12) |
+| `ghcr.io/mojokata/<image> is private` | as in §6 |
 
 ## 8. Publish the release
 
@@ -452,14 +517,24 @@ The commands are in `gh`'s manual: [`release edit`](https://cli.github.com/manua
 [verifying release integrity](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/verify-release-integrity)
 explains what they check.
 
-Then **move Docker Hub's pull commands to the new tag.** Each repository's overview on Docker
-Hub shows `docker pull mojokata/<image>:<version>` (GENESIS.md §5 step 2), and nothing
-updates it by itself. Sign in to [Docker Hub](https://hub.docker.com) as `mojokata`, go to
-**My Hub › Repositories**, and for `moolakata`, `moolakata-connector` and `moolakata-courier` open the
-repository, choose **Edit** under **Repository overview**, change the version in the pull
-command to `0.2.0`, and choose **Update**
-([repository information](https://docs.docker.com/docker-hub/repos/manage/information/)).
-Change its **Status** line too if the release changes it (from *alpha*, say).
+Last, `publish` **moves Docker Hub's pull commands to the new tag.** Each repository's overview
+on Docker Hub shows `docker pull mojokata/<image>:<version>` (GENESIS.md §5 step 2), and
+nothing else updates it. `publish` runs `check-docker-hub 0.2.0` (§12), which sets each
+overview to `web/install/images.json`'s with its pull command naming `0.2.0`, once the
+account's token with Read, Write, Delete is given (§1) and the change is confirmed. A
+**Status** line the release changes (from *alpha*, say) is changed in that file first, in the
+release's pull request.
+
+| `FAIL` | What to do |
+|---|---|
+| `the release notes' file (§4) is missing or empty` | name the notes' file: `docs/release/notes-0.2.0.md` (§4) |
+| `v0.2.0 has no draft release to publish` | `watch` says why (§6); a release published already is not published again |
+| `the draft's files are not the tag's install files` | the lines below it are the difference: `web/release.sh attach 0.2.0` puts the tag's files back on the draft |
+| `the draft's bundles are not one per architecture` | the drafting job did not finish: §11 |
+| `nothing done: v0.2.0 was not typed` | nothing was published; run it again |
+| `the release's attestation` | immutable releases are off (`setup` says so): turn them on (GENESIS.md §3 step 3), then `gh release verify v0.2.0` |
+| `<file> verified against the release` | the file on the release is not the one GitHub attested: do not announce the release; §11's *something wrong after the release is published* |
+| `docker.io/mojokata/<image>: its overview differs` | give the token when asked, or set `DOCKERHUB_TOKEN`, and run `web/release.sh check-docker-hub 0.2.0` |
 
 ## 9. Open the next version
 
@@ -473,31 +548,122 @@ it really takes (§3 step 2).
 2. **Set the version**: `web/release.sh next 0.3.0`. It checks that `web/VERSION` names a
    published release and that `0.3.0` comes after it. It then writes `0.3.0-dev` into
    `web/VERSION`, `connector/pyproject.toml`, `connector/moolakata_connector/__init__.py`,
-   `courier/pyproject.toml` and `courier/moolakata_courier/__init__.py`, and regenerates the API's document, `web/ui/api/openapi.json`.
+   `courier/pyproject.toml` and `courier/moolakata_courier/__init__.py`, and regenerates the
+   API's document, `web/ui/api/openapi.json`.
 3. **Run every check** (`web/check`), then commit and open the pull request, titled
    `Open 0.3.0-dev`, and squash-merge it. The compose files and the documents still name
    the published release, which is what they install.
 
+| `FAIL` | What to do |
+|---|---|
+| `web/VERSION says …, not a release` | `next` runs once, from the release's commit: `main` is at a `-dev` version already |
+| `v0.2.0 is not published yet (§8)` | publish it first; a failed build is tagged again under the same version (§11) |
+| `0.3.0 does not come after 0.2.0` | give the next version |
+| `<file> says 0.3.0-dev` | the file did not say the release: set `0.3.0-dev` there by hand |
+| `the API's document regenerated` | `web/dev.sh codegen` |
+
 ## 10. Run DEPLOY.md with the release
 
 The release isn't finished until its documented install has been run with the published
-images:
+images. `web/release.sh deploy 0.2.0` runs it:
 
-1. **Upgrade a test server** on each host as `DEPLOY.md` §6 says, and **install one fresh**
-   where the steps changed. Once it is unlocked, the app's sidebar shows the new version
-   under the household's name, and the connector's page shows it beside its name:
+1. It checks that each image of the release is on ghcr.io, and reads its digest, which every
+   host must end up running.
+2. On each host, it **upgrades a test server** at the last release as `DEPLOY.md` §6 says
+   (its images' tags moved, the server and Courier started again, unlocked with the phrase,
+   the connector started and unlocked with its words), and **installs one fresh** as §3.3
+   (a Docker host) or §4 and §8.2 (TrueNAS, through its API) say, its welcome and its
+   connector's welcome gone through (§5, §8.1). Each server then says `0.2.0`, Courier pairs
+   beside the new one by itself and says `0.2.0` (§9.2), the connector's page shows `0.2.0`,
+   and each container runs the digest ghcr.io has.
+3. It photographs the app's sidebar, which shows the version under the household's name, and
+   the connector's page, which shows it beside its name, from the first fresh install:
 
    ![The version in MoolaKata's sidebar](release/version-app.png)
 
    ![The version on the connector's page](release/version-connector.png)
 
-2. **Record the run** in a small pull request. `DEPLOY.md`'s second paragraph names this
-   release and the versions of the hosts it was run on. Every other document already went
-   with the release (§3 step 5), so the only other changes are fixes the run found. For
-   0.1.0 this was the pull request *0.1.0 is published: DEPLOY.md run with the release
-   itself*.
-3. **Add the runs to the release's notes** (T10, T11 and any other test from the plan):
+4. It **records the run**: on a branch `deployed-0.2.0` of MojoKata's `main` (a worktree in
+   `web/.dev/deploy/0.2.0/record`), it writes `DEPLOY.md`'s second paragraph, naming this
+   release and the hosts it was run on, puts the two screenshots in `docs/release/`, and
+   commits them. Once asked, it pushes the branch to your fork (or MojoKata's repository, with
+   no fork) and opens the pull request *0.2.0 is published: DEPLOY.md run with the release
+   itself*. Every other document already went with the release (§3 step 5), so the only other
+   changes are fixes the run found.
+5. It prints the notes' **Tried by hand** lines for the test plan's items it ran (T10, T11),
+   and the ones not run. Add them, with any test run by hand, to `notes-0.2.0.md`, then
    `gh release edit v0.2.0 -R MojoKata/MoolaKata --notes-file notes-0.2.0.md`.
+
+The hosts are the ones in `web/.dev/deploy.toml` (or the file `--hosts` names), a file of your
+own that git ignores, which holds no secret: a phrase, words or a password is in a file of its
+own, in the environment, or asked for. Each `[[host]]` is a Docker host reached over SSH with
+a key that signs in unasked (or this machine), or a TrueNAS reached through its API:
+
+```toml
+[[host]]
+name = "pve"                  # how the report names it
+kind = "docker"               # a Docker host, DEPLOY.md §3 (its VM and Docker already there)
+ssh = "debian@192.168.1.50"   # ssh's destination; left out: this machine
+address = "192.168.1.50"      # the address browsers use
+on = "Proxmox VE 9.2 with a Debian 13 guest and Docker Engine 29"   # DEPLOY.md's words
+test = "T10"                  # the test plan's item the run counts as, if any
+upgrade = "~/moolakata"       # a server at the last release, upgraded as §6 says
+phrase = "~/.config/moolakata/pve.phrase"   # its recovery phrase (asked when left out)
+words = "~/.config/moolakata/pve.words"     # its connector's words (asked when left out)
+fresh = "~/moolakata-fresh"   # a folder for a new install as §3.3 says, deploy's own
+port = 37383                  # the new install's port, beside the upgraded one's
+connector_port = 37384
+
+[[host]]
+name = "nas"
+kind = "truenas"              # DEPLOY.md §4 and §8.2, through TrueNAS's API
+api = "https://192.168.1.20"  # its web UI's address
+user = "truenas_admin"
+password_env = "MK_NAS_PASSWORD"   # the environment variable holding the password
+address = "192.168.1.20"
+on = "TrueNAS Community Edition 25.10.7"
+test = "T11"
+pool = "tank"
+upgrade = "moolakata"         # the custom app installed from DEPLOY.md §4.2's YAML
+fresh = "mkdeploy"            # a new custom app, with its own datasets under the pool
+port = 37383
+connector_port = 37384
+```
+
+A host needs `name`, `kind`, `address`, `on`, and `upgrade` or `fresh` or both; a TrueNAS host
+needs `api`, `user` and `password_env` too. A fresh install beside an upgraded one takes ports
+of its own, and on TrueNAS its own datasets and networks. `deploy` reads the whole file first
+and names every problem in it at once. `--only pve` runs the hosts named; `--no-record` leaves
+the branch and the pull request out. `--lab` runs on the lab's two hosts instead: this
+machine's Docker, on ports 37393 and 37394, and the TrueNAS lab's VM (`web/dev.sh truenas-lab
+up` first, test-plan.md), whose images the lab built are removed first so that it pulls the
+published ones. A new install's sign-in, phrase and connector words are kept in
+`web/.dev/deploy/0.2.0/<host>/`, readable by your account alone, so the test server can be
+opened later.
+
+What `deploy` cannot do alone is a `todo` line naming the step: making the VM and installing
+Docker (DEPLOY.md §3.1, §3.2), TrueNAS's pool and Apps (§4.1), an unlock whose phrase or words
+it was not given, Settings › Courier of an upgraded TrueNAS server (it has no sign-in there),
+and the record's push when not asked at a terminal.
+
+| `FAIL` | What to do |
+|---|---|
+| `no hosts: web/.dev/deploy.toml is not there` | write it in the shape above, or run with `--lab` |
+| `<host>: <setting> …` | the hosts file's problem, each named: fix the file |
+| `ghcr.io/mojokata/<image>:0.2.0 is not published` | `check` first (§7) |
+| `no tag v0.2.0 here` | `git fetch upstream --tags` |
+| `<host>: Docker not reached` | `ssh <destination> docker version` must answer without a password or a question |
+| `<host>: TrueNAS's API not reached` | the address and the admin's password; for the lab, `web/dev.sh truenas-lab up` |
+| `<host>: <upgrade>/compose.yaml names none of the images` | `upgrade` must name the folder of a server installed as §3.3 |
+| `<host>: <fresh> is there and is not deploy's own` | `fresh` names a folder deploy makes: name another, or empty it |
+| `<host>: the release's compose file not fetched` | the release is not published yet (§8), or the host cannot reach `github.com` |
+| `<host>: the unlock answered …` | the phrase given is not the server's |
+| `<host>: the server says …, not 0.2.0` | the host runs another image: its compose file's or app's tags |
+| `<host>: not the published images` | a container runs an image of the same name built elsewhere: remove it on the host (`docker rmi`) and run `deploy` again |
+| `<host>: Courier paired beside the server … not within …` | DEPLOY.md §9.2 did not hold: its logs (`docker compose logs courier`), then fix the release (§11) |
+| `<host>: the screenshots` | the browser's words; `web/dev.sh setup` installs its Chromium |
+| `the branch deployed-0.2.0 not made` or `not pushed` | git's words; a branch of that name on your fork is replaced only by hand |
+| `DEPLOY.md was run on no host` | the lines above say why for each host |
 
 ## 11. When something goes wrong
 
@@ -546,8 +712,51 @@ git tag -d v0.2.0                        # your own copy
 What keeps releases working between them. `web/release.sh setup` checks everything
 `GENESIS.md` set up: immutable releases, the tag ruleset and its bypass list, the `main`
 branch's ruleset, the `docker-hub` environment with its secret and variable, and both
-registries' repositories being public (GENESIS.md §7). Some of these only an admin can read,
-so run it signed in to `gh` as a maintainer: before each release, and after any change below.
+registries' repositories (GENESIS.md §7), by running `check-docker-hub` and `check-ghcr`.
+Some of these only an admin can read, so run it signed in to `gh` as a maintainer: before each
+release, and after any change below.
+
+| `FAIL` of `setup` | What to do |
+|---|---|
+| `immutable releases` | sign in to `gh` as a maintainer; if it still fails, turn the setting on (GENESIS.md §3 step 3) |
+| `a tag ruleset`, `the tag ruleset is active`, `it covers v* tags`, `it restricts …` | the tag ruleset as GENESIS.md §3 step 2 sets it |
+| `maintainers can bypass it` | sign in as a maintainer, who can read the bypass list; else add them to it |
+| `a ruleset on main` and its lines | the `main` ruleset as GENESIS.md §3 step 5 sets it |
+| `GitHub Actions may create pull requests` | the Actions setting of GENESIS.md §3 step 1 item 4, for the base image workflow |
+| `the docker-hub environment admits only v* tags`, `DOCKERHUB_USERNAME is mojokata` | the environment as GENESIS.md §5 step 4 sets it |
+| `DOCKERHUB_TOKEN` | `web/release.sh token` (below) |
+| `docker.io/mojokata/<image> …`, `ghcr.io/mojokata/<image> …` | as `check-docker-hub` and `check-ghcr` below |
+
+**`web/release.sh check-docker-hub [VERSION]`** reads each image's Docker Hub repository as
+anyone reads it: there, public, and with the short description and the overview that
+`web/install/images.json` gives it, its pull command naming the version given (or, with none,
+the newest release the repository holds, else the one being released). What is missing is
+made, public, with those texts, and a description or overview that differs is set, through
+Docker Hub's API
+([Docker Hub API](https://docs.docker.com/reference/api/hub/latest/)). It lists what it would
+change, signs in with a token of the account's with **Read, Write, Delete** (Docker's
+permission that manages repositories,
+[access token permissions](https://docs.docker.com/security/access-tokens/reference/)), read
+from `DOCKERHUB_TOKEN` or asked for at the terminal and never kept or printed, asks before it
+changes anything (or takes `--yes`), then reads each back. `prepare` runs it with the release's
+version as the fallback, `publish` with the version it published, and `setup` with none.
+
+| `FAIL` | What to do |
+|---|---|
+| `docker.io/mojokata/<image> is not on Docker Hub` or `its … differ` | run it at a terminal with the token, or with `DOCKERHUB_TOKEN` set |
+| `the token did not sign in as mojokata` | a token of `mojokata`'s with Read, Write, Delete (Docker Home › Account settings › Personal access tokens) |
+| `Docker Hub refused the change (401 or 403)` | the token lacks Delete: make one with Read, Write, Delete |
+| `docker.io/mojokata/<image> is private` | on its settings page, **Visibility settings › Make public**: Docker Hub's API has no call for it |
+| `Docker Hub did not answer` | run it again once it does |
+
+**`web/release.sh check-ghcr`** reads each image's package on ghcr.io as anyone reads it. A
+package that is not public is told apart, through `gh`, as missing or private. GitHub has no
+API to make a package public, so the line names the package's settings page and the setting:
+**Danger Zone › Change visibility › Public**
+([package visibility](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility#configuring-visibility-of-packages-for-an-organization)).
+A package that is missing is made private by the first release run that builds its image
+(GENESIS.md §4), so before that release it fails, and after its run `watch` says to make it
+public.
 
 - **Docker Hub's token, every year.** The token stops working on the expiry date set in
   GENESIS.md §5 step 3, and then only the Docker Hub copy fails (§11). Before that date, make
@@ -556,7 +765,14 @@ so run it signed in to `gh` as a maintainer: before each release, and after any 
   logins, and stores it as the `docker-hub` environment's secret `DOCKERHUB_TOKEN`. Then
   revoke the old token in Docker Home (**Account settings › Personal access tokens**), set
   the next reminder, and write the new expiry date into GENESIS.md §5 step 3. `setup` warns
-  once the secret was set more than 11 months ago.
+  once the secret was set more than 11 months ago. The maintainers' own token with Read, Write,
+  Delete (§1) is renewed the same way, kept in the password manager, never in GitHub.
+
+  | `FAIL` of `token` | What to do |
+  |---|---|
+  | `no token given` | paste it when asked |
+  | `the token does not sign in to Docker Hub as mojokata` | a token of `mojokata`'s, not of another account |
+  | `the token not stored` | sign in to `gh` as a maintainer |
 - **A token that may have leaked** (in a log, a screenshot, a lost laptop): revoke it in
   Docker Home at once, then make and store a new one as above. Run `web/release.sh check`
   for each release since the token was made: a Docker Hub copy whose digest isn't ghcr.io's
@@ -584,19 +800,30 @@ so run it signed in to `gh` as a maintainer: before each release, and after any 
 - **Settings that stay on.** Immutable releases and the tag ruleset (GENESIS.md §3) are what
   make a published release trustworthy. Don't turn either off, not even to mend a release:
   §11 fixes forward instead. `setup` reports either one off.
-- **Another image** (as Courier's was the third). Its package on ghcr.io starts private
-  (GENESIS.md §4 step 2), and it needs its own Docker Hub repository (§5 step 2 there), its
-  place in `release.yml`'s jobs and `smoke.sh`, and in `IMAGES` in `web/release.sh`.
+- **The base image's weekly pull request.** `.github/workflows/base-image.yml` opens it when
+  the digest moves (§3 step 3), with its token, which needs the Actions setting that lets
+  GitHub Actions create pull requests (GENESIS.md §3 step 1). A pull request that token opens
+  starts no workflow by itself, so the workflow starts `check` and `release`'s build and
+  smoke run on its branch. Merge it like any other; a release's `prepare` fails while one is
+  open and not merged.
+- **Another image** (as Courier's was the third). It is one entry in
+  `web/install/images.json`: its name, its Dockerfile, and its Docker Hub description and
+  overview. `release.yml`'s builds, joins and copies, `smoke.sh`'s build, `web/release.sh`, the
+  base image's move and the TrueNAS lab read the list. Beside the entry it needs one
+  attestation step in `release.yml`'s joining job, since a job's steps cannot loop
+  (`test_release_tools.py` asks for it), and its own checks in `smoke.sh`. Then
+  `check-docker-hub` makes its Docker Hub repository, and after the first release run that
+  builds it, `watch` says to make its ghcr.io package public (GENESIS.md §4 step 2).
 - **TrueNAS's catalog** (S17.8.3.1). Proposing the two apps is the maintainer's decision,
   made once: open an [issue](https://github.com/truenas/apps/issues) there first, as their
   pull request template asks, and fork `truenas/apps` under your account (`gh repo fork
   truenas/apps --clone=false`). Then, after a published release, run
   `publish/truenas/create-pr.sh`. It runs `publish/truenas/check.sh`, pins each app's images
-  (MoolaKata's runs Courier's beside its own) by digest once their provenance checks out, and leaves a branch and the request's text in
-  `web/.dev/`. Read both, then run it again with `--open`, which pushes the branch to your
-  fork and opens the pull request as a draft, or updates the open one. Once the apps are in
-  the catalog, TrueNAS's update bot moves their images to each new release by itself; run
-  `create-pr.sh --open` again only for a release that changes either app's form or
-  template.
+  (MoolaKata's runs Courier's beside its own) by digest once their provenance checks out, and
+  leaves a branch and the request's text in `web/.dev/`. Read both, then run it again with
+  `--open`, which pushes the branch to your fork and opens the pull request as a draft, or
+  updates the open one. Once the apps are in the catalog, TrueNAS's update bot moves their
+  images to each new release by itself; run `create-pr.sh --open` again only for a release
+  that changes either app's form or template.
 - **A step that no longer matches** what GitHub or Docker Hub shows: fix this document,
   `GENESIS.md` and `web/release.sh` together, in a pull request.
