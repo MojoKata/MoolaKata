@@ -187,6 +187,43 @@ def test_a_new_tag_is_named_in_every_row_with_where_it_came_from(repo, monkeypat
     assert f"Last moved: {_today()}, from 3.12-slim-bookworm to 3.14-slim-bookworm, the " in text
 
 
+@pytest.mark.parametrize(
+    ("hub", "code", "said"),
+    [
+        (Hub(OLD), 0, f"ok    {IMAGE} is at Docker Hub's current digest ({OLD[:19]}…)"),
+        (Hub(NEW), 1, f"FAIL  {IMAGE} moved: pinned {OLD[:19]}…, current {NEW[:19]}…, Docker "
+                      "Hub's build of 2026-11-20 (merge the weekly base image pull request, or "
+                      "web/dev.sh base-update --packages)"),
+    ],
+    ids=["current", "moved"],
+)  # fmt: skip
+def test_current_says_whether_the_tag_moved_and_changes_nothing(repo, monkeypatch, capsys, hub,
+                                                               code, said):  # fmt: skip
+    """`web/dev.sh base-update check`: the weekly workflow's question (S17.8.5), and prepare's."""
+    before = {p: p.read_text() for p in repo.rglob("*") if p.is_file()}
+    monkeypatch.setattr(base.urllib.request, "urlopen", hub)
+    assert base.main(["base", "current"]) == code
+    assert capsys.readouterr().out.strip() == said
+    assert {p: p.read_text() for p in repo.rglob("*") if p.is_file()} == before
+
+
+def test_current_fails_apart_when_docker_hub_does_not_answer(repo, monkeypatch, capsys):
+    def down(url, timeout):
+        raise OSError("Temporary failure in name resolution")
+
+    monkeypatch.setattr(base.urllib.request, "urlopen", down)
+    assert base.main(["base", "current"]) == 2, "not a move: the workflow's run fails"
+    out = capsys.readouterr().out
+    assert out.startswith(f"FAIL  {IMAGE}: Docker Hub did not say its current digest (")
+
+
+def test_the_dockerfiles_are_the_listed_images():
+    """The base moves in every image's Dockerfile: the one list's (web/install/images.json)."""
+    from moolakata.dev.release import images
+
+    assert tuple(i.dockerfile_path for i in images.load().images) == base.DOCKERFILES
+
+
 def test_a_register_without_the_row_stops_the_move(repo, monkeypatch):
     (repo / "dependencies.md").write_text("# Register\n")
     monkeypatch.setattr(base.urllib.request, "urlopen", Hub(NEW))
