@@ -186,7 +186,8 @@ def prepare(
     )
     notes = root / "docs" / "release" / f"notes-{version}.md"
     text = notes.read_text() if notes.is_file() else ""
-    missing = [s for s in SECTIONS if s not in text.splitlines()]
+    # A heading may say more after its words: "## Tried by hand (docs/test-plan.md)".
+    missing = [s for s in SECTIONS if not any(x.startswith(s) for x in text.splitlines())]
     rel = notes.relative_to(root)
     if not text.strip():
         report.fail(f"{rel} is there", "write it from RELEASE.md §4's starting point")

@@ -152,6 +152,35 @@ def test_genesis_gives_docker_hub_s_texts_from_the_list():
         assert image.overview_lines[0] not in text, f"{image.name}'s overview is copied there"
 
 
+def test_a_dispatched_release_run_builds_and_smoke_runs_and_pushes_nothing():
+    """The base image workflow starts release.yml on its branch (S17.8.5): a dispatched run
+    builds and smoke-runs, and everything that writes anywhere waits for a tag's push."""
+    assert "workflow_dispatch" in WORKFLOW[True]  # YAML reads the key `on` as True
+    for job in ("publish", "docker-hub", "draft"):
+        assert WORKFLOW["jobs"][job]["if"] == "github.event_name == 'push'", job
+    writes = ("docker push", "docker login", "upload-artifact", "gh run download")
+    for step in WORKFLOW["jobs"]["build"]["steps"]:
+        text = step.get("run", "") + step.get("uses", "")
+        if any(w in text for w in writes):
+            assert step.get("if") == "github.event_name == 'push'", step.get("name")
+
+
+def test_the_base_image_workflow_asks_then_moves_and_opens_its_pull_request():
+    wf = yaml.safe_load((paths.ROOT / ".github" / "workflows" / "base-image.yml").read_text())
+    assert "schedule" in wf[True] and "workflow_dispatch" in wf[True]
+    (job,) = wf["jobs"].values()
+    assert job["if"] == "github.repository == 'MojoKata/MoolaKata'", "a fork's schedule is off"
+    assert job["permissions"] == {
+        "contents": "write", "pull-requests": "write", "actions": "write",
+    }  # fmt: skip
+    runs = "\n".join(s.get("run", "") for s in job["steps"])
+    assert "web/dev.sh base-update check || code=$?" in runs
+    assert "web/dev.sh base-update --packages" in runs
+    assert "gh workflow run check.yml" in runs and "gh workflow run release.yml" in runs
+    moved = [s for s in job["steps"] if "base-update --packages" in s.get("run", "")]
+    assert all(s["if"] == "steps.moved.outputs.moved == 'true'" for s in moved)
+
+
 # --- the report ----------------------------------------------------------------------------------
 
 
@@ -608,7 +637,7 @@ def test_prepare_sets_the_version_where_it_is_written_by_hand_and_keeps_deploy_s
     release's; DEPLOY.md's paragraph naming the release it was run with keeps it (§10)."""
     run_with = prep.RUN_WITH.search((tree / "docs" / "DEPLOY.md").read_text())[0]
     (tree / "docs" / "release" / "notes-0.2.0.md").write_text(
-        "## What's new\n\n## Tried by hand\n\n## Images\n"
+        "## What's new\n\n## Tried by hand (docs/test-plan.md)\n\n## Images\n"
     )
     code, lines, made = _prepare(tree)
     assert code == 0, lines
@@ -667,6 +696,15 @@ def test_prepare_names_the_notes_sections_missing(tree):
 )
 def test_the_releases_a_file_names_are_its_images_tags_and_releases_not_other_numbers(text, found):
     assert prep.release_refs(text, LISTED.names) == found
+
+
+def test_the_repository_s_release_notes_have_the_sections_prepare_asks_for():
+    notes = sorted((paths.ROOT / "docs" / "release").glob("notes-*.md"))
+    assert notes
+    for path in notes:
+        lines = path.read_text().splitlines()
+        missing = [s for s in prep.SECTIONS if not any(x.startswith(s) for x in lines)]
+        assert missing == [], f"{path.name} lacks {missing}"
 
 
 def test_the_repository_s_install_files_name_one_release():

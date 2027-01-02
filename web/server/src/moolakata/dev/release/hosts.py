@@ -154,8 +154,8 @@ def parse(text: str, where: str = "deploy.toml") -> tuple[list[Host], list[str]]
 def load(path: Path = FILE) -> tuple[list[Host], list[str]]:
     if not path.is_file():
         return [], [
-            f"no hosts: {path} is not there (its shape is in docs/RELEASE.md §10), or run "
-            "deploy with --lab"
+            f"no hosts: {path} is not there (write it in docs/RELEASE.md §10's shape, or run "
+            "deploy with --lab)"
         ]
     return parse(path.read_text(), str(path))
 

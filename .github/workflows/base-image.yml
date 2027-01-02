@@ -71,7 +71,8 @@ jobs:
             echo "started \`check\` and \`release\` on the branch. Read the packages above for the"
             echo "release notes (docs/RELEASE.md §4)."
           } > "$RUNNER_TEMP/body.md"
-          git add -A web/install/Dockerfile connector/Dockerfile courier/Dockerfile web/audit.json docs/dependencies.md
+          # What the move wrote: every listed image's Dockerfile, web/audit.json and the register.
+          git add -u
           { echo "The base image moves to its current digest"; echo; cat "$RUNNER_TEMP/moved.txt"; } \
             > "$RUNNER_TEMP/message"
           git -c user.name="github-actions[bot]" \

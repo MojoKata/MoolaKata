@@ -38,7 +38,11 @@ CONTRACTION = re.compile(
 
 # Words from outside that keep their own form: each with its reason. Matched in the text, case
 # ignored, before the contractions are read.
-OUTSIDE: dict[str, str] = {}
+OUTSIDE: dict[str, str] = {
+    # Not a word the app shows: the release notes' heading, written in docs/RELEASE.md §4 and
+    # each docs/release/notes-<version>.md, which `web/release.sh prepare` finds by its words.
+    "## What's new": "the release notes' own heading, which prepare looks for",
+}
 
 # Where the words are, from the repository's root.
 PYTHON = (

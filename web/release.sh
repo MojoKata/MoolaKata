@@ -566,6 +566,10 @@ cmd_setup() {
     report "it takes pull requests only, once check passed" \
       "$([[ $rules == *pull_request* && $rules == *required_status_checks* && ,$checks, == *,check,* ]] && echo ok || echo "$rules, checks: ${checks:-none}: GENESIS.md §3 step 5")"
   fi
+  # The weekly base image workflow opens its pull request with its own token (RELEASE.md §3).
+  got=$(gh api "repos/$REPO/actions/permissions/workflow" --jq .can_approve_pull_request_reviews 2>/dev/null) ||
+    got=unreadable
+  report "GitHub Actions may create pull requests" "$([[ $got == true ]] && echo ok || echo "$got: needs a maintainer's gh login, or Workflow permissions' Allow GitHub Actions to create and approve pull requests, GENESIS.md §3 step 1")"
   got=$(gh api "repos/$REPO/environments/docker-hub/deployment-branch-policies" \
     --jq '[.branch_policies[] | "\(.type):\(.name)"] | join(",")' 2>/dev/null) || got=missing
   report "the docker-hub environment admits only v* tags" "$([[ $got == "tag:v*" ]] && echo ok || echo "$got: GENESIS.md §5 step 4")"

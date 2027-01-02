@@ -132,6 +132,10 @@ def _wanted_version(repo: HubRepo, given: str, fallback: str) -> str:
     return given or newest(repo.tags) or fallback
 
 
+def _differ(fields: list[str]) -> str:
+    return "differs" if len(fields) == 1 else "differ"
+
+
 def _differences(repo: HubRepo, image: Image, version: str) -> list[str]:
     found = repo.found or {}
     out = []
@@ -176,7 +180,8 @@ class Change:
         ref = f"docker.io/{owner}/{self.image.name}"
         if self.create:
             return f"{ref} is not on Docker Hub"
-        return f"{ref}: its {' and '.join(self.fields)} differ from web/install/images.json"
+        what = " and ".join(self.fields)
+        return f"{ref}: its {what} {_differ(self.fields)} from web/install/images.json"
 
     def plan(self, owner: str) -> str:
         ref = f"docker.io/{owner}/{self.image.name}"
@@ -296,7 +301,7 @@ def _apply(hub: DockerHub, owner: str, change: Change, report: Report) -> None:
     left = _differences(repo, image, want)
     if left:
         report.fail(
-            f"{ref}: its {' and '.join(left)} still differ once set",
+            f"{ref}: its {' and '.join(left)} still {_differ(left)} once set",
             f"{hub_settings(owner, image.name).removesuffix('/settings')}: Edit, and set them",
         )
         return

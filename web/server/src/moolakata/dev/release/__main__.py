@@ -78,7 +78,10 @@ def main(argv: list[str] | None = None) -> int:
         unknown = only - {h.name for h in chosen}
         problems += [f"--only names {n}, which is not a host there" for n in sorted(unknown)]
         for line in problems:
-            report.fail(line, "docs/RELEASE.md §10 gives the hosts file's shape")
+            # A problem of the file names its fix already; one of --only gets the file's shape.
+            fix = "" if line.startswith("no hosts:") else "docs/RELEASE.md §10 gives its shape"
+            report.fail(line, fix)
+
         if not problems:
             deploy(
                 a.version,
