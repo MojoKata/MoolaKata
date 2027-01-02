@@ -3,6 +3,9 @@ parts that need no host: the hosts file read with every problem named, DEPLOY.md
 as its reader fills it, the images' tags moved as §6 moves them, DEPLOY.md's paragraph written,
 and the notes' Tried by hand lines. Nothing here reaches a host, a registry or GitHub (R3.5)."""
 
+import hashlib
+import io
+import json
 import re
 import textwrap
 
@@ -12,9 +15,12 @@ import yaml
 from moolakata import paths
 from moolakata.dev.release import deploy, hosts
 from moolakata.dev.release import images as image_list
+from moolakata.dev.release.report import Report
 
 LISTED = image_list.load()
 DEPLOY = (paths.ROOT / "docs" / "DEPLOY.md").read_text()
+TRUENAS = (paths.WEB / "install" / "compose.truenas.yaml").read_text()
+CONNECTOR = (paths.WEB / "install" / "compose.connector-truenas.yaml").read_text()
 PLAN = (paths.ROOT / "docs" / "test-plan.md").read_text()
 
 
@@ -204,9 +210,9 @@ def _host(**kw) -> hosts.Host:
     return hosts.Host(**{**base, **kw})
 
 
-def test_section_4_2_s_yaml_is_filled_in_as_its_reader_does():
+def test_the_release_s_truenas_yaml_is_filled_in_as_its_reader_does():
     host = _host()
-    out = yaml.safe_load(deploy.truenas_yaml(DEPLOY, host, "moolakata"))
+    out = yaml.safe_load(deploy.truenas_yaml(TRUENAS, host, "moolakata"))
     server = out["services"]["moolakata"]
     assert 'names = ["10.1.2.3"]' in server["environment"]["MOOLAKATA_CONFIG"]
     assert all(
@@ -218,7 +224,7 @@ def test_section_4_2_s_yaml_is_filled_in_as_its_reader_does():
 
 def test_a_new_app_beside_the_upgraded_one_takes_its_own_datasets_port_and_networks():
     host = _host(fresh="mkdeploy", upgrade="moolakata", port=37383)
-    text = deploy.truenas_yaml(DEPLOY, host, "mkdeploy")
+    text = deploy.truenas_yaml(TRUENAS, host, "mkdeploy")
     out = yaml.safe_load(text)
     assert out["services"]["moolakata"]["ports"] == ["37383:37373"]
     assert "/mnt/pool1/moolakata/" not in text and "/mnt/pool1/mkdeploy/data" in text
@@ -231,9 +237,9 @@ def test_a_new_app_beside_the_upgraded_one_takes_its_own_datasets_port_and_netwo
     ]
 
 
-def test_section_8_2_s_yaml_is_filled_in_beside_the_server_s_datasets():
+def test_the_release_s_connector_yaml_is_filled_in_beside_the_server_s_datasets():
     host = _host(fresh="mkdeploy", connector_port=37384)
-    out = yaml.safe_load(deploy.connector_yaml(DEPLOY, host, "mkdeploy"))
+    out = yaml.safe_load(deploy.connector_yaml(CONNECTOR, host, "mkdeploy"))
     c = out["services"]["connector"]
     assert c["environment"]["MOOLAKATA_CONNECTOR_NAMES"] == "10.1.2.3"
     assert c["ports"] == ["37384:37374"]
@@ -345,3 +351,120 @@ def test_a_step_that_fails_is_a_fail_line_and_no_later_step_runs(capsys):
         "FAIL  pve: another (RuntimeError: the NAS said no)",
         "FAIL  pve: it broke (fix it)",
     ]
+
+
+# --- release.json first, before any host ---------------------------------------------------
+
+
+def _release(tmp_path, version="0.2.0", files=None):
+    """A published release's files as deploy downloads them: release.json from a stub build,
+    its attestation beside it, and the TrueNAS files it names."""
+    from moolakata.dev.release import manifest
+
+    built = tmp_path / "built"
+    built.mkdir()
+    files = files or {n: (paths.WEB / "install" / n).read_text() for n in deploy.TRUENAS_FILES}
+    for name, text in files.items():
+        (built / name).write_text(text)
+    images = json.loads(image_list.FILE.read_text())
+    digests = {n: "sha256:" + hashlib.sha256(n.encode()).hexdigest() for n in LISTED.names}
+    m = manifest.build(version, "a" * 40, images, digests, {n: built / n for n in files})
+    served = {"release.json": json.dumps(m), "release.json.sigstore.json": "{}", **files}
+    fetched = []
+
+    def download(url, to):
+        fetched.append(url)
+        to.parent.mkdir(parents=True, exist_ok=True)
+        to.write_text(served[url.rsplit("/", 1)[1]])
+
+    return served, download, fetched, digests
+
+
+def _start(tmp_path, served_change=None, attested=True, version="0.2.0"):
+    served, download, fetched, digests = _release(tmp_path, version)
+    if served_change:
+        served_change(served)
+    out = io.StringIO()
+    report = Report("deploy", out)
+    checked = []
+
+    def verified(path, v):
+        checked.append((path.name, v))
+        return attested, "" if attested else "no attestation for this digest"
+
+    m, texts = deploy.release_manifest("0.2.0", report, download, verified, tmp_path / "at")
+    return m, texts, out.getvalue().splitlines(), fetched, checked, digests
+
+
+def test_deploy_starts_from_the_published_release_s_attested_manifest(tmp_path):
+    m, texts, lines, fetched, checked, digests = _start(tmp_path)
+    base = "https://github.com/MojoKata/MoolaKata/releases/download/v0.2.0/"
+    assert fetched == [base + "release.json", base + "release.json.sigstore.json",
+                       *[base + n for n in deploy.TRUENAS_FILES]]  # fmt: skip
+    assert checked == [("release.json", "0.2.0")]
+    assert deploy.digests_of(m) == digests, "the hosts are held to the manifest's digests"
+    assert set(texts) == set(deploy.TRUENAS_FILES)
+    assert "ok    release.json: written by release.yml from v0.2.0 on GitHub's runners" in lines
+    assert all(x.startswith(("ok", "      ")) for x in lines), lines
+
+
+def test_an_unattested_manifest_stops_deploy_before_anything_else(tmp_path):
+    m, _, lines, fetched, _, _ = _start(tmp_path, attested=False)
+    assert m is None and len(fetched) == 2, "no other file fetched"
+    assert lines == ["FAIL  release.json: the strict attestation check (do not deploy it (§11): "
+                     "no attestation for this digest)"]  # fmt: skip
+
+
+def test_a_manifest_of_another_version_is_refused(tmp_path):
+    _, download, _, _ = _release(tmp_path, version="0.2.1")
+    out = io.StringIO()
+    m, _ = deploy.release_manifest("0.2.0", Report("deploy", out), download,
+                                   lambda p, v: (True, ""), tmp_path / "at")  # fmt: skip
+    assert m is None
+    assert out.getvalue().startswith("FAIL  release.json says 0.2.1, not 0.2.0 (")
+
+
+def test_a_release_file_whose_sha256_differs_is_named_and_stops_deploy(tmp_path):
+    def swap(served):
+        served["compose.truenas.yaml"] = served["compose.truenas.yaml"] + "# changed\n"
+
+    m, texts, lines, *_ = _start(tmp_path, swap)
+    assert m is None and "compose.truenas.yaml" not in texts
+    (fail,) = [x for x in lines if x.startswith("FAIL")]
+    assert fail.startswith(
+        "FAIL  compose.truenas.yaml is not release.json's (compose.truenas.yaml is sha256:"
+    )
+
+
+def _docker(tmp_path, digests) -> tuple[deploy.Docker, io.StringIO]:
+    out = io.StringIO()
+    host = hosts.Host(name="box", kind="docker", address="127.0.0.1", on="x", fresh=str(tmp_path))
+    m = {"images": {n: {"digest": d} for n, d in digests.items()}, "files": {}}
+    return deploy.Docker(host, LISTED, "0.2.0", Report("deploy", out), m), out
+
+
+def test_a_host_running_another_digest_than_the_manifest_s_fails(tmp_path, monkeypatch):
+    digests = {n: "sha256:" + hashlib.sha256(n.encode()).hexdigest() for n in LISTED.names}
+    d, out = _docker(tmp_path, digests)
+    running = {"moolakata": digests["moolakata"], "courier": "sha256:" + "f" * 64}
+    monkeypatch.setattr(d, "running", lambda project, service: running[service])
+    images = {"moolakata": "moolakata", "courier": "moolakata-courier"}
+    assert d.step("the published images", d.published, "p", images) is False
+    assert out.getvalue().startswith(
+        "FAIL  box: not the published images (courier runs sha256:ffff"
+    )
+    running["courier"] = digests["moolakata-courier"]
+    assert d.step("the published images", d.published, "p", images) is True
+
+
+def test_a_compose_file_the_host_fetched_is_held_to_the_manifest(tmp_path):
+    from moolakata.dev.release import manifest
+
+    (tmp_path / "compose.yaml").write_text("the release's\n")
+    d, _ = _docker(tmp_path, {})
+    d.manifest["files"]["compose.tls.yaml"] = manifest.sha256(tmp_path / "compose.yaml")
+    d._same_file(deploy.folder(str(tmp_path)), "compose.tls.yaml", "compose.yaml")
+    (tmp_path / "compose.yaml").write_text("another\n")
+    with pytest.raises(deploy.StepFailed) as e:
+        d._same_file(deploy.folder(str(tmp_path)), "compose.tls.yaml", "compose.yaml")
+    assert e.value.what == "compose.tls.yaml is not release.json's"

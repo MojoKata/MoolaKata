@@ -181,6 +181,138 @@ def test_the_base_image_workflow_asks_then_moves_and_opens_its_pull_request():
     assert all(s["if"] == "steps.moved.outputs.moved == 'true'" for s in moved)
 
 
+# --- the release's manifest, release.json --------------------------------------------------------
+
+MANIFEST_PY = paths.WEB / "server" / "src" / "moolakata" / "dev" / "release" / "manifest.py"
+
+
+def _job_step(job: str, name: str) -> dict:
+    return next(s for s in WORKFLOW["jobs"][job]["steps"] if s.get("name", "").startswith(name))
+
+
+def test_the_tag_s_run_writes_the_manifest_from_what_it_built(tmp_path):
+    """release.yml's own step, run on a stub build: the join's digests, the tag's install files,
+    each bundle with its attestation beside it, gathered under their names, and release.json
+    naming each by its SHA-256 (S17.10.2)."""
+    import hashlib
+    import subprocess
+
+    checkout = tmp_path / "checkout"
+    shutil.copytree(paths.WEB / "install", checkout / "web" / "install")
+    (checkout / "web" / "VERSION").write_text("0.2.0\n")
+    dest = checkout / MANIFEST_PY.relative_to(paths.ROOT)
+    dest.parent.mkdir(parents=True)
+    shutil.copy(MANIFEST_PY, dest)
+    (checkout / "bundles").mkdir()
+    for arch in ("amd64", "arm64"):
+        (checkout / "bundles" / f"moolakata-0.2.0-{arch}.bundle.tar").write_text(arch)
+    attestation = tmp_path / "bundles.sigstore.json"
+    attestation.write_text("{}")
+    temp = tmp_path / "runner"
+    temp.mkdir()
+    digest = {n: "sha256:" + hashlib.sha256(n.encode()).hexdigest() for n in LISTED.names}
+    (temp / "digests").write_text("".join(f"{n} {d}\n" for n, d in digest.items()))
+    step = _job_step("publish", "the release's files and their manifest")["run"]
+    done = subprocess.run(
+        ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", step], cwd=checkout,
+        capture_output=True, text=True, timeout=60,
+        env={"PATH": "/usr/bin:/bin", "RUNNER_TEMP": str(temp), "GITHUB_SHA": "c" * 40,
+             "GITHUB_REF_NAME": "v0.2.0", "ATTESTATION": str(attestation)},
+    )  # fmt: skip
+    assert done.returncode == 0, done.stdout + done.stderr
+    m = json.loads((temp / "release" / "release.json").read_text())
+    assert m["version"] == "0.2.0" and m["commit"] == "c" * 40
+    assert {n: i["digest"] for n, i in m["images"].items()} == {n: digest[n] for n in LISTED.names}
+    install = sorted(
+        p.name for p in (paths.WEB / "install").rglob("*")
+        if p.is_file() and (re.fullmatch(r"compose[^/]*\.yaml|moolakata\.toml", p.name)
+        or p.parent.name == "proxy")
+    )  # fmt: skip
+    bundles = [f"moolakata-0.2.0-{a}.bundle.tar{s}" for a in ("amd64", "arm64")
+               for s in ("", ".sigstore.json")]  # fmt: skip
+    assert sorted(m["files"]) == sorted(install + bundles)
+    for name, digest in m["files"].items():
+        data = (temp / "release" / name).read_bytes()
+        assert digest == "sha256:" + hashlib.sha256(data).hexdigest(), name
+    assert sorted(x.name for x in (temp / "release").iterdir()) == sorted(
+        [*m["files"], "release.json"]
+    )
+
+
+def test_the_manifest_is_attested_by_the_joining_job_and_the_draft_attaches_what_it_names():
+    publish = WORKFLOW["jobs"]["publish"]
+    attest = _job_step("publish", "attest the release's manifest")
+    assert "attest-build-provenance" in attest["uses"]
+    assert attest["with"]["subject-path"].endswith("/release/release.json")
+    assert publish["permissions"]["id-token"] == "write", "the one job that attests (S17.10.3)"
+    draft = WORKFLOW["jobs"]["draft"]
+    (fetched,) = [s for s in draft["steps"] if "download-artifact" in s.get("uses", "")]
+    assert fetched["with"]["name"] == "release-files"
+    made = _job_step("draft", "draft the release")["run"]
+    assert made.rstrip().endswith("release/*"), "exactly the manifest's files, and it"
+
+
+@pytest.mark.parametrize(
+    ("change", "says"),
+    [
+        (lambda m: m.update(version="0.2"), "its version must be a release like 0.2.0"),
+        (lambda m: m.update(commit="abc"), "its commit must be a full commit id"),
+        (lambda m: m["images"]["moolakata"].update(digest="latest"),
+         "moolakata's digest must be sha256:<64 hex>"),
+        (lambda m: m.update(files={"proxy/Caddyfile": "sha256:" + "0" * 64}),
+         "proxy/Caddyfile must be a file's name with its sha256:<64 hex>"),
+        (lambda m: m.update(manifest=2), "its form must be 1"),
+    ],
+)  # fmt: skip
+def test_a_manifest_that_is_not_what_release_yml_writes_is_refused(tmp_path, change, says):
+    from moolakata.dev.release import manifest
+
+    f = tmp_path / "compose.yaml"
+    f.write_text("x")
+    images = json.loads(image_list.FILE.read_text())
+    m = manifest.build("0.2.0", "a" * 40, images, {n: "sha256:" + "a" * 64 for n in LISTED.names},
+                       {"compose.yaml": f})  # fmt: skip
+    manifest.parse(json.dumps(m))
+    change(m)
+    with pytest.raises(manifest.Invalid, match=re.escape(says)):
+        manifest.parse(json.dumps(m))
+
+
+def test_the_manifest_refuses_two_files_of_one_name_and_a_missing_digest(tmp_path):
+    """A release's files go by name, so proxy/compose.yaml and compose.yaml would stand for
+    each other: refused at the tag, before anything is attested."""
+    from moolakata.dev.release import manifest
+
+    (tmp_path / "proxy").mkdir()
+    for f in ("compose.yaml", "proxy/compose.yaml"):
+        (tmp_path / f).write_text(f)
+    (tmp_path / "digests").write_text(f"moolakata sha256:{'a' * 64}\n")
+    argv = ["--version", "0.2.0", "--commit", "a" * 40, "--images", str(image_list.FILE),
+            "--digests", str(tmp_path / "digests"), "--into", str(tmp_path / "out")]  # fmt: skip
+    with pytest.raises(manifest.Invalid, match=re.escape("two files are named compose.yaml")):
+        manifest.write(
+            [*argv, str(tmp_path / "compose.yaml"), str(tmp_path / "proxy/compose.yaml")]
+        )
+    with pytest.raises(
+        manifest.Invalid, match="no digest for moolakata-connector, moolakata-courier"
+    ):
+        manifest.write([*argv, str(tmp_path / "compose.yaml")])
+
+
+def test_a_file_is_held_to_the_manifest_by_its_sha256(tmp_path):
+    from moolakata.dev.release import manifest
+
+    f = tmp_path / "compose.tls.yaml"
+    f.write_text("the release's")
+    m = {"files": {"compose.tls.yaml": manifest.sha256(f)}}
+    manifest.check_file(m, "compose.tls.yaml", f)
+    f.write_text("another")
+    with pytest.raises(manifest.Invalid, match=r"compose.tls.yaml is sha256:\w+, not the sha256"):
+        manifest.check_file(m, "compose.tls.yaml", f)
+    with pytest.raises(manifest.Invalid, match=re.escape("other.yaml is not in release.json")):
+        manifest.check_file(m, "other.yaml", f)
+
+
 # --- the report ----------------------------------------------------------------------------------
 
 

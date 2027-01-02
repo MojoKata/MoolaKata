@@ -64,7 +64,12 @@
        compose files, the example `moolakata.toml` and the proxy examples, and, for each
        architecture, the **bundle** a linked server's worker runs (S11.10.1): the server's
        wheel with its pages, every dependency's wheel, the lock file and the one message file
-       (S17.3.11), attested as the images are, so a worker is installed from GitHub alone. It
+       (S17.3.11), attested as the images are, so a worker is installed from GitHub alone;
+       and the release's **manifest**, `release.json`, attested the same way: the version
+       (`web/VERSION`), each image's digest (the join's on ghcr.io, which the Docker Hub copy
+       keeps) and each attached file's name and SHA-256. The release is checked against it
+       before it is published (`web/release.sh check`, `publish`), and its documented install
+       starts from it (`deploy`), so no step works its expectations out another way. The bundle
        installs in the repository's layout, the message file and the release's version
        (`web/VERSION`) beside the packages, so its code finds its own files as it does in a
        checkout or the image. The bundle is built from the same checkout as the server's

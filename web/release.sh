@@ -23,6 +23,8 @@ mapfile -t IMAGES < <(listed images)
 # Each architecture's bundle, which a linked server's worker installs (S17.10.2, S11.10.1).
 ARCHS=(amd64 arm64)
 SIGNER="$REPO/.github/workflows/release.yml"
+# A release's manifest, release.json, read by its own script (standard library alone).
+MANIFEST_PY="$WEB/server/src/moolakata/dev/release/manifest.py"
 # gh reads docker.io as index.docker.io; registry-1.docker.io is the registry itself, which
 # serves the same images and is the one some networks let through.
 HUB_API=registry-1.docker.io
@@ -50,18 +52,21 @@ checks or does, and ends with one verdict line.
                §6: follow the tag's release.yml run, list the draft's files, and check
                every image's package on ghcr.io is public
   check VERSION
-               §7: the images on both registries: both platforms, the same digests,
-               the strict attestation check, each architecture's bundle against its
-               attestation, and a pull without signing in
+               §7: the release's manifest, release.json, attested; the images on both
+               registries: both platforms, the digests release.json names, the strict
+               attestation check; the draft's files release.json's, by name and SHA-256;
+               each bundle against its attestation; and a pull without signing in
   publish VERSION NOTES [--households]
-               §8: once the draft's files are the tag's, by name and SHA-256, publish
-               it with the notes file, as a pre-release unless --households; verify the
-               release and each of its files; move Docker Hub's pull commands to VERSION
+               §8: once release.json is attested and the draft's files are its, by name
+               and SHA-256, publish it with the notes file, as a pre-release unless
+               --households; verify the release and each of its files; move Docker Hub's
+               pull commands to VERSION
   next VERSION
                §9: once web/VERSION's release is published, move web/VERSION and the
                connector and Courier to VERSION-dev, and regenerate the API's document
   deploy VERSION [--lab] [--hosts FILE] [--only NAME,...] [--no-record]
-               §10: DEPLOY.md run with the published images: a server upgraded, one
+               §10: release.json downloaded and attested, then DEPLOY.md run with the
+               published images it names, its files checked by it: a server upgraded, one
                installed new, each unlocked and saying VERSION, photographed; then
                DEPLOY.md's record on a branch and its pull request, and the notes'
                Tried by hand lines. The hosts are web/.dev/deploy.toml's, or the lab's
@@ -171,19 +176,11 @@ fetch_tag() {
   git -C "$ROOT" fetch -q "$(remote)" tag "v$1" || die "no tag v$1 on $REPO"
 }
 
-# The install files a release carries, as release.yml's draft job attaches them (§6).
+# The tag's install files, as a release attaches them (§6), for attach: a release's own list of
+# them is its manifest, release.json.
 install_files() {
   git -C "$ROOT" ls-tree -r --name-only "v$1" -- web/install |
     grep -E '^web/install/(compose[^/]*\.yaml|moolakata\.toml|proxy/[^/]+)$'
-}
-
-# The bundles a release's draft holds: each architecture's, and its attestation beside it.
-bundle_files() {
-  local arch
-  for arch in "${ARCHS[@]}"; do
-    echo "moolakata-$1-$arch.bundle.tar"
-    echo "moolakata-$1-$arch.bundle.tar.sigstore.json"
-  done
 }
 
 digest() {
@@ -275,8 +272,11 @@ cmd_watch() {
 
 cmd_check() {
   version_arg "${1:-}"
-  need gh docker
-  local version=$1 image from to ref found ghcr hub
+  need gh docker python3
+  local version=$1 image from to ref found want ghcr hub wanted got
+  TMP=$(mktemp -d)
+  echo "== the release's manifest"
+  manifest "$version" || true
   for image in "${IMAGES[@]}"; do
     from="ghcr.io/$OWNER/$image:$version" to="docker.io/$OWNER/$image:$version"
     echo "== $image"
@@ -288,12 +288,26 @@ cmd_check() {
         fail "$ref: both platforms" "found ${found:-nothing}: §11"
       fi
     done
+    # Each registry's digest against the one the manifest names: the Docker Hub copy keeps the
+    # join's (S17.8.2).
+    want=$([[ -n $MANIFEST ]] && manifest_digest "$image" || true)
     ghcr=$(digest "$from" || true) hub=$(digest "$to" || true)
-    if [[ -n $ghcr && $ghcr == "$hub" ]]; then
-      ok "the same digest on both registries, $ghcr"
+    if [[ -z $MANIFEST ]]; then
+      fail "$image's digests against release.json" "no verified manifest: the lines above"
+    elif [[ -z $want ]]; then
+      fail "$image is in release.json" "the release was built before the image was listed: §11"
     else
-      fail "the same digest on both registries" \
-        "${ghcr:-none} on ghcr.io, ${hub:-none} on Docker Hub: web/release.sh copy $version (§11)"
+      if [[ $ghcr == "$want" ]]; then
+        ok "$from is $want, as release.json says"
+      else
+        fail "$from is release.json's $want" "ghcr.io has ${ghcr:-none}: do not publish (§11)"
+      fi
+      if [[ $hub == "$want" ]]; then
+        ok "$to is $want, as release.json says"
+      else
+        fail "$to is release.json's $want" \
+          "Docker Hub has ${hub:-none}: web/release.sh copy $version (§11), which refuses a tag of another digest"
+      fi
     fi
     for ref in "ghcr.io/$OWNER/$image:$version" "$HUB_API/$OWNER/$image:$version"; do
       if verify_image "$ref" "$version"; then
@@ -303,9 +317,14 @@ cmd_check() {
       fi
     done
   done
+  echo "== the draft's files against release.json"
+  if [[ -n $MANIFEST ]]; then
+    draft_files "$version"
+  else
+    fail "the draft's files against release.json" "no verified manifest: the lines above"
+  fi
   # Each bundle as a linked server checks it before installing it (S11.10.1): attested by
   # release.yml from the tag, on GitHub's runners, and by the attestation beside it.
-  TMP=$(mktemp -d)
   echo "== the workers' bundles"
   local arch name
   for arch in "${ARCHS[@]}"; do
@@ -323,8 +342,9 @@ cmd_check() {
   done
   # An empty Docker config signs in nowhere, so these pulls are what anyone gets.
   echo "== pulls without signing in"
+  mkdir -p "$TMP/docker"
   for ref in "ghcr.io/$OWNER/moolakata:$version" "docker.io/$OWNER/moolakata:$version"; do
-    if DOCKER_CONFIG="$TMP" docker pull -q "$ref" >/dev/null; then
+    if DOCKER_CONFIG="$TMP/docker" docker pull -q "$ref" >/dev/null; then
       ok "$ref"
     else
       fail "$ref pulled without signing in" "its registry's repository must be public: check-ghcr, check-docker-hub"
@@ -340,38 +360,70 @@ cmd_check() {
   verdict
 }
 
+# The release's manifest, release.json (§6), from its draft or its release: attested by
+# release.yml from the tag on GitHub's runners, and naming the version. Sets MANIFEST to its
+# file once it is, else leaves it empty; a line either way.
+MANIFEST=""
+manifest() {
+  local version=$1 dir="$TMP/manifest" why
+  MANIFEST=""
+  mkdir -p "$dir"
+  if ! gh release download "v$version" -R "$REPO" -p release.json -p release.json.sigstore.json \
+    -D "$dir" --clobber >/dev/null 2>&1; then
+    fail "release.json is on v$version's release" "the joining job writes it and the drafting job attaches it (§6, §11)"
+    return 1
+  fi
+  if ! gh attestation verify "$dir/release.json" -R "$REPO" --bundle "$dir/release.json.sigstore.json" \
+    --signer-workflow "$SIGNER" --source-ref "refs/tags/v$version" --deny-self-hosted-runners >/dev/null; then
+    fail "release.json: the strict attestation check" "it was not written by release.yml from v$version: do not publish (§11)"
+    return 1
+  fi
+  if ! why=$(python3 "$MANIFEST_PY" check "$dir/release.json" "$version" 2>&1); then
+    fail "release.json names v$version" "$why"
+    return 1
+  fi
+  ok "release.json: written by release.yml from v$version on GitHub's runners, naming $version"
+  MANIFEST="$dir/release.json"
+}
+
+manifest_digest() {
+  python3 "$MANIFEST_PY" digests "$MANIFEST" | awk -v i="$1" '$1 == i { print $2 }'
+}
+
+# The draft's files, by name and SHA-256, against the manifest's: the manifest and its
+# attestation beside them, nothing more and nothing less. A line for the difference.
+draft_files() {
+  local wanted got
+  wanted=$( (python3 "$MANIFEST_PY" files "$MANIFEST" && echo "release.json $(sha256 "$MANIFEST")") | sort)
+  got=$(gh release view "v$1" -R "$REPO" --json assets --jq '.assets[] | "\(.name) \(.digest)"' |
+    grep -v '^release\.json\.sigstore\.json ' | sort || true)
+  if [[ $got == "$wanted" ]]; then
+    ok "the draft holds release.json's $(wc -l <<<"$wanted") files, each by its name and SHA-256"
+    return 0
+  fi
+  fail "the draft's files are release.json's, by name and SHA-256" \
+    "$(diff <(echo "$wanted") <(echo "$got") | grep '^[<>]' | sed 's/^</release.json:/; s/^>/the draft:/' | paste -sd ';' -)"
+  return 1
+}
+
+sha256() {
+  echo "sha256:$(sha256sum "$1" | cut -d' ' -f1)"
+}
+
 cmd_publish() {
   version_arg "${1:-}"
-  need git gh
-  local version=$1 notes=${2:-} households=${3:-} name names twice wanted got typed
+  need git gh python3
+  local version=$1 notes=${2:-} households=${3:-} name typed
   [[ -s $notes ]] || die "the release notes' file (§4) is missing or empty: '$notes'"
   [[ -z $households || $households == --households ]] || die "unknown option '$households' (only --households)"
   [[ "$(gh release view "v$version" -R "$REPO" --json isDraft --jq .isDraft)" == true ]] ||
     die "v$version has no draft release to publish (web/release.sh watch $version)"
-  fetch_tag "$version"
-  # A release's files go by name alone, so two of the tag's with one name would leave one
-  # of them unchecked.
-  names=$(install_files "$version" | xargs -n1 basename | sort)
-  twice=$(uniq -d <<<"$names")
-  [[ -z $twice ]] || die "the tag's install files have one name twice: $twice"
-  # Each file by its content as well (§8): one replaced on the draft under the same name would
-  # be locked for good by publishing, and verify-asset would then vouch for it.
-  wanted=$(install_files "$version" | while read -r name; do
-    echo "$(basename "$name") sha256:$(git -C "$ROOT" show "v$version:$name" | sha256sum | cut -d' ' -f1)"
-  done | sort)
-  got=$(gh release view "v$version" -R "$REPO" --json assets --jq '.assets[] | "\(.name) \(.digest)"' |
-    grep -v '\.bundle\.tar' | sort || true)
-  [[ $got == "$wanted" ]] || die "the draft's files are not the tag's install files, by name and SHA-256:
-$(diff <(echo "$wanted") <(echo "$got") || true)
-web/release.sh attach $version puts the tag's files on the draft"
-  # The bundles were made by the run, not from the tag's files: each is there, and §7's check
-  # verified it against its attestation.
-  wanted=$(bundle_files "$version" | sort)
-  got=$(gh release view "v$version" -R "$REPO" --json assets --jq '.assets[].name' |
-    grep '\.bundle\.tar' | sort || true)
-  [[ $got == "$wanted" ]] || die "the draft's bundles are not one per architecture with its attestation:
-$(diff <(echo "$wanted") <(echo "$got") || true)"
-  ok "the draft holds the tag's install files, by name and SHA-256, and each bundle with its attestation"
+  TMP=$(mktemp -d)
+  # What the draft must hold comes from its manifest alone, once that is attested (§8): a file
+  # replaced on the draft under the same name would be locked for good by publishing, and
+  # verify-asset would then vouch for it.
+  manifest "$version" || die "no verified release.json on the draft: nothing published (§6, §11)"
+  draft_files "$version" || die "the draft's files are not release.json's: nothing published (§11)"
   if [[ -n $households ]]; then
     echo "v$version will be published for households: not a pre-release."
   else
@@ -393,10 +445,10 @@ $(diff <(echo "$wanted") <(echo "$got") || true)"
   else
     fail "the release's attestation" "gh release verify's words above: is immutability on? (web/release.sh setup)"
   fi
-  TMP=$(mktemp -d)
-  gh release download "v$version" -R "$REPO" -D "$TMP" || fail "the release's files downloaded" "gh's words above"
-  for name in $names $(bundle_files "$version"); do
-    if gh release verify-asset "v$version" "$TMP/$name" -R "$REPO" >/dev/null; then
+  mkdir -p "$TMP/files"
+  gh release download "v$version" -R "$REPO" -D "$TMP/files" || fail "the release's files downloaded" "gh's words above"
+  for name in $(python3 "$MANIFEST_PY" files "$MANIFEST" | cut -d' ' -f1) release.json release.json.sigstore.json; do
+    if gh release verify-asset "v$version" "$TMP/files/$name" -R "$REPO" >/dev/null; then
       ok "$name verified against the release"
     else
       fail "$name verified against the release" "gh release verify-asset's words above"

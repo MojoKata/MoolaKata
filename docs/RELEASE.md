@@ -290,8 +290,10 @@ The tag and the release are made separately, about five minutes apart:
 
 1. The maintainer signs the tag by hand with their own GPG key and pushes it (this section).
 2. The push starts `release.yml`. It builds the three images, smoke-runs them, publishes them to
-   ghcr.io, and joins and attests each one. It then copies them to Docker Hub with the same
-   digests, and drafts the GitHub release with the tag's install files attached (§6).
+   ghcr.io, and joins and attests each one. It writes the release's manifest, `release.json`
+   (the version, each image's digest, each file's SHA-256), and attests it. It then copies the
+   images to Docker Hub with the same digests, and drafts the GitHub release with the tag's
+   install files and the manifest attached (§6).
 3. The maintainer checks the published images (§7).
 4. Only then does the maintainer publish the draft with its notes, using `gh release edit`
    (§8).
@@ -376,7 +378,24 @@ request only, so it shows as skipped. The first three took about two minutes in 
 2. **one tag per image, attested**, once both have passed. It joins each image's two
    architectures under `0.2.0` and attests each joined image, then makes one attestation that
    names both bundles, each by its file's name and SHA-256. It refuses when `0.2.0` already
-   names another index than the one the two builds make.
+   names another index than the one the two builds make. Last, it gathers what the release
+   attaches under the names it is attached by, and writes **the release's manifest**,
+   `release.json` (S17.10.2), from what it just built and `web/install/images.json`:
+
+   ```json
+   {"manifest": 1, "version": "0.2.0", "commit": "<the tag's commit>",
+    "images": {"moolakata": {"digest": "sha256:…",
+                             "registries": ["ghcr.io/mojokata/moolakata", "docker.io/mojokata/moolakata"]}, …},
+    "files": {"compose.yaml": "sha256:…", …, "moolakata-0.2.0-amd64.bundle.tar": "sha256:…", …}}
+   ```
+
+   `version` is `web/VERSION`'s text, each image's digest is the join's on ghcr.io, which the
+   Docker Hub copy keeps, and `files` names every file the release attaches but the manifest
+   and its attestation. It refuses two files of one name. It attests the manifest as it does the
+   bundles, and its attestation goes beside it as `release.json.sigstore.json`. `check`,
+   `publish` and `deploy` hold the release to the manifest, rather than working out what it
+   should be each their own way. Its writer is
+   `web/server/src/moolakata/dev/release/manifest.py`, which needs Python alone.
 3. **the images copied to Docker Hub**, after that. It copies the three joined images to
    `docker.io/mojokata/…:0.2.0` as they are, and checks that each copy's digest is the
    original's. It refuses a Docker Hub tag that already names another digest. The
@@ -388,14 +407,16 @@ request only, so it shows as skipped. The first three took about two minutes in 
    check-docker-hub` makes the repository (§12), then
    `web/release.sh copy 0.2.0` (§11).
 4. **the release drafted, with the tag's install files**, beside the copy. It drafts the
-   release *MoolaKata 0.2.0* and attaches, from the tagged commit:
+   release *MoolaKata 0.2.0* and attaches exactly what the manifest names, from the tagged
+   commit and the run, with the manifest:
    1. the `compose*.yaml` files;
    2. the example `moolakata.toml`;
    3. the proxy examples (`Caddyfile`, `nginx.conf`, `haproxy.cfg`);
    4. each architecture's bundle, with the bundles' attestation beside it as
       `moolakata-0.2.0-<arch>.bundle.tar.sigstore.json`. A linked server fetches both from the
       release and checks the one against the other before it installs anything (S11.10.1),
-      so a worker is installed from GitHub alone.
+      so a worker is installed from GitHub alone;
+   5. `release.json` and its attestation, `release.json.sigstore.json`.
 
    This is the only job whose token can write to the repository. The ruleset (GENESIS.md §3
    step 2) still keeps it from creating or moving a release tag. The draft shows under
@@ -421,7 +442,11 @@ A failure says which step failed in the run's annotations (the job's page, or
 
 `web/release.sh check 0.2.0` runs these checks and prints a line for each, `ok` or `FAIL`,
 for every image of `web/install/images.json`, and checks last that each package on ghcr.io
-is public. If anything fails, don't publish the release (§11). It checks the Docker Hub copies'
+is public. It first downloads the draft's `release.json` and verifies it as the images are
+verified: written by this repository's `release.yml` from the tag `v0.2.0`, on GitHub's own
+runners. Then each image's digest on both registries must be the one the manifest names, and
+the draft's files must be the manifest's, each by its name and SHA-256, nothing missing and
+nothing more. If anything fails, don't publish the release (§11). It checks the Docker Hub copies'
 attestations at `registry-1.docker.io`, the address Docker Hub's registry answers on, because
 `gh` reads `docker.io` as `index.docker.io`, which some networks block. Its pulls use an empty
 Docker configuration, so they sign in nowhere and leave your own logins as they are. By hand:
@@ -478,11 +503,12 @@ docker logout docker.io && docker pull docker.io/mojokata/moolakata:0.2.0
 
 Once §7's checks pass, publish the draft that §6 made, with the notes from §4 saved as
 `notes-0.2.0.md`. Then check what GitHub attested. `web/release.sh publish 0.2.0
-notes-0.2.0.md` does all of it: it first checks that the draft holds exactly the tag's
-install files, each by its name and its SHA-256, so a file replaced on the draft under the
-same name is caught before publishing locks it, and each architecture's bundle with its
-attestation (made by the run, so checked against the attestation in §7 rather than the tag). It then asks for the tag to be typed back
-before publishing, and verifies the release and each of its files afterwards. By hand:
+notes-0.2.0.md` does all of it: it first verifies the draft's `release.json` as `check`
+does (§7), and refuses a draft without one that verifies. Then it checks that the draft holds
+exactly the files the manifest names, each by its name and its SHA-256, so a file replaced on
+the draft under the same name is caught before publishing locks it. It then asks for the tag
+to be typed back before publishing, and verifies the release and each of its files
+afterwards, the manifest among them. By hand:
 
 ```sh
 gh release edit v0.2.0 -R MojoKata/MoolaKata --draft=false --prerelease \
@@ -501,8 +527,8 @@ This is 0.1.0 (its release since deleted), published through GitHub's web form b
 releases were drafted with their files; its eight install files were attached afterwards
 (`web/release.sh attach`). It shows the pre-release badge, the tag and the commit, the notes,
 and under **Assets** the eight files, each with its SHA-256, beside the two source archives
-GitHub adds to every release. Before publishing, check that the draft's **Assets** list every
-install file of the tag (§6), and the two bundles and their attestations.
+GitHub adds to every release. From 0.2.0 on, the **Assets** also list the two bundles with
+their attestations, and `release.json` with its own.
 
 Publishing makes the release immutable. From then on its tag can't be moved or deleted,
 nothing can be attached to it or removed from it, and deleting the release would retire its
@@ -529,8 +555,10 @@ release's pull request.
 |---|---|
 | `the release notes' file (§4) is missing or empty` | name the notes' file: `docs/release/notes-0.2.0.md` (§4) |
 | `v0.2.0 has no draft release to publish` | `watch` says why (§6); a release published already is not published again |
-| `the draft's files are not the tag's install files` | the lines below it are the difference: `web/release.sh attach 0.2.0` puts the tag's files back on the draft |
-| `the draft's bundles are not one per architecture` | the drafting job did not finish: §11 |
+| `release.json is on v0.2.0's release` | the joining job did not write it or the drafting job did not attach it: §11 |
+| `release.json: the strict attestation check` | the manifest was not written by `release.yml` from the tag: do not publish; delete the draft and run the release again (§11) |
+| `release.json names v0.2.0` | the manifest says another version: the tag was made on the wrong commit (§11) |
+| `the draft's files are release.json's, by name and SHA-256` | its bracket lists each difference, the manifest's side and the draft's: a file replaced or added on the draft is removed (`gh release delete-asset`), and the drafting job is run again for one missing (§11) |
 | `nothing done: v0.2.0 was not typed` | nothing was published; run it again |
 | `the release's attestation` | immutable releases are off (`setup` says so): turn them on (GENESIS.md §3 step 3), then `gh release verify v0.2.0` |
 | `<file> verified against the release` | the file on the release is not the one GitHub attested: do not announce the release; §11's *something wrong after the release is published* |
@@ -567,15 +595,19 @@ it really takes (§3 step 2).
 The release isn't finished until its documented install has been run with the published
 images. `web/release.sh deploy 0.2.0` runs it:
 
-1. It checks that each image of the release is on ghcr.io, and reads its digest, which every
-   host must end up running.
+1. Before it touches any host, it downloads the published release's `release.json` from
+   `https://github.com/MojoKata/MoolaKata/releases/download/v0.2.0/`, verifies it as `check`
+   does (§7), and checks that its `version` is `0.2.0`. Its digests are what every host must
+   end up running; each install file deploy reads itself (`compose.truenas.yaml` and
+   `compose.connector-truenas.yaml`, which DEPLOY.md §4.2 and §8.2 show to paste), and each
+   `compose.tls.yaml` a Docker host fetches, must be the manifest's by its SHA-256.
 2. On each host, it **upgrades a test server** at the last release as `DEPLOY.md` §6 says
    (its images' tags moved, the server and Courier started again, unlocked with the phrase,
    the connector started and unlocked with its words), and **installs one fresh** as §3.3
    (a Docker host) or §4 and §8.2 (TrueNAS, through its API) say, its welcome and its
    connector's welcome gone through (§5, §8.1). Each server then says `0.2.0`, Courier pairs
    beside the new one by itself and says `0.2.0` (§9.2), the connector's page shows `0.2.0`,
-   and each container runs the digest ghcr.io has.
+   and each container runs the digest the manifest names.
 3. It photographs the app's sidebar, which shows the version under the household's name, and
    the connector's page, which shows it beside its name, from the first fresh install:
 
@@ -650,8 +682,10 @@ and the record's push when not asked at a terminal.
 |---|---|
 | `no hosts: web/.dev/deploy.toml is not there` | write it in the shape above, or run with `--lab` |
 | `<host>: <setting> …` | the hosts file's problem, each named: fix the file |
-| `ghcr.io/mojokata/<image>:0.2.0 is not published` | `check` first (§7) |
-| `no tag v0.2.0 here` | `git fetch upstream --tags` |
+| `release.json downloaded from …` | the release is not published yet (§8), or this machine cannot reach `github.com` and `release-assets.githubusercontent.com` |
+| `release.json: the strict attestation check` | the manifest on the release was not written by `release.yml` from the tag: do not deploy it; §11 |
+| `release.json says 0.2.1, not 0.2.0` | deploy the version the release names |
+| `<file> is not release.json's` | the file served is not the one the release attested: do not install it; §11 |
 | `<host>: Docker not reached` | `ssh <destination> docker version` must answer without a password or a question |
 | `<host>: TrueNAS's API not reached` | the address and the admin's password; for the lab, `web/dev.sh truenas-lab up` |
 | `<host>: <upgrade>/compose.yaml names none of the images` | `upgrade` must name the folder of a server installed as §3.3 |

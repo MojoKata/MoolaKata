@@ -1,7 +1,10 @@
 """`web/release.sh deploy VERSION` (docs/RELEASE.md §10): DEPLOY.md run with the published images
 on the hosts it is given (hosts.py), each step its own line:
 
-1. the version's images are on ghcr.io, and their digests, which every host must end up running;
+1. before any host, the release's manifest, release.json (manifest.py), downloaded from the
+   published release, its attestation checked and its version the one given: its digests are
+   the ones every host must end up running, and each release file deploy reads (a host's
+   compose file, TrueNAS's YAML) must be its by SHA-256;
 2. on each host: a server at the last release upgraded as DEPLOY.md §6 says and unlocked, and a
    new one installed as §3.3 (a Docker host) or §4 and §8.2 (TrueNAS) say, its welcome gone
    through; each then says VERSION, as the sidebar, the connector's page and Courier's status
@@ -31,6 +34,7 @@ import yaml
 
 from ... import paths
 from . import images as image_list
+from . import manifest
 from .hosts import Host, expand
 from .report import Report
 
@@ -285,17 +289,19 @@ def keep(host: Host, version: str, name: str, text: str) -> Path:
 
 def move_tags(compose: str, names: list[str], owner: str, version: str) -> str:
     """DEPLOY.md §6 step 1: each image line of the list's images moved to the version."""
-    image = "|".join(re.escape(n) for n in names)
+
+    def moved(m: re.Match) -> str:
+        return f"{m[1]}:{version}" if (m[2], m[3]) in listed else m[0]
+
+    listed = {(owner, n) for n in names}
     return re.sub(
-        rf"(image:\s*(?:ghcr\.io/|docker\.io/)?{re.escape(owner)}/(?:{image})):[\w.-]+",
-        rf"\g<1>:{version}",
-        compose,
+        r"(image:\s*(?:ghcr\.io/|docker\.io/)?([\w.-]+)/([\w.-]+)):[\w.-]+", moved, compose
     )
 
 
 def named_versions(compose: str, names: list[str], owner: str) -> set[str]:
-    image = "|".join(re.escape(n) for n in names)
-    return set(re.findall(rf"{re.escape(owner)}/(?:{image}):([\w.-]+)", compose))
+    found = re.findall(r"([\w.-]+)/([\w.-]+):([\w.-]+)", compose)
+    return {v for o, n, v in found if o == owner and n in names}
 
 
 # --- a Docker host, DEPLOY.md §3.3 and §6 ---------------------------------------------------
@@ -378,9 +384,9 @@ class Target:
 
 
 class Docker(Target):
-    def __init__(self, host: Host, listed, version: str, report: Report, digests: dict[str, str]):
+    def __init__(self, host: Host, listed, version: str, report: Report, manifest: dict):
         self.host, self.listed, self.version, self.report = host, listed, version, report
-        self.sh, self.digests = Shell(host.ssh), digests
+        self.sh, self.manifest, self.digests = Shell(host.ssh), manifest, digests_of(manifest)
         self.owner, self.names = listed.owner, listed.names
 
     def reach(self) -> bool:
@@ -560,11 +566,24 @@ class Docker(Target):
                 f"§3.3 step 1: {h.fresh}, the release's compose.tls.yaml",
                 self.sh.must,
                 f"mkdir -p {project} && touch {project}/{mark} && cd {project} && "
-                f"curl -fsSLo compose.yaml {shlex.quote(url)} && mkdir -p data backups && "
-                f'docker run --rm --user 0:0 -v "$PWD":/w --entrypoint chown {own} '
-                "10001:10001 /w/data /w/backups",
+                f"curl -fsSLo compose.yaml {shlex.quote(url)}",
                 "the release's compose file not fetched",
                 f"{url} must answer",
+            ),
+            (
+                "compose.tls.yaml is release.json's, by its SHA-256",
+                self._same_file,
+                project,
+                "compose.tls.yaml",
+                "compose.yaml",
+            ),
+            (
+                "§3.3 step 1: data and backups, given to the server's account",
+                self.sh.must,
+                f"cd {project} && mkdir -p data backups && "
+                f'docker run --rm --user 0:0 -v "$PWD":/w --entrypoint chown {own} '
+                "10001:10001 /w/data /w/backups",
+                "data and backups not made",
             ),
             (
                 "§3.3 step 2: moolakata-tls.toml names the host's address",
@@ -643,6 +662,17 @@ class Docker(Target):
             self._photograph(ran, password)
         return bool(ok)
 
+    def _same_file(self, project: str, name: str, there: str) -> None:
+        """A release's file as the host fetched it, by its SHA-256 against the manifest's."""
+        out = self.sh.must(f"sha256sum {project}/{there}", f"{name} not read on the host")
+        got = "sha256:" + out.split()[0]
+        want = self.manifest["files"].get(name)
+        if got != want:
+            raise StepFailed(
+                f"{name} is not release.json's",
+                f"the host fetched {got}, release.json names {want}: do not install it (§11)",
+            )
+
     def _remove(self, project: str) -> str:
         self.sh.must(
             f"cd {project} && docker compose down -v --remove-orphans >/dev/null 2>&1; "
@@ -657,20 +687,12 @@ class Docker(Target):
 # --- TrueNAS, DEPLOY.md §4, §6 and §8.2 -------------------------------------------------------
 
 
-def section_yaml(text: str, heading: str) -> str:
-    """The first YAML block under a DEPLOY.md heading, as it is given to paste."""
-    section = text.split(heading, 1)[1].split("\n## ", 1)[0]
-    found = re.search(r"```yaml\n(.*?)```", section, re.S)
-    if not found:
-        raise StepFailed(f"DEPLOY.md's {heading!r} holds no YAML block")
-    return found[1]
-
-
 def truenas_yaml(text: str, host: Host, app: str) -> str:
-    """DEPLOY.md §4.2's YAML as its reader fills it in: the NAS's address as the certificate's
-    name, the pool's name; for an app beside the upgraded one, its own datasets, port and
-    networks (two apps' ranges may not overlap)."""
-    out = section_yaml(text, "### 4.2 Install the app")
+    """The release's compose.truenas.yaml, which DEPLOY.md §4.2 shows to paste, as its reader
+    fills it in: the NAS's address as the certificate's name, the pool's name; for an app
+    beside the upgraded one, its own datasets, port and networks (two apps' ranges may not
+    overlap)."""
+    out = text
     out = out.replace('names = ["192.168.1.20"]', f'names = ["{host.address}"]')
     out = out.replace("/mnt/tank/", f"/mnt/{host.pool}/")
     if app != "moolakata":
@@ -680,8 +702,9 @@ def truenas_yaml(text: str, host: Host, app: str) -> str:
 
 
 def connector_yaml(text: str, host: Host, app: str) -> str:
-    """DEPLOY.md §8.2's YAML, filled in the same way, its dataset beside the server's."""
-    out = section_yaml(text, "### 8.2 On TrueNAS")
+    """The release's compose.connector-truenas.yaml (DEPLOY.md §8.2), filled in the same way,
+    its dataset beside the server's."""
+    out = text
     out = out.replace(
         'MOOLAKATA_CONNECTOR_NAMES: "192.168.1.20"', f'MOOLAKATA_CONNECTOR_NAMES: "{host.address}"'
     )
@@ -702,11 +725,12 @@ class TrueNas(Target):
         listed,
         version: str,
         report: Report,
-        digests: dict[str, str],
-        deploy_text: str,
+        manifest: dict,
+        files: dict[str, str],
     ):
         self.host, self.listed, self.version, self.report = host, listed, version, report
-        self.digests, self.text, self.nas = digests, deploy_text, None
+        self.manifest, self.files, self.nas = manifest, files, None
+        self.digests = digests_of(manifest)
 
     def reach(self) -> bool:
         from ..truenas_lab.nas import Nas
@@ -815,7 +839,7 @@ class TrueNas(Target):
                 "fresh must name an app deploy makes: delete it, or name another",
             )
             return False
-        compose = truenas_yaml(self.text, h, app)
+        compose = truenas_yaml(self.files["compose.truenas.yaml"], h, app)
         if h.lab:
             # The lab's NAS keeps images the lab built under the release's names: gone, so the
             # install pulls the published ones.
@@ -860,7 +884,7 @@ class TrueNas(Target):
         if not ok:
             return False
         capp = f"{app}-connector"
-        cyaml = connector_yaml(self.text, h, app)
+        cyaml = connector_yaml(self.files["compose.connector-truenas.yaml"], h, app)
         ok = self.step(
             f"§8.2: {capp} installed from DEPLOY.md's YAML",
             lambda: (
@@ -922,36 +946,77 @@ def _port(conf: dict) -> int:
 # --- the run ----------------------------------------------------------------------------------
 
 
-def published_digests(listed, version: str, report: Report) -> dict[str, str]:
-    """§1: each image's version on ghcr.io, by the digest a host must end up running."""
-    found = {}
-    for image in listed.images:
-        ref = f"ghcr.io/{listed.owner}/{image.name}:{version}"
-        done = cmd(
-            "docker", "buildx", "imagetools", "inspect", ref, "--format", "{{.Manifest.Digest}}"
-        )
-        digest = done.stdout.strip()
-        if done.returncode or not digest.startswith("sha256:"):
-            report.fail(
-                f"{ref} is not published",
-                f"web/release.sh check {version}: {done.stderr.strip()[-300:]}",
-            )
-        else:
-            report.ok(f"{ref} is {digest[:19]}…")
-            found[image.name] = digest
-    return found
+def digests_of(manifest: dict) -> dict[str, str]:
+    return {name: i["digest"] for name, i in manifest["images"].items()}
 
 
-def deploy_text(version: str) -> str:
-    """DEPLOY.md as the release's tag has it, the install its readers follow."""
-    git("fetch", "-q", _remote(), "tag", f"v{version}")
-    done = git("show", f"v{version}:{DEPLOY}")
-    if done.returncode:
-        raise StepFailed(
-            f"no tag v{version} here",
-            f"git fetch <MojoKata's remote> --tags: {done.stderr.strip()}",
-        )
-    return done.stdout
+def _download(url: str, to: Path) -> None:
+    """A file of the published release, as anyone downloads it (DEPLOY.md §3.3's curl)."""
+    import urllib.request
+
+    to.parent.mkdir(parents=True, exist_ok=True)
+    with urllib.request.urlopen(url, timeout=120) as r:  # noqa: S310 - the release's own https
+        to.write_bytes(r.read())
+
+
+def _verified(path: Path, version: str) -> tuple[bool, str]:
+    """`gh attestation verify` of a release's file, as check verifies the images: built by this
+    repository's release.yml from the version's tag, on GitHub's own runners."""
+    done = cmd(
+        "gh", "attestation", "verify", str(path), "--bundle", f"{path}.sigstore.json", "-R", REPO,
+        "--signer-workflow", f"{REPO}/.github/workflows/release.yml",
+        "--source-ref", f"refs/tags/v{version}", "--deny-self-hosted-runners",
+    )  # fmt: skip
+    return done.returncode == 0, (done.stderr or done.stdout).strip()[-400:]
+
+
+# What a TrueNAS install reads from the release, beside what a Docker host fetches itself.
+TRUENAS_FILES = ("compose.truenas.yaml", "compose.connector-truenas.yaml")
+
+
+def release_manifest(version: str, report: Report, download=None, verified=None,
+                     at: Path | None = None) -> tuple[dict | None, dict[str, str]]:  # fmt: skip
+    """§10's start, before any host: release.json downloaded from the published release and
+    its attestation checked, its version the one given, and each file deploy reads itself held
+    to it by its SHA-256. The manifest and those files' texts, or None once a line failed."""
+    download, verified = download or _download, verified or _verified
+    d = at or OUT / version / "release"
+    base = f"https://github.com/{REPO}/releases/download/v{version}/"
+    try:
+        for name in (manifest.NAME, f"{manifest.NAME}.sigstore.json"):
+            download(base + name, d / name)
+    except Exception as e:
+        report.fail(f"release.json downloaded from {base}", f"is v{version} published (§8)? {e}")
+        return None, {}
+    ok, said = verified(d / manifest.NAME, version)
+    if not ok:
+        report.fail("release.json: the strict attestation check", f"do not deploy it (§11): {said}")
+        return None, {}
+    try:
+        m = manifest.parse((d / manifest.NAME).read_text())
+        manifest.check(m, version)
+    except manifest.Invalid as e:
+        report.fail(str(e), "deploy the version the release names, or fix the release (§11)")
+        return None, {}
+    report.ok(f"release.json: written by release.yml from v{version} on GitHub's runners")
+    for name, digest in digests_of(m).items():
+        report.ok(f"{name}: {digest[:19]}…, as release.json says")
+    texts, good = {}, True
+    for name in TRUENAS_FILES:
+        try:
+            download(base + name, d / name)
+            manifest.check_file(m, name, d / name)
+        except manifest.Invalid as e:
+            report.fail(f"{name} is not release.json's", f"{e}: do not install it (§11)")
+            good = False
+            continue
+        except Exception as e:
+            report.fail(f"{name} downloaded from {base}", str(e))
+            good = False
+            continue
+        texts[name] = (d / name).read_text()
+        report.ok(f"{name}: release.json's, by its SHA-256")
+    return (m if good else None), texts
 
 
 def _remote() -> str:
@@ -959,7 +1024,7 @@ def _remote() -> str:
     names = git("remote", "-v").stdout
     for line in names.splitlines():
         name, url, *_ = line.split()
-        if re.search(rf"[:/]{REPO}(\.git)?$", url):
+        if url.removesuffix(".git").endswith((f"/{REPO}", f":{REPO}")):
             return name
     return "origin"
 
@@ -1135,21 +1200,22 @@ def _confirm(question: str) -> bool:
 
 def deploy(version: str, hosts: list[Host], report: Report, record_it: bool = True) -> list[Ran]:
     listed = image_list.load()
-    digests = published_digests(listed, version, report)
-    if len(digests) != len(listed.images):
+    m, files = release_manifest(version, report)
+    if m is None:
         return []
-    try:
-        text = deploy_text(version)
-    except StepFailed as e:
-        report.fail(e.what, e.fix)
+    missing = [n for n in listed.names if n not in m["images"]]
+    if missing:
+        report.fail(
+            f"release.json names no {', '.join(missing)}", "the release lacks a listed image"
+        )
         return []
     ran = []
     for host in hosts:
         r = Ran(host)
         target = (
-            Docker(host, listed, version, report, digests)
+            Docker(host, listed, version, report, m)
             if host.kind == "docker"
-            else TrueNas(host, listed, version, report, digests, text)
+            else TrueNas(host, listed, version, report, m, files)
         )
         if not target.reach():
             ran.append(r)
