@@ -65,7 +65,7 @@
       and the data grid loads only the TanStack Table features it uses, each from its own
       module. A linked household's window loads nothing ahead of its use: its pages load only
       what the release that draws them carries (S11.10.1.1).
-      1. **The first screen** (sign-in, the Dashboard) is under 150 KB compressed.
+      1. **The first screen** (sign-in, the Dashboard) is under 180 KB compressed.
       2. **Held per part.** A first paint is measured in parts, each file gzipped on its own:
          the frame; the grid (the kit's grid and the TanStack modules every list screen
          shares); and each screen's own modules beyond the frame and, where it draws it, the
