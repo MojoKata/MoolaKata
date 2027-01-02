@@ -1,14 +1,14 @@
-# Releases (requirements S17.8.1, S17.8.2, S17.10). On a v<version> tag: the three images (the
-# server, the connector and Courier) for amd64 and arm64, each built and smoke-run natively on
-# a runner of its architecture, pushed to ghcr.io under the repository's owner, joined into one
-# tag per image, and attested (build provenance, Sigstore); then copied to Docker Hub with the same digests, and the GitHub
-# release drafted with the tag's install files and each architecture's worker bundle (S11.10.1,
-# attested as the images are), for a maintainer to publish with its notes
-# (docs/RELEASE.md §8). A version's tag is written once and never moves (S17.8.2): a run of a
-# tag whose version is already joined refuses, so only a failed run's jobs are run again
-# (RELEASE.md §11). On a pull request that touches what goes into the images: the same builds
-# and smoke runs, and nothing is pushed; skipped when a passing run of the pull request built
-# the same tree already (S17.10.2).
+# Releases (requirements S17.8.1, S17.8.2, S17.10). On a v<version> tag: the images of the one
+# list, web/install/images.json (the server, the connector and Courier), for amd64 and arm64,
+# each built and smoke-run natively on a runner of its architecture, pushed to ghcr.io under the
+# repository's owner, joined into one tag per image, and attested (build provenance, Sigstore);
+# then copied to Docker Hub with the same digests, and the GitHub release drafted with the tag's
+# install files and each architecture's worker bundle (S11.10.1, attested as the images are),
+# for a maintainer to publish with its notes (docs/RELEASE.md §8). A version's tag is written
+# once and never moves (S17.8.2): a run of a tag whose version is already joined refuses, so
+# only a failed run's jobs are run again (RELEASE.md §11). On a pull request that touches what
+# goes into the images: the same builds and smoke runs, and nothing is pushed; skipped when a
+# passing run of the pull request built the same tree already (S17.10.2).
 name: release
 
 on:
@@ -29,6 +29,9 @@ on:
       - connector/**
       - courier/**
       - messages/**
+  # The builds and smoke runs of a branch, pushing nothing: what the base image workflow starts
+  # on the pull request its token opens, which starts no run by itself (base-image.yml).
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -146,14 +149,17 @@ jobs:
         run: |
           version="$(cat web/VERSION)"
           owner="${GITHUB_REPOSITORY_OWNER,,}"
+          # The images of the one list (web/install/images.json); none read stops the step.
+          mapfile -t images < <(jq -r '.images[].name' web/install/images.json)
+          test "${#images[@]}" -gt 0
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           # A failed build's per-architecture tags may be replaced; once the version is joined,
           # a rebuild would move it to new digests, so nothing is pushed: a finished release run
           # is never run again (docs/RELEASE.md §11).
-          for image in moolakata moolakata-connector moolakata-courier; do
+          for image in "${images[@]}"; do
             web/tag-guard.sh "ghcr.io/$owner/$image:$version"
           done
-          for image in moolakata moolakata-connector moolakata-courier; do
+          for image in "${images[@]}"; do
             docker tag "$image:$version-smoke" "ghcr.io/$owner/$image:$version-${{ matrix.arch }}"
             docker push --quiet "ghcr.io/$owner/$image:$version-${{ matrix.arch }}"
           done
@@ -206,9 +212,12 @@ jobs:
         run: |
           version="${GITHUB_REF_NAME#v}"
           owner="${GITHUB_REPOSITORY_OWNER,,}"
+          # The images of the one list (web/install/images.json); none read stops the step.
+          mapfile -t images < <(jq -r '.images[].name' web/install/images.json)
+          test "${#images[@]}" -gt 0
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           echo "registry=ghcr.io/$owner" >> "$GITHUB_OUTPUT"
-          for image in moolakata moolakata-connector moolakata-courier; do
+          for image in "${images[@]}"; do
             ref="ghcr.io/$owner/$image"
             # The index the two architectures make, and its digest, before anything is written:
             # a rerun after a failed attestation writes the same one again; other images under
@@ -224,6 +233,8 @@ jobs:
             fi
             echo "${image//-/_}=$digest" >> "$GITHUB_OUTPUT"
           done
+      # One step for each image of the list, since a job's steps cannot loop: another image adds
+      # its own, which test_release.py asks for.
       - name: attest the server's image
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
@@ -291,7 +302,7 @@ jobs:
           persist-credentials: false
       # The joined images, copied as they are: the same digests, so the attestations made
       # for ghcr.io verify the copies too.
-      - name: copy the three images, their digests unchanged
+      - name: copy the images, their digests unchanged
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HUB_USER: ${{ vars.DOCKERHUB_USERNAME }}
@@ -303,10 +314,13 @@ jobs:
           fi
           version="${GITHUB_REF_NAME#v}"
           owner="${GITHUB_REPOSITORY_OWNER,,}"
+          # The images of the one list (web/install/images.json); none read stops the step.
+          mapfile -t images < <(jq -r '.images[].name' web/install/images.json)
+          test "${#images[@]}" -gt 0
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           echo "$HUB_TOKEN" | docker login docker.io -u "$HUB_USER" --password-stdin
           digest() { docker buildx imagetools inspect "$1" --format '{{json .Manifest}}' | jq -r .digest; }
-          for image in moolakata moolakata-connector moolakata-courier; do
+          for image in "${images[@]}"; do
             from="ghcr.io/$owner/$image:$version" to="docker.io/$owner/$image:$version"
             # A repository not made on Docker Hub yet is skipped, as an unset Docker Hub is,
             # never made by the copy without what GENESIS.md §5 step 2 gives it; the image stays
