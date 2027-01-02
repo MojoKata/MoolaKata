@@ -1,0 +1,92 @@
+# The base image kept current (requirements S17.8.5). Each week, and when started by hand, it
+# asks Docker Hub whether the tag the Dockerfiles pin by digest has moved
+# (`web/dev.sh base-update check`). When it has, it moves the digest (`web/dev.sh base-update
+# --packages`) on the branch `base-image` and opens its pull request, or brings the open one up
+# to date, with the packages the move picked up in its body. A pull request this workflow's own
+# token opens starts no workflow by itself, so it starts `check` and `release` (the images'
+# build and smoke run) on the branch; their runs report on its head commit, which is what the
+# ruleset on main asks of it. The repository must allow GitHub Actions to create pull requests
+# (docs/GENESIS.md §3 step 1).
+name: base image
+
+on:
+  schedule:
+    - cron: "17 9 * * 1" # Mondays at 09:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: base-image
+  cancel-in-progress: false
+
+jobs:
+  base:
+    name: the base image's digest
+    # A fork's schedules are its own: this runs on MojoKata's repository alone.
+    if: github.repository == 'MojoKata/MoolaKata'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: web/dev.sh setup (uv, Python 3.14, Deno and Chromium, each pinned)
+        run: web/dev.sh setup
+      - name: whether the digest moved
+        id: moved
+        run: |
+          code=0
+          web/dev.sh base-update check || code=$?
+          # 0: current; 1: moved; anything else, Docker Hub did not answer, and the run fails.
+          case "$code" in
+            0) echo "moved=false" >> "$GITHUB_OUTPUT" ;;
+            1) echo "moved=true" >> "$GITHUB_OUTPUT" ;;
+            *) exit "$code" ;;
+          esac
+      - name: the move, and the packages it picked up
+        if: steps.moved.outputs.moved == 'true'
+        run: |
+          web/dev.sh base-update --packages | tee "$RUNNER_TEMP/moved.txt"
+          git status --short
+      - name: its pull request, opened or brought up to date
+        if: steps.moved.outputs.moved == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch=base-image
+          {
+            echo "The base image's digest moved (requirements S17.8.5), by \`web/dev.sh base-update --packages\`:"
+            echo
+            echo '```text'
+            cat "$RUNNER_TEMP/moved.txt"
+            echo '```'
+            echo
+            echo "Opened by the weekly base image workflow (.github/workflows/base-image.yml), which"
+            echo "started \`check\` and \`release\` on the branch. Read the packages above for the"
+            echo "release notes (docs/RELEASE.md §4)."
+          } > "$RUNNER_TEMP/body.md"
+          # What the move wrote: every listed image's Dockerfile, web/audit.json and the register.
+          git add -u
+          { echo "The base image moves to its current digest"; echo; cat "$RUNNER_TEMP/moved.txt"; } \
+            > "$RUNNER_TEMP/message"
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -F "$RUNNER_TEMP/message"
+          # The token for this push alone: the checkout keeps none (S17.10.3).
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c http.extraheader="AUTHORIZATION: basic $auth" push --force origin "HEAD:refs/heads/$branch"
+          open="$(gh pr list -R "$GITHUB_REPOSITORY" --head "$branch" --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$open" ]; then
+            gh pr edit "$open" -R "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr create -R "$GITHUB_REPOSITORY" --base main --head "$branch" \
+              --title "The base image moves to its current digest" --body-file "$RUNNER_TEMP/body.md"
+          fi
+          gh workflow run check.yml -R "$GITHUB_REPOSITORY" --ref "$branch"
+          gh workflow run release.yml -R "$GITHUB_REPOSITORY" --ref "$branch"

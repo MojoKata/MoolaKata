@@ -64,7 +64,12 @@
        compose files, the example `moolakata.toml` and the proxy examples, and, for each
        architecture, the **bundle** a linked server's worker runs (S11.10.1): the server's
        wheel with its pages, every dependency's wheel, the lock file and the one message file
-       (S17.3.11), attested as the images are, so a worker is installed from GitHub alone. It
+       (S17.3.11), attested as the images are, so a worker is installed from GitHub alone;
+       and the release's **manifest**, `release.json`, attested the same way: the version
+       (`web/VERSION`), each image's digest (the join's on ghcr.io, which the Docker Hub copy
+       keeps) and each attached file's name and SHA-256. The release is checked against it
+       before it is published (`web/release.sh check`, `publish`), and its documented install
+       starts from it (`deploy`), so no step works its expectations out another way. The bundle
        installs in the repository's layout, the message file and the release's version
        (`web/VERSION`) beside the packages, so its code finds its own files as it does in a
        checkout or the image. The bundle is built from the same checkout as the server's
@@ -90,7 +95,9 @@
        1. **Tags and releases**: the maintainer who makes a release signs its tag with their
           own GPG key and pushes it. Once the published images check out, the same
           maintainer publishes the draft with its notes (`docs/RELEASE.md`; `web/release.sh`
-          runs these steps from a terminal, one command each). Releases are immutable
+          runs these steps from a terminal, one command each, each printing a line for each
+          thing it checks or does, `ok` or `FAIL` with how to fix it, and one verdict line
+          that its exit status repeats). Releases are immutable
           (GitHub's setting, with a ruleset on `v*` tags): once a release is published, its
           tag and files can't change, and GitHub attests the release.
        2. **The version between releases**: `web/VERSION`, which the server, the app and
@@ -105,7 +112,9 @@
        (S17.2.1). Everything else is the repository's own scripts and the runners' own
        `gh`. Each job's token has only the permissions it needs: `contents: read`
        everywhere, `packages: write` to push, `id-token` and `attestations: write` for the
-       attestation alone, and `contents: write` only to draft the release. The one secret,
+       attestation alone, and `contents: write` only to draft the release and, with
+       `pull-requests: write` and `actions: write`, for the base image's weekly pull request
+       (S17.8.5), which it opens and whose checks it starts on its branch. The one secret,
        Docker Hub's token, lives in an environment (`docker-hub`) that only runs for `v*`
        tags can read.
     4. **The mutation baseline**: `.github/workflows/mutate.yml`, started by hand on `main`,

@@ -1,0 +1,52 @@
+{
+  "owner": "mojokata",
+  "images": [
+    {
+      "name": "moolakata",
+      "title": "the server",
+      "dockerfile": "web/install/Dockerfile",
+      "description": "Kata for the moola",
+      "overview": [
+        "Server for local management of financial information (the moola). No connection to institutions required (manual upload). For automated uploads, see moolakata-connector",
+        "",
+        "https://github.com/MojoKata/MoolaKata",
+        "See docs/DEPLOY.md",
+        "",
+        "docker pull mojokata/moolakata:{version}",
+        "Status: alpha"
+      ]
+    },
+    {
+      "name": "moolakata-connector",
+      "title": "the connector",
+      "dockerfile": "connector/Dockerfile",
+      "description": "Connector for moolakata",
+      "overview": [
+        "Connector for moolakata server. This optional server is given read access or statement download permission only, via write-only credential or access token. Various drivers support different institutions and formats. The credentials are never retrievable and stored encrypted.",
+        "",
+        "The only function of the moolakata-connector is to download statements and upload them to moolakata.",
+        "",
+        "https://github.com/MojoKata/MoolaKata",
+        "See docs/DEPLOY.md",
+        "",
+        "docker pull mojokata/moolakata-connector:{version}",
+        "Status: alpha"
+      ]
+    },
+    {
+      "name": "moolakata-courier",
+      "title": "Courier",
+      "dockerfile": "courier/Dockerfile",
+      "description": "Courier for moolakata",
+      "overview": [
+        "Courier for moolakata server. It makes the server's calls to the internet (prices, bitcoin wallets, email, a linked server's release) and keeps the credentials they need encrypted, in a store that opens only with a key the server hands it. It runs beside the server, in the same compose project, and publishes no port.",
+        "",
+        "https://github.com/MojoKata/MoolaKata",
+        "See docs/DEPLOY.md",
+        "",
+        "docker pull mojokata/moolakata-courier:{version}",
+        "Status: alpha"
+      ]
+    }
+  ]
+}

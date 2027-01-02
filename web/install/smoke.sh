@@ -1,23 +1,22 @@
 #!/usr/bin/env bash
-# Build both images for one platform and run them once, as the release gate asks
-# (requirements S17.8.1, docs/test-plan.md): the server refuses a keyring it can't read; starts
-# uninitialized, locked down as compose runs it, and alive to its health check; makes its key
-# and first admin through the welcome's routes; stops cleanly, starts again locked, is unlocked
-# with `keys unlock`, answers /healthz and a sign-in, reads an uploaded document as a running
-# server does (its worker, in that worker's sandbox), and stops cleanly; the
-# connector starts with no vault, its page's welcome makes one, it stops cleanly, starts again
-# locked, is unlocked with its words, and stops cleanly; Courier starts locked and unpaired,
-# listening on the one address it is given, pairs with the running server through the folder
-# the two share, confirmed and unlocked by the server with no one handling a code, serves its
-# page, is unlocked again after a restart, reports its status, and pairs again through the
+# Build every image (web/install/images.json) for one platform and run them once, as the release
+# gate asks (requirements S17.8.1, docs/test-plan.md): the server refuses a keyring it can't
+# read; starts uninitialized, locked down as compose runs it, and alive to its health check;
+# makes its key and first admin through the welcome's routes; stops cleanly, starts again
+# locked, is unlocked with `keys unlock`, answers /healthz and a sign-in, reads an uploaded
+# document as a running server does (its worker, in that worker's sandbox), and stops cleanly;
+# the connector starts with no vault, its page's welcome makes one, it stops cleanly, starts
+# again locked, is unlocked with its words, and stops cleanly; Courier starts locked and
+# unpaired, listening on the one address it is given, pairs with the running server through the
+# folder the two share, confirmed and unlocked by the server with no one handling a code, serves
+# its page, is unlocked again after a restart, reports its status, and pairs again through the
 # folder after an Unpair and a Pair, stopping cleanly each time (S19.4.2, S19.5).
 #
 #   web/install/smoke.sh                 the host's own platform
 #   web/install/smoke.sh linux/arm64     under QEMU: docker run --privileged --rm \
 #                                            tonistiigi/binfmt --install arm64   (once)
 #
-# Images are tagged moolakata:<version>-smoke, moolakata-connector:<version>-smoke and
-# moolakata-courier:<version>-smoke.
+# Each image of web/install/images.json is tagged <name>:<version>-smoke (moolakata:0.2.0-smoke).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -38,12 +37,19 @@ cleanup() {
 trap cleanup EXIT
 
 echo "== building for ${PLATFORM:-this host}"
-# SOURCE_COMMIT, when set (the release workflow's checkout), is one of its build id's inputs
-# (S17.10.2).
-docker buildx build "${PF[@]}" -q -f "$ROOT/web/install/Dockerfile" \
-  --build-arg "SOURCE_COMMIT=${SOURCE_COMMIT:-}" -t "moolakata:$TAG" --load "$ROOT" >/dev/null
-docker buildx build "${PF[@]}" -q -f "$ROOT/connector/Dockerfile" -t "moolakata-connector:$TAG" --load "$ROOT" >/dev/null
-docker buildx build "${PF[@]}" -q -f "$ROOT/courier/Dockerfile" -t "moolakata-courier:$TAG" --load "$ROOT" >/dev/null
+# Every image of the one list (web/install/images.json), each from its Dockerfile with the
+# repository's root as its context. SOURCE_COMMIT, when set (the release workflow's checkout),
+# is one of the server's build id's inputs (S17.10.2).
+mapfile -t BUILDS < <(python3 -c 'import json, sys
+for i in json.load(open(sys.argv[1]))["images"]:
+    print(i["name"], i["dockerfile"])' "$ROOT/web/install/images.json")
+((${#BUILDS[@]})) || { echo "FAILED: web/install/images.json lists no image"; exit 1; }
+for build in "${BUILDS[@]}"; do
+  read -r name dockerfile <<<"$build"
+  echo "   $name:$TAG from $dockerfile"
+  docker buildx build "${PF[@]}" -q -f "$ROOT/$dockerfile" \
+    --build-arg "SOURCE_COMMIT=${SOURCE_COMMIT:-}" -t "$name:$TAG" --load "$ROOT" >/dev/null
+done
 
 # The server and Courier share a network, as the compose files' courier network has them, with
 # a fixed range so that Courier can be given its one address (S19.3.2), and IPv6 off (S13.5).
@@ -358,4 +364,5 @@ echo "$WORDS" | docker exec -i mkc-smoke moolakata-connector unlock >/dev/null 2
 [[ "$(connector_field locked)" == False ]] || { echo "FAILED: not unlocked"; exit 1; }
 echo "   unlocked"
 connector_stop
-echo "smoke passed for ${PLATFORM:-this host}: moolakata:$TAG, moolakata-connector:$TAG, moolakata-courier:$TAG"
+names=("${BUILDS[@]%% *}")
+echo "smoke passed for ${PLATFORM:-this host}: ${names[*]/%/:$TAG}"

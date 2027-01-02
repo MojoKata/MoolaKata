@@ -18,7 +18,6 @@ from . import ADMIN, ADMIN_PASSWORD, API_PORT
 from .ws import WebSocket, WebSocketError
 
 BASE = f"https://127.0.0.1:{API_PORT}"
-URL = f"wss://127.0.0.1:{API_PORT}/api/current"
 ROOT_OUT = "/mnt/tank/.mk-lab-root.out"
 ROOT_JOB = "mk-lab"  # the cron job's description, so one left by a stopped run is found again
 
@@ -67,18 +66,31 @@ def wrapped(command: str, out: str = ROOT_OUT) -> str:
 
 
 class Nas(Rpc):
-    def __init__(self, timeout: float = 120):
-        self.timeout = timeout
+    """The lab NAS by default; another TrueNAS by its address and an admin's sign-in, as
+    `web/release.sh deploy` reaches the hosts it is given (RELEASE.md §10)."""
+
+    def __init__(
+        self, timeout: float = 120, base: str = BASE, user: str = ADMIN,
+        password: str = ADMIN_PASSWORD,
+    ):  # fmt: skip
+        self.timeout, self.base, self.user, self.password = (
+            timeout,
+            base.rstrip("/"),
+            user,
+            password,
+        )
         self._connect()
 
     def _connect(self) -> None:
-        super().__init__(URL, timeout=self.timeout)
+        super().__init__(
+            "wss://" + self.base.removeprefix("https://") + "/api/current", timeout=self.timeout
+        )
         r = super().call(
             "auth.login_ex",
-            {"mechanism": "PASSWORD_PLAIN", "username": ADMIN, "password": ADMIN_PASSWORD},
+            {"mechanism": "PASSWORD_PLAIN", "username": self.user, "password": self.password},
         )
         if r.get("response_type") != "SUCCESS":
-            raise RpcError(f"the lab admin's sign-in: {r}")
+            raise RpcError(f"the sign-in of {self.user}: {r.get('response_type')}")
 
     def call(self, method: str, *params):
         """A call, made again on a new connection, signed in again, when the NAS has closed the
@@ -91,12 +103,12 @@ class Nas(Rpc):
             return super().call(method, *params)
 
     @classmethod
-    def wait(cls, seconds: float) -> Nas:
+    def wait(cls, seconds: float, **at) -> Nas:
         """The API once it answers and signs the admin in, within `seconds`."""
         end = time.monotonic() + seconds
         while True:
             try:
-                return cls()
+                return cls(**at)
             except (OSError, WebSocketError, RpcError) as e:
                 if time.monotonic() > end:
                     raise RpcError(
@@ -120,14 +132,14 @@ class Nas(Rpc):
 
     def download(self, remote: str) -> bytes:
         _, url = self.call("core.download", "filesystem.get", [remote], Path(remote).name)
-        return httpx.get(BASE + url, verify=False, timeout=300).content  # noqa: S501 - the lab NAS's self-signed certificate, on loopback
+        return httpx.get(self.base + url, verify=False, timeout=300).content  # noqa: S501 - the lab NAS's self-signed certificate, on loopback
 
     def upload(self, local: Path, remote: str) -> None:
         token = self.call("auth.generate_token", 600)
         data = json.dumps({"method": "filesystem.put", "params": [remote, {"mode": 0o644}]})
         with open(local, "rb") as f:
             r = httpx.post(
-                BASE + "/_upload/",
+                self.base + "/_upload/",
                 headers={"Authorization": f"Token {token}"},
                 files={"data": (None, data), "file": ("file", f)},
                 verify=False,  # noqa: S501 - as download's

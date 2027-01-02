@@ -28,6 +28,7 @@ import traceback
 from pathlib import Path
 
 from ... import paths
+from ..release import images
 from . import APART_PORT, CATALOG_PORT, COURIER_PORT, YAML_PORT, Lab, apps
 from .browser import Browser
 from .client import Server, paired, summary
@@ -35,10 +36,12 @@ from .nas import Nas, RpcError
 from .vm import proc, run
 
 TAG = "truenas-lab"
+# The two images of the one list (web/install/images.json) that the NAS runs together, each
+# built from its Dockerfile with the repository's root as its context, as smoke.sh builds them.
+LISTED = {i.name: i for i in images.load().images}
 IMAGES = {"server": f"moolakata:{TAG}", "courier": f"moolakata-courier:{TAG}"}
 DOCKERFILES = {
-    "server": (paths.WEB / "install" / "Dockerfile", paths.ROOT),
-    "courier": (paths.ROOT / "courier" / "Dockerfile", paths.ROOT / "courier"),
+    key: (LISTED[ref.split(":", 1)[0]].dockerfile_path, paths.ROOT) for key, ref in IMAGES.items()
 }
 APART_COURIER = f"ix-{apps.COURIER_APP}-courier-1"  # DEPLOY.md §9.2's, as a custom app
 PROBE = "/mnt/tank/.mk-probe.py"

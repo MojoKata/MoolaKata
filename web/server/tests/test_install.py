@@ -378,8 +378,8 @@ def test_the_smoke_script_is_there_for_each_platform():
     # A new server's welcome, then the locked start after a restart (S15.4).
     assert "wait_for uninitialized" in text and "/ui/api/welcome/key" in text
     assert "wait_for locked" in text
-    for name in ("web/install", "connector", "courier"):
-        assert f'-f "$ROOT/{name}/Dockerfile"' in text, name
+    # Every image of the one list, each from its own Dockerfile (test_release_tools holds it).
+    assert '"$ROOT/web/install/images.json"' in text and '-f "$ROOT/$dockerfile"' in text
     # Courier (S19.4.2, S19.5): locked and unpaired at its start, on the one address it is
     # given; paired by the server through the folder they share and confirmed by it, no code
     # handled; its page served; unlocked by the server then and again after a restart; its

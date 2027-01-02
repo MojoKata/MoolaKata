@@ -34,8 +34,9 @@ web/dev.sh <command>
                the egress audit after a dependency change: the scan, the
                no-network run under strace; --accept records it
                (docs/dependencies.md)
-  base-update [--packages]
-               move the base image's digest to the current one
+  base-update [--packages] | check
+               move the base image's digest to the current one; check: whether it
+               moved (exit 1) or is current (0), without changing anything
   codegen      regenerate the generated code: the OpenAPI document, the browser's
                types and its drafts' fields (web/ui/api/), from the routes, and its
                message codes (web/ui/kit/messages.json), from messages/messages.json
@@ -275,6 +276,10 @@ case "$cmd" in
     ;;
   base-update)
     # Move the base image's digest to the current one (S17.8.5); --packages diffs Debian's.
+    # `check` only asks whether it moved: the weekly workflow's question (base-image.yml).
+    if [[ "${1:-}" == check ]]; then
+      cd "$SERVER" && exec uv run --frozen python -m moolakata.dev.base current
+    fi
     cd "$SERVER" && exec uv run --frozen python -m moolakata.dev.base update "$@"
     ;;
   check)

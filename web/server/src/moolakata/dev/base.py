@@ -5,9 +5,14 @@ Dockerfile, records the move in web/audit.json and writes it into the register's
 (docs/dependencies.md: the date and what the move picked up). `check` fails when the row and
 the record disagree, and warns, without failing, when the recorded move is older than 90 days.
 
+`current` asks Docker Hub whether the pinned digest is still the tag's: what the weekly
+workflow (.github/workflows/base-image.yml) and `web/release.sh prepare` ask.
+
     python -m moolakata.dev.base update [--packages]   --packages: diff Python's version and
                                                       the Debian packages
     python -m moolakata.dev.base check
+    python -m moolakata.dev.base current               exit 0: current, 1: the tag moved,
+                                                      2: Docker Hub did not answer
 """
 
 import datetime as dt
@@ -20,12 +25,10 @@ import urllib.request
 
 from .. import paths
 from .audit import AUDIT, record
+from .release import images
 
-DOCKERFILES = (
-    paths.WEB / "install" / "Dockerfile",
-    paths.ROOT / "connector" / "Dockerfile",
-    paths.ROOT / "courier" / "Dockerfile",
-)
+# Every image's Dockerfile, from the one list of images; the server's first.
+DOCKERFILES = tuple(i.dockerfile_path for i in images.load().images)
 ARG = re.compile(r"^ARG PYTHON=(?P<image>[\w.-]+:[\w.-]+)@(?P<digest>sha256:[0-9a-f]{64})$", re.M)
 WARN_DAYS = 90
 REGISTER = paths.ROOT / "docs" / "dependencies.md"
@@ -183,10 +186,32 @@ def cmd_check() -> int:
     return 0
 
 
+def cmd_current() -> int:
+    """One line in web/release.sh's form (its report): the pinned digest is the tag's current
+    one, or the tag moved, with what moves it."""
+    image, pin = pinned()
+    try:
+        now, built = current_digest(image)
+    except (OSError, ValueError, KeyError) as e:
+        print(f"FAIL  {image}: Docker Hub did not say its current digest ({e}; ask again)")
+        return 2
+    if now == pin:
+        print(f"ok    {image} is at Docker Hub's current digest ({pin[:19]}…)")
+        return 0
+    when = f", Docker Hub's build of {built}" if built else ""
+    print(
+        f"FAIL  {image} moved: pinned {pin[:19]}…, current {now[:19]}…{when} "
+        "(merge the weekly base image pull request, or web/dev.sh base-update --packages)"
+    )
+    return 1
+
+
 def main(argv: list[str]) -> int:
     what = argv[1] if len(argv) > 1 else "check"
     if what == "update":
         return cmd_update("--packages" in argv)
+    if what == "current":
+        return cmd_current()
     return cmd_check()
 
 
