@@ -28,6 +28,8 @@ INSTALLS = ("web/install", "publish/truenas", "docs/DEPLOY.md", "docs/operations
 # DEPLOY.md's paragraph naming the release its steps were run with, which `deploy` writes
 # (§10): it keeps the last release until then.
 RUN_WITH = re.compile(r"^The steps were run on .*?(?=\n\n)", re.M | re.S)
+# A release's number where the text has one, whole: 0.1.0, never the 0.1.0 of 10.1.0 or 0.1.01.
+NUMBER = re.compile(r"(?<![\d.])\d+\.\d+\.\d+(?!\d)")
 # The notes' sections every release has (§4).
 SECTIONS = ("## What's new", "## Tried by hand", "## Images")
 
@@ -46,8 +48,7 @@ def _files(root: Path) -> list[Path]:
 def release_refs(text: str, names: list[str]) -> set[str]:
     """The releases a file names: its images' tags, the catalog apps' versions and image tags,
     a release's tag (`v0.2.0`), an image archive's name and the README's **Release** line."""
-    image = "|".join(re.escape(n) for n in names)
-    found = set(re.findall(rf"mojokata/(?:{image}):(\d+\.\d+\.\d+)\b", text))
+    found = {v for n, v in re.findall(r"mojokata/([\w.-]+):(\d+\.\d+\.\d+)\b", text) if n in names}
     found |= set(re.findall(r"^app_version: (\S+)$", text, re.M))
     found |= set(re.findall(r'^\s+tag: "?(\d+\.\d+\.\d+)"?$', text, re.M))
     found |= set(re.findall(r"(?<![\w.])v(\d+\.\d+\.\d+)\b", text))
@@ -63,8 +64,8 @@ def without_run_with(name: str, text: str) -> str:
 def last_release(root: Path, owner: str) -> str:
     """The release the install files name until this one's pull request (§2)."""
     text = (root / "web" / "install" / "compose.yaml").read_text()
-    m = re.search(rf"ghcr\.io/{re.escape(owner)}/moolakata:(\d+\.\d+\.\d+)$", text, re.M)
-    return m[1] if m else ""
+    found = re.findall(r"ghcr\.io/([\w.-]+)/moolakata:(\d+\.\d+\.\d+)$", text, re.M)
+    return next((v for o, v in found if o == owner), "")
 
 
 def set_version(root: Path, version: str, names: list[str], owner: str) -> list[str]:
@@ -83,7 +84,6 @@ def set_version(root: Path, version: str, names: list[str], owner: str) -> list[
                 changed.append(name)
     old = last_release(root, owner)
     if old and old != version:
-        esc = re.escape(old)
         for path in _files(root):
             name = str(path.relative_to(root))
             text = path.read_text()
@@ -92,7 +92,7 @@ def set_version(root: Path, version: str, names: list[str], owner: str) -> list[
             keep = RUN_WITH.search(text) if name == "docs/DEPLOY.md" else None
             # The run's paragraph keeps the release it was run with; the rest moves.
             parts = [text[: keep.start()], keep[0], text[keep.end() :]] if keep else [text]
-            moved = [re.sub(rf"(?<![\d.]){esc}(?![\d])", version, p) for p in parts]
+            moved = [NUMBER.sub(lambda m: version if m[0] == old else m[0], p) for p in parts]
             if keep:
                 moved[1] = parts[1]
             new = "".join(moved)
