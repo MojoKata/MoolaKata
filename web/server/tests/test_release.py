@@ -6,6 +6,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -15,12 +16,15 @@ import pytest
 import yaml
 
 from moolakata import paths
+from moolakata.dev.release import images as image_list
 from moolakata.dev.waits import eventually
 
 WORKFLOW = yaml.safe_load((paths.ROOT / ".github" / "workflows" / "release.yml").read_text())
 GHCR = "ghcr.io/mojokata"
 HUB = "docker.io/mojokata"
-IMAGES = ("moolakata", "moolakata-connector", "moolakata-courier")
+# The images a release publishes, from their one list (web/install/images.json).
+LISTED = image_list.load()
+IMAGES = tuple(LISTED.names)
 GUARD = paths.WEB / "tag-guard.sh"
 
 # A registry and a Docker CLI in one: each tag's digest in a JSON file, every call logged with
@@ -135,6 +139,20 @@ open(os.environ["FAKE_GPG"], "a").write(" ".join(sys.argv[1:]) + "\n")
 print("fake gpg: the release tests never sign", file=sys.stderr)
 sys.exit(2)
 """
+# `uv run ... python -m moolakata.dev.release ...`, the script's parts written in Python, which a
+# throwaway clone has not got: each call logged, answered with one line and the exit status its
+# state gives (a part's status is its number of problems).
+FAKE_UV = r"""
+import json, os, sys
+path = os.environ["FAKE_UV"]
+state = json.loads(open(path).read()) if os.path.exists(path) else {"log": [], "exit": 0}
+args = sys.argv[1:]
+state["log"].append(args)
+open(path, "w").write(json.dumps(state))
+part = args[args.index("moolakata.dev.release") + 1:] if "moolakata.dev.release" in args else args
+print("ok    the fake part " + " ".join(part))
+sys.exit(state.get("exit", 0))
+"""
 # What gpg starts and leaves running in its home.
 GPG_DAEMONS = {"keyboxd", "gpg-agent", "dirmngr", "scdaemon"}
 
@@ -180,7 +198,9 @@ class Fakes:
         self.docker_state.write_text(json.dumps({"refs": {}, "log": []}))
         self.gh_state.write_text(json.dumps({"rules": [], "log": []}))
         self.gpg_log = tmp / "gpg.log"
-        fakes = (("docker", FAKE_DOCKER), ("gh", FAKE_GH), ("gpg", FAKE_GPG), ("curl", FAKE_CURL))
+        self.uv_state = tmp / "uv.json"
+        fakes = (("docker", FAKE_DOCKER), ("gh", FAKE_GH), ("gpg", FAKE_GPG), ("curl", FAKE_CURL),
+                 ("uv", FAKE_UV))  # fmt: skip
         for name, source in fakes:
             tool = self.bin / name
             tool.write_text(f"#!{sys.executable}\n{source}")
@@ -196,6 +216,7 @@ class Fakes:
             "FAKE_DOCKER": str(self.docker_state),
             "FAKE_GH": str(self.gh_state),
             "FAKE_GPG": str(self.gpg_log),
+            "FAKE_UV": str(self.uv_state),
             # Any gpg that does run keeps its keys and daemons in the test's own tree.
             "GNUPGHOME": str(self.gpg_homes[0]),
             # A throwaway repository's own identity, apart from anyone's git config.
@@ -243,6 +264,16 @@ class Fakes:
     def gh_calls(self) -> list[list[str]]:
         return json.loads(self.gh_state.read_text())["log"]
 
+    def parts(self) -> list[list[str]]:
+        """The Python parts release.sh ran, each by its arguments after the module."""
+        if not self.uv_state.exists():
+            return []
+        calls = json.loads(self.uv_state.read_text())["log"]
+        return [c[c.index("moolakata.dev.release") + 1 :] for c in calls]
+
+    def parts_answer(self, problems: int):
+        self.uv_state.write_text(json.dumps({"log": [], "exit": problems}))
+
     def run(self, args, cwd: Path, stdin: str = "", **env) -> subprocess.CompletedProcess:
         return subprocess.run(
             args, cwd=cwd, input=stdin, capture_output=True, text=True, timeout=60,
@@ -278,6 +309,8 @@ def _run_step(fakes: Fakes, job: str, name: str, build: str = "1") -> subprocess
     (checkout / "web").mkdir(parents=True, exist_ok=True)
     (checkout / "web" / "VERSION").write_text("0.2.0\n")
     shutil.copy(GUARD, checkout / "web")
+    (checkout / "web" / "install").mkdir(exist_ok=True)
+    shutil.copy(image_list.FILE, checkout / "web" / "install")
     return fakes.run(
         ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", _step(job, name)],
         cwd=checkout, FAKE_BUILD=build, GITHUB_REF_NAME="v0.2.0",
@@ -296,7 +329,7 @@ def _join(fakes):
 
 
 def _copy(fakes):
-    return _run_step(fakes, "docker-hub", "copy the three images")
+    return _run_step(fakes, "docker-hub", "copy the images")
 
 
 def _per_arch(build: str) -> dict[str, str]:
@@ -396,17 +429,22 @@ def test_each_joined_image_is_attested_by_its_digest():
         for image in IMAGES
     }
     for job, name in (("build", "push the smoke-tested images"), ("publish", "join the"),
-                      ("docker-hub", "copy the three images")):  # fmt: skip
-        assert f"for image in {' '.join(IMAGES)}; do" in _step(job, name), job
+                      ("docker-hub", "copy the images")):  # fmt: skip
+        assert LIST_READ in _step(job, name) and 'for image in "${images[@]}"; do' in _step(
+            job, name
+        ), job
 
 
 def test_an_unset_docker_hub_copies_nothing(fakes):
-    step = _step("docker-hub", "copy the three images")
+    step = _step("docker-hub", "copy the images")
     done = fakes.run(
         ["bash", "-eo", "pipefail", "-c", step], cwd=fakes.tmp, HUB_USER="", HUB_TOKEN=""
     )
     assert done.returncode == 0 and "Docker Hub is not set up" in done.stdout
     assert fakes.docker_calls() == []
+
+
+LIST_READ = "mapfile -t images < <(jq -r '.images[].name' web/install/images.json)"
 
 
 NOT_FOUND = f"ERROR: {GHCR}/moolakata:0.2.0: not found"
@@ -520,9 +558,11 @@ class Clone:
         self.git("init", "-q", "--bare", str(upstream), cwd=upstream)
         self.dir.mkdir()
         self.git("init", "-q")
-        for name in ("release.sh", "tag-guard.sh", "uv-path", "install/build-requirements.txt"):
+        for name in ("release.sh", "tag-guard.sh", "uv-path", "install/build-requirements.txt",
+                     "install/images.json"):  # fmt: skip
             (self.dir / "web" / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(paths.WEB / name, self.dir / "web" / name)
+        (self.dir / "web" / "server").mkdir()
         self.commit("Release 0.2.0 (#9)", {"web/VERSION": "0.2.0\n", **INSTALL_FILES})
         self.git("remote", "add", "upstream", str(upstream))
         self.git("push", "-q", "upstream", "main")
@@ -803,6 +843,91 @@ def test_copy_refuses_an_image_ghcr_io_hasn_t_got(clone):
     done = clone.release("copy", "0.2.0")
     assert done.returncode == 1
     assert "ghcr.io/mojokata/moolakata-connector:0.2.0 is not there to copy" in done.stderr
+
+
+# --- every command's report: its lines, then one verdict line, which its exit status repeats ----
+
+SCRIPT = (paths.WEB / "release.sh").read_text()
+
+
+def _commands() -> list[str]:
+    """The commands release.sh's dispatch takes, in its order."""
+    case = SCRIPT.split('case "$CMD" in', 1)[1]
+    found = []
+    for words in re.findall(r"^  ([a-z|\- ]+)\)", case, re.M):
+        found += [w.strip() for w in words.split("|") if w.strip()]
+    return found
+
+
+def test_every_command_is_listed_by_its_usage_and_in_release_md():
+    """docs/RELEASE.md says the release as these calls: each is in the usage and the document."""
+    usage = SCRIPT.split("USAGE", 2)[1]
+    release = (paths.ROOT / "docs" / "RELEASE.md").read_text()
+    for name in _commands():
+        assert re.search(rf"^  {re.escape(name)}\b", usage, re.M), f"{name} is not in the usage"
+        assert f"web/release.sh {name}" in release, f"RELEASE.md does not say {name}"
+
+
+def test_every_command_ends_with_its_verdict():
+    """Each bash command ends with `verdict`; the rest are the Python parts, which end with
+    theirs (moolakata.dev.release.report)."""
+    bodies = dict(re.findall(r"^cmd_([a-z]+)\(\) \{\n(.*?)^\}", SCRIPT, re.M | re.S))
+    assert bodies
+    for name, body in bodies.items():
+        last = [x.strip() for x in body.strip().splitlines()][-1]
+        assert last == "verdict" or last.startswith("py_release "), f"cmd_{name} ends {last!r}"
+
+
+def test_a_refusal_is_a_fail_line_then_the_verdict(clone):
+    clone.fakes.gh(_check_runs())
+    done = clone.release("sign", "0.2.0", stdin="y\ny\n")
+    assert done.returncode == 1
+    assert done.stderr.startswith("FAIL  main's check has not passed on")
+    assert done.stdout.splitlines()[-1] == "release.sh sign: FAILED: 1 problem"
+
+
+def test_a_version_not_given_is_refused_with_the_verdict(clone):
+    done = clone.release("check")
+    assert done.returncode == 1
+    assert "FAIL  a version like 0.2.0 is required, not ''" in done.stderr
+    assert done.stdout.splitlines()[-1] == "release.sh check: FAILED: 1 problem"
+
+
+def test_copy_reports_each_image_and_its_verdict(clone):
+    clone.fakes.refs = {f"{GHCR}/{image}:0.2.0": _sha(image) for image in IMAGES}
+    done = clone.release("copy", "0.2.0")
+    lines = done.stdout.splitlines()
+    for image in IMAGES:
+        assert f"ok    {HUB}/{image}:0.2.0: {_sha(image)}" in lines
+    assert lines[-1] == "release.sh copy: ok" and done.returncode == 0
+
+
+@pytest.mark.parametrize("problems", [0, 2])
+def test_publish_moves_docker_hub_s_pull_commands_and_counts_their_problems(clone, problems):
+    """§8's last step, once manual: check-docker-hub run with the release's version, its lines
+    publish's own and its problems in publish's verdict."""
+    _draft(clone, {**_tag_files(), **_bundles()})
+    clone.fakes.parts_answer(problems)
+    done = _publish(clone, "v0.2.0\n")
+    assert clone.fakes.parts() == [["--part", "check-docker-hub", "0.2.0"]]
+    assert "ok    the fake part --part check-docker-hub 0.2.0" in done.stdout
+    last = done.stdout.splitlines()[-1]
+    if problems:
+        assert done.returncode == 1 and last == "release.sh publish: FAILED: 2 problems"
+    else:
+        assert done.returncode == 0 and last == "release.sh publish: ok"
+    assert [c for c in clone.fakes.gh_calls() if c[:2] == ["release", "edit"]], "published first"
+
+
+def test_setup_watch_and_check_run_the_registry_checks_as_parts():
+    """setup checks both registries' repositories; watch and check, ghcr.io's packages (a new
+    one starts private, GENESIS.md §4), each as a part of its own report."""
+    bodies = dict(re.findall(r"^cmd_([a-z]+)\(\) \{\n(.*?)^\}", SCRIPT, re.M | re.S))
+    assert (
+        "py_part check-docker-hub\n" in bodies["setup"] and "py_part check-ghcr" in bodies["setup"]
+    )
+    assert "py_part check-ghcr" in bodies["watch"] and "py_part check-ghcr" in bodies["check"]
+    assert 'py_part check-docker-hub "$version"' in bodies["publish"]
 
 
 # --- publish/truenas/create-pr.sh's pin ---------------------------------------------------------
