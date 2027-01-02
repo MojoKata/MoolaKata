@@ -244,10 +244,8 @@ def _pill(state: str, unlocked: bool) -> str:
     return f'<span class="pill{look}">{words}</span>'
 
 
-def _notice(message: str | None, code: str | None = None) -> str:
+def _notice(message: str, code: str) -> str:
     """A refusal above the page, its code on its element (`data-code`), so a test reads the
-    code, never the words (S17.3.11)."""
-    if not message:
-        return ""
-    coded = f' data-code="{e(code)}"' if code else ""
-    return f'<div class="notice bad" role="alert"{coded}>{e(message)}</div>'
+    code, never the words (S17.3.11): the one caller draws one only for a refusal, which always
+    has both."""
+    return f'<div class="notice bad" role="alert" data-code="{e(code)}">{e(message)}</div>'

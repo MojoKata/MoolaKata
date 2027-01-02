@@ -141,7 +141,7 @@ is pulled again.
 ## Release linked keys after {#link-release}
 
 How long an unlocked copy's key stays in memory with nobody viewing it: a duration such as `30m`,
-`1h` or `4h`, largest unit first, `5m` to `1d`, `1h` by default (**min**, **default** and
+`1 hour` or `4h`, largest unit first, `5m` to `1d`, `1h` by default (**min**, **default** and
 **max** under the field fill those in). It is saved when you leave the field or press Enter.
 Background work, such as a pull, does not count as viewing. A restart locks every copy.
 

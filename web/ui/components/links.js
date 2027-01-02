@@ -264,6 +264,12 @@ function linkActions(l, act, pause) {
 const COULDNT_APPLY = 'inbox full: its worker could not apply it';
 // The step a locked copy's full inbox waits on first, as the server says it (S11.9.5.5).
 const UNLOCK = 'waiting for an unlock';
+/**
+ * The time left before an unlocked copy locks, as its countdown says it (S11.7.3): counted down
+ * to whole minutes, whole seconds below a minute, then said exactly (*locks in 42 minutes*).
+ * @param {number} s
+ */
+const countdown = (s) => (s >= 60 ? s - (s % 60) : s);
 // Why a copy's worker folder past the size admins are alerted at is said (S11.7.3).
 const WORKER_LARGE = "Its worker's own folder has passed 2 GB. Reset Copy starts it over.";
 
@@ -486,7 +492,7 @@ const copyColumns = (fmt, act, reload, pick) => [
           ? html`
             <span class="pill info">unlocked</span><div class="dim">${msg.text(
               'label.link-locks-in',
-              { by: c.unlockedBy, locks: c.locksInSeconds || 0 },
+              { by: c.unlockedBy, locks: countdown(c.locksInSeconds || 0) },
             )}</div>
           `
           : html`<span class="pill"><${Icon} name="lock" /> locked</span>`

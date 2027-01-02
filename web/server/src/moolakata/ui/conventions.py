@@ -214,9 +214,10 @@ class SaidOut(Model):
 
 
 def _exact(v: Any) -> Any:
-    """A value as JSON carries it exactly: an amount as its digits (S14.3)."""
+    """A value as JSON carries it exactly: an amount as its digits (S14.3), never a Decimal's
+    exponent form (a share of nothing, 0/1200, is `0E+2` to `str`), a zero without its sign."""
     if isinstance(v, Decimal):
-        return str(v)
+        return format(v.copy_abs() if v.is_zero() else v, "f")
     if isinstance(v, dict):
         return {k: _exact(x) for k, x in v.items()}
     if isinstance(v, list):

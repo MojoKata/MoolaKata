@@ -93,7 +93,7 @@
       4. While a copy is locked, its window asks for the words. Nothing from it appears
          anywhere else at any time (S12.10).
       5. The window's header says who unlocked it and when it will lock: *unlocked by Jane
-         at 14:05 · locks after an hour unused*. Every unlock, failure and release is
+         at 14:05 · locks after 1 hour unused*. Every unlock, failure and release is
          recorded (S11.8).
    5. **Staying in sync while locked.** Pulls (S11.4) never wait for an unlock.
       1. **This server receives and stages.** It checks the signature on every change and on
@@ -141,11 +141,10 @@
       5. A copy shows its sync state from the main database: *synced 5 minutes ago · 12
          changes waiting · locked*, or at the cap *synced 2 days ago · inbox full:* and each
          step still missing, the unlock first, each dropping once it is done (*inbox full:
-         waiting for an unlock, and version 1.6.0 is not here: upload it, or turn on
-         downloads, in Settings › Linked Servers*; for a download that failed, *inbox full:
-         version 1.6.0 could not be fetched (Courier is not paired): upload it in Settings ›
-         Linked Servers*; S11.10.4,
-         S12.10.6), or, for an unlocked copy whose release is ready, *… · inbox full: its
+         waiting for an unlock, and version 1.6.0 is not here (upload it, or turn on
+         downloads, in Settings › Linked Servers)*; for a download that failed, *inbox full:
+         version 1.6.0 could not be fetched because Courier is not paired (upload it in
+         Settings › Linked Servers)*; S11.10.4, S12.10.6), or, for an unlocked copy whose release is ready, *… · inbox full: its
          worker could not apply it*.
    6. **Encrypted files** (the copy's files and its inbox's changes) use one streaming
       format, so a 25 MB document is never held whole in memory as it crosses, is fetched or is

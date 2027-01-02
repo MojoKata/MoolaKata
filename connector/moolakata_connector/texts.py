@@ -62,13 +62,19 @@ def own(messages: dict[str, str], program: str, types) -> dict[str, str]:
 TABLE_FILE = table_file()
 _DATA = json.loads(TABLE_FILE.read_text())
 
-# A duration in words by the largest unit that counts it at least twice, as the server writes
-# one: (unit, its seconds); below two minutes, in seconds.
-DURATION_UNITS = (("day", 86400), ("hour", 3600), ("minute", 60))
+# A duration in words, exactly, in whole units largest first, each with its count, as the
+# server writes one: (unit, its seconds). None is *0 seconds*.
+DURATION_UNITS = (
+    ("week", 604800),
+    ("day", 86400),
+    ("hour", 3600),
+    ("minute", 60),
+    ("second", 1),
+)
 
 
 def _duration(value: Any, style: str | None) -> str:
-    """{d, duration}: a number of seconds in words, the server's way ("60 seconds")."""
+    """{d, duration}: a number of seconds in words, the server's way ("1 minute")."""
     if style is not None:
         raise ValueError(f"no duration style {style!r}")
     try:
@@ -77,12 +83,13 @@ def _duration(value: Any, style: str | None) -> str:
         raise ValueError(f"a duration is a number of seconds, not {value!r}") from None
     if not s.is_finite() or s < 0:
         raise ValueError(f"a duration is a number of seconds, not {value!r}")
-    n, unit = int(s), "second"
+    left, said = int(s), []
     for name, size in DURATION_UNITS:
-        if s >= 2 * size:
-            n, unit = int(s // size), name
-            break
-    return f"{format_template('{n, number}', {'n': n})} {unit}{'' if n == 1 else 's'}"
+        if left >= size or (name == "second" and not said):
+            n, left = divmod(left, size)
+            shown = format_template("{n, number}", {"n": n})
+            said.append(f"{shown} {name}{'' if n == 1 else 's'}")
+    return " ".join(said)
 
 
 # The file's one tag: a field's message opens with its subject (S17.3.11). The one type, a

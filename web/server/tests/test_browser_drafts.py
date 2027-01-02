@@ -2001,16 +2001,16 @@ def test_a_choice_that_takes_effect_when_made_saves_its_record(browser, househol
     h = household
     page, problems = signed_in(browser, h, "/ui/settings/links", "#f-link-release")
     assert page.input_value("#f-link-release") == "1h"
-    page.fill("#f-link-release", "90m")
+    # Typed in words, the field takes it (S12.13), shown back in the short form.
+    page.fill("#f-link-release", "1 hour and 30 minutes")
     page.press("#f-link-release", "Enter")
     wait(page, '.toast:has-text("Saved")', problems)
     assert h.c.get("/ui/api/settings").json()["values"]["linkReleaseMinutes"] == 90
     until(page, lambda: page.input_value("#f-link-release") == "1h 30m", what="shown back")
     page.fill("#f-link-release", "2m")
     page.press("#f-link-release", "Enter")
-    wait(
-        page, f'#f-link-release[data-tip="{msg.text("value-below-min", {"min": "5m"})}"]', problems
-    )
+    tip = msg.text("setting-duration-too-small", {"least": 300})
+    wait(page, f'#f-link-release[data-tip="{tip}"]', problems)
     assert h.c.get("/ui/api/settings").json()["values"]["linkReleaseMinutes"] == 90
     r = save_settings(h.c, {"linkReleaseMinutes": 60})
     assert r.status_code == 200, r.text
@@ -2042,9 +2042,10 @@ def test_the_timings_are_durations_in_their_ranges(browser, household):
     )
     page.fill("#f-idle-timeout", "2w")
     page.click(f"{form} button.primary")
+    too_long = msg.text("setting-duration-too-large", {"most": 604800})
     wait(
         page,
-        f'#f-idle-timeout-err:has-text("{msg.text("value-above-max", {"max": "1w"})}")',
+        f'#f-idle-timeout-err:has-text("{too_long}")',
         problems,
     )
     assert [p.split(" http")[0] for p in problems] == ["422 for"], "the server's refusal"

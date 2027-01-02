@@ -129,6 +129,22 @@ def test_the_formatter_refuses_what_it_cannot_make():
 # ---------- the table ----------
 
 
+def test_the_message_file_is_found_above_the_package_and_none_refuses_the_start(tmp_path):
+    """S17.3.11: the one file, in the nearest folder above the package holding it, as the
+    image lays it out (/opt/courier); with none above it the program does not start, saying where
+    it looked."""
+    image = tmp_path / "opt" / "courier"
+    (image / "messages").mkdir(parents=True)
+    (image / "messages" / "messages.json").write_text("{}")
+    (image / "moolakata_courier").mkdir()
+    assert texts.table_file(image / "moolakata_courier") == image / "messages" / "messages.json"
+    bare = tmp_path / "bare" / "moolakata_courier"
+    bare.mkdir(parents=True)
+    assert not any((p / "messages" / "messages.json").is_file() for p in bare.parents)
+    with pytest.raises(RuntimeError, match=r"holds messages/messages\.json"):
+        texts.table_file(bare)
+
+
 def test_every_code_named_is_in_the_table():
     named = _named()
     # The egress module's refusals of the protocol's own (a host refused) are named by its

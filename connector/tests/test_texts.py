@@ -126,6 +126,22 @@ def test_the_formatter_refuses_what_it_cannot_make():
 # ---------- the table ----------
 
 
+def test_the_message_file_is_found_above_the_package_and_none_refuses_the_start(tmp_path):
+    """S17.3.11: the one file, in the nearest folder above the package holding it, as the
+    image lays it out (/opt/connector); with none above it the program does not start, saying where
+    it looked."""
+    image = tmp_path / "opt" / "connector"
+    (image / "messages").mkdir(parents=True)
+    (image / "messages" / "messages.json").write_text("{}")
+    (image / "moolakata_connector").mkdir()
+    assert texts.table_file(image / "moolakata_connector") == image / "messages" / "messages.json"
+    bare = tmp_path / "bare" / "moolakata_connector"
+    bare.mkdir(parents=True)
+    assert not any((p / "messages" / "messages.json").is_file() for p in bare.parents)
+    with pytest.raises(RuntimeError, match=r"holds messages/messages\.json"):
+        texts.table_file(bare)
+
+
 def test_every_code_named_is_in_the_table():
     named = _named()
     assert {
@@ -195,13 +211,14 @@ def test_a_connections_state_is_reported_by_the_codes_the_server_takes():
     assert all(c.startswith("connection.") and c in texts.TABLE for c in texts.REPORTED)
 
 
-@pytest.mark.parametrize(
-    ("seconds", "said"),
-    [(0, "0 seconds"), (1, "1 second"), (60, "60 seconds"), (119, "119 seconds"),
-     (120, "2 minutes"), (7200, "2 hours"), (172800, "2 days"), (1.5, "1 second")],
-)  # fmt: skip
-def test_a_duration_is_said_as_the_server_says_one(seconds, said):
-    assert texts.text("connection.answer-too-slow", {"host": "h", "limit": seconds}).endswith(said)
+# The durations the server's and the browser's formatters say, each in its words (S12.13.1).
+DURATIONS = json.loads((ROOT / "web/ui/kit/duration-cases.json").read_text())["words"]
+
+
+@pytest.mark.parametrize("case", DURATIONS, ids=[str(c["seconds"]) for c in DURATIONS])
+def test_a_duration_is_said_as_the_server_says_one(case):
+    said = texts.text("connection.answer-too-slow", {"host": "h", "limit": case["seconds"]})
+    assert said == f"Answer not read: h took longer than {case['words']}"
 
 
 @pytest.mark.parametrize("bad", [True, -1, float("nan"), "soon"])

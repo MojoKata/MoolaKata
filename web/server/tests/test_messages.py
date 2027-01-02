@@ -583,7 +583,25 @@ def test_each_listed_place_still_makes_its_own_words():
 # A duration's and a percent's values at their edges: each unit's first and last, a fraction of
 # a second, a tie, a negative, a value written with an exponent.
 TYPE_TURNS = {
-    "duration": (0, 1, 59, 119, 120, 7199, 7200, 172799, 172800, 1_000_000, Decimal("90.7")),
+    "duration": (
+        0,
+        1,
+        59,
+        60,
+        61,
+        119,
+        120,
+        3599,
+        3600,
+        3661,
+        86399,
+        86400,
+        604799,
+        604800,
+        1_000_000,
+        604_800_000,
+        Decimal("90.7"),
+    ),
     "percent": (0, 0.005, 0.015, Decimal("0.125"), 1, -0.05, 12.345, 1e-7, "0.999"),
 }
 
@@ -760,13 +778,13 @@ def test_the_projects_types_write_each_style_and_refuse_any_other():
     assert words._date("2026-10-14T09:00:00", None) == "Oct 14, 2026"
     with pytest.raises(ValueError, match="no date style"):
         words._date("2026-10-14", "long")
-    # A duration in seconds, by the largest unit counting it at least twice; as typed
-    assert [words._duration(s, None) for s in (1, 119, 120, 7199, 7200, 172800)] == [
-        "1 second", "119 seconds", "2 minutes", "119 minutes", "2 hours", "2 days"
+    # A duration in seconds, exactly, in whole units largest first (test_duration's cases)
+    assert [words._duration(s, None) for s in (1, 119, 3600, 5400, 187200)] == [
+        "1 second", "1 minute 59 seconds", "1 hour", "1 hour 30 minutes", "2 days 4 hours"
     ]  # fmt: skip
-    assert words._duration(90061, "typed") == "1d 1h 1m"
-    with pytest.raises(ValueError, match="no duration style"):
-        words._duration(60, "long")
+    for style in ("typed", "long"):
+        with pytest.raises(ValueError, match="no duration style"):
+            words._duration(60, style)
     for wrong in (-1, True, float("nan")):
         with pytest.raises(ValueError, match="number of seconds"):
             words._duration(wrong, None)
