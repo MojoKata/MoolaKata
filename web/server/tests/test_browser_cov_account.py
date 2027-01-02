@@ -26,6 +26,8 @@ from test_browser_positions import brokerage
 from test_reading import text_pdf
 from test_statements import UMB, _import
 
+from moolakata import words as msg
+
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_account")]
 
 
@@ -475,6 +477,27 @@ def test_a_transfer_proposed_asks_to_pair_them_answered_by_yes_or_no(browser, ho
     notice.get_by_role("button", name="No, it is not a transfer").click()
     expect(page.locator(SAVED_TOAST, has_text="Not a transfer between")).to_be_visible()
     assert sent == [{"confirm": True}, {"confirm": False}]
+    assert problems == []
+    page.unroute_all(behavior="ignoreErrors")
+    page.close()
+
+
+def test_coins_moved_between_the_owners_accounts_are_named_in_bitcoin(browser, household):
+    """S1.7.1, S12.4: coins proposed as a pair are named by their amount in the owner's unit,
+    BTC by default, in the table's words for a holding moved."""
+    h = household
+    acct = brokerage(h, "Cov coins")
+    pair = {"id": "Xfer_btc", "version": 1, "symbol": "BTC", "sats": "150000000",
+            "fromAccount": "Cov coins", "fromDate": "2026-10-02",
+            "toAccount": "Cov cold", "toDate": "2026-10-03"}  # fmt: skip
+    page, problems = signed_in(browser, h, "/ui/accounts", "main")
+    page.route("**/ui/api/transfers/bitcoin**", lambda route: route.fulfill(json={"items": [pair]}))
+    page.goto(f"{h.base}/ui/accounts/{acct}")
+    said = msg.text("note.holding-moved", {
+        "what": "1.50000000 BTC", "from": "Cov coins", "left": "2026-10-02", "to": "Cov cold",
+        "arrived": "2026-10-03",
+    })  # fmt: skip
+    expect(page.locator(".notice", has_text="Pair them as one transfer?")).to_contain_text(said)
     assert problems == []
     page.unroute_all(behavior="ignoreErrors")
     page.close()

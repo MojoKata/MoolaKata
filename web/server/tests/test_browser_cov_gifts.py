@@ -19,6 +19,7 @@ from browser import (
     choose,
     made,
     months_back,
+    pass_on,
     press_in_dialog,
     row_by_id,
     shown,
@@ -515,6 +516,37 @@ def test_a_plans_page_shows_its_people_gifts_spending_and_activity(browser, hous
     # The receiver's name opens their page.
     receivers.get_by_role("link", name="Max Gifts").click()
     page.wait_for_url(f"**/ui/gifts/people/{max_plan['personId']}")
+    assert problems == []
+    page.close()
+
+
+def test_a_person_a_linked_servers_user_may_be_is_named_on_their_dialog(
+    browser, household, max_plan
+):
+    """S10.3, S11.5.1.2: a person a linked server's user may be is named on the person's
+    dialog with that server, Join Them beside. The person's answer is changed in the page."""
+    h = household
+    pid = max_plan["personId"]
+    them = {"id": "User_linked", "name": "Max Doe", "server": "doe-parents"}
+
+    def person(route):
+        got = pass_on(route)
+        route.fulfill(response=got, json={**got.json(), "sameAs": [them]})
+
+    page, problems = signed_in(browser, h, "/ui/gifts/people", "main")
+    page.route(re.compile(rf"/ui/api/persons/{pid}(\?|$)"), person)
+    try:
+        page.goto(f"{h.base}/ui/gifts/people/{pid}")
+        page.get_by_role("button", name="Edit Person").click()
+        said = msg.text(
+            "note.linked-person-may-be", {"them": "Max Doe", "server": "doe-parents",
+                                          "name": "Max Gifts"}
+        )  # fmt: skip
+        notice = page.locator(f"{DIALOG} .attention", has_text=said)
+        expect(notice.get_by_role("button", name="Join Them")).to_be_visible()
+        page.click(".dialog-x")
+    finally:
+        page.unroute_all(behavior="ignoreErrors")
     assert problems == []
     page.close()
 

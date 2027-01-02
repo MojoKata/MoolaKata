@@ -18,6 +18,7 @@ from browser import (
     grid_rows,
     made,
     months_back,
+    pass_on,
     signed_in,
     value_of,
     wait,
@@ -25,6 +26,8 @@ from browser import (
 from edits import change, make, remove, saved, share
 from playwright.sync_api import expect
 from test_budgets import save_plan
+
+from moolakata import words as msg
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov-budgets")]
 
@@ -381,6 +384,45 @@ def test_the_budgets_accounts_change_from_a_month_and_where_money_comes_from(
     page.close()
 
 
+def test_an_estimates_reserve_and_an_account_that_feeds_the_budget_are_said(
+    browser, household, cov
+):
+    """S7.1.5, S7.1.1: a line the estimate plans as a reserve names the target it saves toward;
+    an account left out that sends the budget's accounts transfers is named with how many this
+    year, Include It beside. The answers are changed in the page."""
+    h = household
+    fed = {"accountId": h.checking["id"], "name": "Cov feeder", "transfers": 3}
+
+    def estimate(route):
+        got = pass_on(route)
+        body = got.json()
+        body["items"][0] = {**body["items"][0], "target": "600.00"}
+        route.fulfill(response=got, json=body)
+
+    def left_out(route):
+        route.fulfill(json={"items": [fed], "total": 1, "offset": 0, "limit": 500})
+
+    path, _ = at(h, cov, "month", "")
+    page, problems = signed_in(browser, h, path, "main .card h3")
+    page.route("**/ui/api/budgets/*/estimate**", estimate)
+    page.route("**/ui/api/budgets/left-out**", left_out)
+    try:
+        page.locator("main .card h3").get_by_role("button", name="Estimate from History…").click()
+        lines = grid_rows(grid_named(page.locator(DIALOG), "Lines from your spending"))
+        toward = msg.text("label.reserve-toward", {"target": "600.00"})
+        expect(lines.first).to_contain_text(toward)
+        page.click(".dialog-x")
+        wait(page, DIALOG, problems, state="detached")
+        page.locator("main .card h3").get_by_role("button", name="Settings").click()
+        said = msg.text("note.gets-transfers", {"name": "Cov feeder", "n": 3})
+        expect(page.locator(f"{DIALOG} .attention", has_text=said)).to_have_count(1)
+        page.click(".dialog-x")
+    finally:
+        page.unroute_all(behavior="ignoreErrors")
+    assert problems == []
+    page.close()
+
+
 def test_a_new_budget_is_made_with_its_accounts_and_planned_from_history(browser, household, cov):
     h = household
     path, _ = at(h, cov, "month", "")
@@ -547,6 +589,24 @@ def test_where_the_reserves_money_is_kept_as_the_accounts_own_and_assigned(brows
         wait(page, f"{card} .notice.warn", problems)
         said = re.sub(r"\s+", " ", page.locator(f"{card} .notice.warn").last.inner_text())
         assert " to move " in said, said
+        # A reserve one account paid for and another holds: the money to move between them,
+        # the answer changed in the page.
+        between = {"amount": "25.00", "fromName": "Res checking", "toName": "Res savings"}
+
+        def where(route):
+            got = pass_on(route)
+            body = got.json()
+            for x in body["heldIn"]:
+                if x["accountName"] == "Res savings":
+                    x["between"] = [between]
+            route.fulfill(response=got, json=body)
+
+        page.route("**/ui/api/budgets/*/where**", where)
+        page.reload()
+        between_words = {"amount": "25.00", "from": "Res checking", "to": "Res savings"}
+        moved = msg.text("note.reserve-between", between_words)
+        expect(page.locator(f"{card} .notice.warn", has_text=moved)).to_have_count(1)
+        page.unroute_all(behavior="ignoreErrors")
     finally:
         me = c.get("/ui/api/profile").json()
         saved(change(c, "User", me, activeBudgetId=was))

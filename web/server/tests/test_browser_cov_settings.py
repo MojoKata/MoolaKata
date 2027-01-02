@@ -940,13 +940,82 @@ def test_what_only_the_host_brings_about_is_said_on_key_storage(browser, househo
     assert "Not confirmed since install." in page.locator("main .card").first.inner_text()
     page.get_by_role("button", name="Verify Key").click()
     wait(page, f'{DIALOG}:has-text("Verify Key")', problems)
-    page.click(".dialog-x")
+    # The words typed open the key: recorded as checked, the toast naming its fingerprint.
+    page.route(
+        "**/ui/api/settings/keys/verify",
+        lambda route: route.fulfill(json={"fingerprint": real["fingerprint"], "matched": True}),
+    )
+    page.locator(f"{DIALOG} input").fill(WRONG)
+    page.locator(f"{DIALOG} footer button.primary").click()
+    verified = msg.text("result.key-verified", {"fingerprint": real["fingerprint"]})
+    wait(page, f'{SAVED_TOAST}:has-text("{verified}")', problems)
+    wait(page, DIALOG, problems, state="detached")
     # Re-encrypting, each copy's choice: re-encrypt those that open, leave the rest.
     page.get_by_role("button", name="Re-encrypt Now").click()
     picks = page.locator("[data-help=copies-at-re-encryption] .picker")
     wait(page, "[data-help=copies-at-re-encryption] .picker", problems)
     assert [picked(x) for x in picks.all()] == ["reencrypt", "leave", "leave"]
     page.get_by_role("button", name="Cancel").click()
+    assert problems == []
+    page.close()
+
+
+def test_a_source_whose_terms_were_checked_says_when_as_it_is_added(browser, household):
+    """S16.5: Add Price Source says the source's terms and the day they were last checked, or
+    its terms alone where they never were. The sources' answer is changed in the page; nothing
+    is added."""
+    h = household
+    checked = {"on": None}
+
+    def sources(route):
+        got = pass_on(route)
+        body = got.json()
+        body["available"] = [{**s, "termsChecked": checked["on"]} for s in body["available"]]
+        route.fulfill(response=got, json=body)
+
+    page, problems = signed_in(browser, h, "/ui/", "main")
+    page.route("**/ui/api/price-sources", sources)
+    terms = f"{DIALOG} p.small.dim"
+    try:
+        page.goto(h.base + "/ui/settings/prices")
+        page.get_by_role("button", name="Add Source").click()
+        wait(page, terms, problems)
+        expect(page.locator(terms)).not_to_contain_text("Terms checked")
+        page.click(".dialog-x")
+        checked["on"] = "2026-10-01"
+        page.reload()
+        page.get_by_role("button", name="Add Source").click()
+        said = msg.text("label.terms-checked", {"on": "2026-10-01"})
+        expect(page.locator(terms, has_text=said)).to_have_count(1)
+        page.click(".dialog-x")
+    finally:
+        page.unroute_all(behavior="ignoreErrors")
+    assert problems == []
+    page.close()
+
+
+def test_a_test_email_sent_names_whom_it_went_to(browser, household):
+    """S16.2: Send Test Email, with an SMTP host set, says whom the test went to. The settings'
+    and the test's answers are changed in the page; nothing is sent."""
+    h = household
+
+    def settings(route):
+        got = pass_on(route)
+        body = got.json()
+        body["values"] = {**body["values"], "smtpHost": "smtp.example.com"}
+        route.fulfill(response=got, json=body)
+
+    page, problems = signed_in(browser, h, "/ui/", "main")
+    page.route("**/ui/api/settings", settings)
+    page.route("**/ui/api/settings/email/test",
+               lambda route: route.fulfill(json={"to": "admin@home.lan"}))  # fmt: skip
+    try:
+        page.goto(h.base + "/ui/settings/email")
+        page.get_by_role("button", name="Send Test Email").click()
+        said = msg.text("result.test-email-sent", {"to": "admin@home.lan"})
+        wait(page, f'{SAVED_TOAST}:has-text("{said}")', problems)
+    finally:
+        page.unroute_all(behavior="ignoreErrors")
     assert problems == []
     page.close()
 
