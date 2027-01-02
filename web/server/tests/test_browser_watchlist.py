@@ -132,7 +132,7 @@ def test_each_rows_price_says_where_it_came_from_and_when(browser, household):
         row(symbol="VTIX", unknownSymbol=True),
     ]  # fmt: skip
     page, problems = shown(browser, household, view(items))
-    expect(page.locator(".toolbar .small.dim").last).to_have_text("Quotes every 2h")
+    expect(page.locator(".toolbar .small.dim").last).to_have_text("Quotes every 2 hours")
     rows = page.locator(ROWS)
     expect(rows).to_have_count(5)
     source = rows.locator("[role=gridcell]:nth-child(7)")

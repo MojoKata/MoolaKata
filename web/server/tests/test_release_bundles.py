@@ -318,6 +318,82 @@ def test_a_bundle_is_made_and_installed_whole(tmp_path):
     assert json.loads((dest / "installed.json").read_text())["version"] == VERSION
 
 
+def test_a_worker_installed_from_its_bundle_imports_in_its_own_layout(tmp_path):
+    """S11.10.1: a release's worker runs from its installed folder, its `site/` alone and no
+    checkout or image above it: the code finds its root, its version and the one message file
+    there, beside `site/` (S17.3.11)."""
+    import subprocess
+    import sys
+    import sysconfig
+
+    from moolakata import paths
+
+    src, wheels, ui = paths.PACKAGE, tmp_path / "wheels", tmp_path / "ui"
+    wheels.mkdir()
+    ui.mkdir()
+    (ui / "index.html").write_text("<!doctype html>")
+    # This checkout's own package as the release's wheel, as `uv build` makes it.
+    with zipfile.ZipFile(wheels / f"moolakata-{VERSION}-py3-none-any.whl", "w") as z:
+        for p in sorted(src.rglob("*")):
+            if p.is_file() and "__pycache__" not in p.parts:
+                z.write(p, f"moolakata/{p.relative_to(src).as_posix()}")
+    lock = tmp_path / "requirements.txt"
+    lock.write_text("")
+    made = bundle.make(tmp_path / "out", VERSION, ARCH, wheels, lock, ui)
+    dest = bundle.install(made, tmp_path / "rel" / "entry", VERSION, ARCH)
+    assert not any((p / "web" / "VERSION").is_file() for p in tmp_path.parents), "no root above"
+    # As workers.command starts it: -I -S, its own site/ first; this checkout's dependencies
+    # after it, standing in for the wheels the bundle would hold.
+    boot = (
+        "import sys; sys.path.insert(0, sys.argv[1]); sys.path.append(sys.argv[2]); "
+        "import moolakata.links.worker; from moolakata import paths, words; "
+        "print(paths.version(), words.known('notice.inbox-full'))"
+    )
+    deps = sysconfig.get_paths()["purelib"]
+    r = subprocess.run(
+        [sys.executable, "-I", "-S", "-c", boot, str(dest / "site"), deps],
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+        timeout=120,
+    )
+    assert (r.returncode, r.stdout.split()) == (0, [VERSION, "True"]), r.stderr[-2000:]
+
+
+def test_a_bundle_of_format_1_is_installed_as_it_was_made_and_one_of_2_needs_its_messages(
+    tmp_path,
+):
+    """S11.10.5: a release however old is drawn, so a bundle made before it carried the message
+    file (format 1) is installed, its build id checked as it was made; one of format 2 without
+    its message file is refused."""
+    wheels, lock, ui = _inputs(tmp_path)
+    made = bundle.make(tmp_path / "out", VERSION, ARCH, wheels, lock, ui)
+
+    def old(members):
+        out = []
+        for m, data in members:
+            if m.name == bundle.MANIFEST:
+                said = json.loads(data)
+                said["format"] = 1
+                said["build"] = bundle.build_id(said["commit"], lock.read_bytes(), ui)
+                data = json.dumps(said).encode()
+            if m.name != bundle.MESSAGES:
+                out.append((m, data))
+        return out
+
+    dest = bundle.install(
+        _retar(made, tmp_path / "old.tar", old), tmp_path / "rel" / "old", VERSION, ARCH
+    )
+    assert (dest / "web" / "VERSION").read_text().strip() == VERSION, "its root, all the same"
+    assert not (dest / "messages").exists()
+    bare = _retar(
+        made, tmp_path / "bare.tar", lambda ms: [(m, d) for m, d in ms if m.name != bundle.MESSAGES]
+    )
+    with pytest.raises(bundle.BundleError) as e:
+        bundle.install(bare, tmp_path / "rel" / "bare", VERSION, ARCH)
+    assert e.value.code == "reason.bundle-messages-missing"
+
+
 def test_a_bundle_needs_moolakatas_own_wheel(tmp_path):
     wheels, lock, ui = _inputs(tmp_path)
     for p in wheels.glob("moolakata-*"):
@@ -609,10 +685,14 @@ def test_a_background_fetch_runs_once_and_keeps_why_it_failed(server, courier):
 
 
 def test_the_build_id_is_the_releases_inputs_the_same_on_every_architecture(tmp_path, capsys):
-    """S17.10.2: the SHA-256 of the release's source commit, its lock file and its pages, which
-    every architecture's bundle of one checkout names alike, though their wheels differ; any
-    other input makes another. The image built with it records the one its bundle names."""
+    """S17.10.2: the SHA-256 of the release's source commit, its lock file, its pages and its
+    message file, which every architecture's bundle of one checkout names alike, though their
+    wheels differ; any other input makes another. The image built with it records the one its
+    bundle names."""
+    from moolakata import paths
+
     wheels, lock, ui = _inputs(tmp_path)
+    words = (paths.ROOT / bundle.MESSAGES).read_bytes()
     commit = "c0ffee" * 6 + "abcd"
     amd = bundle.make(tmp_path / "a", VERSION, "amd64", wheels, lock, ui, commit)
     (wheels / "moolakata-1.6.0-py3-none-any.whl").write_bytes(b"another architecture's")
@@ -621,7 +701,7 @@ def test_the_build_id_is_the_releases_inputs_the_same_on_every_architecture(tmp_
     assert (
         bundle.build_of(amd)
         == bundle.build_of(arm)
-        == bundle.build_id(commit, lock.read_bytes(), ui)
+        == bundle.build_id(commit, lock.read_bytes(), ui, words)
     )
     assert bundle.manifest_of(amd)["commit"] == commit
     assert bundle.main(["build", str(amd)]) == 0
@@ -632,14 +712,18 @@ def test_the_build_id_is_the_releases_inputs_the_same_on_every_architecture(tmp_
     pages = {
         p.relative_to(ui).as_posix(): bundle.sha256_of(p) for p in ui.rglob("*") if p.is_file()
     }
-    same = bundle.build_id(commit, lock.read_bytes(), pages)
+    same = bundle.build_id(commit, lock.read_bytes(), pages, words)
     assert same == bundle.build_of(amd), "its pages by their hashes, as an install reads them"
     others = {
-        bundle.build_id("", lock.read_bytes(), ui),
-        bundle.build_id(commit, lock.read_bytes() + b"\n", ui),
-        bundle.build_id(commit, lock.read_bytes(), {**pages, "extra.txt": "0" * 64}),
+        bundle.build_id("", lock.read_bytes(), ui, words),
+        bundle.build_id(commit, lock.read_bytes() + b"\n", ui, words),
+        bundle.build_id(commit, lock.read_bytes(), {**pages, "extra.txt": "0" * 64}, words),
+        bundle.build_id(commit, lock.read_bytes(), pages, words + b"\n"),
+        bundle.build_id(commit, lock.read_bytes(), pages),
     }
-    assert same not in others and len(others) == 3, "another commit, lock or page: another build"
+    assert same not in others and len(others) == 5, (
+        "another commit, lock, page or message file, or none: another build"
+    )
     with pytest.raises(bundle.BundleError) as e:
         bundle.build_id("not a commit", b"", {})
     assert e.value.code == "reason.bundle-commit"

@@ -252,13 +252,13 @@ def test_a_value_in_its_setting_is_kept_as_settings_shows_it(key, value, kept):
 
 
 # The timings (S16.3, S16.9, S16.16): each held in whole minutes, typed and shown as a
-# duration (S12.13), its range's ends named as durations.
+# duration (S12.13), its range's ends said as durations in words.
 TIMINGS = [
-    ("sessionIdleMinutes", 480, 60, 10080, "1h", "1w"),
-    ("sessionAbsoluteMinutes", 43200, 1440, 524160, "1d", "52w"),
-    ("lockoutMinutes", 15, 1, 1440, "1m", "1d"),
-    ("linkReleaseMinutes", 60, 5, 1440, "5m", "1d"),
-    ("alertSourceMinutes", 2880, 60, 20160, "1h", "2w"),
+    ("sessionIdleMinutes", 480, 60, 10080, "1 hour", "1 week"),
+    ("sessionAbsoluteMinutes", 43200, 1440, 524160, "1 day", "52 weeks"),
+    ("lockoutMinutes", 15, 1, 1440, "1 minute", "1 day"),
+    ("linkReleaseMinutes", 60, 5, 1440, "5 minutes", "1 day"),
+    ("alertSourceMinutes", 2880, 60, 20160, "1 hour", "2 weeks"),
 ]
 
 
@@ -281,9 +281,9 @@ def test_a_timing_is_minutes_in_its_range(key, default, lo, hi, least, most):
         assert (p.status, p.code, p.values) == (422, code, values)
         [error] = p.errors
         assert (error.field, error.code, error.values) == (key, code, values)
-    # Its ends said as a duration is typed (S12.13)
-    assert msg.text("setting-duration-too-small", {"least": lo * 60}).endswith(least)
-    assert msg.text("setting-duration-too-large", {"most": hi * 60}).endswith(most)
+    # The words are the point here: its ends said in words (S12.13)
+    assert msg.text("setting-duration-too-small", {"least": lo * 60}).endswith(f" {least}")
+    assert msg.text("setting-duration-too-large", {"most": hi * 60}).endswith(f" {most}")
 
 
 def test_the_timings_in_hours_and_days_are_gone():
@@ -317,7 +317,7 @@ def test_a_timing_takes_both_ends_and_its_steps_and_names_what_it_missed_as_dura
     assert refusal(check, 1441) == ("setting-duration-too-large", {"most": 86400})
     assert refusal(check, 20) == ("setting-duration-not-in-steps", {"each": 900})
     assert msg.text("setting-duration-not-in-steps", {"each": 900}) == (
-        "Value must be in steps of 15m"
+        "Value must be in steps of 15 minutes"
     )
     for value in (True, False, 30.0, "30m", None):
         assert refusal(check, value) == ("setting-duration-invalid", {}), value

@@ -49,6 +49,8 @@ class CopyState(Model):
     unlockedBy: str | None
     unlockedAt: dt.datetime | None
     locksInSeconds: int | None
+    # How long it stays unlocked with nobody viewing it (S11.9.4.5, S16.9), while it is.
+    locksAfterSeconds: int | None = None
     # The source's release, what's missing while no worker can run it (S12.10.6), and the
     # notice for one more than 12 months old, which is still shown (S11.10.5).
     release: str | None = None
@@ -175,7 +177,8 @@ def _state(srv, s, c: Caller, link_id: str) -> CopyState:
 
     o = srv.copies.get(link_id, for_person=False)
     who = s.get(User, o.by) if o else None
-    left = srv.copies.locks_in(link_id, settings.get(s, "linkReleaseMinutes"))
+    after = settings.get(s, "linkReleaseMinutes")
+    left = srv.copies.locks_in(link_id, after)
     r = workers.release(srv, link)
     return CopyState(
         release=r.version,
@@ -197,6 +200,7 @@ def _state(srv, s, c: Caller, link_id: str) -> CopyState:
         unlockedBy=who.displayName if who else None,
         unlockedAt=o.at if o else None,
         locksInSeconds=int(left) if left is not None else None,
+        locksAfterSeconds=after * 60 if left is not None else None,
     )
 
 

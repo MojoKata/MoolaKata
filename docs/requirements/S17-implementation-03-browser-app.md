@@ -307,10 +307,9 @@
        project's own types, `{a, money}` (with the styles `whole`, `signed` and `signed-whole`),
        `{d, date}` (with `month`, *Oct 2026*, and `day`, *Oct 14*), `{l, list}`, entries each
        a code and its values (*2024 by +$5.00 and 2025 by −$7.00*, or with `semicolon`),
-       `{s, duration}`, seconds in words by the largest unit that counts them at least twice
-       (*45 seconds*, *90 minutes*, *2 hours*, *3 days*; with `typed`, as S12.13 types one:
-       *1w 2d*), and `{p, percent}`, a fraction as a whole percent (*40%*), are written alike
-       by both; a template writes each value in one type and style, in every case of a plural
+       `{s, duration}`, seconds in words exactly, in whole units largest first (*45 seconds*,
+       *1 hour 30 minutes*, *2 days 4 hours*, *52 weeks*, S12.13.1), and `{p, percent}`, a
+       fraction as a whole percent (*40%*), are written alike by both; a template writes each value in one type and style, in every case of a plural
        or select, and a table that does not is refused when it loads. A reason a message names
        (why a release could not be fetched, why a host is refused, why a price source failed)
        is a list of one entry, so its words are the

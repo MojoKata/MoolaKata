@@ -94,9 +94,15 @@ def _keep(a: Alert, cause: Cause) -> None:
 
 
 def _ago(delta: dt.timedelta) -> int:
-    """How long something has failed, as a duration's value: its whole seconds, said in words
-    by the table's `duration` type (S17.3.11)."""
-    return int(delta.total_seconds())
+    """How long something has failed, as a duration's value: its whole seconds counted down to
+    the largest unit that counts it at least twice (whole days from 2 days, whole hours from 2
+    hours), so a title stays short (*not reached for 2 days*, S12.11.1.1), said exactly by the
+    table's `duration` type (S17.3.11): *1 day 23 hours*."""
+    s = int(delta.total_seconds())
+    for size in (86400, 3600, 60):
+        if s >= 2 * size:
+            return s - s % size
+    return s
 
 
 def _quoted(row, name: str, instead: str = "") -> list:

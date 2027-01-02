@@ -70,11 +70,12 @@
        of the link, which name kinds, owners and counts, never an item's name.
     6. **Can't show yet**: while no worker can run the source's release (S11.10.4), the
        window shows only the household's name and avatar, its sync line (at the inbox's cap,
-       *synced 2 days ago · inbox full: version 1.6.0 is not here: upload it, or turn on
-       downloads, in Settings › Linked Servers*, S11.9.5.5) and what is missing, whole, one
-       problem and its one action: *doe-parents runs version 1.6.0, which this server does not
-       have: upload it, or turn on downloads, in Settings › Linked Servers.*, or another of
-       S11.10.4's (*doe-parents reports no build: upload its build in Releases and choose it
-       from its version's (missing) menu.*). A source
-       on a release more than 12 months old is shown, with a notice under the header strip:
-       *doe-parents runs version 1.2 from March 2025: ask them to update* (S11.10.5).
+       *synced 2 days ago · inbox full: version 1.6.0 is not here (upload it, or turn on
+       downloads, in Settings › Linked Servers)*, S11.9.5.5) and what is missing, whole, one
+       problem and its one action: *Copy not drawn: doe-parents runs version 1.6.0, which this
+       server does not have (upload it, or turn on downloads, in Settings › Linked Servers)*,
+       or another of S11.10.4's (*Copy not drawn: doe-parents reports no build (upload its
+       build in Releases and choose it from its version's (missing) menu)*). A source on a
+       release more than 12 months old is shown, with a notice under the header strip: *Copy
+       drawn by an old release: doe-parents runs version 1.2 from March 2025 (ask them to
+       update)* (S11.10.5).

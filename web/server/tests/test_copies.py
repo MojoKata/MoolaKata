@@ -76,6 +76,7 @@ def test_an_admin_makes_the_words_and_a_named_person_unlocks_with_them(server, s
     assert r.status_code == 200, r.text
     st = r.json()
     assert not st["household"]["locked"] and st["unlockedBy"] and st["locksInSeconds"] > 3500
+    assert st["locksAfterSeconds"] == 3600, "Release linked keys after, as the window says it"
     copy_engine(server, link_id)  # opened, as its worker opens it
     assert not path.read_bytes().startswith(b"SQLite format 3"), "written under its key"
     with pytest.raises(sqlite3.DatabaseError):

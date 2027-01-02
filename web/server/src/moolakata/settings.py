@@ -66,7 +66,8 @@ def _int(lo: int, hi: int) -> Callable[[Any], int]:
 
 def _minutes(lo: int, hi: int, step: int = 1) -> Callable[[Any], int]:
     """A length of time (S12.13), held in whole minutes: typed and shown as a duration, so its
-    range's ends, and the steps it is taken in, are named as durations (*At most 1w.*)."""
+    range's ends, and the steps it is taken in, are said as durations in words (*Value must
+    be at most 1 week*)."""
 
     def check(v: Any) -> int:
         if isinstance(v, bool) or not isinstance(v, int):

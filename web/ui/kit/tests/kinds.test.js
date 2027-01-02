@@ -34,7 +34,8 @@ Deno.test('each kind takes its own characters, and says which', () => {
   equal(['5.875%', '5'].map((t) => at('percent', t)), [true, true]);
   equal(['1', '.', '-'].map((t) => at('count', t)), [true, false, false]);
   equal(['2w 3d', '4H', '90m'].map((t) => at('duration', t)), [true, true, true]);
-  equal(['x', '1.5', '-'].map((t) => at('duration', t)), [false, false, false]);
+  equal(['1 hour', '2 weeks, 3 days and 4h'].map((t) => at('duration', t)), [true, true]);
+  equal(['1.5', '-', '%'].map((t) => at('duration', t)), [false, false, false]);
   equal(['https://x.com/a?b=1', ' ', 'a b'].map((t) => at('url', t)), [true, false, false]);
   equal(['anything at all, $1 -2%'].map((t) => at('text', t)), [true]);
   equal(at('nonsense-kind', '¿?'), true, 'an unknown kind takes anything');
@@ -48,7 +49,7 @@ Deno.test('each kind takes its own characters, and says which', () => {
   );
   equal(
     says(KINDS.duration, none),
-    msg.text('value-chars-not-allowed', { allowed: 'digits, w, d, h, m and spaces' }),
+    msg.text('value-chars-not-allowed', { allowed: 'digits, letters, commas and spaces' }),
   );
   equal(says(KINDS.url, none), msg.text('chars-no-spaces'));
   equal(says(KINDS.text, none), '');
@@ -103,6 +104,7 @@ Deno.test('the whole value is checked: its form, then its bounds; a blank never'
   equal(['1', '0042'].map((t) => at('count', t)), [null, null]);
   equal(at('count', '1.5'), msg.text('whole-unread'));
   equal(at('duration', '2w 3d'), null);
+  equal(at('duration', '2 weeks, 3 days'), null);
   truthy(at('duration', '3d 2w'), 'a duration read as S12.13 says');
   truthy(at('duration', 'd'));
   equal(at('text', 'anything'), null);
@@ -156,10 +158,16 @@ Deno.test('a duration is bounded by durations, by its length however it is typed
     null,
     null,
   ]);
-  equal(check(span, b, '59m'), msg.text('value-below-min', { min: '1h' }));
-  equal(check(span, b, '1w 1m'), msg.text('value-above-max', { max: '1w' }));
+  equal(check(span, b, '1 hour'), null, 'however it is typed');
+  // Said in words, as the server's settings refuse them (S12.13).
+  equal(check(span, b, '59m'), msg.text('setting-duration-too-small', { least: 3600 }));
+  equal(check(span, b, '1w 1m'), msg.text('setting-duration-too-large', { most: 604800 }));
+  equal(check(span, b, '59m'), 'Value must be at least 1 hour');
   equal(check(span, b, '8x'), msg.text('duration-unit-unknown', { unit: 'x' }), 'its form first');
-  equal(check(span, { atMost: '2d' }, '49h'), msg.text('value-above-max', { max: '2d' }));
+  equal(
+    check(span, { atMost: '2d' }, '49h'),
+    msg.text('setting-duration-too-large', { most: 172800 }),
+  );
   equal(check(span, b, ''), null, 'a blank is refused at Save, never marked');
 });
 

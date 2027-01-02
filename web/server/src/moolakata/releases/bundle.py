@@ -7,10 +7,12 @@ manifest.json          its version, architecture, Python, source commit and buil
 requirements.txt       the lock file, exported with hashes: every dependency, pinned
 wheels/<name>.whl      MoolaKata's own wheel and every dependency's, for that architecture
 ui/…                   the release's pages, as its image serves them
+messages/messages.json the one message file its code words everything by (S17.3.11)
 ```
 
 The release's **build id** (S11.10.2, S17.10.2) is the SHA-256 of its inputs, which are the same
-on every architecture: its source commit, its lock file and its pages (`build_id`). It is what
+on every architecture: its source commit, its lock file, its pages and its message file
+(`build_id`). It is what
 a link names a release's build by, written into every architecture's bundle and image, so a
 source on arm64 and a server on amd64 name one release's build alike. A bundle's own files hold
 all of its inputs but the commit, which its manifest names, so `install` works the id out again
@@ -18,7 +20,10 @@ and refuses a bundle whose manifest claims another.
 
 `make` builds it (the release workflow, through `python -m moolakata.releases.bundle`); `install`
 puts a bundle already checked against its attestation (`attest.py`) in a folder of its own:
-each wheel unpacked into `site/`, the pages into `ui/`, nothing run on the way in. Every member
+each wheel unpacked into `site/`, the pages into `ui/`, the message file into `messages/` and the
+release's version into `web/VERSION`, the repository's layout that the code finds its root by
+(`paths.root_of`), nothing run on the way in. A bundle of format 1, made before it carried the
+message file, is installed and its build id checked as it was made. Every member
 is checked first: no path out of the folder, nothing the manifest doesn't list, each wheel by its
 hash, the build id by its inputs, and the bundle's architecture and Python this machine's."""
 
@@ -38,7 +43,11 @@ from ..said import Reason
 
 MANIFEST = "manifest.json"
 LOCK = "requirements.txt"
-FORMAT = 1
+MESSAGES = "messages/messages.json"
+# 2: the bundle carries the message file, one of its build id's inputs. 1, a release's before it,
+# is still installed (S11.10.5: however old).
+FORMAT = 2
+FORMATS = (1, 2)
 MAX_MEMBERS = 20_000
 MAX_BYTES = 2 * 1024 * 1024 * 1024  # what a bundle unpacks to, at most
 
@@ -69,11 +78,13 @@ def _add(tar: tarfile.TarFile, name: str, data: bytes) -> None:
 COMMIT = re.compile(r"[0-9a-f]{0,64}")  # a git commit's id, or none for a build that knows none
 
 
-def build_id(commit: str, lock: bytes, pages: dict[str, str] | Path) -> str:
+def build_id(
+    commit: str, lock: bytes, pages: dict[str, str] | Path, messages: bytes | None = None
+) -> str:
     """A release's build id (S17.10.2): the SHA-256 of its inputs, its source `commit`, its
-    `lock` file's bytes and its pages (a folder, or each page's SHA-256 by its path in it),
-    each named in a fixed order, so every architecture's build of one checkout names the same
-    id and any other checkout another."""
+    `lock` file's bytes, its pages (a folder, or each page's SHA-256 by its path in it) and its
+    message file's bytes (none for a bundle of format 1), each named in a fixed order, so every
+    architecture's build of one checkout names the same id and any other checkout another."""
     if not COMMIT.fullmatch(commit):
         raise BundleError("reason.bundle-commit")
     if isinstance(pages, Path):
@@ -85,6 +96,8 @@ def build_id(commit: str, lock: bytes, pages: dict[str, str] | Path) -> str:
     h.update(f"lock {hashlib.sha256(lock).hexdigest()}\n".encode())
     for name in sorted(pages):
         h.update(f"page {pages[name]} {name}\n".encode())
+    if messages is not None:
+        h.update(f"messages {hashlib.sha256(messages).hexdigest()}\n".encode())
     return h.hexdigest()
 
 
@@ -96,12 +109,17 @@ def make(
     lock: Path,
     ui: Path,
     commit: str = "",
+    messages: Path | None = None,
 ) -> Path:
     """The bundle for one architecture, from the wheels downloaded for it, the lock they came
-    from, the release's pages and the commit they were built from, its build id worked out from
-    those (`build_id`); written as `out/<bundle name>`. Every member is written in order with no
-    time or owner, so the same inputs make the same bytes."""
+    from, the release's pages, its message file (this checkout's unless given) and the commit
+    they were built from, its build id worked out from those (`build_id`); written as
+    `out/<bundle name>`. Every member is written in order with no time or owner, so the same
+    inputs make the same bytes."""
+    from .. import paths
     from . import bundle_name
+
+    words = (messages or paths.ROOT / MESSAGES).read_bytes()
 
     listed = sorted(wheels.glob("*.whl"))
     if not any(p.name.startswith("moolakata-") for p in listed):
@@ -112,7 +130,7 @@ def make(
         "arch": arch,
         "python": python_tag(),
         "commit": commit,
-        "build": build_id(commit, lock.read_bytes(), ui),
+        "build": build_id(commit, lock.read_bytes(), ui, words),
         "wheels": [{"name": p.name, "sha256": sha256_of(p)} for p in listed],
     }
     out.mkdir(parents=True, exist_ok=True)
@@ -125,6 +143,7 @@ def make(
         for p in sorted(ui.rglob("*")):
             if p.is_file():
                 _add(tar, f"ui/{p.relative_to(ui).as_posix()}", p.read_bytes())
+        _add(tar, MESSAGES, words)
     return path
 
 
@@ -143,7 +162,7 @@ def _read_manifest(tar: tarfile.TarFile) -> dict:
         manifest = None
     if (
         not isinstance(manifest, dict)
-        or manifest.get("format") != FORMAT
+        or manifest.get("format") not in FORMATS
         or build_named(manifest.get("build")) is None
         or not isinstance(manifest.get("commit"), str)
     ):
@@ -218,7 +237,8 @@ def install(path: Path, dest: Path, version: str, arch: str) -> Path:
             manifest = _manifest(tar, version, arch)
             wanted = {w.get("name"): w.get("sha256") for w in manifest["wheels"]}
             seen: set[str] = set()
-            lock, pages = b"", {}
+            lock, pages, words = b"", {}, None
+            carries = manifest["format"] >= 2  # the message file (FORMAT)
             for m in members:
                 if not _safe(m.name) or not (m.isfile() or m.isdir()):
                     raise BundleError("reason.bundle-outside")
@@ -229,6 +249,11 @@ def install(path: Path, dest: Path, version: str, arch: str) -> Path:
                 data = f.read() if f else b""
                 if m.name == LOCK:
                     lock = data
+                elif m.name == MESSAGES and carries:
+                    words = data
+                    target = staging / MESSAGES
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(data)
                 elif top == "wheels" and rest in wanted:
                     if hashlib.sha256(data).hexdigest() != wanted[rest]:
                         raise BundleError("reason.bundle-wheel-other", wheel=rest)
@@ -243,12 +268,17 @@ def install(path: Path, dest: Path, version: str, arch: str) -> Path:
                     raise BundleError("reason.bundle-unlisted", file=m.name)
             if seen != set(wanted):
                 raise BundleError("reason.bundle-wheel-missing")
+            if carries and words is None:
+                raise BundleError("reason.bundle-messages-missing")
             # The build id its manifest claims, from the inputs it holds (S17.10.2): a link
             # matches a source by it, so a bundle never names another build's.
-            if build_id(manifest["commit"], lock, pages) != manifest["build"]:
+            if build_id(manifest["commit"], lock, pages, words) != manifest["build"]:
                 raise BundleError("reason.bundle-build-id")
             if not (staging / "site" / "moolakata").is_dir():
                 raise BundleError("reason.bundle-own-wheel")
+        # Its root, as the code finds it (paths.root_of): the folder holding web/VERSION.
+        (staging / "web").mkdir(parents=True, exist_ok=True)
+        (staging / "web" / "VERSION").write_text(f"{manifest['version']}\n")
         (staging / "installed.json").write_text(json.dumps(manifest, sort_keys=True))
         shutil.rmtree(dest, ignore_errors=True)
         os.replace(staging, dest)

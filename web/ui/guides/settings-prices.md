@@ -62,8 +62,8 @@ Eastern by default.
 
 How often the instruments on Watchlists are quoted through the day, by the enabled sources that
 need no key: stocks and ETFs while the US market is open and once after it closes, coins at any
-hour. A duration such as `2h` or `45m`, in steps of 15 minutes, from `15m` to `1d`; `2h` by
-default. Nothing else is quoted: holdings and charts stay on daily closes.
+hour. A duration such as `2h`, `45 minutes` or `1 hour 30 minutes`, in steps of 15 minutes,
+from `15m` to `1d`; `2h` by default. Nothing else is quoted: holdings and charts stay on daily closes.
 
 ## Refresh Prices
 
