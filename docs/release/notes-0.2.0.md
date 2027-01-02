@@ -50,14 +50,21 @@ bugs it found fixed.
   must be at most 10", "Name is required"); every problem is shown at once. An action that
   fails or is refused says what, why, and what can be done about it ("Category not deleted: it
   is in use (an admin can merge it into another category)"). Courier's and the Connector's
-  pages and commands speak the same way.
+  refusals speak the same way, and a linked window's notices say what to do about them.
 - A save that needs answers first asks its questions one at a time, each its own dialog.
+- Durations read in words ("1 hour 30 minutes"), and a duration field takes them as people
+  type them: "90m", "1 hr 30 min", "2 weeks, 3 days".
 - Alerts and Activity's entries are worded the same way.
 - A screen, tab, dialog or menu that could not load (a dropped connection) says so in its
   place, with **Reload**.
 - An account's tabs load when opened, so its page opens sooner.
 - "Today" is the user's own, in their time zone: a filing, an account's closing date or a
   balance's date later than that is refused.
+
+### People
+
+- A person has one birth date, optional, and **Notes** of their own, in Profile, the person
+  dialog and their page.
 
 ### The glide path ([#671](https://github.com/MojoKata/MoolaKata/issues/671))
 
@@ -88,9 +95,11 @@ libraries (2.38.1-5+deb12u4), PAM (1.5.2-6+deb12u3), `login` and `passwd`
 
 ### Every pull request since 0.1.0
 
-*Completed before the tag:* the five pull requests that follow #1077, each added at the top
-of this list as it lands.
-
+- A screen builds no sentences of its own, a percent takes places, and the first screen may reach 180 KB (5 of 5) (#1082)
+- A linked window's notices say what to do, durations read in English and parse as people type them, and a linked copy's worker starts from its bundle (4 of 5) (#1081)
+- Every program's words come from one message file, the browser's generated from it, and tests read codes, never a log's words (3 of 5) (#1080)
+- A person has one birth date and notes, alerts quote by code, and the server, Courier and the Connector speak only to their own release (2 of 5) (#1079)
+- A screen's first paint may reach 300 KB, the 73 and 75 RMD ages cite the IRS's 2024 rules, and the mockup draws the RMD card (1 of 5) (#1078)
 - Release 0.2.0: the version, the documents checked against what changed, and the past returns matched to their source (15 of 15) (#1077)
 - The stack's unreached lines are tested, a save's question is asked once, and a screen whose module didn't load says so (14 of 15) (#1076)
 - Each tax year ships its own RMD rules, and says whether its RMDs are waived, as 2020's were (13 of 15) (#1075)
@@ -358,11 +367,10 @@ Courier take the server's version, Courier's tag changed with the server's every
 
 ## Compatibility
 
-- **Server and Courier**: always the same version; installed together they pair by
-  themselves at the first unlock, and a Courier installed apart pairs on its page (Courier
-  protocol 1).
-- **Server and connector**: both at 0.2.0 (connector protocol 2). A connector at another
-  protocol is refused, the refusal naming the one the server speaks.
+- **Server, Courier and connector**: always the same release, updated together. Each call
+  names its release, and one of another release is refused, the refusal naming both and which
+  to update. Installed together, the server and Courier pair by themselves at the first
+  unlock; a Courier installed apart pairs on its page.
 - **Linked servers**: both at 0.2.0 or later (link protocol 1). Each draws the other's copy
   with a worker of the other's published release, downloaded through Courier from that
   release on GitHub or uploaded with Upload Release…; a source on the receiver's own release
