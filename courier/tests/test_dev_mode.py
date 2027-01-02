@@ -43,9 +43,15 @@ def test_a_checkout_without_courier_runs_without_one(server, monkeypatch, tmp_pa
     assert server.courier_process is None
 
 
-def test_a_courier_that_does_not_come_up_is_logged_and_left(server, monkeypatch, caplog):
+def test_a_courier_that_does_not_come_up_is_left_and_the_server_runs_without_it(
+    server, monkeypatch, admin_client
+):
+    # Its log line is for a person, held to no words (S17.3.11): the state it leaves is read.
     monkeypatch.setattr(dev_courier, "START_SECONDS", 0.3)
     monkeypatch.setattr(dev_courier.sys, "executable", "/bin/true")
     dev_courier.start(server)
-    assert "did not start" in caplog.text
+    with server.db.read(unscoped="test") as s:
+        assert manage.paired(s) is None
+    assert admin_client.get("/ui/api/settings/courier").json()["state"] != "paired"
     dev_courier.stop(server)
+    assert getattr(server, "courier_process", None) is None

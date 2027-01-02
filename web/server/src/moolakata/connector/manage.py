@@ -482,10 +482,9 @@ def apply_locked(srv, row: Connector, version: str | None, address: str | None =
     return {"ok": True}
 
 
-# Every state a Connection reports, by the server's code for the connector's (protocol §4.2):
-# the `connection.` family's (words.FAMILIES), the connector's words in the server's table, a
-# test holding the two alike. A problem the connector reports has no family there, and takes
-# this one here; a state it reports is of that family already.
+# Every state a Connection reports (protocol §4.2): a code of the `connection.` family
+# (words.FAMILIES), one entry of the message file both programs say it by (S17.3.11), a test
+# holding this list to the connector's.
 REPORTED = frozenset({
     "connection.credentials-received", "connection.credentials-waited",
     "connection.credentials-host-changed", "connection.box-connector-other",
@@ -508,7 +507,8 @@ VALUE_MOST = 300  # a value's text, as a report may carry it: outside words are 
 
 
 def ours_of(code: str) -> str:
-    """The server's code for a state the connector reports by its own code."""
+    """The server's code for a state the connector reports: its own, of the `connection.`
+    family."""
     return "connection." + code.removeprefix("connection.")
 
 

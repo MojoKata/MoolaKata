@@ -21,6 +21,7 @@ from edits import (
     saved,
     share,
 )
+from kept_words import told
 from sqlalchemy import select
 from test_accounts import add, new_account
 from test_giving import T0, _cat, org
@@ -1188,7 +1189,7 @@ def test_shares_given_leave_as_shares_out_to_whom_they_were_given_by_the_method_
 
 def _basis_missing(c) -> list[tuple]:
     attention = c.get("/ui/api/dashboard").json()["attention"]
-    return [(plain(a["text"]), a["count"]) for a in attention if a["kind"] == "basis-missing"]
+    return [(told(a["text"]), a["count"]) for a in attention if a["kind"] == "basis-missing"]
 
 
 def test_shares_into_a_fund_arrive_as_shares_in_from_their_account_with_the_lots_basis(jane):
@@ -1220,7 +1221,7 @@ def test_shares_into_a_fund_arrive_as_shares_in_from_their_account_with_the_lots
     assert (d["basis"], d["amount"]) == (None, "140.00")
     out = jane.get(f"/ui/api/transactions/{d['transactionId']}").json()
     assert jane.get(f"/ui/api/transactions/{out['transferId']}").json()["costBasis"] is None
-    assert _basis_missing(jane) == [("2 lots without a cost basis", 2)]
+    assert _basis_missing(jane) == [(("headline.basis-missing", {"n": 2}), 2)]
 
 
 def test_a_gift_of_shares_to_an_organization_names_no_fund(jane):

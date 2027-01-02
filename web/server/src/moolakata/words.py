@@ -1,9 +1,11 @@
 """A message's words (requirements S17.3.11): made only here, by the formatter (messages.py,
-copied from agents/ at its pin) from the message table: the codes the browser refuses with
-itself, which it reads too (`web/ui/kit/messages.json`), and the rest beside this module
-(`messages.json`). A call site names a code and its values; the words of a problem are made
-where it becomes its answer (errors.problem_body), which carries them in pieces too (`wire_parts`),
-so the browser draws a refusal without loading the server's templates (S17.3.4).
+copied from agents/ at its pin) from the message table, one file for the server, Courier, the
+Connector and the browser (`messages/messages.json` at the repository's root, and the image's):
+the server's codes are those with no program's prefix. A call site names a code and its values;
+the words of a problem are made where it becomes its answer (errors.problem_body), which carries
+them in pieces too (`wire_parts`), so the browser draws a refusal without loading the server's
+templates (S17.3.4): it loads only the codes it names itself (`web/ui/kit/messages.json`, made
+from the file by `web/dev.sh codegen`).
 
 The project's own types, written alike by the browser's `kit/words.js` (S12.3, S12.4):
     {a, money}               $1,234.50, a loss with its minus: −$1,234.50
@@ -34,8 +36,11 @@ from typing import Any
 from . import duration, money, paths
 from .messages import Messages, format_template, parse
 
-# The browser's own codes, then the server's: one table in two files, no code in both.
-TABLE_FILES = (paths.UI / "kit" / "messages.json", paths.PACKAGE / "messages.json")
+# The one message file of the four programs (S17.3.11).
+TABLE_FILE = paths.ROOT / "messages" / "messages.json"
+# A code only one program says, in other words than another's code of that name, takes that
+# program's prefix; the server's codes take none.
+PROGRAMS = ("courier", "connector")
 
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 MONEY_STYLES = (None, "whole", "signed", "signed-whole")
@@ -136,17 +141,15 @@ TYPES = {
 }
 
 
+def own(messages: dict[str, str]) -> dict[str, str]:
+    """The server's codes of the file: those with no program's prefix."""
+    return {c: t for c, t in messages.items() if c.partition(".")[0] not in PROGRAMS}
+
+
 def _load() -> tuple[dict[str, str], Messages]:
-    table: dict[str, str] = {}
-    tags: set[str] = set()
-    for f in TABLE_FILES:
-        data = json.loads(f.read_text())
-        both = table.keys() & data["messages"].keys()
-        if both:
-            raise ValueError(f"{sorted(both)} in both of the table's files")
-        table |= data["messages"]
-        tags |= set(data.get("tags", ()))
-    return table, Messages(table, types=TYPES, tags=tags)
+    data = json.loads(TABLE_FILE.read_text())
+    table = own(data["messages"])
+    return table, Messages(table, types=TYPES, tags=data.get("tags", ()))
 
 
 TABLE, MESSAGES = _load()
@@ -231,14 +234,16 @@ FAMILIES = {
     "activity": "an Activity entry's sentence (S10.8)",
     "alert": "an alert's title or about (S12.11)",
     "answer": "an answer a question offers, as its button reads (S13.8.11.5)",
-    "connection": "a Connection's state, in the Connector's words or the server's own (S18)",
+    "connection": "a Connection's state, as the Connector reports it or the server says it (S18)",
     "entry": "a value's words or a list's entry, said inside another message",
     "headline": "a headline naming figures: a projection's, a loan's, the Dashboard's (S12.3)",
     "label": "a screen's own words around a value: a row's label, a line under a figure (S12.3)",
+    "mail": "an email's sentence, Courier's (S19.7.3)",
     "note": "a note beside figures: a tax panel's, a projection's, a plan's, an import's",
     "notice": "a linked server's release notice and its window's inbox (S11.10)",
     "question": "a question a change asks before it is made (S13.8.11.5)",
     "reason": "a cause another message names, an entry of its `{why, list}`",
+    "result": "what a command of Courier's or the Connector's did, as it prints it (S17.3.11)",
     "state": "a thing's state as a screen shows it: Courier's, a wallet's sync, a price source's",
 }
 STATEMENTS = tuple(f"{f}." for f in FAMILIES)

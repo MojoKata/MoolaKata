@@ -168,7 +168,9 @@ def test_the_commands_reach_the_running_courier(running, capsys):
     assert main.main(["status"]) == 0
     out = capsys.readouterr().out
     said = {"version": VERSION, "state": "unpaired", "locked": "yes"}
-    assert out.splitlines()[0] == texts.text("command.status-line", said) and "MoolaKata" not in out
+    assert (
+        out.splitlines()[0] == texts.text("result.courier-status", said) and "MoolaKata" not in out
+    )
     # No command pairs it: its page or the folder it shares with the server does (S19.5.2).
     with pytest.raises(SystemExit):
         main.main(["pair", server.code])
@@ -181,7 +183,7 @@ def test_the_commands_reach_the_running_courier(running, capsys):
     assert main.main(["status"]) == 0
     out = capsys.readouterr().out
     said |= {"state": "paired", "locked": "no"}
-    assert out.splitlines()[0] == texts.text("command.status-line", said) and "prices: ok" in out
+    assert out.splitlines()[0] == texts.text("result.courier-status", said) and "prices: ok" in out
     assert texts.text("status-key-wrong") in out
     # Its fields for a script, whatever the table's words.
     assert main.main(["status", "--json"]) == 0
@@ -189,11 +191,11 @@ def test_the_commands_reach_the_running_courier(running, capsys):
     assert (got["state"], got["locked"], got["wrongKey"]) == ("paired", False, True)
     assert got["fingerprint"] and got["server"] and got["jobs"]["prices"]["outcome"] == "ok"
     assert main.main(["lock"]) == 0 and running.store.open is False
-    assert capsys.readouterr().out == texts.text("command.locked") + "\n"
+    assert capsys.readouterr().out == texts.text("result.courier-locked") + "\n"
     assert main.main(["reset"]) == 1
     assert capsys.readouterr().err == texts.text("reset-busy") + "\n"
     assert main.main(["unpair"]) == 0
-    assert capsys.readouterr().out == texts.text("command.unpaired") + "\n"
+    assert capsys.readouterr().out == texts.text("result.courier-unpaired") + "\n"
     assert main.main(["unpair"]) == 0
     assert capsys.readouterr().out == texts.text("command-not-paired") + "\n"
     assert sock.handle(running, {"command": "dance"}) == {"error": "no command 'dance'"}

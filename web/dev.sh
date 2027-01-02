@@ -37,7 +37,8 @@ web/dev.sh <command>
   base-update [--packages]
                move the base image's digest to the current one
   codegen      regenerate the generated code: the OpenAPI document, the browser's
-               types and its drafts' fields (web/ui/api/), from the routes
+               types and its drafts' fields (web/ui/api/), from the routes, and its
+               message codes (web/ui/kit/messages.json), from messages/messages.json
   first-screen [report]
                write web/ui/first-screen.json, the first paints' parts (S17.3.4), which
                test_first_screen holds them to; with report, each part's size and change

@@ -1,12 +1,15 @@
 """Messages (requirements S17.3.11): the formatters are agents' own, copied byte for byte from
-the pin, and pass its cases; the one table of codes to templates loads, the server's words and
-the browser's are made from it alike, and a call site names a code and its values, never words.
+the pin, and pass its cases; the one message file of the server, Courier, the Connector and the
+browser loads, the server's words and the browser's are made from it alike, and a call site
+names a code and its values, never words.
 
 The rules held here:
 - each formatter matches its file at the agents/ pin, and the Python copy makes every case of
   agents/messages/cases.json (the JavaScript copy's run is web/ui/tests/messages.test.js);
-- every code the server or the browser answers or refuses with is in the table, unless its
-  words come from elsewhere (SAID), and every code in the table is used;
+- every code the server or the browser answers or refuses with is in the file, unless its
+  words come from elsewhere (SAID), and every code in the file is said by some program;
+- the browser's own file (kit/messages.json) is the file's codes web/ui names outright, and no
+  call there builds its code at runtime;
 - no refusal call site passes words: the server's give a code and values, the browser's make
   their words by `text(code, values)` (kit/words.js);
 - both formatters render the whole table alike, each code with sample values for every plural
@@ -24,6 +27,7 @@ from pathlib import Path
 import pytest
 
 from moolakata import contract, errors, messages, paths, words
+from moolakata.dev import uimessages
 from moolakata.ui import activity
 
 AGENTS = paths.ROOT / "agents" / "messages"
@@ -89,10 +93,10 @@ def test_the_python_formatter_makes_each_of_agents_cases(case):
 
 # ---------- the table ----------
 
-# Codes whose words come from elsewhere, said as they came (`relay`, `said=`), by why; none is
-# in the table. Each is words another program made (Courier or the connector answering with
-# words of their own table), a code an interface names whose words are its reason's
-# (`errors.passed_on`), or a file's reader's.
+# Codes whose words come from elsewhere, said as they came (`relay`, `said=`), by why. Each is
+# words another program made (a linked server's; Courier or the connector answering with words
+# of the one file, made by their own formatter), a code an interface names whose words are its
+# reason's (`errors.passed_on`), or a file's reader's.
 SAID = {
     "another program's: a linked server's, Courier's, the connector's, a release catalog's": {
         "answer-invalid",
@@ -132,8 +136,6 @@ SAID = {
 }
 SAID_CODES = set().union(*SAID.values())
 
-# A call of the browser's formatter: text('code', …) or msg.text('code', …).
-UI_CALL = re.compile(r"(?:\btext|\bmsg\.said)\(\s*'([a-z0-9.-]+)'")
 # Each browser module that makes its words itself, with why: none does (S17.3.11).
 UI_WORDS: dict[str, str] = {}
 
@@ -150,31 +152,76 @@ def _ui_sources():
         yield rel, f.read_text()
 
 
-def _server_literals() -> set[str]:
+def _literals(package: Path) -> set[str]:
     out = set()
-    for f in SERVER.rglob("*.py"):
+    for f in package.rglob("*.py"):
         for n in ast.walk(ast.parse(f.read_text())):
             if isinstance(n, ast.Constant) and isinstance(n.value, str):
                 out.add(n.value)
     return out
 
 
+def _server_literals() -> set[str]:
+    return _literals(SERVER)
+
+
+EVERY = json.loads(words.TABLE_FILE.read_text())["messages"]
+PROGRAM_PACKAGES = {
+    "courier": paths.ROOT / "courier" / "moolakata_courier",
+    "connector": paths.ROOT / "connector" / "moolakata_connector",
+}
+
+
 def test_every_code_answered_or_refused_with_is_in_the_table():
     server = set(contract.problem_codes()) - SAID_CODES
-    browser = {c for _, src in _ui_sources() for c in UI_CALL.findall(src)}
     assert not server - set(words.TABLE), sorted(server - set(words.TABLE))
-    own = json.loads(words.TABLE_FILES[0].read_text())["messages"]
-    assert not browser - set(own), f"not in the browser's own file: {sorted(browser - set(own))}"
-    assert not set(own) - browser, f"not the browser's: {sorted(set(own) - browser)}"
-    assert not SAID_CODES & set(words.TABLE), "said as they came, yet in the table"
+
+
+def test_the_browsers_file_is_the_codes_it_names_made_from_the_one_file():
+    """kit/messages.json holds the codes web/ui names outright at the words module's calls
+    (uimessages' forms), their templates the one file's, and no more: `web/dev.sh codegen`
+    writes it and `web/check static` fails when it drifts."""
+    named, _ = uimessages.scan()
+    own = json.loads(uimessages.OUT.read_text())
+    assert not set(named) - set(words.TABLE), {c: named[c] for c in set(named) - set(words.TABLE)}
+    assert own == uimessages.table(), "run web/dev.sh codegen"
+    assert set(own["messages"]) == set(named) and own["messages"]
+
+
+def test_no_browser_call_builds_its_code_at_runtime():
+    """A code built at runtime (`text('question.' + x)`, a variable, a template's `${…}`) is no
+    code the browser's file can hold: each is named outright at its call (S17.3.11)."""
+    _, built = uimessages.scan()
+    assert not built, "name each code outright:\n" + "\n".join(built)
+
+
+def test_the_scan_finds_each_form_and_refuses_a_built_code(tmp_path):
+    (tmp_path / "kit").mkdir()
+    (tmp_path / "a.js").write_text(
+        "import { text, said as s } from './kit/words.js';\n"
+        "text('amount-unread', {}); s(\"name-taken\"); r.text('not-this');\n"
+        "text('question.' + kind);\n"
+    )
+    (tmp_path / "b.js").write_text(
+        "import * as msg from '../kit/words.js';\nmsg.parts(\n  `date-unread`, v);\n"
+        'msg.text(code);\nhtml`<div data-code="module-not-loaded">`;\n'
+        "import('../kit/words.js').then((w) => w.text('time-unread'));\n"
+    )
+    (tmp_path / "c.js").write_text("text('whole-unread'); // no words module here\n")
+    named, built = uimessages.scan(tmp_path)
+    assert set(named) == {
+        "amount-unread", "name-taken", "date-unread", "module-not-loaded", "time-unread",
+    }  # fmt: skip
+    assert [b.split(":")[:2] for b in built] == [["a.js", "3"], ["b.js", "4"]]
 
 
 def test_every_code_in_the_table_is_used():
-    """A code is used where the server names it (a call, a helper that returns it, a rule) or
-    the browser formats it, or as the request model's or a typed text's code. Only those: a
-    code the code no longer raises leaves the table, as a row that stored it reads the words
-    it kept (S17.3.11, schema.md §11), so none stays for the rows' sake."""
-    used = _server_literals() | {c for _, src in _ui_sources() for c in UI_CALL.findall(src)}
+    """A code is used where the server names it (a call, a helper that returns it, a rule),
+    Courier's or the Connector's code names it, or the browser formats it, or as the request
+    model's or a typed text's code. Only those: a code the code no longer raises leaves the
+    file, as a row that stored it reads the words it kept (S17.3.11, schema.md §11), so none
+    stays for the rows' sake. A program's prefixed code is used where that program names it."""
+    used = _server_literals() | set(uimessages.scan()[0])
     used |= {errors.refused_code(k) for k in errors.REFUSED} | {
         "input.value-invalid",
         "request-http-failed",
@@ -182,22 +229,27 @@ def test_every_code_in_the_table_is_used():
     used |= set(contract.problem_codes())
     # Activity's sentences, each its kind's code (S10.8).
     used |= {activity.code_of(k) for k in activity.KINDS}
-    assert not set(words.TABLE) - used, sorted(set(words.TABLE) - used)
+    theirs = {p: _literals(f) for p, f in PROGRAM_PACKAGES.items()}
+    used |= set().union(*theirs.values())
+    used |= {f"{p}.{c}" for p, said in theirs.items() for c in said}
+    assert not set(EVERY) - used, sorted(set(EVERY) - used)
+
+
+def test_the_server_reads_no_programs_prefixed_code():
+    """S17.3.11: a code two programs would say in different words takes Courier's or the
+    Connector's prefix; the server's codes are the rest."""
+    assert words.own({"a": "x", "courier.a": "y", "connector.b": "z", "note.c": "w"}) == {
+        "a": "x",
+        "note.c": "w",
+    }
+    assert set(words.TABLE) == {c for c in EVERY if c.partition(".")[0] not in words.PROGRAMS}
+    assert {c.partition(".")[0] for c in EVERY if "." in c} & set(words.PROGRAMS)
 
 
 # ---------- the codes' shape ----------
 
-# The four tables of one universe (S17.3.11), each with its statements' families: the server's
-# and the browser's (words.FAMILIES), Courier's and the connector's (their pages, commands,
-# emails and Connections' states).
-FOUR = {
-    "server": (SERVER / "messages.json", set(words.FAMILIES)),
-    "browser": (UI / "kit" / "messages.json", set(words.FAMILIES)),
-    "courier": (paths.ROOT / "courier" / "moolakata_courier" / "messages.json",
-                {"page", "command", "mail"}),
-    "connector": (paths.ROOT / "connector" / "moolakata_connector" / "messages.json",
-                  {"page", "command", "connection"}),
-}  # fmt: skip
+# A program's prefix, then the code as any other (S17.3.11).
+PREFIXES = tuple(f"{p}." for p in words.PROGRAMS)
 # A problem's last word, after its subject: what is wrong with it.
 PROBLEMS = set(
     [
@@ -323,8 +375,8 @@ NEVER_FIRST = {
 }
 # The codes kept as they are, by why: the link protocol's refusals span releases (link-protocol.md
 # §7), and Courier's and the connector's protocols speak the same signed calls, so a signed
-# call's refusal has one code in every table that says it (their `not-paired` is the link's
-# `not-linked`, their `not-found` the server's route not found).
+# call's refusal has one code in every program that says it, its words each one's own (their
+# `not-paired` is the link's `not-linked`, their `not-found` the server's route not found).
 INTERFACE = {
     "the link protocol's, spanning releases": {
         "already-linked", "busy", "locked", "not-linked", "not-shared", "server-error",
@@ -340,7 +392,8 @@ KEBAB = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 
 def shape_fault(code: str, statements: set[str]) -> str | None:
     """Why a code is not in its kind's shape (S17.3.11): a problem `[<family>.]<subject>-<problem>`,
-    any other message `<family>.<subject>`; None when it is."""
+    any other message `<family>.<subject>`, either after a program's prefix; None when it is."""
+    code = code.removeprefix(next((p for p in PREFIXES if code.startswith(p)), ""))
     family, dot, rest = code.rpartition(".")
     if dot and family in statements:
         return None if KEBAB.fullmatch(rest) else "a subject in words joined by hyphens"
@@ -358,15 +411,13 @@ def shape_fault(code: str, statements: set[str]) -> str | None:
     return None
 
 
-@pytest.mark.parametrize("table", sorted(FOUR))
-def test_every_code_takes_its_kinds_shape(table):
-    """A code's shape says its kind, in every table of the universe (S17.3.11): a problem is
-    `[<family>.]<subject>-<problem>`, its problem a listed word, its subject first, so dropping
-    words from the left generalizes it; a question, an answer or any other message is
-    `<family>.<subject>`, its family where it is shown. Only the listed interface codes keep a
-    shape of their own."""
-    path, statements = FOUR[table]
-    codes = json.loads(path.read_text())["messages"]
+def test_every_code_takes_its_kinds_shape():
+    """A code's shape says its kind, in the one file of the four programs (S17.3.11): a problem
+    is `[<family>.]<subject>-<problem>`, its problem a listed word, its subject first, so
+    dropping words from the left generalizes it; a question, an answer or any other message is
+    `<family>.<subject>`, its family where it is shown; either after Courier's or the
+    Connector's prefix. Only the listed interface codes keep a shape of their own."""
+    codes, statements = EVERY, set(words.FAMILIES)
     wrong = [f"{c}: {why}" for c in sorted(codes) if (why := shape_fault(c, statements))]
     assert not wrong, "\n".join(wrong)
     assert not [c for c in codes if c.startswith("said-")], "a statement takes its family"
@@ -606,12 +657,14 @@ def test_both_formatters_render_the_whole_table_alike(tmp_path: Path):
             want.append({"text": words.text(code, values), "parts": words.wire_parts(code, values)})
     given = tmp_path / "asked.json"
     given.write_text(json.dumps(asked, default=str))
+    # The server's codes of the one file, as the browser's formatter takes a table.
+    table = tmp_path / "table.json"
+    table.write_text(json.dumps(words.TABLE))
     deno = next(paths.WEB.glob(".tools/deno-*/deno"))
     code = (
         "import { formatter } from './kit/words.js';"
-        "const read = (f) => JSON.parse(Deno.readTextFileSync(f)).messages;"
-        f"const files = {json.dumps([str(t) for t in words.TABLE_FILES])};"
-        "const f = formatter(Object.assign({}, ...files.map(read)), ['subject']);"
+        f"const table = JSON.parse(Deno.readTextFileSync({json.dumps(str(table))}));"
+        "const f = formatter(table, ['subject']);"
         f"const asked = JSON.parse(Deno.readTextFileSync({json.dumps(str(given))}));"
         "console.log(JSON.stringify(asked.map((a) => "
         "({ text: f.text(a.code, a.values), parts: f.parts(a.code, a.values) }))));"
@@ -718,6 +771,56 @@ def test_the_projects_types_write_each_style_and_refuse_any_other():
             words._percent(wrong, None)
 
 
+# The words of the templates the tests elsewhere check by code and values (D5, N6, E3.5): the
+# giving, gift and loan alerts, the Dashboard's Needs Attention headlines, a field's bound.
+def _month(month: int, now: str = "yes") -> list:
+    return [{"code": "entry.month", "values": {"month": month, "year": 2026, "now": now}}]
+
+
+WORDS = [
+    ("alert.pledge-title", {"name": "Food Bank"}, "Your pledge to Food Bank is due"),
+    ("alert.pledge-about", {"first": _month(9), "last": _month(9), "range": "no"},
+     "for September"),
+    ("alert.pledge-about", {"first": _month(9), "last": _month(10), "range": "yes"},
+     "for September to October"),
+    ("alert.pledge-about", {"first": [{"code": "entry.pledge-year", "values": {"year": 2025}}],
+                            "last": [], "range": "no"}, "for 2025"),
+    ("headline.gift-title", {"name": "Lisa Doe's birthday", "days": 9},
+     "Lisa Doe's birthday in 9 days"),
+    ("alert.gift-about", {"missing": "no gift yet"}, "no gift yet"),
+    ("alert.balance-mismatch-title", {"account": "Car"},
+     "Car: the balance disagrees with the institution's"),
+    ("alert.balance-mismatch-about", {"since": "2026-10-12"}, "since Oct 12, 2026"),
+    ("headline.gift-due", {"name": "Lisa Doe's birthday", "days": 9, "missing": "no gift yet"},
+     "Lisa Doe's birthday in 9 days, no gift yet"),
+    ("headline.giving-behind", {"behind": "865.00", "share": "0"},
+     "Giving is $865 behind pace · 0% of the target"),
+    ("headline.giving-behind", {"behind": "1.00", "share": "0.72"},
+     "Giving is $1 behind pace · 72% of the target"),
+    ("headline.uncategorized", {"n": 1}, "1 transaction to categorize"),
+    ("headline.basis-missing", {"n": 2}, "2 lots without a cost basis"),
+    ("headline.connection-failing", {"label": "A bank", "needs": "yes"}, "A bank needs a sign-in"),
+    ("headline.connection-failing", {"label": "B bank", "needs": "no"}, "B bank is failing"),
+    ("headline.anchor-overdue", {"account": "C Late", "statement": "the August statement"},
+     "C Late: the August statement is overdue"),
+    ("headline.valuation-old", {"account": "F Coins", "n": 1},
+     "F Coins: 1 valuation over a year old"),
+    ("headline.filing-overdue", {"where": "state", "place": "Ohio", "year": 2025},
+     "Ohio return for 2025 is past its due date"),
+    ("headline.source-failing", {"source": "Tiingo"}, "Tiingo is failing"),
+    ("value-above-max", {"max": "500"}, "Value must be at most 500"),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("code", "values", "said"), WORDS, ids=[f"{w[0]}-{i}" for i, w in enumerate(WORDS)]
+)
+def test_the_words_of_each_template_tests_check_by_code(code, values, said):
+    """Each once, here: the tests of the alerts, the Dashboard and the kit's fields check these
+    by their code and values."""
+    assert words.text(code, values) == said
+
+
 def test_a_template_names_each_value_in_one_style():
     """Both formatters key a code's money style by its value's name (`words._typed`, the
     browser's pieces), so `{a, money}` in one branch and `{a, money, signed}` in another would
@@ -726,14 +829,6 @@ def test_a_template_names_each_value_in_one_style():
     sample = {"zz-two": "{n, plural, one {{a, money}} other {{a, money, signed}}}"}
     with pytest.raises(messages.MessageError, match="two styles"):
         messages.Messages(sample, types=words.TYPES)
-
-
-def test_a_code_in_both_of_the_tables_files_is_refused(tmp_path, monkeypatch):
-    for name in ("a.json", "b.json"):
-        (tmp_path / name).write_text(json.dumps({"messages": {"same": "Same."}}))
-    monkeypatch.setattr(words, "TABLE_FILES", (tmp_path / "a.json", tmp_path / "b.json"))
-    with pytest.raises(ValueError, match="in both"):
-        words._load()
 
 
 def test_an_answers_pieces_style_money_inside_a_tag(monkeypatch):
@@ -890,3 +985,128 @@ def test_an_errors_words_are_read_one_way_as_a_row_keeps_them_and_as_a_lists_ent
     for e, want in cases:
         assert said.of(e) == want, e
         assert said.entry_of(e) == words.entry(want.code, **want.values), e
+
+
+# ---------- Activity's kinds ----------
+
+
+def _recorded_kinds() -> tuple[set[str], list[str]]:
+    """Each kind the server's code passes to `activity.record`, followed to its constants: a
+    constant, either branch of a conditional, a literal dict's values, a local's values, or a
+    parameter of the function around it (alone or in an f-string), followed in turn at each
+    call of that function (its own module's, else any), its default where a call leaves it
+    out; a host event's kind, each kind a host command queues (`queue_host_event`). And each
+    call it could not follow."""
+    trees = {
+        f.relative_to(SERVER).as_posix(): ast.parse(f.read_text()) for f in SERVER.rglob("*.py")
+    }
+    # Each call with the function around it; each function with its module.
+    calls: dict[tuple[str, str], list[tuple[ast.Call, ast.AST | None]]] = {}
+    home: dict[int, str] = {}
+    records: list[tuple[str, ast.Call, ast.AST | None]] = []
+
+    def visit(rel: str, node: ast.AST, fn: ast.AST | None) -> None:
+        for ch in ast.iter_child_nodes(node):
+            inner = ch if isinstance(ch, (ast.FunctionDef, ast.AsyncFunctionDef)) else fn
+            if inner is ch:
+                home[id(ch)] = rel
+            if isinstance(ch, ast.Call):
+                name = getattr(ch.func, "id", getattr(ch.func, "attr", ""))
+                calls.setdefault((rel, name), []).append((ch, fn))
+                calls.setdefault(("", name), []).append((ch, fn))
+                if name == "record" and ast.unparse(getattr(ch.func, "value", ch.func)) == (
+                    "activity"
+                ):
+                    records.append((rel, ch, fn))
+            visit(rel, ch, inner)
+
+    for rel, tree in trees.items():
+        visit(rel, tree, None)
+
+    def given(fn, param: str) -> list[tuple] | None:
+        """What a name in a function may hold, each with the function it is read in."""
+        a = fn.args
+        positional = [x.arg for x in a.posonlyargs + a.args]
+        if param not in positional and param not in [x.arg for x in a.kwonlyargs]:
+            assigned = [
+                n.value
+                for n in ast.walk(fn)
+                if isinstance(n, ast.Assign)
+                and any(isinstance(t, ast.Name) and t.id == param for t in n.targets)
+            ]
+            return [(v, fn) for v in assigned] or None
+        defaults = dict(
+            zip(positional[len(positional) - len(a.defaults) :], a.defaults, strict=True)
+        )
+        defaults |= {
+            x.arg: d for x, d in zip(a.kwonlyargs, a.kw_defaults, strict=True) if d is not None
+        }
+        at = positional.index(param) if param in positional else None
+        if at is not None and positional[:1] == ["self"]:
+            at -= 1
+        out = []
+        for c, caller in calls.get((home[id(fn)], fn.name)) or calls.get(("", fn.name), []):
+            kw = next((k.value for k in c.keywords if k.arg == param), None)
+            arg = (
+                kw
+                if kw is not None
+                else (c.args[at] if at is not None and at < len(c.args) else None)
+            )
+            if arg is None and param in defaults:
+                out.append((defaults[param], fn))
+            elif arg is None:
+                return None
+            else:
+                out.append((arg, caller))
+        return out or None
+
+    def follow(e, fn, depth: int = 0) -> set[str] | None:
+        if depth > 8:
+            return None
+        if isinstance(e, ast.Constant) and isinstance(e.value, str):
+            return {e.value}
+        parts: list[tuple] = []
+        if isinstance(e, ast.IfExp):
+            parts = [(e.body, fn), (e.orelse, fn)]
+        elif isinstance(e, ast.Subscript) and isinstance(e.value, ast.Dict):
+            parts = [(v, fn) for v in e.value.values]
+        elif isinstance(e, ast.Name) and fn is not None:
+            parts = given(fn, e.id) or []
+        elif isinstance(e, ast.JoinedStr) and len(e.values) == 2:
+            head, part = e.values
+            if isinstance(head, ast.Constant) and isinstance(part, ast.FormattedValue):
+                rest = follow(part.value, fn, depth + 1)
+                return None if rest is None else {head.value + r for r in rest}
+        got = [follow(x, at, depth + 1) for x, at in parts]
+        return set().union(*got) if got and None not in got else None
+
+    queued = set()
+    for c, _ in calls.get(("", "queue_host_event"), []):
+        queued |= follow(c.args[1], None) or set()
+    kinds: set[str] = set()
+    unfollowed: list[str] = []
+    for rel, c, fn in records:
+        if rel.startswith("dev/"):
+            continue
+        kind = c.args[1] if len(c.args) > 1 else None
+        if rel == "runtime.py" and "kind" in ast.unparse(kind or c):
+            kinds |= queued  # a host event's, as its command queued it (S15.6)
+            continue
+        got = follow(kind, fn) if kind is not None else None
+        if got is None:
+            unfollowed.append(f"{rel}:{c.lineno}")
+        else:
+            kinds |= got
+    return kinds, unfollowed
+
+
+def test_every_activity_kind_the_code_records_has_its_words():
+    """F3, S10.8: each kind the code records is one of Activity's kinds, its words an entry of
+    the one file, so `activity.unknown` is reached only by a kind the code no longer records
+    (an old row's); and each of Activity's kinds is one the code records."""
+    kinds, unfollowed = _recorded_kinds()
+    assert not unfollowed, "follow each to its constants, or name the kind outright"
+    assert len(kinds) > 100, "the scan found the record calls"
+    assert not kinds - set(activity.KINDS), sorted(kinds - set(activity.KINDS))
+    assert all(activity.code_of(k) in words.TABLE for k in activity.KINDS)
+    assert not set(activity.KINDS) - kinds, sorted(set(activity.KINDS) - kinds)

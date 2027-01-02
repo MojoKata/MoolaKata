@@ -212,7 +212,7 @@ RECORDED = {"count": 2, "allow": "read", "added": 3, "source": "Tiingo", "finger
             "plan": "Lisa's birthday", "changes": [["the status", "idea", "bought"]],
             "note": "Bank fee refunded", "granteeKind": "user", "granteeId": "usr_jo",
             "version": "1.6.0", "attested": True,
-            "arch": "amd64", "emailKind": "Invitation"}  # fmt: skip
+            "arch": "amd64", "emailKind": "Invitation", "label": "Jane's Schwab"}  # fmt: skip
 
 
 @pytest.mark.parametrize("kind", sorted(TEXT))

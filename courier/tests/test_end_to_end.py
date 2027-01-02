@@ -216,7 +216,8 @@ def test_a_folder_pairing_courier_did_not_take_the_store_key_of_is_confirmed_at_
     with caplog.at_level(logging.INFO, logger="moolakata.courier"):
         manage.check(server)
     assert tried == [SYSTEM, SYSTEM]
-    assert caplog.text.count("did not take its store key yet: unreachable") == 2
+    # Each try's log line names the code of why (S17.3.11), the state shown below.
+    assert [r.args for r in caplog.records if r.args == ("unreachable",)] == [("unreachable",)] * 2
     view = admin_client.get("/ui/api/settings/courier").json()
     assert (view["state"], view["via"], view["confirmedAt"]) == ("paired", "folder", None)
     assert not courier.store.open
@@ -239,7 +240,8 @@ def test_a_folder_the_server_cannot_write_is_passed_over_for_the_page(
         pytest.skip("this account writes anywhere (root)")
     made = admin_client.post("/ui/api/settings/courier/pairings").json()
     assert made["code"].startswith("mkc1.") and made["via"] == "page"
-    assert "cannot be written" in caplog.text
+    # Logged with the folder it passed over, the state being the page's pairing (S19.5.2).
+    assert [r.args for r in caplog.records if r.levelname == "WARNING"] == [(shared,)]
     # No folder at all: the page as well, and nothing is left at the start.
     server.config = dataclasses.replace(server.config, pairing_dir=tmp_path / "none")
     assert manage.pair_at_install(server) is False

@@ -115,12 +115,13 @@ async def try_unlock(srv, words: str, address: str) -> LockState:
         except runtime.AlreadyUnlocked:
             raise Problem(409, "unlocked-already") from None
         except RefuseStart as e:
-            log.error("refusing to unlock: %s", e)
-            # One pending under another key names the phrase that finishes it (S15.7.2).
-            if isinstance(e, reencrypt.PendingUnder):
-                raise Problem(
-                    409, "reencrypt-key-pending", {"fingerprint": e.fingerprint}
-                ) from None
-            raise Problem(503, "server-cannot-unlock") from None
+            # One pending under another key names the phrase that finishes it (S15.7.2). The
+            # log names the refusal's code beside the operator's reason (S17.3.11).
+            pending = isinstance(e, reencrypt.PendingUnder)
+            code = "reencrypt-key-pending" if pending else "server-cannot-unlock"
+            log.error("refusing to unlock (%s): %s", code, e)
+            if pending:
+                raise Problem(409, code, {"fingerprint": e.fingerprint}) from None
+            raise Problem(503, code) from None
     log.info("unlocked from %s", address)
     return state(srv)

@@ -5,7 +5,9 @@
    `download-screenshots`, `pr-screenshots`, `kit-engines`, `deno`, `vendor`,
    `audit`, `base-update`, `mocks`, `mutate`). **`codegen`** writes the generated code only: the OpenAPI
    document, the browser's types and its drafts' fields (`web/ui/api/`), found from the routes
-   and the kinds the save takes (S13.8.11), in a few seconds; `web/check`'s drift step fails
+   and the kinds the save takes (S13.8.11), and the browser's message codes
+   (`web/ui/kit/messages.json`, from `messages/messages.json`, S17.3.11), in a few seconds;
+   `web/check`'s drift step fails
    when any is out of date. The generated mockup (`mockup`) and the app's screenshots
    (`make-screenshots`, S12.7.5) are other generated content, with commands of their own;
    `download-screenshots` fetches main's guides' screenshots instead, and `pr-screenshots` shows

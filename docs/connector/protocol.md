@@ -237,12 +237,11 @@ or with null or any other value, is taken as locked:
 1. `state` is one of `new` (credentials not yet received), `ok`, `needs-sign-in` (the
    institution wants the owner again: Schwab's weekly sign-in, a changed password) or
    `failing`. `messageCode` and `messageValues` say what its last run, box or post came to, or
-   why it fails: a code of the connector's message table (`moolakata_connector/messages.json`,
+   why it fails: a `connection.` code of the message file (`messages/messages.json`,
    `texts.REPORTED`) and its values, never words, a credential, an amount or an account number
    beyond its last four digits (S18.5, S17.3.11); words from outside the table (an exception's,
-   the server's own refusal of a file) are one value, as they came. MoolaKata says it in its own
-   table's words for that code, its `connection.` code (a problem's code taking the family),
-   the same words a test holds alike, and
+   the server's own refusal of a file) are one value, as they came. MoolaKata says it by the
+   same entry of the file, and
    keeps the code, the values and those words (docs/schema.md §11); a code it does not know, or
    values its words cannot be made from, keeps no message. A Connection the connector doesn't
    know (made in MoolaKata, not yet collected) is absent; MoolaKata keeps it as `new`.
@@ -368,7 +367,7 @@ What each driver posts, and what its `settings` hold (S18.9):
 
 | Driver | Posts | Settings | Credentials (sealed, 4.3) | Size |
 |---|---|---|---|---|
-| `ofx-direct` | the OFX statement the institution's OFX server answers with, as it is | `url`, `org`, `fid`, `accountType` (`CHECKING`, `SAVINGS`, `CREDITCARD`, `INVESTMENT`), `accountId`, `bankId` (the routing number) for a bank account, and `days`, how many days back each run asks for (1 to 90, 45 when not set) | `{username, password}`, bound to the host of `url` when filed (4.3.3) | 🟢 134 |
+| `ofx-direct` | the OFX statement the institution's OFX server answers with, as it is | `url`, `org`, `fid`, `accountType` (`CHECKING`, `SAVINGS`, `CREDITCARD`, `INVESTMENT`), `accountId`, `bankId` (the routing number) for a bank account, and `days`, how many days back each run asks for (1 to 90, 45 when not set) | `{username, password}`, bound to the host of `url` when filed (4.3.3) | 🟢 136 |
 | `schwab` | positions, transactions and balances from the Trader API, written as an OFX investment statement, one file per account: options whole (opening or closing, contracts' shares, expiry, assignment, exercise), an order's legs one trade each, positions by kind; a transaction or position it can't write whole is named in the run's message (S18.9.2) | `appKey` | `{appSecret, landed}`: the app's secret and the address the owner landed on after signing in; the driver keeps the refresh token in the vault, and asks for a new sign-in when it has run out, after seven days. Bound to no host: the driver's is fixed | 🟢 393 |
 
 **Size** is the driver's lines of code, leaving out blank lines, comments and docstrings, with

@@ -42,8 +42,8 @@ echo "== building for ${PLATFORM:-this host}"
 # (S17.10.2).
 docker buildx build "${PF[@]}" -q -f "$ROOT/web/install/Dockerfile" \
   --build-arg "SOURCE_COMMIT=${SOURCE_COMMIT:-}" -t "moolakata:$TAG" --load "$ROOT" >/dev/null
-docker buildx build "${PF[@]}" -q -f "$ROOT/connector/Dockerfile" -t "moolakata-connector:$TAG" --load "$ROOT/connector" >/dev/null
-docker buildx build "${PF[@]}" -q -f "$ROOT/courier/Dockerfile" -t "moolakata-courier:$TAG" --load "$ROOT/courier" >/dev/null
+docker buildx build "${PF[@]}" -q -f "$ROOT/connector/Dockerfile" -t "moolakata-connector:$TAG" --load "$ROOT" >/dev/null
+docker buildx build "${PF[@]}" -q -f "$ROOT/courier/Dockerfile" -t "moolakata-courier:$TAG" --load "$ROOT" >/dev/null
 
 # The server and Courier share a network, as the compose files' courier network has them, with
 # a fixed range so that Courier can be given its one address (S19.3.2), and IPv6 off (S13.5).

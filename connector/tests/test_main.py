@@ -4,7 +4,6 @@ with its words and exit code; `serve` starting the connector and its page, or re
 the reason. Against a real MoolaKata where a command reaches it."""
 
 import json
-import logging
 import os
 import re
 import signal
@@ -118,7 +117,7 @@ def test_unlock_lock_and_status_go_to_the_running_connector(running, monkeypatch
     other = texts.text("words-vault-other")
     assert capsys.readouterr().err == other + "\n"
     assert main.main(["unlock"]) == 0 and not core.vault.locked
-    assert capsys.readouterr().out == texts.text("command.vault-unlocked") + "\n"
+    assert capsys.readouterr().out == texts.text("result.vault-unlocked") + "\n"
     # Status: one line a field (S18.3.2), what the health check reads.
     assert main.main(["status"]) == 0
     shown = dict(line.split(": ", 1) for line in capsys.readouterr().out.splitlines())
@@ -137,7 +136,7 @@ def test_unlock_lock_and_status_go_to_the_running_connector(running, monkeypatch
         core.vault.fingerprint(),
     )
     assert main.main(["lock"]) == 0 and core.vault.locked
-    assert capsys.readouterr().out == texts.text("command.vault-locked") + "\n"
+    assert capsys.readouterr().out == texts.text("result.vault-locked") + "\n"
     assert main.main(["status", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["locked"] is True
 
@@ -226,10 +225,12 @@ def test_reset_on_the_host_asks_twice_and_says_when_moolakata_wasnt_told(running
     assert main.cmd_reset(None, tty=tty) == 0
     made = fingerprint(words.from_words(tty.phrase))
     out = capsys.readouterr()
-    assert out.out == texts.text("command.vault-remade", {"fingerprint": made}) + "\n"
+    assert out.out == texts.text("result.vault-remade", {"fingerprint": made}) + "\n"
     assert out.err == texts.text("server-not-told") + "\n"
     assert core.vault.fingerprint() == made and not core.vault.locked
-    assert not any(w in out.out.split() for w in tty.phrase.split()), "the words stay on the tty"
+    # The words stay on the tty (S18.3.1): the line printed is the result's alone, above, and the
+    # sheet reaches neither stream. (A word of it may be one the result says, "again" by chance.)
+    assert tty.phrase not in out.out + out.err, "the words stay on the tty"
 
 
 def test_connect_shows_where_the_credentials_go_before_any_is_typed(running, monkeypatch, capsys):
@@ -246,11 +247,9 @@ def test_connect_shows_where_the_credentials_go_before_any_is_typed(running, mon
     }
     prompts = typing(monkeypatch, "N")
     assert main.main(["connect", "Conn_1"]) == 1
-    goes = {"label": "CU", "driver": "ofx-direct", "hosts": "ofx.cu.example"}
     assert capsys.readouterr().out == (
-        texts.text("command.credentials-go-to", goes)
-        + "\n"
-        + texts.text("command.nothing-filed")
+        "CU (ofx-direct): its credentials go to ofx.cu.example only\n"
+        + texts.text("result.credentials-unfiled")
         + "\n"
     )
     assert prompts == ["Is that the institution's own host? [y/N] "]
@@ -258,8 +257,8 @@ def test_connect_shows_where_the_credentials_go_before_any_is_typed(running, mon
     prompts = typing(monkeypatch, " Yes ", "username", " password ", "", secret=("jane", "pw"))
     assert main.main(["connect", "Conn_1"]) == 0
     assert capsys.readouterr().out.splitlines()[-2:] == [
-        texts.text("command.credentials-for", {"id": "Conn_1"}),
-        texts.text("command.credentials-filed", {"hosts": "ofx.cu.example"}),
+        "Credentials for Conn_1 (an empty name ends them)",
+        texts.text("result.credentials-filed", {"hosts": "ofx.cu.example"}),
     ]
     assert prompts[1:] == ["field: ", "username: ", "field: ", "password: ", "field: "]
     assert core.vault.get("Conn_1") == {"username": "jane", "password": "pw"}
@@ -307,7 +306,7 @@ def test_pair_connect_unpair_and_reset_against_moolakata(money, at, monkeypatch,
     tty = Typist()
     assert main.cmd_init(None, tty=tty) == 0
     phrase = tty.phrase
-    made = texts.text("command.vault-made", {"fingerprint": core.vault.fingerprint()})
+    made = texts.text("result.vault-made", {"fingerprint": core.vault.fingerprint()})
     assert capsys.readouterr().out == made + "\n"
     code = admin.post("/ui/api/settings/connector/pairings").json()["code"]
     # Locked, `pair` is refused: the sealing key goes into the vault (S18.4.2).
@@ -320,8 +319,8 @@ def test_pair_connect_unpair_and_reset_against_moolakata(money, at, monkeypatch,
     assert main.main(["pair", code]) == 0
     view = admin.get("/ui/api/settings/connector").json()
     assert capsys.readouterr().out.splitlines()[-2:] == [
-        texts.text("command.paired", {"fingerprint": view["fingerprint"]}),
-        texts.text("command.paired-compare"),
+        texts.text("result.connector-paired", {"fingerprint": view["fingerprint"]}),
+        "Compare it with what your server shows under Settings › Connector",
     ]
     # The code is used: MoolaKata's refusal, in its words.
     with pytest.raises(SystemExit):
@@ -356,7 +355,7 @@ def test_pair_connect_unpair_and_reset_against_moolakata(money, at, monkeypatch,
     typing(monkeypatch, secret=(phrase,))
     assert main.main(["unpair"]) == 0
     assert capsys.readouterr().out.splitlines()[-1] == (
-        texts.text("command.unpaired", {"cleared": "yes"})
+        texts.text("result.connector-unpaired", {"cleared": "yes"})
     )
     assert admin.get("/ui/api/settings/connector").json()["state"] == "none"
     assert core.pairing is None and core.vault.locked
@@ -373,7 +372,7 @@ def test_pair_connect_unpair_and_reset_against_moolakata(money, at, monkeypatch,
         "the vault's 12 words, to delete its credentials now (Enter: at the next unlock): "
     ]
     assert capsys.readouterr().out.splitlines()[-1] == (
-        texts.text("command.unpaired", {"cleared": "no"})
+        texts.text("result.connector-unpaired", {"cleared": "no"})
     )
     typing(monkeypatch, secret=(phrase,))
     assert main.main(["unlock"]) == 0
@@ -419,21 +418,18 @@ def serving(at, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    ("vault", "paired", "names", "said"),
+    ("vault", "paired", "names", "address"),
     [
-        (False, False, "127.0.0.1", "no vault yet; its page makes one, https://127.0.0.1:{port}"),
-        (True, False, "", "locked, not paired; its page is port {port}"),
-        (
-            True,
-            True,
-            " connector.lan , ",
-            "locked, paired; its page is https://connector.lan:{port}",
-        ),
+        (False, False, "127.0.0.1", "https://127.0.0.1:{port}"),
+        (True, False, "", None),
+        (True, True, " connector.lan , ", "https://connector.lan:{port}"),
     ],
 )
-def test_serve_starts_locked_and_says_what_it_is(
-    at, serving, monkeypatch, caplog, vault, paired, names, said
+def test_serve_starts_locked_with_its_page_at_its_address(
+    at, serving, monkeypatch, vault, paired, names, address
 ):
+    # What it logs as it starts and stops is for a person, held to no words (S17.3.11): the
+    # state it starts in is what the test reads.
     port = reserved_port()
     monkeypatch.setenv("MOOLAKATA_CONNECTOR_PORT", str(port))
     monkeypatch.setenv("MOOLAKATA_CONNECTOR_NAMES", names)
@@ -445,12 +441,11 @@ def test_serve_starts_locked_and_says_what_it_is(
         _, public = keys.new_sealing_key()
         _, action = keys.new_action_key()
         keys.save(at / "pairing.json", keys.make("https://127.0.0.1:9", "f" * 64, action, public))
-    caplog.set_level(logging.INFO)
     assert main.main(["serve"]) == 0
-    logged = [r.getMessage() for r in caplog.records if r.name == "root"]
-    assert logged[0] == f"Connector {main.VERSION}: " + said.format(port=port)
-    assert logged[-1] == "stopped"
     assert len(serving) == 1 and serving[0].server_address[1] == port
+    core = serving[0].RequestHandlerClass.page.core
+    assert core.page == (address.format(port=port) if address else None)
+    assert core.vault.exists() is vault and (core.pairing is not None) is paired
     assert (at / "tls" / "cert.pem").exists()
 
 
@@ -517,7 +512,7 @@ def test_every_command_is_listed_with_what_it_does(capsys):
         main.main(["--help"])
     shown = capsys.readouterr().out
     for name, (about, _, _) in main.COMMANDS.items():
-        assert re.search(rf"^\s+{name}\s+{re.escape(texts.text(about))}$", shown, re.M), name
+        assert re.search(rf"^\s+{name}\s+{re.escape(about)}$", shown, re.M), name
     assert main.parser().parse_args(["pair", "mkp1.x"]).code == "mkp1.x"
     assert main.parser().parse_args(["connect", "Conn_1"]).id == "Conn_1"
     assert json.dumps(main.parser().parse_args([]).command) == "null", "serve, by default"

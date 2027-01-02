@@ -72,16 +72,16 @@ def _form(http, settings, credentials, fields: dict) -> dict:
     }
     r = http.request("POST", TOKEN, headers, urlencode(fields).encode())
     if r.status != 200:
-        raise SignInRefused("schwab-sign-in-refused", status=r.status)
+        raise SignInRefused("connection.schwab-sign-in-refused", status=r.status)
     return json.loads(r.body)
 
 
 def _get(http, token: str, path: str) -> object:
     r = http.request("GET", TRADER + path, {"Authorization": f"Bearer {token}"}, b"")
     if r.status == 401:
-        raise SignInRefused("schwab-token-refused")
+        raise SignInRefused("connection.schwab-token-refused")
     if r.status != 200:
-        raise Failed("schwab-http-refused", status=r.status, path=path.split("?", 1)[0])
+        raise Failed("connection.schwab-http-refused", status=r.status, path=path.split("?", 1)[0])
     return json.loads(r.body)
 
 
@@ -429,12 +429,12 @@ class Schwab(Driver):
             back = parse_qs(urlsplit(creds["landed"]).query)
             code = back.get("code", [""])[0]
             if not code:
-                raise SignInRefused("schwab-no-code")
+                raise SignInRefused("connection.schwab-no-code")
             if back.get("state", [""])[0] != self._state.get(settings.get("appKey") or ""):
-                raise SignInRefused("schwab-sign-in-other")
+                raise SignInRefused("connection.schwab-sign-in-other")
             fields = {"grant_type": "authorization_code", "code": code, "redirect_uri": REDIRECT}
         else:
-            raise SignInRefused("schwab-sign-in-expired")
+            raise SignInRefused("connection.schwab-sign-in-expired")
         got = _form(http, settings, creds, fields)
         fresh = bool(got.get("refresh_token"))
         kept = {

@@ -7,10 +7,10 @@ import datetime as dt
 import pytest
 from conftest import make_user, sign_in
 from edits import change, giving_plan, make, plain, remove, saved, share
+from kept_words import told
 from test_accounts import add, new_account
 
 from moolakata import clock
-from moolakata import said as kept
 
 T0 = dt.datetime(2026, 10, 13, 12, tzinfo=dt.UTC)
 
@@ -84,15 +84,30 @@ def _on(y, m, d):
     clock.fix(dt.datetime(y, m, d, 12, tzinfo=dt.UTC))
 
 
-def _due(server) -> list[tuple[str, str]]:
-    """The open *pledge due* alerts, after the alerts task has run."""
+def _due(server) -> list[tuple]:
+    """The open *pledge due* alerts, after the alerts task has run, by their title's and about's
+    codes and values (S17.3.11): the words are test_messages' to check."""
     from moolakata import alerts
     from moolakata.store.entities.alerts import Alert
 
     alerts.evaluate(server)
     with server.db.read(unscoped="test") as s:
         rows = s.query(Alert).filter(Alert.kind == "pledge-due", Alert.resolvedAt.is_(None))
-        return [(kept.written(alerts.title_of(a)), kept.written(alerts.about_of(a))) for a in rows]
+        return [(told(alerts.title_of(a)), told(alerts.about_of(a))) for a in rows]
+
+
+def _pledge(name: str, first: list, last: list | None = None) -> tuple:
+    """A pledge due alert's title and about, for its periods: one, or a first and a last."""
+    about = {"first": first, "last": last or first, "range": "yes" if last else "no"}
+    return ("alert.pledge-title", {"name": name}), ("alert.pledge-about", about)
+
+
+def _month(month: int) -> list:
+    return [{"code": "entry.month", "values": {"month": month, "year": 2026, "now": "yes"}}]
+
+
+def _year(year: int) -> list:
+    return [{"code": "entry.pledge-year", "values": {"year": year}}]
 
 
 def test_a_missed_month_stays_due_until_made_up_a_late_gift_paying_the_oldest(server, frozen):
@@ -105,16 +120,16 @@ def test_a_missed_month_stays_due_until_made_up_a_late_gift_paying_the_oldest(se
     food = org(sign_in(server, "jane"), "Food Bank", pledge="100", pledgeEvery="month")
     _on(2026, 9, 24)
     assert _due(server) == []
-    due = ("Your pledge to Food Bank is due", "for September")
+    due = _pledge("Food Bank", _month(9))
     _on(2026, 9, 25)
     assert _due(server) == [due]
     _on(2026, 10, 2)
     assert _due(server) == [due], "the month's end forgives nothing"
     _on(2026, 10, 26)
     c = sign_in(server, "jane")
-    assert _due(server) == [("Your pledge to Food Bank is due", "for September to October")]
+    assert _due(server) == [_pledge("Food Bank", _month(9), _month(10))]
     donate(c, date="2026-10-26", kind="cash", organizationId=food["id"], amount="100")
-    assert _due(server) == [("Your pledge to Food Bank is due", "for October")]
+    assert _due(server) == [_pledge("Food Bank", _month(10))]
     donate(c, date="2026-10-26", kind="cash", organizationId=food["id"], amount="100")
     assert _due(server) == []
     with server.db.read(unscoped="test") as s:
@@ -130,12 +145,12 @@ def test_a_pledge_changed_counts_from_its_period_and_cleared_ends_its_alert(serv
     _on(2026, 10, 2)
     c = sign_in(server, "jane")
     food = saved(change(c, "Orgzn", food, notes="the parish pantry"))
-    assert _due(server) == [("Your pledge to Food Bank is due", "for September")]
+    assert _due(server) == [_pledge("Food Bank", _month(9))]
     food = saved(change(c, "Orgzn", food, pledge="50"))
     assert _due(server) == [], "counted from October, not due before the 25th"
     _on(2026, 10, 25)
     c = sign_in(server, "jane")
-    assert _due(server) == [("Your pledge to Food Bank is due", "for October")]
+    assert _due(server) == [_pledge("Food Bank", _month(10))]
     saved(change(c, "Orgzn", food, pledge=None, pledgeEvery=None))
     assert _due(server) == []
 
@@ -149,10 +164,10 @@ def test_a_yearly_pledge_is_met_by_a_giving_transaction_to_its_name_the_next_yea
     _on(2025, 11, 30)
     assert _due(server) == []
     _on(2025, 12, 1)
-    assert _due(server) == [("Your pledge to Library is due", "for 2025")]
+    assert _due(server) == [_pledge("Library", _year(2025))]
     _on(2026, 1, 5)
     c = sign_in(server, "jane")
-    assert _due(server) == [("Your pledge to Library is due", "for 2025")]
+    assert _due(server) == [_pledge("Library", _year(2025))]
     card = new_account(c, name="Card", type="credit-card")
     add(c, card["id"], "-300.00", "2026-01-04", payee="Library", categoryId=_cat(c, "Giving"))
     assert _due(server) == []

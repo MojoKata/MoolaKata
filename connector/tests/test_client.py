@@ -97,7 +97,7 @@ def test_an_answer_is_bounded_by_its_size_and_its_deadline(tmp_path, local, monk
         with pytest.raises(TimeoutError) as e:
             local.request("GET", url + "/", {}, b"", pins=frozenset([pin]))
         assert (e.value.code, e.value.values) == (
-            "answer-too-slow",
+            "connection.answer-too-slow",
             {"host": "127.0.0.1", "limit": 0.5},
         )
         assert time.monotonic() - start < 1.5
@@ -163,7 +163,7 @@ def test_an_answer_read_whole_as_the_deadline_passes_is_too_slow(tmp_path, local
     finally:
         listener.close()
     assert (e.value.code, e.value.values) == (
-        "answer-too-slow",
+        "connection.answer-too-slow",
         {"host": "127.0.0.1", "limit": client.DEADLINE},
     )
 

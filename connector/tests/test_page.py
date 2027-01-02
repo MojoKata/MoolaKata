@@ -76,6 +76,12 @@ def offered(text: str) -> tuple[str, list[str]]:
     return token, shown
 
 
+def refused(text: str) -> str | None:
+    """The code of the refusal the page shows, as its notice carries it (S17.3.11)."""
+    m = re.search(r'class="notice bad" role="alert" data-code="([a-z0-9.-]+)"', text)
+    return m and m.group(1)
+
+
 def make_vault(running) -> str:
     """The welcome, as a person goes through it: the words, three of them typed back."""
     status, _, text = call(running, "POST", "/welcome", {})
@@ -102,7 +108,7 @@ def test_the_words_are_acknowledged_kept_with_a_checkbox_before_continuing(runni
     assert re.search(r'<button class="btn primary wide" title="[^"]+">Continue</button>', text)
     assert "I have kept them</button>" not in text
     status, _, again = call(running, "POST", "/welcome/check", {"token": token})
-    kept_first = texts.text(page.KEPT_FIRST)
+    kept_first = page.KEPT_FIRST
     assert status == 200 and kept_first in again and offered(again) == (token, shown)
     assert not re.findall(r'name="word(\d+)"', again)
     _, _, check = call(running, "POST", "/welcome/check", {"token": token, "kept": "yes"})
@@ -169,19 +175,19 @@ def test_every_action_takes_the_words_and_wrong_ones_are_logged(running, caplog)
     phrase = make_vault(running)
     caplog.set_level(logging.WARNING, logger="connector.page")
     status, _, text = call(running, "POST", "/lock", {"words": "abandon " * 11 + "about"})
-    assert status == 403 and "not this vault" in text and not core.vault.locked
-    assert "wrong words on its page from 127.0.0.1" in caplog.text
+    assert status == 403 and refused(text) == "words-vault-other" and not core.vault.locked
     # A slip in one of the real words is shown to the person typing, never logged.
     slipped = phrase.split()
     slipped[6] = slipped[6][:3] + "zq"
     status, _, text = call(running, "POST", "/lock", {"words": " ".join(slipped)})
-    assert status == 403 and slipped[6] in text
-    assert "not a valid phrase" in caplog.text and slipped[6] not in caplog.text
-    for rec in caplog.records:  # the address and the kind, nothing typed
-        assert re.fullmatch(
-            r"wrong words on its page from 127\.0\.0\.1: (not a valid phrase|another vault's)",
-            rec.getMessage(),
-        ), rec.getMessage()
+    assert status == 403 and refused(text) == "phrase-word-unknown" and slipped[6] in text
+    assert slipped[6] not in caplog.text
+    # S18.3.3: each wrong phrase logged with its address, the kind and its refusal's code,
+    # nothing typed.
+    assert [r.args for r in caplog.records] == [
+        ("127.0.0.1", "another vault's", "words-vault-other"),
+        ("127.0.0.1", "not a valid phrase", "phrase-word-unknown"),
+    ]
     status, _, _ = call(running, "POST", "/lock", {"words": phrase})
     assert status == 303 and core.vault.locked
     status, _, text = call(running, "GET", "/")
@@ -214,8 +220,8 @@ def test_every_action_takes_the_words_and_wrong_ones_are_logged(running, caplog)
     for _ in range(6):
         call(running, "POST", "/unlock", {"words": "abandon " * 11 + "about"})
     status, _, text = call(running, "POST", "/unlock", {"words": phrase})
-    assert status == 403 and "Five wrong tries a minute" in text and core.vault.locked
-    assert "words tried too often on its page from 127.0.0.1" in caplog.text
+    assert status == 403 and refused(text) == "tries-too-many" and core.vault.locked
+    assert caplog.records[-1].args == ("127.0.0.1", "tries-too-many")
     from moolakata_connector import sock
 
     assert sock.handle(page_, {"command": "unlock", "words": phrase}) == {
@@ -323,7 +329,7 @@ def test_a_pairing_code_that_leads_nowhere_is_refused_on_its_form(running, monke
     assert core.pairing is None and not core.vault.locked
 
 
-def test_each_address_answers_as_the_vault_allows(running, caplog):
+def test_each_address_answers_as_the_vault_allows(running):
     # S18.11.2, S18.11.4: with no vault only the welcome acts; with one, the welcome is gone;
     # anything else isn't here.
     core, settings, _ = running
@@ -365,13 +371,11 @@ def test_each_address_answers_as_the_vault_allows(running, caplog):
     # A form whose length isn't a number.
     status, _, _ = call(running, "POST", "/lock", {"words": "x"}, headers={"Content-Length": "x"})
     assert status == 413
-    # A client that isn't speaking TLS, or hangs up: its connection alone ends, logged quietly.
-    caplog.set_level(logging.DEBUG, logger="connector.page")
+    # A client that isn't speaking TLS, or hangs up: its connection alone ends.
     with socket.create_connection(("127.0.0.1", settings.port)) as raw:
         raw.sendall(b"GET / HTTP/1.1\r\n\r\n")
         raw.recv(1024)
     assert call(running, "GET", "/")[0] == 200
-    assert "the page's connection from 127.0.0.1 ended early" in caplog.text
 
 
 def test_words_on_offer_last_an_hour_twenty_at_most(monkeypatch):
@@ -442,7 +446,7 @@ def test_the_status_names_no_institution_connection_or_account(running, monkeypa
             {},
             [],
             state="failing",
-            message_code="ofx-sign-in-refused",
+            message_code="connection.ofx-sign-in-refused",
             message_values={"why": "password"},
         ),
         "Conn_3": ConnectionState("Conn_3", "ofx-direct", "Joint", {}, [], state="new"),
@@ -576,9 +580,10 @@ def test_its_stylesheet_keeps_moolakatas_colors_and_type():
     assert used <= set(dark), used - set(dark)
 
 
-def test_words_drawn_as_markup_escape_each_value_and_stress_a_tag():
-    """S17.3.11: the page draws the table's pieces, a value escaped as text, a tag in bold."""
-    assert page.shown_html("page.unpair-about", {"server": "<b>x</b>"}) == (
-        "Forget &lt;b&gt;x&lt;/b&gt;, and the sign-ins kept for it."
-    )
-    assert "<b>12 words</b>" in page.shown_html("page.welcome-words")
+def test_a_value_is_drawn_as_text_and_a_word_to_stress_in_bold():
+    """S17.3.11: a value goes to the page escaped, as text; a word to stress is bold."""
+    st = {"locked": False, "vault": "", "paired": True, "server": "<b>x</b>", "fingerprint": "<i>",
+          "reachable": True, "lastReport": None, "connections": {}}  # fmt: skip
+    text = page.status_rows(st)
+    assert "&lt;b&gt;x&lt;/b&gt;" in text and "&lt;i&gt;" in text and "<b>x" not in text
+    assert "<b>12 words</b>" in page.WELCOME_WORDS

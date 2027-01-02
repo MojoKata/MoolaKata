@@ -470,12 +470,12 @@ class Core:
             opened = sealed.open_box(box, self.vault.sealing_key() or b"", c.id)
         except Exception:
             c.state = "failing"
-            c.report("box-connector-other")
+            c.report("connection.box-connector-other")
             return
         at, host = opened.get("sealedAt"), opened.get("host")
         if host != self._binds(c):
             c.state = "failing"
-            c.report("box-server-other")
+            c.report("connection.box-server-other")
             return
         held = self.vault.sealed_at(c.id)
         if isinstance(at, int | float) and at == held:
@@ -484,7 +484,7 @@ class Core:
             return
         if not isinstance(at, int | float) or at < held:
             c.state = "failing"
-            c.report("box-older")
+            c.report("connection.box-older")
             return
         self.vault.put(c.id, opened.get("credentials") or {}, host, at)
         c.state, c.sign_in, c.last_run = "ok", None, None
@@ -530,7 +530,7 @@ class Core:
                 self.vault.delete(c.id)
                 c.state, c.last_run = "needs-sign-in", time.time()
                 said = {"was": bound or "none", "now": wanted or "none"}
-                c.report("credentials-host-changed", said)
+                c.report("connection.credentials-host-changed", said)
                 return
         try:
             # This run reaches its driver's hosts and no other: not MoolaKata, not another
@@ -546,7 +546,7 @@ class Core:
         except Exception as e:
             # Words from outside the table, one value kept as they came.
             c.state, c.last_run = "failing", time.time()
-            c.report("driver-failed", {"kind": type(e).__name__, "why": str(e)})
+            c.report("connection.driver-failed", {"kind": type(e).__name__, "why": str(e)})
             return
         c.state, c.last_run = r.state, time.time()
         c.report(r.code, r.values)
@@ -598,7 +598,7 @@ class Core:
                     else:
                         said = {"name": f.name, "said": e.message}
                         c.state = "failing"
-                        c.report("file-refused", said)
+                        c.report("connection.file-refused", said)
                     continue
                 except (VaultError, OSError, http.client.HTTPException, signing.Refused) as e:
                     # Locked meanwhile, MoolaKata out of reach, or an answer that isn't its own.

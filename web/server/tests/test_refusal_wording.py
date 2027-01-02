@@ -482,26 +482,25 @@ def test_every_server_refusal_names_the_problem(server_refusals):
 
 # ---------- Courier's and the connector's ----------
 
-# Each program's own table (S17.3.11): Courier's words reach Settings › Courier, its page
-# (S19.5.6) and its commands; the connector's its page and Settings › Connector (S18). One
+# Each program's words of the one file (S17.3.11): Courier's reach Settings › Courier, its
+# page (S19.5.6) and its commands; the connector's its page and Settings › Connector (S18). One
 # universe: each is held to the same forms as the server's, its statements (a status line, a
-# confirmation) to the rules every word is.
+# confirmation) to the rules every word is. A program's words are its prefixed codes and the
+# file's others its code names.
 PROGRAMS = {
-    "courier": paths.ROOT / "courier" / "moolakata_courier" / "messages.json",
-    "connector": paths.ROOT / "connector" / "moolakata_connector" / "messages.json",
+    "courier": paths.ROOT / "courier" / "moolakata_courier",
+    "connector": paths.ROOT / "connector" / "moolakata_connector",
 }
 # Each program's statements by their codes' families (S17.3.11), as the server's are
-# (words.FAMILIES): its page's words, what its commands print and ask, Courier's emails (each
-# sentence of them a code, S19.7.3) and each Connection's state the connector reports.
+# (words.FAMILIES): what a command did, Courier's emails (each sentence of them a code,
+# S19.7.3) and each Connection's state the connector reports.
 PROGRAM_FAMILIES = {
     "courier": {
-        "page": "its page's words",
-        "command": "what its commands print and ask",
+        "result": "what a command did, as it prints it",
         "mail": "an email's sentences",
     },
     "connector": {
-        "page": "its page's words",
-        "command": "what its commands print and ask",
+        "result": "what a command did, as it prints it",
         "connection": "a Connection's state, as it reports it (protocol §4.2)",
     },
 }
@@ -514,14 +513,18 @@ def program_statement(program: str, code: str) -> bool:
 def program_words(program: str):
     """(code, values, words) of each template of a program's table, rendered for every plural
     category and select case."""
-    from test_messages import _samples
+    from test_messages import _literals, _samples
 
-    data = json.loads(PROGRAMS[program].read_text())
+    data = json.loads(words.TABLE_FILE.read_text())
+    named = _literals(PROGRAMS[program])
+    prefix = f"{program}."
+    said = {c.removeprefix(prefix): t for c, t in data["messages"].items() if c.startswith(prefix)}
+    said |= {c: t for c, t in words.TABLE.items() if c in named and c not in said}
     # Each program's types are the server's, written alike (a duration, a day).
-    table = messages.Messages(data["messages"], types=words.TYPES, tags=data.get("tags", ()))
-    for code, template in sorted(data["messages"].items()):
+    table = messages.Messages(said, types=words.TYPES, tags=data.get("tags", ()))
+    for code, template in sorted(said.items()):
         for values in _samples(code, template):
-            yield code, values, table.format(code, values), (table, data["messages"])
+            yield code, values, table.format(code, values), (table, said)
 
 
 @pytest.mark.parametrize("program", sorted(PROGRAMS))
@@ -532,8 +535,8 @@ def test_every_template_of_each_program_keeps_its_form(program):
     for code, values, said, table in program_words(program):
         if PRODUCT in said:
             wrong.append(f"{code} {said!r}: names the product")
-        # A page's and a command's own words (its titles, labels, hints), an email's sentences
-        # and a Connection's state: held to the rules every word is, not to a refusal's forms.
+        # A command's result, an email's sentences and a Connection's state: held to the rules
+        # every word is, not to a refusal's forms.
         if program_statement(program, code):
             continue
         if why := form_fault(code, said, values, table) or fault(said):

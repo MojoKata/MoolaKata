@@ -474,6 +474,9 @@ def _copied(dockerfile: Path, context: str) -> set[str]:
     return found
 
 
+MESSAGES = "messages/messages.json"
+
+
 def test_a_pull_request_that_changes_what_goes_into_the_images_builds_them():
     """S17.10.2: the pull-request paths cover each Dockerfile, its smoke run and everything it
     copies, so a break only the image shows fails the pull request that makes it."""
@@ -483,10 +486,12 @@ def test_a_pull_request_that_changes_what_goes_into_the_images_builds_them():
         return any(path == p or (p.endswith("/**") and path.startswith(p[:-2])) for p in watched)
 
     server = _copied(paths.WEB / "install" / "Dockerfile", "")
-    connector = _copied(paths.ROOT / "connector" / "Dockerfile", "connector/")
-    courier = _copied(paths.ROOT / "courier" / "Dockerfile", "courier/")
+    # All three from the repository's root, each with the one message file (S17.3.11).
+    connector = _copied(paths.ROOT / "connector" / "Dockerfile", "")
+    courier = _copied(paths.ROOT / "courier" / "Dockerfile", "")
     assert {"web/server/src", "web/ui", "connector/moolakata_connector"} <= server | connector
-    assert {"courier/requirements.txt", "courier/moolakata_courier"} == courier
+    assert {"courier/requirements.txt", "courier/moolakata_courier", MESSAGES} == courier
+    assert MESSAGES in server and MESSAGES in connector
     workflow = ".github/workflows/release.yml"
     images = sorted(server | connector | courier)
     for path in [*images, "web/install/smoke.sh", "connector/Dockerfile", "courier/Dockerfile"]:

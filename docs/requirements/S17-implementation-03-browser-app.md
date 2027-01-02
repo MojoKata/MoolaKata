@@ -288,14 +288,22 @@
           the palette has, each with a text color that reads on it at 4.5:1 or better.
    11. **Messages**: a message's words (a refusal, an answer's detail, a check's mark, an
        alert's title and about, an Activity entry's sentence) are made only by the formatter
-       from one table of codes to templates, kept in two files by who refuses with the code:
-       `web/ui/kit/messages.json`, the codes the browser refuses with itself, which the server
-       reads too, and `moolakata/messages.json`, the rest, which only the server reads, so no
-       first paint carries the server's templates (S17.3.4); no code is in both. The templates
+       from one table of codes to templates, one file for the server, Courier, the connector
+       and the browser: `messages/messages.json` at the repository's root, which each of the
+       three images is built with. A code two programs would say in different words takes
+       Courier's or the connector's prefix (`courier.locked`, `connector.clock-skew`), which
+       its call sites leave off; the server's codes take none, and a code said alike is one
+       entry. The browser loads only the codes `web/ui/` names outright where `kit/words.js`
+       makes their words (`text('code', …)`, `said('code')`, `parts('code', …)`, as
+       `msg.text('code', …)` too, and `data-code="code"`): `web/ui/kit/messages.json`, made
+       from the one file by `web/dev.sh codegen` and held to it by `web/check static`, so no
+       first paint carries the server's templates (S17.3.4); a test refuses a call there whose
+       code is built at runtime. The templates
        are agents' subset of ICU MessageFormat, and the formatters are agents' own, copied byte
        for byte from the `agents/` pin: `moolakata/messages.py` on the server
-       (`moolakata/words.py` loads the table) and `kit/messages.js` in the browser
-       (`kit/words.js`), a test holding each copy to its pin and both to agents' cases. The
+       (`moolakata/words.py` loads the table), `moolakata_courier/messages.py` and
+       `moolakata_connector/messages.py` (their `texts.py`) and `kit/messages.js` in the
+       browser (`kit/words.js`), a test holding each copy to its pin and to agents' cases. The
        project's own types, `{a, money}` (with the styles `whole`, `signed` and `signed-whole`),
        `{d, date}` (with `month`, *Oct 2026*, and `day`, *Oct 14*), `{l, list}`, entries each
        a code and its values (*2024 by +$5.00 and 2025 by −$7.00*, or with `semicolon`),
@@ -326,9 +334,9 @@
           beside the code, its `values` and the words in pieces (`parts`, each value its own,
           an amount with its money style), so a reader of the API or MCP has sentences and the
           browser draws each amount as one (S12.3) without making the words again. Courier and
-          the connector are one universe with the server: each makes its words from a table of
-          its own (`moolakata_courier/messages.json`, `moolakata_connector/messages.json`) with
-          its own copy of agents' formatter, held to its pin and to the same wording rules, and
+          the connector are one universe with the server: each makes its words from the one
+          file with its own copy of agents' formatter, held to its pin and to the same wording
+          rules, a Connection's state one `connection.` code both say it by, and
           its refusal carries its code, its words, their own code (`reason`, where one code of
           its protocol names several problems), the values and the pieces; the server says
           them as they came, with those values and pieces. A code an interface names (a
@@ -347,7 +355,8 @@
           Each exception is listed with its reason. Activity's sentences and alerts' words are
           statements, held to R3.15 and R3.16 but not to a refusal's forms. A test holds that
           no call site passes words, that every code the server answers or the browser refuses
-          with is in the table, and that every code in the table is used. A refusal on the page
+          with is in the table, that every code in the table is used, and that every kind of
+          Activity entry the code records has its words (S10.8). A refusal on the page
           carries its code on its element (`data-code`, each code of a list of them, and
           `data-values`, one refusal's values), and a browser test reads them there, never a
           substring of its words that other refusals share (*is required*, *must be a date*).
@@ -370,8 +379,8 @@
           library's) are one value, kept as they came. An email's words are Courier's table's,
           each sentence a code named with the email's values (S19.7.3), its subject starting
           *MoolaKata · *.
-       7. **A code's shape says its kind**, in all four tables (the server's, the browser's,
-          Courier's and the connector's): a problem is `[<family>.]<subject>-<problem>`, its
+       7. **A code's shape says its kind**, in the one file, after a program's prefix where it
+          has one: a problem is `[<family>.]<subject>-<problem>`, its
           subject first, so dropping words from the left generalizes it
           (`bitcoin-address-invalid` is an `address-invalid`), and its problem a word from a
           listed vocabulary (`invalid`, `required`, `taken`, `unknown`…) or a phrase opened by
@@ -386,10 +395,14 @@
           wallet's sync, a price source's), `notice.` a linked server's release notice and its
           window's inbox, `connection.` a Connection's state, `reason.` a cause another message
           names, `entry.` a value's words inside another message, and `label.` a screen's own
-          words around a value; Courier's and the connector's `page.` (their page's words) and
-          `command.` (what their commands print and ask), Courier's `mail.` (an email's
-          sentences). The link protocol's refusals span releases and keep their names
+          words around a value; `result.` what a command of Courier's or the connector's did,
+          as it prints it (*Courier locked: …*, *Unpaired: …*), and Courier's `mail.` (an
+          email's sentences). Courier's and the connector's page text and command help (a
+          page's headings, instructions, labels and buttons, a command's help and its prompts)
+          are text in their code, outside the table: the table holds a text that code or a test
+          tells apart as a result, a refusal, an error or a state, never pure text nothing
+          reads that way. The link protocol's refusals span releases and keep their names
           (docs/link-protocol.md §7), as do the signed calls' refusals Courier's and the
           connector's protocols share with it (`bad-signature`, `not-paired`). A test holds
-          every code of every table to its kind's shape. A stored message keeps the code it was
+          every code of the file to its kind's shape. A stored message keeps the code it was
           stored with: a code renamed later reads its old rows by the words they kept (6).

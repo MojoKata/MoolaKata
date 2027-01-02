@@ -13,7 +13,12 @@ WORDS_SHA256 = "2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda
 
 
 class PhraseError(ValueError):
-    pass
+    """Words that are no phrase, by the code of the one problem (S17.3.11), in its words."""
+
+    def __init__(self, code: str, /, **values) -> None:
+        self.code = code
+        self.values = values
+        super().__init__(texts.text(code, values))
 
 
 @cache
@@ -41,14 +46,14 @@ def from_words(text: str | list[str]) -> bytes:
     """A word may be cut to its first four letters; a wrong word or checksum is refused."""
     tokens = text.lower().split() if isinstance(text, str) else [t.lower() for t in text]
     if len(tokens) != 12:
-        raise PhraseError(texts.text("phrase-count-invalid", {"n": len(tokens)}))
+        raise PhraseError("phrase-count-invalid", n=len(tokens))
     bits = 0
     for n, token in enumerate(tokens, 1):
         i = _by_prefix().get(token[:4])
         if i is None or not wordlist()[i].startswith(token):
-            raise PhraseError(texts.text("phrase-word-unknown", {"n": n, "word": token}))
+            raise PhraseError("phrase-word-unknown", n=n, word=token)
         bits = (bits << 11) | i
     key = (bits >> 4).to_bytes(16)
     if bits & 0xF != hashlib.sha256(key).digest()[0] >> 4:
-        raise PhraseError(texts.text("phrase-checksum-mismatch"))
+        raise PhraseError("phrase-checksum-mismatch")
     return key

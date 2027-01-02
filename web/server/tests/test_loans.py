@@ -6,7 +6,7 @@ from decimal import Decimal as D
 import pytest
 from conftest import make_user, sign_in
 from edits import change, create, loan_payment, make, plain, remove, saved, terms
-from kept_words import shown
+from kept_words import told
 from test_accounts import add, new_account
 
 from moolakata import clock
@@ -206,7 +206,7 @@ def test_a_servicers_balance_left_off_for_a_week_alerts_and_leads_to_the_overvie
     def opened(c):
         alerts.evaluate(server)
         rows = c.get("/ui/api/alerts").json()["open"]
-        return [(shown(x["title"]), shown(x["about"]), x["link"], x["fix"]) for x in rows]
+        return [(told(x["title"]), told(x["about"]), x["link"], x["fix"]) for x in rows]
 
     assert saved(create(c, "Anchr", accountId=loan["id"], date="2026-10-10", balance="-20000.00"))
     assert marks(c) == (False, []) and opened(c) == []
@@ -215,8 +215,15 @@ def test_a_servicers_balance_left_off_for_a_week_alerts_and_leads_to_the_overvie
     assert opened(c) == []  # not before the week is out
     clock.fix(T0 + dt.timedelta(days=7))
     c = sign_in(server, "jane")
-    assert opened(c) == [("Car: the balance disagrees with the institution's", "since Oct 12, 2026",
-                         overview, "See the Balance")]  # fmt: skip
+    # By code and values (S17.3.11); the words are test_messages' to check.
+    assert opened(c) == [
+        (
+            ("alert.balance-mismatch-title", {"account": "Car"}),
+            ("alert.balance-mismatch-about", {"since": "2026-10-12"}),
+            overview,
+            "See the Balance",
+        )
+    ]
     assert saved(create(c, "Anchr", accountId=loan["id"], date="2026-10-19", balance="-20000.00"))
     assert marks(c) == (False, []) and opened(c) == []
 
