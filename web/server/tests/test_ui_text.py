@@ -208,6 +208,20 @@ def test_a_button_reads_as_a_command_with_no_article():
     assert not found, "a button whose words hold an article:\n" + "\n".join(found)
 
 
+def test_a_call_naming_a_table_code_is_read_as_the_tables_words():
+    """A screen's words around a value are the table's (S17.3.11): read where the call is, each
+    value `…` and each case of a select read in turn, so the rules here still see them."""
+    src = """html`<p class="small dim">${msg.text('note.draft-unsaved-in', { where })}</p>
+      <p class="small dim">${msg.text('state.wallet-watched', { watched, state })}</p>`"""
+    assert [w for _, w in uitext.secondary_lines(src)] == [
+        "What you changed in … is not saved. Save it, or discard it and go on.",
+        "… addresses watched, … used: waiting for Courier",
+        "… addresses watched, … used: not checked yet",
+    ]
+    heading = "html`<h3>${msg.text('label.lots-of', { symbol })}</h3>`"
+    assert [f for _, _, f in uitext.texts(heading)] == [["Lots of ", None]]
+
+
 def test_a_fixed_hint_is_found():
     src = """html`<${Field} label="A" hint="Fixed words." />
       <${Field} label="B" hint=${'Fixed too.'} />
@@ -293,12 +307,12 @@ AROUND_VALUES = {
     ("components/tour.js", "uses you can see"),  # a tour's step (S12.17)
     ("components/tour.js", "more you cannot see"),  # a tour's step
     ("components/tour.js", "Nothing uses it:"),  # a tour's step
+    ("components/tour.js", "Nothing you can see uses"),  # a tour's step
     (
         "screens/account.js",
         "Pair them as one transfer?",
     ),  # a question, its answers Yes and No (S12.19.4)
     ("screens/budgets.js", "paid for a reserve"),  # the money to move, worked out
-    ("screens/import.js", "below the rows"),  # what the mapping read: lines left out
     ("screens/import.js", "read from its text layer"),  # a statement's state: how it was read
     ("screens/import.js", "do not add up to the summary's"),  # a check worked out, before Save
     ("screens/gift-dialogs.js", "Is this the same person?"),  # a question, Yes and No
@@ -307,7 +321,6 @@ AROUND_VALUES = {
     ("screens/projections.js", "when school starts in"),  # an education answer worked out
     ("screens/projections.js", "Taxes on withdrawals and RMDs"),  # a result worked out (S6.5.5)
     ("screens/settings.js", "Do you have the recovery phrase?"),  # a question, Yes and No
-    ("screens/settings.js", "the database ("),  # what the key encrypts, counted
     ("screens/signin.js", "has an account here"),  # the answer to Send
     ("screens/signin.js", "can ask for an account"),  # the answer to Request Account
     ("screens/taxes.js", "past a qualifying child's age"),  # who a copy left out, and why
@@ -374,18 +387,20 @@ KEPT = {
         "Up to …; no earlier balance",
     ): "an anchor's state: none before it",
     ("screens/budgets.js", "more is assigned than"): "To Budget's label, a warning below 0",
+    ("screens/budgets.js", "of … available"): "Spent's figures against what is available",
     ("screens/budgets.js", "Moved in from the"): "a figure's label",
     ("screens/budgets.js", "Spent or refunded from"): "a figure's label",
     ("screens/budgets.js", "Deposits that may pay"): "a list's label",
     ("screens/budgets.js", "money for its reserves"): "a field's label",
     ("screens/gift-dialogs.js", "A birth date that differs"): "a warning while it differs",
     ("screens/giving.js", "the fund · not in net"): "the fund's state",
-    ("screens/import.js", "… line … below the rows"): "what the mapping read: lines left out",
+    ("screens/import.js", "… line"): "what the mapping read: lines left out",
     ("screens/import.js", "The ending value becomes"): "Import's consequence, with its date",
     ("screens/import.js", "This account is kept by snapshots"): "Import's consequence, dated",
     ("screens/portfolios.js", "Your accounts, and shared"): "what the portfolio holds",
     ("screens/projections.js", "saving … a month"): "a result worked out",
     ("screens/settings.js", "· needed by"): "a previous key's state: what still needs it",
+    ("screens/settings.js", "… …: set aside"): "the last re-encryption's state: what it set aside",
     ("screens/transaction-dialog.js", "left out: counts"): "the transaction's state in a budget",
 }
 

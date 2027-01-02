@@ -15,6 +15,7 @@ import { kindName, KINDS } from './document-kinds.js';
 import { Grid } from '../kit/grid/grid.js';
 import { NONE, tickedCount } from '../kit/grid/selection.js';
 import { Action } from '../kit/state.js';
+import * as msg from '../kit/words.js';
 
 /** As many as one attach takes (`POST /transactions/attach`). */
 export const MOST = 50;
@@ -87,17 +88,16 @@ export function DocumentPicker({ close, count }) {
     close(rows.map((r) => ({ id: r.id, name: r.payee || r.fileName })));
   };
   // The kind filtered by, named where the list is empty: another kind may be there.
-  const of = kind ? ` of kind ${kindName(kind)}` : '';
-  const anyKind = kind ? html`${' or '}<b>Any kind</b>` : '';
-  const empty = q ? 'No document matches' : show === 'inbox'
-    ? html`
-      Nothing${of} in the inbox. Upload documents on <a href="/ui/documents"
-        onClick=${() => close()}>Documents</a>, or choose <b>All</b>${anyKind}.
-    `
-    : html`
-      No documents${of} yet. Upload them on <a href="/ui/documents"
-        onClick=${() => close()}>Documents</a>.
-    `;
+  const of = { filtered: kind ? 'yes' : 'no', kind: kind ? kindName(kind) : '' };
+  const link = {
+    link: (/** @type {any[]} */ w) =>
+      html`<a href="/ui/documents" onClick=${() => close()}>${w}</a>`,
+  };
+  const empty = q
+    ? 'No document matches'
+    : show === 'inbox'
+    ? msg.shown('note.picker-inbox-empty', of, link)
+    : msg.shown('note.picker-none-yet', of, link);
   return html`
     <${Dialog} title="Attach Document" wide=${true} close=${close}
       footer=${html`
@@ -105,12 +105,12 @@ export function DocumentPicker({ close, count }) {
           class="spacer"></span>
         <button type="button" class="btn" data-cancel onClick=${() => close()}>Cancel</button>
         <${Action} class="btn primary" onClick=${pick} why=${n
-          ? n > MOST ? `At most ${MOST} documents at a time` : null
+          ? n > MOST ? msg.text('label.documents-at-most', { most: MOST }) : null
           : 'Tick the documents to attach first'}>Attach</${Action}>
       `}>
-      <p class="small dim" style=${{ marginTop: 0 }}>To ${count === 1
-        ? 'this transaction'
-        : `the ${count.toLocaleString()} transactions ticked`}.</p>
+      <p class="small dim" style=${{ marginTop: 0 }}>${msg.text('label.attach-to-count', {
+        count,
+      })}</p>
       <div class="toolbar">
         <input class="in" style=${{ maxWidth: '280px' }} value=${q}
           placeholder="Search the documents' text, payee, amount…" aria-label="Search documents"

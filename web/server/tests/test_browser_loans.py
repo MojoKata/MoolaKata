@@ -341,7 +341,7 @@ def test_an_arms_rates_after_today_are_named_as_assumed(browser, household, new_
                                    {"date": "2031-04-01", "rate": "7.5"}])  # fmt: skip
     page, problems = planner(browser, h, a)
     warn = page.locator(f"{RESULTS} .notice.warn")
-    assert flat(warn.inner_text()) == "Assumed rates: 7.125% from Apr 2030, 7.5% from Apr 2031"
+    assert flat(warn.inner_text()) == "Assumed rates: 7.125% from Apr 2030 and 7.5% from Apr 2031"
     assert_outcome(page, plan(h, a))
     # Its Overview calls the rate adjustable.
     tab(page, problems, "Overview", '.card.facts:has(h3:has-text("Loan"))')

@@ -311,16 +311,16 @@ function ThisMonth({ b, month, reloadList }) {
               : null}</div>
           </div>
           <div class="card kpi">
-            <div class="label">Assigned in ${monthLabel(month).split(' ')[0]}</div>
+            <div class="label">${msg.text('label.assigned-in', {
+              month: monthLabel(month).split(' ')[0],
+            })}</div>
             <div class="value amt">${money(dec(v.assigned).add(dec(v.assignedByMoves)), {
               cents: false,
             })}</div>
-            <div class="delta dim">${shownMoney(v.assigned, {
-              cents: false,
-            })} by the plan, ${shownMoney(
-              v.assignedByMoves,
-              { cents: false },
-            )} by moves</div>
+            <div class="delta dim">${msg.shown('label.assigned-by', {
+              plan: v.assigned,
+              moves: v.assignedByMoves,
+            })}</div>
           </div>
           <div class="card kpi">
             <div class="label">Set Aside for Cards</div>
@@ -346,18 +346,14 @@ function ThisMonth({ b, month, reloadList }) {
               cents: false,
             })}</div>
             <div
-              class="delta dim">of ${shownMoney(v.available, {
-                cents: false,
-              })} available · ${shownMoney(
-                left.abs(),
-                { cents: false },
-              )} ${left.isNegative() ? 'over' : 'left'}${v.daysLeft
-                ? `, ${v.daysLeft} day${v.daysLeft === 1 ? '' : 's'} to go`
-                : ''}${dec(v.yearlySpent).gt(0)
-                ? html`${' · and '}${
-                  shownMoney(v.yearlySpent, { cents: false })
-                } against yearly lines`
-                : ''}</div>
+              class="delta dim">${msg.shown('label.spent-of-available', {
+                available: v.available,
+                left: left.abs().toString(),
+                over: left.isNegative() ? 'yes' : 'no',
+                days: v.daysLeft || 0,
+                yearly: dec(v.yearlySpent).gt(0) ? 'yes' : 'no',
+                spent: v.yearlySpent ?? '0',
+              })}</div>
           </div>
           <div class="card kpi">
             <div class="label">Saved</div>
@@ -368,8 +364,11 @@ function ThisMonth({ b, month, reloadList }) {
     <div class="card mt">
       <h3>${envelope ? 'Envelopes' : 'Categories'}<span
       class="spacer"></span><span class="small dim" style=${{ fontWeight: 400 }}>${b.access.mine
-        ? b.sharedWith ? `shared with ${b.sharedWith}` : 'yours'
-        : `${b.ownerName}'s · ${b.access.writable ? 'write' : 'read'}`}</span><${Action}
+        ? b.sharedWith ? msg.text('label.shared-with', { with: b.sharedWith }) : 'yours'
+        : msg.text('label.owners-access', {
+          owner: b.ownerName,
+          access: b.access.writable ? 'write' : 'read',
+        })}</span><${Action}
         class="btn sm" why=${whyNot(b, 'shareable')} onClick=${() =>
           openDialog(ShareDialog, { kind: 'budget', id: b.id, name: b.name }).then(
             reloadList,
@@ -401,10 +400,13 @@ function ThisMonth({ b, month, reloadList }) {
                   }%`,
                 }}></i></div>
                 <div
-                  class="num small amt">${money(x.setAside)} <span class="dim">set aside of ${money(
-                    x.owed,
-                  )} owed</span>${dec(x.notBacked).gt(0)
-                    ? html`<div class="down">${shownMoney(x.notBacked)} owed, not backed</div>${
+                  class="num small amt">${money(x.setAside)} <span class="dim">${msg.text(
+                    'label.set-aside-of-owed',
+                    { owed: x.owed },
+                  )}</span>${dec(x.notBacked).gt(0)
+                    ? html`<div class="down">${
+                      msg.shown('label.owed-not-backed', { owed: x.notBacked })
+                    }</div>${
                       canMove
                         ? html`
                           <div>
@@ -466,7 +468,9 @@ function ThisMonth({ b, month, reloadList }) {
     </div>
     ${canMove || v.moves.length
       ? html`
-        <div class="card mt"><h3>Moves in ${monthLabel(month).split(' ')[0]}<span
+        <div class="card mt"><h3>${msg.text('title.moves-in', {
+          month: monthLabel(month).split(' ')[0],
+        })}<span
           class="spacer"></span>${canMove
             ? html`<${Action} class="btn sm" why=${moveWhy} onClick=${() => moveTo()}><${Icon}
             name="plus" /> Move</${Action}>`
@@ -578,18 +582,21 @@ function BudgetRow({ r, cover, coverWhy }) {
                 onClick=${cover}>Cover from…</${Action}></div>
           `
           : null}${num(r.moved)
-          ? html`<div class="dim">${dec(r.moved).gt(0) ? '+' : '−'}${
-            shownMoney(dec(r.moved).abs(), { cents: false })
-          } moved ${dec(r.moved).gt(0) ? 'in' : 'out'}</div>`
+          ? html`<div class="dim">${
+            msg.shown('label.line-moved', {
+              way: dec(r.moved).gt(0) ? 'in' : 'out',
+              amount: dec(r.moved).abs().toString(),
+            })
+          }</div>`
           : null}${num(
             r.carried,
           )
-          ? html`<div class="dim">${dec(r.carried).gt(0) ? '+' : '−'}${
-            shownMoney(
-              dec(r.carried).abs(),
-              { cents: false },
-            )
-          } rolled over</div>`
+          ? html`<div class="dim">${
+            msg.shown('label.rolled-over', {
+              way: dec(r.carried).gt(0) ? 'in' : 'out',
+              amount: dec(r.carried).abs().toString(),
+            })
+          }</div>`
           : null}${r.fromPlan
           ? html`<div class="dim">planned by your <a href=${
             r.fromPlan === 'gifts' ? '/ui/gifts/plans' : '/ui/giving'
@@ -618,7 +625,7 @@ function Review({ b }) {
   const v = /** @type {any} */ (res.data);
   const mark = useSubmit(async () => {
     await api.post(`/budgets/${b.id}/review`, { month: month + '-01' });
-    toast(`${monthLabel(month)} marked reviewed`);
+    toast(msg.text('result.month-reviewed', { month: monthLabel(month) }));
     res.reload();
   });
   if (res.error) return html`<${Failed} error=${res.error} />`;
@@ -681,45 +688,49 @@ function Review({ b }) {
           <div
             class="list-item">
             <${Icon} name="sync" />
-            <div class="grow">${shownMoney(
-              dec(x.toMove).abs(),
-            )} to move ${x.fromName
-              ? `from ${x.fromName} to`
-              : dec(x.toMove).gt(0)
-              ? 'to'
-              : 'back from'} ${x.accountName}</div>
+            <div class="grow">${msg.shown('label.review-to-move', {
+              amount: dec(x.toMove).abs().toString(),
+              way: x.fromName ? 'between' : dec(x.toMove).gt(0) ? 'to' : 'back',
+              from: x.fromName ?? '',
+              account: x.accountName,
+            })}</div>
           </div>
         `
       )}
       ${v.uncategorized
         ? html`
           <div
-            class="list-item"><${Icon} name="tx" /><div class="grow">${v
-              .uncategorized} uncategorized transaction${v.uncategorized === 1 ? '' : 's'}</div><a
+            class="list-item"><${Icon} name="tx" /><div class="grow">${msg.text(
+              'label.uncategorized-count',
+              { n: v.uncategorized },
+            )}</div><a
                     href="/ui/transactions?category=none">Sort</a></div>
         `
         : null}
       ${v.moved
         ? html`
           <div
-            class="list-item"><${Icon} name="link" /><div class="grow">${v.moved} transfer${v
-                .moved === 1
-              ? ''
-              : 's'} left or entered the budget without a category</div><a
+            class="list-item"><${Icon} name="link" /><div class="grow">${msg.text(
+              'label.transfers-without-category',
+              { n: v.moved },
+            )}</div><a
                     href=${`/ui/budgets/${b.id}/month`}>Sort</a></div>
         `
         : null}
       ${v.toBudget != null && !dec(v.toBudget).isZero()
         ? html`
           <div
-            class="list-item"><${Icon} name="info" /><div class="grow">${shownMoney(
-              v.toBudget,
-            )} left in To Budget</div><a href=${`/ui/budgets/${b.id}/month`}>Assign</a></div>
+            class="list-item"><${Icon} name="info" /><div class="grow">${msg.shown(
+              'label.left-in-to-budget',
+              { amount: v.toBudget },
+            )}</div><a href=${`/ui/budgets/${b.id}/month`}>Assign</a></div>
         `
         : null}
       ${!v.overspent.length && !v.toMove.length && !v.uncategorized && !v.moved &&
           (v.toBudget == null || dec(v.toBudget).isZero())
-        ? html`<${Empty}>Nothing left to do for ${monthLabel(month)}</${Empty}>`
+        ? html`<${Empty}>${
+          msg.text('label.nothing-left-to-do', { month: monthLabel(month) })
+        }</${Empty}>`
         : null}
     </div>
     ${v.history.length
@@ -758,11 +769,11 @@ function BudgetList({ budgets, reload }) {
             .name}</span> <span class="pill">${x.method === 'envelope'
             ? 'Envelope'
             : 'Tracking'}</span>${x.active ? html`${' '}<span class="pill ok">active</span>` : null}
-          <div class="row-more">${x.accountIds.length} account${x.accountIds.length === 1
-            ? ''
-            : 's'}${x.reserves ? ' · reserves' : ''}${x.moves ? ' · moves' : ''} · ${x.access.mine
-            ? (x.sharedWith ? `shared with ${x.sharedWith}` : 'yours')
-            : `${x.ownerName}'s`}</div></div>
+          <div class="row-more">${msg.text('label.accounts-count', {
+            n: x.accountIds.length,
+          })}${x.reserves ? ' · reserves' : ''}${x.moves ? ' · moves' : ''} · ${x.access.mine
+            ? (x.sharedWith ? msg.text('label.shared-with', { with: x.sharedWith }) : 'yours')
+            : msg.text('label.owners', { owner: x.ownerName })}</div></div>
         <a href=${`/ui/budgets/${x.id}/month`}>Open</a>
         <${RowActions} actions=${[
           // The active budget has nothing to make active: its place is kept (S12.20.19.2).
@@ -816,7 +827,7 @@ function MakeActiveDialog({ close, b, from }) {
     const me = await api.get('/profile');
     const was = { id: me.id, version: me.version, activeBudgetId: me.activeBudgetId };
     await saveOne(FollowRec, was, { activeBudgetId: b.id });
-    toast(`${b.name} is the budget you follow`);
+    toast(msg.text('result.budget-followed', { name: b.name }));
     close(true);
   });
   return html`
@@ -915,7 +926,7 @@ function Compare({ b, budgets, month }) {
       <${Select} style=${{ maxWidth: '160px' }} aria-label="Range" id="f-range"
         value=${span} onChange=${setSpan} options=${[
           ['month', monthLabel(month)],
-          ['year', `The year to ${monthLabel(month).split(' ')[0]}`],
+          ['year', msg.text('label.year-to-month', { month: monthLabel(month).split(' ')[0] })],
         ]} />
     </div>
     ${res.error
@@ -1051,8 +1062,11 @@ function MoveDialog({ close, b, month, rows, to, cards = [] }) {
                   ...planned.filter((r) => r.categoryId !== from).map(option),
                   ...cards.map((x) => [
                     'card:' + x.accountId,
-                    `${x.name}'s payment: ${money(x.notBacked)} not backed`,
-                    { name: `${x.name}'s payment`, amount: x.notBacked },
+                    msg.text('label.card-payment-not-backed', {
+                      card: x.name,
+                      amount: x.notBacked,
+                    }),
+                    { name: msg.text('label.card-payment', { card: x.name }), amount: x.notBacked },
                   ]),
                 ]} />
                 </${Field}>
@@ -1086,17 +1100,14 @@ function ReserveRow({ r, held }) {
       )}</span>${r.state === 'funded'
         ? html`${' '}<span class="pill ok">Funded</span>`
         : html`<span class="dim" style=${{ marginLeft: '4px' }}>${Math.round(p * 100)}%</span>`}
-        <div class="dim">${dec(r.putIn).gt(0)
-          ? `+${money(r.putIn, { cents: false })} put in`
-          : 'nothing put in'}${dec(r.actual).gt(0)
-          ? ` · −${money(r.actual, { cents: false })}`
-          : ''}${num(
-            r.moved,
-          )
-          ? ` · ${dec(r.moved).gt(0) ? '+' : '−'}${
-            money(dec(r.moved).abs(), { cents: false })
-          } moved`
-          : ''}</div>
+        <div class="dim">${msg.text('label.reserve-put-in', {
+          put: dec(r.putIn).gt(0) ? 'yes' : 'no',
+          putIn: r.putIn ?? '0',
+          spent: dec(r.actual).gt(0) ? 'yes' : 'no',
+          actual: r.actual ?? '0',
+          moved: num(r.moved) ? (dec(r.moved).gt(0) ? 'in' : 'out') : 'none',
+          amount: dec(r.moved ?? '0').abs().toString(),
+        })}</div>
         <div class="dim">in ${held || "the budget's accounts"}</div></div>
     </div>
   `;
@@ -1206,10 +1217,10 @@ function WhereMoneyIs({ b, month }) {
           <div class="list-item"><span class="grow dim">The account's balance${dec(h.balance).lt(
               dec(h.total),
             )
-            ? html`<div class="small down" data-help="shortfall">short of its reserves by ${
-              shownMoney(
-                dec(h.total).sub(dec(h.balance)),
-              )
+            ? html`<div class="small down" data-help="shortfall">${
+              msg.shown('label.short-of-reserves', {
+                amount: dec(h.total).sub(dec(h.balance)).toString(),
+              })
             }</div>`
             : null}</span><span class="amt">${money(h.balance)}</span></div>
           ${h.limit
@@ -1224,8 +1235,11 @@ function WhereMoneyIs({ b, month }) {
               html`
                 <div class="notice warn mt">
                   <${Icon} name="alert" />
-                  <div><b>${shownMoney(x.amount)} to move from ${x.fromName} to ${x
-                    .toName}</b>: ${x.toName} paid for a reserve ${x.fromName} holds.</div>
+                  <div>${msg.shown('note.reserve-between', {
+                    amount: x.amount,
+                    from: x.fromName,
+                    to: x.toName,
+                  })}</div>
                 </div>
               `
             )
@@ -1248,16 +1262,16 @@ function WhereMoneyIs({ b, month }) {
             : html`
               <div class="notice warn mt">
                 <${Icon} name="alert" />
-                <div><b>${shownMoney(
-                  dec(h.toMove).abs(),
-                )} to move</b> ${dec(h.toMove).gt(0)
-                  ? `from ${h.movedFromName || 'checking'} to ${h.accountName}`
-                  : `from ${h.accountName} back to ${h.movedFromName || 'checking'}`}.${h
-                    .overLimit
-                  ? html`${' '}<b>This would be withdrawal ${
-                    h.withdrawals + 1
-                  } from ${h.accountName} this month; it allows ${h.limit}.</b>`
-                  : null}</div>
+                <div>${msg.shown('note.reserve-to-move', {
+                  amount: dec(h.toMove).abs().toString(),
+                  way: dec(h.toMove).gt(0) ? 'in' : 'back',
+                  named: h.movedFromName ? 'yes' : 'no',
+                  from: h.movedFromName ?? '',
+                  account: h.accountName,
+                  over: h.overLimit ? 'yes' : 'no',
+                  nth: (h.withdrawals ?? 0) + 1,
+                  limit: h.limit ?? 0,
+                })}</div>
               </div>
             `}
         </div>
@@ -1267,7 +1281,7 @@ function WhereMoneyIs({ b, month }) {
       html`
         <div class="card"><h3>${c.accountName}<span class="spacer"></span><span class="small dim"
           style=${{ fontWeight: 400 }}>${c.paidFromName
-            ? `paid from ${c.paidFromName}`
+            ? msg.text('label.paid-from', { account: c.paidFromName })
             : 'no payments yet'}</span></h3>
           <div class="list-item"><span class="grow dim">Owed</span><span class="amt">${money(
             c.owed,
@@ -1450,9 +1464,9 @@ export const recurringPayee = (r) =>
   r.payee == null
     ? html`
       <div>${r.accountName} <${StatePill}
-          why=${`Not shared with you: what its recurring money ${
-            dec(r.usual).lt(0) ? 'out' : 'in'
-          } comes to a month`}>not shared</${StatePill}></div>
+          why=${msg.text('state.recurring-not-shared', {
+            way: dec(r.usual).lt(0) ? 'out' : 'in',
+          })}>not shared</${StatePill}></div>
     `
     : html`<div>${r.payee}<div class="small dim">${r.accountName}</div></div>`;
 
@@ -1727,9 +1741,10 @@ function AccountsPicker({ ids, setIds, error }) {
             actions=${html`
               <button type="button" class="btn sm"
                 onClick=${() => setIds(new Set([...ids, x.accountId]))}>Include It</button>
-            `}>${x
-              .name} gets transfers from these accounts (${x.transfers} this
-          year)</${Attention}></div>
+            `}>${msg.text('note.gets-transfers', {
+              name: x.name,
+              n: x.transfers,
+            })}</${Attention}></div>
       `
     )}
   `;
@@ -2221,7 +2236,7 @@ function EstimateDialog({ close, b, month, months }) {
                 cell: (/** @type {any} */ x) =>
                   html`<span class="small dim">${said(x.detail)}${
                     x.target
-                      ? html`; a reserve toward ${shownMoney(x.target, { cents: false })}`
+                      ? html`; ${msg.shown('label.reserve-toward', { target: x.target })}`
                       : ''
                   }</span>`,
               },
@@ -2279,7 +2294,8 @@ function PlanDialog({ close, b, month }) {
     for (const r of rows) if (r.state === 'new' && !r.get('categoryId')) draft?.remove(r);
   };
   return html`
-    <${DraftDialog} f=${p.f} title=${`Plan from ${monthLabel(month)}`} wide close=${close}
+    <${DraftDialog} f=${p.f} title=${msg.text('title.plan-from', { month: monthLabel(month) })} wide
+      close=${close}
       before=${before} what="The plan" done="Plan saved">
       <${ListGrid} label="The plan's lines" name="budget-plan" rows=${rows} readonly=${false}
         rowKey=${(/** @type {any} */ r) => r.key} columns=${[

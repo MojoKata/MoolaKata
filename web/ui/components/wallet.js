@@ -13,7 +13,7 @@ import { Failed, Loading } from '../kit/bits.js';
 import { toast } from '../kit/toast.js';
 import { Action } from '../kit/state.js';
 import { ListGrid } from './listgrid.js';
-import { text } from '../kit/words.js';
+import * as msg from '../kit/words.js';
 
 const SCRIPT = /** @type {Record<string, string>} */ ({
   p2pkh: 'legacy (1…)',
@@ -68,7 +68,7 @@ export function looksSecret(text) {
 }
 
 /** A secret typed, refused at once (R3.6), in the server's words for it. @param {string} what */
-const refusal = (what) => text('wallet-keys-not-public', { what });
+const refusal = (what) => msg.text('wallet-keys-not-public', { what });
 
 /**
  * The keys box and gap limit, fields of the account's draft in the New account form and the
@@ -170,11 +170,11 @@ export function WalletCard({ a, rec }) {
   const check = useSubmit(async () => {
     const r = await api.post(`/accounts/${a.id}/wallet/sync`);
     // A closed wallet records nothing dated after it closed (S1.2): the check says so.
-    const late = r.afterClosing ? ` · ${r.afterClosing} dated after it closed left out` : '';
     toast(
-      (r.recorded
-        ? `${r.recorded} transaction${r.recorded === 1 ? '' : 's'} recorded`
-        : 'Checked: nothing new') + late,
+      msg.text('result.wallet-checked', {
+        recorded: r.recorded || 0,
+        late: r.afterClosing || 0,
+      }),
     );
     res.reload();
   });
@@ -190,12 +190,12 @@ export function WalletCard({ a, rec }) {
     <div class="card">
       <h3>Keys and Addresses</h3>
       <${WalletFields} rec=${rec} />
-      <p class="small dim" data-help="watched">${v.watched} addresses watched, ${v.used} used${v
-          .waitsForCourier
-        ? ': waiting for Courier'
-        : v.checkedAt
-        ? `, last checked ${ago(v.checkedAt)}`
-        : ': not checked yet'}</p>
+      <p class="small dim" data-help="watched">${msg.text('state.wallet-watched', {
+        watched: v.watched,
+        used: v.used,
+        state: v.waitsForCourier ? 'courier' : v.checkedAt ? 'checked' : 'unchecked',
+        ago: v.checkedAt ? ago(v.checkedAt) : '',
+      })}</p>
       ${v.keys.map((/** @type {any} */ k) =>
         html`
           <div class="list-item">

@@ -21,6 +21,7 @@ import { Action } from '../kit/state.js';
 import { RowActions } from '../kit/list-actions.js';
 import { asNumber, ListGrid } from './listgrid.js';
 import { amountColumn } from './loan.js';
+import * as msg from '../kit/words.js';
 
 const MONTHS = /** @type {[string, string][]} */ ([
   'January',
@@ -100,9 +101,6 @@ function form(i) {
     investClass: i.investClass,
   };
 }
-
-/** A yearly rate: "6.5%". */
-const rate = (/** @type {any} */ x) => `${String(x).replace(/\.0+$|(\.\d*?)0+$/, '$1')}%`;
 
 /** "2055-01-01" as "Jan 2055". */
 const month = (/** @type {string | null} */ iso) => (iso ? date(iso).replace(/ \d+,/, '') : '—');
@@ -405,18 +403,17 @@ function Results({ r, className, rows, showRows }) {
       ? html`
         <div class="notice mt">
           <${Icon} name="info" />
-          <div>${[
-            'Investing the same ',
-            html`<${Amt} v=${r.invested.contributed} cents=${false} />`,
-            // Its rate is the default set's, named (S6.10.4).
-            ` in ${className} at ${
-              rate(r.invested.rate)
-            } a year (${r.invested.setName}) instead would be worth about `,
-            html`<b><${Amt} v=${r.invested.value} cents=${false} /></b>`,
-            ` by ${month(p.payoffDate)}, against `,
-            html`<b><${Amt} v=${p.interestSaved} cents=${false} /></b>`,
-            ' of interest saved.',
-          ]}</div>
+          <div>${// Its rate is the default set's, named (S6.10.4).
+          msg.shown('note.payoff-invested', {
+            contributed: r.invested.contributed,
+            className,
+            rate: msg.fraction(r.invested.rate),
+            setName: r.invested.setName,
+            value: r.invested.value,
+            paid: p.payoffDate ? 'yes' : 'no',
+            by: p.payoffDate ?? '',
+            saved: p.interestSaved,
+          })}</div>
         </div>
       `
       : html`<${Empty}>No overpayment in the plan</${Empty}>`}
@@ -424,9 +421,11 @@ function Results({ r, className, rows, showRows }) {
       ? html`
         <div class="notice warn mt" data-help="assumed-rates">
           <${Icon} name="alert" />
-          <div>Assumed rates: ${r.assumedRates.map((/** @type {any} */ x) =>
-            `${rate(x.rate)} from ${month(x.date)}`
-          ).join(', ')}</div>
+          <div>${msg.text('note.assumed-rates', {
+            rates: r.assumedRates.map((/** @type {any} */ x) => ({
+              parts: msg.parts('entry.rate-from', { rate: msg.fraction(x.rate), from: x.date }),
+            })),
+          })}</div>
         </div>
       `
       : null}

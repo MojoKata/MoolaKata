@@ -18,6 +18,7 @@ import { whyNot, whyRead } from '../app/draft.js';
 import { Action, StatePill } from '../kit/state.js';
 import { asNumber, ListGrid } from '../components/listgrid.js';
 import { later } from '../app/later.js';
+import * as msg from '../kit/words.js';
 
 // Drawn or opened only after the first paint: loaded by import() (S17.3.4).
 const ShareDialog = later(() => import('../components/share.js'), 'ShareDialog');
@@ -224,7 +225,9 @@ function Holdings({ p }) {
       `
       : null}
     <div class="mt">
-      <${HoldingsGrid} name="portfolio-holdings" label=${`Holdings of ${p.name}`}
+      <${HoldingsGrid} name="portfolio-holdings" label=${msg.text('label.holdings-of', {
+        name: p.name,
+      })}
         holdings=${h.holdings} others=${h.others} weights=${true} accounts=${true}
         lots=${true}
         scope=${`/portfolios/${p.id}`}
@@ -235,9 +238,10 @@ function Holdings({ p }) {
             ? [{
               label: 'Options · capital at risk',
               value: h.optionsValue,
-              note: html`at risk ${
-                h.capitalAtRiskUnlimited ? 'unlimited' : html`<${Amt} v=${h.capitalAtRisk} />`
-              }`,
+              note: msg.shown('label.at-risk', {
+                unlimited: h.capitalAtRiskUnlimited ? 'yes' : 'no',
+                risk: h.capitalAtRisk ?? '0',
+              }),
             }]
             : []),
         ]} />

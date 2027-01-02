@@ -22,6 +22,7 @@ import { CategoryField, useCategories } from './categories.js';
 import { dec, num } from '../kit/dec.js';
 import { Action, StatePill } from '../kit/state.js';
 import { asNumber, ListGrid } from './listgrid.js';
+import * as msg from '../kit/words.js';
 
 export const METHODS = /** @type {[string, string][]} */ ([
   ['amortized', 'Monthly amortization'],
@@ -305,7 +306,9 @@ export function LoanSummary({ a, reload }) {
         .payment} />${dec(v.total).gt(dec(v.payment))
         ? html`<span class="small dim"> · <${Amt} v=${v.total} /> with escrow</span>`
         : null}${v.interestOnlyUntil
-        ? html`<div class="small dim">interest only until ${date(v.interestOnlyUntil)}</div>`
+        ? html`<div class="small dim">${
+          msg.text('label.interest-only-until', { on: v.interestOnlyUntil })
+        }</div>`
         : null}</span></div>
       <div class="list-item"><span class="grow dim">Next due</span>${v.nextDate
         ? date(v.nextDate)
@@ -348,20 +351,22 @@ export function LoanSummary({ a, reload }) {
       ${v.equity
         ? html`
           <div
-            class="list-item"><span class="grow dim">Equity in ${v.equity
-              .itemName}</span><span><${Amt} v=${v.equity.equity} cents=${false} /><span
-                    class="small dim"> · LTV ${String(v.equity.ltv)}%</span></span></div>
+            class="list-item"><span class="grow dim">${msg.text('label.equity-in', {
+              item: v.equity.itemName,
+            })}</span><span><${Amt} v=${v.equity.equity} cents=${false} /><span
+                    class="small dim"> · ${msg.text('label.loan-to-value', {
+                      ltv: msg.fraction(v.equity.ltv),
+                    })}</span></span></div>
                     ${v.equity.pmiRequest || v.equity.pmiEnds
                       ? html`
                         <div
-                          class="list-item"><span class="grow dim">PMI</span><span class="small">${v
-                              .equity.pmiRequest
-                            ? `can be dropped on request from ${date(v.equity.pmiRequest)}`
-                            : ''}${v.equity.pmiRequest && v.equity.pmiEnds
-                            ? '; '
-                            : ''}${v.equity.pmiEnds
-                            ? `ends by itself ${date(v.equity.pmiEnds)}`
-                            : ''}</span></div>
+                          class="list-item"><span class="grow dim">PMI</span><span class="small">${msg
+                            .text('label.pmi-state', {
+                              request: v.equity.pmiRequest ? 'yes' : 'no',
+                              from: v.equity.pmiRequest ?? '',
+                              ends: v.equity.pmiEnds ? 'yes' : 'no',
+                              on: v.equity.pmiEnds ?? '',
+                            })}</span></div>
                       `
                       : null}
         `
@@ -433,7 +438,7 @@ function KeptRows({ a, i, done }) {
     if (add) {
       const ids = rows.filter((x) => x.fits).map((x) => x.id);
       await api.post(`/imports/${i.id}/left-out`, { rows: ids });
-      toast(`${ids.length === 1 ? '1 row' : ids.length + ' rows'} added`);
+      toast(msg.text('result.rows-added', { n: ids.length }));
     } else {
       await leaveOut(`/imports/${i.id}/left-out`);
       toast('Left out');
@@ -508,7 +513,9 @@ function Candidates({ a, again }) {
           <div class="list-item">
             <div class="grow">${c.payee || 'Payment'}<div
                     class="small dim">${c.accountName} · ${date(c.date)}${c.pairWith
-                      ? html`${' '}· pair with the payment of ${date(c.pairWith.date)}`
+                      ? html`${' '}· ${
+                        msg.text('label.pair-with-payment', { on: c.pairWith.date })
+                      }`
                       : null}</div></div>
             <${Amt} v=${c.amount} />
             <${RowActions} actions=${[
@@ -759,9 +766,11 @@ export function PaymentDialog({ close, a, v }) {
           ${half
             ? html`
               <div
-                class="notice">${half.accountName} already holds this payment (${date(
-                  half.date,
-                )}, <${Amt} v=${half.amount} />): it is paired with it, not recorded again.</div>
+                class="notice">${msg.shown('note.payment-held-already', {
+                  account: half.accountName,
+                  on: half.date,
+                  amount: half.amount,
+                })}</div>
             `
             : null}
           <div class="toolbar"><span class="spacer"></span><button type="button" class="btn sm" disabled=${!split}

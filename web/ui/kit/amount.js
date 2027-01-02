@@ -90,31 +90,53 @@ export function problems(list) {
 /**
  * Words that name amounts, as the server sends them (S12.3): in the table's pieces, each amount
  * drawn as an Amt, blurred in privacy mode; text is shown as it is. Nothing here is read as
- * markup.
- * @param {Words | null | undefined} s
+ * markup. `draw` maps a tag's name, or a value's, to what the screen draws its words as (a link,
+ * a name as its avatar), beside the tags every screen draws alike (`TAGS`).
+ * @param {Words | null | undefined} s @param {Draw} [draw]
  * @returns {any[]}
  */
-export function said(s) {
+export function said(s, draw = {}) {
   if (s == null) return [];
   if (typeof s === 'string') return [s];
   if (s.list) {
-    return [html`<ul class="problems">${s.list.map((w) => html`<li>${said(w)}</li>`)}</ul>`];
+    return [html`<ul class="problems">${s.list.map((w) => html`<li>${said(w, draw)}</li>`)}</ul>`];
   }
-  if (s.parts) return drawn(s.parts, s.values || {});
+  if (s.parts) return drawn(s.parts, s.values || {}, draw);
   return [s.text];
 }
 
 /**
- * The table's pieces drawn: text as text, an amount as an Amt by its style, a tag's words as
- * they are (no tag is mapped yet). Nothing here is read as markup (S17.3.11).
+ * What a screen draws a tag's words, or a value's, as: its words (a value's text) in, what is
+ * drawn out. @typedef {{ [name: string]: (words: any[]) => any }} Draw
+ */
+
+/**
+ * The tags the table's words take that every screen draws alike (S17.3.11): a stress, and a
+ * name typed as it is (a key's fingerprint, a command). Each is text inside its element.
+ * @type {Draw}
+ */
+const TAGS = {
+  strong: (w) => html`<b>${w}</b>`,
+  code: (w) => html`<code>${w}</code>`,
+};
+
+/**
+ * The table's pieces drawn: text as text, an amount as an Amt by its style, a tag's words by
+ * the screen's `draw` or `TAGS`, else as they are. Nothing here is read as markup (S17.3.11).
  * @param {import('./words.js').Piece[]} pieces @param {{ [name: string]: any }} values
+ * @param {Draw} [draw]
  * @returns {any[]}
  */
-function drawn(pieces, values) {
+function drawn(pieces, values, draw = {}) {
   return pieces.flatMap((p) => {
     if (typeof p === 'string') return [p];
-    if ('tag' in p) return drawn(p.parts, values);
+    if ('tag' in p) {
+      const inner = drawn(p.parts, values, draw);
+      const as = draw[p.tag] ?? TAGS[p.tag];
+      return as ? [as(inner)] : inner;
+    }
     if (p.type === 'list') return listed(values[p.value] || [], p.style);
+    if (draw[p.value]) return [draw[p.value]([p.text])];
     if (p.type !== 'money') return [p.text];
     const style = p.style || '';
     return [

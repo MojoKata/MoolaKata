@@ -1,110 +1,79 @@
-"""A screen builds no sentences of its own (requirements S17.3.11): words around a value come
-from the message table, made by its formatter from a code and values, so a screen never joins
-letters around an interpolation (`${o.account}: counted with ${o.person}'s RMDs`). Held as
-`test_ui_fetch` holds `fetch(`: the screens and components that still build some are listed in
-SENTENCES, each with how many it builds at most, so none is added and the list only shrinks."""
+"""A screen builds no sentences of its own (requirements S17.3.11): words around a value a person
+reads come from the message table, made by its formatter from a code and values (`text`,
+`shown`), so a screen never joins letters around an interpolation
+(`${o.account}: counted with ${o.person}'s RMDs`). Held as `test_ui_fetch` holds `fetch(`."""
 
 import re
 
 from moolakata import paths
 
-UI = paths.ROOT / "web" / "ui"
+UI = paths.UI
 
-# Words joined to an interpolation: two words then `${`, or `}` (or `}'s`) then two words.
-JOINED = re.compile(r"[A-Za-z]+ [a-z]+ \$\{|\}(?:'s)? [a-z]+ [a-z]+")
+# Words joined to an interpolation: two words then `${`, or `}` (or `}'s`) then two words. The
+# code around an interpolation is not words: `} else if (`, and an element's attributes after
+# one (`<${Amt} v=${x} signed cents=${false} />`).
+JOINED = re.compile(
+    r"[A-Za-z]+ [a-z]+ \$\{|\}(?:'s)? (?!(?:else|catch|finally|while)\b)[a-z]+ [a-z]+\b(?![=-])"
+)
 COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
 
-# Each file that builds sentences still, and how many at most: built before the message table
-# held a screen's words, each to move to the table as its screen's words are next changed.
-SENTENCES: dict[str, int] = {
-    "components/categories.js": 4,
-    "components/connections.js": 3,
-    "components/connector.js": 4,
-    "components/courier-credential.js": 3,
-    "components/courier.js": 6,
-    "components/document-files.js": 1,
-    "components/document-picker.js": 5,
-    "components/document.js": 5,
-    "components/documents-card.js": 1,
-    "components/documents-list.js": 2,
-    "components/draft-form.js": 5,
-    "components/edu.js": 5,
-    "components/frame.js": 1,
-    "components/help.js": 1,
-    "components/holding-dialog.js": 3,
-    "components/holdings-grid.js": 2,
-    "components/items.js": 5,
-    "components/links.js": 35,
-    "components/loan.js": 8,
-    "components/lot-picks.js": 1,
-    "components/markdown.js": 4,
-    "components/payoff.js": 1,
-    "components/price-sources.js": 1,
-    "components/rules.js": 5,
-    "components/settings-draft.js": 1,
-    "components/share.js": 3,
-    "components/storage.js": 5,
-    "components/strategies.js": 9,
-    "components/tags-tab.js": 5,
-    "components/taxpanels.js": 16,
-    "components/tokens.js": 1,
-    "components/tour.js": 6,
-    "components/txtable.js": 3,
-    "components/wallet.js": 3,
-    "screens/account-documents.js": 1,
-    "screens/account-holdings.js": 2,
-    "screens/account-reconcile.js": 12,
-    "screens/account-settings.js": 2,
-    "screens/account-sharing.js": 2,
-    "screens/account-transactions.js": 1,
-    "screens/account.js": 2,
-    "screens/accounts.js": 3,
-    "screens/activity.js": 1,
-    "screens/budgets.js": 38,
-    "screens/dashboard.js": 3,
-    "screens/gift-dialogs.js": 12,
-    "screens/gifts.js": 2,
-    "screens/giving.js": 9,
-    "screens/import.js": 19,
-    "screens/linked.js": 13,
-    "screens/portfolio.js": 4,
-    "screens/portfolios.js": 2,
-    "screens/positions.js": 8,
-    "screens/profile.js": 9,
-    "screens/projections.js": 21,
-    "screens/settings.js": 23,
-    "screens/signin.js": 2,
-    "screens/signup-confirm.js": 2,
-    "screens/taxes.js": 10,
-    "screens/transaction-dialog.js": 5,
-    "screens/users.js": 8,
-    "screens/watchlist.js": 2,
-    "screens/welcome.js": 2,
-}
+# Words joined to a value by `+`: a string of words (a word and a space) then `+` and a value,
+# or a value then `+` and the string (`'Access for ' + name`, `n + ' rows'`).
+STRING = r"'(?:[^'\\\n]|\\.)*'|\"(?:[^\"\\\n]|\\.)*\""
+PLUS = re.compile(rf"(?P<a>{STRING})\s*\+\s*(?=[^\s'\"+])|(?<=[\w)\]}}])\s*\+\s*(?P<b>{STRING})")
+WORD = re.compile(r"[A-Za-z]{2,}")
+# Code that joins no words: a unit written after a size (`12.3 MB`), and class names, where the
+# expression they open is a class list (`class=${'pill ' + tone}`).
+UNIT = re.compile(r"\s*(?:[KMGT]B|bytes?)\s*")
+CLASSES = re.compile(r"\b(?:class|className|cls)\s*(?:=\s*\$\{|:)[^}]*$")
 
 
-def _counts() -> dict[str, int]:
-    out = {}
+def _plus(clean: str):
+    """Each string of words `+` joins to a value in a module's text (comments blanked)."""
+    for m in PLUS.finditer(clean):
+        body = (m.group("a") or m.group("b"))[1:-1]
+        if not WORD.search(body) or " " not in body or UNIT.fullmatch(body):
+            continue
+        if re.fullmatch(r"[a-z0-9 -]*", body) and CLASSES.search(
+            clean[max(0, m.start() - 200) : m.start()]
+        ):
+            continue
+        yield m
+
+
+def _built(src: str) -> list[int]:
+    """The lines of a module that join words to a value, by either form."""
+    clean = COMMENT.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), src)
+    found = [*JOINED.finditer(clean), *_plus(clean)]
+    return sorted(clean.count("\n", 0, m.start()) + 1 for m in found)
+
+
+def test_no_screen_or_component_builds_a_sentence():
+    built = []
     for d in ("screens", "components"):
         for f in sorted((UI / d).rglob("*.js")):
-            n = len(JOINED.findall(COMMENT.sub("", f.read_text())))
-            if n:
-                out[f.relative_to(UI).as_posix()] = n
-    return out
+            rel = f.relative_to(UI).as_posix()
+            built += [f"{rel}:{n}" for n in _built(f.read_text())]
+    assert not built, "words around a value come from the table (text, shown):\n" + "\n".join(built)
 
 
-def test_no_screen_builds_more_sentences_than_it_is_listed_with():
-    over = {
-        rel: (n, SENTENCES.get(rel, 0)) for rel, n in _counts().items() if n > SENTENCES.get(rel, 0)
-    }
-    assert not over, f"sentences built at a call site (found, listed): {over}"
-
-
-def test_each_listed_file_still_builds_as_many():
-    """A file that builds fewer is listed with fewer, so one moved to the table stays moved."""
-    found = _counts()
-    under = {rel: (found.get(rel, 0), n) for rel, n in SENTENCES.items() if found.get(rel, 0) < n}
-    assert not under, f"fewer than listed: lower SENTENCES (found, listed): {under}"
+def test_words_joined_by_a_plus_are_told_from_names_and_units():
+    for built in (
+        "label=${'Access for ' + name}",
+        "toast(ids.length + ' rows')",
+        "label + ' for ' + l.serverName",
+        "'Part ' + (i + 1)",
+    ):
+        assert _built(built), built
+    for kept in (
+        "class=${'pill ' + tone}",
+        "html`<div class=${\n  'app peer' + (open ? ' collapsed' : '')}`",
+        "(n / 1048576).toFixed(1) + ' MB'",
+        "'/ui/accounts/' + id",
+        "k + '-' + field",
+        "'a' + 'b'",
+    ):
+        assert not _built(kept), kept
 
 
 def test_words_joined_to_a_value_are_told_from_a_label_and_a_value():
@@ -112,7 +81,17 @@ def test_words_joined_to_a_value_are_told_from_a_label_and_a_value():
         "`${o.account}: counted with ${o.person}'s RMDs`",
         "`${name} is active on ${x}`",
         "`Make ${p.name} active instead`",
+        "`${n} items shared with you`",
     ):
         assert JOINED.search(built), built
-    for kept in ("`Fees: ${x}% a`", "html`<b>${x}</b>`", "`${a} · ${b}`", "msg.text('x', { a })"):
+    for kept in (
+        "`Fees: ${x}% a`",
+        "html`<b>${x}</b>`",
+        "`${a} · ${b}`",
+        "msg.text('x', { a })",
+        "} else if (r.removed) {",
+        "<${Amt} v=${x} signed cents=${false} />",
+        "<${Avatar} sm name=${a.name} />",
+        "<${ReadValue} text=${x} select data-tip=${y} />",
+    ):
         assert not JOINED.search(kept), kept

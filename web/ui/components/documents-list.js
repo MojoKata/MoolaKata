@@ -21,6 +21,7 @@ import { inForce, keptQuery } from '../kit/grid/filtering.js';
 import { ReloadTool } from '../kit/grid/reload.js';
 import { rowActions } from '../kit/grid/row-actions.js';
 import { Empty, Failed } from '../kit/bits.js';
+import * as msg from '../kit/words.js';
 
 /** What a document is attached to, by kind, as the Attached filter offers them. */
 const ATTACHED = [
@@ -60,7 +61,11 @@ function Attached({ r }) {
       more > 0 ? ` +${more}` : ''
     }</span>`;
   }
-  if (r.alsoKeptWith) return html`<span class="pill ok">+${r.alsoKeptWith} not shared</span>`;
+  if (r.alsoKeptWith) {
+    return html`<span class="pill ok">${
+      msg.text('label.also-not-shared', { n: r.alsoKeptWith })
+    }</span>`;
+  }
   if (r.filed) return html`<span class="pill">filed</span>`;
   return html`<span class="pill warn">inbox</span>`;
 }
@@ -190,7 +195,11 @@ export function DocumentsList({ params, name, label, tools, onOpen, empty, fresh
   ];
   return html`
     <div class="toolbar mt">
-      ${tools}${reading ? html`<span class="pill info">${reading} being read</span>` : null}
+      ${tools}${reading
+        ? html`<span class="pill info">${
+          msg.text('label.documents-being-read', { n: reading })
+        }</span>`
+        : null}
       <span class="spacer"></span>
       ${view === 'cards' && kept
         ? html`

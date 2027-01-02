@@ -4,7 +4,7 @@ only the templates the browser makes words of itself (S17.3.4).
 
 A code is the browser's when `web/ui/` names it outright where the words module (kit/words.js)
 makes words of it, in one of these forms:
-    text('code', …)  said('code')  parts('code', …)  names('code')  known('code')
+    text('code', …)  said('code')  parts('code', …)  shown('code', …)  names('code')  known('code')
 the names imported from kit/words.js, or the same as a namespace's (`msg.text('code', …)`,
 `import * as msg`, or `import('…/words.js').then((msg) => …)`); and `data-code="code"`, a
 refusal's code on its element for a test to read. A call whose code is built at runtime
@@ -20,7 +20,7 @@ from .. import paths, words
 UI = paths.UI
 OUT = UI / "kit" / "messages.json"
 # The words module's functions that take a code first.
-TAKES_CODE = ("text", "said", "parts", "names", "known")
+TAKES_CODE = ("text", "said", "parts", "names", "known", "shown")
 SKIPPED = ("vendor/", "mockup/", "api/", "kit/words.js", "kit/messages.js")
 
 _IMPORT_NAMED = re.compile(r"import\s*\{([^}]*)\}\s*from\s*['\"][./]*(?:kit/)?words\.js['\"]")
@@ -44,7 +44,7 @@ def sources(ui: Path = UI):
 
 # Any call, by its name or a namespace's member: which are the words module's is told by the
 # names the module imports (`_callers`), never a pattern built from its text.
-_CALL = re.compile(r"(?<![\w$.])([\w$]+)(?:\.([\w$]+))?\(")
+_CALL = re.compile(r"(?<![\w$.])([\w$]+)(?:\s*\.\s*([\w$]+))?\(")
 
 
 def _callers(src: str) -> tuple[set[str], set[str]]:

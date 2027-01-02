@@ -13,6 +13,7 @@ import { FIELDS } from '../api/fields.js';
 import { Avatar, Empty, Loading } from '../kit/bits.js';
 import { Tile } from './groups.js';
 import { Icon } from '../kit/icon.js';
+import * as msg from '../kit/words.js';
 
 const ALLOWS =
   /** @type {[string, string][]} */ ([['none', 'None'], ['read', 'Read'], ['write', 'Write']]);
@@ -226,11 +227,13 @@ export function ShareDialog({ close, kind, id, name }) {
                 <${Icon} name="alert" />
                 <div>
                         ${hiddenNames.map((h) =>
-                          html`<div><b>${h.who}</b> sees ${
-                            h.accounts.join(', ')
-                          } by name alone: left out of the portfolio's figures ${
-                            h.group ? 'its members see' : 'they see'
-                          }.</div>`
+                          html`<div>${
+                            msg.shown('note.share-seen-by-name', {
+                              who: h.who,
+                              accounts: msg.entries(h.accounts),
+                              group: h.group ? 'yes' : 'no',
+                            })
+                          }</div>`
                         )}
                         <div class="toolbar mt" style=${{ marginBottom: 0 }}>${pending.length
                           ? html`
@@ -255,8 +258,9 @@ export function ShareDialog({ close, kind, id, name }) {
                         )
                       }</div>`
                       : null}</div>
-                    <${Seg} label=${'Access for ' +
-                      u.displayName} value=${users[u.id]} options=${ALLOWS}
+                    <${Seg} label=${msg.text('label.access-for', {
+                      name: u.displayName,
+                    })} value=${users[u.id]} options=${ALLOWS}
                       onChange=${(/** @type {string} */ v) => setUsers({ ...users, [u.id]: v })} />
                   </div>
                 `
@@ -269,7 +273,9 @@ export function ShareDialog({ close, kind, id, name }) {
                   <${Tile} group="physical-assets" icon="users" />
                   <div class="grow">${g.name}<div class="small dim">${g
                     .members} member${g.members === 1 ? '' : 's'}</div></div>
-                  <${Seg} label=${'Access for ' + g.name} value=${groups[g.id]} options=${ALLOWS}
+                  <${Seg} label=${msg.text('label.access-for', {
+                    name: g.name,
+                  })} value=${groups[g.id]} options=${ALLOWS}
                     onChange=${(/** @type {string} */ v) => setGroups({ ...groups, [g.id]: v })} />
                 </div>
               `
@@ -284,7 +290,9 @@ export function ShareDialog({ close, kind, id, name }) {
                     <div class="list-item">
                       <${Avatar} name=${u.displayName} id=${u.id} />
                       <div class="grow">${u.displayName}</div>
-                      <${Seg} label=${'Access for ' + u.displayName} value=${users[u.id]}
+                      <${Seg} label=${msg.text('label.access-for', {
+                        name: u.displayName,
+                      })} value=${users[u.id]}
                         options=${REMOTE} onChange=${(/** @type {string} */ v) =>
                           setUsers({ ...users, [u.id]: v })} />
                     </div>
@@ -294,9 +302,14 @@ export function ShareDialog({ close, kind, id, name }) {
                   ? TICKS.map(([field, label, i]) =>
                     html`<div class="list-item"><span class="grow">${label}<div
                       class="small dim">${
-                      FILES[kind][i]
-                    } cross to ${l.serverName} too.</div></span><${Switch}
-                      label=${label + ' for ' + l.serverName} id=${l.linkId + '-' + field}
+                      msg.text('label.share-files-cross', {
+                        files: FILES[kind][i],
+                        server: l.serverName,
+                      })
+                    }</div></span><${Switch}
+                      label=${
+                      msg.text('label.tick-for-server', { label, server: l.serverName })
+                    } id=${l.linkId + '-' + field}
                       help=${field === 'includeReceipts' ? 'include-receipts' : 'include-documents'}
                       on=${tickOn(l, field)}
                       onChange=${(/** @type {boolean} */ v) => setTick(l, field, v)} /></div>`

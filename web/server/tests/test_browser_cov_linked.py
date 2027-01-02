@@ -10,6 +10,7 @@ from browser import RESET_RETRIES, choose, months_back, pass_on
 from devapp import api_items, visit
 from playwright.sync_api import expect
 
+from moolakata import words as msg
 from moolakata.dev.seed_links import words
 
 # Its tests share one page and its dev server, one after another.
@@ -380,6 +381,40 @@ def test_a_person_shared_on_their_own_shows_their_birth_date_or_who_shared_them(
         expect(card.locator(".list-item", has_text="Bo Doe")).to_contain_text(
             "shared by Candace Doe"
         )
+    finally:
+        page.unroute_all(behavior="ignoreErrors")
+    assert page.problems == []
+
+
+def test_a_giving_plan_shared_shows_its_years_giving_and_donations(page, link):
+    """S12.10, S7.9.3: a giving plan shared shows what was given in its year against the
+    target, and that year's donations. The copy's answers are changed in the page."""
+    year = 2026
+    giving = {"year": year, "given": "250.00", "target": "1000.00", "pledged": "0.00"}
+    donation = {"id": "Dnatn_y", "date": f"{year}-05-01", "name": "Food Bank", "amount": "250.00"}
+    donations = {"items": [donation], "total": 1, "offset": 0, "limit": 500}
+
+    def items(route):
+        got = pass_on(route)
+        body = got.json()
+        row = body["items"][0]
+        body["items"] += [{**row, "id": "GvPln_y", "kind": "giving-plan", "name": "Giving",
+                           "row": {"year": year}}]  # fmt: skip
+        route.fulfill(response=got, json=body)
+
+    opened(page, link)
+    page.route(re.compile(rf"/ui/api/linked/{link}/items(\?|$)"), items)
+    page.route(re.compile(r"/doc\?path=%2Fgiving%2Fdonations"),
+               lambda route: route.fulfill(json=donations))  # fmt: skip
+    page.route(
+        re.compile(r"/doc\?path=%2Fgiving(%3F|&|$)"), lambda route: route.fulfill(json=giving)
+    )
+    try:
+        visit(page, f"/ui/linked/{link}/giving")
+        given = msg.text("label.given-in", {"year": year})
+        expect(page.locator(".content .card.kpi .label", has_text=given)).to_have_count(1)
+        heading = msg.text("title.donations-in", {"year": year})
+        expect(page.locator(".content h3", has_text=heading)).to_have_count(1)
     finally:
         page.unroute_all(behavior="ignoreErrors")
     assert page.problems == []

@@ -6,6 +6,7 @@ import { openDialog } from '../kit/dialog.js';
 import { Empty, Loading } from '../kit/bits.js';
 import { Icon } from '../kit/icon.js';
 import { ShareDialog } from './account-dialogs.js';
+import * as msg from '../kit/words.js';
 
 /** @param {{ a: any, reload: () => void }} p */
 export function Sharing({ a, reload }) {
@@ -17,11 +18,10 @@ export function Sharing({ a, reload }) {
         <h3>Shared with You</h3>
         <div class="list-item">
           <div class="grow">
-            ${a.ownerName} shares this account with you at <b>${a.access.writable
-              ? 'write'
-              : 'read'}</b>.${a.access.writable
-              ? ' You can change what it holds: transactions, imports and categories. Its settings and sharing stay with the owner.'
-              : ' You can see everything about it, and change nothing.'}</div>
+            ${msg.shown('note.account-shared-with-you', {
+              owner: a.ownerName,
+              access: a.access.writable ? 'write' : 'read',
+            })}</div>
         </div>
       </div>
     `;
@@ -32,14 +32,18 @@ export function Sharing({ a, reload }) {
         /** @type {any} */ u,
       ) => ({
         name: u.displayName,
-        how: u.allow !== 'none'
-          ? 'directly'
-          : 'via ' + u.via.map((/** @type {any} */ x) => x.groupName).join(', '),
+        how: u.allow !== 'none' ? 'directly' : msg.text('label.via-groups', {
+          groups: msg.entries(u.via.map((/** @type {any} */ x) => x.groupName)),
+        }),
         allow: u.allow !== 'none' ? u.allow : u.via[0].allow,
       })),
       ...v.groups.filter((/** @type {any} */ g) => g.allow !== 'none').map((
         /** @type {any} */ g,
-      ) => ({ name: g.name, how: `group of ${g.members}`, allow: g.allow })),
+      ) => ({
+        name: g.name,
+        how: msg.text('label.group-of', { members: g.members }),
+        allow: g.allow,
+      })),
     ]
     : [];
   return html`

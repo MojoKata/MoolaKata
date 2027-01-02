@@ -3,6 +3,8 @@
 // waits for Courier. Never its value: the server cannot open the box, and nothing sends a
 // credential back.
 
+import * as msg from '../kit/words.js';
+
 /** Courier's refusals of a box (protocol §7), in the section's words. */
 const REFUSED = /** @type {Record<string, string>} */ ({
   'box-unopened': 'it was sealed for another Courier',
@@ -41,12 +43,12 @@ export function credentialState(cred, host, day) {
     return {
       pill: 'set elsewhere',
       tone: 'warn',
-      why: `Set for ${cred.host}: enter it again for ${host}.`,
+      why: msg.text('state.credential-set-elsewhere', { set: cred.host, host }),
     };
   }
   return {
     pill: 'set',
     tone: 'ok',
-    why: `Set ${day(cred.setAt)} by ${cred.setBy}. Sealed for ${cred.host} only.`,
+    why: msg.text('state.credential-set', { on: day(cred.setAt), by: cred.setBy, host: cred.host }),
   };
 }

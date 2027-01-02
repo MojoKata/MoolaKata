@@ -7,6 +7,7 @@ import { api } from '../api/client.js';
 import { useSubmit } from '../app/hooks.js';
 import { AuthCard, tokenFromHash } from '../components/auth.js';
 import { errAt, Field, FormError, Input } from '../kit/fields.js';
+import * as msg from '../kit/words.js';
 
 export default function SignupConfirm() {
   const token = tokenFromHash();
@@ -51,7 +52,7 @@ export default function SignupConfirm() {
   return html`
     <${AuthCard} title=${state ? 'Waiting for Approval' : 'This Link Has Expired'}
       guide="signup-confirm" sub=${state
-        ? `Thanks, ${state.displayName}: your email is confirmed. An admin of ${state.household} now approves or rejects your request, and you will get an email either way.`
+        ? msg.text('note.signup-confirmed', { name: state.displayName, household: state.household })
         : 'Ask for an account again from the sign-in screen.'}>
         <a class="btn" href="/ui/signin">Back to Sign In</a></${AuthCard}>
   `;

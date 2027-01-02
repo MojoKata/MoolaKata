@@ -9,6 +9,7 @@ import { useSubmit } from '../app/hooks.js';
 import { ended, lostChanges, setSession } from '../store/session.js';
 import { AuthCard } from '../components/auth.js';
 import { errAt, Field, FormError, Input, Select } from '../kit/fields.js';
+import * as msg from '../kit/words.js';
 
 export default function SignIn() {
   const { path, route } = useLocation();
@@ -84,7 +85,7 @@ export default function SignIn() {
       <${AuthCard} title="Forgot Password" guide="signin">
             ${sent
               ? html`
-                <div class="notice" role="status">If ${login} has an account here, an email is on its way.</div>
+                <div class="notice" role="status">${msg.text('note.reset-sent', { login })}</div>
                 <p><button type="button" class="linklike" onClick=${() =>
                   setMode('signin')}>Back to sign in</button></p>
               `
@@ -118,9 +119,7 @@ export default function SignIn() {
         ${sent
           ? html`
             <div class="notice"
-              role="status">If ${form
-                .email} can ask for an account, a link to confirm it is on its way.
-              It works for a day.</div>
+              role="status">${msg.text('note.signup-sent', { email: form.email })}</div>
           `
           : html`
             <form onSubmit=${(/** @type {Event} */ e) => {
@@ -143,7 +142,9 @@ export default function SignIn() {
                   ]} />
                   </${Field}>
                   <${Field} label="Email address" id="email" error=${errAt(signUp.error, 'email')}
-                    hint=${domains.length ? 'Addresses at ' + domains.join(', ') + '.' : undefined}>
+                    hint=${domains.length
+                      ? msg.text('label.addresses-at', { domains: msg.entries(domains) })
+                      : undefined}>
                     <${Input} type="email" value=${form.email} onInput=${set(
                       'email',
                     )} autocomplete="email"

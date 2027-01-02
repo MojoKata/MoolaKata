@@ -186,7 +186,7 @@ def test_a_metal_valued_at_spot_shows_its_ounces_spot_and_premium(browser, house
     tab(page, problems, "Valuation")
     spot = page.locator(".dialog p.small.dim", has_text="fine oz")
     assert "spot, once a price is in" in spot.inner_text()
-    assert "2.00% when selling" in spot.inner_text()
+    assert "2% when selling" in spot.inner_text()
     assert page.locator(".dialog h4", has_text="Valuations").count() == 0
     press_in_dialog(page, "Escape")
     wait(page, ".dialog", problems, state="detached")

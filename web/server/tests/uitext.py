@@ -16,7 +16,7 @@ not by its tag: a link drawn as a button (`btn`) is a button, and a button drawn
 
 import re
 
-from moolakata import paths
+from moolakata import messages, paths, words
 
 ARTICLES = {"a", "an", "the"}
 CONJUNCTIONS = {"and", "but", "or", "nor", "for", "so", "yet"}
@@ -276,9 +276,70 @@ def _tokens(src: str, i: int):
     return out
 
 
+# A call that names a code of the message table, where a screen's words around a value are
+# made (kit/words.js's `text` and `shown`, S17.3.11): its words are the table's template.
+SAID = re.compile(r"(?:msg\s*\.\s*)?(?:text|shown)\(\s*'([a-z0-9.-]+)'")
+
+
+def _call_end(e: str, i: int) -> int:
+    """The index past the parenthesis that closes a call whose arguments start at i."""
+    depth = 1
+    while i < len(e) and depth:
+        ch = e[i]
+        if ch in "'\"`":
+            j = i + 1
+            while j < len(e) and e[j] != ch:
+                j += 2 if e[j] == "\\" else 1
+            i = j + 1
+            continue
+        depth += ch in "([{"
+        depth -= ch in ")]}"
+        i += 1
+    return i
+
+
+def table_words(code: str, at: int) -> list | None:
+    """A table code's words as fragments: its text, each value None, a tag's words in place, and
+    a plural's or select's cases a choice, each case its own fragments, read one at a time."""
+    template = words.TABLE.get(code)
+    if template is None:
+        return None
+
+    def walk(nodes) -> list:
+        out: list = []
+        for n in nodes:
+            if isinstance(n, str):
+                if n:
+                    out.append(Lit(n, at))
+            elif not isinstance(n, tuple):
+                out.append(None)  # a plural's # mark: its count
+            elif n[0] == "tag":
+                out.extend(walk(n[2]))
+            elif n[0] in ("plural", "select"):
+                out.append(Alt(walk(sub) for sub in n[2].values()))
+            else:
+                out.append(None)
+        return out
+
+    return walk(messages.parse(template))
+
+
+def _said(src: str, a: int, b: int) -> list | None:
+    """The source a..b if it is only a call naming a table code, as that code's fragments."""
+    e = src[a:b].strip()
+    m = SAID.match(e)
+    if not m or _call_end(e, e.index("(") + 1) != len(e):
+        return None
+    return table_words(m.group(1), a + src[a:b].index(m.group(1)))
+
+
 def _string(src: str, a: int, b: int) -> list | None:
     """The source a..b if it is only a string, as fragments (None for each value in a template
-    string); None when it is anything else."""
+    string), or only a call naming a table code, as its words (`table_words`); None when it is
+    anything else."""
+    said = _said(src, a, b)
+    if said is not None:
+        return said
     e = src[a:b]
     lead = len(e) - len(e.lstrip())
     e = e.strip()
@@ -336,17 +397,23 @@ def _attr(src: str, a: int, b: int, name: str) -> list | None:
 
 
 def expand(frags: list):
-    """Each text the fragments can make: a choice of strings read one string at a time, the
-    others as values."""
+    """Each text the fragments can make: a choice of strings (or of a table case's fragments)
+    read one at a time, the others as values."""
     alts = [i for i, f in enumerate(frags) if isinstance(f, Alt)]
     if not alts:
         yield frags
         return
     for i in alts:
         for lit in frags[i]:
-            yield [
-                lit if j == i else None if isinstance(f, Alt) else f for j, f in enumerate(frags)
-            ]
+            out: list = []
+            for j, f in enumerate(frags):
+                if j != i:
+                    out.append(None if isinstance(f, Alt) else f)
+                elif isinstance(lit, list):
+                    out.extend(None if isinstance(x, Alt) else x for x in lit)
+                else:
+                    out.append(lit)
+            yield out
 
 
 def headed_texts(src: str):
@@ -524,6 +591,9 @@ def _paragraphs(src: str):
                 _, a, b = tok
                 if tok[0] == "text":
                     stack[-1][1].append(src[a:b])
+                elif (said := _said(src, a, b)) is not None:
+                    # The table's words are the paragraph's, each value and choice a value.
+                    stack[-1][1].extend(str(x) if isinstance(x, Lit) else None for x in said)
                 elif not DECORATION.search(src[a:b].strip()):
                     lit = _string(src, a, b)
                     whole = lit and None not in lit
@@ -633,7 +703,7 @@ def _each(parts: list):
                 if j != i:
                     out.append(None if isinstance(f, Alt) else f)
                 elif isinstance(option, list):
-                    out.extend(option)
+                    out.extend(None if isinstance(x, Alt) else x for x in option)
                 else:
                     out.append(option)
             yield out

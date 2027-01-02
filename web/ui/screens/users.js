@@ -20,6 +20,7 @@ import { DraftDialog, RecField, saveNow, useDraft } from '../components/draft-fo
 import { ListGrid } from '../components/listgrid.js';
 import { rowActions } from '../kit/grid/row-actions.js';
 import { RowActions } from '../kit/list-actions.js';
+import * as msg from '../kit/words.js';
 
 export default function Users() {
   const fmt = useFormats();
@@ -180,7 +181,7 @@ const userColumns = ({ name, busy, setActive, reload, groups }) => [
       x.invited ? html`<span class="pill warn">invited</span>` : html`
         ${x.twoStep ? html`<span class="pill ok">two-step</span>${' '}` : null}<span
           class="small dim">${x.lastSignInAt
-            ? 'signed in ' + ago(x.lastSignInAt)
+            ? msg.text('label.signed-in-ago', { ago: ago(x.lastSignInAt) })
             : 'never signed in'}</span>
       `,
   },
@@ -192,7 +193,9 @@ const userColumns = ({ name, busy, setActive, reload, groups }) => [
     filter: { kind: 'bool', value: (/** @type {any} */ x) => x.active },
     cell: (/** @type {any} */ x) =>
       html`
-        <${Switch} on=${x.active} label=${'Active: ' + x.displayName} disabled=${busy === x.id}
+        <${Switch} on=${x.active} label=${msg.text('label.active-for', {
+          name: x.displayName,
+        })} disabled=${busy === x.id}
           id=${'active-' + x.username} help="active" onChange=${(/** @type {boolean} */ v) =>
             setActive(x, v)} />
       `,
@@ -310,7 +313,7 @@ function NewUser({ close, groups }) {
       label="Send Invitation"
       saved=${(/** @type {any} */ o) => {
         const u = o.saved[0].record;
-        toast(`Invitation sent to ${u.email}`);
+        toast(msg.text('result.invitation-sent', { email: u.email }));
         close(u);
       }}>
       ${rec
@@ -346,10 +349,10 @@ function SignupRequest({ r, groups, done }) {
       await withReauth(() =>
         api.post(`/signup-requests/${r.id}/approve`, { groupIds: group ? [group] : [] })
       );
-      toast(`${r.displayName} can sign in now`);
+      toast(msg.text('result.signup-approved', { name: r.displayName }));
     } else {
       await api.post(`/signup-requests/${r.id}/reject`);
-      toast(`${r.displayName}'s request was turned down`);
+      toast(msg.text('result.signup-rejected', { name: r.displayName }));
     }
     done();
   });
@@ -361,7 +364,9 @@ function SignupRequest({ r, groups, done }) {
           .username} · sign-up · ${ago(r.confirmedAt)}</div>${decide.error
           ? html`<${Refusal} error=${decide.error.message} />`
           : null}</div>
-      <${Select} style=${{ maxWidth: '150px' }} aria-label=${'Group for ' + r.displayName}
+      <${Select} style=${{ maxWidth: '150px' }} aria-label=${msg.text('label.group-for', {
+        name: r.displayName,
+      })}
         data-help="request-group" value=${group} onChange=${setGroup}
         options=${[
           ['', 'No groups'],
@@ -409,7 +414,7 @@ function EditUser({ close, user, groups }) {
       }
       throw e;
     }
-    toast(`Two-step sign-in is off for ${user.displayName}`);
+    toast(msg.text('result.two-step-off', { name: user.displayName }));
   });
   if (resetting) {
     return html`
@@ -420,8 +425,7 @@ function EditUser({ close, user, groups }) {
             setResetting(false)}>Back</button> <button class="btn danger"
             disabled=${reset.busy}>Turn It Off</button>
         `}>
-        <p>This turns off two-step sign-in for ${user.displayName}, so their password alone signs
-          them in, and signs them out everywhere.</p>
+        <p>${msg.text('note.two-step-turns-off', { name: user.displayName })}</p>
         ${needPassword
           ? html`
             <${Field} label="Your password" id="reauth-password">
@@ -444,7 +448,7 @@ function EditUser({ close, user, groups }) {
           !u || u.email === user.email || !u.invited
             ? 'Saved'
             : u.invitationLive
-            ? `Saved. Invitation sent to ${u.email}`
+            ? msg.text('result.saved-invitation-sent', { email: u.email })
             : 'Saved. No invitation was sent: set the public URL, then Resend invitation.',
         );
         close(o.saved);

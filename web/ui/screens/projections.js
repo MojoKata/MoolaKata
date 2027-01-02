@@ -124,7 +124,7 @@ export default function Projections({ id }) {
               : null}
               <div class="row-more">${said(r.headline)} · on ${r.builtOnLabel}${r.access.mine
                 ? ''
-                : ` · shared by ${r.ownerName}`}</div></div></a>
+                : ' · ' + msg.text('label.shared-by', { by: r.ownerName })}</div></div></a>
     `;
   return html`
     <div class="grid g2">
@@ -310,7 +310,7 @@ function Detail({ id, reloadList }) {
   const activate = () =>
     openDialog(MakeActive, { p: x }).then((done) => {
       if (done) {
-        toast(`${x.name} is the active plan`);
+        toast(msg.text('result.plan-active', { name: x.name }));
         reload();
       }
     });
@@ -449,10 +449,17 @@ export function Projected({ x }) {
         ${r.pastYears
           ? html`<div data-help="past-years">Returns: whole past years, ${r.pastYears.from} to ${r.pastYears.to}</div>`
           : null}
-        <div>Inflation: ${r.assumptions.inflation}% · Fees: ${x.inputs.fees}% a year</div>
+        <div>${msg.text('label.inflation-and-fees', {
+          inflation: msg.fraction(r.assumptions.inflation),
+          fees: msg.fraction(x.inputs.fees),
+        })}</div>
         ${a.kind === 'retirement' && r.assumptions.incomeTaxRate != null
-          ? html`<div>Taxes: income ${r.assumptions.incomeTaxRate}%, gains ${r.assumptions.gainsTaxRate}% · Drawn from ${
-            drawOrder(x.inputs.drawFrom)
+          ? html`<div>${
+            msg.text('label.taxes-and-draw-order', {
+              income: msg.fraction(r.assumptions.incomeTaxRate),
+              gains: msg.fraction(r.assumptions.gainsTaxRate),
+              order: drawOrder(x.inputs.drawFrom),
+            })
           }</div>`
           : null}
         ${r.weights &&
@@ -524,7 +531,7 @@ export function Answer({ a }) {
   if (a.kind === 'retirement') {
     return html`
       <div class="card kpi">
-        <div class="label">Chance the Money Lasts to ${a.horizonAge}</div>
+        <div class="label">${msg.text('label.chance-money-lasts', { age: a.horizonAge })}</div>
         <div class=${'value ' + (num(a.chance) >= 0.9 ? 'up' : '')}>${pct(a.chance)}</div>
         <div class="delta dim">median at retirement (${a.retireYear}) ${shown(
           a.atRetirement,
@@ -540,8 +547,11 @@ export function Answer({ a }) {
         ${a.rmd
           ? html`
             <div class="delta dim"
-              data-help="rmds-from">RMDs from ${a.rmd.year} (${a.rmd
-                .name} at ${a.rmd.age})</div>
+              data-help="rmds-from">${msg.text('label.rmds-from', {
+                year: a.rmd.year,
+                name: a.rmd.name,
+                age: a.rmd.age,
+              })}</div>
           `
           : null}
       </div>
@@ -549,11 +559,16 @@ export function Answer({ a }) {
   }
   return html`
     <div class="card kpi">
-      <div class="label">Chance of ${shown(a.target)} by ${date(a.date)}</div>
+      <div class="label">${msg.shown('label.chance-of-target', {
+        target: String(Math.round(num(a.target))),
+        on: a.date,
+      })}</div>
       <div class=${'value ' + (num(a.chance) >= 0.9 ? 'up' : '')}>${pct(a.chance)}</div>
-      <div class="delta dim">saving ${shown(a.monthly)} a month; ${a.neededMonthly === null
-        ? 'no monthly saving reaches it by then'
-        : html`${shown(a.neededMonthly)} a month would reach it with a 90% chance`}</div>
+      <div class="delta dim">${msg.shown('label.saving-reaches-target', {
+        monthly: String(Math.round(num(a.monthly))),
+        reached: a.neededMonthly === null ? 'no' : 'yes',
+        needed: String(Math.round(num(a.neededMonthly ?? 0))),
+      })}</div>
     </div>
   `;
 }
@@ -565,15 +580,19 @@ export function EducationAnswer({ a }) {
   const funded = Math.round(num(a.funded));
   return html`
     <div class="card kpi">
-      <div class="label">Funded for ${a.name}'s ${a.years} Years of School</div>
+      <div class="label">${msg.text('label.funded-for-school', {
+        name: a.name,
+        years: a.years,
+      })}</div>
       <div class=${'value ' + (funded >= 100 ? 'up' : '')}>${funded}%</div>
       <div
-        class="delta dim">median ${shown(a.atStart)} when school starts in ${a
-          .firstYear}, against ${shown(a.needed)} needed then${a.neededMonthly === null
-          ? '; no monthly saving reaches it by then'
-          : a.neededMonthly
-          ? html`; ${shown(a.neededMonthly)} a month would fund it fully`
-          : ''}</div>
+        class="delta dim">${msg.shown('label.school-median', {
+          atStart: String(Math.round(num(a.atStart))),
+          year: a.firstYear,
+          needed: String(Math.round(num(a.needed))),
+          monthly: a.neededMonthly === null ? 'none' : a.neededMonthly ? 'some' : 'funded',
+          neededMonthly: String(Math.round(num(a.neededMonthly ?? 0))),
+        })}</div>
     </div>
   `;
 }
@@ -627,11 +646,13 @@ export function EducationGoal({ a }) {
           p=${r.percentiles} marks=${[[ans.firstYear, 'school starts']]} />
         <p
           class="small dim"><span>Years of school: ${ans.years}, from ${ans
-            .firstYear}</span> · <span>Cost per year: ${shown(ans.costToday)} today, ${ans
-              .costBasis === 'typed'
-            ? 'typed'
-            : `the shipped ${ans.costBasis} average`}</span> · <span>Education inflation: ${r
-            .assumptions.educationInflation}% a year</span></p>
+            .firstYear}</span> · <span>${msg.shown('label.cost-per-year', {
+              cost: String(Math.round(num(ans.costToday))),
+              typed: ans.costBasis === 'typed' ? 'yes' : 'no',
+              basis: ans.costBasis,
+            })}</span> · <span>${msg.text('label.education-inflation', {
+              rate: msg.fraction(r.assumptions.educationInflation),
+            })}</span></p>
       </div>
       <div class="grid" style=${{ alignContent: 'start' }}>
         <${EducationAnswer} a=${ans} />
@@ -678,7 +699,9 @@ export function Tracking({ x }) {
   const at = (/** @type {number} */ k) =>
     t.band.map((/** @type {any[]} */ b) => [b[0], String(b[k])]);
   return html`
-    <div class="card mt"><h3>Tracking since ${date(t.since)}<span class="spacer"></span><span
+    <div class="card mt"><h3>${msg.text('title.tracking-since', {
+      on: t.since,
+    })}<span class="spacer"></span><span
       class=${'pill ' + (TONE[t.status] || '')}>${t.status}</span>${t.partial
         ? html`
           ${' '}<${StatePill}
@@ -1690,12 +1713,10 @@ function Rebaseline({ close, name }) {
           type="button" class="btn primary"
           onClick=${() => close(true)}>Re-baseline</button>
       `}>
-      <p style=${{ marginTop: 0 }}>${name} is active.</p>
+      <p style=${{ marginTop: 0 }}>${msg.text('note.plan-is-active', { name })}</p>
       </${Dialog}>
   `;
 }
-
-const AND = new Intl.ListFormat('en', { style: 'long', type: 'conjunction' });
 
 /**
  * Asks before turning off what it replaces (S6.7.1): the active plan for the same people or
@@ -1726,9 +1747,12 @@ function MakeActive({ close, p }) {
     close(true);
   });
   const why = (/** @type {any} */ o) =>
-    o.accounts.length
-      ? `is active on ${AND.format(o.accounts)}`
-      : `is the active plan for the same ${p.goal === 'education' ? 'beneficiary' : 'people'}`;
+    msg.shown('note.plan-active-elsewhere', {
+      name: o.name,
+      where: o.accounts.length ? 'accounts' : 'same',
+      accounts: msg.entries(o.accounts),
+      goal: p.goal,
+    });
   return html`
     <${Dialog} title=${`Make “${p.name}” Active?`} close=${close}
       onSubmit=${() => go.run().catch(() => {})}
@@ -1741,12 +1765,8 @@ function MakeActive({ close, p }) {
         : !others
         ? html`<${Loading} lines=${1} />`
         : others.length
-        ? html`${
-          others.map((o) => html`<p style=${{ marginTop: 0 }}><b>${o.name}</b> ${why(o)}.</p>`)
-        }<p>Make ${p.name} active instead? ${
-          others.length === 1
-            ? 'Its tracking ends, and it stays as a scenario.'
-            : 'Their tracking ends, and they stay as scenarios.'
+        ? html`${others.map((o) => html`<p style=${{ marginTop: 0 }}>${why(o)}</p>`)}<p>${
+          msg.text('note.make-active-instead', { name: p.name, n: others.length })
         }</p>`
         : null}
       <${FormError} error=${go.error} />
@@ -1863,7 +1883,12 @@ function NewProjection({ close }) {
               ['me', 'Me'],
               // A couple is you and your partner, as Profile's relationships name them.
               ...(/** @type {any} */ (me.data)?.partner
-                ? [['couple', `Me and ${/** @type {any} */ (me.data).partner.name}`]]
+                ? [[
+                  'couple',
+                  msg.text('label.me-and-partner', {
+                    partner: /** @type {any} */ (me.data).partner.name,
+                  }),
+                ]]
                 : []),
             ]} />
             </${Field}>

@@ -173,8 +173,7 @@ function useBar(draft, { save, outcome, runs }, what) {
   const stale = outcome?.status === 'stale';
   if (shutAt === runs || !(stale || unshown.length || failed.length)) return null;
   const words = stale
-    ? html`${what} changed since you opened this, so nothing was saved. <b>Reload</b> shows the
-      latest; what you changed here is lost.`
+    ? msg.shown('note.draft-stale', { what })
     : [...unshown, ...failed].map((m, i) => html`${i ? ' ' : ''}${said(m)}`);
   return html`<${InfoBar} kind="error" close=${() => setShutAt(runs)}>${words}</${InfoBar}>`;
 }
@@ -377,8 +376,7 @@ export function LeaveDialog({ close, where, answered }) {
       <button type="button" class="btn danger" onClick=${() => answer('discard')}>Discard</button>
       <button type="button" class="btn primary" onClick=${() => answer('save')}>Save</button>
     `}>
-      <p class="small dim">What you changed in ${where} is not saved. Save it, or discard it and
-        go on.</p>
+      <p class="small dim">${msg.text('note.draft-unsaved-in', { where })}</p>
       </${Dialog}>
   `;
 }

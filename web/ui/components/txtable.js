@@ -137,9 +137,6 @@ async function attachTicked(result, documentIds) {
   return r.changed;
 }
 
-/** "1 document", "3 transactions". @param {number} n @param {string} noun */
-const howMany = (n, noun) => `${n.toLocaleString()} ${noun}${n === 1 ? '' : 's'}`;
-
 /** @param {{ close: (v?: any) => void, count: number }} p */
 function CategorizeDialog({ close, count }) {
   const cats = useCategories();
@@ -192,7 +189,10 @@ export function TxActions({ result }) {
         const changed = await attachTicked(result, got.map((r) => r.id));
         toast(
           changed
-            ? `${howMany(got.length, 'document')} attached to ${howMany(changed, 'transaction')}`
+            ? msg.text('result.documents-attached', {
+              documents: got.length,
+              transactions: changed,
+            })
             : 'Attached to those already',
         );
         result.reload();
@@ -289,7 +289,7 @@ export function TxGrid(
             ? html`<div class="small dim"><${Icon} name="tx" /> transfer${
               // Paired with an account the reader doesn't see: paired, never where (S1.7).
               t.transferAccountName
-                ? ' with ' + t.transferAccountName
+                ? ' ' + msg.text('label.transfer-with', { account: t.transferAccountName })
                 : ' · an account you do not see'}</div>`
             : null}${// A reinvested dividend typed once is its income and the buy, one action (S2.4.8).
           t.reinvestmentId
@@ -343,7 +343,7 @@ export function TxGrid(
         draw: (/** @type {any} */ t) =>
           html`
             <${Select} value=${typed.current.get(t.id) ?? categoryOf(t) ?? ''} keepsEnter=${true}
-              aria-label=${'Category of ' + payeeOf(t)} options=${options}
+              aria-label=${msg.text('label.category-of', { what: payeeOf(t) })} options=${options}
               onChange=${async (/** @type {string} */ v) => {
                 if (v !== NEW) {
                   typed.current.set(t.id, v);
@@ -414,7 +414,7 @@ export function TxGrid(
             glyph: 'clip',
             cls: 'tone-dim',
             tip: 'Attach a document',
-            label: `Attach a document to ${payeeOf(t)}`,
+            label: msg.text('label.attach-document-to', { payee: payeeOf(t) }),
             onClick: () => attachTo(t, onChanged),
           }]
           : [],
@@ -441,8 +441,8 @@ export function TxGrid(
       const theirs = !t.access.writable && counted.has(t.accountId);
       const name = payeeOf(t);
       const said = theirs
-        ? `Leave ${name} out of your budgets`
-        : `${t.access.writable ? 'Edit' : 'View'} ${name}`;
+        ? msg.text('label.leave-out-of-budgets', { name })
+        : msg.text('label.edit-or-view', { access: t.access.writable ? 'write' : 'read', name });
       return [
         ...(t.offChainAt
           ? [{

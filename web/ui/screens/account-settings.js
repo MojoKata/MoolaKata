@@ -18,6 +18,7 @@ import { LoanRec, newTerms, TermsCard } from '../components/loan.js';
 import { WalletCard } from '../components/wallet.js';
 import { EduPlanRec, loadPlan, PlanCard } from '../components/edu.js';
 import { SyncCard } from '../components/sync-card.js';
+import * as msg from '../kit/words.js';
 
 /** Whether a receiver counts an account shared with them in their own totals (S10.7). */
 class CountedRec extends Rec {
@@ -221,7 +222,9 @@ function StatementsExpected({ a, rec }) {
               rec.set('statementInterval', p)}>Use ${label(p).toLowerCase()}</button>
             <button type="button" class="btn sm" onClick=${() =>
               rec.set('statementIntervalDismissed', p)}>Dismiss</button>
-          `}>Statements seem to arrive ${label(p).toLowerCase()}</${Attention}>
+          `}>${msg.text('note.statements-seem-to-arrive', {
+            every: label(p).toLowerCase(),
+          })}</${Attention}>
       `
       : null}
   `;

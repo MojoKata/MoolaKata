@@ -15,6 +15,7 @@ from browser import (
     drawn_row,
     expect_choice,
     made,
+    pass_on,
     press_in_dialog,
     signed_in,
     wait,
@@ -38,6 +39,31 @@ def on_summary(browser, h):
 
 def dependents(h) -> list[dict]:
     return h.c.get(f"/ui/api/tax-books/{h.extra['book']['id']}").json()["dependents"]
+
+
+def test_a_dependent_claimed_on_another_book_of_the_year_is_named(browser, household):
+    """S8.14.5: a dependent another book of the same year claims too is named on Summary, with
+    the year. The book's answer is changed in the page."""
+    h = household
+    book = h.extra["book"]["id"]
+
+    def claimed(route):
+        got = pass_on(route)
+        route.fulfill(response=got, json={**got.json(), "claimedElsewhere": ["Lisa Doe"]})
+
+    page, problems = signed_in(browser, h, "/ui/", "main")
+    page.route(re.compile(rf"/ui/api/tax-books/{book}(\?|$)"), claimed)
+    try:
+        page.goto(h.base + "/ui/taxes/summary")
+        wait(page, "#f-tax-book", problems)
+        choose(page.locator("#f-tax-book"), None, book)
+        year = h.c.get(f"/ui/api/tax-books/{book}").json()["year"]
+        said = msg.text("note.claimed-on-another-book", {"name": "Lisa Doe", "year": year})
+        expect(page.locator(".attention", has_text=said)).to_have_count(1)
+    finally:
+        page.unroute_all(behavior="ignoreErrors")
+    assert problems == []
+    page.close()
 
 
 def test_a_dependent_is_changed_through_its_dialog(browser, household):

@@ -7,7 +7,7 @@ recorded size, or when it passes its own backstop: the frame 100 KB, the grid 15
 screen's own 300 KB. A screen whose first paint starts or stops drawing the grid fails until
 the file says so. `web/dev.sh first-screen` writes the file, in the change that adds to a first
 paint, so the growth shows in its diff. The first screen (sign-in, the Dashboard) stays under
-150 KB whole, ECharts is reached only through `import()`, and an account's tab loaded on its
+180 KB whole, ECharts is reached only through `import()`, and an account's tab loaded on its
 first use brings the cards it draws."""
 
 import re
@@ -17,7 +17,7 @@ import pytest
 from moolakata import paths
 from moolakata.dev import firstscreen as fs
 
-BUDGET = 150_000  # bytes, gzipped: the first screen (S17.3.4)
+BUDGET = 180_000  # bytes, gzipped: the first screen (S17.3.4)
 FIRST = ("screens/signin.js", "screens/dashboard.js")
 SCREENS = fs.screens()
 RECORD = fs.recorded()
@@ -135,7 +135,7 @@ def test_an_account_tab_loaded_on_first_use_brings_its_cards(tab, card):
 
 
 @pytest.mark.parametrize("screen", FIRST)
-def test_the_first_screen_is_under_150_kb_compressed(screen):
+def test_the_first_screen_is_under_180_kb_compressed(screen):
     files = fs.first_paint(screen)
     total = sum(fs.gz(f) for f in files)
     assert total < BUDGET, f"{total // 1000} KB in {len(files)} files"

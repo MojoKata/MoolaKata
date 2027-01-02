@@ -577,7 +577,7 @@ def test_the_releases_grid_shows_each_entry_and_removes_one_no_copy_is_drawn_by(
         )
         expect(attested).to_contain_text("GitHub")
         expect(attested.locator('[data-tip^="Drawing"]')).to_have_attribute(
-            "data-tip", "Drawing the copy from doe-parents, doe-kids"
+            "data-tip", "Drawing the copy from doe-parents and doe-kids"
         )
         keep = attested.get_by_role("button", name="Remove version 1.6.0")
         expect(keep).to_have_attribute("aria-disabled", "true")

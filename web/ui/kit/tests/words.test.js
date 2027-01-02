@@ -4,7 +4,7 @@
 // in pieces, each money piece with its style, through tags, plurals and selects alike.
 import { equal } from './assert.js';
 import DURATIONS from '../duration-cases.json' with { type: 'json' };
-import { formatter, MESSAGES } from '../words.js';
+import { formatter, fraction, MESSAGES } from '../words.js';
 
 const f = formatter({
   owed: 'Owed {a, money} on {d, date}.',
@@ -116,6 +116,47 @@ Deno.test('a fraction is a whole percent, rounded half to even on its decimal di
   for (const p of [true, Infinity, 'half']) {
     equal(refused(() => typed.text('share', { p })) !== 'none', true, `${p} is no fraction`);
   }
+});
+
+// A percent at a skeleton's places (J3), at the edges test_messages holds the server's to: a tie
+// each way, a last place at 9, a whole one, a negative, one far below a place.
+const placed = formatter({
+  one: '{p, percent, ::.#}',
+  two: '{p, percent, ::.00}',
+  up: '{p, percent, ::.# rounding-mode-half-up}',
+  wrong: '{p, percent, ::.#x}',
+});
+
+Deno.test("a percent takes a skeleton's places, rounded on the digits the reader sees", () => {
+  const edges = ['0.1255', '0.1245', '0.99999', '0.5', '-0.0125', 1e-7, '12.345'];
+  equal(
+    edges.map((p) => placed.text('one', { p })),
+    ['12.6%', '12.4%', '100%', '50%', '−1.2%', '0%', '1,234.5%'],
+  );
+  equal(
+    edges.map((p) => placed.text('two', { p })),
+    ['12.55%', '12.45%', '100.00%', '50.00%', '−1.25%', '0.00%', '1,234.50%'],
+  );
+  equal(placed.text('up', { p: '0.1245' }), '12.5%');
+  equal(refused(() => placed.text('wrong', { p: 0.5 })) !== 'none', true, 'no skeleton');
+});
+
+Deno.test('a number of percent is the fraction the type takes, its digits moved, not divided', () => {
+  equal(
+    [6.5, '7.125', '100', 0, '-12.25', 1e-7, '0.5', 'half', null].map(fraction),
+    [
+      '0.065',
+      '0.07125',
+      '1.00',
+      '0.00',
+      '-0.1225',
+      '0.0000000010000000000000',
+      '0.005',
+      'half',
+      null,
+    ],
+  );
+  equal(placed.text('one', { p: fraction('7.125') }), '7.1%');
 });
 
 Deno.test("a list's entries are said in the table's words, or from their pieces", () => {

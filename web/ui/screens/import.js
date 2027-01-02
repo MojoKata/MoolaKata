@@ -19,6 +19,7 @@ import { StatePill } from '../kit/state.js';
 import { asNumber, ListGrid, useTyped } from '../components/listgrid.js';
 import { isTicked } from '../kit/grid/selection.js';
 import { later } from '../app/later.js';
+import * as msg from '../kit/words.js';
 
 // Drawn or opened only after the first paint: loaded by import() (S17.3.4).
 const TransactionDialog = later(() => import('./transaction-dialog.js'), 'TransactionDialog');
@@ -132,7 +133,7 @@ export function ImportDialog({ close, accounts, accountId }) {
     return html`<${Dialog} title="Imported" close=${close} footer=${html`
       <button type="button"
         class="btn primary" onClick=${() => {
-          toast(`${result.added} new transactions`);
+          toast(msg.text('result.new-transactions', { n: result.added }));
           close(result);
         }}>Done</button>
     `}>
@@ -210,11 +211,7 @@ export function ImportDialog({ close, accounts, accountId }) {
             ${mapping.trailer
               ? html`
                 <p
-                  class="small dim">${mapping.trailer} line${mapping.trailer === 1
-                    ? ''
-                    : 's'} below the rows ${mapping.trailer === 1
-                    ? 'was'
-                    : 'were'} left out: notes, not rows.</p>
+                  class="small dim">${msg.text('note.trailer-left-out', { n: mapping.trailer })}</p>
               `
               : null}
             <${ListGrid} label="The file's first rows" name="import-sample" height="auto"
@@ -363,7 +360,7 @@ function PartsReview({ review, setReview, close }) {
     else {
       changes.value = { ...changes.value, import: (changes.value.import || 0) + 1 };
       const n = result.parts.length;
-      toast(n ? `Statement saved to ${n} account${n === 1 ? '' : 's'}` : 'Every part left out');
+      toast(n ? msg.text('result.statement-saved', { n }) : 'Every part left out');
       close(result);
     }
   };
@@ -438,9 +435,7 @@ function LineState({ r, set, fresh }) {
  */
 function beforeLoan(review, r) {
   if (!review.loanStart || !r.include || r.present || r.date >= review.loanStart) return null;
-  const why = `The loan starts ${
-    date(review.loanStart)
-  }: this line is left out and kept with the import until the start is moved or it is left out.`;
+  const why = msg.text('state.before-loan-start', { on: review.loanStart });
   return html`
     <div class="small">
       <${StatePill} tone="warn" why=${why}>Before start</${StatePill}></div>
@@ -586,14 +581,24 @@ function StatementReview({ review, setReview, close, done, part = null }) {
   };
   const fresh = kept.filter((/** @type {any} */ r) => !r.present).length;
   const label = part
-    ? `Save part ${part.index + 1}${part.index + 1 < part.total ? ' · next part' : ''}`
-    : `Import ${fresh} new`;
+    ? msg.text('label.save-part', {
+      n: part.index + 1,
+      more: part.index + 1 < part.total ? 'yes' : 'no',
+    })
+    : msg.text('label.import-new', { n: fresh });
   return html`
     <${Dialog} title=${part
-      ? `Part ${part.index + 1} of ${part.total}: account ending ${part.last4}`
+      ? msg.text('title.statement-part', {
+        n: part.index + 1,
+        total: part.total,
+        last4: part.last4,
+      })
       : 'Check the Statement'} wide close=${close} onSubmit=${() => save(false)}
       note=${review.learned
-        ? `Read with what was learned of ${review.institution || 'this institution'}'s statements.`
+        ? msg.text('note.read-with-learned', {
+          named: review.institution ? 'yes' : 'no',
+          institution: review.institution ?? '',
+        })
         : null}
       footer=${html`
         ${part
@@ -613,8 +618,8 @@ function StatementReview({ review, setReview, close, done, part = null }) {
         ? html`
           <${Field} label="Account" id="part-account" error=${errAt(error, 'accountId')}
             hint=${part.accountId
-              ? `Its header shows ${part.header}.`
-              : `No account here ends in ${part.last4}.`}>
+              ? msg.text('label.part-header-shows', { header: part.header })
+              : msg.text('label.no-account-ends-in', { last4: part.last4 })}>
             <${Select} value=${review.accountId} onChange=${set('accountId')} options=${[
               ['', 'Choose…'],
               ...part.candidates.map((/** @type {any} */ a) => [
@@ -709,8 +714,9 @@ function StatementReview({ review, setReview, close, done, part = null }) {
           ]} />
       </div>
       ${diff !== 0n
-        ? html`<div class="list-item"><span class="grow">Import anyway: the Reconcile tab will
-            show the ${html`<${Amt} v=${fromCents(diff)} />`} it is short</span><${Switch}
+        ? html`<div class="list-item"><span class="grow">${
+          msg.shown('label.import-anyway-short', { short: fromCents(diff) })
+        }</span><${Switch}
             on=${review.accept} label="Import anyway" id="accept-difference" onChange=${(
           /** @type {boolean} */ on,
         ) => setReview({ ...review, accept: on })} /></div>`
@@ -891,14 +897,13 @@ function BrokerageReview({ review, setReview, close, done, accounts }) {
         'Change in value',
         sm.change,
       )}${figure('Ending value', sm.ending)}</div>
-      <p class="small dim">${review.snapshot
-        ? `This account is kept by snapshots: its positions become its holdings on ${
-          date(review.periodEnd)
-        }.`
-        : `The ending value becomes a balance anchor on ${date(review.periodEnd)}.`}</p>
-      <h4 style=${{ margin: '12px 0 8px' }} data-help="positions">Positions on ${date(
-        review.periodEnd,
-      )}</h4>
+      <p class="small dim">${msg.text('note.statement-ending', {
+        snapshot: review.snapshot ? 'yes' : 'no',
+        on: review.periodEnd,
+      })}</p>
+      <h4 style=${{ margin: '12px 0 8px' }} data-help="positions">${msg.text('title.positions-on', {
+        on: review.periodEnd,
+      })}</h4>
       <${ListGrid} label="Positions on the statement" name="import-positions" height="auto"
         rows=${review.positions} columns=${POSITION_COLUMNS}
         rowKey=${(/** @type {any} */ p) => p.symbol || p.label} />

@@ -35,6 +35,7 @@ import { confirmAction } from '../kit/confirm.js';
 import { choicesOf, editTool, ListGrid } from '../components/listgrid.js';
 import { rowActions } from '../kit/grid/row-actions.js';
 import { later } from '../app/later.js';
+import * as msg from '../kit/words.js';
 
 // Drawn or opened only after the first paint: loaded by import() (S17.3.4).
 const ShareDialog = later(() => import('../components/share.js'), 'ShareDialog');
@@ -103,7 +104,7 @@ export default function Taxes({ tab }) {
   return html`
     ${pending.map((r) =>
       html`<div class="notice attention info mb" role="status"><${Icon} name="info" /><span
-        class="grow">Named as a filer in the ${r.label} tax book</span><button
+        class="grow">${msg.text('note.named-as-filer', { book: r.label })}</span><button
         class="btn sm primary" onClick=${() =>
         api.post(`/tax-books/${r.id}/accept`).then(() => {
           toast('Accepted');
@@ -112,7 +113,7 @@ export default function Taxes({ tab }) {
         }).catch((/** @type {any} */ e) => toast(e.message || 'Not accepted'))}>Accept</button>
         <button class="btn sm" onClick=${async () => {
         const sure = await confirmAction({
-          title: `Decline the ${r.label} Tax Book?`,
+          title: msg.text('title.decline-tax-book', { book: r.label }),
           detail: 'You are taken off it; its owner is told. Your own book for the year is ' +
             'yours to make.',
         });
@@ -138,7 +139,7 @@ export default function Taxes({ tab }) {
           openDialog(ShareDialog, {
             kind: 'tax-book',
             id: chosen.id,
-            name: `Tax book ${chosen.label}`,
+            name: msg.text('label.tax-book-named', { book: chosen.label }),
           })}><${Icon} name="share" /> Share</${Action}>`
         : null}
     </div>
@@ -218,7 +219,7 @@ function Summary({ b, done }) {
         <div class="value">${b
           .accounts.length}</div>
         <div class="delta dim">${b.leftOut.length
-          ? `${b.leftOut.length} left out`
+          ? msg.text('label.left-out-count', { n: b.leftOut.length })
           : 'all the filers’ own'}</div>
       </div>
       <div class="card kpi">
@@ -227,13 +228,15 @@ function Summary({ b, done }) {
           .length}</div>
         <div class="delta dim">${b.filings.filter((/** @type {any} */ f) => f.overdue).length
           ? html`<span class="down">past due</span>`
-          : `federal due ${date(b.federalDue)}`}</div>
+          : msg.text('label.federal-due', { on: b.federalDue })}</div>
       </div>
       <div class="card kpi">
         <div class="label">Documents</div>
         <div class="value">${b.expected
           .length - missing} of ${b.expected.length}</div>
-        <div class="delta dim">${missing ? `${missing} still to come` : 'all received'}</div>
+        <div class="delta dim">${missing
+          ? msg.text('label.still-to-come', { n: missing })
+          : 'all received'}</div>
       </div>
     </div>
     <div class="grid g2 mt">
@@ -424,8 +427,10 @@ function Dependents({ b, done }) {
       ${b.claimedElsewhere.map((/** @type {string} */ n) =>
         html`
           <div class="mt">
-            <${Attention} tone="info" icon=${html`<${Icon} name="info" />`}>${n}${' '}
-            is claimed on another ${b.year} tax book</${Attention}></div>
+            <${Attention} tone="info" icon=${html`<${Icon} name="info" />`}>${msg.text(
+              'note.claimed-on-another-book',
+              { name: n, year: b.year },
+            )}</${Attention}></div>
         `
       )}
     </div>

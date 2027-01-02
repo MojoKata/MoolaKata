@@ -141,7 +141,7 @@ def test_each_rows_price_says_where_it_came_from_and_when(browser, household):
         ".format(new Date(iso))",
         NOW.isoformat(),
     )
-    expect(source.nth(0)).to_have_text(f"CBOE delayed quotes15 min delayed · {time}")
+    expect(source.nth(0)).to_have_text(f"CBOE delayed quotes15 minutes delayed · {time}")
     expect(source.nth(1)).to_contain_text("CoinbaseOct 12, 2026, 6:45 PM")
     expect(source.nth(1).locator(".pill")).to_have_text("stale")
     expect(source.nth(1).locator(".pill")).to_have_attribute(

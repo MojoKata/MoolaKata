@@ -16,6 +16,7 @@ import { Dec, dec, num } from '../kit/dec.js';
 import { whyRead } from '../app/draft.js';
 import { Attention, StatePill } from '../kit/state.js';
 import { asNumber, choicesOf, ListGrid } from './listgrid.js';
+import * as msg from '../kit/words.js';
 
 export const PANEL_TABS = /** @type {[string, string][]} */ ([
   ['gains', 'Capital Gains (8949)'],
@@ -134,20 +135,24 @@ export function SummaryFigures({ b }) {
  * @param {{ digital: number, collectible: number, personalUse: number, noLot: number, noBasis: number }} n
  */
 function txfLeftOut(n) {
-  const kinds = /** @type {[number, string, string][]} */ ([
-    [n.digital, 'digital asset', 'digital assets'],
-    [n.collectible, 'collectible', 'collectibles'],
-    [n.personalUse, 'personal-use loss', 'personal-use losses'],
-    [n.noLot, 'sale without a lot', 'sales without a lot'],
-    [n.noBasis, 'sale without its basis', 'sales without their basis'],
+  const kinds = /** @type {[number, string][]} */ ([
+    [n.digital, 'digital'],
+    [n.collectible, 'collectible'],
+    [n.personalUse, 'personal'],
+    [n.noLot, 'lot'],
+    [n.noBasis, 'basis'],
   ]).filter(([c]) => c);
   const all = kinds.reduce((t, [c]) => t + c, 0);
   if (!all) return null;
-  const why = kinds.map(([c, one, many]) => `${c} ${c === 1 ? one : many}`).join(', ');
+  const why = kinds.map(([c, kind]) => ({
+    parts: msg.parts('entry.txf-left-out', { kind, n: c }),
+  }));
   return html`
     <div>
-      <${Attention} icon=${html`<${Icon} name="alert" />`}>TXF leaves out ${all}${' '}
-      sale${all === 1 ? '' : 's'} (${why})</${Attention}>
+      <${Attention} icon=${html`<${Icon} name="alert" />`}>${msg.text('note.txf-leaves-out', {
+        all,
+        why,
+      })}</${Attention}>
     </div>
   `;
 }
@@ -315,7 +320,7 @@ function Gains({ p }) {
         <${ListGrid} label="Form 8949 rows" name="tax-8949" rows=${rows} columns=${gainColumns(
           p.rows,
         )}
-          rowKey=${byPlace(p.rows)} empty=${`No sales in ${p.year}`} />
+          rowKey=${byPlace(p.rows)} empty=${msg.text('label.no-sales-in', { year: p.year })} />
       </div>
       <div class="grid" style=${{ alignContent: 'start' }}>
         <div class="card facts"><h3>Schedule D</h3>${d.boxes.map((/** @type {any} */ x) =>
@@ -435,19 +440,19 @@ function Income({ p }) {
               ),
             }]
             : []}
-        empty=${`No interest or dividends in ${p.year}`} />
+        empty=${msg.text('label.no-income-in', { year: p.year })} />
     </div>
     <div class="grid g2 mt">
       <div class="card"><h3 data-help="foreign-tax">Foreign Tax Paid (7)</h3>${i.foreignTax.length
         ? i.foreignTax.map((/** @type {any} */ x) =>
           html`<div class="list-item"><span class="grow">${x.label}</span><${Amt} v=${x.amount} /></div>`
         )
-        : html`<${Empty}>None in ${p.year}</${Empty}>`}</div>
+        : html`<${Empty}>${msg.text('label.none-in', { year: p.year })}</${Empty}>`}</div>
       <div class="card"><h3 data-help="crypto-income">Crypto Income</h3>${i.cryptoIncome.length
         ? i.cryptoIncome.map((/** @type {any} */ x) =>
           html`<div class="list-item"><span class="grow">${x.label}</span><${Amt} v=${x.amount} /></div>`
         )
-        : html`<${Empty}>No staking or rewards in ${p.year}</${Empty}>`}</div>
+        : html`<${Empty}>${msg.text('label.no-staking-in', { year: p.year })}</${Empty}>`}</div>
     </div>
   `;
 }
@@ -493,7 +498,9 @@ const contributionColumns = (all) => [
     cell: (/** @type {any} */ c) =>
       html`<${Amt} v=${c.contributed} />${
         c.across
-          ? html`<div class="small dim"><${Amt} v=${c.personTotal} /> across their ${c.across}</div>`
+          ? html`<div class="small dim">${
+            msg.shown('label.across-their', { total: c.personTotal, across: c.across })
+          }</div>`
           : null
       }`,
   },
@@ -654,19 +661,18 @@ function Retirement({ p }) {
         ? r.distributions.map((/** @type {any} */ x) =>
           html`<div class="list-item"><span class="grow">${x.label}</span><${Amt} v=${x.amount} /></div>`
         )
-        : html`<${Empty}>None in ${p.year}</${Empty}>`}
+        : html`<${Empty}>${msg.text('label.none-in', { year: p.year })}</${Empty}>`}
         ${r.bases.map((/** @type {any} */ b) =>
           html`
             <p class="small dim"
-              data-help="basis-8606">${b.owner}'s Form 8606 basis: ${b.carried != null
-                ? html`<${Amt} v=${b.carried} /> carried from last year`
-                : "last year's not typed"}${!Dec.of(b.nondeductible).isZero()
-                ? html`, <${Amt} v=${b.nondeductible} /> not deductible this year`
-                : ''}${b.undecided
-                ? `; ${b.undecided} ${
-                  b.undecided === 1 ? 'contribution' : 'contributions'
-                } still to mark deductible or not`
-                : ''}.</p>
+              data-help="basis-8606">${msg.shown('note.basis-8606', {
+                owner: b.owner,
+                typed: b.carried != null ? 'yes' : 'no',
+                carried: b.carried ?? '0',
+                some: Dec.of(b.nondeductible).isZero() ? 'no' : 'yes',
+                nondeductible: b.nondeductible,
+                undecided: b.undecided || 0,
+              })}</p>
           `
         )}</div>
       <div class="card"><h3 data-help="rmds">Required Minimum Distributions</h3>${r.rmdWaived
@@ -697,13 +703,13 @@ function Retirement({ p }) {
               : ''
           }</div></span><${Amt} v=${m.amount} /></div>`
         )
-        : html`<${Empty}>None in ${p.year}</${Empty}>`}</div>
+        : html`<${Empty}>${msg.text('label.none-in', { year: p.year })}</${Empty}>`}</div>
       <div class="card"><h3 data-help="rollovers">Rollovers</h3>${r.rollovers.length
         ? r.rollovers.map((/** @type {any} */ m) =>
           html`<div class="list-item"><span class="grow">${m.fromAccount} → ${m.toAccount}<div
             class="small dim">${date(m.date)}</div></span><${Amt} v=${m.amount} /></div>`
         )
-        : html`<${Empty}>None in ${p.year}</${Empty}>`}</div>
+        : html`<${Empty}>${msg.text('label.none-in', { year: p.year })}</${Empty}>`}</div>
     </div>
   `;
 }
@@ -729,10 +735,13 @@ function Deductions({ p }) {
         )
         : html`<${Empty}>None recorded in the filings</${Empty}>`}
         ${p.lastYearTax
-          ? html`<p class="small dim">Last year's total tax: <${Amt} v=${p.lastYearTax}
-            cents=${false} />; paid in ${p.year} so far: <${Amt} v=${
-            String(total)
-          } cents=${false} />.</p>`
+          ? html`<p class="small dim">${
+            msg.shown('note.tax-last-year', {
+              last: p.lastYearTax,
+              year: p.year,
+              paid: String(total),
+            })
+          }</p>`
           : null}</div>
     </div>
     <div
@@ -906,7 +915,7 @@ function Property({ p }) {
             </div>
           `
         )
-        : html`<${Empty}>Nothing sold in ${p.year}</${Empty}>`}
+        : html`<${Empty}>${msg.text('label.nothing-sold-in', { year: p.year })}</${Empty}>`}
         ${p.residences.map((/** @type {any} */ h) =>
           html`
             <div class="mt">

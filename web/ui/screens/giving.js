@@ -24,6 +24,7 @@ import { confirmAction } from '../kit/confirm.js';
 import { asNumber, choicesOf, editTool, ListGrid } from '../components/listgrid.js';
 import { rowActions } from '../kit/grid/row-actions.js';
 import { later } from '../app/later.js';
+import * as msg from '../kit/words.js';
 
 // Drawn or opened only after the first paint: loaded by import() (S17.3.4).
 const ShareDialog = later(() => import('../components/share.js'), 'ShareDialog');
@@ -131,10 +132,12 @@ function Overview({ v, shown, reload }) {
     return html`<${Empty} action=${html`
       <button type="button" class="btn primary"
         onClick=${editPlan}>Set Target</button>
-    `}>No giving plan for ${v.year} yet</${Empty}>
+    `}>${msg.text('label.no-giving-plan', { year: v.year })}</${Empty}>
       ${
       num(v.given)
-        ? html`<p class="small dim">Given so far in ${v.year}: <${Amt} v=${v.given} />.</p>`
+        ? html`<p class="small dim">${
+          msg.shown('label.given-so-far', { year: v.year, given: v.given })
+        }</p>`
         : null
     }`;
   }
@@ -156,7 +159,8 @@ function Overview({ v, shown, reload }) {
           }`
           : 'a fixed amount'} · ${plan.access.mine
           ? null
-          : `shared by ${plan.ownerName} · `}<${Action} class="linklike" why=${whyRead(plan)}
+          : msg.text('label.shared-by', { by: plan.ownerName }) +
+            ' · '}<${Action} class="linklike" why=${whyRead(plan)}
             onClick=${() => editPlan()}>Edit</${Action}>${plan.access.shareable
               ? html`
                 ${' '}· <a href="#" onClick=${(/** @type {Event} */ e) => {
@@ -164,7 +168,7 @@ function Overview({ v, shown, reload }) {
                   openDialog(ShareDialog, {
                     kind: 'giving-plan',
                     id: plan.id,
-                    name: `Giving plan ${plan.year}`,
+                    name: msg.text('label.giving-plan-named', { year: plan.year }),
                   });
                 }}>Share</a>
               `
@@ -223,7 +227,7 @@ function Overview({ v, shown, reload }) {
         <h3>Given against the Target<span class="spacer"></span><${Action}
         class="btn sm primary" why=${shown.why} onClick=${record}><${Icon} name="plus" /> Add
         Donation</${Action}></h3>
-        <${TimeChart} label=${`Given in ${v.year} against the target`} series=${[
+        <${TimeChart} label=${msg.text('label.given-against-target', { year: v.year })} series=${[
           { name: 'Given', color: '--hue-giving', points: months },
           { name: 'Even pace to the target', color: '--fg-muted', dash: true, points: pace },
         ]} />
@@ -282,7 +286,7 @@ function Donations({ year, shown, reload }) {
     <div class="card" style=${{ padding: '4px 8px' }}>
       <${ListGrid} label="Donations" name="donations" rows=${rows} columns=${donationColumns(open)}
         rowKey=${(/** @type {any} */ d) => d.id ?? `${d.transactionId}:${d.name}:${d.amount}`}
-        sort=${[{ id: 'date', desc: true }]} empty=${`No donations in ${year} yet`} />
+        sort=${[{ id: 'date', desc: true }]} empty=${msg.text('label.no-donations-in', { year })} />
     </div>
   `;
 }
@@ -561,7 +565,7 @@ function Fund({ v, year, shown }) {
               : 'pending'}</span> <${Amt} v=${g.amount} cents=${false} /></div>
         `
       )
-      : html`<${Empty}>No grants in ${year}</${Empty}>`}
+      : html`<${Empty}>${msg.text('label.no-grants-in', { year })}</${Empty}>`}
     </div>
   `;
 }
@@ -878,7 +882,7 @@ function DonationView({ close, d }) {
             class="toolbar"><label class="btn sm" for="f-ack-files"><${Icon} name="clip" /> ${busy
               ? 'Uploading…'
               : kept
-              ? `${kept} acknowledgment${kept === 1 ? '' : 's'} to keep on Save`
+              ? msg.text('label.acknowledgments-to-keep', { n: kept })
               : 'Attach Acknowledgment'}</label><input id="f-ack-files" class="sr-only"
               type="file" accept=${ACCEPT} data-help="acknowledgment" onChange=${(
                 /** @type {any} */ ev,

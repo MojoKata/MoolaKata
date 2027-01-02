@@ -14,6 +14,7 @@ import { StatePill } from '../kit/state.js';
 import { Grid } from '../kit/grid/grid.js';
 import { heldRows } from '../kit/grid/source.js';
 import { rowActions } from '../kit/grid/row-actions.js';
+import * as msg from '../kit/words.js';
 
 /** Days from a day to today. @param {string} day */
 const daysSince = (day) => Math.max(0, Math.round((Date.now() - Date.parse(day)) / 86400000));
@@ -152,8 +153,8 @@ export function HoldingsGrid(p) {
               : null
           }${
             x.unknownSymbol
-              ? html`<div class="small" style=${{ color: 'var(--ask)' }}>No price source knows ${
-                symbol(x.symbol)
+              ? html`<div class="small" style=${{ color: 'var(--ask)' }}>${
+                msg.text('state.symbol-unknown', { symbol: symbol(x.symbol) })
               }</div>`
               : null
           }${
@@ -285,7 +286,9 @@ export function HoldingsGrid(p) {
   ];
   const lotsOf = (/** @type {any} */ x) =>
     html`
-      <${Grid} label=${`Lots of ${x.symbol}`} name=${p.accounts ? 'portfolio-lots' : 'holding-lots'}
+      <${Grid} label=${msg.text('label.lots-of', { symbol: x.symbol })} name=${p.accounts
+        ? 'portfolio-lots'
+        : 'holding-lots'}
         columns=${p.accounts ? [...LOT_COLUMNS, LOT_ACCOUNT] : LOT_COLUMNS}
         source=${heldRows(x.lots)}
         rowKey=${(/** @type {any} */ l) =>

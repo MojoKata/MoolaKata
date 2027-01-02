@@ -9,6 +9,7 @@ import { Record as Rec } from '../app/draft.js';
 import { date, money } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
 import { toast } from '../kit/toast.js';
+import * as msg from '../kit/words.js';
 
 export const ACCEPT = 'application/pdf,image/jpeg,image/png,image/webp,image/heic,.heic';
 /** A document's file kind, as its card names it. */
@@ -71,8 +72,10 @@ export function ApiImg({ src, alt, class: cls }) {
 export function DocumentCard({ r, onOpen }) {
   const fmt = useFormats();
   return html`
-    <button type="button" class="document" onClick=${onOpen} aria-label=${'Document ' +
-      (r.payee || r.fileName)}>
+    <button type="button" class="document" onClick=${onOpen} aria-label=${msg.text(
+      'label.document-named',
+      { name: r.payee || r.fileName },
+    )}>
       <div class="thumb"><span class="pill kind">${KIND[r.mediaType] || ''}</span>${r
           .hasThumbnail
         ? html`<${ApiImg} src=${`/ui/api/documents/${r.id}/thumbnail`} alt="" />`
@@ -98,7 +101,9 @@ export function DocumentCard({ r, onOpen }) {
             r.links.length + r.alsoKeptWith > 1 ? ` +${r.links.length + r.alsoKeptWith - 1}` : ''
           }</span>`
           : r.alsoKeptWith
-          ? html`<span class="pill ok">+${r.alsoKeptWith} not shared</span>`
+          ? html`<span class="pill ok">${
+            msg.text('label.also-not-shared', { n: r.alsoKeptWith })
+          }</span>`
           : r.filed
           ? html`<span class="pill">filed</span>`
           : html`<span class="pill warn">inbox</span>`}</div>

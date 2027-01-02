@@ -20,6 +20,7 @@ import { useSettingsDraft } from './settings-draft.js';
 import { Attention, Empty, StatePill } from '../kit/state.js';
 import { choicesOf, ListGrid } from './listgrid.js';
 import { plainSaid } from '../kit/amount.js';
+import * as msg from '../kit/words.js';
 
 export const DRIVERS = /** @type {Record<string, string>} */ ({
   folder: 'Folder',
@@ -39,7 +40,11 @@ const STATE = /** @type {Record<string, [string, string, string]>} */ ({
 export function connectionState(c) {
   const [label, tone, said] = STATE[c.state] || [c.state, '', c.state];
   const why = c.state === 'ok' && c.lastRunAt
-    ? `Last run ${ago(c.lastRunAt)}${c.lastRunAdded != null ? `, ${c.lastRunAdded} new` : ''}.`
+    ? msg.text('state.connection-last-run', {
+      ago: ago(c.lastRunAt),
+      counted: c.lastRunAdded != null ? 'yes' : 'no',
+      added: c.lastRunAdded ?? 0,
+    })
     : c.message && c.state !== 'ok'
     ? plainSaid(c.message)
     : said;
@@ -75,9 +80,9 @@ export function ConnectorSection() {
   return html`
     <div class="card">
       <h3>Connector<span class="spacer"></span>${paired && v.silentForSeconds
-        ? html`<${StatePill} tone=${tone} why=${`Not heard from for ${
-          Math.round(v.silentForSeconds / 60)
-        } min.`}>${icon} ${status}</${StatePill}>`
+        ? html`<${StatePill} tone=${tone} why=${
+          msg.text('state.connector-silent', { silent: v.silentForSeconds })
+        }>${icon} ${status}</${StatePill}>`
         : html`<span class=${'pill ' + tone}>${icon} ${status}</span>`}</h3>
       ${paired
         ? html`
@@ -97,9 +102,10 @@ export function ConnectorSection() {
           ${v.codeExpiresAt
             ? html`
               <div class="list-item" data-help="pair"><span class="grow dim">Replacement
-                  code</span><${StatePill} tone="info" why=${`It expires ${
-                    fmt.moment(v.codeExpiresAt)
-                  }: pairing with it replaces this connector, and Unpair withdraws it.`}>code
+                  code</span><${StatePill} tone="info" why=${msg.text(
+                    'state.connector-code-replaces',
+                    { at: fmt.moment(v.codeExpiresAt) },
+                  )}>code
                   out</${StatePill}></div>
             `
             : null}
@@ -151,9 +157,9 @@ export function ConnectorSection() {
         `
         : v.state === 'pairing'
         ? html`
-          <${StatePill} tone="info" why=${`It expires ${
-            fmt.moment(v.codeExpiresAt)
-          }: paste it into Pair on the connector's page, or run it on its host, then compare the fingerprint both sides show.`}>code
+          <${StatePill} tone="info" why=${msg.text('state.connector-code-out', {
+            at: fmt.moment(v.codeExpiresAt),
+          })}>code
             out</${StatePill}>
         `
         : html`

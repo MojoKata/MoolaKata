@@ -351,7 +351,7 @@ def test_sign_up_shows_once_open_with_its_domains_and_leads_back(site, browser):
         page.get_by_role("button", name="Sign up").click()
         heading(page, "Request Account")
         assert page.locator(".field:has(#f-email) .hint").inner_text() == (
-            "Addresses at home.lan, shaw.family."
+            "Addresses at home.lan and shaw.family."
         )
         page.get_by_role("button", name="Back to sign in").click()
         heading(page, "Sign In")

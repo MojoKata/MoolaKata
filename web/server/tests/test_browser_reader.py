@@ -22,6 +22,7 @@ from browser import (
     made,
     months_back,
     open_page,
+    pass_on,
     picked,
     press_in_dialog,
     row_by_id,
@@ -32,6 +33,7 @@ from browser import (
 from edits import change, make, plan529, remove, saved, share
 from playwright.sync_api import expect
 
+from moolakata import words as msg
 from moolakata.dev.waits import eventually, idle
 
 # One after another on one worker: the reader and what it is given are undone after them, so
@@ -135,6 +137,44 @@ def test_actions_not_open_to_a_reader_are_shown_off_with_why(browser, household,
     page.close()
 
 
+def test_what_a_transaction_holds_beyond_its_row_is_said_in_the_tables_words(
+    browser, household, reader
+):
+    """S12.19.5: the line of what a transaction holds beyond its row says what is paid back and
+    by whom, a contribution's year, a trade's fees and its basis, each in the table's words,
+    amounts drawn as amounts. The transaction's answer is changed in the page."""
+    h = household
+    bill = h.extra["bill"]["id"]
+    more = {"kind": "deposit", "reimbursable": "40.00", "owedBy": "Pat",
+            "contributionYear": 2026, "fees": "1.50", "costBasis": "90.00"}  # fmt: skip
+
+    def txn(route):
+        got = pass_on(route)
+        route.fulfill(response=got, json={**got.json(), **more})
+
+    page, problems = signed_in_as_reader(
+        browser, h, f"/ui/accounts/{h.checking['id']}/transactions", CHECKING_TXNS
+    )
+    page.route(re.compile(rf"/ui/api/transactions/{bill}(\?|$)"), txn)
+    try:
+        row_by_id(page, CHECKING_TXNS, bill).locator(".row-tool").click()
+        wait(page, ".dialog [role=switch]", problems)
+        beyond = page.locator(".dialog .body p.small").first
+        for code, values in (
+            ("label.to-be-paid-back", {"amount": "40.00", "owed": "yes", "by": "Pat"}),
+            ("label.contribution-for", {"year": 2026}),
+            ("label.fees-of", {"fees": "1.50"}),
+            ("label.cost-basis-of", {"basis": "90.00"}),
+        ):
+            expect(beyond).to_contain_text(msg.text(code, values))
+        page.locator('.dialog footer button:has-text("Close")').click()
+        wait(page, ".dialog", problems, state="detached")
+    finally:
+        page.unroute_all(behavior="ignoreErrors")
+    assert problems == []
+    page.close()
+
+
 def test_a_reader_with_a_budget_of_their_own_leaves_a_transaction_out_of_it(
     browser, household, reader
 ):
@@ -157,7 +197,7 @@ def test_a_reader_with_a_budget_of_their_own_leaves_a_transaction_out_of_it(
     beyond = dialog.locator(".body p.small").first.inner_text()
     said, parts = beyond.split(" · split: ")
     assert said == "Money out", beyond
-    assert sorted(parts.split(", ")) == ["Travel −$100.00", "Travel −$200.00"], beyond
+    assert sorted(re.split(r", | and ", parts)) == ["Travel −$100.00", "Travel −$200.00"], beyond
     assert re.fullmatch(r".+ · [A-Z][a-z]{2} \d{1,2}, \d{4} · −?\$[\d,]+\.\d\d",
                         page.locator("#dialog-title").inner_text())  # fmt: skip
     assert dialog.locator(".in.read, input:not([type=file]), select, textarea").count() == 0

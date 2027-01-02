@@ -3229,7 +3229,7 @@ SCREENS.taxes = (param) => {
     <div class="grid g2 mt"><div class="card"><h3>Exports</h3>
       <div class="list-item"><div class="grow">Form 8949 + Schedule D (CSV)</div><button class="btn sm" data-act="toast" data-v="mock: form-8949-2026.csv">${icon('download')} CSV</button></div>
       <div class="list-item"><div class="grow">TXF for tax software</div><button class="btn sm" data-act="toast" data-v="mock: moolakata-2026.txf">${icon('download')} TXF</button></div>
-      <div class="notice warn" role="status">${icon('alert')}<div>TXF leaves out 2 sales (1 digital asset, 1 sale without a lot): enter them from the CSV.</div></div>
+      <div class="notice warn" role="status">${icon('alert')}<div>TXF leaves out 2 sales (1 digital asset and 1 sale without a lot): enter them from the CSV.</div></div>
       <div class="list-item"><div class="grow">Preparer packet (PDF)</div><button class="btn sm" data-act="toast" data-v="mock: preparer-packet-2026.pdf">${icon('download')} PDF</button></div></div>
       <div class="card"><h3>Before You File</h3>
       <div class="list-item">${icon('alert')}<div class="grow small">1 lot without a cost basis</div><a data-act="tab" data-k="tax" data-v="Issues">Fix</a></div>
@@ -3589,7 +3589,7 @@ SCREENS.watchlist = () => {
   const whence = (r, i) => {
     if (r[6] === 'close' || !quoting) return `close · Oct 10`;
     if (r[6] === 'coin') return '2:58 PM';
-    return state.watchStale && i === 0 ? '15 min delayed · 10:15 AM' : '15 min delayed · 2:45 PM';
+    return state.watchStale && i === 0 ? '15 minutes delayed · 10:15 AM' : '15 minutes delayed · 2:45 PM';
   };
   const stale = (i) => state.watchStale && i === 0 ? ` ${statePill('stale', 'Older than the quote interval: the next quote could not be taken yet.', 'warn')}` : '';
   return `${bar}
@@ -3812,7 +3812,7 @@ const RELEASE_COLS = [
   { id: 'attested', h: 'Attested', w: 96, cell: (r) => (r.attested ? statePill('attested', `Its attestation entered the transparency log on ${r.attested}.`, 'ok') : statePill('dev', 'Uploaded without attestation: nothing checks its code.', 'warn')) },
   { id: 'from', h: 'From', w: 100, cls: 'small', kind: 'text', fv: (r) => r.from, cell: (r) => r.from },
   { id: 'at', h: 'When', w: 80, cls: 'small', cell: (r) => r.at },
-  { id: 'links', h: 'Links', w: 60, num: true, cls: 'small num', cell: (r) => (r.links.length ? `<span data-tip="Drawing the copy from ${r.links.join(', ')}">${r.links.length}</span>` : '<span class="dim">0</span>') },
+  { id: 'links', h: 'Links', w: 60, num: true, cls: 'small num', cell: (r) => (r.links.length ? `<span data-tip="Drawing the copy from ${r.links.length > 1 ? r.links.slice(0, -1).join(', ') + ' and ' + r.links.at(-1) : r.links[0]}">${r.links.length}</span>` : '<span class="dim">0</span>') },
   { id: 'tool', h: '', label: 'Remove', fixed: 'end', cls: 'tool', cell: (r) => (r.links.length ? `<button type="button" class="icon-btn row-tool" aria-disabled="true" aria-label="Remove version ${r.version}…" title="${RELEASE_IN_USE}">${icon('trash')}</button>` : `<button type="button" class="icon-btn row-tool" data-act="confirm" data-v="Remove this release?||Removed version ${r.version}" aria-label="Remove version ${r.version}…" title="Remove version ${r.version}…">${icon('trash')}</button>`) },
 ];
 // Its rows as the states the MOCK pill sets show them: the release doe-parents runs, downloaded
@@ -4114,7 +4114,7 @@ SCREENS.disabled = () => authCard('This Account Is Disabled', 'An admin switched
 SCREENS['two-step'] = () => authCard('Two-Step Sign-In', '',
   `${field('Code', inp('', 'ex: 123 456'))}<button class="btn primary" style="width:100%;justify-content:center" data-act="signin">Sign In</button><div class="toolbar mt"><a data-act="toast" data-v="Type one of your recovery codes. Each works once.">Use a recovery code</a><span class="spacer"></span><a data-go="signin">Back to sign in</a></div>`);
 SCREENS.signup = () => authCard('Request Account', '',
-  `${field('Your name', inp(''))}${field('Sex', `<div class="seg">${['Male', 'Female'].map((l) => `<button class="${l === 'Female' ? 'on' : ''}" data-act="seg">${l}</button>`).join('')}</div>`)}${field('Email address', inp(''), 'Addresses at shaw.family, doe.example.')}${field('Username', inp(''))}${field('Password', inp('', '', 'password'))}<button class="btn primary" style="width:100%;justify-content:center" data-act="toast" data-v="If erin@shaw.family can ask for an account, a link to confirm it is on its way">Request Account</button><div class="toolbar mt"><a data-go="signin">Back to sign in</a></div>`);
+  `${field('Your name', inp(''))}${field('Sex', `<div class="seg">${['Male', 'Female'].map((l) => `<button class="${l === 'Female' ? 'on' : ''}" data-act="seg">${l}</button>`).join('')}</div>`)}${field('Email address', inp(''), 'Addresses at shaw.family and doe.example.')}${field('Username', inp(''))}${field('Password', inp('', '', 'password'))}<button class="btn primary" style="width:100%;justify-content:center" data-act="toast" data-v="If erin@shaw.family can ask for an account, a link to confirm it is on its way">Request Account</button><div class="toolbar mt"><a data-go="signin">Back to sign in</a></div>`);
 SCREENS['signup-confirm'] = () => authCard('Waiting for Approval', 'Thanks, Erin Shaw: your email is confirmed.',
   `<a class="btn" data-go="signin">Back to sign in</a>`);
 SCREENS['signup-taken'] = () => authCard('Choose Another Username', 'Your email is confirmed; the username you asked for is taken.',
@@ -4733,7 +4733,7 @@ DIALOGS.copyKey = (d) => {
 DIALOGS.person = (d) => {
   const x = personById(d.who) || { name: '', rel: '' };
   const male = ['john', 'bart', 'jeremy', 'jack', 'jsmith'].includes(x.id);
-  const fam = { lisa: 'Jane Doe (mother), John Doe (father), Bart Doe (brother), Meg Doe (sister), Candace Doe (grandmother), Jeremy Doe (grandfather)', emma: 'Jack Carter (brother), Jane Doe (aunt)', jack: 'Emma Carter (sister), Jane Doe (aunt)' }[x.id];
+  const fam = { lisa: 'Jane Doe (mother), John Doe (father), Bart Doe (brother), Meg Doe (sister), Candace Doe (grandmother) and Jeremy Doe (grandfather)', emma: 'Jack Carter (brother) and Jane Doe (aunt)', jack: 'Emma Carter (sister) and Jane Doe (aunt)' }[x.id];
   return { title: x.name || 'New Person', body: `${state.joinable && x.id === 'parents' ? `<div style="margin-bottom:12px">${attention('Candace Doe on doe-parents may be Candace Doe', '<button class="btn sm" data-act="mjoined">Join Them</button>', '', 'link')}</div>` : ''}
     <div class="row">${field('Name', inp(x.name))}${field('Sex', `<div class="seg">${['Female', 'Male'].map((l) => `<button class="${l === (male ? 'Male' : 'Female') ? 'on' : ''}" data-act="seg">${l}</button>`).join('')}</div>`)}${field('Birth date', inp(x.bday || '', '', 'date'))}</div>
     <div class="row">${field('Died on', inp('', 'living'))}${x.user ? '' : `<div class="field"><label>Private</label><div class="list-item"><span class="grow"></span>${sw(!!x.private)}</div></div>`}</div>
@@ -5958,7 +5958,7 @@ const GUIDES = {
     <h2>Day</h2><p>The price against the last close before its day, in percent.</p>
     <h2>1Y</h2><p>The price against the close a year back, in percent. Blank until a year of closes is fetched.</p>
     <h2>30 Days</h2><p>The last 30 days’ closes, ending at the quote when there is one: green when it ends at or above where it starts, red below.</p>
-    <h2>Source</h2><p>Where the price came from, and when: a quote’s delay and time (<i>15 min delayed · Nov 18, 2:45 PM</i>), or a close’s day. <b>stale</b> marks a quote older than the quote interval and its delay, counted in the market’s open hours for a stock, so a weekend or a holiday never makes one stale, nor do the hours after an early close; and a close past its own limit, two trading days for a stock.</p>
+    <h2>Source</h2><p>Where the price came from, and when: a quote’s delay and time (<i>15 minutes delayed · Nov 18, 2:45 PM</i>), or a close’s day. <b>stale</b> marks a quote older than the quote interval and its delay, counted in the market’s open hours for a stock, so a weekend or a holiday never makes one stale, nor do the hours after an early close; and a close past its own limit, two trading days for a stock.</p>
     <h2>Remove</h2><p>The × at a row’s end takes its symbol off your Watchlist, after asking.</p>`,
   activity: `<h1>Activity</h1><p>What changed and who did it. Amounts are never shown here.</p>
     <h2>Who</h2><p>The person who did it, or <b>System</b> for what the server does on its own: a scheduled task, a wallet’s sync, what a linked server did. What someone did through something else says so: <i>Jane, via the connector (Jane’s Schwab login)</i> for a file the connector posted from her Connection, <i>Jane, via access token Claude</i> for a read by her token, <i>System, via the host</i> for a command run on the host.</p>

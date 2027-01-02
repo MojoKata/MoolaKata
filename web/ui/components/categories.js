@@ -30,6 +30,7 @@ import {
 import { Action, Attention } from '../kit/state.js';
 import { choicesOf, ListGrid } from './listgrid.js';
 import { rowActions } from '../kit/grid/row-actions.js';
+import * as msg from '../kit/words.js';
 
 export { categoryOptions, defaultMapping, mergeTargets, NEW };
 
@@ -317,7 +318,7 @@ export function MergeDialog({ close, cat }) {
     const out = await api.post(`/categories/${cat.id}/merge`, { into, children: mapping }, {
       version: cat.version,
     });
-    toast(`Merged into ${out.into.path}`);
+    toast(msg.text('result.category-merged', { path: out.into.path }));
     categoriesChanged();
     close(out);
   });
@@ -333,8 +334,7 @@ export function MergeDialog({ close, cat }) {
           disabled=${run.busy || !into || !!problem}>Merge</button>
       `}>
       ${!cats.loaded ? html`<${Loading} lines=${3} />` : html`
-        <${Attention}>Everything filed under ${cat.path} moves, for every user, and ${cat
-          .path} is deleted.</${Attention}>
+        <${Attention}>${msg.text('note.category-merge-moves', { path: cat.path })}</${Attention}>
         <${Field} label="Into" id="merge-into" error=${err('into')}
           hint=${`${KIND_NAMES[cat.kind]}${kids.length ? ' · top level' : ''}`}>
           <${Select} value=${into} onChange=${choose} options=${[
@@ -363,8 +363,7 @@ export function MergeDialog({ close, cat }) {
         ${into && budgets
           ? html`<p class="small" data-help="merge-budgets">${
             budgets.length
-              ? html`The plans of ${budgets.join(', ')} change: where a budget plans both, it plans
-                  both amounts in one line.`
+              ? msg.text('note.category-merge-budgets', { budgets: msg.entries(budgets) })
               : 'No budget you can see plans it.'
           }</p>`
           : null}

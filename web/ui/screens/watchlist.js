@@ -40,7 +40,9 @@ export function whence(x, fmt) {
     // Today's by its time alone, an older one's with its day too.
     const today = fmt.day(new Date().toISOString()) === fmt.day(x.quotedAt);
     const at = today ? clockTime(x.quotedAt, fmt.timezone) : fmt.moment(x.quotedAt);
-    return x.delayMinutes ? `${x.delayMinutes} min delayed · ${at}` : at;
+    return x.delayMinutes
+      ? msg.text('label.quote-delayed', { delay: x.delayMinutes * 60, at })
+      : at;
   }
   return x.priceKind === 'close' ? `close · ${date(x.closeDate)}` : '';
 }
@@ -75,8 +77,8 @@ const columns = (fmt, remove) => [
     cell: (/** @type {any} */ x) =>
       html`<b>${symbol(x.symbol)}</b>${
         x.unknownSymbol
-          ? html`<div class="small" style=${{ color: 'var(--ask)' }}>No price source knows ${
-            symbol(x.symbol)
+          ? html`<div class="small" style=${{ color: 'var(--ask)' }}>${
+            msg.text('state.symbol-unknown', { symbol: symbol(x.symbol) })
           }</div>`
           : null
       }`,

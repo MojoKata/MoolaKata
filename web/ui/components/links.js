@@ -85,13 +85,13 @@ function linkState(l, fmt) {
   const why = l.brokenAt
     ? null
     : l.failingSince
-    ? `Unreachable since ${fmt.day(l.failingSince)}.`
+    ? msg.text('state.link-unreachable-since', { on: fmt.day(l.failingSince) })
     : l.refusal
-    ? `It answered, but what it sent was refused: ${plainSaid(l.refusal)}.`
+    ? msg.text('state.link-answer-refused', { why: plainSaid(l.refusal) })
     : l.peerRefusal
-    ? `It refused what this server sent: ${l.peerRefusal}.`
+    ? msg.text('state.link-peer-refused', { why: l.peerRefusal })
     : l.state === 'paused' && l.pausedUntil
-    ? `Paused until ${fmt.moment(l.pausedUntil)}.`
+    ? msg.text('state.link-paused-until', { at: fmt.moment(l.pausedUntil) })
     : said;
   const shown = l.brokenAt
     ? 'broken'
@@ -100,7 +100,10 @@ function linkState(l, fmt) {
     : l.refusal
     ? 'refusing'
     : l.peerRefusal
-    ? `refused by ${l.peerName || 'the other server'}`
+    ? msg.text('state.link-refused-by', {
+      named: l.peerName ? 'yes' : 'no',
+      peer: l.peerName ?? '',
+    })
     : word;
   const refused = !l.failingSince && (l.refusal || l.peerRefusal);
   const hue = l.brokenAt || refused ? 'bad' : l.failingSince ? 'warn' : tone;
@@ -178,7 +181,9 @@ const linkColumns = (rows, fmt, act, pause, pick) => [
     value: (/** @type {any} */ l) => l.lastOkAt ?? null,
     cell: (/** @type {any} */ l) =>
       html`<span class="small dim">${
-        l.state === 'invited' ? `code valid until ${fmt.day(l.codeExpiresAt)}` : ago(l.lastOkAt)
+        l.state === 'invited'
+          ? msg.text('label.link-code-valid-until', { on: fmt.day(l.codeExpiresAt) })
+          : ago(l.lastOkAt)
       }</span>`,
   },
   rowActions(4, (/** @type {any} */ l) => linkActions(l, act, pause)),
@@ -305,8 +310,8 @@ function ReleaseMark({ l, fmt, pick }) {
   const r = l.release;
   if (r.mark === 'uploaded') {
     const why = r.pickedBy
-      ? `Chosen by ${r.pickedBy} on ${fmt.day(r.pickedAt)}`
-      : `Uploaded by ${r.uploadedBy} on ${fmt.day(r.uploadedAt)}`;
+      ? msg.text('label.release-chosen-by', { by: r.pickedBy, on: fmt.day(r.pickedAt) })
+      : msg.text('label.release-uploaded-by', { by: r.uploadedBy, on: fmt.day(r.uploadedAt) });
     return html`<span class="dim" data-help="release-mark" data-tip=${why}>(uploaded)</span>`;
   }
   if (r.mark !== 'missing') return '';
@@ -314,7 +319,7 @@ function ReleaseMark({ l, fmt, pick }) {
     ...(r.choices.length
       ? r.choices.map((/** @type {any} */ x) => ({
         label: `${x.release} · build ${x.build}${x.attested ? ' · attested' : ''}`,
-        why: `Uploaded by ${x.by} on ${fmt.day(x.at)}`,
+        why: msg.text('label.release-uploaded-by', { by: x.by, on: fmt.day(x.at) }),
         onSelect: () => pick(l, x.id),
       }))
       : [{ label: 'No uploads of this release yet', disabled: true }]),
@@ -327,7 +332,7 @@ function ReleaseMark({ l, fmt, pick }) {
       onClick=${(/** @type {MouseEvent} */ e) => {
         // Its click is its own, as a grid tool's is: the cell taking the focus would close it.
         e.stopPropagation();
-        openMenu(e, items, { label: `Releases for ${l.peerName}` });
+        openMenu(e, items, { label: msg.text('label.releases-for', { peer: l.peerName }) });
       }}>(missing)</button>
   `;
 }
@@ -352,8 +357,8 @@ function releaseLine(l, fmt, pick) {
   if (!c.release) return '';
   const ready = c.releaseState === 'ready';
   const why = ready
-    ? `Its release runs here, so its copy is shown as ${l.peerName} shows it.`
-    : `${c.releaseMissing}. The copy keeps taking what ${l.peerName} sends, and shows once its release runs here.`;
+    ? msg.text('state.copy-release-runs', { peer: l.peerName })
+    : msg.text('state.copy-release-missing', { missing: c.releaseMissing, peer: l.peerName });
   const mark = l.release ? html`<${ReleaseMark} l=${l} fmt=${fmt} pick=${pick} />` : null;
   const dev = c.devBuild
     ? html`<span data-help="dev-build"><${StatePill} tone="warn"
@@ -380,10 +385,12 @@ function releaseLine(l, fmt, pick) {
  * @param {import('../kit/formats.js').Fmt} fmt
  */
 export function devBuildWhy(d, version, fmt) {
-  const what = d.published
-    ? `Not attested, though ${version} is a published version`
-    : 'A dev build, not a published release';
-  return `${what}: uploaded by ${d.by} on ${fmt.day(d.at)}`;
+  return msg.text('state.dev-build', {
+    published: d.published ? 'yes' : 'no',
+    version,
+    by: d.by,
+    on: fmt.day(d.at),
+  });
 }
 
 /**
@@ -503,7 +510,7 @@ const copyColumns = (fmt, act, reload, pick) => [
         why: 'Its access key is made: Reset Copy makes a new one',
         onClick: () =>
           openDialog(CopyKey, { link: l }).then((made) => {
-            if (made) toast(`Access key made · pulling from ${l.peerName}`);
+            if (made) toast(msg.text('result.access-key-made', { peer: l.peerName }));
             reload();
           }),
       },
@@ -543,15 +550,19 @@ export function LinksSection() {
     toast(
       what === 'pull'
         ? out.refusal && !out.failingSince
-          ? `${out.peerName || 'The linked server'} answered, but what it sent was refused: ${
-            plainSaid(out.refusal)
-          }`
+          ? msg.text('result.pull-answer-refused', {
+            named: out.peerName ? 'yes' : 'no',
+            peer: out.peerName ?? '',
+            why: plainSaid(out.refusal),
+          })
           : out.peerRefusal && !out.failingSince
-          ? `${
-            out.peerName || 'The linked server'
-          } refused what this server sent: ${out.peerRefusal}`
+          ? msg.text('result.pull-peer-refused', {
+            named: out.peerName ? 'yes' : 'no',
+            peer: out.peerName ?? '',
+            why: out.peerRefusal,
+          })
           : out.lastError
-          ? `Not reached: ${plainSaid(out.lastError)}`
+          ? msg.text('result.pull-not-reached', { why: plainSaid(out.lastError) })
           : 'Exchanged now'
         : what === 'accept-certificate'
         ? 'Its new certificate is accepted'
@@ -566,7 +577,7 @@ export function LinksSection() {
   // A copy's release chosen from its (missing) dropdown (S11.7.3, S11.10.2).
   const picking = useSubmit(async (/** @type {any} */ l, /** @type {string} */ id) => {
     await api.post(`/settings/links/${l.id}/release-pick`, { releaseId: id });
-    toast(`Chosen for the copy from ${l.peerName}`);
+    toast(msg.text('result.release-chosen', { peer: l.peerName }));
     res.reload();
   });
   const pick = (/** @type {any} */ l, /** @type {string} */ id) =>
@@ -588,7 +599,7 @@ export function LinksSection() {
     }
     const saved = await openDialog(CopyKey, { link: l });
     if (saved) {
-      toast(`Copy deleted; new access key made; pulling everything again from ${l.peerName}`);
+      toast(msg.text('result.copy-reset', { peer: l.peerName }));
     }
     res.reload();
   });
@@ -686,7 +697,9 @@ export function LinksSection() {
     )}
     <${Releases} fmt=${fmt} links=${v.links} settings=${s} reload=${res.reload} />
     ${live.filter((/** @type {any} */ l) => l.outgoing.length).map((/** @type {any} */ l) =>
-      html`<div class="card mt"><h3 data-help="outgoing">Shared from Here with ${l.peerName}</h3>
+      html`<div class="card mt"><h3 data-help="outgoing">${
+        msg.text('title.shared-from-here-with', { peer: l.peerName })
+      }</h3>
         ${
         l.outgoing.map((/** @type {any} */ x) =>
           html`<div class="list-item"><div class="grow"><span class="row-name">${
@@ -699,17 +712,21 @@ export function LinksSection() {
       }</div>`
     )}
     ${live.filter((/** @type {any} */ l) => l.incoming.length).map((/** @type {any} */ l) =>
-      html`<div class="card mt"><h3 data-help="incoming">Shared from ${l.peerName}</h3>
+      html`<div class="card mt"><h3 data-help="incoming">${
+        msg.text('title.shared-from', { peer: l.peerName })
+      }</h3>
         ${
         l.incoming.map((/** @type {any} */ x) =>
           html`<div class="list-item"><div class="grow"><span class="row-name">${
             KIND[x.kind] || 'An item'
           }</span> <span
-            class="row-more">shared by ${x.ownerName} on ${fmt.day(x.sharedAt)}${
-            withFiles(x)
-          }</span></div><span class="small">with ${
-            x.names.join(', ') ||
-            'no one here'
+            class="row-more">${
+            msg.text('label.shared-by-on', { by: x.ownerName, on: fmt.day(x.sharedAt) })
+          }${withFiles(x)}</span></div><span class="small">${
+            msg.text('label.shared-with-names', {
+              anyone: x.names.length ? 'yes' : 'no',
+              names: msg.entries(x.names),
+            })
           }</span></div>`
         )
       }</div>`
@@ -776,7 +793,12 @@ function JoinLink({ close }) {
   const [code, setCode] = useState('');
   const save = useSubmit(async () => {
     const out = await api.post('/settings/links/join', { code });
-    toast(`Asked ${out.peerName || 'the server'} to link`);
+    toast(
+      msg.text('result.link-asked', {
+        named: out.peerName ? 'yes' : 'no',
+        peer: out.peerName ?? '',
+      }),
+    );
     close(out);
   });
   return html`
@@ -823,7 +845,8 @@ const pct = (part, whole) => whole > 0 ? Math.max(0, Math.min(100, (part / whole
 function ProgressBar({ label, value }) {
   return html`
     <div class="bar thin" style="margin-top:3px" role="progressbar"
-      aria-label=${`Sync progress ${label}`} title=${label} aria-valuenow=${Math.round(value)}
+      aria-label=${msg.text('label.sync-progress', { label })} title=${label} aria-valuenow=${Math
+        .round(value)}
       aria-valuemin="0" aria-valuemax="100"><i style=${{ width: `${value}%` }}></i></div>
   `;
 }
@@ -836,10 +859,16 @@ function ProgressBar({ label, value }) {
  */
 function SyncProgress({ l }) {
   const files = l.syncFileBytesTotal ? l.syncFileBytesTotal : 0;
-  const count = (/** @type {number} */ n) => n.toLocaleString('en-US');
-  const reached = l.syncThrough ? `Up to ${dayOf(l.syncThrough)}` : 'Up to …';
-  const records = `${count(l.syncRecords ?? 0)} of ${count(l.syncRecordsTotal)} records`;
-  const bytes = files ? `${size(l.syncFileBytes ?? 0)} of ${size(files)} of files` : null;
+  const reached = l.syncThrough
+    ? msg.text('label.sync-up-to', { on: dayOf(l.syncThrough) })
+    : 'Up to …';
+  const records = msg.text('label.sync-records', {
+    done: l.syncRecords ?? 0,
+    total: l.syncRecordsTotal,
+  });
+  const bytes = files
+    ? msg.text('label.sync-file-bytes', { done: size(l.syncFileBytes ?? 0), total: size(files) })
+    : null;
   const span = (/** @type {string} */ iso) => new Date(iso + 'T12:00:00Z').getTime();
   const now = Date.now();
   const byDate = l.syncFrom && l.syncThrough
@@ -910,7 +939,7 @@ function Releases({ fmt, links, settings, reload }) {
   const res = useApi('/settings/releases', {}, ['task']);
   const remove = useSubmit(async (/** @type {any} */ r) => {
     await api.del(`/settings/releases/${r.id}`, r.version);
-    toast(`Removed version ${r.release}`);
+    toast(msg.text('result.release-removed', { release: r.release }));
     res.reload();
   });
   const downloads = useSubmit(async (/** @type {boolean} */ on) => {
@@ -989,9 +1018,9 @@ const releaseColumns = (fmt, remove) => [
     filter: { kind: 'bool', value: (/** @type {any} */ r) => r.attested },
     cell: (/** @type {any} */ r) =>
       r.attested
-        ? html`<${StatePill} tone="ok" why=${`Its attestation entered the transparency log on ${
-          fmt.day(r.publishedAt)
-        }.`}>attested</${StatePill}>`
+        ? html`<${StatePill} tone="ok" why=${
+          msg.text('state.release-attested', { on: fmt.day(r.publishedAt) })
+        }>attested</${StatePill}>`
         : html`<${StatePill} tone="warn" why=${'Uploaded without attestation: nothing checks its code.'}>dev</${StatePill}>`,
   },
   {
@@ -1024,14 +1053,14 @@ const releaseColumns = (fmt, remove) => [
     value: (/** @type {any} */ r) => r.links.length,
     cell: (/** @type {any} */ r) =>
       r.links.length
-        ? html`<span class="small" data-tip=${`Drawing the copy from ${
-          r.links.join(', ')
-        }`}>${r.links.length}</span>`
+        ? html`<span class="small" data-tip=${
+          msg.text('label.release-draws-copies', { links: msg.entries(r.links) })
+        }>${r.links.length}</span>`
         : html`<span class="small dim">0</span>`,
   },
   rowActions(1, (/** @type {any} */ r) => [{
     glyph: 'trash',
-    tip: `Remove version ${r.release}`,
+    tip: msg.text('label.remove-release', { release: r.release }),
     asks: true,
     cls: 'row-tool tone-deny',
     disabled: !!r.links.length || remove.busy,
@@ -1063,7 +1092,7 @@ function CopyKey({ close, link }) {
     close(true);
   });
   return html`
-    <${Dialog} title=${`Access Key for ${link.peerName}`} close=${close}
+    <${Dialog} title=${msg.text('title.access-key-for', { peer: link.peerName })} close=${close}
       onSubmit=${() => saved && done.run().catch(() => {})} note="They are shown once."
       footer=${html`
         <button type="button" class="btn" disabled=${!words} onClick=${() =>
@@ -1100,13 +1129,16 @@ function PauseDialog({ close, link }) {
   const [span, setSpan] = useState('');
   const go = useSubmit(async () => {
     const out = await api.post(`/settings/links/${link.id}/pause`, { for: span });
-    toast(`Paused until ${fmt.moment(out.pausedUntil)}`);
+    toast(msg.text('result.link-paused', { at: fmt.moment(out.pausedUntil) }));
     close(out);
   });
   const parsed = parseDuration(span);
   const minutes = 'minutes' in parsed ? parsed.minutes : 0;
   return html`
-    <${Dialog} title=${`Pause the Link with ${link.peerName || 'the other server'}`} close=${close}
+    <${Dialog} title=${msg.text('title.pause-link', {
+      named: link.peerName ? 'yes' : 'no',
+      peer: link.peerName ?? '',
+    })} close=${close}
       onSubmit=${() => go.run().catch(() => {})}
       footer=${html`
         <button type="button" class="btn" data-cancel>Cancel</button><button
@@ -1114,9 +1146,9 @@ function PauseDialog({ close, link }) {
       `}>
       <${Field} label="Pause for" id="pause-for" error=${errAt(go.error, 'for')}
         hint=${minutes
-          ? `Resumes on its own ${
-            fmt.moment(new Date(Date.now() + minutes * 60000).toISOString())
-          }.`
+          ? msg.text('label.link-resumes', {
+            at: fmt.moment(new Date(Date.now() + minutes * 60000).toISOString()),
+          })
           : null}>
         <${TypedInput} kind="duration" value=${span} onInput=${setSpan}
           reset=${{ value: '1d', label: '1 day' }} max="52w" placeholder="ex: 1d 4h" />
@@ -1172,11 +1204,13 @@ function UploadRelease({ close }) {
       `/settings/releases/uploads/${started.id}/bundle`,
       /** @type {File} */ (bundle),
     );
-    const drawn = out.links.length ? `: it draws the copy from ${out.links.join(', ')}` : '';
     toast(
-      dev
-        ? `Version ${out.release} uploaded without attestation${drawn}`
-        : `Version ${out.release} checked against its attestation and installed${drawn}`,
+      msg.text('result.release-uploaded', {
+        attested: dev ? 'no' : 'yes',
+        release: out.release,
+        drawing: out.links.length ? 'yes' : 'no',
+        links: msg.entries(out.links),
+      }),
     );
     close(out);
   });

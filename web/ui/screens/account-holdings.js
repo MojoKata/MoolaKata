@@ -10,6 +10,7 @@ import { Action, Attention } from '../kit/state.js';
 import { kindHeld } from '../account-types/index.js';
 import { HoldingsGrid } from '../components/holdings-grid.js';
 import { TradeDialog } from './account-dialogs.js';
+import * as msg from '../kit/words.js';
 
 /** @param {{ a: any }} p */
 export function Holdings({ a }) {
@@ -30,14 +31,18 @@ export function Holdings({ a }) {
   }
   return html`
     ${trade}
-    <${HoldingsGrid} name="account-holdings" label=${`Holdings of ${a.name}`} fill=${true}
+    <${HoldingsGrid} name="account-holdings" label=${msg.text('label.holdings-of', {
+      name: a.name,
+    })} fill=${true}
       holdings=${h.holdings} lots=${true} scope=${`/accounts/${a.id}`}
       foot=${[{ label: 'Cash', value: h.cash }, { label: 'Total', value: h.total }]} />
       ${h.problems.length
         ? html`
           <div class="mt">
-            <${Attention} icon=${html`<${Icon} name="alert" />`}>${h.problems.length}${' '}
-            thing${h.problems.length === 1 ? '' : 's'} to check</${Attention}></div>
+            <${Attention} icon=${html`<${Icon} name="alert" />`}>${msg.text(
+              'label.things-to-check',
+              { n: h.problems.length },
+            )}</${Attention}></div>
         `
         : null}
   `;

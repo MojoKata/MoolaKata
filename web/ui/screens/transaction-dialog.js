@@ -31,6 +31,7 @@ import { Dialog, openDialog } from '../kit/dialog.js';
 import { Action } from '../kit/state.js';
 import { GivenLots, isBitcoin, LotPicks, Pick } from '../components/lot-picks.js';
 import { later } from '../app/later.js';
+import * as msg from '../kit/words.js';
 
 // Drawn or opened only after the first paint: loaded by import() (S17.3.4).
 const NewRuleDialog = later(() => import('../components/rules.js'), 'NewRuleDialog');
@@ -152,18 +153,25 @@ function Beyond({ t, parts, type }) {
     kind,
     t.get('memo'),
     parts.length
-      ? 'split: ' +
-        parts.map((p) =>
-          `${cats.byId[p.get('categoryId')]?.path || 'uncategorized'} ${money(p.get('amount'))}`
-        ).join(', ')
+      ? msg.text('label.split-into', {
+        parts: parts.map((p) => ({
+          parts: msg.parts('entry.split-part', {
+            known: cats.byId[p.get('categoryId')] ? 'yes' : 'no',
+            category: cats.byId[p.get('categoryId')]?.path ?? '',
+            amount: p.get('amount') ?? '0',
+          }),
+        })),
+      })
       : null,
     t.get('reimbursable') != null
-      ? `${money(t.get('reimbursable'))} to be paid back${
-        t.get('owedBy') ? ' by ' + t.get('owedBy') : ''
-      }`
+      ? msg.shown('label.to-be-paid-back', {
+        amount: t.get('reimbursable'),
+        owed: t.get('owedBy') ? 'yes' : 'no',
+        by: t.get('owedBy') ?? '',
+      })
       : null,
     t.applies('contributionYear') && t.get('contributionYear')
-      ? `a contribution for ${t.get('contributionYear')}`
+      ? msg.text('label.contribution-for', { year: t.get('contributionYear') })
       : null,
     t.applies('contributionSource') && t.get('contributionSource')
       ? SOURCE_SAID[t.get('contributionSource')]
@@ -172,9 +180,11 @@ function Beyond({ t, parts, type }) {
       ? (t.get('deductible') ? 'deductible' : 'not deductible')
       : null,
     t.get('fees') != null && !Dec.of(t.get('fees')).isZero()
-      ? `fees ${money(t.get('fees'))}`
+      ? msg.shown('label.fees-of', { fees: t.get('fees') })
       : null,
-    t.get('costBasis') != null ? `cost basis ${money(t.get('costBasis'))}` : null,
+    t.get('costBasis') != null
+      ? msg.shown('label.cost-basis-of', { basis: t.get('costBasis') })
+      : null,
   ].filter(Boolean);
   return said.length
     ? html`<p class="small dim" style=${{ marginTop: 0 }}>${
@@ -409,25 +419,42 @@ export function TransactionDialog({ close, txn, start, accounts, accountId, from
                   ${parts.map((r, i) =>
                     html`
                       <div class="row" key=${r.key} style=${{ alignItems: 'end' }}>
-                        <${Field} label=${'Part ' + (i + 1) + ' category'} help="split"
+                        <${Field} label=${msg.text('label.split-part-field', {
+                          n: i + 1,
+                          field: 'category',
+                        })}
+                          help="split"
                           id=${'split-' + i + '-category'} error=${r.error('categoryId')}>
                           <${CategoryField} rec=${r} name="categoryId" bare
-                            id=${'split-' + i + '-category'} help="split" label=${'Part ' +
-                              (i + 1) + ' category'} />
+                            id=${'split-' + i + '-category'} help="split" label=${msg.text(
+                              'label.split-part-field',
+                              { n: i + 1, field: 'category' },
+                            )} />
                           </${Field}>
-                          <${Field} label=${'Part ' + (i + 1) + ' amount'} help="split"
+                          <${Field} label=${msg.text('label.split-part-field', {
+                            n: i + 1,
+                            field: 'amount',
+                          })}
+                            help="split"
                             id=${'split-' + i + '-amount'} error=${r.error('amount')}>
-                            <${RecField} rec=${r} name="amount" bare label=${'Part ' + (i + 1) +
-                              ' amount'} />
+                            <${RecField} rec=${r} name="amount" bare label=${msg.text(
+                              'label.split-part-field',
+                              { n: i + 1, field: 'amount' },
+                            )} />
                             </${Field}>
                             ${t.applies('deductible')
                               ? html`
-                                <${Deductible} rec=${r} label=${'Part ' + (i + 1) + ' deductible'}
+                                <${Deductible} rec=${r} label=${msg.text('label.split-part-field', {
+                                  n: i + 1,
+                                  field: 'deductible',
+                                })}
                                   id=${'split-' + i + '-deductible'} />
                               `
                               : null}
-                            <${Action} class="icon-btn" aria-label=${'Remove part ' +
-                              (i + 1)} why=${readOnly ? READ_ONLY : null}
+                            <${Action} class="icon-btn" aria-label=${msg.text(
+                              'label.remove-split-part',
+                              { n: i + 1 },
+                            )} why=${readOnly ? READ_ONLY : null}
                               onClick=${() => draft?.remove(r)}
                               style=${{ marginBottom: '14px' }}>×</${Action}>
                             </div>
@@ -526,11 +553,12 @@ function InBudgets({ txn, rec }) {
           <div
             class="list-item"><span class="grow">${r.name}<div class="small dim">${left
               ? 'left out: counts nowhere in it'
-              : `counts in ${
-                r.countsAs || 'nothing yet: uncategorized'
-              }`}</div></span> <span class="small dim">Leave out</span>
+              : msg.text('label.counts-in-category', {
+                counted: r.countsAs ? 'yes' : 'no',
+                category: r.countsAs ?? '',
+              })}</div></span> <span class="small dim">Leave out</span>
                     <${Switch} on=${left} onChange=${(/** @type {boolean} */ on) => flip(r, on)}
-                      label=${`Leave out of ${r.name}`} help="leave-out"
+                      label=${msg.text('label.leave-out-of', { name: r.name })} help="leave-out"
                       why=${whyRead(r)} /></div>
         `;
       })}
@@ -775,7 +803,9 @@ function SplitByLinesDialog({ close, t, draft, parts, receipt }) {
               ? html`
                 <div style=${{ flex: '0 0 220px' }}>
                   <${CategoryField} rec=${choices[i]} name="categoryId" help="split-by-lines"
-                    id=${'line-' + i + '-category'} label=${'Category of ' + l.description} />
+                    id=${'line-' + i + '-category'} label=${msg.text('label.category-of', {
+                      what: l.description,
+                    })} />
                 </div>
               `
               : null}

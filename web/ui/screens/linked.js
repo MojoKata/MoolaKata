@@ -163,8 +163,9 @@ function Frame({ id, st, reload, sub, subId, tab }) {
         <${Avatar} name=${me.displayName} image=${me.avatar} id=${me.id} />
         <div class="user-text"><b>${me.displayName}</b><span>viewing ${h.serverName}</span></div>
         <${ColorButton} value=${h.color}
-          label=${`Color for ${h.name}`} onChange=${(/** @type {string} */ k) =>
-    chooseColor(id, h, k).then(reload)} />
+          label=${msg.text('label.color-for', { name: h.name })} onChange=${(
+    /** @type {string} */ k,
+  ) => chooseColor(id, h, k).then(reload)} />
       </div>
     </aside>
     <main id="main">
@@ -187,11 +188,14 @@ function Frame({ id, st, reload, sub, subId, tab }) {
           >read only</span>${st.releaseMark === 'uploaded'
             ? html`<span class="dim">version ${st.release} (uploaded)</span>`
             : null}${st.devBuild
-            ? html`<span><${StatePill} tone="warn" why=${`${
-              st.devBuild.published
-                ? `Not attested, though ${st.release} is a published version`
-                : 'A dev build, not a published release'
-            }: uploaded by ${st.devBuild.by} on ${fmt.day(st.devBuild.at)}`}
+            ? html`<span><${StatePill} tone="warn" why=${
+              msg.text('state.dev-build', {
+                published: st.devBuild.published ? 'yes' : 'no',
+                version: st.release,
+                by: st.devBuild.by,
+                on: fmt.day(st.devBuild.at),
+              })
+            }
               >dev</${StatePill}></span>`
             : null}<span class="dim">synced ${ago(h.syncedAt)}</span> <span class="dim"
           >${msg.text('label.linked-unlocked', {
@@ -409,9 +413,7 @@ function Dashboard({ base, rows }) {
     ${unknown.length
       ? html`
         <p
-          class="notice mt">${unknown.length} more item${unknown.length === 1
-            ? ' is'
-            : 's are'} shared with you by a newer release, which this one cannot show yet.</p>
+          class="notice mt">${msg.text('note.items-from-newer-release', { n: unknown.length })}</p>
       `
       : null}
     <div class="card mt"><h3>Shared with You</h3>${rows.map((r) =>
@@ -775,7 +777,7 @@ function Account({ base, aid, tab }) {
     ${current === 'overview'
       ? html`<div class="card"><h3>Balance</h3>${
         series
-          ? html`<${TimeChart} label=${`${a.name} over time`} series=${[{
+          ? html`<${TimeChart} label=${msg.text('label.over-time', { name: a.name })} series=${[{
             name: a.name,
             color: peerColor(),
             area: true,
@@ -926,7 +928,7 @@ function Portfolio({ pid }) {
       ? html`
         <div class="card mb">
           <h3>Value</h3>
-          <${TimeChart} label=${`${pf.name} over time`}
+          <${TimeChart} label=${msg.text('label.over-time', { name: pf.name })}
             series=${[{
               name: pf.name,
               color: '--c6',
@@ -1030,7 +1032,9 @@ function BudgetMonth({ bid, month }) {
   if (!m) return html`<${Loading} lines=${6} />`;
   return html`
     <div class="card" style=${{ padding: '4px 8px' }}>
-      <h3 style=${{ padding: '8px 8px 0' }}>Month of ${date(m.month)}</h3>
+      <h3 style=${{ padding: '8px 8px 0' }}>${msg.text('title.month-of', {
+        month: date(m.month),
+      })}</h3>
       <${ListGrid} label="This month" name="linked-budget-month" rows=${m.rows}
         rowKey=${(/** @type {any} */ r) =>
           `${r.kind}|${r.categoryId ?? r.projectionId ?? r.label}`} columns=${MONTH_COLUMNS}
@@ -1242,8 +1246,7 @@ function GivingYear({ year }) {
   return html`
     <div class="grid g4 mt">
       <div class="card kpi">
-        <div class="label">Given in ${g
-          .year}</div>
+        <div class="label">${msg.text('label.given-in', { year: g.year })}</div>
         <div class="value">
           <${Amt} v=${g.given} cents=${false} />
         </div>
@@ -1270,7 +1273,7 @@ function Donations({ year }) {
   if (res.error || !rows?.length) return null;
   return html`
     <div class="card mt" style=${{ padding: '4px 8px' }}>
-      <h3 style=${{ padding: '8px 8px 0' }}>Donations in ${year}</h3>
+      <h3 style=${{ padding: '8px 8px 0' }}>${msg.text('title.donations-in', { year })}</h3>
       <${ListGrid} label="Donations" name="linked-donations" rows=${rows}
         rowKey=${(/** @type {any} */ d) => d.id} columns=${DONATION_COLUMNS} />
     </div>
@@ -1301,7 +1304,8 @@ function SharedPerson({ person }) {
       <div class="grow">${person.name}<div class="small dim">${[
         born,
         ...(rel || []).map((x) => `${x.word} of ${x.name}`),
-      ].filter(Boolean).join(' · ') || 'shared by ' + person.ownerName}</div></div>
+      ].filter(Boolean).join(' · ') ||
+        msg.text('label.shared-by', { by: person.ownerName })}</div></div>
     </div>
   `;
 }
@@ -1357,9 +1361,9 @@ function Documents({ id }) {
       const about = (f.about || []).map((/** @type {any} */ a) => a.name);
       return about.length ? `about ${andWords(about)}` : 'filed';
     }
-    if (f.meta.transactionId) return `a transaction of ${on}`;
-    if (f.meta.giftId) return `a gift of ${on}`;
-    if (f.meta.donationId) return `a donation of ${on}`;
+    if (f.meta.transactionId) return msg.text('label.kept-with-item', { kind: 'transaction', on });
+    if (f.meta.giftId) return msg.text('label.kept-with-item', { kind: 'gift', on });
+    if (f.meta.donationId) return msg.text('label.kept-with-item', { kind: 'donation', on });
     return on;
   };
   const line = (/** @type {any} */ f) =>

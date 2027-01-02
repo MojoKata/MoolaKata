@@ -26,6 +26,7 @@ import { DraftDialog, RecField, saveNow, useDraft } from '../components/draft-fo
 import { Txn } from '../components/txn-record.js';
 import { AnchorRec } from '../components/loan.js';
 import { ImportDialog, TransactionDialog } from './account-dialogs.js';
+import * as msg from '../kit/words.js';
 
 /** Where a reported balance came from (S1.11.2), in words. */
 const CHECK_FROM = /** @type {Record<string, string>} */ ({
@@ -138,17 +139,19 @@ export function Reconcile({ a, all, reload }) {
         ? `what imports cover, ${date(span[0])} to ${date(span[1])}`
         : 'no imports yet'}</span></h3>
       ${segs.length
-        ? html`<div class="coverage" role="img" aria-label=${`Covered from ${date(span?.[0])} to ${
-          date(span?.[1])
-        }, ${v.gaps.length} gap${v.gaps.length === 1 ? '' : 's'}`}>${
+        ? html`<div class="coverage" role="img" aria-label=${
+          msg.text('label.coverage', { from: span?.[0], to: span?.[1], gaps: v.gaps.length })
+        }>${
           segs.map((s) =>
             html`
               <div class=${s.ok ? 'seg-ok' : 'seg-gap'} style=${{
                 flex: String(days(s.from, s.to)),
               }}
-                data-tip=${s.ok
-                  ? `Covered ${date(s.from)} to ${date(s.to)}`
-                  : `Nothing imported between ${date(s.from)} and ${date(s.to)}`}></div>
+                data-tip=${msg.text('label.coverage-segment', {
+                  covered: s.ok ? 'yes' : 'no',
+                  from: s.from,
+                  to: s.to,
+                })}></div>
             `
           )
         }</div>`
@@ -158,11 +161,10 @@ export function Reconcile({ a, all, reload }) {
           <div class="list-item mt">
             <${Icon} name="alert" />
             <div
-              class="grow small"><span class="row-name">Gap</span>: nothing imported between ${date(
-                g[0],
-              )} and ${date(
-                g[1],
-              )}.</div>
+              class="grow small"><span class="row-name">Gap</span>: ${msg.text(
+                'note.nothing-imported-between',
+                { from: g[0], to: g[1] },
+              )}</div>
             <${RowActions} actions=${[
               {
                 glyph: 'upload',
@@ -181,11 +183,10 @@ export function Reconcile({ a, all, reload }) {
           <div class="list-item">
             <${Icon} name="info" />
             <div
-              class="grow small"><span class="row-name">Overlap</span>: two imports both cover ${date(
-                o[0],
-              )} to ${date(
-                o[1],
-              )}.</div>
+              class="grow small"><span class="row-name">Overlap</span>: ${msg.text(
+                'note.imports-overlap',
+                { from: o[0], to: o[1] },
+              )}</div>
           </div>
         `
       )}
@@ -260,20 +261,24 @@ function Mismatch({ a, check, all, again }) {
   });
   return html`
     <div
-      class="card mt"><h3>Mismatch on ${date(
-        check.date,
-      )}<span class="spacer"></span><span class="pill warn"><${Amt} v=${check
+      class="card mt"><h3>${msg.text('title.mismatch-on', {
+        on: check.date,
+      })}<span class="spacer"></span><span class="pill warn"><${Amt} v=${check
         .difference} signed /></span></h3>
-        <p class="small dim" style=${{ marginTop: '-6px' }}>${check.windowFrom
-          ? `Between the last match (${date(check.windowFrom)}) and ${date(check.date)}.`
-          : `Up to ${date(check.date)}; no earlier balance matched.`}</p>
+        <p class="small dim" style=${{ marginTop: '-6px' }}>${msg.text('note.mismatch-window', {
+          matched: check.windowFrom ? 'yes' : 'no',
+          from: check.windowFrom ?? '',
+          on: check.date,
+        })}</p>
         ${s.duplicates.map((/** @type {string[]} */ ids) =>
           html`
             <div class="list-item">
               <${Icon} name="receipt" />
               <div
-                class="grow"><span class="row-name">Possible duplicate</span>: ${ids
-                  .length} identical rows on one day, or rows the file gave the same id.</div>
+                class="grow"><span class="row-name">Possible duplicate</span>: ${msg.text(
+                  'note.possible-duplicate',
+                  { n: ids.length },
+                )}</div>
               <${RowActions} actions=${[
                 {
                   glyph: 'check',
@@ -295,10 +300,10 @@ function Mismatch({ a, check, all, again }) {
             <div class="list-item">
               <${Icon} name="info" />
               <div
-                class="grow"><span class="row-name">Changed amounts</span>: ${s.changed
-                  .length} transaction${s.changed.length === 1
-                  ? ''
-                  : 's'} changed between imports.</div>
+                class="grow"><span class="row-name">Changed amounts</span>: ${msg.text(
+                  'note.changed-between-imports',
+                  { n: s.changed.length },
+                )}</div>
             </div>
           `
           : null}
@@ -308,9 +313,10 @@ function Mismatch({ a, check, all, again }) {
               class="list-item">
               <${Icon} name="alert" />
               <div
-                class="grow"><span class="row-name">Gap</span>: ${date(
-                  g[0],
-                )} to ${date(g[1])} has no imports.</div>
+                class="grow"><span class="row-name">Gap</span>: ${msg.text(
+                  'note.span-has-no-imports',
+                  { from: g[0], to: g[1] },
+                )}</div>
               <${RowActions} actions=${[
                 {
                   glyph: 'upload',
@@ -329,10 +335,12 @@ function Mismatch({ a, check, all, again }) {
             <div class="list-item">
               <${Icon} name="info" />
               <div
-                class="grow small">The file's running balance parts from the ledger's at ${date(
-                  row.date,
-                )} · ${row.payee || row.payeeRaw || 'no payee'} · <${Amt} v=${row
-                  .amount} signed />.</div>
+                class="grow small">${msg.shown('note.running-balance-parts', {
+                  on: row.date,
+                  named: row.payee || row.payeeRaw ? 'yes' : 'no',
+                  payee: row.payee || row.payeeRaw || '',
+                  amount: row.amount,
+                })}</div>
               <${RowActions} actions=${[
                 {
                   glyph: 'pencil',
@@ -513,7 +521,9 @@ const tickColumns = (tick) => [
     value: (/** @type {any} */ t) => (t.cleared ? 1 : 0),
     cell: (/** @type {any} */ t) =>
       html`
-        <${Switch} on=${!!t.cleared} label=${'Cleared: ' + (t.payee || '')}
+        <${Switch} on=${!!t.cleared} label=${msg.text('label.cleared-for', {
+          payee: t.payee || '',
+        })}
           id=${'cleared-' + t.id} onChange=${() => tick(t)} />
       `,
   },
@@ -571,10 +581,8 @@ function StatementChecks({ v }) {
         `
         : null}
       ${v.holdingChecks.length
-        ? html`<div class="card"><h3 data-help="holdings-check">Holdings on ${
-          date(
-            v.holdingChecksAsOf,
-          )
+        ? html`<div class="card"><h3 data-help="holdings-check">${
+          msg.text('title.holdings-on', { on: v.holdingChecksAsOf })
         }</h3>${
           v.holdingChecks.map((/** @type {any} */ h) =>
             html`<div class="list-item"><div class="grow">${

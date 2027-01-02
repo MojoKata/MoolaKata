@@ -22,6 +22,7 @@ import { openDialog } from '../kit/dialog.js';
 import { useDialogGuide } from './help.js';
 import { Action, StatePill } from '../kit/state.js';
 import { asNumber, ListGrid, useTyped } from './listgrid.js';
+import * as msg from '../kit/words.js';
 
 /** A 529's plan (S1.8.1), in its account's draft. */
 export class EduPlanRec extends Record {
@@ -185,7 +186,9 @@ export function PlanFacts({ a }) {
       <div class="list-item"><span class="grow dim">Opened</span>${v.openedOn
         ? html`${date(v.openedOn)}${
           r.possibleFrom
-            ? html`<span class="small dim"> · Roth rollover from ${date(r.possibleFrom)}</span>`
+            ? html`<span class="small dim"> · ${
+              msg.text('label.roth-rollover-from', { on: r.possibleFrom })
+            }</span>`
             : null
         }`
         : '—'}</div>
@@ -246,7 +249,9 @@ const EXCLUSION_COLUMNS = [
     cell: (/** @type {any} */ y) =>
       html`${y.name}${
         y.fromElection
-          ? html`<div class="small dim">a fifth of the ${y.fromElection} five-year election</div>`
+          ? html`<div class="small dim">${
+            msg.text('label.fifth-of-election', { year: y.fromElection })
+          }</div>`
           : null
       }`,
   },
@@ -446,7 +451,7 @@ const contribColumns = (a, people, typed, done) => {
         draw: (/** @type {any} */ c) =>
           html`
             <${Select} keepsEnter=${true} data-help="from"
-              aria-label=${`Who the ${date(c.date)} contribution was from`}
+              aria-label=${msg.text('label.contribution-from', { on: c.date })}
               value=${typed.has(keyOf(c)) ? typed.get(keyOf(c)) : c.contributor}
               options=${optionsOf(c)} onChange=${(/** @type {string} */ v) =>
                 typed.set(keyOf(c), v)} />
@@ -577,10 +582,10 @@ function Expense({ x, canWrite, done }) {
   return html`
     <div class="list-item"><div class="grow">${x.description || x.kindLabel}<div
       class="small dim">${x.kindLabel} · ${date(x.date)}${other
-        ? ` · counts in ${x.year}`
+        ? ' · ' + msg.text('label.counts-in', { year: x.year })
         : ''}${x.documents.length
-        ? html`${' '}· <${Icon} name="clip" /> ${x.documents.length} document${
-          x.documents.length === 1 ? '' : 's'
+        ? html`${' '}· <${Icon} name="clip" /> ${
+          msg.text('label.documents-count', { n: x.documents.length })
         }`
         : ''}</div></div><${Amt} v=${x.amount} />${canWrite
         ? html`
@@ -595,7 +600,7 @@ function Expense({ x, canWrite, done }) {
         {
           glyph: 'clip',
           tip: 'Add Document',
-          label: 'Add a document to ' + (x.description || x.kindLabel),
+          label: msg.text('label.add-document-to', { what: x.description || x.kindLabel }),
           help: 'documents',
           why: canWrite ? (busy ? 'Uploading…' : null) : READ_ONLY,
           onClick: () => document.getElementById(fid)?.click(),
@@ -603,7 +608,7 @@ function Expense({ x, canWrite, done }) {
         {
           glyph: 'x',
           tip: 'Remove',
-          label: 'Remove ' + (x.description || x.kindLabel),
+          label: msg.text('label.remove-named', { name: x.description || x.kindLabel }),
           tone: 'deny',
           why: canWrite ? (remove.busy ? 'Working…' : null) : READ_ONLY,
           onClick: () => remove.run().catch(() => {}),

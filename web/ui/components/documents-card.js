@@ -19,6 +19,7 @@ import { ACCEPT, DocumentLinkRec } from './document-files.js';
 import { kindName } from './document-kinds.js';
 import { date } from '../kit/format.js';
 import { later } from '../app/later.js';
+import * as msg from '../kit/words.js';
 
 // Drawn or opened only after the first paint: loaded by import() (S17.3.4).
 const DocumentDialog = later(() => import('./document.js'), 'DocumentDialog');
@@ -52,7 +53,7 @@ export function DocumentsCard({ kind, id, why, list, tip }) {
         [];
       if (made.length) {
         await keep(made.map((r) => r.id));
-        toast(made.length === 1 ? 'Document kept' : `${made.length} documents kept`);
+        toast(msg.text('result.documents-kept', { n: made.length }));
       }
     } catch (e) {
       failed(e);
@@ -95,7 +96,7 @@ export function DocumentsCard({ kind, id, why, list, tip }) {
                 {
                   glyph: 'unlink',
                   tip: 'Detach',
-                  label: 'Detach ' + r.fileName,
+                  label: msg.text('label.detach-named', { name: r.fileName }),
                   tone: 'deny',
                   why,
                   onClick: () => detach(r),

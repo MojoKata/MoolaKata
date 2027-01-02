@@ -36,6 +36,7 @@ export {
 import { ApiImg, DocumentLinkRec, KIND } from './document-files.js';
 import { KINDS } from './document-kinds.js';
 import { later } from '../app/later.js';
+import * as msg from '../kit/words.js';
 
 // Drawn or opened only after the first paint: loaded by import() (S17.3.4).
 const ShareDialog = later(() => import('./share.js'), 'ShareDialog');
@@ -364,7 +365,7 @@ export function DocumentDialog({ close, id, account }) {
                 : null
             }<span class="btn sm"><${Icon} name="download" /> Open the PDF</span></a>`
             : html`<a href=${file} target="_blank" rel="noopener" title="Open full size"><${ApiImg}
-              src=${file} alt=${'Document ' + r.fileName} /></a>`}
+              src=${file} alt=${msg.text('label.document-named', { name: r.fileName })} /></a>`}
           ${r.text
             ? html`
               <details class="mt">
@@ -384,7 +385,9 @@ export function DocumentDialog({ close, id, account }) {
             ? 'Read with OCR'
             : r.readMethod === 'both'
             ? "Read from the PDF's text layer and with OCR"
-            : ''}${r.suggested.card ? ` · card ending ${r.suggested.card.value}` : ''}</span><span
+            : ''}${r.suggested.card
+            ? ' · ' + msg.text('label.card-ending', { last4: r.suggested.card.value })
+            : ''}</span><span
               class="spacer"></span>${// A pruned file never comes back: nothing to read again (S14.10.5).
               r.filePrunedAt ? null : html`
                 <${Action} class="btn sm" disabled=${again.busy}
@@ -486,10 +489,7 @@ export function DocumentDialog({ close, id, account }) {
           ${r.alsoKeptWith
             ? html`
               <p class="small dim"
-                id="x-also-kept">Also kept with ${r.alsoKeptWith} ${r
-                    .alsoKeptWith === 1
-                  ? 'thing'
-                  : 'things'} not shared with you.</p>
+                id="x-also-kept">${msg.text('label.also-kept-with', { n: r.alsoKeptWith })}</p>
             `
             : null}
           ${!receipt

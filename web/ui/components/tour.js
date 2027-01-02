@@ -15,6 +15,7 @@ import { openDialog } from '../kit/dialog.js';
 import { Failed, Loading } from '../kit/bits.js';
 import { Icon } from '../kit/icon.js';
 import { render } from './markdown.js';
+import * as msg from '../kit/words.js';
 
 /** The tour open in this tab, if any. */
 export function TourPane() {
@@ -111,7 +112,7 @@ function FindUses({ catId, start }) {
         aria-current=${l.href === url ? 'page' : undefined}>${l.label}</a>
     `;
   return html`
-    <${TourFrame} title=${`Find uses of ${name}`}>
+    <${TourFrame} title=${msg.text('title.find-uses-of', { name })}>
       ${words
         ? html`<div class="tour-words small">${
           render(words.replaceAll('{{category}}', name))
@@ -124,22 +125,26 @@ function FindUses({ catId, start }) {
         : html`
           ${u.seen
             ? html`
-              <p class="tour-left"><b>${u.seen}</b> of the ${Math.max(first.seen, u.seen)} uses you
-                can see ${u.seen === 1 ? 'is' : 'are'} left.</p>
+              <p class="tour-left">${msg.shown('note.tour-uses-left', {
+                seen: u.seen,
+                n: u.seen,
+                total: Math.max(first.seen, u.seen),
+              })}</p>
               <div class="bar"><i style=${{
                 width: `${
                   (100 * (first.seen - Math.min(u.seen, first.seen))) / (first.seen || 1)
                 }%`,
               }}></i></div>
               ${u.unseen
-                ? html`<p class="small dim">${u.unseen} more you cannot see: only their owners, or
-                  an admin's merge, clear those.</p>`
+                ? html`<p class="small dim">${
+                  msg.text('note.tour-more-unseen', { n: u.unseen })
+                }</p>`
                 : null}
             `
             : html`
               <div class="notice">
                 <${Icon} name="check" />
-                <div><b>${`Nothing you can see uses ${name} now.`}</b></div>
+                <div><b>${msg.text('note.tour-nothing-uses', { name })}</b></div>
               </div>
               ${u.unseen
                 ? html`<p class="small">${
